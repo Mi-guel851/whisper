@@ -11,6 +11,7 @@ import { generateFeedSuggestion, type FeedSuggestion } from "@/lib/feedSuggestio
 import { ImagePrepError, prepareFeedImage, type PreparedFeedImage } from "@/lib/imagePreview";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { vibrate, HAPTIC } from "@/lib/haptics";
+import { formatCooldown } from "@/lib/cooldownText";
 import FeedAvatar from "./FeedAvatar";
 
 /**
@@ -36,7 +37,12 @@ import FeedAvatar from "./FeedAvatar";
  * unwind both if either failed.
  */
 
-const MAX_BODY = 500;
+/** Character limits. The page passes the one that applies to THIS account:
+ *  280 for standard users, 600 while moderator-approved verification is live.
+ *  The route re-derives the same limit server-side from the database, so this
+ *  number is the user's early feedback, not the enforcement. */
+export const STANDARD_BODY_LIMIT = 280;
+export const VERIFIED_BODY_LIMIT = 600;
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
 
@@ -46,6 +52,9 @@ export type ComposerDraft = {
   /** Trimmed, non-empty options, or null when this isn't a poll. */
   poll: string[] | null;
   image: PreparedFeedImage | null;
+  /** Verified-only "mark as featured" flag. The server re-checks the badge
+   *  before storing it, so an unauthorized true is simply ignored there. */
+  featured?: boolean;
 };
 
 type FeedComposerProps = {
@@ -82,6 +91,14 @@ type FeedComposerProps = {
    * its own ref for the prefill focus.
    */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  /** 280 for everyone; 600 while the author's verification is live. The
+   *  route enforces the same limit server-side. */
+  maxChars?: number;
+  /** Verified authors may flag the post for featured placement. */
+  canFeature?: boolean;
+  /** Live posting cooldown remaining (seconds). While > 0, posting is
+   *  refused here and the countdown is displayed — state lives server-side. */
+  cooldownSeconds?: number;
   onSubmit: (draft: ComposerDraft) => Promise<boolean>;
 };
 
@@ -95,6 +112,9 @@ export default function FeedComposer({
   prefillPoll = false,
   variant = "panel",
   fieldRef,
+  maxChars = STANDARD_BODY_LIMIT,
+  canFeature = false,
+  cooldownSeconds = 0,
   onSubmit,
 }: FeedComposerProps) {
   const { showToast } = useToast();
@@ -123,8 +143,13 @@ export default function FeedComposer({
   const [image, setImage] = useState<PreparedFeedImage | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [preparingImage, setPreparingImage] = useState(false);
+  /* Verified-only "feature this post" flag. The server re-checks the badge,
+     so this toggle is a convenience, never an authorization. */
+  const [featured, setFeatured] = useState(false);
 
   const cleanBody = stripLinks(body);
+  const overLimit = cleanBody.length > maxChars;
+  const coolingDown = cooldownSeconds > 0;
 
   /* The page asked for the field. Replacing the draft is intentional: the only
      callers are controls that offer a starting point, and merging into whatever
@@ -231,7 +256,13 @@ export default function FeedComposer({
   const filledPollOptions = (pollOptions ?? []).map((option) => option.trim()).filter(Boolean);
   const pollReady = !pollOptions || filledPollOptions.length >= 2;
   const canSubmit =
-    Boolean(cleanBody) && Boolean(ownLink) && pollReady && !submitting && !preparingImage;
+    Boolean(cleanBody) &&
+    Boolean(ownLink) &&
+    pollReady &&
+    !overLimit &&
+    !submitting &&
+    !preparingImage &&
+    !coolingDown;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -247,6 +278,7 @@ export default function FeedComposer({
         topic,
         poll: pollOptions ? filledPollOptions.slice(0, MAX_POLL_OPTIONS) : null,
         image,
+        featured: canFeature ? featured : false,
       });
 
       if (posted) {
@@ -254,6 +286,7 @@ export default function FeedComposer({
         setTopic(null);
         setGeneratedSuggestion(null);
         setPollOptions(null);
+        setFeatured(false);
         clearImage();
       }
     } finally {
@@ -263,6 +296,28 @@ export default function FeedComposer({
 
   const form = (
     <form onSubmit={submit}>
+        {coolingDown && (
+          <div
+            role="status"
+            className="mb-3 flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2.5 text-xs font-medium text-amber-200"
+          >
+            <Loader2 size={13} aria-hidden />
+            <span>
+              Slow down! You&apos;re posting too quickly. Try again in{" "}
+              {formatCooldown(cooldownSeconds)}.
+            </span>
+          </div>
+        )}
+        {overLimit && !coolingDown && (
+          <div
+            role="status"
+            className="mb-3 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-200"
+          >
+            {canFeature
+              ? `Keep posts under ${maxChars} characters.`
+              : `Keep posts under ${STANDARD_BODY_LIMIT} characters — verified accounts can write up to ${VERIFIED_BODY_LIMIT}.`}
+          </div>
+        )}
         {/* The avatar sits beside the field rather than above it, which is what
             makes the composer read as "you, about to say something" instead of a
             bare textarea — and it is the same anonymous identity the post will
@@ -280,7 +335,7 @@ export default function FeedComposer({
               setBody(event.target.value);
               setGeneratedSuggestion(null);
             }}
-            maxLength={MAX_BODY}
+            maxLength={maxChars + 40}
             rows={3}
             placeholder="Share a thought with the Whisper community..."
             className="min-w-0 flex-1 resize-none bg-transparent pt-1.5 text-sm outline-none"
@@ -435,8 +490,27 @@ export default function FeedComposer({
             >
               <ListOrdered size={16} />
             </button>
-            <span className="feed-composer-count tabular-nums">
-              {MAX_BODY - body.length}
+            {canFeature && (
+              <button
+                type="button"
+                onClick={() => {
+                  vibrate(HAPTIC.tap);
+                  setFeatured((current) => !current);
+                }}
+                aria-label="Mark as featured"
+                aria-pressed={featured}
+                title="Verified privilege: flag this post for featured placement"
+                className={`feed-composer-tool ${featured ? "is-active" : ""}`}
+              >
+                ✦
+              </button>
+            )}
+            <span
+              className={`feed-composer-count tabular-nums${overLimit ? " is-over" : ""}`}
+              style={overLimit ? { color: "var(--theme-error, #f87171)" } : undefined}
+              aria-live="polite"
+            >
+              {maxChars - body.length}
             </span>
           </div>
 

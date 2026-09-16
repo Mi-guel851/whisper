@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { consume, rateLimitedResponse } from "@/lib/apiGuard";
+import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { errorTextFor } from "@/lib/errorTextFor";
 
 export async function POST(req: NextRequest) {
@@ -34,10 +34,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid session" }, { status: 401 });
     }
 
-    /* Same budget as the primary feed route — this one is legacy, but it is
-       reachable and it spends coins and writes to the feed. */
-    const postGuard = await consume("feed-post", `u:${user.id}`, 6, 60_000);
-    if (postGuard) return rateLimitedResponse(postGuard);
+    /* Same cooldown as the primary feed route — this one is legacy, but it is
+       reachable and it writes to the feed. */
+    const cooldown = await checkActionCooldown(user.id, "feed_post");
+    if (!cooldown.allowed) return rateLimitedJson(cooldown.retryAfterSeconds);
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,

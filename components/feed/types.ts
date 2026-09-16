@@ -92,4 +92,15 @@ export type FeedController = {
    * forty focus traps mounted to serve one that is open at a time.
    */
   onOpenMenu: (post: FeedPost) => void;
+
+  /**
+   * The viewer's relationship to each visible author, server-computed by
+   * `friend_states_for` per loaded page. Absent entries read as "none".
+   * The client never supplies its own friendship state — this map is the
+   * only thing the friend buttons render from.
+   */
+  friendStates?: Record<string, "none" | "outgoing" | "incoming" | "friends">;
+  /** Sends (or re-sends) a friend request to the author, rate-limited
+   *  server-side. The page owns the cooldown display. */
+  onFriendAction?: (authorId: string) => void;
 };

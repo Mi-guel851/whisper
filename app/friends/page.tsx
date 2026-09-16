@@ -24,6 +24,8 @@ import { useToast } from "@/components/ToastProvider";
 import { useAnonNames } from "@/lib/anonNames";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { staggerContainer } from "@/lib/motion";
+import { sendFriendRequest } from "@/lib/verification";
+import { formatCooldown } from "@/lib/cooldownText";
 
 type FriendTab = "discover" | "requests" | "friends" | "active";
 type RequestStatus = "pending" | "accepted" | "rejected" | "cancelled";
@@ -187,6 +189,26 @@ function FriendsPageContent() {
   const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  /* Friend-request cooldown: remaining seconds seeded from the server's
+     retry_after_seconds and ticked down locally for the live display. */
+  const [cooldownRemaining, setCooldownRemaining] = useState(0);
+  /* The timer restarts when a cooldown BEGINS (0 -> N), not on every tick —
+     the interval itself walks the count down. */
+  const coolingDown = cooldownRemaining > 0;
+  useEffect(() => {
+    if (!coolingDown) return;
+    const timer = window.setInterval(() => {
+      setCooldownRemaining((current) => {
+        if (current <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [coolingDown]);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
 
   /* Find a Match. `idle` → `scanning` (sweep on screen, RPC in flight) →
@@ -456,24 +478,33 @@ function FriendsPageContent() {
     if (!myId) { showToast("Authentication missing. Please sign in again."); return; }
     if (profileId === myId) { showToast("You cannot send a friend request to yourself."); return; }
     setBusyId(profileId);
-    const { data: existing, error: existingError } = await supabase
-      .from("friend_requests").select("id,sender_id,receiver_id,status")
-      .or(`and(sender_id.eq.${myId},receiver_id.eq.${profileId}),and(sender_id.eq.${profileId},receiver_id.eq.${myId})`)
-      .eq("status", "pending").maybeSingle();
-    if (existingError) { showSupabaseError("Could not check for an existing request.", existingError); await refreshAll(myId); setBusyId(null); return; }
-    if (existing) { showToast("A friend request already exists between you two."); await refreshAll(myId); setBusyId(null); return; }
-    const { error } = await supabase.from("friend_requests").insert({ sender_id: myId, receiver_id: profileId, status: "pending" });
-    if (error) {
-      if (error.code === "23505") showToast("A friend request already exists between you two.");
-      else showSupabaseError("Friend request failed.", error);
-    } else {
+
+    /* Server path: the rate-limit cooldown lives in public.rate_limits and the
+       insert still flows through send_friend_request's database checks. The
+       duplicate-request preflight the old code ran client-side is now the
+       server's job — a client check here would only be advisory anyway. */
+    const result = await sendFriendRequest(profileId);
+
+    if (result.ok) {
       setPeople((prev) => prev.filter((p) => p.id !== profileId));
       showToast("Friend request sent.");
-      /* Push is sent by `friend_request_event_trigger` + 202608190003. The
-         invoke that was here passed `id: crypto.randomUUID()` — a fabricated id
-         for a row that had just been inserted with a real one — and it fired
-         only when this tab stayed open long enough to complete. */
+      /* Push is sent by `friend_request_event_trigger` + 202608190003. */
+      await refreshAll(myId);
+      setBusyId(null);
+      return;
     }
+
+    if (!result.ok && result.rateLimited) {
+      /* Mirror the server's cooldown and show a live countdown; the state is
+         authoritative in the database, this is only its display. */
+      setCooldownRemaining(result.retryAfterSeconds);
+      showToast("Slow down! You're sending friend requests too quickly.", { variant: "error" });
+      await refreshAll(myId);
+      setBusyId(null);
+      return;
+    }
+
+    showToast(result.ok ? "" : (result as { error?: string }).error ?? "Friend request failed.");
     await refreshAll(myId);
     setBusyId(null);
   }
@@ -481,6 +512,52 @@ function FriendsPageContent() {
   async function acceptRequest(requestId: string) {
     if (!myId) return;
     setBusyId(requestId);
+
+    /* The SECURITY DEFINER RPC (202609160001): recipient-only, pending-only,
+       status change + both friendship rows in one atomic step. The client
+       cannot accept its own request through it — the receiver check is inside
+       the function. */
+    const { data, error } = await supabase.rpc("accept_friend_request", {
+      request_id: requestId,
+    });
+
+    if (!error) {
+      const outcome = (data ?? {}) as { success?: boolean; error?: string };
+      if (outcome.success) {
+        showToast("Friend added.");
+        /* The acceptance push comes from the friend-request trigger, which
+           fires on the status UPDATE the RPC performs. */
+        await refreshAll(myId);
+        setBusyId(null);
+        return;
+      }
+      if (outcome.error === "not_found" || outcome.error === "not_pending") {
+        showToast("This request is no longer available.");
+        await refreshAll(myId);
+        setBusyId(null);
+        return;
+      }
+      if (outcome.error === "forbidden") {
+        showToast("Only the recipient can accept this request.");
+        await refreshAll(myId);
+        setBusyId(null);
+        return;
+      }
+    } else {
+      /* Migration not applied yet — degrade to the legacy direct-write path. */
+      const missing =
+        error.code === "42883" ||
+        error.code === "PGRST202" ||
+        /does not exist|could not find the function/i.test(error.message ?? "");
+      if (!missing) {
+        showSupabaseError("Could not accept request.", error);
+        await refreshAll(myId);
+        setBusyId(null);
+        return;
+      }
+    }
+
+    /* Legacy path (pre-verification database): identical behaviour to before. */
     const { data: requestRow, error: fetchError } = await supabase
       .from("friend_requests").select("id,sender_id,receiver_id,status")
       .eq("id", requestId).eq("receiver_id", myId).eq("status", "pending").maybeSingle();
@@ -494,18 +571,11 @@ function FriendsPageContent() {
       .insert({ user_id: myId, friend_id: requestRow.sender_id, source: "request" });
     if (friendError && friendError.code !== "23505") showSupabaseError("Request accepted, but adding the friend failed.", friendError);
     else showToast("Friend added.");
-    /* The reverse row, so both people's Friends tabs list the friendship.
-       The send gate (202609090002) matches a friendship in either direction,
-       so a rejection here degrades to the old one-directional behaviour
-       rather than breaking the conversation — which matters because some
-       databases' insert policy only admits the caller's own row. */
     const { error: reverseError } = await supabase.from("friends")
       .insert({ user_id: requestRow.sender_id, friend_id: myId, source: "request" });
     if (reverseError && reverseError.code !== "23505") {
       console.warn("Reverse friendship row not written (policy likely owner-only):", reverseError.message);
     }
-    /* The acceptance push comes from the same trigger, which fires on UPDATE as
-       well as INSERT — the status change above is what it reacts to. */
     await refreshAll(myId);
     setBusyId(null);
   }
@@ -592,6 +662,20 @@ function FriendsPageContent() {
           <h1 className="page-title">Discover People</h1>
         </div>
         <p className="page-subtitle mt-2">Meet registered Whisper users anonymously.</p>
+
+        {cooldownRemaining > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 flex items-center gap-2.5 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200"
+          >
+            <Clock size={16} className="shrink-0" aria-hidden />
+            <span>
+              Slow down! You&apos;re sending friend requests too quickly. Try again in{" "}
+              {formatCooldown(cooldownRemaining)}.
+            </span>
+          </div>
+        )}
 
         <SegmentedTabs
           className="mt-6"

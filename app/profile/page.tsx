@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   AtSign,
+  BadgeCheck,
   ChevronRight,
   FileText,
   LifeBuoy,
@@ -35,6 +36,15 @@ import { Skeleton, SkeletonText } from "@/components/Skeleton";
 import { staggerContainer, staggerItem, tween } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
+import VerificationModal from "@/components/verification/VerificationModal";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
+import {
+  VERIFICATION_COST,
+  VERIFICATION_DAYS,
+  fetchMyVerificationStatus,
+  formatVerifiedUntil,
+  type VerificationStatus,
+} from "@/lib/verification";
 
 const BIO_LIMIT = 140;
 const USERNAME_MIN = 3;
@@ -107,6 +117,10 @@ export default function ProfilePage() {
   const reduced = useSafeReducedMotion();
 
   const [fields, setFields] = useState<ProfileFields>(EMPTY_PROFILE);
+  // Verification state is server-computed (my_verification_status); the badge
+  // below renders only while `verified` is true AND the expiry is live.
+  const [verification, setVerification] = useState<VerificationStatus | null>(null);
+  const [verificationOpen, setVerificationOpen] = useState(false);
   // The last persisted values. Diffing against this drives the Save button's
   // enabled state — a save button that's always live invites no-op writes and
   // gives no signal that anything actually changed.
@@ -145,6 +159,13 @@ export default function ProfilePage() {
         setSaved(next);
       }
       setInitialLoad(false);
+
+      /* Non-blocking: the card shows the pitch while this resolves. */
+      fetchMyVerificationStatus()
+        .then((status) => {
+          if (!cancelled) setVerification(status);
+        })
+        .catch(() => {});
     }
 
     loadProfile();
@@ -263,8 +284,9 @@ export default function ProfilePage() {
               </div>
             ) : (
               <>
-                <h1 className="mt-4 text-2xl font-bold text-white">
-                  {fields.displayName || "New User"}
+                <h1 className="mt-4 flex flex-wrap items-center justify-center gap-2 text-2xl font-bold text-white">
+                  <span>{fields.displayName || "New User"}</span>
+                  {verification?.verified && <VerifiedBadge size="sm" />}
                 </h1>
                 <p style={{ color: "var(--theme-accent-purple)" }}>
                   @{fields.username || "username"}
@@ -274,6 +296,63 @@ export default function ProfilePage() {
                 </p>
               </>
             )}
+          </EdgeLitCard>
+        </motion.div>
+
+        {/* --- Verification -------------------------------------------------- */}
+        {/* One card, five honest states. Paying never shows a badge here: it
+            shows "Pending Review" until a moderator approves, and the active
+            state always carries its expiry date. */}
+        <motion.div variants={staggerItem} className="mt-4">
+          <EdgeLitCard radius="2xl" intensity={0.45} speed={16} innerClassName="p-5">
+            <button
+              type="button"
+              onClick={() => setVerificationOpen(true)}
+              className="flex w-full items-center gap-4 text-left"
+              aria-label="Open verification options"
+            >
+              <span
+                className="grid h-11 w-11 flex-none place-items-center rounded-2xl"
+                style={{
+                  background:
+                    "linear-gradient(135deg, color-mix(in srgb, var(--theme-accent-from) 22%, transparent), color-mix(in srgb, var(--theme-accent-purple) 22%, transparent))",
+                  color: "var(--theme-accent-from)",
+                }}
+              >
+                <BadgeCheck size={22} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2 font-semibold text-white">
+                  {verification?.verified ? (
+                    <>
+                      Verified
+                      <VerifiedBadge size="sm" />
+                    </>
+                  ) : verification?.latest?.status === "pending" ? (
+                    "Application Under Review"
+                  ) : verification?.latest?.status === "rejected" ? (
+                    "Application Not Approved"
+                  ) : verification?.latest &&
+                    (verification.latest.status === "expired" ||
+                      (verification.latest.status === "approved" &&
+                        verification.latest.expires_at !== null)) ? (
+                    "Verification Expired"
+                  ) : (
+                    "Get Verified"
+                  )}
+                </span>
+                <span className="mt-0.5 block truncate text-xs theme-text-muted">
+                  {verification?.verified
+                    ? `Verified until ${formatVerifiedUntil(verification.expires_at)}`
+                    : verification?.latest?.status === "pending"
+                      ? "Whisper moderators are reviewing your application."
+                      : verification?.latest?.status === "rejected"
+                        ? "Apply again to request a new review."
+                        : `Moderator-approved badge · ${VERIFICATION_COST} coins · ${VERIFICATION_DAYS} days`}
+                </span>
+              </span>
+              <ChevronRight size={16} className="flex-none theme-text-subtle" aria-hidden />
+            </button>
           </EdgeLitCard>
         </motion.div>
 
@@ -450,6 +529,12 @@ export default function ProfilePage() {
           Unsaved changes
         </span>
       </motion.div>
+
+      <VerificationModal
+        open={verificationOpen}
+        onClose={() => setVerificationOpen(false)}
+        onStatusChange={setVerification}
+      />
     </main>
   );
 }

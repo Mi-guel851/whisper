@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Coins, MessageCircle, Phone, Sparkles, UserPlus, X } from "lucide-react";
+import { BadgeCheck, Coins, MessageCircle, Phone, Sparkles, UserPlus, X } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
 
@@ -43,6 +43,7 @@ const ICONS: Record<string, typeof Coins> = {
   call: Phone,
   whisper: Sparkles,
   message: MessageCircle,
+  verification: BadgeCheck,
 };
 
 /** Only same-origin absolute-path routes; never a caller-supplied URL. */

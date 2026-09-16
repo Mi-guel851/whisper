@@ -7,6 +7,8 @@ import { User, Pencil, Camera } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import SectionLoadingBar from "./SectionLoadingBar";
 import GlassPanel from "./GlassPanel";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
+import { fetchMyVerificationStatus } from "@/lib/verification";
 
 type Profile = {
   display_name: string | null;
@@ -18,6 +20,8 @@ type Profile = {
 export default function ProfileCard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  /* Server-computed; true only while moderator-approved and unexpired. */
+  const [verified, setVerified] = useState(false);
 
   useEffect(() => {
     async function loadProfile() {
@@ -40,6 +44,10 @@ export default function ProfileCard() {
         setProfile(data);
       }
       setLoading(false);
+
+      fetchMyVerificationStatus()
+        .then((status) => setVerified(Boolean(status?.verified)))
+        .catch(() => {});
     }
 
     loadProfile();
@@ -75,8 +83,9 @@ export default function ProfileCard() {
 
             <div className="flex-1">
 
-              <h2 className="text-3xl font-bold text-white">
-                {profile.display_name || "New User"}
+              <h2 className="flex flex-wrap items-center gap-2 text-3xl font-bold text-white">
+                <span>{profile.display_name || "New User"}</span>
+                {verified && <VerifiedBadge size="sm" />}
               </h2>
 
               <p className="text-purple-400">

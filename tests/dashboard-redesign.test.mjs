@@ -33,7 +33,13 @@ ok("feed interactions write through Supabase", feedHook.includes('from("public_f
 ok("all four real feed sorts are exposed", preview.includes("FEED_SORTS") && preview.includes("feed.setSort"));
 ok("post interactions deep-link to the full feed", preview.includes("/public-feed?post=${post.id}"));
 ok("people discovery reuses the match RPC", people.includes('rpc("find_match_candidates"'));
-ok("friend requests use the existing table", people.includes('from("friend_requests")'));
+/* Friend requests now flow through /api/friends/request (rate-limited, then
+   send_friend_request into the same friend_requests table) instead of a
+   direct client insert — see supabase/migrations/202609160001. */
+ok(
+  "friend requests use the rate-limited server route",
+  people.includes("sendFriendRequest")
+);
 ok("navigation badges reuse the singleton store", sidebar.includes("subscribeNavBadges") && topbar.includes("subscribeNavBadges"));
 ok("topbar search routes into the full public feed", topbar.includes("/public-feed?search="));
 ok("public feed initializes sort, topic and search from links", ["requestedSort", "requestedTopic", "requestedSearch"].every((name) => publicFeed.includes(name)));
