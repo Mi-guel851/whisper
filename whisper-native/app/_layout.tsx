@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
-import { useEffect } from "react";
+import React, { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -19,6 +19,30 @@ import { emitIncomingCallRing, ringFromPushData, stashPendingRing } from "@/lib/
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider } from "@/lib/toast";
 import { COLORS, glow, useStyles } from "@/lib/theme";
+
+class RootErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={errorStyles.container}>
+          <Text style={errorStyles.title}>Whisper could not start</Text>
+          <Text style={errorStyles.message}>{this.state.error.message}</Text>
+        </View>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 /**
  * The root layout.
@@ -62,11 +86,12 @@ export default function RootLayout() {
   const paystackKey = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
 
   return (
-    <GestureHandlerRootView style={styles.root}>
-      <SafeAreaProvider>
-        <ThemeProvider>
-          <View style={styles.root}>
-            <ThemedStatusBar />
+    <RootErrorBoundary>
+      <GestureHandlerRootView style={styles.root}>
+        <SafeAreaProvider>
+          <ThemeProvider>
+            <View style={styles.root}>
+              <ThemedStatusBar />
 
           <SessionProvider>
             <ToastProvider>
@@ -84,11 +109,12 @@ export default function RootLayout() {
                 <CallSessionProvider />
               </PaystackProvider>
             </ToastProvider>
-          </SessionProvider>
-          </View>
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+              </SessionProvider>
+            </View>
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </RootErrorBoundary>
   );
 }
 
@@ -282,4 +308,10 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "rgba(34,211,238,0.12)",
   },
   loadingLabel: { color: COLORS.muted, fontSize: 15, fontWeight: "800", letterSpacing: 0.4 },
+});
+
+const errorStyles = StyleSheet.create({
+  container: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "#000000" },
+  title: { color: "#ffffff", fontSize: 20, fontWeight: "700", textAlign: "center" },
+  message: { color: "#b8b8b8", fontSize: 14, marginTop: 12, textAlign: "center" },
 });

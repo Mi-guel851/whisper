@@ -4,8 +4,6 @@
     "strict": true,
     "jsx": "react-jsx",
     "jsxImportSource": "nativewind",
-    "ignoreDeprecations": "6.0",
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./*"]
     }

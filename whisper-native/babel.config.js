@@ -4,8 +4,7 @@
  * Plugin order matters:
  *  1. babel-preset-expo (with nativewind jsxImportSource)
  *  2. nativewind/babel
- *  3. expo-router/babel plugin
- *  4. react-native-reanimated/plugin (MUST be last)
+ *  3. react-native-reanimated/plugin (MUST be last)
  */
 module.exports = function (api) {
   api.cache(true);
@@ -16,7 +15,6 @@ module.exports = function (api) {
       "nativewind/babel",
     ],
     plugins: [
-      "expo-router/babel",
       // Kept last on purpose — Reanimated's plugin must see compiled output.
       "react-native-reanimated/plugin",
     ],
