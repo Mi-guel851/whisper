@@ -101,11 +101,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unknown upload folder." }, { status: 400 });
     }
 
+    // Only sign parameters Cloudinary actually verifies.
+    // file, cloud_name, resource_type, api_key must NOT be in the string to sign.
+    // max_file_size is a preset concept, not an upload param, so including it
+    // breaks the signature (Cloudinary silently drops unknown params).
+    // Keep the set minimal and identical to what the client sends.
     const signedParams: Record<string, string> = {
       folder,
       timestamp: String(Math.floor(Date.now() / 1000)),
-      resource_type: "image",
-      max_file_size: String(MAX_BYTES[kind] ?? 5_242_880),
       unique_filename: "true",
       overwrite: "false",
     };

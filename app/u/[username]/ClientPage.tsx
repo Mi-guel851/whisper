@@ -28,6 +28,7 @@ import { ImagePlus, X, User } from "lucide-react";
 import Image from "next/image";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { fetchProfileVerified } from "@/lib/verification";
+import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 
 /** The columns this page reads. One list, so the fetch and the realtime
  *  refetch can never drift apart and quietly stop showing a field. */
@@ -82,6 +83,13 @@ export default function PublicProfile() {
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
 
+  // NGL-style rotating placeholder + dice
+  const [anonPlaceholderIndex, setAnonPlaceholderIndex] = useState(0);
+  const [anonPlaceholderFading, setAnonPlaceholderFading] = useState(false);
+  const [diceWiggling, setDiceWiggling] = useState(false);
+  const anonTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastAnonSuggestionRef = useRef<string | null>(null);
+
   /* The send-button celebration. `flightId` only ever moves after the insert
      comes back clean, so the plane can never fly for a message that failed. The
      origin is captured alongside it because the button is gone by the next
@@ -112,6 +120,29 @@ export default function PublicProfile() {
   useEffect(() => {
     senderContextRef.current = captureSenderContext();
   }, []);
+
+  // Rotating placeholder: cycles every 3.5s, stops when typing, resumes when cleared
+  useEffect(() => {
+    if (message.trim().length > 0) return;
+    const interval = window.setInterval(() => {
+      setAnonPlaceholderFading(true);
+      window.setTimeout(() => {
+        setAnonPlaceholderIndex((prev) => {
+          let next = Math.floor(Math.random() * ANON_MESSAGE_SUGGESTIONS.length);
+          if (ANON_MESSAGE_SUGGESTIONS.length > 1) {
+            let attempts = 0;
+            while (next === prev && attempts < 10) {
+              next = Math.floor(Math.random() * ANON_MESSAGE_SUGGESTIONS.length);
+              attempts++;
+            }
+          }
+          return next;
+        });
+        setAnonPlaceholderFading(false);
+      }, 200);
+    }, 3500);
+    return () => window.clearInterval(interval);
+  }, [message]);
 
   const receiverId = profile?.id ?? "";
   const avatarUrl = profile?.avatar_url ?? null;
@@ -217,6 +248,28 @@ export default function PublicProfile() {
   function removeImage() {
     setImageFile(null);
     setImagePreview(null);
+  }
+
+  function handleDiceClick() {
+    const current = ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex];
+    const exclude = message || lastAnonSuggestionRef.current || current;
+    let next = current;
+    let attempts = 0;
+    while (next === exclude && attempts < 20) {
+      next = ANON_MESSAGE_SUGGESTIONS[Math.floor(Math.random() * ANON_MESSAGE_SUGGESTIONS.length)];
+      attempts++;
+    }
+    if (next === exclude) {
+      // fallback pick any different
+      const filtered = ANON_MESSAGE_SUGGESTIONS.filter((s) => s !== exclude);
+      next = filtered.length ? filtered[Math.floor(Math.random() * filtered.length)] : next;
+    }
+    lastAnonSuggestionRef.current = next;
+    setMessage(next);
+    setDiceWiggling(true);
+    window.setTimeout(() => setDiceWiggling(false), 200);
+    // focus textarea after state flush
+    window.setTimeout(() => anonTextareaRef.current?.focus(), 0);
   }
 
   async function sendMessage() {
@@ -539,28 +592,60 @@ export default function PublicProfile() {
                 the two share one silhouette. The cubes that burst off the caret
                 come from the app-wide emitter in the root layout, whose layer is
                 fixed to the viewport and so is never clipped by this box. */}
-            <ExplodingInput className="rounded-2xl">
-              <textarea
-                {...PROSE_INPUT_PROPS}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Type your anonymous message..."
-                className="h-32 w-full rounded-2xl p-4 outline-none resize-none text-white placeholder:text-gray-500 transition"
+            <div className="relative">
+              <ExplodingInput className="rounded-2xl">
+                <textarea
+                  ref={anonTextareaRef}
+                  {...PROSE_INPUT_PROPS}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder={ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
+                  className="h-32 w-full rounded-2xl p-4 pr-12 outline-none resize-none text-white placeholder:text-transparent transition"
+                  style={{
+                    background: "rgba(0,0,0,0.25)",
+                    border: "1px solid rgba(255,255,255,0.08)",
+                    backdropFilter: "blur(8px)",
+                  }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.border = "1px solid rgba(168,85,247,0.5)";
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.border = "1px solid rgba(255,255,255,0.08)";
+                  }}
+                />
+              </ExplodingInput>
+
+              {/* Custom NGL-style fading placeholder — italic faint ~40% brand-tinted */}
+              {!message && (
+                <div
+                  className={`pointer-events-none absolute left-4 top-4 right-12 select-none text-[13px] italic leading-relaxed transition-opacity duration-200 ${
+                    anonPlaceholderFading ? "opacity-0" : "opacity-100"
+                  }`}
+                  style={{ color: "rgba(167,139,250,0.42)" }}
+                >
+                  {ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
+                </div>
+              )}
+
+              {/* Dice button 🎲 — w-8 h-8 rounded-full semi-transparent dark bg brand gradient border/tint */}
+              <button
+                type="button"
+                onClick={handleDiceClick}
+                aria-label="Random suggestion"
+                className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full border border-violet-400/20 bg-black/40 text-[14px] backdrop-blur-md transition-transform duration-150 hover:scale-110 hover:border-violet-300/30 hover:bg-black/50 active:scale-95"
                 style={{
-                  background: "rgba(0,0,0,0.25)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  backdropFilter: "blur(8px)",
+                  boxShadow: "0 0 0 1px rgba(168,85,247,0.15), 0 2px 10px rgba(0,0,0,0.2)",
+                  animation: diceWiggling ? "dice-wiggle 200ms ease-in-out" : undefined,
                 }}
-                onFocus={(e) => {
-                  e.currentTarget.style.border =
-                    "1px solid rgba(168,85,247,0.5)";
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.border =
-                    "1px solid rgba(255,255,255,0.08)";
-                }}
-              />
-            </ExplodingInput>
+              >
+                <span
+                  className="bg-gradient-to-br from-cyan-300 to-purple-400 bg-clip-text text-transparent"
+                  style={{ filter: "drop-shadow(0 0 6px rgba(168,85,247,0.35))" }}
+                >
+                  🎲
+                </span>
+              </button>
+            </div>
 
             {/* ── IMAGE ATTACHMENT ── */}
             {imagePreview ? (
@@ -626,6 +711,16 @@ export default function PublicProfile() {
           is unmounted by the time the plane is in the air, so anything rendered
           inside that branch would be torn down mid-flight. */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
+
+      <style>{`
+        @keyframes dice-wiggle {
+          0% { transform: rotate(0deg) scale(1); }
+          25% { transform: rotate(-15deg) scale(1.15); }
+          50% { transform: rotate(15deg) scale(1.15); }
+          75% { transform: rotate(-8deg) scale(1.08); }
+          100% { transform: rotate(0deg) scale(1); }
+        }
+      `}</style>
     </main>
   );
 }

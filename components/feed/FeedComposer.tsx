@@ -12,6 +12,7 @@ import { ImagePrepError, prepareFeedImage, type PreparedFeedImage } from "@/lib/
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 import { formatCooldown } from "@/lib/cooldownText";
+import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
 import FeedAvatar from "./FeedAvatar";
 
 /**
@@ -90,6 +91,14 @@ export default function FeedComposer({
   const [preparingImage, setPreparingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
 
+  // AI Write
+  const [aiFading, setAiFading] = useState(false);
+  const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
+  const [pendingAiText, setPendingAiText] = useState<string | null>(null);
+  const lastAiRef = useRef<string | null>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const aiButtonRef = useRef<HTMLButtonElement>(null);
+
   const cleanBody = stripLinks(body);
   const overLimit = cleanBody.length > maxChars;
   const coolingDown = cooldownSeconds > 0;
@@ -120,6 +129,55 @@ export default function FeedComposer({
     if (!imageUrl) return;
     return () => URL.revokeObjectURL(imageUrl);
   }, [imageUrl]);
+
+  // Dismiss replace confirm when clicking outside
+  useEffect(() => {
+    if (!showReplaceConfirm) return;
+    function handleOutside(e: MouseEvent) {
+      const target = e.target as Node;
+      if (
+        confirmRef.current &&
+        !confirmRef.current.contains(target) &&
+        aiButtonRef.current &&
+        !aiButtonRef.current.contains(target)
+      ) {
+        setShowReplaceConfirm(false);
+        setPendingAiText(null);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [showReplaceConfirm]);
+
+  function getRandomAiSuggestion(exclude?: string) {
+    const pool = exclude
+      ? AI_WRITE_SUGGESTIONS.filter((s) => s !== exclude)
+      : AI_WRITE_SUGGESTIONS;
+    const list = pool.length ? pool : AI_WRITE_SUGGESTIONS;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function applyAiSuggestion(text: string) {
+    vibrate(HAPTIC.tap);
+    setAiFading(true);
+    window.setTimeout(() => {
+      setBody(text);
+      lastAiRef.current = text;
+      setAiFading(false);
+      textareaRef.current?.focus();
+    }, 100);
+  }
+
+  function handleAiWriteClick() {
+    const next = getRandomAiSuggestion(body || lastAiRef.current || undefined);
+    const hasUserText = body.trim().length > 0 && body !== lastAiRef.current;
+    if (hasUserText) {
+      setPendingAiText(next);
+      setShowReplaceConfirm(true);
+    } else {
+      applyAiSuggestion(next);
+    }
+  }
 
   function clearImage() {
     setImage(null);
@@ -240,19 +298,64 @@ export default function FeedComposer({
             <FeedAvatar authorId={authorId} size={40} />
           </div>
 
-          <textarea
-            ref={setFieldRef}
-            {...PROSE_INPUT_PROPS}
-            value={body}
-            onChange={(event) => {
-              setBody(event.target.value);
-            }}
-            maxLength={maxChars + 40}
-            rows={3}
-            placeholder={quote ? "Add your take..." : "Share a thought with the Whisper community..."}
-            className="min-w-0 flex-1 resize-none bg-transparent pt-1.5 text-sm outline-none"
-            style={{ color: "var(--theme-text)" }}
-          />
+          <div className="min-w-0 flex-1">
+            <textarea
+              ref={setFieldRef}
+              {...PROSE_INPUT_PROPS}
+              value={body}
+              onChange={(event) => {
+                setBody(event.target.value);
+              }}
+              maxLength={maxChars + 40}
+              rows={3}
+              placeholder={quote ? "Add your take..." : "Share a thought with the Whisper community..."}
+              className={`min-w-0 w-full resize-none bg-transparent pt-1.5 text-sm outline-none transition-opacity duration-100 ${aiFading ? "opacity-0" : "opacity-100"}`}
+              style={{ color: "var(--theme-text)" }}
+            />
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <button
+                ref={aiButtonRef}
+                type="button"
+                onClick={handleAiWriteClick}
+                className="group inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold tracking-wide transition hover:border-white/20 hover:bg-white/[0.08] active:scale-[0.98]"
+                aria-label="AI Write suggestion"
+              >
+                <span className="bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent group-hover:from-cyan-300 group-hover:to-purple-400">
+                  ✨ AI Write
+                </span>
+              </button>
+
+              {showReplaceConfirm && (
+                <div
+                  ref={confirmRef}
+                  className="flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900/90 px-2.5 py-1 backdrop-blur-md"
+                >
+                  <span className="text-[11px] text-white/60">Replace your text?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (pendingAiText) applyAiSuggestion(pendingAiText);
+                      setShowReplaceConfirm(false);
+                      setPendingAiText(null);
+                    }}
+                    className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/15"
+                  >
+                    ✨ Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowReplaceConfirm(false);
+                      setPendingAiText(null);
+                    }}
+                    className="rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-white/70 transition hover:bg-white/10 hover:text-white/90"
+                  >
+                    ✕ Keep
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {quote && (
