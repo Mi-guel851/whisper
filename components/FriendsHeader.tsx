@@ -21,7 +21,7 @@ function FriendsHeader({ friendIds, onlineUserIds, onSelect }: FriendHeaderProps
   );
 
   return (
-    <section className="friends-strip sticky top-0 z-20 -mx-6 mb-8 rounded-3xl border px-5 pb-3 pt-3" aria-labelledby="friends-heading">
+    <section className="friends-strip sticky top-0 z-20 -mx-4 sm:-mx-6 mb-8 rounded-3xl border px-5 pb-3 pt-3" aria-labelledby="friends-heading">
       <div className="mb-2 flex items-center justify-between px-1">
         <h2 id="friends-heading" className="text-lg font-bold">Friends</h2>
         {friends.length > 0 && <span className="text-xs opacity-70">{friends.length} friends</span>}

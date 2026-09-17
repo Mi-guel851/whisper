@@ -345,6 +345,15 @@
 
 html, body {
   overscroll-behavior: none;
+  /* The document itself is horizontally locked: pages are vertically
+     scrollable and statically put — a thumb can never pan the whole page
+     sideways, even where some element secretly overflows by a few pixels
+     (the inbox friends strip once did). `clip`, not `hidden`: clip does not
+     turn the root into a scroll container, so `position: sticky` and
+     programmatic scrolling keep working exactly as before. Rails that are
+     *meant* to pan sideways (friends strip, feed tabs, topic chips) declare
+     their own overflow-x scrollers inside, and those are unaffected. */
+  overflow-x: clip;
   user-select: none;
   -webkit-user-select: none;
   /* `manipulation`, not `pan-y`. The two used to be split — this rule locked
@@ -355,6 +364,16 @@ html, body {
      stays vertically locked by not overflowing horizontally; the rails that
      *should* pan sideways declare `touch-action: pan-x pan-y` themselves. */
   touch-action: manipulation;
+}
+
+/* Browsers without `clip` (older Safari) get `hidden` — a root that cannot
+   pan sideways at all is the point; sticky surviving is the bonus clip buys
+   where it exists. */
+@supports not (overflow: clip) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
 }
 
 input, textarea, [contenteditable] {

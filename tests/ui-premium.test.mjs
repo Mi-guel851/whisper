@@ -177,4 +177,20 @@ ok(
   /\.feed-sheet-item\.is-primary \{[^}]*color: #ffffff;/.test(globals)
 );
 
+console.log("pages are vertically scrollable and horizontally static");
+
+ok(
+  "the document root is locked sideways — a thumb can never pan the page",
+  /html, body \{[^}]*overflow-x: clip;/.test(globals) &&
+    /@supports not \(overflow: clip\)/.test(globals)
+);
+const friendsHeader = fs.readFileSync(
+  new URL("../components/FriendsHeader.tsx", import.meta.url),
+  "utf8"
+);
+ok(
+  "the inbox friends strip bleeds exactly its container's padding at every width",
+  /-mx-4 sm:-mx-6/.test(friendsHeader) && !/\s-mx-6\s/.test(friendsHeader)
+);
+
 console.log("UI PREMIUM GUARDS PASSED");
