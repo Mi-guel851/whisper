@@ -27,9 +27,10 @@ const [button, hook, layout, globals, choosePlatform, consumers, testScripts] =
     read("app/layout.tsx"),
     read("app/globals.css"),
     read("app/choose-platform/page.tsx"),
+    /* The hero deliberately carries no download CTA at all — it is the pitch,
+       not the store page — so it is not a consumer and is not listed here. */
     Promise.all(
       [
-        "components/Hero.tsx",
         "components/Navbar.tsx",
         "components/Footer.tsx",
         "components/ClosingCTA.tsx",

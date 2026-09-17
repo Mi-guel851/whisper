@@ -61,18 +61,31 @@ export default function FeedRepostSheet({
           </header>
         )}
 
-        <button type="button" onClick={run(onToggleRepost)} className="feed-sheet-item is-primary">
-          <Repeat2 size={17} aria-hidden />
+        {/* The repost row wears the same blue as the action bar's reposted
+            state, and its label sits on a saturated plate — never a pale
+            fill that swallows the words. */}
+        <button
+          type="button"
+          onClick={run(onToggleRepost)}
+          className={`feed-sheet-item is-primary${reposted ? " is-on" : ""}`}
+        >
+          <span className="feed-sheet-ico" aria-hidden>
+            <Repeat2 size={16} />
+          </span>
           {reposted ? "Undo repost" : "Repost"}
         </button>
 
         <button type="button" onClick={run(onQuote)} className="feed-sheet-item">
-          <PenLine size={17} aria-hidden />
+          <span className="feed-sheet-ico" aria-hidden>
+            <PenLine size={16} />
+          </span>
           Quote this whisper
         </button>
 
         <button type="button" onClick={run(onDismiss)} className="feed-sheet-item">
-          <EyeOff size={17} aria-hidden />
+          <span className="feed-sheet-ico" aria-hidden>
+            <EyeOff size={16} />
+          </span>
           Not interested in this repost
         </button>
 
