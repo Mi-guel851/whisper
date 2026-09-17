@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { AnimatePresence } from "framer-motion";
+import { useRouter } from "next/navigation";
 
 import { supabase } from "@/lib/supabase/client";
 import { useToast } from "@/components/ToastProvider";
@@ -100,6 +101,7 @@ function isFresh(ring: Ring): boolean {
 
 export default function CallSessionProvider() {
   const { showToast } = useToast();
+  const router = useRouter();
   const call = useCallSession();
 
   /** The `notifications` row this overlay came from, if it came from one.
@@ -426,6 +428,8 @@ export default function CallSessionProvider() {
   const hangUp = useCallback(() => callSession.hangUp("Call ended."), []);
   const toggleMute = useCallback(() => callSession.toggleMute(), []);
   const toggleSpeaker = useCallback(() => void callSession.toggleSpeaker(), []);
+  const toggleVideo = useCallback(() => void callSession.toggleVideo(), []);
+  const sendMessage = useCallback(() => callSession.openMessageThread(router), [router]);
   const expand = useCallback(() => callSession.setMinimized(false), []);
   const minimize = useCallback(() => callSession.setMinimized(true), []);
 
@@ -439,10 +443,12 @@ export default function CallSessionProvider() {
   const avatarUrl = prefetchedAvatar || generatedAvatarUrl(call.peerId ?? "ghost");
   // Skeleton briefly when incoming ring hasn't yet delivered peer identity via FCM prefetch
   const isSheetLoading = call.status === "connecting" && !prefetchedName && !prefetchedAvatar;
-  /* Narrowed once, here: `live` as a boolean would leave `call.status` too wide
-      for the two surfaces that cannot render a ring or an idle engine. */
+  /* Narrowed once, here: includes reconnecting as an active (non-idle, non-incoming) state. */
   const activeStatus =
-    call.status === "outgoing" || call.status === "connecting" || call.status === "in_call"
+    call.status === "outgoing" ||
+    call.status === "connecting" ||
+    call.status === "reconnecting" ||
+    call.status === "in_call"
       ? call.status
       : null;
 
@@ -497,8 +503,11 @@ export default function CallSessionProvider() {
             status={activeStatus}
             startedAt={call.startedAt}
             muted={call.muted}
+            cameraOn={call.cameraOn}
+            videoSupported={call.videoSupported}
             onExpand={expand}
             onToggleMute={toggleMute}
+            onToggleVideo={toggleVideo}
             onHangUp={hangUp}
           />
         )}
@@ -513,11 +522,19 @@ export default function CallSessionProvider() {
           muted={call.muted}
           speakerSupported={call.speakerSupported}
           speakerOn={call.speakerOn}
+          videoSupported={call.videoSupported}
+          cameraOn={call.cameraOn}
+          selectedCandidateType={call.ice.selectedCandidateType}
           onToggleMute={toggleMute}
           onToggleSpeaker={toggleSpeaker}
+          onToggleVideo={toggleVideo}
+          onSendMessage={sendMessage}
           onHangUp={hangUp}
           onMinimize={minimize}
           isLoading={isSheetLoading}
+          audioAnalyser={call.audioAnalyser}
+          remoteStream={call.remoteStream}
+          localStream={call.localStream}
         />
       )}
     </>

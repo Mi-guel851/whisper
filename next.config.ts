@@ -138,13 +138,13 @@ const nextConfig: NextConfig = {
           // preload makes an on-path downgrade to http impossible.
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
           /* Feature carve-outs, kept as tight as the features allow:
-             microphone stays for the voice-note recorder's getUserMedia;
-             camera/geolocation/payment/usb/serial are not used by the web app
-             at all (image picking goes through the OS file picker, which this
-             does not affect), so they are hard-disabled for every origin. */
+             microphone + camera for voice/video calls and voice-note recording;
+             geolocation/payment/usb/serial/display-capture are not used by the
+             web app at all (image/video picking goes through the OS file
+             picker, which this does not affect), so they are hard-disabled. */
           {
             key: "Permissions-Policy",
-            value: "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), serial=(), display-capture=(), document-domain=()",
+            value: "microphone=(self), camera=(self), geolocation=(), payment=(), usb=(), serial=(), display-capture=(), document-domain=()",
           },
           /* COOP keeps other origins from holding a window reference into our
              pages; `same-origin-allow-popups` because sign-in and Paystack
