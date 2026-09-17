@@ -28,6 +28,8 @@ export type CallSessionApi = CallSnapshot & {
   hangUp: (notify?: string | null, reason?: "timeout" | "user") => void;
   toggleMute: () => void;
   toggleSpeaker: () => Promise<void>;
+  toggleVideo: () => Promise<void>;
+  openMessageThread: (router?: { push: (url: string) => void } | null) => void;
   setMinimized: (minimized: boolean) => void;
   /** "I am looking at this thread, it can ring." Returns the detach. */
   attachThread: (thread: AttachedThread) => () => void;
@@ -51,6 +53,8 @@ export function useCallSession(): CallSessionApi {
       hangUp: callSession.hangUp,
       toggleMute: callSession.toggleMute,
       toggleSpeaker: callSession.toggleSpeaker,
+      toggleVideo: callSession.toggleVideo,
+      openMessageThread: callSession.openMessageThread,
       setMinimized: callSession.setMinimized,
       attachThread: callSession.attachThread,
     }),
