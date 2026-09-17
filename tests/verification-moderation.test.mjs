@@ -153,9 +153,87 @@ console.log("  ok   approval/rejection/sweep/queue/cooldown RPCs are service-rol
 
 /* The purchase RPC is user-callable but self-only, and the approval RPC
    is the sole writer of the badge columns. */
-assert.ok(migration.includes("if auth.uid() is null or auth.uid() <> user_id then"));
+assert.ok(migration.includes("if auth.uid() is null or auth.uid() <> target_user then"));
 assert.ok(migration.includes("grant execute on function public.purchase_verification_application(uuid) to authenticated"));
 console.log("  ok   purchase RPC: authenticated, self-only, atomic debit+application");
+
+/* --------------------------------------------------------------------------
+ * 3b. The bug that made every application fail.
+ *
+ * `purchase_verification_application` took a parameter named `user_id` and
+ * compared it, unqualified, against columns of the same name:
+ *
+ *     where user_id = user_id
+ *
+ * PL/pgSQL defaults to `variable_conflict = error`, so Postgres raised 42702
+ * ("column reference \"user_id\" is ambiguous") inside the UPDATE — aborting
+ * the transaction before any coin moved. Every "Apply & Pay" tap produced the
+ * route's generic 500 and an empty review queue, and no source guard noticed,
+ * because the function *looked* right.
+ *
+ * The fix (202609170002) renamed the parameter and qualified every statement.
+ * These guards exist so the ambiguity cannot come back in any form: a bare
+ * `x = x` comparison, a bare parameter in a VALUES list, or a route that
+ * sends the old argument name to a PostgREST RPC that resolves by name.
+ * ------------------------------------------------------------------------ */
+
+const fix = await read("supabase/migrations/202609170002_verification_apply_ambiguous_column_fix.sql");
+
+/* Comments are stripped before these guards run: both files *document* the
+   broken statement, and a grep that cannot tell prose from PL/pgSQL would
+   either fail on the explanation or force the explanation to be wrong. */
+const stripSqlComments = (sql) => sql.replace(/--[^\n]*/g, "");
+
+console.log("verification apply: ambiguous-column regression");
+
+/* The exact shape that failed: a bare comparison of a variable against a
+   column of the same name, with no alias to disambiguate it. */
+const BARE_SELF_COMPARISON = /where\s+user_id\s*=\s*user_id\b/;
+
+assert.ok(
+  !BARE_SELF_COMPARISON.test(stripSqlComments(migration)),
+  "no bare `where user_id = user_id` in the purchase RPC"
+);
+assert.ok(
+  !BARE_SELF_COMPARISON.test(stripSqlComments(fix)),
+  "and none reintroduced by the fix"
+);
+
+/* The parameter is named so it cannot collide, and every statement is
+   aliased. */
+assert.ok(fix.includes("create or replace function public.purchase_verification_application(target_user uuid)"));
+assert.ok(fix.includes("where c.user_id = target_user and c.balance >= 40"), "debit aliased");
+assert.ok(fix.includes("where p.id = target_user"), "existence check aliased");
+assert.ok(fix.includes("where a.user_id = target_user and a.status = 'pending'"), "pending check aliased");
+assert.ok(fix.includes("values (target_user, 'pending', 40)"), "application insert uses the parameter");
+assert.ok(fix.includes("values (target_user, 'spend', -40"), "ledger row uses the parameter");
+assert.ok(
+  fix.includes("awaiting review by Whisper Officials."),
+  "notification copy names Whisper Officials"
+);
+
+/* `create or replace` cannot rename an argument, so the old signature must be
+   dropped — otherwise PostgREST sees two identical-arity overloads and
+   refuses to choose (PGRST203). */
+assert.ok(
+  fix.includes("drop function if exists public.purchase_verification_application(uuid)"),
+  "old signature dropped before the rename"
+);
+
+/* Grants survive the drop/recreate, and the coin debit is still atomic. */
+assert.ok(fix.includes("grant execute on function public.purchase_verification_application(uuid) to authenticated, service_role"));
+assert.ok(fix.includes("revoke all on function public.purchase_verification_application(uuid) from public, anon"));
+assert.ok(fix.includes("v_balance is null"), "insufficient-coins path intact");
+
+/* The route must address the RPC by its real argument NAME. An RPC call with
+   a stale key is not a type error — PostgREST just 404s the function — so it
+   would fail exactly the way the original bug did. */
+const applyRouteForFix = await read("app/api/verification/apply/route.ts");
+assert.ok(
+  applyRouteForFix.includes("target_user: user.id") &&
+    !applyRouteForFix.includes("user_id: user.id"),
+  "the apply route sends `target_user`, not `user_id`"
+);
 
 /* Approval sets the full 7-day window and notifies; rejection sanitizes. */
 assert.ok(migration.includes("interval '7 days'"));
@@ -251,14 +329,64 @@ console.log("  ok   legacy reply route rides the same cooldown");
 console.log("badge lifecycle");
 
 const modal = await read("components/verification/VerificationModal.tsx");
-assert.ok(modal.includes("Application submitted successfully"));
-assert.ok(modal.includes("Pending Review"));
+assert.ok(modal.includes("Thanks for applying"), "the confirmation thanks the applicant");
+assert.ok(/pending review/i.test(modal), "and names the state it is in");
+assert.ok(modal.includes("Whisper Officials"));
 assert.ok(modal.includes("Payment does not guarantee approval"));
 assert.ok(modal.includes("Verified until"), "active state carries its expiry");
 /* The submitted phase renders no badge component. */
 const submittedSlice = modal.slice(modal.indexOf('key="submitted"'), modal.indexOf('key="pending"'));
 assert.ok(!submittedSlice.includes("<VerifiedBadge"), "no badge after payment");
+assert.ok(submittedSlice.includes("verification-receipt"), "the confirmation is a receipt, not a flash");
 console.log("  ok   post-payment UI says pending, never verified");
+
+/* The confirmation has to SURVIVE its own refresh.
+   `apply()` used to set the submitted phase and then call `refresh()`, whose
+   `phaseFromStatus()` maps a pending application to "pending" — overwriting
+   the confirmation within one round trip, so nobody ever read it. The fix is
+   `refresh({ keepPhase: true })`; without it the dialog silently reverts. */
+assert.ok(
+  modal.includes("refresh({ keepPhase: true })"),
+  "the submitted phase is not overwritten by its own status refresh"
+);
+assert.ok(modal.includes('if (!options?.keepPhase) setPhase('), "keepPhase is honoured");
+
+/* The "Whisper Officials" rename, enforced everywhere a person reads it.
+   "Moderator" was the internal role name; it leaked into product copy. */
+const officialCopyFiles = [
+  "components/verification/VerificationModal.tsx",
+  "components/verification/VerifiedBadge.tsx",
+  "lib/verification.ts",
+  "app/api/verification/apply/route.ts",
+  "app/profile/page.tsx",
+  "app/u/[username]/ClientPage.tsx",
+];
+const userFacingModerator = [];
+for (const file of officialCopyFiles) {
+  const text = await read(file);
+  /* Comments are documentation, not copy — an explanation of *why* the badge
+     is moderator-approved is fine; the word in a string literal is not. */
+  const withoutComments = text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/[^\n]*/gm, "");
+  const literals = withoutComments.match(/"[^"]*moderator[^"]*"|`[^`]*moderator[^`]*`|>[^<{]*moderator[^<{]*</gi);
+  if (literals) userFacingModerator.push(`${file}: ${literals.join(" | ")}`);
+}
+assert.deepEqual(userFacingModerator, [], "no user-facing copy still says \"moderator\"");
+console.log("  ok   Whisper Officials is the only name users read");
+
+/* The light theme is a real theme, and the dialog has to survive it.
+   Every colour in the panel comes from a token or `currentColor`; a literal
+   `text-white` on a near-white glass panel is invisible, which is exactly the
+   reported bug. This guard is deliberately blunt: inside this component,
+   white type is a defect. */
+const modalMarkup = modal
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/^\s*\/\/[^\n]*/gm, "");
+const whiteLiterals = modalMarkup.match(/text-white|bg-white|rgba\(255,\s*255,\s*255/g);
+assert.equal(whiteLiterals, null, "the verification panel uses theme tokens, not literal white");
+assert.ok(modal.includes("var(--bridge-text)"), "text reads from the bridge tokens");
+console.log("  ok   verification panel is theme-token coloured (light theme legible)");
 
 const feedCard = await read("components/feed/FeedPostCard.tsx");
 assert.ok(feedCard.includes("author_verified === true"), "badge renders from server state only");

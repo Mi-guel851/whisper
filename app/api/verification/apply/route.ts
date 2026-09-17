@@ -89,8 +89,12 @@ export async function POST(req: NextRequest) {
       global: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
 
+    /* `target_user`, not `user_id`: the RPC's argument was renamed in
+       202609170002 because the old name collided with the columns it was
+       compared against. PostgREST resolves an RPC by argument NAME, so this
+       key has to match the SQL signature exactly. */
     const { data, error } = await asUser.rpc("purchase_verification_application", {
-      user_id: user.id,
+      target_user: user.id,
     });
 
     if (error) {

@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { Check, Clock3, Loader2, MoreHorizontal, Plus } from "lucide-react";
+import { Clock3, Loader2, MoreHorizontal } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
   compactCount,
@@ -87,6 +87,12 @@ function FeedPostCardBase({
   const imageState =
     controller.imageState[node.id] ?? (node.viewer_image_viewed ? "spent" : "locked");
 
+  /* The viewer's relationship to this author, as the server computed it for
+     this page (`friend_states_for`). One read, used by both the header
+     control and the label below it. */
+  const friendState: "none" | "outgoing" | "incoming" | "friends" =
+    controller.friendStates?.[node.author_id] ?? "none";
+
   /* The rail is drawn whenever something renders below this post in the same
      column — a reply, the composer that will become one, or the spinner that
      precedes them. */
@@ -157,12 +163,13 @@ function FeedPostCardBase({
               </span>
             )}
 
-            {/* Friend state, server-determined per loaded page (+ send,
-                ⏳ pending, ✓ friends). Hidden on official posts and on the
-                viewer's own posts. */}
-            {!official && !isMine && controller.onFriendAction && (
+            {/* Friend state, server-determined per loaded page. Hidden on
+                official posts and on the viewer's own posts — and hidden in
+                the "friends" state, where the header carries no control at
+                all and the word under the name does the talking. */}
+            {!official && !isMine && controller.onFriendAction && friendState !== "friends" && (
               <FriendButton
-                state={controller.friendStates?.[node.author_id] ?? "none"}
+                state={friendState}
                 authorId={node.author_id}
                 onAction={controller.onFriendAction}
               />
@@ -182,6 +189,14 @@ function FeedPostCardBase({
               <MoreHorizontal size={17} strokeWidth={2.4} />
             </button>
           </div>
+
+          {/* Friendship, spelled out. Rendered under the name it belongs to
+              and nowhere else: a second badge in the header would compete
+              with the verification mark, and this is a fact about the
+              relationship, not about the person. */}
+          {!official && !isMine && friendState === "friends" && (
+            <p className="feed-friends-note">friends</p>
+          )}
 
           {/* X's orientation line for a reply that's been lifted out of its
               parent's immediate context. Only shown past the first level,
@@ -336,11 +351,49 @@ function FeedPostCardBase({
 /**
  * The per-card friend affordance. State comes from `friend_states_for`
  * (server-computed); the button never trusts a locally-invented friendship.
+ * The dialog already prints the state on the plate it belongs to, so this is
+ * the control, not the status line:
  *
- *   +   not friends (tap to send a request)
- *   ⏳  request pending (tap is a no-op; the cooldown lives server-side)
- *   ✓   friends
+ *   person + plus   not friends (tap to send a request)
+ *   amber clock     request pending (tap is a no-op; the cooldown is server-side)
+ *   filled plate    they asked first (tap accepts)
+ *   (no control)    friends — the word "friends" sits under the name instead
+ *
+ * The mark is drawn here rather than taken from the icon set: the request is
+ * "a head with a plus at its side", and at 16px a stock `UserPlus` — whose
+ * plus is a separate stroked cross floating in a 24-unit grid — reads as a
+ * head *and* a cross rather than one glyph.
  */
+function FriendAddMark({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      focusable="false"
+    >
+      {/* Head. */}
+      <circle cx="9" cy="7.4" r="3.5" stroke="currentColor" strokeWidth="1.9" />
+      {/* Shoulders, left open where the plus lands so the two never collide. */}
+      <path
+        d="M3.2 19.7c0-3.35 2.6-5.55 5.8-5.55 1.05 0 2.02.25 2.83.7"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      {/* The plus, at the side of the head — lower-right, where a badge sits. */}
+      <path
+        d="M17.6 13.9v6.4M14.4 17.1h6.4"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function FriendButton({
   state,
   authorId,
@@ -351,21 +404,21 @@ function FriendButton({
   onAction: (authorId: string) => void;
 }) {
   const label =
-    state === "friends"
-      ? "You are friends"
-      : state === "outgoing"
-        ? "Friend request pending"
-        : state === "incoming"
-          ? "Respond to their friend request"
-          : "Add friend";
+    state === "outgoing"
+      ? "Friend request pending"
+      : state === "incoming"
+        ? "Respond to their friend request"
+        : "Add friend";
 
-  const interactive = state === "none" || state === "incoming";
+  /* Pending requests are the one non-interactive state: the cooldown lives
+     server-side, so a second tap cannot do anything but burn a request. */
+  const interactive = state !== "outgoing";
 
   return (
     <button
       type="button"
-      className={`feed-friend-btn shrink-0${state === "friends" ? " is-friends" : ""}${
-        state === "outgoing" ? " is-pending" : ""
+      className={`feed-friend-btn shrink-0${
+        state === "outgoing" ? " is-pending" : state === "incoming" ? " is-incoming" : ""
       }`}
       onClick={() => {
         if (interactive) onAction(authorId);
@@ -374,12 +427,10 @@ function FriendButton({
       title={label}
       aria-disabled={!interactive || undefined}
     >
-      {state === "friends" ? (
-        <Check size={14} strokeWidth={2.8} aria-hidden />
-      ) : state === "outgoing" ? (
-        <Clock3 size={13} strokeWidth={2.6} aria-hidden />
+      {state === "outgoing" ? (
+        <Clock3 size={14} strokeWidth={2.5} aria-hidden />
       ) : (
-        <Plus size={14} strokeWidth={2.8} aria-hidden />
+        <FriendAddMark />
       )}
     </button>
   );

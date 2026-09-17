@@ -2248,6 +2248,18 @@ html.viewport-locked body {
   animation: phoneTilt 7s var(--ease-soft) infinite;
 }
 
+/* The hero's live device: a slow three-dimensional drift, so the hardware
+   plate catches the light the way a real object being filmed does. The frame
+   itself is `.phone-plate`; this only owns the motion. */
+.phone-live {
+  transform-style: preserve-3d;
+  animation: phoneTilt 9s var(--ease-soft) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-live { animation: none; }
+}
+
 /* --- Legacy animation helpers (still referenced by screens) ------------- */
 
 @keyframes premium-fade-up {
@@ -7823,7 +7835,13 @@ body { scroll-behavior: smooth; }
    One glass rhythm for the whole dialog: every block is a rounded panel on
    the same 1rem grid, the same left edge, the same type scale — icon plate,
    perks card, disclosure note and history read as one composed column rather
-   than five stacked afterthoughts. */
+   than five stacked afterthoughts.
+
+   EVERY COLOUR HERE IS A THEME TOKEN. The first pass hard-coded
+   rgba(255,255,255,x) throughout, which is invisible on the light theme's
+   near-white glass — the panel went unreadable the moment the theme flipped.
+   Tokens (`--bridge-text*`, `--fill-*`, `--hairline`) invert with the theme,
+   so one declaration covers both. */
 
 .verification-panel {
   display: grid;
@@ -7837,10 +7855,10 @@ body { scroll-behavior: smooth; }
   padding: 1rem 1.125rem;
   list-style: none;
   border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--hairline);
   background: linear-gradient(160deg,
-    rgba(255, 255, 255, 0.055),
-    rgba(255, 255, 255, 0.02));
+    var(--fill-2),
+    var(--fill-1));
 }
 
 .verification-perks li {
@@ -7849,14 +7867,14 @@ body { scroll-behavior: smooth; }
   gap: 0.625rem;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--bridge-text);
   line-height: 1.5;
 }
 
 .verification-perks li svg {
   flex: none;
   margin-top: 0.15rem;
-  color: #a78bfa;
+  color: var(--theme-accent-purple);
 }
 
 .verification-note {
@@ -7864,18 +7882,151 @@ body { scroll-behavior: smooth; }
   align-items: flex-start;
   gap: 0.5rem;
   border-radius: 0.875rem;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--hairline);
+  background: var(--fill-1);
   padding: 0.75rem 0.875rem;
   font-size: 0.75rem;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--bridge-text-secondary);
 }
 
 .verification-note svg {
   flex: none;
   margin-top: 0.1rem;
-  color: rgba(255, 255, 255, 0.4);
+  color: var(--bridge-text-muted);
+}
+
+/* --- The submission confirmation ------------------------------------------
+   The receipt-shaped success state: seal, thanks, and a three-line receipt.
+   Deliberately not a toast — payment has been taken, and the user deserves a
+   record on the surface they are already looking at. */
+
+.verification-confirm {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+}
+
+.verification-seal-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+}
+
+.verification-seal {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--theme-accent-purple), var(--theme-accent-pink));
+  box-shadow:
+    0 12px 34px color-mix(in srgb, var(--theme-accent-purple) 38%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* One expanding ring, then it stops — a loop here would read as a spinner,
+   and the work is already done. */
+.verification-seal-ring {
+  position: absolute;
+  inset: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 45%, transparent);
+  animation: verification-seal-ring 1.6s var(--ease-out-quint) 1 both;
+}
+
+@keyframes verification-seal-ring {
+  0%   { transform: scale(0.7); opacity: 0.9; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+.verification-confirm-title {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--bridge-text);
+}
+
+.verification-confirm-copy {
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--bridge-text-secondary);
+}
+
+.verification-confirm-copy strong {
+  color: var(--bridge-text);
+  font-weight: 700;
+}
+
+.verification-receipt {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  border-radius: 1rem;
+  border: 1px solid var(--hairline);
+  background: var(--fill-1);
+  padding: 0.25rem 0.5rem;
+}
+
+.verification-receipt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--bridge-text-muted);
+}
+
+.verification-receipt-row + .verification-receipt-row {
+  border-top: 1px solid var(--hairline);
+}
+
+.verification-receipt-strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 700;
+  color: var(--bridge-text);
+}
+
+.verification-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.verification-pill.is-pending {
+  border: 1px solid color-mix(in srgb, var(--theme-warning) 34%, transparent);
+  background: color-mix(in srgb, var(--theme-warning) 12%, transparent);
+  color: var(--theme-warning);
+}
+
+.verification-history-block {
+  border-top: 1px solid var(--hairline);
+  padding-top: 1rem;
+}
+
+.verification-history-title {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.625rem;
+  color: var(--bridge-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .verification-history {
@@ -7890,8 +8041,8 @@ body { scroll-behavior: smooth; }
   gap: 0.75rem;
   padding: 0.55rem 0.75rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--hairline);
+  background: var(--fill-1);
   font-size: 0.75rem;
   line-height: 1.4;
 }
@@ -7901,12 +8052,12 @@ body { scroll-behavior: smooth; }
   align-items: center;
   gap: 0.4rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--bridge-text);
   white-space: nowrap;
 }
 
 .verification-history-row > span:last-child {
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--bridge-text-muted);
   text-align: right;
 }
 
@@ -7932,29 +8083,405 @@ body { scroll-behavior: smooth; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: var(--radius-full);
-  border: 1px solid color-mix(in srgb, var(--text-primary, #fff) 14%, transparent);
-  background: color-mix(in srgb, var(--text-primary, #fff) 5%, transparent);
-  color: var(--theme-text-muted, rgba(255, 255, 255, 0.6));
-  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+  /* Pink, because this is the one affirmative social action in the row and
+     the accent trio already reads as "Whisper" — the tick it replaced was
+     borrowed from a different vocabulary entirely. */
+  border: 1px solid color-mix(in srgb, var(--theme-accent-pink) 42%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-pink) 9%, transparent);
+  color: var(--theme-accent-pink);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 12%, transparent);
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease,
+    transform 120ms ease;
 }
 
 .feed-friend-btn:hover {
-  border-color: color-mix(in srgb, var(--theme-accent-from) 55%, transparent);
-  color: var(--theme-accent-from);
+  border-color: color-mix(in srgb, var(--theme-accent-pink) 60%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-pink) 16%, transparent);
 }
 
+.feed-friend-btn:active {
+  transform: scale(0.93);
+}
+
+.feed-friend-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--theme-accent-pink) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Pending request: the amber clock, still on the same plate. */
 .feed-friend-btn.is-pending {
-  color: var(--theme-warning, #fbbf24);
-  border-color: color-mix(in srgb, var(--theme-warning, #fbbf24) 35%, transparent);
+  border-color: color-mix(in srgb, var(--theme-warning) 36%, transparent);
+  background: color-mix(in srgb, var(--theme-warning) 10%, transparent);
+  color: var(--theme-warning);
 }
 
-.feed-friend-btn.is-friends {
-  color: var(--theme-accent-from);
-  border-color: color-mix(in srgb, var(--theme-accent-from) 45%, transparent);
-  background: color-mix(in srgb, var(--theme-accent-from) 12%, transparent);
+/* Incoming request: the affirmative plate, filled — this one is a decision
+   the viewer already has a reason to make. */
+.feed-friend-btn.is-incoming {
+  border-color: color-mix(in srgb, var(--theme-accent-pink) 62%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-pink) 20%, transparent);
+  color: var(--theme-accent-pink);
+}
+
+/* Already friends: the word, not a mark.
+   A tick in this slot meant three different things depending on who read it —
+   sent, seen, verified. Small lowercase type under the name says the one
+   thing it is, and says it once. */
+.feed-friends-note {
+  margin: 0.1rem 0 0;
+  padding-left: 0.0625rem;
+  color: color-mix(in srgb, var(--theme-accent-pink) 82%, var(--theme-text-muted));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+/* ===========================================================================
+   The hero device
+   ---------------------------------------------------------------------------
+   A photographic plate with a transparent screen aperture, with a live DOM
+   interface clipped into it and drawn *underneath* it — so the bezel, the
+   Dynamic Island and the titanium rails sit over the interface exactly as
+   they do over a real screen.
+
+   The plate is cropped to the device (740 x 1500, the hardware's own 0.4933
+   ratio) and the aperture's position inside it is measured from the source
+   image, not guessed: see `SCREEN` in components/PhoneMockup.tsx.
+   =========================================================================== */
+
+.phone-plate {
+  position: relative;
+  aspect-ratio: 740 / 1500;
+  /* The device is a 3D object standing on a surface: one slow drift, shared
+     with every other phone in the product (see `.phone-live`). */
+  perspective: 1400px;
+}
+
+.phone-plate-hardware {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  /* The cast light: a tight contact shadow plus the ambient pool a standing
+     object throws, tinted with the brand so it sits in the page rather than
+     being pasted onto it. */
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55))
+          drop-shadow(0 0 46px color-mix(in srgb, var(--theme-accent-purple) 26%, transparent));
+}
+
+.phone-plate-screen {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  /* Slightly inside the aperture so anti-aliased edges never peek past the
+     bezel drawn over them. */
+  border-radius: 11% / 5.2%;
+  background: #05060a;
+  /* A hairline of the device's own black inlay, so the interface meets the
+     bezel the way a lit screen does. */
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.85);
+}
+
+/* --- The app on the glass -------------------------------------------------
+   Everything here is sized in `em` against one container-relative base:
+   `.phone-app` sets `font-size: 4.44cqw`, i.e. 4.44% of the screen's own
+   width. That single number is what makes the interface scale with the
+   device — the same CSS renders a correct 236px phone in a phone-sized
+   viewport and a correct 300px one in the desktop hero, with no breakpoint
+   and no duplicated sizes.
+
+   Lucide icons are 1.4em via CSS (their `width`/`height` attributes are
+   presentation attributes, so the rule wins) — otherwise the type would
+   scale with the device and the icons would not. */
+
+.phone-plate-screen {
+  container-type: size;
+}
+
+.phone-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 4.44cqw;
+  background:
+    radial-gradient(120% 60% at 50% 38%, rgba(108, 59, 255, 0.16), transparent 70%),
+    #06060c;
+  color: #ffffff;
+}
+
+.phone-app svg.lucide {
+  width: 1.4em;
+  height: 1.4em;
+}
+
+/* 5.6% of the screen height is the iOS status bar, and the island in the
+   plate above occupies exactly that band — so the clock sits beside it. */
+.phone-app-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 5.6%;
+  padding: 0 5% 0 8%;
+  font-size: 0.95em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-app-signal {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.phone-app-signal i {
+  width: 0.32em;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.phone-app-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 1.7% 4.5% 1.9%;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 10, 16, 0.7);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+
+.phone-app-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.1em;
+  height: 2.1em;
+  flex: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.5), rgba(217, 70, 239, 0.34));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.phone-app-avatar svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.phone-app-name {
+  font-size: 0.96em;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.phone-app-presence {
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  color: #c4b5fd;
+  font-size: 0.72em;
+  line-height: 1.3;
+}
+
+.phone-app-dot {
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 999px;
+  background: #4ade80;
+  box-shadow: 0 0 0.5em rgba(74, 222, 128, 0.7);
+}
+
+/* `flex-end` is what makes it behave like a thread: messages stack from the
+   composer upward instead of starting at the top of an empty box. */
+.phone-app-thread {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.6em;
+  min-height: 0;
+  overflow: hidden;
+  padding: 3% 4.5% 1.2%;
+  mask-image: linear-gradient(180deg, transparent 0, #000 6%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 6%, #000 100%);
+}
+
+.phone-app-day {
+  align-self: center;
+  padding: 0.15em 0.6em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.7em;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.phone-app-row {
+  position: relative;
+  max-width: 82%;
+}
+
+.phone-app-row.is-theirs { align-self: flex-start; }
+.phone-app-row.is-mine { align-self: flex-end; }
+
+.phone-app-bubble {
+  position: relative;
+  padding: 0.56em 0.72em 0.42em;
+  border-radius: 1.25em;
+  color: #ffffff;
+  font-size: 1em;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+
+/* iOS tails are corner asymmetry, not triangles. */
+.phone-app-bubble.is-in {
+  border-top-left-radius: 0.33em;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.phone-app-bubble.is-out {
+  border-top-right-radius: 0.33em;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0.5em 1.3em rgba(108, 59, 255, 0.3);
+}
+
+.phone-app-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  margin-left: 0.4em;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 0.68em;
+  vertical-align: baseline;
+}
+
+.phone-app-voicelen {
+  flex: none;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.68em;
+}
+
+.phone-app-photo {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25em 1.25em 1.25em 0.33em;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0.7em 1.7em rgba(0, 0, 0, 0.35);
+}
+
+.phone-app-photo-time {
+  position: absolute;
+  right: 0.5em;
+  bottom: 0.35em;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.68em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.phone-app-play {
+  display: grid;
+  place-items: center;
+  width: 1.9em;
+  height: 1.9em;
+  flex: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.phone-chip-reaction {
+  position: absolute;
+  right: -0.3em;
+  bottom: -0.75em;
+  display: grid;
+  place-items: center;
+  width: 1.85em;
+  height: 1.85em;
+  border-radius: 999px;
+  background: rgba(20, 12, 32, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0.25em 0.8em rgba(0, 0, 0, 0.45);
+  font-size: 0.8em;
+}
+
+.phone-app-typingdot {
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 999px;
+  background: #a78bfa;
+}
+
+.phone-app-receipt {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 1.2em;
+  padding: 0 5% 0.2em;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.68em;
+  font-weight: 600;
+}
+
+.phone-app-receipt > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+}
+
+.phone-app-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 1.7% 4% 4.6%;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 10, 16, 0.7);
+}
+
+.phone-app-field {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.52em 0.75em;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.92em;
+}
+
+/* The home indicator sits over the composer's lower padding, the way iOS
+   floats it over whatever is beneath. */
+.phone-app-home {
+  position: absolute;
+  z-index: 5;
+  bottom: 1.4%;
+  left: 50%;
+  width: 34%;
+  height: 0.36em;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.34);
+  pointer-events: none;
+}
+
+.phone-app-mic {
+  display: grid;
+  place-items: center;
+  width: 2.3em;
+  height: 2.3em;
+  flex: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6c3bff, #d946ef);
+  color: #ffffff;
+  box-shadow: 0 0.35em 1.1em rgba(108, 59, 255, 0.45);
 }
 
 /* ===========================================================================

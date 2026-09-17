@@ -271,7 +271,15 @@ grant execute on function public.verified_author_ids(uuid[]) to authenticated, s
 --     "submitted" notification commit together or not at all.
 -- ---------------------------------------------------------------------------
 
-create or replace function public.purchase_verification_application(user_id uuid)
+-- NOTE (202609170002): this function declared its parameter as `user_id` and
+-- used it unqualified beside columns of the same name. PL/pgSQL's default
+-- `variable_conflict = error` made every call raise 42702
+-- (column reference "user_id" is ambiguous) before any coin moved, so no
+-- application could ever be submitted. The parameter is now `target_user` (the
+-- convention `ensure_coin_wallet` already uses) and every statement is aliased.
+-- Kept correct here so a fresh replay of the migrations never recreates the
+-- broken variant.
+create or replace function public.purchase_verification_application(target_user uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -284,54 +292,54 @@ begin
   -- The caller may only buy a review for THEMSELVES. The parameter exists so
   -- the route can be explicit; it is never trusted — it must equal the
   -- validated session's user id.
-  if auth.uid() is null or auth.uid() <> user_id then
+  if auth.uid() is null or auth.uid() <> target_user then
     return jsonb_build_object('success', false, 'error', 'unauthorized');
   end if;
 
-  if not exists (select 1 from public.profiles where id = user_id) then
+  if not exists (select 1 from public.profiles p where p.id = target_user) then
     return jsonb_build_object('success', false, 'error', 'user_not_found');
   end if;
 
   -- Locked for the duration of the transaction: two racing "Apply & Pay" taps
   -- serialize here instead of both reading "no pending application".
-  perform 1 from public.profiles where id = user_id for update;
+  perform 1 from public.profiles p where p.id = target_user for update;
 
-  if public.user_is_verified(user_id) then
+  if public.user_is_verified(target_user) then
     return jsonb_build_object('success', false, 'error', 'already_verified');
   end if;
 
   if exists (
     select 1 from public.verification_applications a
-    where a.user_id = user_id and a.status = 'pending'
+    where a.user_id = target_user and a.status = 'pending'
   ) then
     return jsonb_build_object('success', false, 'error', 'already_pending');
   end if;
 
-  perform public.ensure_coin_wallet(user_id);
+  perform public.ensure_coin_wallet(target_user);
 
-  update public.coins
-     set balance = balance - 40, updated_at = now()
-   where user_id = user_id and balance >= 40
-  returning balance into v_balance;
+  update public.coins c
+     set balance = c.balance - 40, updated_at = now()
+   where c.user_id = target_user and c.balance >= 40
+  returning c.balance into v_balance;
 
   if v_balance is null then
     return jsonb_build_object('success', false, 'error', 'insufficient_coins');
   end if;
 
   insert into public.verification_applications (user_id, status, amount_paid)
-  values (user_id, 'pending', 40)
+  values (target_user, 'pending', 40)
   returning id into v_application_id;
 
   insert into public.coin_transactions (user_id, transaction_type, amount, description, metadata)
-  values (user_id, 'spend', -40, 'Verification application',
+  values (target_user, 'spend', -40, 'Verification application',
           jsonb_build_object('application_id', v_application_id));
 
   insert into public.notifications (user_id, type, title, body, source_id)
   values (
-    user_id,
+    target_user,
     'verification',
     'Verification application submitted',
-    'Your verification application has been submitted and is awaiting review.',
+    'Your verification application has been submitted and is awaiting review by Whisper Officials.',
     v_application_id
   )
   on conflict do nothing;

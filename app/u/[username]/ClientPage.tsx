@@ -74,7 +74,7 @@ export default function PublicProfile() {
   const [profile, setProfile] = useState<PublicProfileRow | null>(null);
   const [checkingProfile, setCheckingProfile] = useState(true);
   /* Server-computed (profile_is_verified_by_username): true only while the
-     owner has moderator-approved verification that hasn't expired. */
+     owner has Whisper Officials–approved verification that hasn't expired. */
   const [ownerVerified, setOwnerVerified] = useState(false);
   const [message, setMessage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -420,7 +420,7 @@ export default function PublicProfile() {
               <span className="min-w-0 truncate">{displayName || `@${username}`}</span>
               {ownerVerified && (
                 <span className="flex-none">
-                  <VerifiedBadge size="sm" title={`${displayName || `@${username}`} · Verified by Whisper moderators`} />
+                  <VerifiedBadge size="sm" title={`${displayName || `@${username}`} · Verified by Whisper Officials`} />
                 </span>
               )}
             </h1>

@@ -46,3 +46,52 @@ assert.deepEqual(ids(render({ root: false, 'reply-a': true })), ['root']);
 assert.deepEqual(ids(render({}, { root: true })), ['root']);
 assert.match(render({ root: true }), /Replies and reply box — 1 reply/);
 console.log('PASS actual feed rendering: collapsed root, immediate replies only, independent nested branches, sibling isolation, counts, parent collapse and composer isolation');
+
+/* ---------------------------------------------------------------------------
+ * The friend affordance, rendered.
+ *
+ * The request was for "a small person's head with a plus at its side" while
+ * two people are not friends, and — once they are — for the word "friends"
+ * under the name instead of a tick. A tick in that slot meant three different
+ * things (sent, seen, verified) and none of them was "we are friends".
+ *
+ * These assertions run the real component and read the real markup, so the
+ * swap is verified rather than described.
+ * ------------------------------------------------------------------------- */
+function renderFriend(state) {
+  return renderToStaticMarkup(React.createElement(FeedPostCard, {
+    node: make('author-1'), depth: 0,
+    controller: {
+      myId: 'viewer', replyCost: 0, reducedMotion: true,
+      expanded: {}, replyOpen: {}, likeCount: {}, liked: {}, replyText: {}, replySending: {},
+      threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
+      friendStates: state ? { 'author-1': state } : {},
+      onFriendAction: noop,
+      onToggleLike: noop, onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop,
+      onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop,
+      onOpenImage: noop, onOpenMenu: noop,
+    },
+  }));
+}
+
+const friendHtml = renderFriend('none');
+assert.match(friendHtml, /aria-label="Add friend"/, 'a stranger gets an add control');
+assert.match(friendHtml, /<svg[^>]*viewBox="0 0 24 24"[^>]*>.*?<circle cx="9" cy="7\.4"/, 'drawn as a head…');
+assert.match(friendHtml, /M17\.6 13\.9v6\.4M14\.4 17\.1h6\.4/, '…with a plus at its side');
+assert.match(friendHtml, /class="feed-friend-btn/, 'on the pink plate');
+assert.doesNotMatch(friendHtml, /friends<\/p>/, 'and not yet labelled');
+
+const outgoingHtml = renderFriend('outgoing');
+assert.match(outgoingHtml, /aria-label="Friend request pending"/);
+assert.match(outgoingHtml, /is-pending/, 'pending keeps its own colour');
+
+const friendsHtml = renderFriend('friends');
+assert.match(friendsHtml, /class="feed-friends-note">friends<\/p>/, 'friendship is written, not marked');
+assert.doesNotMatch(friendsHtml, /feed-friend-btn/, 'and carries no control at all');
+assert.doesNotMatch(friendsHtml, /aria-label="You are friends"/, 'the tick button is gone');
+
+const css = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8');
+assert.match(css, /\.feed-friend-btn \{[^}]*--theme-accent-pink/, 'the plate is pink');
+assert.match(css, /\.feed-friends-note \{/, 'the word has its own minimal style');
+
+console.log('PASS friend affordance: head-with-plus to add, the word "friends" once friends');

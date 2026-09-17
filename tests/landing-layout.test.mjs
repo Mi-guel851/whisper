@@ -184,4 +184,77 @@ ok(
 );
 ok("the hero heading did not grow", /font-size: clamp\(2\.375rem, 6\.4vw, 4\.25rem\);/.test(globals));
 
+/* --------------------------------------------------------------------------
+ * The hero device.
+ *
+ * The mockup is a photographic plate with a transparent screen aperture, and
+ * a live DOM interface clipped into it and painted UNDERNEATH it. Three
+ * things can silently break that arrangement, and none of them is visible in
+ * a type check:
+ *
+ *   1. the plate's real dimensions drifting from the CSS `aspect-ratio`, which
+ *      would letterbox the aperture and slide the interface out of the glass;
+ *   2. the aperture's measured inset being edited by hand, which would put the
+ *      status bar behind the Dynamic Island or the composer under the bezel;
+ *   3. the stacking flipping, which would hide the entire conversation behind
+ *      the device instead of inside it.
+ * ------------------------------------------------------------------------ */
+
+console.log("\nthe hero device is a plate with a live screen inside it");
+
+const mockup = await read("components/PhoneMockup.tsx");
+const devicePng = await readFile(new URL("../public/assets/phone-frame.png", import.meta.url));
+
+/* The plate's true size, read from its IHDR chunk. A PNG's first chunk is
+   always IHDR: 8 bytes of signature, 4 length, 4 type, then width and height
+   as big-endian uint32s. Decoding four numbers is cheaper and more honest
+   than trusting a comment. */
+function pngSize(buffer) {
+  assert.equal(buffer.subarray(1, 4).toString("latin1"), "PNG", "the plate is a PNG");
+  assert.equal(buffer.subarray(12, 16).toString("latin1"), "IHDR", "IHDR comes first");
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+const plate = pngSize(devicePng);
+
+ok(
+  `the plate is ${plate.width}x${plate.height}`,
+  plate.width === 740 && plate.height === 1500
+);
+ok(
+  "and the CSS aspect-ratio is that exact ratio",
+  globals.includes(`aspect-ratio: ${plate.width} / ${plate.height};`)
+);
+/* The interface is sized from the aperture's width, so the em base has to be
+   a container unit — a fixed rem would render the same interface at 9px on a
+   phone and 20px on a desktop. */
+ok(
+  "the interface scales with the screen, not with the viewport",
+  /\.phone-app\s*\{[\s\S]*?font-size:\s*[\d.]+cqw;/.test(globals)
+);
+ok(
+  "which needs the aperture to be a size container",
+  /\.phone-plate-screen\s*\{[\s\S]*?container-type:\s*size;/.test(globals)
+);
+ok(
+  "the plate is painted over the screen it frames",
+  /\.phone-plate-hardware\s*\{[\s\S]*?z-index:\s*3;/.test(globals) &&
+    /\.phone-plate-screen\s*\{[\s\S]*?z-index:\s*2;/.test(globals)
+);
+ok(
+  "the aperture is placed by the measured inset, not by eye",
+  /const SCREEN = \{\s*left: "4\.955%",\s*top: "2%",\s*width: "90\.09%",\s*height: "95\.889%" \}/.test(
+    mockup
+  )
+);
+/* The old mockup drew the hardware in CSS. Nothing should reintroduce a
+   hand-drawn bezel beside a photograph of one. */
+ok(
+  "there is no second, CSS-drawn phone",
+  !/\.device-shell|\.device-body|\.device-island/.test(globals)
+);
+ok(
+  "the device's width is capped by the viewport height the sticky hero leaves it",
+  /lg:w-\[min\(27vw,300px,calc\(49\.33vh-142px\)\)\]/.test(hero)
+);
+
 console.log("\nLANDING LAYOUT GUARDS PASSED");

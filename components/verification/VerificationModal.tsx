@@ -29,12 +29,27 @@ import {
 } from "@/lib/verification";
 
 /**
- * The verification center: pitch -> pay -> pending -> verdict, plus history.
+ * The verification center: pitch -> pay -> submitted -> pending -> verdict,
+ * plus history.
  *
  * What it NEVER shows: a badge after payment. Paying buys a review; the badge
- * only appears once a moderator approves, and only until `expires_at` passes
- * (which this component re-checks itself, so an expired sweep can't leave a
- * stale badge on screen).
+ * only appears once a Whisper Official approves it, and only until `expires_at`
+ * passes (which this component re-checks itself, so an expired sweep can't
+ * leave a stale badge on screen).
+ *
+ * THE SUCCESS CONFIRMATION IS A STATE, NOT A FLASH
+ *
+ * `apply()` used to flip to "submitted" and immediately refresh, whose
+ * `phaseFromStatus()` maps a pending application back to "pending" — so the
+ * confirmation existed for one round trip and was then overwritten by the
+ * status screen. Nobody ever read it. `refresh({ keepPhase: true })` now
+ * updates the data underneath without touching the phase, and the
+ * confirmation stays until the user answers it.
+ *
+ * COLOR: every phase reads from the theme tokens (`--bridge-text`,
+ * `--fill-*`, `--hairline`, the accent trio) and never from literal white.
+ * Hard-coded `text-white` was legible over the dark glass and *invisible*
+ * over the light one — white type on a near-white panel, the reported bug.
  *
  * The `onStatusChange` callback lets the hosting page refresh its own badge
  * state after the status moves.
@@ -82,9 +97,34 @@ const PERKS = [
   "Verified badge on your profile",
   "Verified badge on eligible public posts",
   "Longer public posts (up to 600 characters)",
-  "Reviewed by Whisper moderators",
+  "Reviewed by Whisper Officials",
   `Verification lasts ${VERIFICATION_DAYS} days`,
 ];
+
+/* One accent per phase mood, all derived from the theme so the plates tint
+   instead of glare in either theme. */
+const TONES = {
+  violet: {
+    halo: "color-mix(in srgb, var(--theme-accent-purple) 20%, transparent)",
+    ring: "color-mix(in srgb, var(--theme-accent-purple) 34%, transparent)",
+    col: "var(--theme-accent-purple)",
+  },
+  amber: {
+    halo: "color-mix(in srgb, var(--theme-warning) 16%, transparent)",
+    ring: "color-mix(in srgb, var(--theme-warning) 32%, transparent)",
+    col: "var(--theme-warning)",
+  },
+  rose: {
+    halo: "color-mix(in srgb, var(--theme-error) 14%, transparent)",
+    ring: "color-mix(in srgb, var(--theme-error) 30%, transparent)",
+    col: "var(--theme-error)",
+  },
+  green: {
+    halo: "color-mix(in srgb, var(--theme-success) 16%, transparent)",
+    ring: "color-mix(in srgb, var(--theme-success) 32%, transparent)",
+    col: "var(--theme-success)",
+  },
+} as const;
 
 /* The phase's small plate + heading pair. Every phase opens with the same
    shape — a tinted circle over a bold line — so state changes feel like the
@@ -95,29 +135,12 @@ function PhaseLead({
   title,
   children,
 }: {
-  tone: "violet" | "amber" | "rose";
+  tone: keyof typeof TONES;
   icon: React.ReactNode;
   title: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const tones: Record<string, { halo: string; ring: string; color: string }> = {
-    violet: {
-      halo: "linear-gradient(135deg, rgba(108, 59, 255, 0.3), rgba(217, 70, 239, 0.22))",
-      ring: "rgba(139, 92, 246, 0.4)",
-      color: "#c4b5fd",
-    },
-    amber: {
-      halo: "rgba(245, 158, 11, 0.14)",
-      ring: "rgba(245, 158, 11, 0.3)",
-      color: "#fcd34d",
-    },
-    rose: {
-      halo: "rgba(244, 63, 94, 0.14)",
-      ring: "rgba(244, 63, 94, 0.3)",
-      color: "#fda4af",
-    },
-  };
-  const t = tones[tone];
+  const t = TONES[tone];
 
   return (
     <div className="flex items-start gap-3.5">
@@ -126,23 +149,56 @@ function PhaseLead({
         style={{
           background: t.halo,
           border: `1px solid ${t.ring}`,
-          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
+          boxShadow: "var(--elev-2)",
         }}
       >
         {icon}
       </span>
       <div className="min-w-0 pt-0.5">
         <div
-          className="flex flex-wrap items-center gap-2 text-[15px] font-bold leading-snug text-white"
-          style={{ letterSpacing: "-0.01em" }}
+          className="flex flex-wrap items-center gap-2 text-[15px] font-bold leading-snug"
+          style={{ color: "var(--bridge-text)", letterSpacing: "-0.01em" }}
         >
           {title}
         </div>
         {children && (
-          <p className="mt-1 text-xs leading-5 text-white/50">{children}</p>
+          <p
+            className="mt-1 text-xs leading-5"
+            style={{ color: "var(--bridge-text-secondary)" }}
+          >
+            {children}
+          </p>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The confirmation seal. A gradient disc, a spring-scaled tick, and one
+ * expanding ring — the whole vocabulary of "it went through", in three
+ * elements, and nothing at all for reduced-motion users.
+ */
+function SuccessSeal({ reduced }: { reduced: boolean }) {
+  return (
+    <span className="verification-seal-wrap" aria-hidden>
+      {!reduced && <span className="verification-seal-ring" />}
+      <motion.span
+        className="verification-seal"
+        initial={reduced ? false : { scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: "spring", stiffness: 240, damping: 16 }}
+      >
+        <motion.span
+          className="grid place-items-center"
+          initial={reduced ? false : { scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 300, damping: 18, delay: reduced ? 0 : 0.12 }}
+        >
+          <CheckCircle2 size={30} strokeWidth={2.4} style={{ color: "#ffffff" }} />
+        </motion.span>
+      </motion.span>
+    </span>
   );
 }
 
@@ -162,13 +218,21 @@ export default function VerificationModal({
   const [status, setStatus] = useState<VerificationStatus | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
+  /* The moment of submission, captured locally so the confirmation can say
+     "just now" even before the refreshed status arrives. */
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    const fresh = await fetchMyVerificationStatus();
-    setStatus(fresh);
-    setPhase(phaseFromStatus(fresh));
-    onStatusChange?.(fresh);
-  }, [onStatusChange]);
+  const refresh = useCallback(
+    async (options?: { keepPhase?: boolean }) => {
+      const fresh = await fetchMyVerificationStatus();
+      setStatus(fresh);
+      /* `keepPhase` is what lets the confirmation survive its own refresh —
+         see the note at the top of the file. */
+      if (!options?.keepPhase) setPhase(phaseFromStatus(fresh));
+      onStatusChange?.(fresh);
+    },
+    [onStatusChange]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -196,8 +260,12 @@ export default function VerificationModal({
     const result = await applyForVerification();
     if (result.ok) {
       /* Pending Review — the honest state after payment. No badge here. */
+      setSubmittedAt(new Date().toISOString());
       setPhase("submitted");
-      void refresh();
+      showToast("Application submitted — Whisper Officials are reviewing it.", {
+        variant: "success",
+      });
+      void refresh({ keepPhase: true });
       return;
     }
 
@@ -220,12 +288,18 @@ export default function VerificationModal({
         transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const },
       };
 
+  /* The submitted row's timestamp: the refresh may not have landed yet, so the
+     local capture stands in until it does. */
+  const submittedLine = submittedAt
+    ? new Date(submittedAt).toLocaleString([], { hour: "numeric", minute: "2-digit" })
+    : "Just now";
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Get Verified"
-      description="Moderator-approved verification for your profile and public posts."
+      title={phase === "submitted" ? "You're all set" : "Get Verified"}
+      description="Whisper Officials review every verification application."
       size="md"
       glass
     >
@@ -235,7 +309,8 @@ export default function VerificationModal({
             <motion.div
               key="loading"
               {...pop}
-              className="flex items-center justify-center gap-2 py-12 text-sm text-white/60"
+              className="flex items-center justify-center gap-2 py-12 text-sm"
+              style={{ color: "var(--bridge-text-secondary)" }}
             >
               <Loader2 size={18} className="animate-spin" aria-hidden />
               Checking your status…
@@ -250,24 +325,31 @@ export default function VerificationModal({
                 <span
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
                   style={{
-                    background: "linear-gradient(135deg, rgba(108, 59, 255, 0.3), rgba(217, 70, 239, 0.22))",
-                    border: "1px solid rgba(139, 92, 246, 0.4)",
-                    boxShadow: "0 8px 24px rgba(108, 59, 255, 0.22)",
+                    background: TONES.violet.halo,
+                    border: `1px solid ${TONES.violet.ring}`,
+                    boxShadow: "var(--elev-1)",
                   }}
                 >
-                  <BadgeCheck size={20} aria-hidden style={{ color: "#c4b5fd" }} />
+                  <BadgeCheck size={20} aria-hidden style={{ color: TONES.violet.col }} />
                 </span>
-                <p className="text-[13px] leading-5 text-white/60">
+                <p className="text-[13px] leading-5" style={{ color: "var(--bridge-text-secondary)" }}>
                   {phase === "rejected" && "Your last application wasn't approved — you can submit a new one anytime."}
                   {phase === "expired" && "Your verification has ended — reapply to get your badge back."}
-                  {phase === "pitch" && "Stand out on Whisper with a moderator-approved badge next to your name."}
+                  {phase === "pitch" && "Stand out on Whisper with a Whisper Officials–approved badge next to your name."}
                 </p>
               </div>
 
               {phase === "rejected" && status?.latest?.rejection_reason && (
-                <div className="verification-note" style={{ borderColor: "rgba(244, 63, 94, 0.25)", background: "rgba(244, 63, 94, 0.08)" }}>
-                  <XCircle size={14} aria-hidden style={{ color: "#fda4af", flex: "none", marginTop: "0.1rem" }} />
-                  <span style={{ color: "rgba(255, 220, 226, 0.85)" }}>
+                <div
+                  className="verification-note"
+                  style={{
+                    borderColor: "color-mix(in srgb, var(--theme-error) 28%, transparent)",
+                    background: "color-mix(in srgb, var(--theme-error) 8%, transparent)",
+                    color: "var(--bridge-text)",
+                  }}
+                >
+                  <XCircle size={14} aria-hidden style={{ color: "var(--theme-error)" }} />
+                  <span>
                     <span className="font-semibold">Why it wasn&apos;t approved:</span>{" "}
                     {status.latest.rejection_reason}
                   </span>
@@ -287,7 +369,7 @@ export default function VerificationModal({
                 <ShieldCheck size={14} aria-hidden />
                 <span>
                   Payment does not guarantee approval — every application is
-                  reviewed by Whisper moderators, and the badge only appears
+                  reviewed by Whisper Officials, and the badge only appears
                   after approval.
                 </span>
               </div>
@@ -295,9 +377,15 @@ export default function VerificationModal({
               {error && (
                 <div
                   className="verification-note"
-                  style={{ borderColor: "rgba(245, 158, 11, 0.3)", background: "rgba(245, 158, 11, 0.08)", color: "#fde68a" }}
+                  role="alert"
+                  style={{
+                    borderColor: "color-mix(in srgb, var(--theme-warning) 32%, transparent)",
+                    background: "color-mix(in srgb, var(--theme-warning) 9%, transparent)",
+                    color: "var(--bridge-text)",
+                  }}
                 >
-                  {error}
+                  <XCircle size={14} aria-hidden style={{ color: "var(--theme-warning)" }} />
+                  <span>{error}</span>
                 </div>
               )}
 
@@ -318,48 +406,67 @@ export default function VerificationModal({
           )}
 
           {phase === "applying" && (
-            <motion.div {...pop} key="applying" className="flex flex-col items-center justify-center py-12 text-center">
-              <Loader2 size={26} className="mb-3 animate-spin" aria-hidden style={{ color: "#c4b5fd" }} />
-              <p className="text-sm font-semibold text-white">Processing your application…</p>
-              <p className="mt-1 text-xs text-white/45">Deducting {VERIFICATION_COST} coins securely.</p>
+            <motion.div
+              {...pop}
+              key="applying"
+              className="flex flex-col items-center justify-center py-12 text-center"
+            >
+              <Loader2
+                size={26}
+                className="mb-3 animate-spin"
+                aria-hidden
+                style={{ color: "var(--theme-accent-purple)" }}
+              />
+              <p className="text-sm font-semibold" style={{ color: "var(--bridge-text)" }}>
+                Processing your application…
+              </p>
+              <p className="mt-1 text-xs" style={{ color: "var(--bridge-text-muted)" }}>
+                Deducting {VERIFICATION_COST} coins securely.
+              </p>
             </motion.div>
           )}
 
           {phase === "submitted" && (
             <motion.div {...pop} key="submitted" className="verification-panel">
-              <PhaseLead
-                tone="violet"
-                icon={
-                  <motion.span
-                    className="grid place-items-center"
-                    initial={reduced ? false : { scale: 0.6, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ type: "spring", stiffness: 260, damping: 18 }}
-                  >
-                    <CheckCircle2 size={24} aria-hidden style={{ color: "#c4b5fd" }} />
-                  </motion.span>
-                }
-                title="Application submitted successfully"
-              >
-                Your verification application is now being reviewed by Whisper
-                moderators. Your verified badge will appear on your profile
-                once it has been approved — you&apos;ll receive a notification
-                when the review is completed.
-              </PhaseLead>
+              <div className="verification-confirm" role="status">
+                <SuccessSeal reduced={reduced} />
 
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.035] px-4 py-3">
-                <span className="text-xs font-medium text-white/50">Current status</span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-200/90">
-                  <Clock3 size={12} aria-hidden /> Pending Review
-                </span>
+                <div className="text-center">
+                  <p className="verification-confirm-title">Thanks for applying</p>
+                  <p className="verification-confirm-copy">
+                    Your application has been submitted and is now being
+                    reviewed by <strong>Whisper Officials</strong>. Your badge
+                    appears on your profile the moment it&apos;s approved —
+                    you&apos;ll get a notification either way.
+                  </p>
+                </div>
+
+                <div className="verification-receipt">
+                  <div className="verification-receipt-row">
+                    <span>Status</span>
+                    <span className="verification-pill is-pending">
+                      <Clock3 size={12} aria-hidden /> Pending review
+                    </span>
+                  </div>
+                  <div className="verification-receipt-row">
+                    <span>Coins paid</span>
+                    <span className="verification-receipt-strong">
+                      <Coins size={12} aria-hidden /> {VERIFICATION_COST}
+                    </span>
+                  </div>
+                  <div className="verification-receipt-row">
+                    <span>Submitted</span>
+                    <span className="verification-receipt-strong">{submittedLine}</span>
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <Button variant="secondary" onClick={onClose}>
-                  Close
+                  Done
                 </Button>
                 <Button variant="primary" onClick={() => void refresh()}>
-                  View Status
+                  View status
                 </Button>
               </div>
             </motion.div>
@@ -369,21 +476,23 @@ export default function VerificationModal({
             <motion.div {...pop} key="pending" className="verification-panel">
               <PhaseLead
                 tone="amber"
-                icon={<Clock3 size={24} aria-hidden style={{ color: "#fcd34d" }} />}
+                icon={<Clock3 size={24} aria-hidden style={{ color: TONES.amber.col }} />}
                 title="Application under review"
               >
-                Your application is being reviewed by Whisper moderators.
+                Your application is being reviewed by Whisper Officials.
                 You&apos;ll receive a notification once the review is completed.
               </PhaseLead>
 
               {status?.latest?.submitted_at && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.035] px-4 py-3 text-xs">
-                  <span className="font-medium text-white/50">
-                    Submitted {new Date(status.latest.submitted_at).toLocaleString()}
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-white/70">
-                    <Coins size={12} aria-hidden /> {VERIFICATION_COST} paid
-                  </span>
+                <div className="verification-receipt">
+                  <div className="verification-receipt-row">
+                    <span>
+                      Submitted {new Date(status.latest.submitted_at).toLocaleString()}
+                    </span>
+                    <span className="verification-receipt-strong">
+                      <Coins size={12} aria-hidden /> {VERIFICATION_COST} paid
+                    </span>
+                  </div>
                 </div>
               )}
             </motion.div>
@@ -392,7 +501,7 @@ export default function VerificationModal({
           {phase === "active" && (
             <motion.div {...pop} key="active" className="verification-panel">
               <PhaseLead
-                tone="violet"
+                tone="green"
                 icon={
                   <motion.span
                     className="grid place-items-center"
@@ -400,7 +509,7 @@ export default function VerificationModal({
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: "spring", stiffness: 260, damping: 18 }}
                   >
-                    <Sparkles size={22} aria-hidden style={{ color: "#c4b5fd" }} />
+                    <Sparkles size={22} aria-hidden style={{ color: TONES.green.col }} />
                   </motion.span>
                 }
                 title={
@@ -413,29 +522,31 @@ export default function VerificationModal({
                 Apply again to stay verified.
               </PhaseLead>
 
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.035] px-4 py-3 text-xs">
-                <span className="font-medium text-white/50">Verified until</span>
-                <span className="font-bold text-white">
-                  {formatVerifiedUntil(status?.expires_at ?? status?.latest?.expires_at ?? null)}
-                </span>
+              <div className="verification-receipt">
+                <div className="verification-receipt-row">
+                  <span>Verified until</span>
+                  <span className="verification-receipt-strong">
+                    {formatVerifiedUntil(status?.expires_at ?? status?.latest?.expires_at ?? null)}
+                  </span>
+                </div>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
         {showHistory && status?.history && status.history.length > 0 && (
-          <div className="border-t border-white/[0.07] pt-4">
-            <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white/40">
+          <div className="verification-history-block">
+            <p className="verification-history-title">
               <History size={12} aria-hidden /> Verification history
             </p>
             <div className="verification-history">
               {status.history.slice(0, 5).map((application) => (
                 <div key={application.id} className="verification-history-row">
                   <span>
-                    {application.status === "approved" && <ShieldCheck size={13} className="text-emerald-300" aria-hidden />}
-                    {application.status === "pending" && <Clock3 size={13} className="text-amber-300" aria-hidden />}
-                    {application.status === "rejected" && <XCircle size={13} className="text-rose-300" aria-hidden />}
-                    {application.status === "expired" && <History size={13} className="text-white/40" aria-hidden />}
+                    {application.status === "approved" && <ShieldCheck size={13} aria-hidden style={{ color: "var(--theme-success)" }} />}
+                    {application.status === "pending" && <Clock3 size={13} aria-hidden style={{ color: "var(--theme-warning)" }} />}
+                    {application.status === "rejected" && <XCircle size={13} aria-hidden style={{ color: "var(--theme-error)" }} />}
+                    {application.status === "expired" && <History size={13} aria-hidden style={{ color: "var(--bridge-text-muted)" }} />}
                     <span className="capitalize">{application.status}</span>
                   </span>
                   <span>

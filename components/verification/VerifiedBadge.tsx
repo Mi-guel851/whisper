@@ -25,7 +25,7 @@ export default function VerifiedBadge({
   /** Accessible description; defaults to the standard one. */
   title?: string;
 }) {
-  const label = title ?? "Verified by Whisper moderators";
+  const label = title ?? "Verified by Whisper Officials";
 
   if (size === "compact") {
     return (

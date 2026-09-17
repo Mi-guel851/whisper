@@ -233,7 +233,19 @@ export default function Hero() {
             }}
           />
 
-          <PhoneMockup widthClassName="w-[min(80vw,300px)] sm:w-[330px] lg:w-[min(30vw,352px)]" />
+          {/* Widths, not heights. The plate carries the hardware's own
+              aspect ratio, so one number sizes the whole device — and the
+              `lg` cap is a viewport-height calculation, not a taste call:
+              the hero is `lg:sticky`, and a pinned block taller than the
+              viewport leaves its bottom permanently below the fold (see the
+              note in app/page.tsx). `49.33vh - 142px` is the widest 0.4933
+              phone that still fits under the navbar and the section's
+              padding. On tall screens the 300px cap wins and the device is
+              full size. */}
+          <PhoneMockup
+            widthClassName="w-[min(62vw,244px)] sm:w-[286px] lg:w-[min(27vw,300px,calc(49.33vh-142px))]"
+            className="phone-live"
+          />
 
           {/* Chip: new message arriving (top-left). */}
           <HeroChip side="left" delay={1.0} className="left-[-24%] top-[7%] xl:left-[-38%]">
