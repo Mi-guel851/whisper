@@ -19,7 +19,9 @@ import {
 } from "lucide-react";
 
 import Logo from "@/components/Logo";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { supabase } from "@/lib/supabase/client";
+import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import {
   getNavBadges,
   getNavBadgesServerSnapshot,
@@ -85,6 +87,9 @@ export default function DashboardSidebar({ profile }: { profile: DashboardProfil
   }
 
   const avatar = profile.avatar_url || generatedAvatarUrl(profile.id);
+  /* The owner sees their own seal here the moment it's approved — the same
+     batch every other surface reads, so no second mechanism to drift. */
+  const ownVerified = useVerifiedUsers([profile.id])(profile.id);
 
   return (
     <aside className="dashboard-sidebar" aria-label="Dashboard navigation">
@@ -125,7 +130,10 @@ export default function DashboardSidebar({ profile }: { profile: DashboardProfil
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={avatar} alt="" className="dashboard-side-avatar" />
         <Link href="/profile" className="min-w-0 flex-1">
-          <strong className="block truncate">{profile.display_name || profile.username}</strong>
+          <strong className="flex items-center gap-1">
+            <span className="truncate">{profile.display_name || profile.username}</span>
+            {ownVerified && <VerifiedBadge size="compact" />}
+          </strong>
           <span className="block truncate">@{profile.username}</span>
         </Link>
         <button type="button" onClick={logout} className="dashboard-side-logout" aria-label="Log out">

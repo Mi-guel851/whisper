@@ -55,7 +55,7 @@ function HeroChip({
 
   return (
     <motion.div
-      className={`hero-chip hidden sm:flex ${className}`}
+      className={`hero-chip flex ${className}`}
       initial={reduced ? { opacity: 0 } : { opacity: 0, x: side === "left" ? -24 : 24 }}
       animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
       transition={{ delay, duration: 0.6, ease: [0.34, 1.56, 0.64, 1] }}
@@ -100,7 +100,7 @@ export default function Hero() {
         {/* Trust pill: avatar stack + live pulse + today's volume. */}
         <motion.div
           variants={respectMotion(staggerItem, reduced)}
-          className="home-pill mb-6 inline-flex"
+          className="home-pill mb-6 inline-flex max-w-full"
         >
           <span className="flex shrink-0 -space-x-1.5" aria-hidden>
             {PILL_AVATARS.map(({ letter, background }) => (
@@ -114,7 +114,7 @@ export default function Hero() {
             ))}
           </span>
           <span className="hero-chip-live shrink-0" aria-hidden />
-          <span>
+          <span className="truncate">
             <CountUp to={120000} suffix="+" /> messages sent today
           </span>
         </motion.div>
@@ -172,13 +172,16 @@ export default function Hero() {
           />
         </motion.div>
 
-        {/* --- Scoreboard --- */}
+        {/* --- Scoreboard ---
+            Three stats, two dividers and four gaps measured ~312px — wider
+            than a 320px phone's 288px column, so the row overflowed its own
+            section. Base sizes fit 288px; sm+ restores the full measure. */}
         <motion.div
           variants={respectMotion(staggerItem, reduced)}
-          className="mt-9 flex items-center justify-center gap-5 sm:gap-7 lg:justify-start"
+          className="mt-9 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 sm:gap-7 lg:justify-start"
         >
           {HERO_STATS.map((stat, index) => (
-            <div key={stat.label} className="flex items-center gap-5 sm:gap-7">
+            <div key={stat.label} className="flex items-center gap-4 sm:gap-7">
               {index > 0 && (
                 <span
                   aria-hidden
@@ -188,13 +191,13 @@ export default function Hero() {
               )}
               <div className="text-center lg:text-left">
                 <p
-                  className="text-[22px] font-extrabold leading-tight tracking-[-0.025em] tabular-nums"
+                  className="text-lg font-extrabold leading-tight tracking-[-0.025em] tabular-nums sm:text-[22px]"
                   style={{ color: "var(--bridge-text)" }}
                 >
                   {stat.value}
                 </p>
                 <p
-                  className="mt-0.5 text-xs font-medium"
+                  className="mt-0.5 text-[11px] font-medium sm:text-xs"
                   style={{ color: "var(--bridge-text-muted)" }}
                 >
                   {stat.label}
@@ -247,8 +250,10 @@ export default function Hero() {
             className="phone-live"
           />
 
-          {/* Chip: new message arriving (top-left). */}
-          <HeroChip side="left" delay={1.0} className="left-[-24%] top-[7%] xl:left-[-38%]">
+          {/* Chip: new message arriving (top-left). Mobile positions overlap the
+              glass like a real notification — beside the phone, never past the
+              viewport edge (see the compact sizing below 40rem). */}
+          <HeroChip side="left" delay={1.0} className="left-[-14%] top-[5%] sm:left-[-24%] sm:top-[7%] xl:left-[-38%]">
             <span
               aria-hidden
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base"
@@ -267,7 +272,7 @@ export default function Hero() {
           </HeroChip>
 
           {/* Chip: who's on your link right now (top-right). */}
-          <HeroChip side="right" delay={1.35} className="right-[-20%] top-[-2%] xl:right-[-32%]">
+          <HeroChip side="right" delay={1.35} className="right-[-12%] top-[-3%] sm:right-[-20%] sm:top-[-2%] xl:right-[-32%]">
             <span className="flex shrink-0 -space-x-1" aria-hidden>
               {PILL_AVATARS.map(({ letter, background }) => (
                 <span
@@ -286,7 +291,7 @@ export default function Hero() {
           </HeroChip>
 
           {/* Chip: today's volume (bottom-right). */}
-          <HeroChip side="right" delay={1.7} className="bottom-[16%] right-[-18%] flex-col xl:right-[-28%]">
+          <HeroChip side="right" delay={1.7} className="bottom-[15%] right-[-10%] flex-col sm:bottom-[16%] sm:right-[-18%] xl:right-[-28%]">
             <span className="text-center">
               <span className="block text-[22px] font-black leading-none tracking-[-0.03em] text-white">
                 +18
@@ -296,7 +301,7 @@ export default function Hero() {
           </HeroChip>
 
           {/* Chip: a reaction landing (bottom-left). */}
-          <HeroChip side="left" delay={2.05} className="bottom-[4%] left-[-22%] xl:left-[-34%]">
+          <HeroChip side="left" delay={2.05} className="bottom-[3%] left-[-12%] sm:bottom-[4%] sm:left-[-22%] xl:left-[-34%]">
             <span aria-hidden className="text-lg leading-none">❤️</span>
             <span>
               <span className="hero-chip-title block">Someone reacted</span>

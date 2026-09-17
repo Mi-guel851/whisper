@@ -7,6 +7,7 @@ import { useAnonNames } from "@/lib/anonNames";
 import {
   compactCount,
   countDescendants,
+  fullPostDate,
   timeAgo,
   topicMeta,
   type FeedPostNode,
@@ -16,6 +17,8 @@ import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import FeedAvatar from "./FeedAvatar";
 import OfficialBadge from "./OfficialBadge";
 import FeedActionBar from "./FeedActionBar";
+import FeedBody from "./FeedBody";
+import FeedQuoteCard from "./FeedQuoteCard";
 import FeedReplyComposer from "./FeedReplyComposer";
 import FeedImageWhisper from "./FeedImageWhisper";
 import FeedPoll from "./FeedPoll";
@@ -69,6 +72,12 @@ function FeedPostCardBase({
 
   const likeCount = controller.likeCount[node.id] ?? node.like_count ?? 0;
   const liked = controller.liked[node.id] ?? node.viewer_liked ?? false;
+  const repostCount = controller.repostCount[node.id] ?? node.repost_count ?? 0;
+  const reposted = controller.reposted[node.id] ?? node.viewer_reposted ?? false;
+  const saved = controller.savedIds === null ? null : controller.savedIds.has(node.id);
+  const quoteRef = node.quote_post_id ?? null;
+  /* `undefined` while the page resolves it, `null` once it's known gone. */
+  const quoted = quoteRef ? controller.quotes[node.id] : undefined;
 
   const children = node.children;
   const replyCount =
@@ -151,7 +160,7 @@ function FeedPostCardBase({
             </span>
             <time
               dateTime={node.created_at}
-              title={new Date(node.created_at).toLocaleString()}
+              title={fullPostDate(node.created_at)}
               className="feed-time shrink-0 text-[13px] font-medium"
             >
               {timeAgo(node.created_at)}
@@ -210,13 +219,20 @@ function FeedPostCardBase({
             </p>
           )}
 
-          <p
-            className={`feed-body mt-1 whitespace-pre-wrap break-words leading-normal ${
-              isRoot ? "text-[15px]" : "text-[14px]"
-            }`}
-          >
-            {node.body}
-          </p>
+          <FeedBody
+            postId={node.id}
+            body={node.body}
+            translateNonce={controller.translateNonce[node.id] ?? 0}
+            size={isRoot ? "root" : "reply"}
+            onHashtag={controller.onHashtag ?? (() => {})}
+          />
+
+          {quoteRef && (
+            <FeedQuoteCard
+              quoted={quoted === undefined ? undefined : quoted}
+              onOpen={controller.onOpenPost ?? (() => {})}
+            />
+          )}
 
           {node.has_image && (
             <FeedImageWhisper
@@ -233,6 +249,7 @@ function FeedPostCardBase({
               counts={pollCounts}
               choice={pollChoice}
               pending={Boolean(controller.pollPending[node.id])}
+              expiresAt={node.expires_at ?? null}
               onVote={(optionIndex) => controller.onVote(node.id, optionIndex)}
               reducedMotion={controller.reducedMotion}
             />
@@ -278,12 +295,19 @@ function FeedPostCardBase({
 
           <FeedActionBar
             replyCount={replyCount}
+            repostCount={repostCount}
             likeCount={likeCount}
             viewCount={node.view_count ?? 0}
             liked={liked}
+            reposted={reposted}
+            saved={saved}
             active={isExpanded || isReplyOpen}
+            reducedMotion={controller.reducedMotion}
             onReply={openConversation}
+            onRepost={() => controller.onOpenRepost(node)}
             onLike={() => controller.onToggleLike(node.id)}
+            onViews={() => controller.onOpenAnalytics(node)}
+            onBookmark={() => controller.onToggleSave(node)}
             onShare={() => controller.onShare(node)}
           />
 

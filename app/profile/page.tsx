@@ -326,7 +326,7 @@ export default function ProfilePage() {
                   {verification?.verified ? (
                     <>
                       Verified
-                      <VerifiedBadge size="sm" />
+                      <VerifiedBadge size="compact" />
                     </>
                   ) : verification?.latest?.status === "pending" ? (
                     "Application Under Review"

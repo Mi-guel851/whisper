@@ -16,6 +16,7 @@ import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { useToast } from "@/components/ToastProvider";
 import EmptyState from "@/components/ui/EmptyState";
 import { useAnonNames } from "@/lib/anonNames";
+import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { messagePreviewText } from "@/lib/messagePreview";
 import { useChatListState } from "@/lib/chatListActions";
 import { presenceManager } from "@/lib/realtime/presence";
@@ -565,6 +566,9 @@ export default function InboxPage() {
     [conversations, myId]
   );
   const nameOf = useAnonNames(otherIds);
+  /* Same ids, one batch: the seal beside each row's name. The boolean
+     below keeps the memoised row comparing cheaply. */
+  const isVerified = useVerifiedUsers(otherIds);
 
   function labelFor(c: ConversationRow) {
     return nameOf(otherUserId(c));
@@ -1004,6 +1008,7 @@ export default function InboxPage() {
                   readAt={preview?.read_at ?? null}
                   pinned={pinned.has(c.id)}
                   missedCall={missedIsLatest}
+                  verified={isVerified(other)}
                   selected={menuFor === c.id}
                   onOpen={handleOpenConversation}
                   onLongPress={handleLongPress}

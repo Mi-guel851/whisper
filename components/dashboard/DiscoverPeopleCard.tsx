@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, UserPlus, Users } from "lucide-react";
 
 import { useToast } from "@/components/ToastProvider";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useAnonNames } from "@/lib/anonNames";
+import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { requireOnline } from "@/lib/offline";
 import { sendFriendRequest } from "@/lib/verification";
@@ -35,6 +37,7 @@ export default function DiscoverPeopleCard({ myId }: { myId: string }) {
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const ids = useMemo(() => people.map((person) => person.profile_id), [people]);
   const nameOf = useAnonNames(ids);
+  const isVerified = useVerifiedUsers(ids);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,7 +113,10 @@ export default function DiscoverPeopleCard({ myId }: { myId: string }) {
                   {person.active_recent && <i aria-label="Recently active" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <strong className="block truncate">{nameOf(person.profile_id)}</strong>
+                  <strong className="flex items-center gap-1">
+                    <span className="truncate">{nameOf(person.profile_id)}</span>
+                    {isVerified(person.profile_id) && <VerifiedBadge size="compact" />}
+                  </strong>
                   <small>{person.active_recent ? "Recently active" : "Suggested for you"}</small>
                 </span>
                 <button

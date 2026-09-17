@@ -13,6 +13,8 @@ import GlassPanel from "@/components/GlassPanel";
 import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_LIMIT } from "@/lib/coins";
 import { requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
+import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { typingManager } from "@/lib/realtime/typing";
 import { presenceManager } from "@/lib/realtime/presence";
@@ -563,6 +565,9 @@ export default function ChatPage() {
   const [otherLabel, setOtherLabel] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherUserId, setOtherUserId] = useState("");
+  /* One id, one batched answer shared with every other surface through the
+     module cache — opening a thread from the inbox usually costs nothing. */
+  const isOtherVerified = useVerifiedUsers([otherUserId])(otherUserId);
   const [otherUserOnline, setOtherUserOnline] = useState(false);
   const [input, setInput] = useState("");
   const [myId, setMyId] = useState("");
@@ -2332,7 +2337,10 @@ export default function ChatPage() {
                     reads as a broken header, and a placeholder name would be a
                     lie about who you are talking to. */}
                 {otherLabel ? (
-                  <p className="truncate text-[15px] font-bold">{otherLabel}</p>
+                  <p className="flex min-w-0 items-center gap-1 text-[15px] font-bold">
+                    <span className="truncate">{otherLabel}</span>
+                    {isOtherVerified && <VerifiedBadge size="compact" />}
+                  </p>
                 ) : (
                   <div className="skeleton my-[0.3rem] h-3.5 w-28 rounded-full" aria-hidden />
                 )}

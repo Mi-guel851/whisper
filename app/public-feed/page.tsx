@@ -19,6 +19,8 @@ import FeedSkeleton from "@/components/feed/FeedSkeleton";
 import FeedPhotoViewer from "@/components/feed/FeedPhotoViewer";
 import FeedPostMenu from "@/components/feed/FeedPostMenu";
 import FeedShareSheet, { feedPostUrl } from "@/components/feed/FeedShareSheet";
+import FeedRepostSheet from "@/components/feed/FeedRepostSheet";
+import FeedAnalyticsSheet from "@/components/feed/FeedAnalyticsSheet";
 import FeedReportSheet from "@/components/feed/FeedReportSheet";
 import type { FeedController, FeedImageState } from "@/components/feed/types";
 import { supabase } from "@/lib/supabase/client";
@@ -52,6 +54,9 @@ import {
   fetchSpotlight,
   fetchThread,
   fetchSavedIds,
+  fetchQuoteRefs,
+  fetchRepostStates,
+  toggleRepost as writeRepost,
   toggleSave,
   recordImpressions,
   reportPost,
@@ -59,6 +64,15 @@ import {
   type FeedQuery,
   type ReportReason,
 } from "@/lib/feedApi";
+import {
+  confirmServerRepost,
+  dismissRepostLocal,
+  flipLocalRepost,
+  hidePostLocal,
+  isPostHidden,
+  localReposted,
+  subscribeFeedLocal,
+} from "@/lib/feedLocal";
 import { tempId } from "@/lib/tempId";
 import { FEED_POST_COST, FEED_REPLY_COST } from "@/lib/coins";
 import { requireOnline, isOnline } from "@/lib/offline";
@@ -218,6 +232,18 @@ export default function PublicFeedPage() {
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [savesOn, setSavesOn] = useState<boolean | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
+  /* Repost totals + viewer state, seeded per page by `seedRepostsAndQuotes`. */
+  const [repostCount, setRepostCount] = useState<Record<string, number>>({});
+  const [reposted, setReposted] = useState<Record<string, boolean>>({});
+  /* Quoting post id → the quoted row (null = known gone, absent = loading). */
+  const [quotes, setQuotes] = useState<Record<string, FeedPost | null>>({});
+  /* Menu-requested translations, one nonce per post — see FeedBody. */
+  const [translateNonce, setTranslateNonce] = useState<Record<string, number>>({});
+  const [repostTarget, setRepostTarget] = useState<FeedPost | null>(null);
+  const [analyticsTarget, setAnalyticsTarget] = useState<FeedPost | null>(null);
+  const [quoteTarget, setQuoteTarget] = useState<{ id: string; authorId: string; body: string } | null>(null);
+  /* Bumped whenever device-local feed state changes, so hidden posts leave. */
+  const [localVersion, setLocalVersion] = useState(0);
   const [reportTarget, setReportTarget] = useState<FeedPost | null>(null);
   const [reporting, setReporting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -289,6 +315,7 @@ export default function PublicFeedPage() {
   const myIdRef = useRef("");
   const postsRef = useRef<FeedPost[]>([]);
   const likedRef = useRef<Record<string, boolean>>({});
+  const repostedRef = useRef<Record<string, boolean>>({});
   const expandedRef = useRef<Record<string, boolean>>({});
   const modeRef = useRef<"rpc" | "fallback" | null>(null);
   const threadsLoaded = useRef<Set<string>>(new Set());
@@ -306,6 +333,7 @@ export default function PublicFeedPage() {
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { postsRef.current = posts; }, [posts]);
   useEffect(() => { likedRef.current = liked; }, [liked]);
+  useEffect(() => { repostedRef.current = reposted; }, [reposted]);
   useEffect(() => { expandedRef.current = expandedThreads; }, [expandedThreads]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { imageStateRef.current = imageState; }, [imageState]);
@@ -582,6 +610,80 @@ export default function PublicFeedPage() {
     });
   }, []);
 
+  /* Device-local hides and repost mirrors re-render the timeline. Subscribed
+     once; the version is the only state, so the subscription is trivially
+     cheap and never re-fires a network request. */
+  useEffect(() => subscribeFeedLocal(() => setLocalVersion((version) => version + 1)), []);
+
+  /**
+   * Seeds repost state and quote embeds for freshly loaded rows.
+   *
+   * Both arrive as side queries because `public_feed_page` keeps its shape.
+   * Reposts fall back to the device mirror when the table is missing, so the
+   * control works identically pre-migration; quotes resolve their originals
+   * from rows already on screen first, and fetch only what's missing. A quoted
+   * post that fails to load is stored as null — known gone — rather than
+   * retried on every render.
+   */
+  const seedRepostsAndQuotes = useCallback(async (rows: FeedPost[]) => {
+    const ids = rows.map((row) => row.id).filter((id) => !id.startsWith("pending-"));
+    if (ids.length === 0) return;
+
+    const states = await fetchRepostStates(ids, myIdRef.current);
+    setRepostCount((current) => {
+      const next = { ...current };
+      for (const id of ids) {
+        if (next[id] === undefined) {
+          /* Server truth when the table exists; the device mirror otherwise —
+             pre-migration that means your own repost, which is all anyone's
+             device can honestly know. */
+          next[id] = states.counts[id] ?? (localReposted(id) ? 1 : 0);
+        }
+      }
+      return next;
+    });
+    setReposted((current) => {
+      const next = { ...current };
+      for (const id of ids) {
+        if (next[id] === undefined) next[id] = states.mine.has(id) || localReposted(id);
+      }
+      return next;
+    });
+
+    const refs = await fetchQuoteRefs(ids);
+    const refEntries = Object.entries(refs);
+    if (refEntries.length === 0) return;
+
+    /* Stamp the refs onto the rows so cards know they're quotes. */
+    setPosts((current) =>
+      current.map((post) =>
+        refs[post.id] && !post.quote_post_id ? { ...post, quote_post_id: refs[post.id] } : post
+      )
+    );
+
+    /* Resolve the originals: from screen first, network only for the rest. */
+    const onScreen = new Map(postsRef.current.map((post) => [post.id, post]));
+    const missing = [...new Set(refEntries.map(([, quotedId]) => quotedId))].filter(
+      (quotedId) => !onScreen.has(quotedId)
+    );
+    const fetched = new Map<string, FeedPost | null>();
+    await Promise.all(
+      missing.map(async (quotedId) => {
+        const row = await fetchPostById(quotedId);
+        fetched.set(quotedId, row ? sanitize(row) : null);
+      })
+    );
+    setQuotes((current) => {
+      const next = { ...current };
+      for (const [quotingId, quotedId] of refEntries) {
+        if (next[quotingId] === undefined) {
+          next[quotingId] = onScreen.get(quotedId) ?? fetched.get(quotedId) ?? null;
+        }
+      }
+      return next;
+    });
+  }, []);
+
   const loadPage = useCallback(
     async (offset: number, replace: boolean) => {
       const response = await fetchFeedPage(query, offset);
@@ -599,6 +701,7 @@ export default function PublicFeedPage() {
         setHasMore(response.hasMore);
         seedLikes(rows);
         void refreshFriendStates(rows);
+        void seedRepostsAndQuotes(rows);
         if (replace) threadsLoaded.current.clear();
         return;
       }
@@ -636,8 +739,9 @@ export default function PublicFeedPage() {
       }
       setLikeCount(counts);
       setLiked(mine);
+      void seedRepostsAndQuotes(rows);
     },
-    [query, seedLikes, showToast, refreshFriendStates]
+    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes]
   );
 
   // Session, profile, first page, notifications, realtime.
@@ -739,6 +843,7 @@ export default function PublicFeedPage() {
                 current.includes(row.id) ? current : [row.id, ...current]
               );
               seedLikes([row]);
+              void seedRepostsAndQuotes([row]);
               return;
             }
 
@@ -895,18 +1000,23 @@ export default function PublicFeedPage() {
     roots: FeedPostNode[];
     moreAvailable: boolean;
   }>(() => {
+    /* Device-local hides apply on both paths — a dismissed post is gone the
+       moment it's dismissed, not on the next load. `localVersion` re-runs
+       this when the mirror changes. */
+    void localVersion;
     if (mode === "rpc") {
       const byId = new Map(tree.map((node) => [node.id, node]));
       const ordered = rootOrder
         .map((id) => byId.get(id))
-        .filter((node): node is FeedPostNode => Boolean(node));
+        .filter((node): node is FeedPostNode => Boolean(node))
+        .filter((node) => !isPostHidden(node.id));
       return { roots: ordered, moreAvailable: hasMore };
     }
 
     /* Fallback: everything the window holds, filtered and ranked here because
        there is no server-side reader to do it. */
     const term = search.trim().toLowerCase();
-    let list = tree;
+    let list = tree.filter((node) => !isPostHidden(node.id));
     if (topic) list = list.filter((node) => node.topic === topic);
     if (term) list = list.filter((node) => node.body.toLowerCase().includes(term));
 
@@ -915,7 +1025,7 @@ export default function PublicFeedPage() {
       roots: ranked.slice(0, visibleCount),
       moreAvailable: ranked.length > visibleCount,
     };
-  }, [mode, tree, rootOrder, hasMore, search, topic, sort, likesByPost, myId, visibleCount]);
+  }, [mode, tree, rootOrder, hasMore, search, topic, sort, likesByPost, myId, visibleCount, localVersion]);
 
   /*
    * Which of the visible posts are already saved.
@@ -1136,6 +1246,14 @@ export default function PublicFeedPage() {
           next[row.id] = 0;
           return next;
         });
+        /* The quote embed follows the post to its real id. */
+        setQuotes((current) => {
+          if (current[temp.id] === undefined) return current;
+          const next = { ...current };
+          next[row.id] = next[temp.id];
+          delete next[temp.id];
+          return next;
+        });
         pendingDraftsRef.current.delete(temp.id);
 
         vibrate(HAPTIC.success);
@@ -1328,6 +1446,7 @@ export default function PublicFeedPage() {
         has_image: Boolean(draft.image),
         image_preview: draft.image?.preview ?? null,
         poll_options: draft.poll,
+        quote_post_id: draft.quotePostId ?? null,
         like_count: 0,
         reply_count: 0,
         view_count: 0,
@@ -1337,7 +1456,16 @@ export default function PublicFeedPage() {
       setPosts((current) => [optimistic, ...current]);
       setRootOrder((current) => [tempIdValue, ...current]);
       setLikeCount((current) => ({ ...current, [tempIdValue]: 0 }));
+      /* The quoted row is on screen already (it's what was quoted), so the
+         embed renders instantly rather than waiting for a refetch. */
+      if (draft.quotePostId) {
+        const quoted = postsRef.current.find((post) => post.id === draft.quotePostId) ?? null;
+        setQuotes((current) => ({ ...current, [tempIdValue]: quoted }));
+      }
       pendingDraftsRef.current.set(tempIdValue, draft);
+      /* Consumed: the next compose starts unquoted. The draft already carries
+         the id, so clearing here loses nothing in flight. */
+      setQuoteTarget(null);
 
       /* Not awaited. Returning true is what closes the composer, and the composer
          closing is most of what "instant" means here. */
@@ -1844,6 +1972,107 @@ export default function PublicFeedPage() {
     [savedIds, showToast]
   );
 
+  /**
+   * Instant repost / undo, optimistic with a server write-through.
+   *
+   * The device mirror flips first, so the control answers in the same frame
+   * whether or not the migration has been applied — pre-migration the mirror
+   * IS the state, and the count shown is your own repost. When the server
+   * answers, its verdict reconciles both maps; a real error (not a missing
+   * table) rolls the optimistic flip back, because a repost the server
+   * refused must not stand on screen.
+   */
+  const toggleRepost = useCallback(
+    async (postId: string) => {
+      if (!myId) return;
+      const wasReposted = Boolean(repostedRef.current[postId]);
+
+      repostedRef.current = { ...repostedRef.current, [postId]: !wasReposted };
+      setReposted(repostedRef.current);
+      setRepostCount((current) => ({
+        ...current,
+        [postId]: Math.max(0, (current[postId] ?? 0) + (wasReposted ? -1 : 1)),
+      }));
+      flipLocalRepost(postId);
+      vibrate(HAPTIC.tap);
+
+      try {
+        const serverState = await writeRepost(postId, myId, wasReposted);
+        if (serverState === null) return; // pre-migration: the mirror stands
+        confirmServerRepost(postId, serverState);
+        repostedRef.current = { ...repostedRef.current, [postId]: serverState };
+        setReposted(repostedRef.current);
+        if (!wasReposted && serverState) showToast("Reposted.", { variant: "subtle" });
+      } catch (error) {
+        console.error(error);
+        showToast("Couldn't repost that. Try again.");
+        flipLocalRepost(postId);
+        repostedRef.current = { ...repostedRef.current, [postId]: wasReposted };
+        setReposted(repostedRef.current);
+        setRepostCount((current) => ({
+          ...current,
+          [postId]: Math.max(0, (current[postId] ?? 0) + (wasReposted ? 1 : -1)),
+        }));
+      }
+    },
+    [myId, showToast]
+  );
+
+  const openRepost = useCallback((post: FeedPost) => setRepostTarget(post), []);
+  const openAnalytics = useCallback((post: FeedPost) => setAnalyticsTarget(post), []);
+
+  /* The fourth way into the composer: with a quote attached and a cleared
+     draft, following the same nonce protocol as the other three. */
+  const startQuote = useCallback((post: FeedPost) => {
+    setQuoteTarget({ id: post.id, authorId: post.author_id, body: post.body });
+    setPrefillBody("");
+    setPrefillTopic(null);
+    setPrefillPoll(false);
+    setPrefillNonce((nonce) => nonce + 1);
+    setComposerOpen(true);
+  }, []);
+
+  const requestTranslate = useCallback((post: FeedPost) => {
+    setTranslateNonce((current) => ({ ...current, [post.id]: (current[post.id] ?? 0) + 1 }));
+  }, []);
+
+  const copyText = useCallback(
+    async (post: FeedPost) => {
+      try {
+        await navigator.clipboard.writeText(post.body);
+        showToast("Post text copied", { variant: "subtle" });
+      } catch {
+        showToast("Couldn't copy that text.");
+      }
+    },
+    [showToast]
+  );
+
+  /* Device-local, quiet and immediate — the server never learns. */
+  const hidePost = useCallback(
+    (post: FeedPost) => {
+      hidePostLocal(post.id);
+      showToast("Got it — you'll see fewer posts like this.");
+    },
+    [showToast]
+  );
+
+  const dismissRepost = useCallback(
+    (post: FeedPost) => {
+      dismissRepostLocal(post.id);
+      showToast("Got it — that repost is hidden.");
+    },
+    [showToast]
+  );
+
+  /* A tapped hashtag becomes the feed's search term — the body stays honest
+     because the filter is visible in the search bar it opens. */
+  const filterHashtag = useCallback((tag: string) => {
+    setSearch(`#${tag}`);
+    setSearchOpen(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
   const requestDelete = useCallback((postId: string) => setDeleteTarget(postId), []);
   const openMenu = useCallback((post: FeedPost) => setMenuPost(post), []);
   const openShare = useCallback((post: FeedPost) => setSharePost(post), []);
@@ -1868,6 +2097,11 @@ export default function PublicFeedPage() {
       reducedMotion,
       likeCount,
       liked,
+      repostCount,
+      reposted,
+      savedIds: savesOn === false ? null : savedIds,
+      quotes,
+      translateNonce,
       replyOpen,
       replyText: replyTextMap,
       replySending: replySendingMap,
@@ -1878,6 +2112,11 @@ export default function PublicFeedPage() {
       pollPending,
       imageState,
       onToggleLike: toggleLike,
+      onToggleRepost: toggleRepost,
+      onOpenRepost: openRepost,
+      onOpenAnalytics: openAnalytics,
+      onQuote: startQuote,
+      onToggleSave: (post) => void toggleSavePost(post),
       onToggleReplyBox: toggleReplyBox,
       onReplyTextChange: setReplyText,
       onRequestSend: requestSend,
@@ -1890,12 +2129,17 @@ export default function PublicFeedPage() {
       onRetryPost: retryPost,
       friendStates,
       onFriendAction,
+      onHashtag: filterHashtag,
+      onOpenPost: (postId) => void focusPost(postId),
     }),
     [
-      myId, reducedMotion, likeCount, liked, replyOpen, replyTextMap, replySendingMap,
+      myId, reducedMotion, likeCount, liked, repostCount, reposted, savedIds, savesOn,
+      quotes, translateNonce, replyOpen, replyTextMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
-      toggleLike, toggleReplyBox, setReplyText, requestSend, toggleThread, requestDelete,
+      toggleLike, toggleRepost, openRepost, openAnalytics, startQuote, toggleSavePost,
+      toggleReplyBox, setReplyText, requestSend, toggleThread, requestDelete,
       openShare, vote, openImage, openMenu, retryPost, friendStates, onFriendAction,
+      filterHashtag, focusPost,
     ]
   );
 
@@ -2038,7 +2282,12 @@ export default function PublicFeedPage() {
 
       <FeedComposerSheet
         open={composerOpen}
-        onClose={() => setComposerOpen(false)}
+        /* A dismissed quote compose drops the attachment — the next open
+           starts clean rather than quoting something abandoned. */
+        onClose={() => {
+          setComposerOpen(false);
+          setQuoteTarget(null);
+        }}
         authorId={myId}
         ownLink={ownLink}
         postCost={FEED_POST_COST}
@@ -2049,6 +2298,8 @@ export default function PublicFeedPage() {
         maxChars={myVerified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT}
         canFeature={myVerified}
         cooldownSeconds={cooldownSeconds}
+        quote={quoteTarget}
+        onRemoveQuote={() => setQuoteTarget(null)}
         onSubmit={createPost}
       />
 
@@ -2085,8 +2336,13 @@ export default function PublicFeedPage() {
         saved={savesOn === false ? null : Boolean(menuPost && savedIds.has(menuPost.id))}
         onClose={() => setMenuPost(null)}
         onCopyLink={(post) => void copyLink(post)}
+        onCopyText={(post) => void copyText(post)}
         onShare={openShare}
         onToggleSave={(post) => void toggleSavePost(post)}
+        onQuote={startQuote}
+        onTranslate={requestTranslate}
+        onOpenAnalytics={openAnalytics}
+        onHide={hidePost}
         onReport={setReportTarget}
         onBlock={(post) => void block(post)}
         onDelete={(post) => requestDelete(post.id)}
@@ -2096,6 +2352,26 @@ export default function PublicFeedPage() {
         post={sharePost}
         onClose={() => setSharePost(null)}
         onCopy={(post) => void copyLink(post)}
+        onQuote={startQuote}
+        onCopyText={(post) => void copyText(post)}
+      />
+
+      <FeedRepostSheet
+        post={repostTarget}
+        reposted={Boolean(repostTarget && reposted[repostTarget.id])}
+        onClose={() => setRepostTarget(null)}
+        onToggleRepost={(post) => void toggleRepost(post.id)}
+        onQuote={startQuote}
+        onDismiss={dismissRepost}
+      />
+
+      <FeedAnalyticsSheet
+        post={analyticsTarget}
+        likes={analyticsTarget ? (likeCount[analyticsTarget.id] ?? analyticsTarget.like_count ?? 0) : 0}
+        replies={analyticsTarget ? (analyticsTarget.reply_count ?? 0) : 0}
+        reposts={analyticsTarget ? (repostCount[analyticsTarget.id] ?? 0) : 0}
+        saved={savesOn === false ? null : Boolean(analyticsTarget && savedIds.has(analyticsTarget.id))}
+        onClose={() => setAnalyticsTarget(null)}
       />
 
       <FeedReportSheet

@@ -52,6 +52,9 @@ type FeedComposerSheetProps = {
   maxChars?: number;
   canFeature?: boolean;
   cooldownSeconds?: number;
+  /** The post being quoted, when opened as a quote. Pass-through only. */
+  quote?: { id: string; authorId: string; body: string } | null;
+  onRemoveQuote?: () => void;
   onSubmit: (draft: ComposerDraft) => Promise<boolean>;
 };
 
@@ -68,6 +71,8 @@ export default function FeedComposerSheet({
   maxChars,
   canFeature,
   cooldownSeconds,
+  quote = null,
+  onRemoveQuote,
   onSubmit,
 }: FeedComposerSheetProps) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -77,7 +82,7 @@ export default function FeedComposerSheet({
       open={open}
       onClose={onClose}
       variant="fullscreen"
-      title="New whisper"
+      title={quote ? "Quote whisper" : "New whisper"}
       showClose
       initialFocus={fieldRef}
       /* Fullscreen has no backdrop to tap (the panel is the screen), so this
@@ -101,6 +106,8 @@ export default function FeedComposerSheet({
           maxChars={maxChars}
           canFeature={canFeature}
           cooldownSeconds={cooldownSeconds}
+          quote={quote}
+          onRemoveQuote={onRemoveQuote}
           onSubmit={async (draft) => {
             const posted = await onSubmit(draft);
             if (posted) onClose();

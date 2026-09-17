@@ -226,6 +226,11 @@ export default function SavedPostsPage() {
     window.location.href = `/public-feed?post=${encodeURIComponent(postId)}`;
   }, []);
 
+  /* Everything on screen is saved by definition — the bookmark slot renders
+     filled, and tapping it unsaves. Rebuilt only when the rows change so the
+     controller keeps its identity. */
+  const savedIds = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
+
   const controller: FeedController = useMemo(
     () => ({
       myId,
@@ -233,6 +238,11 @@ export default function SavedPostsPage() {
       reducedMotion,
       likeCount: EMPTY_MAP,
       liked: EMPTY_MAP,
+      repostCount: EMPTY_MAP,
+      reposted: EMPTY_MAP,
+      savedIds,
+      quotes: EMPTY_MAP,
+      translateNonce: EMPTY_MAP,
       replyOpen: EMPTY_MAP,
       replyText: EMPTY_MAP,
       replySending: EMPTY_MAP,
@@ -243,6 +253,11 @@ export default function SavedPostsPage() {
       pollPending: EMPTY_MAP,
       imageState,
       onToggleLike: openInFeed,
+      onToggleRepost: openInFeed,
+      onOpenRepost: (post) => openInFeed(post.id),
+      onOpenAnalytics: (post) => openInFeed(post.id),
+      onQuote: (post) => openInFeed(post.id),
+      onToggleSave: (post) => void unsave(post),
       onToggleReplyBox: openInFeed,
       onReplyTextChange: () => {},
       onRequestSend: () => {},
@@ -255,7 +270,7 @@ export default function SavedPostsPage() {
          unsaving, and the bookmark on the row does that directly. */
       onOpenMenu: (post) => void unsave(post),
     }),
-    [myId, reducedMotion, imageState, openInFeed, openImage, unsave]
+    [myId, reducedMotion, savedIds, imageState, openInFeed, openImage, unsave]
   );
 
   const copyLink = useCallback(

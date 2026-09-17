@@ -1,0 +1,63 @@
+"use client";
+
+import { memo } from "react";
+import { useAnonNames } from "@/lib/anonNames";
+import { timeAgo, type FeedPost } from "@/lib/feed";
+
+/**
+ * The embedded post inside a quote, X style: a bordered card with the quoted
+ * author's name, timestamp and a clamped excerpt. Tapping it jumps the feed to
+ * the original — a quote that can't show its source is a screenshot, not a
+ * reference.
+ *
+ * Three states: the quote when it's loaded, a skeleton while it's being
+ * fetched, and an honest "unavailable" plate when the original was deleted or
+ * expired. The plate matters — quotes outlive their originals by design, and
+ * the card must say so rather than render an empty box.
+ */
+
+type FeedQuoteCardProps = {
+  /** The quoted row, or null while loading / when gone. */
+  quoted: FeedPost | null | undefined;
+  onOpen: (postId: string) => void;
+};
+
+function FeedQuoteCardBase({ quoted, onOpen }: FeedQuoteCardProps) {
+  const nameOf = useAnonNames([quoted?.author_id]);
+
+  if (quoted === undefined) {
+    return (
+      <div className="feed-quote" aria-busy="true" aria-label="Loading quoted whisper">
+        <div className="feed-quote-skeleton" aria-hidden />
+      </div>
+    );
+  }
+
+  if (quoted === null) {
+    return (
+      <div className="feed-quote is-unavailable">
+        <p className="feed-quote-unavailable-text">
+          This whisper is unavailable — it was deleted or it expired.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <button type="button" onClick={() => onOpen(quoted.id)} className="feed-quote">
+      <span className="feed-quote-head">
+        <span className="feed-quote-author truncate">{nameOf(quoted.author_id)}</span>
+        <span className="feed-dot shrink-0" aria-hidden>
+          ·
+        </span>
+        <time dateTime={quoted.created_at} className="feed-quote-time shrink-0">
+          {timeAgo(quoted.created_at)}
+        </time>
+      </span>
+      <span className="feed-quote-body">{quoted.body}</span>
+    </button>
+  );
+}
+
+export const FeedQuoteCard = memo(FeedQuoteCardBase);
+export default FeedQuoteCard;

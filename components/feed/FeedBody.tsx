@@ -1,0 +1,148 @@
+"use client";
+
+import { memo, useEffect, useMemo, useState } from "react";
+import { Languages } from "lucide-react";
+import { parseFeedBody } from "@/lib/feed";
+import {
+  cachedTranslation,
+  translateFeedPost,
+  translateTargetLang,
+  translationWorthwhile,
+} from "@/lib/feedTranslate";
+
+/**
+ * A post's text: hashtags tappable, mentions styled, translation on offer.
+ *
+ * Hashtags filter the feed (`onHashtag` hands the tag to the page's search);
+ * mentions are coloured but inert, because anonymous names are not
+ * addressable — see `parseFeedBody`. The split is memoised per body, so a
+ * re-render caused by a like landing elsewhere doesn't re-tokenise text.
+ *
+ * Translation renders *below* the source, X style: the original stays mounted
+ * and the translation is an addition with its own toggle, never a replacement.
+ * Two things can trigger it — the inline "Translate" control under the text,
+ * and the overflow menu's "Translate post", which arrives as a bumped
+ * `translateNonce`. Both funnel into the same cached fetch.
+ */
+
+type FeedBodyProps = {
+  postId: string;
+  body: string;
+  /** Bumped by the page when the menu requests a translation. */
+  translateNonce: number;
+  /** Size variant — roots read larger than replies, as before. */
+  size?: "root" | "reply";
+  onHashtag: (tag: string) => void;
+};
+
+function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag }: FeedBodyProps) {
+  const segments = useMemo(() => parseFeedBody(body), [body]);
+  const target = useMemo(() => translateTargetLang(), []);
+  const worthwhile = useMemo(() => translationWorthwhile(body, target), [body, target]);
+
+  const [expanded, setExpanded] = useState(false);
+  const [translated, setTranslated] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [translating, setTranslating] = useState(false);
+
+  /* The menu's request lands here: expand and translate, once per bump. */
+  const [servedNonce, setServedNonce] = useState(0);
+  useEffect(() => {
+    if (translateNonce > servedNonce) {
+      setServedNonce(translateNonce);
+      setExpanded(true);
+    }
+  }, [translateNonce, servedNonce]);
+
+  /* Serve from cache on expand when another card already paid for this post. */
+  useEffect(() => {
+    if (!expanded || translated !== null || failed || translating) return;
+    const cached = cachedTranslation(postId, target);
+    if (cached?.ok) {
+      setTranslated(cached.text);
+      return;
+    }
+    if (cached && !cached.ok) {
+      setFailed(true);
+      return;
+    }
+    setTranslating(true);
+    void translateFeedPost(postId, body, target).then((result) => {
+      setTranslating(false);
+      if (result.ok) setTranslated(result.text);
+      else setFailed(true);
+    });
+  }, [expanded, translated, failed, translating, postId, body, target]);
+
+  return (
+    <div className="feed-body-block">
+      <p className="feed-body mt-1 whitespace-pre-wrap break-words leading-normal">
+        {segments.map((segment, index) =>
+          segment.kind === "hashtag" ? (
+            <button
+              key={index}
+              type="button"
+              onClick={() => onHashtag(segment.tag)}
+              className="feed-hashtag"
+              aria-label={`Show posts tagged ${segment.text}`}
+            >
+              {segment.text}
+            </button>
+          ) : segment.kind === "mention" ? (
+            <span key={index} className="feed-mention">
+              {segment.text}
+            </span>
+          ) : (
+            <span key={index}>{segment.text}</span>
+          )
+        )}
+      </p>
+
+      {worthwhile && !expanded && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="feed-translate-link"
+        >
+          <Languages size={13} aria-hidden />
+          Translate post
+        </button>
+      )}
+
+      {expanded && (
+        <div className="feed-translation" role="status">
+          {translating ? (
+            <span className="feed-translation-pending">Translating…</span>
+          ) : translated ? (
+            <>
+              <p className="feed-translation-text">{translated}</p>
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="feed-translate-link"
+              >
+                Show original
+              </button>
+            </>
+          ) : failed ? (
+            <>
+              <span className="feed-translation-pending">
+                Couldn&apos;t translate that right now.
+              </span>
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="feed-translate-link"
+              >
+                Dismiss
+              </button>
+            </>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const FeedBody = memo(FeedBodyBase);
+export default FeedBody;
