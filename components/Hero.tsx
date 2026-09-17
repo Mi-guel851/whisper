@@ -3,8 +3,8 @@
 import { motion } from "framer-motion";
 import { ArrowRight, Play } from "lucide-react";
 import AnimatedHeading from "./AnimatedHeading";
-import Avatar from "./home/Avatar";
 import CountUp from "./home/CountUp";
+import PhoneMockup from "./PhoneMockup";
 import { ButtonLink } from "./Button";
 import DownloadAndroidButton from "./DownloadAndroidButton";
 import ShimmerButton from "./ui/ShimmerButton";
@@ -15,7 +15,68 @@ import { Capacitor } from "@capacitor/core";
 import { shouldShowPlatformChoice } from "@/lib/platformChoice";
 
 const HEADING_SETTLE = 0.3;
-const PROOF = ["@its_joycee", "@real_kayz", "@mimi.vibes"];
+
+/** The trust pill's avatar stack: the marketing ramp in miniature. */
+const PILL_AVATARS = [
+  { letter: "A", background: "#6c3bff" },
+  { letter: "R", background: "#d946ef" },
+  { letter: "M", background: "#f97316" },
+];
+
+/** The scoreboard under the CTAs. Numbers lead, labels whisper. */
+const HERO_STATS = [
+  { value: "2.4M+", label: "Messages received" },
+  { value: "870K+", label: "Anonymous images" },
+  { value: "99.9%", label: "Real-time delivery" },
+];
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One of the glass notification chips orbiting the phone.
+ *
+ * Two layers on purpose: the outer one owns the entrance (sliding in from the
+ * phone's side with a slight overshoot, like the reference design), and the
+ * inner one owns the endless drift. Merging them into a single transform would
+ * restart the float every time the entrance re-rendered.
+ */
+function HeroChip({
+  side,
+  className = "",
+  delay = 0.9,
+  children,
+}: {
+  side: "left" | "right";
+  className?: string;
+  delay?: number;
+  children: React.ReactNode;
+}) {
+  const reduced = useSafeReducedMotion();
+
+  return (
+    <motion.div
+      className={`hero-chip hidden sm:flex ${className}`}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, x: side === "left" ? -24 : 24 }}
+      animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
+      transition={{ delay, duration: 0.6, ease: [0.34, 1.56, 0.64, 1] }}
+    >
+      <motion.div
+        className="flex items-center gap-2.5"
+        animate={reduced ? undefined : { y: [0, -6, 0] }}
+        transition={{
+          delay: delay + 0.7,
+          duration: 5,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
+      >
+        {children}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 
 export default function Hero() {
   const reduced = useSafeReducedMotion();
@@ -28,7 +89,7 @@ export default function Hero() {
   };
 
   return (
-    <section className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pb-12 pt-24 sm:px-8 sm:pb-20 sm:pt-28 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:pb-24 lg:pt-32">
+    <section className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 pb-12 pt-24 sm:px-8 sm:pb-20 sm:pt-28 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:pb-24 lg:pt-32">
       {/* --- Copy column --- */}
       <motion.div
         className="relative z-10 text-center lg:text-left"
@@ -36,41 +97,42 @@ export default function Hero() {
         initial="hidden"
         animate="visible"
       >
+        {/* Trust pill: avatar stack + live pulse + today's volume. */}
         <motion.div
           variants={respectMotion(staggerItem, reduced)}
-          className="home-pill mb-5 inline-flex"
+          className="home-pill mb-6 inline-flex"
         >
-          <span className="relative flex h-2 w-2 shrink-0">
-            {!reduced && (
-              <motion.span
-                className="absolute inset-0 rounded-full"
-                style={{ background: "var(--brand-cyan)" }}
-                animate={{ scale: [1, 2.4, 1], opacity: [0.55, 0, 0.55] }}
-                transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut" }}
-              />
-            )}
-            <span
-              className="relative h-2 w-2 rounded-full"
-              style={{ background: "var(--brand-cyan)" }}
-            />
+          <span className="flex shrink-0 -space-x-1.5" aria-hidden>
+            {PILL_AVATARS.map(({ letter, background }) => (
+              <span
+                key={letter}
+                className="grid h-5 w-5 place-items-center rounded-full border-2 text-[8px] font-extrabold text-white"
+                style={{ background, borderColor: "var(--theme-bg)" }}
+              >
+                {letter}
+              </span>
+            ))}
           </span>
-          100% Anonymous. Always.
+          <span className="hero-chip-live shrink-0" aria-hidden />
+          <span>
+            <CountUp to={120000} suffix="+" /> messages sent today
+          </span>
         </motion.div>
 
         <AnimatedHeading className="mx-auto max-w-[15ch] lg:mx-0" />
 
         <motion.p
           variants={respectMotion(staggerItem, reduced)}
-          className="mx-auto mt-5 max-w-lg text-base leading-7 sm:text-lg sm:leading-8 lg:mx-0"
+          className="mx-auto mt-5 max-w-md text-base leading-7 sm:text-[17px] sm:leading-[1.7] lg:mx-0"
           style={{ color: "var(--bridge-text-secondary)" }}
         >
-          Receive anonymous messages, photos, voice notes and reactions from the
-          people who know you — completely honestly.
+          Your link. Your inbox. No names, no traces — just honest messages
+          from the people who know you.
         </motion.p>
 
         <motion.div
           variants={respectMotion(staggerItem, reduced)}
-          className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-center lg:justify-start"
+          className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-center lg:justify-start"
         >
           <ShimmerButton className="w-full sm:w-auto">
             <a
@@ -110,42 +172,47 @@ export default function Hero() {
           />
         </motion.div>
 
-        {/* --- Social proof --- */}
+        {/* --- Scoreboard --- */}
         <motion.div
           variants={respectMotion(staggerItem, reduced)}
-          className="mt-8 flex items-center justify-center gap-3.5 lg:justify-start"
+          className="mt-9 flex items-center justify-center gap-5 sm:gap-7 lg:justify-start"
         >
-          <div className="flex">
-            {PROOF.map((seed, index) => (
-              <Avatar
-                key={seed}
-                seed={seed}
-                size={34}
-                className={index === 0 ? "" : "-ml-3"}
-              />
-            ))}
-          </div>
-
-          <div className="text-left">
-            <p
-              className="text-lg font-extrabold leading-tight"
-              style={{ color: "var(--bridge-text)" }}
-            >
-              <CountUp to={120000} suffix="+" />
-            </p>
-            <p className="text-xs font-semibold" style={{ color: "var(--bridge-text-muted)" }}>
-              messages sent today
-            </p>
-          </div>
+          {HERO_STATS.map((stat, index) => (
+            <div key={stat.label} className="flex items-center gap-5 sm:gap-7">
+              {index > 0 && (
+                <span
+                  aria-hidden
+                  className="h-9 w-px shrink-0"
+                  style={{ background: "rgba(255, 255, 255, 0.09)" }}
+                />
+              )}
+              <div className="text-center lg:text-left">
+                <p
+                  className="text-[22px] font-extrabold leading-tight tracking-[-0.025em] tabular-nums"
+                  style={{ color: "var(--bridge-text)" }}
+                >
+                  {stat.value}
+                </p>
+                <p
+                  className="mt-0.5 text-xs font-medium"
+                  style={{ color: "var(--bridge-text-muted)" }}
+                >
+                  {stat.label}
+                </p>
+              </div>
+            </div>
+          ))}
         </motion.div>
       </motion.div>
 
       {/* --- Device column ---
-          The product render replaces the old CSS-built phone. The image ships
-          on the site's own backdrop colour, and the radial mask feathers its
-          rectangular edge into the page so no seam is visible at any width. */}
+          The live CSS mockup (not a static render): an anonymous conversation
+          playing out on the phone, side-on and larger than the old image, with
+          the OS-level notification chips orbiting it. On phones the device
+          leads — the reference layout — so the product is the first thing seen
+          before the pitch. */}
       <motion.div
-        className="relative flex items-center justify-center"
+        className="relative order-first flex items-center justify-center lg:order-none"
         initial={reduced ? { opacity: 0 } : { opacity: 0, y: 44 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
@@ -154,56 +221,76 @@ export default function Hero() {
           ease: ease.outExpo,
         }}
       >
-        <div className="relative w-[min(78vw,24rem)] sm:w-[min(60vw,26rem)] lg:w-[min(34vw,29rem)]">
+        <div className="relative w-fit">
+          {/* Ambient bloom behind the device. */}
           <div
             aria-hidden
-            className="absolute inset-0 -z-10 scale-[1.35] rounded-full"
+            className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[130%] w-[170%] -translate-x-1/2 -translate-y-1/2 rounded-full"
             style={{
               background:
-                "radial-gradient(circle, color-mix(in srgb, var(--theme-accent-purple) 24%, transparent) 0%, color-mix(in srgb, var(--theme-accent-pink) 10%, transparent) 42%, transparent 68%)",
-              filter: "blur(34px)",
+                "radial-gradient(closest-side, rgba(108, 59, 255, 0.22), rgba(217, 70, 239, 0.08) 55%, transparent 75%)",
+              filter: "blur(30px)",
             }}
-          />
-          <motion.img
-            src="/assets/phone-hero.png"
-            alt="Whisper on a smartphone"
-            draggable={false}
-            className="relative w-full select-none"
-            style={{
-              maskImage: "radial-gradient(115% 115% at 50% 50%, black 60%, transparent 97%)",
-              WebkitMaskImage: "radial-gradient(115% 115% at 50% 50%, black 60%, transparent 97%)",
-            }}
-            animate={reduced ? undefined : { y: [0, -10, 0] }}
-            transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
           />
 
-          {/* Floating proof cards, glass over the render. */}
-          <motion.div
-            className="hero-float-card left-[-14%] top-[16%] hidden sm:flex"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
-            animate={reduced ? { opacity: 1 } : { opacity: 1, y: [0, -6, 0] }}
-            transition={
-              reduced
-                ? { duration: 0.2 }
-                : { opacity: { delay: 0.9, duration: 0.5 }, y: { delay: 1.4, duration: 5, repeat: Infinity, ease: "easeInOut" } }
-            }
-          >
-            <span className="hero-float-dot" aria-hidden />
-            Anonymous friend · online
-          </motion.div>
-          <motion.div
-            className="hero-float-card bottom-[14%] right-[-12%] hidden flex-col items-center gap-0 sm:flex"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -12 }}
-            animate={reduced ? { opacity: 1 } : { opacity: 1, y: [0, 6, 0] }}
-            transition={
-              reduced
-                ? { duration: 0.2 }
-                : { opacity: { delay: 1.1, duration: 0.5 }, y: { delay: 1.6, duration: 6, repeat: Infinity, ease: "easeInOut" } }
-            }
-          >
-            <span className="text-xl font-extrabold leading-none" style={{ color: "var(--bridge-text)" }}>120k</span>
-            <span className="text-[11px]" style={{ color: "var(--bridge-text-muted)" }}>whispers this week</span>
-          </motion.div>
+          <PhoneMockup widthClassName="w-[min(80vw,300px)] sm:w-[330px] lg:w-[min(30vw,352px)]" />
+
+          {/* Chip: new message arriving (top-left). */}
+          <HeroChip side="left" delay={1.0} className="left-[-24%] top-[7%] xl:left-[-38%]">
+            <span
+              aria-hidden
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base"
+              style={{
+                background: "rgba(108, 59, 255, 0.2)",
+                border: "1px solid rgba(108, 59, 255, 0.35)",
+              }}
+            >
+              👻
+            </span>
+            <span>
+              <span className="hero-chip-title block">New anonymous message</span>
+              <span className="hero-chip-sub block">Just now · tap to read</span>
+            </span>
+            <span className="hero-chip-live" aria-hidden />
+          </HeroChip>
+
+          {/* Chip: who's on your link right now (top-right). */}
+          <HeroChip side="right" delay={1.35} className="right-[-20%] top-[-2%] xl:right-[-32%]">
+            <span className="flex shrink-0 -space-x-1" aria-hidden>
+              {PILL_AVATARS.map(({ letter, background }) => (
+                <span
+                  key={letter}
+                  className="grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] text-[7px] font-extrabold text-white"
+                  style={{ background, borderColor: "rgba(14, 14, 26, 0.9)" }}
+                >
+                  {letter}
+                </span>
+              ))}
+            </span>
+            <span>
+              <span className="hero-chip-title block">12 viewing</span>
+              <span className="hero-chip-sub block">your link now</span>
+            </span>
+          </HeroChip>
+
+          {/* Chip: today's volume (bottom-right). */}
+          <HeroChip side="right" delay={1.7} className="bottom-[16%] right-[-18%] flex-col xl:right-[-28%]">
+            <span className="text-center">
+              <span className="block text-[22px] font-black leading-none tracking-[-0.03em] text-white">
+                +18
+              </span>
+              <span className="hero-chip-sub block">new today</span>
+            </span>
+          </HeroChip>
+
+          {/* Chip: a reaction landing (bottom-left). */}
+          <HeroChip side="left" delay={2.05} className="bottom-[4%] left-[-22%] xl:left-[-34%]">
+            <span aria-hidden className="text-lg leading-none">❤️</span>
+            <span>
+              <span className="hero-chip-title block">Someone reacted</span>
+              <span className="hero-chip-sub block">to your reply</span>
+            </span>
+          </HeroChip>
         </div>
       </motion.div>
     </section>

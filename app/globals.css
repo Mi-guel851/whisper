@@ -6596,19 +6596,22 @@ html.is-native-app [data-download-app] {
 .public-profile-theme,
 .landing-dark-theme {
   color-scheme: dark;
-  --theme-bg: #080812;
-  --theme-surface: #0d0d16;
-  --theme-card: #11111a;
-  --theme-elevated: #171722;
-  --theme-border: rgba(255, 255, 255, 0.12);
-  --theme-border-strong: rgba(255, 255, 255, 0.2);
-  --theme-text: #f8f7ff;
-  --theme-text-secondary: #c7c1db;
-  --theme-text-muted: #948da9;
-  --theme-glass: rgba(15, 15, 21, 0.72);
-  --theme-glass-strong: rgba(17, 17, 24, 0.82);
-  --theme-surface-solid: #17171e;
-  --theme-nav-solid: #0b0b11;
+  --theme-bg: #08080f;
+  --theme-surface: #0e0e1a;
+  --theme-card: #111120;
+  --theme-elevated: #13131f;
+  --theme-border: rgba(255, 255, 255, 0.07);
+  --theme-border-strong: rgba(255, 255, 255, 0.14);
+  --theme-text: #ffffff;
+  /* The marketing palette's text treatment: body copy at ~half white, the
+     tertiary line at ~a third. Full-strength white is reserved for headings
+     and the numbers a visitor should read first. */
+  --theme-text-secondary: rgba(240, 238, 250, 0.6);
+  --theme-text-muted: rgba(240, 238, 250, 0.38);
+  --theme-glass: rgba(14, 14, 26, 0.72);
+  --theme-glass-strong: rgba(17, 17, 32, 0.84);
+  --theme-surface-solid: #12121e;
+  --theme-nav-solid: #0b0b13;
   --theme-nav-inactive: #7a7a8a;
   --theme-nav-active-text: #fff;
   --fill-1: rgba(255,255,255,.04);
@@ -6616,12 +6619,43 @@ html.is-native-app [data-download-app] {
   --fill-3: rgba(255,255,255,.11);
   --fill-4: rgba(255,255,255,.16);
   --hairline: rgba(255,255,255,.1);
-  --bridge-text: #f8f7ff;
-  --bridge-text-secondary: #c7c1db;
-  --bridge-text-muted: #948da9;
+  --bridge-text: #ffffff;
+  --bridge-text-secondary: rgba(240, 238, 250, 0.6);
+  --bridge-text-muted: rgba(240, 238, 250, 0.38);
   --background: var(--theme-bg);
   --foreground: var(--theme-text);
+
+  /* Marketing accent set: deep violet -> magenta -> ember. Headings gradient
+     across all three; buttons ride violet -> magenta. */
+  --theme-accent-purple:  #6c3bff;
+  --theme-accent-pink:    #d946ef;
+  --theme-hover-purple:   #7b4eff;
+  --theme-hover-pink:     #e879f9;
+  --theme-accent-from:    #8b5cf6;
+  --theme-accent-to:      #f97316;
+  --theme-warning:        #f97316;
+  /* The closing CTA's mascot glow keys off this token; violet keeps it inside
+     the marketing palette instead of splashing cyan on a violet card. */
+  --brand-cyan:           #a78bfa;
+
+  --theme-blob-1: radial-gradient(circle at 50% 50%, rgba(108, 59, 255, 0.34), transparent 68%);
+  --theme-blob-2: radial-gradient(circle at 50% 50%, rgba(217, 70, 239, 0.16), transparent 68%);
+  --theme-blob-3: radial-gradient(circle at 50% 50%, rgba(249, 115, 22, 0.10), transparent 70%);
 }
+
+/* The landing's gradient text runs the full marketing ramp — violet, magenta,
+   ember — instead of the app's cyan-led one. Declared after the generic
+   `.theme-accent-text` rule so the scoped selector wins on this page only. */
+.landing-dark-theme .theme-accent-text,
+.landing-dark-theme .premium-gradient-text {
+  background: linear-gradient(95deg, #6c3bff 0%, #d946ef 55%, #f97316 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.landing-dark-theme .eyebrow { color: #a78bfa; }
 
 .public-profile-theme { min-height: 100dvh; background: var(--theme-bg); }
 
@@ -7785,29 +7819,68 @@ body { scroll-behavior: smooth; }
   filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--theme-accent-purple) 45%, transparent));
 }
 
-/* --- Verification center --------------------------------------------------- */
+/* --- Verification center ---------------------------------------------------
+   One glass rhythm for the whole dialog: every block is a rounded panel on
+   the same 1rem grid, the same left edge, the same type scale — icon plate,
+   perks card, disclosure note and history read as one composed column rather
+   than five stacked afterthoughts. */
+
+.verification-panel {
+  display: grid;
+  gap: 0.875rem;
+}
 
 .verification-perks {
   display: grid;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
-  padding: 0;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 1rem 1.125rem;
   list-style: none;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(160deg,
+    rgba(255, 255, 255, 0.055),
+    rgba(255, 255, 255, 0.02));
 }
 
 .verification-perks li {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: 0.625rem;
   font-size: 0.8125rem;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
-  line-height: 1.45;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.5;
 }
 
 .verification-perks li svg {
   flex: none;
+  margin-top: 0.15rem;
+  color: #a78bfa;
+}
+
+.verification-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.035);
+  padding: 0.75rem 0.875rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.verification-note svg {
+  flex: none;
   margin-top: 0.1rem;
-  color: var(--theme-accent-from, #22d3ee);
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.verification-history {
+  display: grid;
+  gap: 0.375rem;
 }
 
 .verification-history-row {
@@ -7815,11 +7888,26 @@ body { scroll-behavior: smooth; }
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.6rem 0.75rem;
+  padding: 0.55rem 0.75rem;
   border-radius: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--text-primary, #fff) 8%, transparent);
-  background: color-mix(in srgb, var(--text-primary, #fff) 3%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.035);
   font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.verification-history-row > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+}
+
+.verification-history-row > span:last-child {
+  color: rgba(255, 255, 255, 0.42);
+  text-align: right;
 }
 
 /* --- Feed: featured chip + friend button ---------------------------------- */
@@ -7904,6 +7992,60 @@ body { scroll-behavior: smooth; }
   color: var(--bridge-text);
   white-space: nowrap;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Notification chips orbiting the hero phone: dense glass tiles, one fact
+   each, blurred over the glow so they read as the OS layer the phone lives
+   in rather than stickers on the mockup. */
+/* No `display` here: callers pair the chip with `hidden sm:flex`, and a
+   `display: flex` declared this late in the stylesheet would out-vote the
+   responsive utility and show the chips on phones. */
+.hero-chip {
+  position: absolute;
+  z-index: 3;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(14, 14, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.hero-chip-title {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--bridge-text);
+}
+
+.hero-chip-sub {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--bridge-text-muted);
+  margin-top: 1px;
+}
+
+.hero-chip-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
+  animation: heroChipPulse 2s ease-in-out infinite;
+}
+
+@keyframes heroChipPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.28); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-chip-live { animation: none; }
 }
 
 .hero-float-dot {

@@ -38,6 +38,11 @@ import {
  *
  * The `onStatusChange` callback lets the hosting page refresh its own badge
  * state after the status moves.
+ *
+ * Layout: every phase is one composed column on the same grid — icon plate,
+ * message, details card, action — so the eye always finds the next step in
+ * the same place, and the glass panel reads as one object rather than a
+ * stack of unrelated boxes.
  */
 
 type Phase =
@@ -74,12 +79,72 @@ function phaseFromStatus(status: VerificationStatus | null): Phase {
 }
 
 const PERKS = [
-  "Reviewed by Whisper moderators",
   "Verified badge on your profile",
   "Verified badge on eligible public posts",
   "Longer public posts (up to 600 characters)",
+  "Reviewed by Whisper moderators",
   `Verification lasts ${VERIFICATION_DAYS} days`,
 ];
+
+/* The phase's small plate + heading pair. Every phase opens with the same
+   shape — a tinted circle over a bold line — so state changes feel like the
+   same card updating, not a new dialog appearing. */
+function PhaseLead({
+  tone,
+  icon,
+  title,
+  children,
+}: {
+  tone: "violet" | "amber" | "rose";
+  icon: React.ReactNode;
+  title: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  const tones: Record<string, { halo: string; ring: string; color: string }> = {
+    violet: {
+      halo: "linear-gradient(135deg, rgba(108, 59, 255, 0.3), rgba(217, 70, 239, 0.22))",
+      ring: "rgba(139, 92, 246, 0.4)",
+      color: "#c4b5fd",
+    },
+    amber: {
+      halo: "rgba(245, 158, 11, 0.14)",
+      ring: "rgba(245, 158, 11, 0.3)",
+      color: "#fcd34d",
+    },
+    rose: {
+      halo: "rgba(244, 63, 94, 0.14)",
+      ring: "rgba(244, 63, 94, 0.3)",
+      color: "#fda4af",
+    },
+  };
+  const t = tones[tone];
+
+  return (
+    <div className="flex items-start gap-3.5">
+      <span
+        className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl"
+        style={{
+          background: t.halo,
+          border: `1px solid ${t.ring}`,
+          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
+        }}
+      >
+        {icon}
+      </span>
+      <div className="min-w-0 pt-0.5">
+        <div
+          className="flex flex-wrap items-center gap-2 text-[15px] font-bold leading-snug text-white"
+          style={{ letterSpacing: "-0.01em" }}
+        >
+          {title}
+        </div>
+        {children && (
+          <p className="mt-1 text-xs leading-5 text-white/50">{children}</p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function VerificationModal({
   open,
@@ -156,54 +221,82 @@ export default function VerificationModal({
       };
 
   return (
-    <Modal open={open} onClose={onClose} title="Get Verified" size="md">
-      <div className="px-1 pb-2">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Get Verified"
+      description="Moderator-approved verification for your profile and public posts."
+      size="md"
+      glass
+    >
+      <div className="verification-panel px-6 pb-6">
         <AnimatePresence mode="wait">
           {phase === "loading" && (
-            <motion.div key="loading" {...pop} className="flex items-center justify-center py-12 text-sm text-white/60">
-              <Loader2 size={18} className="mr-2 animate-spin" aria-hidden /> Checking your status…
+            <motion.div
+              key="loading"
+              {...pop}
+              className="flex items-center justify-center gap-2 py-12 text-sm text-white/60"
+            >
+              <Loader2 size={18} className="animate-spin" aria-hidden />
+              Checking your status…
             </motion.div>
           )}
 
           {(phase === "pitch" || phase === "rejected" || phase === "expired") && (
-            <motion.div key={`pitch-${phase}`} {...pop}>
-              <div className="mb-3 flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400/20 to-purple-500/20 ring-1 ring-white/10">
-                  <BadgeCheck size={22} className="text-cyan-300" aria-hidden />
+            <motion.div key={`pitch-${phase}`} {...pop} className="verification-panel">
+              {/* Intro line: the dialog header already says "Get Verified", so
+                  this stays a sentence, not a second headline. */}
+              <div className="flex items-center gap-3">
+                <span
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(108, 59, 255, 0.3), rgba(217, 70, 239, 0.22))",
+                    border: "1px solid rgba(139, 92, 246, 0.4)",
+                    boxShadow: "0 8px 24px rgba(108, 59, 255, 0.22)",
+                  }}
+                >
+                  <BadgeCheck size={20} aria-hidden style={{ color: "#c4b5fd" }} />
                 </span>
-                <div>
-                  <p className="text-sm font-semibold text-white">Apply for a Whisper verified badge.</p>
-                  <p className="text-xs text-white/55">
-                    {phase === "rejected" && "You can submit a new application anytime."}
-                    {phase === "expired" && "Your last verification has ended — reapply to get your badge back."}
-                    {phase === "pitch" && "Stand out on Whisper with moderator-approved verification."}
-                  </p>
-                </div>
+                <p className="text-[13px] leading-5 text-white/60">
+                  {phase === "rejected" && "Your last application wasn't approved — you can submit a new one anytime."}
+                  {phase === "expired" && "Your verification has ended — reapply to get your badge back."}
+                  {phase === "pitch" && "Stand out on Whisper with a moderator-approved badge next to your name."}
+                </p>
               </div>
 
               {phase === "rejected" && status?.latest?.rejection_reason && (
-                <div className="mb-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
-                  <span className="font-semibold">Why it wasn&apos;t approved:</span>{" "}
-                  {status.latest.rejection_reason}
+                <div className="verification-note" style={{ borderColor: "rgba(244, 63, 94, 0.25)", background: "rgba(244, 63, 94, 0.08)" }}>
+                  <XCircle size={14} aria-hidden style={{ color: "#fda4af", flex: "none", marginTop: "0.1rem" }} />
+                  <span style={{ color: "rgba(255, 220, 226, 0.85)" }}>
+                    <span className="font-semibold">Why it wasn&apos;t approved:</span>{" "}
+                    {status.latest.rejection_reason}
+                  </span>
                 </div>
               )}
 
               <ul className="verification-perks">
                 {PERKS.map((perk) => (
                   <li key={perk}>
-                    <CheckCircle2 size={14} aria-hidden />
+                    <CheckCircle2 size={15} aria-hidden />
                     <span>{perk}</span>
                   </li>
                 ))}
               </ul>
 
-              <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs leading-relaxed text-white/60">
-                Payment does not guarantee approval — every application is reviewed by Whisper
-                moderators, and the badge only appears after approval.
+              <div className="verification-note">
+                <ShieldCheck size={14} aria-hidden />
+                <span>
+                  Payment does not guarantee approval — every application is
+                  reviewed by Whisper moderators, and the badge only appears
+                  after approval.
+                </span>
               </div>
 
               {error && (
-                <div className="mb-3 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+                <div
+                  className="verification-note"
+                  style={{ borderColor: "rgba(245, 158, 11, 0.3)", background: "rgba(245, 158, 11, 0.08)", color: "#fde68a" }}
+                >
                   {error}
                 </div>
               )}
@@ -225,105 +318,127 @@ export default function VerificationModal({
           )}
 
           {phase === "applying" && (
-            <motion.div key="applying" {...pop} className="flex flex-col items-center justify-center py-12">
-              <Loader2 size={26} className="mb-3 animate-spin text-cyan-300" aria-hidden />
-              <p className="text-sm text-white/70">Processing your application…</p>
+            <motion.div {...pop} key="applying" className="flex flex-col items-center justify-center py-12 text-center">
+              <Loader2 size={26} className="mb-3 animate-spin" aria-hidden style={{ color: "#c4b5fd" }} />
+              <p className="text-sm font-semibold text-white">Processing your application…</p>
               <p className="mt-1 text-xs text-white/45">Deducting {VERIFICATION_COST} coins securely.</p>
             </motion.div>
           )}
 
           {phase === "submitted" && (
-            <motion.div key="submitted" {...pop} className="text-center">
-              <motion.span
-                className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400/25 to-purple-500/25 ring-1 ring-cyan-300/30"
-                initial={reduced ? false : { scale: 0.6, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 260, damping: 18 }}
+            <motion.div {...pop} key="submitted" className="verification-panel">
+              <PhaseLead
+                tone="violet"
+                icon={
+                  <motion.span
+                    className="grid place-items-center"
+                    initial={reduced ? false : { scale: 0.6, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 18 }}
+                  >
+                    <CheckCircle2 size={24} aria-hidden style={{ color: "#c4b5fd" }} />
+                  </motion.span>
+                }
+                title="Application submitted successfully"
               >
-                <CheckCircle2 size={28} className="text-cyan-300" aria-hidden />
-              </motion.span>
-              <h3 className="text-base font-bold text-white">Application submitted successfully!</h3>
-              <p className="mx-auto mt-2 max-w-xs text-xs leading-relaxed text-white/60">
-                Your verification application is now being reviewed by Whisper moderators. Your
-                verified badge will appear on your profile once your application has been approved.
-                You&apos;ll receive a notification when the review is completed.
-              </p>
-              <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-amber-200/90">
-                <Clock3 size={12} aria-hidden /> Pending Review
+                Your verification application is now being reviewed by Whisper
+                moderators. Your verified badge will appear on your profile
+                once it has been approved — you&apos;ll receive a notification
+                when the review is completed.
+              </PhaseLead>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.035] px-4 py-3">
+                <span className="text-xs font-medium text-white/50">Current status</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-200/90">
+                  <Clock3 size={12} aria-hidden /> Pending Review
+                </span>
               </div>
-              <div className="mt-4 flex gap-2">
-                <Button variant="secondary" className="flex-1" onClick={onClose}>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button variant="secondary" onClick={onClose}>
                   Close
                 </Button>
-                <Button variant="primary" className="flex-1" onClick={() => void refresh()}>
-                  View Application Status
+                <Button variant="primary" onClick={() => void refresh()}>
+                  View Status
                 </Button>
               </div>
             </motion.div>
           )}
 
           {phase === "pending" && (
-            <motion.div key="pending" {...pop} className="text-center">
-              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-400/10 ring-1 ring-amber-300/25">
-                <Clock3 size={26} className="text-amber-300" aria-hidden />
-              </span>
-              <h3 className="text-base font-bold text-white">Application Under Review</h3>
-              <p className="mx-auto mt-2 max-w-xs text-xs leading-relaxed text-white/60">
-                Your application is being reviewed by Whisper moderators. You&apos;ll receive a
-                notification once the review is completed.
-              </p>
+            <motion.div {...pop} key="pending" className="verification-panel">
+              <PhaseLead
+                tone="amber"
+                icon={<Clock3 size={24} aria-hidden style={{ color: "#fcd34d" }} />}
+                title="Application under review"
+              >
+                Your application is being reviewed by Whisper moderators.
+                You&apos;ll receive a notification once the review is completed.
+              </PhaseLead>
+
               {status?.latest?.submitted_at && (
-                <p className="mt-2 text-[0.6875rem] text-white/40">
-                  Submitted {new Date(status.latest.submitted_at).toLocaleString()} ·{" "}
-                  {VERIFICATION_COST} coins paid
-                </p>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.035] px-4 py-3 text-xs">
+                  <span className="font-medium text-white/50">
+                    Submitted {new Date(status.latest.submitted_at).toLocaleString()}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-white/70">
+                    <Coins size={12} aria-hidden /> {VERIFICATION_COST} paid
+                  </span>
+                </div>
               )}
             </motion.div>
           )}
 
           {phase === "active" && (
-            <motion.div key="active" {...pop} className="text-center">
-              <motion.span
-                className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400/25 to-purple-500/25 ring-1 ring-cyan-300/30"
-                initial={reduced ? false : { scale: 0.6, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 260, damping: 18 }}
+            <motion.div {...pop} key="active" className="verification-panel">
+              <PhaseLead
+                tone="violet"
+                icon={
+                  <motion.span
+                    className="grid place-items-center"
+                    initial={reduced ? false : { scale: 0.6, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 18 }}
+                  >
+                    <Sparkles size={22} aria-hidden style={{ color: "#c4b5fd" }} />
+                  </motion.span>
+                }
+                title={
+                  <>
+                    You&apos;re Verified <VerifiedBadge size="sm" />
+                  </>
+                }
               >
-                <Sparkles size={26} className="text-cyan-300" aria-hidden />
-              </motion.span>
-              <div className="flex items-center justify-center gap-2">
-                <h3 className="text-base font-bold text-white">You&apos;re Verified</h3>
-                <VerifiedBadge size="sm" />
-              </div>
-              <p className="mt-2 text-xs text-white/60">
-                Verified until{" "}
-                <span className="font-semibold text-white">
+                After your verification ends, the badge expires automatically.
+                Apply again to stay verified.
+              </PhaseLead>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.035] px-4 py-3 text-xs">
+                <span className="font-medium text-white/50">Verified until</span>
+                <span className="font-bold text-white">
                   {formatVerifiedUntil(status?.expires_at ?? status?.latest?.expires_at ?? null)}
                 </span>
-              </p>
-              <p className="mx-auto mt-2 max-w-xs text-[0.6875rem] leading-relaxed text-white/40">
-                After that your badge expires automatically. Apply again to stay verified.
-              </p>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
 
         {showHistory && status?.history && status.history.length > 0 && (
-          <div className="mt-5 border-t border-white/8 pt-4">
-            <p className="mb-2 flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-white/40">
+          <div className="border-t border-white/[0.07] pt-4">
+            <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white/40">
               <History size={12} aria-hidden /> Verification history
             </p>
-            <div className="grid gap-1.5">
+            <div className="verification-history">
               {status.history.slice(0, 5).map((application) => (
                 <div key={application.id} className="verification-history-row">
-                  <span className="flex items-center gap-1.5 text-white/70">
+                  <span>
                     {application.status === "approved" && <ShieldCheck size={13} className="text-emerald-300" aria-hidden />}
                     {application.status === "pending" && <Clock3 size={13} className="text-amber-300" aria-hidden />}
                     {application.status === "rejected" && <XCircle size={13} className="text-rose-300" aria-hidden />}
                     {application.status === "expired" && <History size={13} className="text-white/40" aria-hidden />}
                     <span className="capitalize">{application.status}</span>
                   </span>
-                  <span className="text-white/40">
+                  <span>
                     {new Date(application.submitted_at).toLocaleDateString()} · {application.amount_paid} coins
                     {application.status === "approved" && application.expires_at
                       ? ` · until ${new Date(application.expires_at).toLocaleDateString()}`
