@@ -58,6 +58,17 @@ export type FeedPost = {
    * 202609060001_whisper_creator_posts.sql, and treated as `'user'`.
    */
   author_role?: string | null;
+
+  /**
+   * True only while the author holds moderator-approved verification that has
+   * not expired — computed inside the feed readers (202609160001), never by
+   * the client. Absent on pre-verification databases and on the fallback read
+   * path; both render as "not verified".
+   */
+  author_verified?: boolean | null;
+
+  /** Verified authors may flag their own posts for featured placement. */
+  featured?: boolean | null;
 };
 
 export type FeedLike = { post_id: string; user_id: string };

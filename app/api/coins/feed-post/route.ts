@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { FEED_POST_COST, FEED_REPLY_COST } from "@/lib/coins";
 import { CLOUDINARY_FOLDERS, cloudinaryPublicId } from "@/lib/cloudinary";
 import { cloudinaryImageExists, destroyCloudinaryUrl } from "@/lib/cloudinary.server";
-import { consume, rateLimitedResponse } from "@/lib/apiGuard";
 import { errorTextFor } from "@/lib/errorTextFor";
 import { BANNED_MESSAGE } from "@/lib/admin/auth";
+import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
+import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
 
 /**
  * Creating something on the Public Feed.
@@ -14,24 +15,21 @@ import { BANNED_MESSAGE } from "@/lib/admin/auth";
  * Supersedes `/api/coins/reply`, which charged for replies and let root posts
  * through free. That is now inverted: **a root post costs 2 coins, a reply is
  * free.** Posting is the act with reach — it goes to everyone and carries the
- * author's Whisper link — so it is the one worth pricing. Charging for replies
- * priced the conversation instead, which is the part a feed needs most.
+ * author's Whisper link — so it is the one worth pricing.
  *
- * Both go through this one route rather than the reply being a direct client
- * insert, because the threaded-insert fallback and the `whisper_link` lookup
- * below are the fiddly parts and duplicating them client-side would mean two
- * places to keep correct. A free reply pays one serverless hop for that; it is
- * not on a latency-critical path.
+ * THE PIPELINE (order matters):
  *
- * The charge is derived from the body server-side. A client claiming "this is a
- * reply" to dodge the fee would have to send a `parentPostId`, which makes it an
- * actual reply — so there is nothing to spoof.
+ *   session check → sanitize → rate-limit cooldown → ban check → moderation
+ *   → length (280 standard / 600 verified, server-enforced) → attachments →
+ *   coin debit → insert → refund-on-failure.
  *
- * Attachments (topic, photo, poll) are validated here rather than trusted, and
- * every one of them is checked against the same rules the table's constraints
- * enforce. Two layers agreeing is the point: the constraint is the guarantee, and
- * this is what turns a violation into a sentence the user can act on instead of a
- * 500.
+ * Moderation and the cooldown run BEFORE anything is charged, so a blocked or
+ * cooling-down post never touches the wallet. Moderation is server-side only:
+ * the client sees one safe sentence, the detail goes to moderation_events.
+ *
+ * Verified privileges enforced here: the 600-character ceiling and the
+ * `featured` flag — both derived from the database's own live verification
+ * check, never from anything the body claims.
  */
 
 /** Must mirror `public_feed_posts_topic_check`. */
@@ -50,18 +48,32 @@ const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
 const MAX_PREVIEW_CHARS = 4000;
 
+/** Character limits. Verification is verified server-side; the 280 limit for
+ *  everyone else is a hard rule, not a placeholder. */
+const STANDARD_POST_LIMIT = 280;
+const VERIFIED_POST_LIMIT = 600;
+const REPLY_LIMIT = 280;
+
 /**
  * Whether an insert failed because the schema is missing a column, as opposed to
  * the row being invalid.
- *
- * The distinction decides between "retry with less" and "tell the user". PostgREST
- * reports an unknown column on write as PGRST204 from its schema cache; Postgres
- * itself reports 42703 when the cache is stale enough to let the statement
- * through.
  */
 function isMissingColumn(error: { code?: string; message?: string }) {
   if (error.code === "PGRST204" || error.code === "42703") return true;
   return /column .* does not exist|could not find the .* column/i.test(error.message ?? "");
+}
+
+/**
+ * Server-side sanitization of the post body: markup stripped, control
+ * characters removed, whitespace trimmed at the edges. Rendering never uses
+ * raw HTML, but the stored text should not carry tags in the first place.
+ */
+function sanitizePostText(raw: string): string {
+  return String(raw ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/\s+\n/g, "\n")
+    .trim();
 }
 
 /** Shape of the row we insert. Loose because the optional columns depend on
@@ -75,22 +87,49 @@ type InsertBody = {
   image_path?: string;
   image_preview?: string;
   poll_options?: string[];
+  featured?: boolean;
 };
 
 const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
 /** What the client is allowed to read back. `image_path` is never returned — the
  *  key embeds the author's id, and correlating two anonymous posts to one author
- *  is the leak that matters in this feed. */
+ *  is the leak that matters in this feed. `featured` is only requested when the
+ *  row carries it, so a pre-migration database never sees the unknown column. */
 const RETURN_COLUMNS = `${BASE},parent_post_id,view_count,topic,image_preview,poll_options`;
+
+async function logModeration(
+  admin: SupabaseClient,
+  event: {
+    content_id: string | null;
+    content_type: "post" | "reply";
+    user_id: string;
+    action: "allowed" | "blocked" | "flagged";
+    category: string | null;
+    confidence: number | null;
+    reason: string | null;
+  }
+) {
+  try {
+    const { error } = await admin.from("moderation_events").insert({
+      content_id: event.content_id,
+      content_type: event.content_type,
+      user_id: event.user_id,
+      action: event.action,
+      category: event.category,
+      confidence: event.confidence,
+      reason: event.reason ? event.reason.slice(0, 300) : null,
+    });
+    if (error) console.error("[coins/feed-post] moderation log failed:", error.message);
+  } catch (err) {
+    console.error("[coins/feed-post] moderation log error:", err);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
 
-    /* The table caps a body at 500 characters. Accepting more meant a long post
-       passed validation, took the coins, and was then rejected by the insert —
-       the user paid for something that never appeared. */
-    const text = String(body?.message || "").trim().slice(0, 500);
+    const text = sanitizePostText(String(body?.message || ""));
 
     /* `postId` is the legacy name the old reply route used; `parentPostId` is the
        clearer one. Both accepted so a stale client keeps working through a
@@ -106,7 +145,7 @@ export async function POST(req: NextRequest) {
     }
 
     /* ------------------------------------------------------------------
-       Attachments
+       Attachments (validated before anything moves)
        ------------------------------------------------------------------ */
 
     const topic = typeof body?.topic === "string" && body.topic ? body.topic : null;
@@ -118,9 +157,6 @@ export async function POST(req: NextRequest) {
     const imagePreview =
       typeof body?.imagePreview === "string" && body.imagePreview ? body.imagePreview : null;
 
-    /* A photo with no preview would be a locked plate with nothing under it, and
-       it would also break the fallback reader, which infers "has a photo" from the
-       preview's presence. Requiring both keeps that inference exact. */
     if (imagePath && !imagePreview) {
       return NextResponse.json(
         { error: "That photo couldn't be prepared. Please pick it again." },
@@ -136,7 +172,7 @@ export async function POST(req: NextRequest) {
 
     if (rawPollOptions) {
       const cleaned = rawPollOptions
-        .map((option: unknown) => String(option ?? "").trim())
+        .map((option: unknown) => sanitizePostText(String(option ?? "")).slice(0, MAX_POLL_OPTION_CHARS))
         .filter((option: string) => option.length > 0)
         .slice(0, MAX_POLL_OPTIONS);
 
@@ -152,9 +188,6 @@ export async function POST(req: NextRequest) {
       pollOptions = cleaned;
     }
 
-    /* Polls are a root-post feature. `public_feed_thread` doesn't compute tallies
-       for replies, so a poll down a thread would render bars that never move —
-       which is exactly the kind of control that looks real and isn't. */
     if (pollOptions && isReply) {
       return NextResponse.json({ error: "Polls can't be added to a reply." }, { status: 400 });
     }
@@ -164,6 +197,10 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    /* ------------------------------------------------------------------
+       Session
+       ------------------------------------------------------------------ */
 
     const authHeader = req.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) {
@@ -193,55 +230,87 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid session" }, { status: 401 });
     }
 
-    /* Per-user posting budget. Coin cost prices a post but does not pace one:
-       a scripted client that already has coins can otherwise publish as fast as
-       it can fire requests, and every post fans out to the notification triggers.
-       Bucketed by user id so rotating IPs does not reset it. */
-    const postGuard = await consume("feed-post", `u:${user.id}`, 6, 60_000);
-    if (postGuard) return rateLimitedResponse(postGuard);
+    /* ------------------------------------------------------------------
+       Rate limit: the 2-minute cooldown for rapid posting. State is in
+       public.rate_limits; the server returns the honest remaining seconds.
+       ------------------------------------------------------------------ */
+    const cooldown = await checkActionCooldown(user.id, "feed_post");
+    if (!cooldown.allowed) {
+      return rateLimitedJson(cooldown.retryAfterSeconds);
+    }
 
     const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    /* Banned accounts are refused here, before anything is charged.
-     *
-     * The before-insert trigger on `public_feed_posts` (202609080001 §B2) would
-     * stop the post anyway — that is the enforcement that actually matters, since
-     * it also covers a hand-written request that never comes through this route.
-     * But the debit happens a few lines below, so without this check a banned
-     * account would be charged and then refunded on every attempt: correct, and
-     * still two ledger rows per request from an account that should not be moving
-     * value at all.
-     *
-     * Checked through the service client so the answer cannot be influenced by
-     * the caller's own role. */
+    /* Banned accounts are refused before anything else runs. The before-insert
+       trigger (202609080001 §B2) still covers any path that skips this route. */
     const { data: banned, error: banError } = await supabaseAdmin.rpc("user_is_banned", {
       target: user.id,
     });
     if (banError) {
-      /* Fails open only in the sense that the trigger still applies: a database
-         that has not had the migration cannot answer the question, and refusing
-         every post on the platform over a missing function would be worse. */
       console.error("[coins/feed-post] ban check unavailable:", banError.message);
     } else if (banned) {
       return NextResponse.json({ error: BANNED_MESSAGE, banned: true }, { status: 403 });
     }
 
-    /**
-     * Confirm the photo is this author's, and that it is actually there.
-     *
-     * The client uploads straight to Cloudinary and sends the resulting URL, so
-     * this is the boundary where an arbitrary string becomes a trusted image
-     * reference. Both halves matter: the folder check is the security one, the
-     * existence check is the correctness one.
-     */
+    /* ------------------------------------------------------------------
+       Moderation — server-side, before anything is charged. Verified users
+       are NOT exempt: this runs regardless of badge, coins or account age.
+       ------------------------------------------------------------------ */
+    const moderation = await moderateText(text + (pollOptions ? "\n" + pollOptions.join("\n") : ""));
+
+    if (moderation.verdict === "block") {
+      await logModeration(supabaseAdmin, {
+        content_id: null,
+        content_type: isReply ? "reply" : "post",
+        user_id: user.id,
+        action: "blocked",
+        category: moderation.category,
+        confidence: moderation.confidence,
+        reason: moderation.reason,
+      });
+      return NextResponse.json({ error: MODERATION_BLOCK_MESSAGE }, { status: 400 });
+    }
+
+    /* ------------------------------------------------------------------
+       Length limits — 280 standard, 600 verified (root posts). Replies stay
+       280. Verification is answered by the database, never the body.
+       ------------------------------------------------------------------ */
+    const { data: authorProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("username, is_verified, verification_expires_at")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const authorVerified = Boolean(
+      authorProfile?.is_verified &&
+        authorProfile.verification_expires_at &&
+        new Date(authorProfile.verification_expires_at).getTime() > Date.now()
+    );
+
+    const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
+    if (text.length > limit) {
+      return NextResponse.json(
+        {
+          error: isReply
+            ? `Keep replies under ${REPLY_LIMIT} characters.`
+            : authorVerified
+              ? `Keep posts under ${VERIFIED_POST_LIMIT} characters.`
+              : `Keep posts under ${STANDARD_POST_LIMIT} characters. Verified accounts can write up to ${VERIFIED_POST_LIMIT}.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    /* The featured flag is a verified-only privilege, and only for root posts.
+       The body claiming it means nothing without the live verification check. */
+    const wantsFeatured = body?.featured === true && !isReply && authorVerified;
+
+    /* ------------------------------------------------------------------
+       Photo ownership + existence
+       ------------------------------------------------------------------ */
     if (imagePath) {
-      /* The value is a Cloudinary delivery URL. The ownership test is the folder,
-         which is the same test the old bucket policy applied to the object key:
-         assets land in `whisper/feed-photos/<author-id>/<random>`, so the segment
-         before the filename says whose photo this is. A URL from another cloud,
-         another folder, or somebody else's id is refused without a network call. */
       const publicId = cloudinaryPublicId(imagePath);
       const expectedFolder = `${CLOUDINARY_FOLDERS.feedPhotos}/${user.id}/`;
 
@@ -249,10 +318,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "That photo isn't yours." }, { status: 403 });
       }
 
-      /* And that it actually arrived. A post referencing a missing image renders
-         as a locked plate that never opens — and the author has been charged for
-         it. Checked before any coins move, so this is a 400 rather than a charge
-         followed by a refund. */
       if (!(await cloudinaryImageExists(imagePath))) {
         return NextResponse.json(
           { error: "That photo didn't finish uploading. Try again." },
@@ -262,24 +327,14 @@ export async function POST(req: NextRequest) {
     }
 
     const cost = isReply ? FEED_REPLY_COST : FEED_POST_COST;
-
-    /* Balance is only read, debited and rolled back when there is something to
-       charge. A free reply touches the wallet not at all — no read, no write, no
-       zero-amount ledger row to explain later. */
     let balanceAfter = 0;
 
-    /* A client bound to the caller's JWT, so `debit_whisper_coins` runs under
-       auth.uid() and can only touch this user's wallet. */
     const asUser = createClient(supabaseUrl, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
 
     if (cost > 0) {
-      /* Atomic: one guarded `update ... where balance >= cost` inside the DB,
-         ledger row included, in a single statement pair. The previous shape —
-         select balance, subtract in JS, write the result back — lost updates
-         when two posts raced: both read 10, both wrote 8. */
       const { data: debited, error: debitError } = await asUser.rpc("debit_whisper_coins", {
         p_amount: cost,
         p_description: "Public feed post",
@@ -287,8 +342,6 @@ export async function POST(req: NextRequest) {
 
       if (debitError) {
         if (/insufficient/i.test(debitError.message)) {
-          /* No balance to report honestly without a second query; the message
-             says what to do, which is what the user needs. */
           return NextResponse.json(
             {
               error: `Posting costs ${cost} coins and that's more than you have. Top up in the Coin Store.`,
@@ -313,13 +366,6 @@ export async function POST(req: NextRequest) {
       balanceAfter = Number(debited ?? 0);
     }
 
-    /**
-     * Put the balance and the ledger back.
-     *
-     * The insert below is the thing being paid for, so a failure there cannot be
-     * swallowed — the original version of this logged the error and still
-     * returned `success: true`, which charged for a post that never appeared.
-     */
     async function refund(reason: string) {
       if (cost <= 0) return true;
       const { error: refundError } = await supabaseAdmin.rpc("refund_whisper_coins_for", {
@@ -340,16 +386,10 @@ export async function POST(req: NextRequest) {
     let attachmentUnsupported = false;
 
     try {
-      const { data: profile } = await supabaseAdmin
-        .from("profiles")
-        .select("username")
-        .eq("id", user.id)
-        .maybeSingle();
-
       const insertBody: InsertBody = {
         author_id: user.id,
         body: text,
-        whisper_link: profile?.username ? `/u/${profile.username}` : null,
+        whisper_link: authorProfile?.username ? `/u/${authorProfile.username}` : null,
       };
       if (isReply) insertBody.parent_post_id = parentPostId;
       if (topic) insertBody.topic = topic;
@@ -358,41 +398,43 @@ export async function POST(req: NextRequest) {
         insertBody.image_preview = imagePreview;
       }
       if (pollOptions) insertBody.poll_options = pollOptions;
+      if (wantsFeatured) insertBody.featured = true;
 
       const hasAttachment = Boolean(imagePath || pollOptions);
 
       const rowWithout = (
-        ...keys: Array<"topic" | "parent_post_id" | "image_path" | "image_preview" | "poll_options">
+        ...keys: Array<"topic" | "parent_post_id" | "image_path" | "image_preview" | "poll_options" | "featured">
       ) => {
         const copy: InsertBody = { ...insertBody };
         for (const key of keys) delete copy[key];
         return copy;
       };
 
-      /**
-       * Insert attempts, most complete first.
-       *
-       * Each fallback drops a column an unmigrated database might not have — but
-       * only ever a *topic* or the *threading link*, both of which a post reads
-       * fine without. A photo or a poll is never dropped: charging someone for a
-       * photo whisper and then publishing a post with no photo in it is worse than
-       * telling them the server can't take one yet.
-       */
       const attempts: Array<{ row: InsertBody; select: string; note: string }> = [
-        { row: insertBody, select: RETURN_COLUMNS, note: "full" },
+        {
+          row: insertBody,
+          select: wantsFeatured ? `${RETURN_COLUMNS},featured` : RETURN_COLUMNS,
+          note: "full",
+        },
       ];
+
+      /* A featured flag on a database without the column degrades to the same
+         post without the flag — never to a refund. */
+      if (wantsFeatured) {
+        attempts.push({ row: rowWithout("featured"), select: RETURN_COLUMNS, note: "unfeatured" });
+      }
 
       if (!hasAttachment) {
         if (insertBody.topic) {
           attempts.push({
-            row: rowWithout("topic", "image_path", "image_preview", "poll_options"),
+            row: rowWithout("topic", "image_path", "image_preview", "poll_options", "featured"),
             select: `${BASE},parent_post_id`,
             note: "without topic",
           });
         }
         if (isReply) {
           attempts.push({
-            row: rowWithout("topic", "parent_post_id", "image_path", "image_preview", "poll_options"),
+            row: rowWithout("topic", "parent_post_id", "image_path", "image_preview", "poll_options", "featured"),
             select: BASE,
             note: "flat",
           });
@@ -428,9 +470,6 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      /* The image was uploaded straight from the browser before this request, so
-         a failed insert would otherwise leave it in Cloudinary with no row to
-         ever expire it. */
       if (imagePath) {
         const cleanup = await destroyCloudinaryUrl(imagePath);
         if (!cleanup.ok) {
@@ -449,8 +488,6 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      /* Allowlisted admins (verified above via GoTrue) get the real insert
-         failure; everyone else gets the one sentence. */
       return NextResponse.json(
         {
           error: errorTextFor(
@@ -464,6 +501,18 @@ export async function POST(req: NextRequest) {
         { status: 500 }
       );
     }
+
+    /* Post landed: close the moderation loop with the real content id. A
+       review-level verdict publishes but leaves a flag for human eyes. */
+    await logModeration(supabaseAdmin, {
+      content_id: (createdPost as { id?: string })?.id ?? null,
+      content_type: isReply ? "reply" : "post",
+      user_id: user.id,
+      action: moderation.verdict === "review" ? "flagged" : "allowed",
+      category: moderation.category,
+      confidence: moderation.confidence,
+      reason: moderation.reason,
+    });
 
     return NextResponse.json({
       success: true,

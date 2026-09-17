@@ -26,6 +26,8 @@ import {
 } from "@/lib/senderContext";
 import { ImagePlus, X, User } from "lucide-react";
 import Image from "next/image";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
+import { fetchProfileVerified } from "@/lib/verification";
 
 /** The columns this page reads. One list, so the fetch and the realtime
  *  refetch can never drift apart and quietly stop showing a field. */
@@ -71,6 +73,9 @@ export default function PublicProfile() {
 
   const [profile, setProfile] = useState<PublicProfileRow | null>(null);
   const [checkingProfile, setCheckingProfile] = useState(true);
+  /* Server-computed (profile_is_verified_by_username): true only while the
+     owner has moderator-approved verification that hasn't expired. */
+  const [ownerVerified, setOwnerVerified] = useState(false);
   const [message, setMessage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -128,6 +133,15 @@ export default function PublicProfile() {
 
       if (data) {
         setProfile(data);
+
+        /* Fire-and-forget: the badge is one boolean, answered by the server.
+           Fails quiet — a fetch error reads as "not verified", never as a
+           broken page. */
+        fetchProfileVerified(username)
+          .then((verified) => {
+            if (!cancelled) setOwnerVerified(verified);
+          })
+          .catch(() => {});
 
         /* Subscribe by id rather than username, so the filter keeps matching if
            the owner renames themselves mid-visit — and so the row this page is
@@ -402,8 +416,13 @@ export default function PublicProfile() {
               child defaults to min-content width and would otherwise push the
               avatar out of the card rather than clip a long display name. */}
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-bold leading-tight">
-              {displayName || `@${username}`}
+            <h1 className="flex items-center gap-2 text-2xl font-bold leading-tight">
+              <span className="min-w-0 truncate">{displayName || `@${username}`}</span>
+              {ownerVerified && (
+                <span className="flex-none">
+                  <VerifiedBadge size="sm" title={`${displayName || `@${username}`} · Verified by Whisper moderators`} />
+                </span>
+              )}
             </h1>
             {displayName && (
               <p className="mt-0.5 truncate text-sm" style={{ color: "#a78bfa" }}>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  BadgeCheck,
   BarChart3,
   Coins,
   Flag,
@@ -72,6 +73,7 @@ const SECTIONS: Section[] = [
   { href: "/admin/messages", label: "Messages", icon: MessageSquare, match: "/admin/messages" },
   { href: "/admin/media", label: "Media", icon: ImageIcon, match: "/admin/media" },
   { href: "/admin/moderation", label: "Moderation", icon: ShieldAlert, match: "/admin/moderation" },
+  { href: "/admin/verifications", label: "Verifications", icon: BadgeCheck, match: "/admin/verifications" },
   { href: "/admin/coins", label: "Coins", icon: Coins, match: "/admin/coins" },
   { href: "/admin/announcements", label: "Announcements", icon: Megaphone, match: "/admin/announcements" },
   { href: "/admin/reports", label: "Reports", icon: Flag, match: "/admin/reports" },

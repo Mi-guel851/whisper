@@ -8,6 +8,7 @@ import { useToast } from "@/components/ToastProvider";
 import { useAnonNames } from "@/lib/anonNames";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { requireOnline } from "@/lib/offline";
+import { sendFriendRequest } from "@/lib/verification";
 import { supabase } from "@/lib/supabase/client";
 
 type Candidate = {
@@ -61,37 +62,25 @@ export default function DiscoverPeopleCard({ myId }: { myId: string }) {
     if (!myId || myId === personId) return;
 
     setBusy(personId);
-    const { data: existing, error: existingError } = await supabase
-      .from("friend_requests")
-      .select("id")
-      .or(`and(sender_id.eq.${myId},receiver_id.eq.${personId}),and(sender_id.eq.${personId},receiver_id.eq.${myId})`)
-      .eq("status", "pending")
-      .maybeSingle();
 
-    if (existingError) {
-      console.warn("Friend request check failed:", existingError.message);
-      showToast("We couldn't check that connection. Please try again.");
-      setBusy(null);
-      return;
-    }
-    if (existing) {
-      setRequested((current) => new Set(current).add(personId));
-      showToast("A friend request already exists between you two.", { variant: "subtle" });
-      setBusy(null);
-      return;
-    }
+    /* The rate-limited server route: cooldown state lives in the database,
+       duplicate/self/blocked checks live in send_friend_request. */
+    const result = await sendFriendRequest(personId);
 
-    const { error } = await supabase
-      .from("friend_requests")
-      .insert({ sender_id: myId, receiver_id: personId, status: "pending" });
-
-    if (error && error.code !== "23505") {
-      console.warn("Friend request failed:", error.message);
-      showToast("Friend request failed. Please try again.");
-    } else {
+    if (result.ok) {
       setRequested((current) => new Set(current).add(personId));
       showToast("Friend request sent.", { variant: "success" });
+      setBusy(null);
+      return;
     }
+
+    if (!result.ok && result.rateLimited) {
+      showToast("Slow down! You're sending friend requests too quickly. Try again shortly.");
+      setBusy(null);
+      return;
+    }
+
+    showToast(result.ok ? "" : (result as { error?: string }).error ?? "Friend request failed.");
     setBusy(null);
   }
 

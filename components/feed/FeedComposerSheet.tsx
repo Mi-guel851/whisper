@@ -48,6 +48,10 @@ type FeedComposerSheetProps = {
   prefillBody: string;
   prefillTopic: ComposerDraft["topic"];
   prefillPoll: boolean;
+  /** Verification-derived limits, passed through from the feed page. */
+  maxChars?: number;
+  canFeature?: boolean;
+  cooldownSeconds?: number;
   onSubmit: (draft: ComposerDraft) => Promise<boolean>;
 };
 
@@ -61,6 +65,9 @@ export default function FeedComposerSheet({
   prefillBody,
   prefillTopic,
   prefillPoll,
+  maxChars,
+  canFeature,
+  cooldownSeconds,
   onSubmit,
 }: FeedComposerSheetProps) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -91,6 +98,9 @@ export default function FeedComposerSheet({
           prefillBody={prefillBody}
           prefillTopic={prefillTopic}
           prefillPoll={prefillPoll}
+          maxChars={maxChars}
+          canFeature={canFeature}
+          cooldownSeconds={cooldownSeconds}
           onSubmit={async (draft) => {
             const posted = await onSubmit(draft);
             if (posted) onClose();

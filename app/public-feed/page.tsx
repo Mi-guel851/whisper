@@ -67,6 +67,15 @@ import { tween } from "@/lib/motion";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import useHideOnScroll from "@/lib/useHideOnScroll";
 import { vibrate, HAPTIC } from "@/lib/haptics";
+import {
+  VERIFIED_BODY_LIMIT,
+  STANDARD_BODY_LIMIT,
+} from "@/components/feed/FeedComposer";
+import {
+  fetchFriendStates,
+  fetchMyVerificationStatus,
+  sendFriendRequest,
+} from "@/lib/verification";
 
 /**
  * The Public Feed.
@@ -182,6 +191,20 @@ export default function PublicFeedPage() {
 
   const [imageState, setImageState] = useState<Record<string, FeedImageState>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  /* Verification-derived composer state. `myVerified` comes from the server's
+     own check (approved AND unexpired); the route re-derives the same answer,
+     so this only decides what the author SEES as their limit. */
+  const [myVerified, setMyVerified] = useState(false);
+  /* Posting cooldown: remaining seconds, seeded from the server's
+     retry_after_seconds and ticked down locally for display. The authority is
+     public.rate_limits — a stale display here costs nothing, the next request
+     gets the honest answer. */
+  const [cooldownRemaining, setCooldownRemaining] = useState(0);
+  /* Viewer -> author relationship per loaded page, server-computed. */
+  const [friendStates, setFriendStates] = useState<
+    Record<string, "none" | "outgoing" | "incoming" | "friends">
+  >({});
 
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   /*
@@ -458,6 +481,78 @@ export default function PublicFeedPage() {
   }, []);
 
   /* ---------------------------------------------------------------------
+     Verification + friend states + posting cooldown
+     --------------------------------------------------------------------- */
+
+  /**
+   * Batched friend states for one loaded page of posts. Server-computed by
+   * `friend_states_for` — the buttons below never render a client-invented
+   * friendship. Fails quiet: no states means every button reads "+".
+   */
+  const refreshFriendStates = useCallback(async (rows: FeedPost[]) => {
+    const authors = Array.from(
+      new Set(rows.map((row) => row.author_id).filter((id) => id && id !== myIdRef.current))
+    );
+    if (authors.length === 0) return;
+    const states = await fetchFriendStates(authors);
+    if (states.size === 0) return;
+    setFriendStates((current) => {
+      const next = { ...current };
+      for (const [authorId, state] of states) next[authorId] = state;
+      return next;
+    });
+  }, []);
+
+  /** Send a friend request through the rate-limited route and mirror the
+   *  server's answer locally: pending on success, countdown on 429. */
+  const onFriendAction = useCallback(
+    async (authorId: string) => {
+      if (!myIdRef.current) {
+        showToast("Sign in to add friends.");
+        return;
+      }
+      const result = await sendFriendRequest(authorId);
+      if (result.ok) {
+        setFriendStates((current) => ({ ...current, [authorId]: "outgoing" }));
+        showToast("Friend request sent.", { variant: "success" });
+        return;
+      }
+      if (!result.ok && result.rateLimited) {
+        setCooldownRemaining(result.retryAfterSeconds);
+        showToast(
+          "Slow down! You're sending friend requests too quickly. Try again shortly.",
+          { variant: "error" }
+        );
+        return;
+      }
+      showToast(result.ok ? "" : (result as { error?: string }).error ?? "Friend request failed.", {
+        variant: "error",
+      });
+    },
+    [showToast]
+  );
+
+  /* The cooldown clock: while a count is live, tick once a second so the
+     composer's countdown stays honest. The timer restarts when a cooldown
+     BEGINS (0 -> N), not on every tick. */
+  const coolingDown = cooldownRemaining > 0;
+  useEffect(() => {
+    if (!coolingDown) return;
+    const timer = window.setInterval(() => {
+      setCooldownRemaining((current) => {
+        if (current <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [coolingDown]);
+
+  const cooldownSeconds = cooldownRemaining;
+
+  /* ---------------------------------------------------------------------
      Reading the feed
      --------------------------------------------------------------------- */
 
@@ -503,6 +598,7 @@ export default function PublicFeedPage() {
         });
         setHasMore(response.hasMore);
         seedLikes(rows);
+        void refreshFriendStates(rows);
         if (replace) threadsLoaded.current.clear();
         return;
       }
@@ -526,6 +622,8 @@ export default function PublicFeedPage() {
         );
       }
 
+      void refreshFriendStates(rows);
+
       const ids = rows.map((row) => row.id);
       const likes = await fetchLikes(ids);
       setLikeRows(likes);
@@ -539,7 +637,7 @@ export default function PublicFeedPage() {
       setLikeCount(counts);
       setLiked(mine);
     },
-    [query, seedLikes, showToast]
+    [query, seedLikes, showToast, refreshFriendStates]
   );
 
   // Session, profile, first page, notifications, realtime.
@@ -563,6 +661,14 @@ export default function PublicFeedPage() {
 
       if (cancelled) return;
       setUsername(profile?.username || "");
+
+      /* Non-blocking: the feed renders with the standard limit until this
+         resolves, and the route re-checks the badge anyway. */
+      fetchMyVerificationStatus()
+        .then((status) => {
+          if (!cancelled) setMyVerified(Boolean(status?.verified));
+        })
+        .catch(() => {});
 
       /* Dashboard and shared links carry their intended feed view in the URL.
          Apply it before `ready` flips so the first request is the requested
@@ -977,6 +1083,8 @@ export default function PublicFeedPage() {
             imagePath: imageUrl,
             imagePreview: draft.image?.preview ?? null,
             pollOptions: draft.poll,
+            /* Verified-only flag; the route re-checks the badge server-side. */
+            featured: draft.featured === true,
           }),
         });
         const json = await res.json();
@@ -986,6 +1094,25 @@ export default function PublicFeedPage() {
              far as charging leaves the asset behind. Discarding it here costs one
              request and keeps the Cloudinary account clean. */
           await discardCloudinaryUpload(imageUrl, accessToken);
+
+          /* Tripped the posting cooldown: mirror the server's deadline so the
+             composer counts down, and drop the optimistic row (nothing was
+             charged and nothing landed). */
+          if (res.status === 429) {
+            const retryAfter =
+              typeof json.retry_after_seconds === "number" && json.retry_after_seconds > 0
+                ? json.retry_after_seconds
+                : 120;
+            setCooldownRemaining(retryAfter);
+            setPosts((current) => current.filter((post) => post.id !== temp.id));
+            setRootOrder((current) => current.filter((id) => id !== temp.id));
+            pendingDraftsRef.current.delete(temp.id);
+            showToast("Slow down! You're posting too quickly. Try again shortly.", {
+              variant: "error",
+            });
+            return;
+          }
+
           fail(json.error || "Couldn't post that.");
           return;
         }
@@ -1761,12 +1888,14 @@ export default function PublicFeedPage() {
       onOpenImage: openImage,
       onOpenMenu: openMenu,
       onRetryPost: retryPost,
+      friendStates,
+      onFriendAction,
     }),
     [
       myId, reducedMotion, likeCount, liked, replyOpen, replyTextMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
       toggleLike, toggleReplyBox, setReplyText, requestSend, toggleThread, requestDelete,
-      openShare, vote, openImage, openMenu, retryPost,
+      openShare, vote, openImage, openMenu, retryPost, friendStates, onFriendAction,
     ]
   );
 
@@ -1917,6 +2046,9 @@ export default function PublicFeedPage() {
         prefillBody={prefillBody}
         prefillTopic={prefillTopic}
         prefillPoll={prefillPoll}
+        maxChars={myVerified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT}
+        canFeature={myVerified}
+        cooldownSeconds={cooldownSeconds}
         onSubmit={createPost}
       />
 

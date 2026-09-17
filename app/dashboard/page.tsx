@@ -31,6 +31,7 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
   return (
     <main className="dashboard-shell theme-bg-gradient">
       <div className="dashboard-ambient" aria-hidden />
+      <div className="surface-grain" aria-hidden />
       <DashboardSidebar profile={profile} />
       <DashboardTopbar profile={profile} />
 

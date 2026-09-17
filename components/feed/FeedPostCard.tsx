@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { Loader2, MoreHorizontal } from "lucide-react";
+import { Check, Clock3, Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
   compactCount,
@@ -12,6 +12,7 @@ import {
   type FeedPostNode,
 } from "@/lib/feed";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import FeedAvatar from "./FeedAvatar";
 import OfficialBadge from "./OfficialBadge";
 import FeedActionBar from "./FeedActionBar";
@@ -127,6 +128,18 @@ function FeedPostCardBase({
               {official ? OFFICIAL_IDENTITY.name : nameOf(node.author_id)}
             </span>
             {official && <OfficialBadge />}
+            {/* Moderator-approved verification, computed by the feed readers.
+                Never for official posts (they carry their own mark) and never
+                from anything the client holds. */}
+            {!official && node.author_verified === true && <VerifiedBadge size="compact" />}
+            {node.featured === true && (
+              <span
+                className="feed-featured-tag shrink-0"
+                title="Marked as featured by its verified author"
+              >
+                ✦ Featured
+              </span>
+            )}
             <span className="feed-dot shrink-0" aria-hidden>
               ·
             </span>
@@ -142,6 +155,17 @@ function FeedPostCardBase({
                 <span aria-hidden>{topic.emoji}</span>
                 {topic.label}
               </span>
+            )}
+
+            {/* Friend state, server-determined per loaded page (+ send,
+                ⏳ pending, ✓ friends). Hidden on official posts and on the
+                viewer's own posts. */}
+            {!official && !isMine && controller.onFriendAction && (
+              <FriendButton
+                state={controller.friendStates?.[node.author_id] ?? "none"}
+                authorId={node.author_id}
+                onAction={controller.onFriendAction}
+              />
             )}
 
             {/* X's overflow slot: in the header, at the far edge, where the
@@ -306,6 +330,58 @@ function FeedPostCardBase({
         </div>
       )}
     </article>
+  );
+}
+
+/**
+ * The per-card friend affordance. State comes from `friend_states_for`
+ * (server-computed); the button never trusts a locally-invented friendship.
+ *
+ *   +   not friends (tap to send a request)
+ *   ⏳  request pending (tap is a no-op; the cooldown lives server-side)
+ *   ✓   friends
+ */
+function FriendButton({
+  state,
+  authorId,
+  onAction,
+}: {
+  state: "none" | "outgoing" | "incoming" | "friends";
+  authorId: string;
+  onAction: (authorId: string) => void;
+}) {
+  const label =
+    state === "friends"
+      ? "You are friends"
+      : state === "outgoing"
+        ? "Friend request pending"
+        : state === "incoming"
+          ? "Respond to their friend request"
+          : "Add friend";
+
+  const interactive = state === "none" || state === "incoming";
+
+  return (
+    <button
+      type="button"
+      className={`feed-friend-btn shrink-0${state === "friends" ? " is-friends" : ""}${
+        state === "outgoing" ? " is-pending" : ""
+      }`}
+      onClick={() => {
+        if (interactive) onAction(authorId);
+      }}
+      aria-label={label}
+      title={label}
+      aria-disabled={!interactive || undefined}
+    >
+      {state === "friends" ? (
+        <Check size={14} strokeWidth={2.8} aria-hidden />
+      ) : state === "outgoing" ? (
+        <Clock3 size={13} strokeWidth={2.6} aria-hidden />
+      ) : (
+        <Plus size={14} strokeWidth={2.8} aria-hidden />
+      )}
+    </button>
   );
 }
 

@@ -7,6 +7,7 @@ import { ExternalLink, Flag, SearchX } from "lucide-react";
 import { adminFetch, withQuery, type AdminUserList, type AdminUserRow } from "@/lib/admin/client";
 import { runAdminAction, useAdminData, useDebounced } from "@/lib/admin/useAdminData";
 import BanUserDialog from "@/components/admin/BanUserDialog";
+import BlockedKeywordsManager from "@/components/admin/BlockedKeywordsManager";
 import { useToast } from "@/components/ToastProvider";
 import {
   AdminBadge,
@@ -313,6 +314,11 @@ export default function AdminModerationPage() {
           </AdminTableScroll>
         )}
       </AdminPanel>
+
+      {/* ------------------------------------------------------------ */}
+      {/* Feed blocklist                                                */}
+      {/* ------------------------------------------------------------ */}
+      <BlockedKeywordsManager />
 
       {banTarget && (
       <BanUserDialog
