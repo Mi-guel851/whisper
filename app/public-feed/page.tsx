@@ -1756,7 +1756,7 @@ export default function PublicFeedPage() {
         return;
       }
       setReportTarget(null);
-      showToast("Thanks — a moderator will look at this.");
+      showToast("Thanks — Whisper Officials will take a look at this.");
     },
     [myId, showToast]
   );

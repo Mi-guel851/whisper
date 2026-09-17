@@ -301,7 +301,7 @@ export default function ProfilePage() {
 
         {/* --- Verification -------------------------------------------------- */}
         {/* One card, five honest states. Paying never shows a badge here: it
-            shows "Pending Review" until a moderator approves, and the active
+            shows "Pending Review" until a Whisper Official approves, and the active
             state always carries its expiry date. */}
         <motion.div variants={staggerItem} className="mt-4">
           <EdgeLitCard radius="2xl" intensity={0.45} speed={16} innerClassName="p-5">
@@ -345,10 +345,10 @@ export default function ProfilePage() {
                   {verification?.verified
                     ? `Verified until ${formatVerifiedUntil(verification.expires_at)}`
                     : verification?.latest?.status === "pending"
-                      ? "Whisper moderators are reviewing your application."
+                      ? "Whisper Officials are reviewing your application."
                       : verification?.latest?.status === "rejected"
                         ? "Apply again to request a new review."
-                        : `Moderator-approved badge · ${VERIFICATION_COST} coins · ${VERIFICATION_DAYS} days`}
+                        : `Whisper Officials–approved badge · ${VERIFICATION_COST} coins · ${VERIFICATION_DAYS} days`}
                 </span>
               </span>
               <ChevronRight size={16} className="flex-none theme-text-subtle" aria-hidden />

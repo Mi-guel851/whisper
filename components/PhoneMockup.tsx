@@ -2,43 +2,62 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Play, Send, Signal, Wifi, BatteryFull, MoreVertical } from "lucide-react";
-import Image from "next/image";
+import { Camera, ChevronLeft, Image as ImageIcon, Mic, MoreVertical, Phone, Play } from "lucide-react";
 import { spring, tween } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 
 /**
- * Marketing mockup: an anonymous conversation playing out on a phone.
+ * The landing hero's device: a real iPhone running the Whisper chat.
  *
- * The loop is intentional. Emil's frequency rule says to strip animation from
- * things users see constantly — but this *is* the explanation of the product,
- * seen once on the landing page, so looping is what makes it legible. It's also
- * the only place a visitor sees the actual app before signing up, so the script
- * deliberately covers the four message kinds Whisper supports rather than three
- * text bubbles: text, reaction, photo, and voice note.
+ * HOW IT IS BUILT
  *
- * Note `data-surface="dark"`: the phone screen renders the dark app UI in both
- * themes. Without the opt-out, the light-theme compatibility bridge in
- * globals.css would repaint `text-white` to near-black and the screen would go
- * blank.
+ * Two layers, aligned to the pixel:
+ *
+ *   1. `public/assets/phone-frame.png` — a photorealistic device plate with a
+ *      transparent screen aperture: titanium rails, antenna lines, the
+ *      action/volume/power buttons, the Dynamic Island and its camera, and
+ *      the glass bezel. The plate is cropped to the device itself, and the
+ *      screen opening sits at a measured inset inside it (see SCREEN below).
+ *
+ *   2. A live DOM conversation, clipped to that aperture and stacked
+ *      *underneath* the plate — so the hardware's bezel, island and rails are
+ *      drawn over the interface exactly as they would be over a real screen.
+ *
+ * The earlier version drew the phone in CSS. It was a rounded rectangle with
+ * a gradient rim: the wrong silhouette (0.66 against the hardware's 0.49),
+ * loose status-bar characters, no island, no buttons, and a chat UI without
+ * receipts, a day divider or a scroll model. A photograph is the honest way to
+ * get an object this recognizable right; the interface on top of it is still
+ * the real product, which is what the drawing could never be.
+ *
+ * WHY THE CONVERSATION IS LIVE
+ *
+ * The four beats are the feature list — text, reaction, photo, voice note —
+ * and the loop is what makes them legible in a glance. Older messages scroll
+ * up out of the aperture and dissolve under the header, so the thread reads as
+ * a conversation in progress rather than a screenshot.
+ *
+ * All the furniture — header, presence, call control, day divider, in-bubble
+ * timestamps, delivery ticks, composer — matches the real chat page, because
+ * the hero's job is to show a visitor the product.
  */
 
 type Beat =
   | { kind: "in" | "out"; text: string; time: string; reaction?: string }
-  | { kind: "photo"; time: string; reaction?: string }
-  | { kind: "voice"; time: string; length: string };
+  | { kind: "out-photo"; time: string }
+  | { kind: "in-voice"; time: string; length: string };
 
 const SCRIPT: readonly Beat[] = [
-  { kind: "in", text: "Hey…", time: "9:41 PM" },
+  { kind: "in", text: "Hey… I have something to tell you.", time: "21:41" },
   {
     kind: "in",
     text: "I don't know you personally, but you're one of the nicest people I've met.",
-    time: "9:43 PM",
+    time: "21:43",
     reaction: "❤️",
   },
-  { kind: "out", text: "You deserved to hear that.", time: "9:44 PM", reaction: "❤️" },
-  { kind: "photo", time: "9:45 PM", reaction: "😍" },
-  { kind: "voice", time: "9:46 PM", length: "0:12" },
+  { kind: "out", text: "You deserved to hear that.", time: "21:44", reaction: "❤️" },
+  { kind: "out-photo", time: "21:45" },
+  { kind: "in-voice", time: "21:46", length: "0:12" },
 ];
 
 /** Milliseconds the typing indicator holds before each beat lands. */
@@ -48,26 +67,26 @@ const READ_MS = 1250;
 /** Milliseconds the finished thread rests before it clears and replays. */
 const RESET_MS = 3400;
 
-/* -------------------------------------------------------------------------- */
+/**
+ * The screen aperture inside the plate, measured from the source photograph
+ * (the magenta key region) and expressed as a percentage of the plate
+ * (740 x 1500). Everything the interface positions — the status bar, the
+ * header, the composer — is placed relative to this box, so the alignment
+ * holds at any width the hero asks for.
+ */
+const SCREEN = { left: "4.955%", top: "2%", width: "90.09%", height: "95.889%" };
 
 const BUBBLE_IN = "rgba(255, 255, 255, 0.09)";
-const BUBBLE_OUT = "linear-gradient(135deg, rgba(139, 92, 246, 0.9), rgba(168, 85, 247, 0.72))";
+const BUBBLE_OUT =
+  "linear-gradient(135deg, rgba(139, 92, 246, 0.95), rgba(217, 70, 239, 0.82))";
 
-/**
- * The heart/eyes chip that overlaps a bubble's lower edge.
- *
- * Module scope, not a nested helper: a component declared inside the render
- * function is a brand-new type on every tick of the script, so every reaction
- * would unmount and remount — and the pop animation would replay each time.
- */
+/* -------------------------------------------------------------------------- */
+
+/** The heart/eyes chip that overlaps a bubble's lower edge. */
 function Reaction({ emoji }: { emoji: string }) {
   return (
     <motion.span
-      className="absolute -bottom-2.5 -right-1 grid h-6 w-6 place-items-center rounded-full text-[11px]"
-      style={{
-        background: "rgba(20, 12, 32, 0.92)",
-        border: "1px solid rgba(255, 255, 255, 0.14)",
-      }}
+      className="phone-chip-reaction"
       initial={{ scale: 0 }}
       animate={{ scale: 1 }}
       transition={{ ...spring.bouncy, delay: 0.35 }}
@@ -77,18 +96,40 @@ function Reaction({ emoji }: { emoji: string }) {
   );
 }
 
+/** Double tick for an outgoing message: delivered, not (yet) read. */
+function Ticks() {
+  return (
+    <svg width="13" height="9" viewBox="0 0 18 11" fill="none" aria-hidden className="shrink-0">
+      <path
+        d="M1 5.5L5 9.5L13 1.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5 5.5L9 9.5L17 1.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.7"
+      />
+    </svg>
+  );
+}
+
 /** Static waveform for the voice note. Same two-sine envelope as `MiniViz`. */
 function VoiceBars() {
   return (
-    <div className="flex h-5 flex-1 items-center gap-[2px]">
-      {Array.from({ length: 26 }, (_, index) => (
+    <div className="flex h-[1.5em] flex-1 items-center gap-[0.17em]">
+      {Array.from({ length: 24 }, (_, index) => (
         <span
           key={index}
-          className="w-[2px] shrink-0 rounded-full"
+          className="w-[0.17em] shrink-0 rounded-full"
           style={{
             height: `${20 + Math.abs(Math.sin(index * 0.62) * Math.cos(index * 0.27)) * 80}%`,
-            background:
-              index < 9 ? "#c4b5fd" : "rgba(255, 255, 255, 0.32)",
+            background: index < 8 ? "#c4b5fd" : "rgba(255, 255, 255, 0.32)",
           }}
         />
       ))}
@@ -99,11 +140,12 @@ function VoiceBars() {
 /* -------------------------------------------------------------------------- */
 
 export default function PhoneMockup({
-  widthClassName = "w-[80vw] max-w-[320px]",
+  widthClassName = "w-[min(64vw,268px)] sm:w-[300px]",
+  className = "",
 }: {
-  /** Outer frame width. The landing hero asks for a bigger phone than the
-      default, without the mockup itself caring where it is rendered. */
+  /** Outer frame width. The hero asks for a bigger phone than the default. */
   widthClassName?: string;
+  className?: string;
 }) {
   const [shown, setShown] = useState(0);
   const [typing, setTyping] = useState(false);
@@ -150,137 +192,86 @@ export default function PhoneMockup({
   }, []);
 
   const visible = SCRIPT.slice(0, shown);
+  const lastOutgoing = [...visible].reverse().find((beat) => beat.kind !== "in");
 
   return (
-    <div className="relative mx-auto w-fit" style={{ perspective: "1400px" }}>
-      {/* Ambient bloom. Sits behind the device and outside its rounded clip so
-          the colour spills past the silhouette instead of stopping at it. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-16 rounded-full blur-[130px]"
-        style={{
-          background:
-            "radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--theme-accent-purple) 34%, transparent), transparent 70%)",
-        }}
-      />
-
-      {/* The light pooling under the device. An ellipse rather than a circle:
-          a circular glow under a tall object reads as a spotlight aimed at the
-          camera; a flattened one reads as the surface it's standing on. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-10 left-1/2 h-24 w-[130%] -translate-x-1/2 rounded-[100%] blur-2xl"
-        style={{
-          background:
-            "radial-gradient(ellipse at center, color-mix(in srgb, var(--theme-accent-purple) 55%, transparent), transparent 68%)",
-          opacity: 0.7,
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-8 left-1/2 h-12 w-[112%] -translate-x-1/2 rounded-[100%]"
-        style={{
-          border: "1px solid color-mix(in srgb, var(--theme-accent-from) 60%, transparent)",
-          boxShadow: "0 0 34px color-mix(in srgb, var(--theme-accent-from) 45%, transparent)",
-        }}
-      />
-
-      <div
-        data-surface="dark"
-        className={`relative ${widthClassName} rounded-[2.75rem] p-2.5 ${
-          reduced ? "" : "phone-tilt"
-        }`}
-        style={{
-          transformStyle: "preserve-3d",
-          // The bezel: a metal-ish rim built from a gradient rather than a flat
-          // border, so the "edge" catches light on one side like a real chassis.
-          background:
-            "linear-gradient(150deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 42%, rgba(0, 0, 0, 0.5))",
-          boxShadow:
-            "0 50px 110px rgba(0, 0, 0, 0.6), 0 0 90px color-mix(in srgb, var(--theme-accent-purple) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3)",
-        }}
-      >
-        <div
-          className="relative overflow-hidden rounded-[2.25rem]"
-          style={{ background: "#07040f" }}
-        >
-          {/* --- Status bar --- */}
-          <div className="relative flex items-center justify-between px-6 pb-1 pt-3 text-[10px] font-bold text-white">
+    <div
+      className={`phone-plate ${widthClassName} ${className}`}
+      role="img"
+      aria-label="A Whisper conversation on a phone: anonymous messages, photos, voice notes and reactions"
+    >
+      {/* The live screen. Clipped to the aperture and painted first, so the
+          plate below draws the hardware over it. */}
+      <div className="phone-plate-screen" style={SCREEN}>
+        <div className="phone-app">
+          {/* Status bar. The clock sits where iOS puts it; the glyph cluster
+              is on the right, clear of the island. */}
+          <div className="phone-app-statusbar">
             <span>9:41</span>
-            {/* Dynamic island. Absolutely positioned so it's optically centred
-                on the screen, not centred in whatever space the clock leaves. */}
-            <span
-              aria-hidden="true"
-              className="absolute left-1/2 top-2 h-5 w-20 -translate-x-1/2 rounded-full"
-              style={{ background: "#000000" }}
-            />
-            <span className="flex items-center gap-1 opacity-80">
-              <Signal size={11} />
-              <Wifi size={11} />
-              <BatteryFull size={13} />
+            <span className="phone-app-signal" aria-hidden>
+              <i style={{ height: "4px" }} />
+              <i style={{ height: "6px" }} />
+              <i style={{ height: "8px" }} />
+              <i style={{ height: "10px" }} />
             </span>
           </div>
 
-          {/* --- Conversation header --- */}
-          <div
-            className="flex items-center gap-2.5 px-4 py-3"
-            style={{
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-              background: "rgba(255, 255, 255, 0.04)",
-            }}
-          >
-            <Image
-              src="/ghost.png"
-              alt=""
-              width={30}
-              height={30}
-              className="drop-shadow-[0_0_10px_rgba(139,92,246,0.65)]"
-            />
+          {/* Conversation header. */}
+          <div className="phone-app-head">
+            <ChevronLeft size={16} aria-hidden style={{ color: "#79b8ff" }} />
+            <span className="phone-app-avatar" aria-hidden>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff">
+                <path d="M12 2.4a5.6 5.6 0 0 0-5.6 5.6v4.2c0 1-.35 1.95-.98 2.7L4 16.6c-.5.6-.07 1.5.7 1.5h14.6c.77 0 1.2-.9.7-1.5l-1.42-1.7a4.16 4.16 0 0 1-.98-2.7V8a5.6 5.6 0 0 0-5.6-5.6Z" />
+                <path d="M9.4 19.6a2.7 2.7 0 0 0 5.2 0H9.4Z" />
+              </svg>
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-bold leading-tight text-white">
-                Anonymous
-              </p>
-              <p className="flex items-center gap-1.5 text-[10px]" style={{ color: "#c4b5fd" }}>
-                <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
+              <p className="phone-app-name truncate">Anonymous</p>
+              <p className="phone-app-presence">
+                <span className="phone-app-dot" aria-hidden />
                 {typing ? "typing…" : "online"}
               </p>
             </div>
-            <MoreVertical size={15} style={{ color: "rgba(255, 255, 255, 0.4)" }} />
+            <Phone size={14} aria-hidden style={{ color: "#79b8ff" }} />
+            <MoreVertical size={14} aria-hidden style={{ color: "rgba(255,255,255,0.38)" }} />
           </div>
 
-          {/* --- Thread ---
-              Fixed height, not min-height. The column grows as beats land and
-              shrinks to nothing on reset; without a fixed box the whole hero
-              layout would jolt on every loop. */}
-          <div className="flex h-[330px] flex-col justify-end gap-2.5 overflow-hidden px-3.5 py-4">
+          {/* Thread. Bottom-anchored and clipped: messages stack from the
+              composer upward and older ones dissolve under the header. */}
+          <div className="phone-app-thread">
             <AnimatePresence initial={false}>
+              {visible.length > 0 && (
+                <motion.p
+                  key="day"
+                  layout
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, transition: tween.fast }}
+                  className="phone-app-day"
+                >
+                  Today
+                </motion.p>
+              )}
+
               {visible.map((beat, index) => {
-                const mine = beat.kind === "out";
+                const mine = beat.kind !== "in";
 
                 return (
                   <motion.div
                     key={index}
                     layout
-                    initial={
-                      reduced
-                        ? { opacity: 0 }
-                        : { opacity: 0, y: 12, scale: 0.94 }
-                    }
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, transition: tween.fast }}
                     transition={spring.smooth}
-                    className={`relative max-w-[82%] ${mine ? "self-end" : "self-start"}`}
+                    className={`phone-app-row ${mine ? "is-mine" : "is-theirs"}`}
                   >
-                    {beat.kind === "photo" ? (
-                      <div
-                        className="overflow-hidden rounded-2xl rounded-tl-sm"
-                        style={{ border: "1px solid rgba(255, 255, 255, 0.1)" }}
-                      >
-                        {/* A rendered scene, not a stock photo. Whisper ships no
-                            photography, and a placeholder image file that has to
-                            exist is a dependency this component doesn't need. */}
+                    {beat.kind === "out-photo" ? (
+                      <div className="phone-app-photo">
+                        {/* A rendered scene, not a stock photo: no asset to
+                            ship, and it retints with the accent tokens. */}
                         <div
-                          className="h-24 w-40"
+                          className="h-[8em] w-[12.5em]"
                           style={{
                             background:
                               "linear-gradient(180deg, #4c1d95 0%, #7e22ce 38%, #db2777 62%, #1e1b4b 100%)",
@@ -294,38 +285,28 @@ export default function PhoneMockup({
                             }}
                           />
                         </div>
+                        <span className="phone-app-photo-time">{beat.time}</span>
                       </div>
-                    ) : beat.kind === "voice" ? (
+                    ) : beat.kind === "in-voice" ? (
                       <div
-                        className="flex w-52 items-center gap-2.5 rounded-2xl rounded-tl-sm px-3 py-2.5"
-                        style={{ background: BUBBLE_IN }}
+                        className="phone-app-bubble is-in flex w-[14.6em] items-center gap-2.5"
+                        style={{ paddingTop: "0.75em", paddingBottom: "0.75em" }}
                       >
-                        <span
-                          className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
-                          style={{ background: "rgba(255, 255, 255, 0.16)" }}
-                        >
-                          <Play size={11} fill="#ffffff" style={{ color: "#ffffff" }} />
+                        <span className="phone-app-play">
+                          <Play size={9} fill="#ffffff" style={{ color: "#ffffff" }} />
                         </span>
                         <VoiceBars />
-                        <span className="shrink-0 text-[10px] text-white/60">
-                          {beat.length}
-                        </span>
+                        <span className="phone-app-voicelen">{beat.length}</span>
                       </div>
                     ) : (
                       <div
-                        className={`rounded-2xl px-3.5 py-2.5 text-[13px] leading-5 text-white ${
-                          mine ? "rounded-br-sm" : "rounded-tl-sm"
-                        }`}
-                        style={{
-                          background: mine ? BUBBLE_OUT : BUBBLE_IN,
-                          border: mine
-                            ? "1px solid rgba(255, 255, 255, 0.16)"
-                            : "1px solid rgba(255, 255, 255, 0.06)",
-                        }}
+                        className={`phone-app-bubble ${mine ? "is-out" : "is-in"}`}
+                        style={{ background: mine ? BUBBLE_OUT : BUBBLE_IN }}
                       >
-                        {beat.text}
-                        <span className="ml-2 align-baseline text-[9px] text-white/45">
+                        <span>{beat.text}</span>
+                        <span className="phone-app-meta">
                           {beat.time}
+                          {mine && <Ticks />}
                         </span>
                       </div>
                     )}
@@ -345,15 +326,14 @@ export default function PhoneMockup({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9, transition: tween.fast }}
                   transition={spring.snappy}
-                  className="flex w-fit items-center gap-1 self-start rounded-2xl rounded-tl-sm px-3.5 py-3"
-                  style={{ background: BUBBLE_IN }}
+                  className="phone-app-bubble is-in flex w-fit items-center gap-1 is-theirs"
+                  style={{ paddingTop: "0.9em", paddingBottom: "0.9em" }}
                 >
                   {[0, 1, 2].map((dot) => (
                     <motion.span
                       key={dot}
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ background: "#a78bfa" }}
-                      animate={reduced ? undefined : { y: [0, -4, 0], opacity: [0.45, 1, 0.45] }}
+                      className="phone-app-typingdot"
+                      animate={reduced ? undefined : { y: [0, -3.5, 0], opacity: [0.45, 1, 0.45] }}
                       transition={{
                         duration: 0.9,
                         repeat: Infinity,
@@ -367,45 +347,49 @@ export default function PhoneMockup({
             </AnimatePresence>
           </div>
 
-          {/* --- Composer --- */}
-          <div
-            className="flex items-center gap-2 px-3 py-2.5"
-            style={{
-              borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-              background: "rgba(255, 255, 255, 0.04)",
-            }}
-          >
-            <div
-              className="flex-1 rounded-full px-3.5 py-2 text-[12px]"
-              style={{
-                background: "rgba(0, 0, 0, 0.35)",
-                color: "rgba(255, 255, 255, 0.4)",
-              }}
-            >
-              Send a message…
-            </div>
-            <div
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
-              style={{
-                background: "linear-gradient(135deg, #6c3bff, #d946ef)",
-                boxShadow: "0 4px 14px rgba(108, 59, 255, 0.4)",
-              }}
-            >
-              <Send size={14} style={{ color: "#ffffff" }} />
-            </div>
+          {/* Delivery state under the last message the viewer sent. Fixed
+              height whether or not anything is in it, so the thread never
+              shifts by a line. */}
+          <div className="phone-app-receipt">
+            {lastOutgoing && (
+              <span>
+                Delivered <Ticks />
+              </span>
+            )}
           </div>
 
-          {/* Home indicator. Two pixels of detail that make the frame read as a
-              phone rather than as a rounded rectangle with a chat in it. */}
-          <div className="flex justify-center pb-2 pt-1">
-            <span
-              aria-hidden="true"
-              className="h-1 w-24 rounded-full"
-              style={{ background: "rgba(255, 255, 255, 0.3)" }}
-            />
+          {/* Composer. */}
+          <div className="phone-app-composer">
+            <div className="phone-app-field">
+              <Camera size={14} aria-hidden />
+              <span className="truncate">Message</span>
+              <ImageIcon size={14} aria-hidden />
+            </div>
+            <span className="phone-app-mic">
+              <Mic size={14} aria-hidden />
+            </span>
           </div>
         </div>
+
+        {/* Home indicator. Two pixels of detail that make the glass read as a
+            running device rather than a picture of one. */}
+        <span className="phone-app-home" aria-hidden />
       </div>
+
+      {/* The device itself, over the screen it is framing. `alt=""` with an
+          aria-label on the wrapper: the conversation is the accessible
+          content, the photograph is the case it lives in. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size
+          photographic plate with a transparent aperture: next/image would
+          re-encode it, and its optimisation adds nothing at a known size. */}
+      <img
+        src="/assets/phone-frame.png"
+        alt=""
+        width={740}
+        height={1500}
+        className="phone-plate-hardware"
+        draggable={false}
+      />
     </div>
   );
 }
