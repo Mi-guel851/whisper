@@ -66,10 +66,11 @@ export type CloudinaryUpload = {
  * only exists to give it a nicer `original_filename`.
  */
 /** The two ceilings the browser can enforce as UX before bytes leave the
- *  device. They are NOT the security boundary — the signed policy from
- *  /api/cloudinary/sign carries the authoritative `max_file_size`, and
- *  Cloudinary refuses the upload provider-side regardless of what a tampered
- *  client claims. These checks exist to fail fast with a readable message. */
+ *  device. They are NOT the security boundary — Cloudinary enforces its own
+ *  plan limits provider-side regardless of what a tampered client claims.
+ *  max_file_size is NOT a valid signed upload param (it's a preset concept),
+ *  so we don't sign it; including it breaks the signature. These checks exist
+ *  to fail fast with a readable message. */
 export const CLIENT_MAX_UPLOAD_BYTES = 5_242_880;
 const CLIENT_ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -87,8 +88,6 @@ type SignedPolicy = {
   signature: string;
   folder: string;
   timestamp: string;
-  resource_type: string;
-  max_file_size: string;
   unique_filename: string;
   overwrite: string;
 };
@@ -125,17 +124,21 @@ async function getSignedPolicy(folder: string | undefined): Promise<SignedPolicy
   }
 }
 
-/** Appends either the signed policy (authoritative limits) or the unsigned
- *  preset (fallback) to an upload form. */
+/** Appends either the signed policy or the unsigned preset (fallback) to an upload form.
+ *  IMPORTANT: Only append params that were included in the signature.
+ *  Cloudinary excludes file, cloud_name, resource_type, api_key from signing.
+ *  Sending extra params (like resource_type or max_file_size) that weren't signed
+ *  causes "Invalid Signature".
+ */
 async function appendAuthFields(form: FormData, folder: string | undefined): Promise<void> {
   const policy = await getSignedPolicy(folder);
   if (policy) {
+    // Sorted alphabetically for canonical string: folder, overwrite, timestamp, unique_filename
+    // Only these + api_key + signature + file should be in the POST body.
     form.append("api_key", policy.apiKey);
     form.append("timestamp", policy.timestamp);
     form.append("signature", policy.signature);
     form.append("folder", policy.folder);
-    form.append("resource_type", policy.resource_type);
-    form.append("max_file_size", policy.max_file_size);
     form.append("unique_filename", policy.unique_filename);
     form.append("overwrite", policy.overwrite);
     return;

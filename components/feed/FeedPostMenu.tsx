@@ -1,31 +1,27 @@
 "use client";
 
-import { Ban, BarChart3, Bookmark, Copy, EyeOff, Flag, Languages, PenLine, Share2, Trash2 } from "lucide-react";
-import Modal from "@/components/Modal";
-import { timeAgo, topicMeta, type FeedPost } from "@/lib/feed";
+import { useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Ban,
+  BarChart3,
+  Bookmark,
+  Copy,
+  EyeOff,
+  Flag,
+  Languages,
+  PenLine,
+  Share2,
+  Trash2,
+  Link2,
+  FileText,
+} from "lucide-react";
+import type { FeedPost } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
-
-/**
- * The overflow sheet for one post.
- *
- * Rendered once by the page and pointed at whichever post was tapped, rather
- * than mounted per card — see the note on `onOpenMenu` in ./types.
- *
- * What lives here and what stays on the action bar is a deliberate split. The
- * action bar carries the four things people do constantly (reply, like, see the
- * count, share) and nothing else; everything rare or destructive comes here.
- * Delete moved off the bar for exactly that reason: it was one row away from the
- * like button, at thumb height, on your own posts.
- */
 
 type FeedPostMenuProps = {
   post: FeedPost | null;
   isMine: boolean;
-  /**
-   * Whether this post is currently saved, so the row reads "Save" or "Unsave". Null
-   * hides the row entirely — the database has no saved-posts migration and a control
-   * that cannot work is worse than one that is absent.
-   */
   saved: boolean | null;
   onClose: () => void;
   onCopyLink: (post: FeedPost) => void;
@@ -39,6 +35,15 @@ type FeedPostMenuProps = {
   onReport: (post: FeedPost) => void;
   onBlock: (post: FeedPost) => void;
   onDelete: (post: FeedPost) => void;
+};
+
+type ActionItem = {
+  key: string;
+  label: string;
+  icon: React.ElementType;
+  danger?: boolean;
+  hidden?: boolean;
+  action: (post: FeedPost) => void;
 };
 
 export default function FeedPostMenu({
@@ -58,119 +63,161 @@ export default function FeedPostMenu({
   onBlock,
   onDelete,
 }: FeedPostMenuProps) {
-  const topic = topicMeta(post?.topic);
+  // Lock body scroll when open
+  useEffect(() => {
+    if (!post) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [post]);
 
-  /* Each item closes the sheet before acting. Two of these open another sheet,
-     and leaving this one mounted underneath would stack two backdrops and two
-     focus traps. */
+  // Escape to close
+  useEffect(() => {
+    if (!post) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [post, onClose]);
+
   const run = (action: (post: FeedPost) => void) => () => {
     if (!post) return;
     vibrate(HAPTIC.tap);
     onClose();
-    action(post);
+    // No delay - instant start per spec, action after close
+    setTimeout(() => action(post), 0);
   };
 
+  const items: ActionItem[] = [
+    {
+      key: "save",
+      label: saved ? "Unsave" : "Save",
+      icon: Bookmark,
+      hidden: saved === null,
+      action: onToggleSave,
+    },
+    { key: "quote", label: "Quote", icon: PenLine, action: onQuote },
+    { key: "share", label: "Share", icon: Share2, action: onShare },
+    { key: "copyLink", label: "Copy Link", icon: Link2, action: onCopyLink },
+    { key: "copyText", label: "Copy Text", icon: FileText, action: onCopyText },
+    { key: "translate", label: "Translate", icon: Languages, action: onTranslate },
+    { key: "analytics", label: "Analytics", icon: BarChart3, action: onOpenAnalytics },
+    {
+      key: "notInterested",
+      label: "Not Interested",
+      icon: EyeOff,
+      hidden: isMine,
+      action: onHide,
+    },
+    {
+      key: "report",
+      label: "Report",
+      icon: Flag,
+      danger: true,
+      hidden: isMine,
+      action: onReport,
+    },
+    {
+      key: "block",
+      label: "Block",
+      icon: Ban,
+      danger: true,
+      hidden: isMine,
+      action: onBlock,
+    },
+    {
+      key: "delete",
+      label: "Delete",
+      icon: Trash2,
+      danger: true,
+      hidden: !isMine,
+      action: onDelete,
+    },
+  ].filter((i) => !i.hidden) as ActionItem[];
+
   return (
-    <Modal
-      open={Boolean(post)}
-      onClose={onClose}
-      variant="sheet"
-      showClose={false}
-      className="feed-sheet"
-    >
-      <div className="feed-sheet-body">
-        {post && (
-          <header className="feed-sheet-head">
-            <p className="feed-sheet-quote">{post.body}</p>
-            <p className="feed-sheet-meta">
-              {topic ? `${topic.emoji} ${topic.label} · ` : ""}
-              {timeAgo(post.created_at)} ago
-            </p>
-          </header>
-        )}
+    <AnimatePresence>
+      {post && (
+        <>
+          {/* Backdrop - semi-transparent dark overlay */}
+          <motion.div
+            key="backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            onClick={onClose}
+            className="fixed inset-0 z-[999] bg-black/60 backdrop-blur-[2px]"
+            aria-hidden
+          />
 
-        {/* Above Copy link, because saving is the thing people came to this sheet
-            for most often. Absent entirely when the feature is not installed. */}
-        {saved !== null && (
-          <button type="button" onClick={run(onToggleSave)} className="feed-sheet-item">
-            <Bookmark
-              size={17}
-              aria-hidden
-              /* Filled when saved — the same language the rest of the app uses for
-                 an active toggle, and the only way this row shows state at all. */
-              fill={saved ? "currentColor" : "none"}
-            />
-            {saved ? "Remove from saved" : "Save this whisper"}
-          </button>
-        )}
+          {/* Sheet - compact bottom sheet, max 40% height, premium feel */}
+          <motion.div
+            key="sheet"
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="fixed inset-x-0 bottom-0 z-[1000] mx-auto flex max-h-[40vh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] shadow-[0_-12px_40px_rgba(0,0,0,0.4),0_-1px_0_rgba(255,255,255,0.08)_inset] dark:shadow-[0_-12px_40px_rgba(0,0,0,0.6)]"
+            style={{
+              background: "var(--theme-surface-solid, #ffffff)",
+            }}
+          >
+            {/* Drag handle */}
+            <div className="flex shrink-0 justify-center pb-1 pt-3">
+              <span className="h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/20" />
+            </div>
 
-        <button type="button" onClick={run(onQuote)} className="feed-sheet-item">
-          <PenLine size={17} aria-hidden />
-          Quote this whisper
-        </button>
+            {/* Content - scrollable if needed but capped to 40vh */}
+            <div className="flex-1 overflow-y-auto px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
+              {/* Compact grid - 3 columns on mobile, premium pill/card buttons */}
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const isDanger = item.danger;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={run(item.action)}
+                      className={`group flex flex-col items-center justify-center gap-1.5 rounded-[16px] border px-2 py-3.5 text-center transition-all active:scale-[0.96] ${
+                        isDanger
+                          ? "border-red-500/15 bg-red-500/[0.06] text-red-500 hover:bg-red-500/[0.10] dark:border-red-500/20 dark:bg-red-500/[0.08]"
+                          : "border-black/[0.06] bg-black/[0.03] text-zinc-700 hover:bg-black/[0.06] dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.10]"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-full ${
+                          isDanger
+                            ? "bg-red-500/15 text-red-500"
+                            : "bg-black/[0.06] text-zinc-700 dark:bg-white/[0.10] dark:text-zinc-100"
+                        }`}
+                      >
+                        <Icon size={18} strokeWidth={2.1} />
+                      </span>
+                      <span className="text-[11px] font-semibold leading-tight tracking-[-0.01em]">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-        <button type="button" onClick={run(onTranslate)} className="feed-sheet-item">
-          <Languages size={17} aria-hidden />
-          Translate post
-        </button>
-
-        <button type="button" onClick={run(onOpenAnalytics)} className="feed-sheet-item">
-          <BarChart3 size={17} aria-hidden />
-          View analytics
-        </button>
-
-        <button type="button" onClick={run(onCopyLink)} className="feed-sheet-item">
-          <Copy size={17} aria-hidden />
-          Copy link
-        </button>
-
-        <button type="button" onClick={run(onCopyText)} className="feed-sheet-item">
-          <Copy size={17} aria-hidden />
-          Copy post text
-        </button>
-
-        <button type="button" onClick={run(onShare)} className="feed-sheet-item">
-          <Share2 size={17} aria-hidden />
-          Share whisper
-        </button>
-
-        {/* Device-local and quiet: the post leaves this feed without the server
-            ever learning it was dismissed. Own posts can't be hidden from
-            themselves — deleting is the honest control there. */}
-        {!isMine && (
-          <button type="button" onClick={run(onHide)} className="feed-sheet-item">
-            <EyeOff size={17} aria-hidden />
-            Not interested in this post
-          </button>
-        )}
-
-        {/* Reporting your own post is refused by the table's insert policy, so
-            the control is absent rather than shown and then rejected. */}
-        {!isMine && (
-          <>
-            <button type="button" onClick={run(onReport)} className="feed-sheet-item is-danger">
-              <Flag size={17} aria-hidden />
-              Report this whisper
-            </button>
-
-            <button type="button" onClick={run(onBlock)} className="feed-sheet-item is-danger">
-              <Ban size={17} aria-hidden />
-              Block this author
-            </button>
-          </>
-        )}
-
-        {isMine && (
-          <button type="button" onClick={run(onDelete)} className="feed-sheet-item is-danger">
-            <Trash2 size={17} aria-hidden />
-            Delete whisper
-          </button>
-        )}
-
-        <button type="button" onClick={onClose} className="feed-sheet-cancel">
-          Cancel
-        </button>
-      </div>
-    </Modal>
+              {/* Cancel - subtle, not tall */}
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-3 w-full rounded-full bg-black/[0.06] py-3 text-[13px] font-bold text-zinc-700 transition hover:bg-black/[0.08] active:scale-[0.98] dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.12]"
+              >
+                Cancel
+              </button>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
   );
 }

@@ -85,15 +85,16 @@ export type MediaValidationResult = { ok: true } | { ok: false; error: string };
 
 export type UploadProgress = { loaded: number; total: number; percent: number };
 
-/** The signed policy the server mints for one upload. */
+/** The signed policy the server mints for one upload.
+ *  Only folder, timestamp, unique_filename, overwrite are signed.
+ *  resource_type and max_file_size must NOT be signed or sent (they break signature).
+ */
 type SignedPolicy = {
   cloudName: string;
   apiKey: string;
   signature: string;
   folder: string;
   timestamp: string;
-  resource_type?: string;
-  max_file_size?: string;
   unique_filename?: string;
   overwrite?: string;
 };
@@ -256,12 +257,11 @@ async function uploadOnce(
   const policy = await getSignedPolicy(folder, accessToken);
 
   if (policy) {
+    // Only send params that were signed — extra params break Cloudinary signature.
     form.append("api_key", policy.apiKey);
     form.append("timestamp", policy.timestamp);
     form.append("signature", policy.signature);
     form.append("folder", policy.folder);
-    if (policy.resource_type) form.append("resource_type", policy.resource_type);
-    if (policy.max_file_size) form.append("max_file_size", policy.max_file_size);
     if (policy.unique_filename) form.append("unique_filename", policy.unique_filename);
     if (policy.overwrite) form.append("overwrite", policy.overwrite);
   } else {
