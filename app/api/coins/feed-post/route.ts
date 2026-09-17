@@ -88,6 +88,7 @@ type InsertBody = {
   image_preview?: string;
   poll_options?: string[];
   featured?: boolean;
+  quote_post_id?: string;
 };
 
 const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
@@ -136,6 +137,14 @@ export async function POST(req: NextRequest) {
        deploy. */
     const parentPostId = body?.parentPostId ?? body?.postId;
     const isReply = typeof parentPostId === "string" && parentPostId.length > 0;
+
+    /* A quote is a root post that embeds another post. Replies can't carry one:
+       a reply already has a parent, and two parents is a thread the tree can't
+       draw. Quotes cost the same as any root post — the reach is the product. */
+    const quotePostId =
+      !isReply && typeof body?.quotePostId === "string" && body.quotePostId.length > 0
+        ? body.quotePostId
+        : null;
 
     if (!text) {
       return NextResponse.json(
@@ -307,6 +316,26 @@ export async function POST(req: NextRequest) {
        The body claiming it means nothing without the live verification check. */
     const wantsFeatured = body?.featured === true && !isReply && authorVerified;
 
+    /* The quoted post must exist and be visible — quoting a deleted post, or an
+       id that was never a post, would embed a dead card the app then has to
+       explain. Checked with the admin client because expiry shouldn't matter
+       here: a quote of a post that later expires keeps its snapshot text. */
+    let quoteSnapshot: { id: string; author_id: string; body: string } | null = null;
+    if (quotePostId) {
+      const { data: quoted, error: quoteError } = await supabaseAdmin
+        .from("public_feed_posts")
+        .select("id,author_id,body")
+        .eq("id", quotePostId)
+        .maybeSingle();
+      if (quoteError || !quoted) {
+        return NextResponse.json(
+          { error: "That whisper is gone, so it can't be quoted." },
+          { status: 404 }
+        );
+      }
+      quoteSnapshot = quoted as { id: string; author_id: string; body: string };
+    }
+
     /* ------------------------------------------------------------------
        Photo ownership + existence
        ------------------------------------------------------------------ */
@@ -399,42 +428,58 @@ export async function POST(req: NextRequest) {
       }
       if (pollOptions) insertBody.poll_options = pollOptions;
       if (wantsFeatured) insertBody.featured = true;
+      if (quoteSnapshot) insertBody.quote_post_id = quoteSnapshot.id;
 
       const hasAttachment = Boolean(imagePath || pollOptions);
 
       const rowWithout = (
-        ...keys: Array<"topic" | "parent_post_id" | "image_path" | "image_preview" | "poll_options" | "featured">
+        ...keys: Array<"topic" | "parent_post_id" | "image_path" | "image_preview" | "poll_options" | "featured" | "quote_post_id">
       ) => {
         const copy: InsertBody = { ...insertBody };
         for (const key of keys) delete copy[key];
         return copy;
       };
 
+      const wantsQuote = Boolean(quoteSnapshot);
+      const fullSelect = wantsFeatured && wantsQuote
+        ? `${RETURN_COLUMNS},featured,quote_post_id`
+        : wantsFeatured
+          ? `${RETURN_COLUMNS},featured`
+          : wantsQuote
+            ? `${RETURN_COLUMNS},quote_post_id`
+            : RETURN_COLUMNS;
       const attempts: Array<{ row: InsertBody; select: string; note: string }> = [
-        {
-          row: insertBody,
-          select: wantsFeatured ? `${RETURN_COLUMNS},featured` : RETURN_COLUMNS,
-          note: "full",
-        },
+        { row: insertBody, select: fullSelect, note: "full" },
       ];
 
       /* A featured flag on a database without the column degrades to the same
          post without the flag — never to a refund. */
       if (wantsFeatured) {
-        attempts.push({ row: rowWithout("featured"), select: RETURN_COLUMNS, note: "unfeatured" });
+        attempts.push({
+          row: rowWithout("featured"),
+          select: wantsQuote ? `${RETURN_COLUMNS},quote_post_id` : RETURN_COLUMNS,
+          note: "unfeatured",
+        });
+      }
+
+      /* Same grace for the quote column: on a database without the migration
+         the post lands as a plain post. The commentary is the content — the
+         embed is the enhancement. */
+      if (wantsQuote) {
+        attempts.push({ row: rowWithout("quote_post_id"), select: RETURN_COLUMNS, note: "unquoted" });
       }
 
       if (!hasAttachment) {
         if (insertBody.topic) {
           attempts.push({
-            row: rowWithout("topic", "image_path", "image_preview", "poll_options", "featured"),
+            row: rowWithout("topic", "image_path", "image_preview", "poll_options", "featured", "quote_post_id"),
             select: `${BASE},parent_post_id`,
             note: "without topic",
           });
         }
         if (isReply) {
           attempts.push({
-            row: rowWithout("topic", "parent_post_id", "image_path", "image_preview", "poll_options", "featured"),
+            row: rowWithout("topic", "parent_post_id", "image_path", "image_preview", "poll_options", "featured", "quote_post_id"),
             select: BASE,
             note: "flat",
           });

@@ -6,7 +6,8 @@ import { Image as ImageIcon, ListOrdered, Loader2, Plus, Send, Sparkles, X } fro
 import GlassPanel from "@/components/GlassPanel";
 import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 import { useToast } from "@/components/ToastProvider";
-import { FEED_TOPICS, stripLinks, type FeedTopic } from "@/lib/feed";
+import { FEED_TOPICS, shareExcerpt, stripLinks, type FeedTopic } from "@/lib/feed";
+import { useAnonNames } from "@/lib/anonNames";
 import { generateFeedSuggestion, type FeedSuggestion } from "@/lib/feedSuggestions";
 import { ImagePrepError, prepareFeedImage, type PreparedFeedImage } from "@/lib/imagePreview";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
@@ -55,6 +56,9 @@ export type ComposerDraft = {
   /** Verified-only "mark as featured" flag. The server re-checks the badge
    *  before storing it, so an unauthorized true is simply ignored there. */
   featured?: boolean;
+  /** Quoted post id, when this post is a quote. The route verifies the
+   *  original exists and degrades to a plain post pre-migration. */
+  quotePostId?: string | null;
 };
 
 type FeedComposerProps = {
@@ -99,6 +103,15 @@ type FeedComposerProps = {
   /** Live posting cooldown remaining (seconds). While > 0, posting is
    *  refused here and the countdown is displayed — state lives server-side. */
   cooldownSeconds?: number;
+  /**
+   * The post being quoted, when the composer was opened as a quote. Rendered
+   * as an attached preview card; the draft carries its id. Owned by the page,
+   * not the draft — clearing the form never drops the quote out from under
+   * the author.
+   */
+  quote?: { id: string; authorId: string; body: string } | null;
+  /** Removes the quote attachment (the page clears it). Absent when unquoted. */
+  onRemoveQuote?: () => void;
   onSubmit: (draft: ComposerDraft) => Promise<boolean>;
 };
 
@@ -115,6 +128,8 @@ export default function FeedComposer({
   maxChars = STANDARD_BODY_LIMIT,
   canFeature = false,
   cooldownSeconds = 0,
+  quote = null,
+  onRemoveQuote,
   onSubmit,
 }: FeedComposerProps) {
   const { showToast } = useToast();
@@ -279,6 +294,7 @@ export default function FeedComposer({
         poll: pollOptions ? filledPollOptions.slice(0, MAX_POLL_OPTIONS) : null,
         image,
         featured: canFeature ? featured : false,
+        quotePostId: quote?.id ?? null,
       });
 
       if (posted) {
@@ -337,11 +353,17 @@ export default function FeedComposer({
             }}
             maxLength={maxChars + 40}
             rows={3}
-            placeholder="Share a thought with the Whisper community..."
+            placeholder={quote ? "Add your take..." : "Share a thought with the Whisper community..."}
             className="min-w-0 flex-1 resize-none bg-transparent pt-1.5 text-sm outline-none"
             style={{ color: "var(--theme-text)" }}
           />
         </div>
+
+        {/* The quote attachment: a clamped preview of the original with the
+            author's name, removable without losing the draft. */}
+        {quote && (
+          <QuoteAttachment quote={quote} onRemove={onRemoveQuote} />
+        )}
 
         {/* Optional, and shown as such. A required topic on a confession app is a
             question people answer wrongly to get past it. */}
@@ -545,5 +567,33 @@ export default function FeedComposer({
     <GlassPanel strong className="mb-6 rounded-3xl p-5">
       {form}
     </GlassPanel>
+  );
+}
+
+function QuoteAttachment({
+  quote,
+  onRemove,
+}: {
+  quote: { id: string; authorId: string; body: string };
+  onRemove?: () => void;
+}) {
+  const nameOf = useAnonNames([quote.authorId]);
+  return (
+    <div className="feed-quote is-composer">
+      <span className="feed-quote-head">
+        <span className="feed-quote-author truncate">{nameOf(quote.authorId)}</span>
+      </span>
+      <span className="feed-quote-body">{shareExcerpt(quote.body, 160)}</span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label="Remove quote"
+          className="feed-quote-remove"
+        >
+          <X size={14} />
+        </button>
+      )}
+    </div>
   );
 }

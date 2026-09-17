@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Bookmark, Copy, Flag, Share2, Trash2 } from "lucide-react";
+import { Ban, BarChart3, Bookmark, Copy, EyeOff, Flag, Languages, PenLine, Share2, Trash2 } from "lucide-react";
 import Modal from "@/components/Modal";
 import { timeAgo, topicMeta, type FeedPost } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
@@ -29,8 +29,13 @@ type FeedPostMenuProps = {
   saved: boolean | null;
   onClose: () => void;
   onCopyLink: (post: FeedPost) => void;
+  onCopyText: (post: FeedPost) => void;
   onShare: (post: FeedPost) => void;
   onToggleSave: (post: FeedPost) => void;
+  onQuote: (post: FeedPost) => void;
+  onTranslate: (post: FeedPost) => void;
+  onOpenAnalytics: (post: FeedPost) => void;
+  onHide: (post: FeedPost) => void;
   onReport: (post: FeedPost) => void;
   onBlock: (post: FeedPost) => void;
   onDelete: (post: FeedPost) => void;
@@ -42,8 +47,13 @@ export default function FeedPostMenu({
   saved,
   onClose,
   onCopyLink,
+  onCopyText,
   onShare,
   onToggleSave,
+  onQuote,
+  onTranslate,
+  onOpenAnalytics,
+  onHide,
   onReport,
   onBlock,
   onDelete,
@@ -94,15 +104,45 @@ export default function FeedPostMenu({
           </button>
         )}
 
+        <button type="button" onClick={run(onQuote)} className="feed-sheet-item">
+          <PenLine size={17} aria-hidden />
+          Quote this whisper
+        </button>
+
+        <button type="button" onClick={run(onTranslate)} className="feed-sheet-item">
+          <Languages size={17} aria-hidden />
+          Translate post
+        </button>
+
+        <button type="button" onClick={run(onOpenAnalytics)} className="feed-sheet-item">
+          <BarChart3 size={17} aria-hidden />
+          View analytics
+        </button>
+
         <button type="button" onClick={run(onCopyLink)} className="feed-sheet-item">
           <Copy size={17} aria-hidden />
           Copy link
+        </button>
+
+        <button type="button" onClick={run(onCopyText)} className="feed-sheet-item">
+          <Copy size={17} aria-hidden />
+          Copy post text
         </button>
 
         <button type="button" onClick={run(onShare)} className="feed-sheet-item">
           <Share2 size={17} aria-hidden />
           Share whisper
         </button>
+
+        {/* Device-local and quiet: the post leaves this feed without the server
+            ever learning it was dismissed. Own posts can't be hidden from
+            themselves — deleting is the honest control there. */}
+        {!isMine && (
+          <button type="button" onClick={run(onHide)} className="feed-sheet-item">
+            <EyeOff size={17} aria-hidden />
+            Not interested in this post
+          </button>
+        )}
 
         {/* Reporting your own post is refused by the table's insert policy, so
             the control is absent rather than shown and then rejected. */}

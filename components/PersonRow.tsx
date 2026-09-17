@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { staggerItem } from "@/lib/motion";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 
 type PersonRowProps = {
   avatarUrl: string;
@@ -10,6 +11,8 @@ type PersonRowProps = {
   /** Muted second line — "Active now", "Wants to be friends", mutuals. */
   subtitle: ReactNode;
   online?: boolean;
+  /** Verified purchaser — the filled seal sits after the name. */
+  verified?: boolean;
   /** Buttons. Laid out beside the name on wide rows, below it on narrow. */
   actions: ReactNode;
 };
@@ -28,6 +31,7 @@ export default function PersonRow({
   name,
   subtitle,
   online = false,
+  verified = false,
   actions,
 }: PersonRowProps) {
   return (
@@ -62,7 +66,10 @@ export default function PersonRow({
 
       <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
         <div className="min-w-0 flex-1">
-          <p className="card-title truncate">{name}</p>
+          <p className="card-title flex items-center gap-1.5">
+            <span className="truncate">{name}</span>
+            {verified && <VerifiedBadge size="compact" />}
+          </p>
           <p className="truncate text-xs theme-text-muted">{subtitle}</p>
         </div>
 

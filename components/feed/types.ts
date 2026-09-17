@@ -48,6 +48,32 @@ export type FeedController = {
   /** Whether this viewer has liked each post. */
   liked: Record<string, boolean>;
 
+  /**
+   * Repost totals and viewer state, from the side query in lib/feedApi
+   * (`fetchRepostStates`) — `public_feed_page` was deliberately left
+   * untouched, so these arrive a beat after the rows. Absent entries read as
+   * zero / false. Pre-migration the device-local mirror in lib/feedLocal is
+   * the base instead, so the control works identically either way.
+   */
+  repostCount: Record<string, number>;
+  reposted: Record<string, boolean>;
+
+  /**
+   * Saved ids, owned by the page. Null when the saves feature isn't installed,
+   * in which case the bookmark slot hides itself (see FeedActionBar).
+   */
+  savedIds: ReadonlySet<string> | null;
+
+  /**
+   * Quoted-post lookups: quoting post id → the quoted row, fetched on demand
+   * when a quote scrolls into view. Only holds quotes the page has resolved;
+   * a missing entry means "not loaded yet", never "not a quote".
+   */
+  quotes: Record<string, FeedPost | null>;
+  /** Translate requests by post id — bumped by the overflow menu; FeedBody
+   *  translates when its own entry changes. Starts absent everywhere. */
+  translateNonce: Record<string, number>;
+
   replyOpen: Record<string, boolean>;
   replyText: Record<string, string>;
   replySending: Record<string, boolean>;
@@ -66,6 +92,16 @@ export type FeedController = {
   imageState: Record<string, FeedImageState>;
 
   onToggleLike: (postId: string) => void;
+  /** Instant repost / undo, optimistic with a server write-through. */
+  onToggleRepost: (postId: string) => void;
+  /** Opens the repost sheet (repost / quote / dismiss) for a post. */
+  onOpenRepost: (post: FeedPost) => void;
+  /** Opens the analytics sheet for a post. */
+  onOpenAnalytics: (post: FeedPost) => void;
+  /** Opens the composer with this post attached as a quote. */
+  onQuote: (post: FeedPost) => void;
+  /** Saves or unsaves, from the action bar's bookmark slot. */
+  onToggleSave: (post: FeedPost) => void;
   onToggleReplyBox: (postId: string) => void;
   onReplyTextChange: (postId: string, value: string) => void;
   onRequestSend: (postId: string) => void;
@@ -103,4 +139,9 @@ export type FeedController = {
   /** Sends (or re-sends) a friend request to the author, rate-limited
    *  server-side. The page owns the cooldown display. */
   onFriendAction?: (authorId: string) => void;
+  /** Filters the feed to a hashtag tapped in a body. Absent on surfaces
+   *  without a feed to filter (saved posts), where tags stay inert. */
+  onHashtag?: (tag: string) => void;
+  /** Jumps to a quoted original. Feed-only; absent elsewhere. */
+  onOpenPost?: (postId: string) => void;
 };

@@ -514,7 +514,7 @@ export default function VerificationModal({
                 }
                 title={
                   <>
-                    You&apos;re Verified <VerifiedBadge size="sm" />
+                    You&apos;re Verified <VerifiedBadge size="compact" />
                   </>
                 }
               >

@@ -1,48 +1,55 @@
 "use client";
 
-import { BadgeCheck } from "lucide-react";
-
 /**
  * The moderator-approved Verified mark.
  *
- * Same contract as OfficialBadge: it takes no self-enabling prop. The caller
- * must have established verification from server-computed state (the feed
- * readers' `author_verified`, `profile_is_verified_by_username`, or
- * `my_verification_status` — each of which re-checks the 7-day expiry), and
- * simply not render the badge otherwise. A badge any component could switch
- * on would be a badge that means nothing.
+ * A filled purple seal — Facebook style, not an outline. The disc is a solid
+ * violet gradient and the check is a thick white stroke, so the mark reads at
+ * 15px in a chat row and at 20px on a profile header with no ambiguity about
+ * what it is. Deliberately drawn as inline SVG rather than a lucide icon:
+ * every lucide badge mark is stroked, and the requirement here is a filled
+ * seal.
  *
  * Sizes:
- *   compact  "✓" mark only — tight feed rows and 360px cards ("Mike ✓")
- *   sm       pill "✓ Verified" — post heads, lists
- *   md       pill "✓ Verified" — profile headers ("Mike · ✓ Verified")
+ * - `compact`: the seal alone. For inline rows where the name already says
+ *   everything — feed posts, inbox rows, chat headers, friends lists.
+ * - `sm` / `md`: seal plus a "Verified" label. For headers where the feature
+ *   itself deserves naming — /profile, the /u share page.
+ *
+ * Every instance carries its own accessible name, so a screen reader hears
+ * "Verified by Whisper Officials" no matter which size rendered it.
  */
 export default function VerifiedBadge({
   size = "sm",
   title,
+  className = "",
 }: {
   size?: "compact" | "sm" | "md";
-  /** Accessible description; defaults to the standard one. */
   title?: string;
+  className?: string;
 }) {
   const label = title ?? "Verified by Whisper Officials";
 
-  if (size === "compact") {
-    return (
-      <span className="verified-badge is-compact" title={label} aria-label={label} role="img">
-        <BadgeCheck size={13} strokeWidth={2.8} aria-hidden />
-      </span>
-    );
-  }
-
   return (
     <span
-      className={`verified-badge${size === "md" ? " is-md" : ""}`}
-      title={label}
+      className={`verified-badge is-${size}${className ? ` ${className}` : ""}`}
+      role="img"
       aria-label={label}
+      title={label}
     >
-      <BadgeCheck size={size === "md" ? 14 : 12} strokeWidth={2.6} aria-hidden />
-      <span>Verified</span>
+      <span className="verified-seal" aria-hidden>
+        <svg viewBox="0 0 12 12" aria-hidden focusable="false">
+          <path
+            d="M2.4 6.3 4.9 8.7 9.6 3.4"
+            fill="none"
+            stroke="#fff"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      {size !== "compact" && <span className="verified-label">Verified</span>}
     </span>
   );
 }
