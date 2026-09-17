@@ -1,28 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { useState } from "react";
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type KeyboardTypeOptions,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle } from "react-native";
 
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
- * Inputs.
- *
- * Dark glass, with a cyan border while focused — the brief's rule, and the one
- * place the accent appears outside a button. The border is the *only* focus
- * affordance, so it is applied to the outer frame rather than to the text field:
- * a border drawn on the field itself would shift the text by a pixel when it
- * appears.
+ * WHISPER NATIVE 2.0 — Glass Inputs (Spec §5, §12, §32)
+ * Level 1 (subtle): high transparency, low/moderate blur, thin border
+ * Focus: cyan border — the only place accent appears outside a button.
+ * Premium, native keyboard behavior, accessible focus states.
  */
-
 export function Field({
   label,
   icon,
@@ -62,20 +50,27 @@ export function Field({
 }) {
   const styles = useStyles(makeStyles);
   const [focused, setFocused] = useState(false);
+  const isDark = GLASS.tint === "dark";
+  const subtle = GLASS_LEVELS.subtle;
 
   return (
     <View style={style}>
       {label && <Text style={styles.label}>{label}</Text>}
-
       <BlurView
-        intensity={GLASS.blurIntensity}
+        intensity={subtle.blurIntensity}
         tint={GLASS.tint}
         style={[
           styles.frame,
           multiline && styles.frameMultiline,
           {
-            borderColor: error ? COLORS.danger : focused ? COLORS.cyan : GLASS.border,
-            backgroundColor: focused ? "rgba(34,211,238,0.06)" : "rgba(23,18,42,0.55)",
+            borderColor: error ? COLORS.danger : focused ? COLORS.cyan : isDark ? subtle.borderDark : subtle.borderLight,
+            backgroundColor: focused
+              ? isDark
+                ? "rgba(34,211,238,0.07)"
+                : "rgba(109,63,224,0.06)"
+              : isDark
+                ? subtle.backgroundDark
+                : subtle.backgroundLight,
           },
         ]}
       >
@@ -83,21 +78,20 @@ export function Field({
           {icon && (
             <Ionicons
               name={icon}
-              size={18}
+              size={17}
               color={focused ? COLORS.cyan : COLORS.subtle}
               style={multiline ? styles.iconMultiline : undefined}
             />
           )}
-
           <TextInput
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
-            placeholderTextColor={COLORS.subtle}
+            placeholderTextColor={COLORS.placeholder}
             secureTextEntry={secureTextEntry}
             keyboardType={keyboardType}
             autoCapitalize={autoCapitalize}
-            autoComplete={autoComplete}
+            autoComplete={autoComplete as any}
             autoCorrect={false}
             multiline={multiline}
             maxLength={maxLength}
@@ -107,24 +101,19 @@ export function Field({
             onSubmitEditing={onSubmitEditing}
             returnKeyType={returnKeyType}
             blurOnSubmit={blurOnSubmit}
-            /* The app is dark everywhere; without this the iOS keyboard's
-               suggestion bar renders in light mode over a dark screen. */
             keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+            selectionColor={COLORS.cyan}
             style={[styles.input, multiline && styles.inputMultiline]}
+            // Prevent Android crash on secureTextEntry toggle by keeping stable key
+            importantForAutofill="yes"
           />
         </View>
       </BlurView>
-
       {error && <Text style={styles.error}>{error}</Text>}
     </View>
   );
 }
 
-/**
- * The search field: a single-line pill with a leading magnifier and a clear
- * button. Used by the feed and the inbox, which is why it carries its own
- * padding rather than delegating to `Field`.
- */
 export function SearchField({
   value,
   onChangeText,
@@ -138,23 +127,33 @@ export function SearchField({
 }) {
   const styles = useStyles(makeStyles);
   const [focused, setFocused] = useState(false);
+  const subtle = GLASS_LEVELS.subtle;
+  const isDark = GLASS.tint === "dark";
 
   return (
     <BlurView
-      intensity={GLASS.blurIntensity}
+      intensity={subtle.blurIntensity}
       tint={GLASS.tint}
-      style={[styles.searchFrame, { borderColor: focused ? COLORS.cyan : GLASS.border }, style]}
+      style={[
+        styles.searchFrame,
+        {
+          borderColor: focused ? COLORS.cyan : isDark ? subtle.borderDark : subtle.borderLight,
+          backgroundColor: focused ? (isDark ? "rgba(34,211,238,0.06)" : "rgba(109,63,224,0.05)") : isDark ? subtle.backgroundDark : subtle.backgroundLight,
+        },
+        style,
+      ]}
     >
       <Ionicons name="search" size={16} color={COLORS.subtle} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={COLORS.subtle}
+        placeholderTextColor={COLORS.placeholder}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
         keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+        selectionColor={COLORS.cyan}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={styles.searchInput}
@@ -163,51 +162,54 @@ export function SearchField({
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  label: {
-    color: COLORS.muted,
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginBottom: 7,
-    marginLeft: 4,
-  },
-  frame: {
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  frameMultiline: { borderRadius: RADIUS.lg },
-  inner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    minHeight: 52,
-  },
-  iconMultiline: { alignSelf: "flex-start", marginTop: 16 },
-  input: {
-    flex: 1,
-    color: COLORS.text,
-    fontSize: 16,
-    paddingVertical: 14,
-  },
-  inputMultiline: {
-    minHeight: 110,
-    textAlignVertical: "top",
-    paddingTop: 14,
-  },
-  error: { color: COLORS.danger, fontSize: 13, marginTop: 6, marginLeft: 4 },
-  searchFrame: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    height: 42,
-    overflow: "hidden",
-  },
-  searchInput: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 0 },
-});
+const makeStyles = () =>
+  StyleSheet.create({
+    label: {
+      color: COLORS.muted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.7,
+      marginBottom: 7,
+      marginLeft: 4,
+    },
+    frame: {
+      borderRadius: RADIUS.lg,
+      borderWidth: 1,
+      overflow: "hidden",
+    },
+    frameMultiline: { borderRadius: RADIUS.xl },
+    inner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 14,
+      minHeight: 50,
+    },
+    iconMultiline: { alignSelf: "flex-start", marginTop: 16 },
+    input: {
+      flex: 1,
+      color: COLORS.text,
+      fontSize: 15.5,
+      fontWeight: "500",
+      paddingVertical: 13,
+      includeFontPadding: false as any,
+    },
+    inputMultiline: {
+      minHeight: 110,
+      textAlignVertical: "top",
+      paddingTop: 14,
+    },
+    error: { color: COLORS.danger, fontSize: 12.5, marginTop: 6, marginLeft: 4, fontWeight: "600" },
+    searchFrame: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderRadius: RADIUS.pill,
+      borderWidth: 1,
+      paddingHorizontal: 14,
+      height: 42,
+      overflow: "hidden",
+    },
+    searchInput: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 0, includeFontPadding: false as any },
+  });

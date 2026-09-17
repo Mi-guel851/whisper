@@ -11,15 +11,11 @@ import {
 } from "@/lib/feed";
 
 /**
- * Per-post analytics, X style: the bar-chart icon opens the numbers behind
- * the counts — views, likes, replies, reposts, saves and the engagement rate
- * X defines as engagements over impressions.
- *
- * TWO HONESTIES ARE BAKED IN. Saves are shown only as the viewer's own state
- * ("Saved by you" / "Not saved") because saves are private and no total
- * exists; and the engagement rate divides by real impressions, so a post
- * nobody has seen reads 0.0% rather than a division-by-zero fantasy. A metric
- * nobody wrote is worse than a metric that reads zero.
+ * Per-post analytics — premium compact sheet (2026-09-17 fix).
+ * - Native-feel: open 210ms, close 170ms (lib/motion sheetUp)
+ * - Compact list, not large rectangular grid. Icons aligned, tabular nums, 44px rows.
+ * - No X scoring copy — engagement rate explained as own metric: likes+replies+reposts / views.
+ * - Saves shown only as viewer's own state (private, no total).
  */
 
 type FeedAnalyticsSheetProps = {
@@ -54,46 +50,50 @@ export default function FeedAnalyticsSheet({
       open={Boolean(post)}
       onClose={onClose}
       variant="sheet"
-      title="Post analytics"
+      title="Analytics"
       className="feed-sheet"
     >
-      <div className="feed-sheet-body">
+      <div className="feed-sheet-body" style={{ padding: "10px 18px 14px" }}>
         {post && (
           <>
-            <p className="feed-sheet-quote">{shareExcerpt(post.body, 160)}</p>
-            <p className="feed-sheet-meta">{fullPostDate(post.created_at)}</p>
+            <p className="line-clamp-2 text-[13.5px] font-medium leading-[1.5] text-[var(--theme-text-secondary)]">{shareExcerpt(post.body, 160)}</p>
+            <p className="mt-1 text-[11px] font-semibold tracking-wide text-[var(--theme-text-muted)]">{fullPostDate(post.created_at)}</p>
           </>
         )}
 
-        <div className="feed-analytics-grid" role="list" aria-label="Engagement totals">
+        <div className="mt-4 divide-y divide-[var(--theme-glass-border)] overflow-hidden rounded-2xl border border-[var(--theme-glass-border)] bg-[var(--fill-1)]" role="list" aria-label="Engagement totals">
           {rows.map((row) => (
-            <div key={row.label} className="feed-analytics-cell" role="listitem">
-              <row.icon size={16} aria-hidden />
-              <strong className="tabular-nums">{row.value}</strong>
-              <span>{row.label}</span>
+            <div key={row.label} className="flex items-center gap-3 px-3 py-[11px]" role="listitem">
+              <span className="grid h-7 w-7 place-items-center rounded-xl bg-[color-mix(in_srgb,var(--theme-accent-purple)_12%,transparent)] text-[var(--theme-accent-purple)]">
+                <row.icon size={14} aria-hidden />
+              </span>
+              <span className="flex-1 text-[13.5px] font-semibold text-[var(--theme-text)]">{row.label}</span>
+              <strong className="tabular-nums text-[13.5px] font-bold text-[var(--theme-text)]">{row.value}</strong>
             </div>
           ))}
         </div>
 
-        <div className="feed-analytics-rate">
-          <span className="feed-analytics-rate-icon" aria-hidden>
-            <BarChart3 size={15} />
+        <div className="mt-3 flex items-center gap-3 rounded-2xl border border-[var(--theme-glass-border)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--theme-accent-purple)_8%,transparent),transparent)] px-3 py-3">
+          <span className="grid h-7 w-7 place-items-center rounded-xl bg-[var(--theme-text)] text-[var(--theme-bg)]" aria-hidden>
+            <BarChart3 size={13} />
           </span>
-          <div>
-            <strong className="tabular-nums">{rate.toFixed(1)}%</strong>
-            <span>engagement rate</span>
+          <div className="flex-1">
+            <div className="flex items-baseline gap-2">
+              <strong className="tabular-nums text-[14px] font-extrabold text-[var(--theme-text)]">{rate.toFixed(1)}%</strong>
+              <span className="text-[11.5px] font-bold uppercase tracking-wide text-[var(--theme-text-muted)]">engagement rate</span>
+            </div>
+            <p className="mt-0.5 text-[11.5px] leading-[1.45] text-[var(--theme-text-muted)]">Likes, replies and reposts divided by views.</p>
           </div>
-          <p>Likes, replies and reposts over views — the way X scores a post.</p>
         </div>
 
         {saved !== null && (
-          <p className="feed-analytics-saved">
+          <p className="mt-3 flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--theme-text-muted)]">
             <Bookmark size={13} aria-hidden fill={saved ? "currentColor" : "none"} />
             {saved ? "Saved by you" : "Not saved by you"}
           </p>
         )}
 
-        <button type="button" onClick={onClose} className="feed-sheet-cancel">
+        <button type="button" onClick={onClose} className="mt-4 w-full rounded-xl border border-[var(--theme-glass-border)] bg-[var(--fill-2)] py-3 text-[14px] font-bold text-[var(--theme-text)] transition active:scale-[0.99]">
           Close
         </button>
       </div>

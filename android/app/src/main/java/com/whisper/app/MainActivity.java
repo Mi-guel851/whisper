@@ -263,6 +263,39 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * PREMIUM BACK NAVIGATION — Spec §39
+     * Hardware back must go to previous screen, not exit app.
+     * WebView has its own history; delegate to it first.
+     * Only when at the start of history does the back exit (or require double-press).
+     */
+    private long lastBackPress = 0;
+
+    @Override
+    public void onBackPressed() {
+        WebView webView = null;
+        try {
+            webView = getBridge().getWebView();
+        } catch (Exception ignored) {}
+
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (now - lastBackPress < 2000) {
+            super.onBackPressed();
+            return;
+        }
+        lastBackPress = now;
+        // First press at root — consume and optionally toast via JS
+        try {
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('whisperBackToast'))", null);
+        } catch (Exception ignored) {}
+        // Also haptic feedback could be added here
+    }
+
     @Override
     public void onStart() {
         super.onNewIntent(getIntent());

@@ -1,42 +1,33 @@
 /**
- * Tailwind config for NativeWind.
- *
- * The palette is the app's design system, named once here so a screen never
- * hardcodes a hex value: `#0a0814` is the background everywhere (no white
- * screens, no light surfaces), the cyan→purple pair is the only accent
- * gradient, and `slate-400` (#94a3b8) is the muted text colour.
- *
- * `content` must list every directory that can contain a className. A file
- * outside this list has its classes stripped from the compiled sheet, which
- * looks exactly like a typo in the class name.
+ * Tailwind config for NativeWind — Whisper Native 2.0 Premium
+ * Near-black #050508, cyan→purple gradient, muted #A1A1B5.
+ * content must include app/ (expo-router) or classes are stripped.
  */
 module.exports = {
   content: [
+    "./app/**/*.{js,jsx,ts,tsx}",
+    "./components/**/*.{js,jsx,ts,tsx}",
+    "./lib/**/*.{js,jsx,ts,tsx}",
     "./App.tsx",
     "./index.ts",
-    "./lib/**/*.{js,jsx,ts,tsx}",
-    "./components/**/*.{js,jsx,ts,tsx}",
-    "./screens/**/*.{js,jsx,ts,tsx}",
-    "./navigation/**/*.{js,jsx,ts,tsx}",
   ],
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
       colors: {
-        /** Deep dark purple-black. The background of every screen. */
         whisper: {
-          bg: "#0a0814",
-          surface: "#120e20",
-          card: "#17122a",
-          border: "#2a2340",
+          bg: "#050508",
+          surface: "#0F0F14",
+          card: "#17171C",
+          border: "#242429",
         },
-        /** Primary gradient stops, left to right. */
         brand: {
-          cyan: "#22d3ee",
-          purple: "#a855f7",
+          cyan: "#22D3EE",
+          purple: "#A855F7",
+          violet: "#8B5CF6",
+          pink: "#EC4899",
         },
-        /** Body copy / secondary labels. */
-        muted: "#94a3b8",
+        muted: "#A1A1B5",
       },
       borderRadius: {
         "4xl": "28px",

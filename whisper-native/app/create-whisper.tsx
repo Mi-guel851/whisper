@@ -30,7 +30,7 @@ import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
-import { discardUpload, uploadImage } from "@/lib/uploads";
+import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
 const MAX_POLL_OPTIONS = 4;
@@ -68,9 +68,12 @@ export default function CreateWhisper() {
   const { userId, session } = useSession();
   const { showToast } = useToast();
 
-  const parentPostId = useLocalSearchParams()?.parentPostId;
-  const parentPostIdString = typeof parentPostId === "string" ? parentPostId : undefined;
+  const params = useLocalSearchParams();
+  const parentPostIdString = typeof params.parentPostId === "string" ? params.parentPostId : undefined;
+  const quotePostId = typeof params.quotePostId === "string" ? params.quotePostId : undefined;
+  const quoteBody = typeof params.quoteBody === "string" ? params.quoteBody : undefined;
   const isReply = Boolean(parentPostIdString);
+  const isQuote = Boolean(quotePostId) && !isReply;
 
   const [body, setBody] = useState("");
   const [topic, setTopic] = useState<string | null>(null);
@@ -132,40 +135,36 @@ export default function CreateWhisper() {
       });
     }
 
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showToast("Photo access is off. Turn it on in your settings.", { variant: "warning" });
-      return;
+    try {
+      const result = await pickImageFromLibrary();
+      if (!result) return;
+      setImage({
+        uri: result.previewUri,
+        mimeType: result.local.mimeType,
+        fileName: result.local.fileName,
+      });
+      vibrate("tap");
+    } catch (err) {
+      const msg = err instanceof UploadError ? err.message : "Couldn't pick that photo. Try again.";
+      showToast(msg, { variant: "warning" });
     }
-
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-      allowsEditing: false,
-    });
-
-    if (picked.canceled || !picked.assets[0]) return;
-    const asset = picked.assets[0];
-
-    setImage({
-      uri: asset.uri,
-      mimeType: asset.mimeType ?? "image/jpeg",
-      fileName: asset.fileName ?? `whisper-${Date.now()}.jpg`,
-    });
   }, [pollOptions, showToast]);
 
-  /* The upload happens on submit rather than on pick, so an abandoned draft
-     leaves nothing in Cloudinary. */
+  /* Upload happens transactionally on submit — preview is immediate, upload
+     is verified with ownership and retry, and the post never inserts before
+     the upload is confirmed. An abandoned draft leaves nothing in Cloudinary. */
   const uploadPendingImage = useCallback(async (): Promise<string | null> => {
     if (!image || !userId || !session?.access_token) return imageUrl;
+    if (imageUrl) return imageUrl; // already uploaded & verified
 
     setUploading(true);
     try {
-      const uploaded = await uploadImage(image, `feed-photos/${userId}`, session.access_token);
+      const uploaded = await uploadImage(image, `whisper/feed-photos/${userId}`, session.access_token);
       setImageUrl(uploaded.url);
       return uploaded.url;
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Couldn't upload that photo.", { variant: "error" });
+      const msg = error instanceof UploadError ? error.message : error instanceof Error ? error.message : "Couldn't upload that photo. Check your connection.";
+      showToast(msg, { variant: "error" });
       return null;
     } finally {
       setUploading(false);
@@ -197,6 +196,7 @@ export default function CreateWhisper() {
       {
         body: body.trim(),
         parentPostId: parentPostIdString ?? null,
+        quotePostId: isQuote ? quotePostId! : null,
         topic: isReply ? null : topic,
         imageUrl: url,
         /* The blurred placeholder the feed ships instead of the photo. Without
@@ -299,6 +299,20 @@ export default function CreateWhisper() {
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 30 }]}
           keyboardShouldPersistTaps="handled"
         >
+          {isQuote && quoteBody && (
+            <GlassCard style={{ borderRadius: RADIUS.lg, padding: 12, borderColor: "rgba(34,211,238,0.18)", backgroundColor: "rgba(34,211,238,0.06)" } as object} radius={RADIUS.lg}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <Ionicons name="repeat-outline" size={14} color={COLORS.cyan} />
+                <Text style={{ color: COLORS.cyan, fontSize: 11.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6 }}>Quoting</Text>
+                <Pressable onPress={() => router.replace("/create-whisper")} hitSlop={10} style={{ marginLeft: "auto" }} accessibilityLabel="Remove quote">
+                  <Ionicons name="close-circle" size={18} color={COLORS.muted} />
+                </Pressable>
+              </View>
+              <Text style={{ color: COLORS.text, fontSize: 13.5, lineHeight: 18 }} numberOfLines={4}>
+                {quoteBody}
+              </Text>
+            </GlassCard>
+          )}
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composer}>
             <TextInput
               value={body}

@@ -1,39 +1,31 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import React, { useEffect } from "react";
-import { Dimensions, Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  Easing,
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, GLASS, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
- * The bottom sheet.
- *
- * Every modal in this app is one of these: a dimmed, blurred backdrop and a
- * glass panel sliding up from the bottom edge. The brief asks for slide-up on
- * modals, and it is also the right native gesture — the sheet arrives under the
- * thumb that opened it.
- *
- * `Modal` is React Native's, not a JS-rendered overlay, so the sheet is above
- * everything including the tab bar and the keyboard handling behaves. The
- * animation runs in reanimated on the UI thread; `runOnJS` is only used to
- * unmount after the exit animation, so a dismissed sheet never lingers invisible
- * on top of a tappable screen.
+ * WHISPER NATIVE 2.0 — Premium Action Sheet (§51, §6)
+ * Compact, native-feel, glass strong.
+ * - Open 180-240ms, close 150-200ms using transform+opacity only (no scale bounce)
+ * - Handle, title, rows [icon] label, safe-area inset, max-height scroll
+ * - Destructive confirm sits inside ConfirmSheet with distinct styling
+ * Spec: handle + title + up to ~6 rows fits above keyboard on small devices.
  */
+
+const OPEN_MS = 210; // within 180-240
+const CLOSE_MS = 170; // within 150-200
+const BEZIER = Easing.bezier(0.22, 1, 0.36, 1);
+const BEZIER_OUT = Easing.bezier(0.65, 0, 0.35, 1);
+
 export function Sheet({
   visible,
   onClose,
   title,
   children,
-  /** A sheet that is too tall to dismiss by tapping outside should say so. */
   dismissable = true,
 }: {
   visible: boolean;
@@ -51,69 +43,77 @@ export function Sheet({
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      /* The web's `sheetUp` enters on the base-soft spring (320/32/.9) from
-         y:100% — the same physics here; Reanimated's mass/damping map one to
-         one. The backdrop keeps a timing fade (the web's `backdrop` variant). */
-      progress.value = withSpring(1, SPRINGS.smooth);
+      progress.value = withTiming(1, { duration: OPEN_MS, easing: BEZIER });
       return;
     }
-
-    /* The exit is the web's y:100% leave on `--ease-soft`: a timed slide, not
-       a spring — a spring on the way out overshoots past the screen edge. */
-    progress.value = withTiming(0, { duration: 260, easing: Easing.bezier(0.65, 0, 0.35, 1) }, (finished) => {
+    progress.value = withTiming(0, { duration: CLOSE_MS, easing: BEZIER_OUT }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }, [visible, progress]);
 
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
   const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * Math.min(420, height * 0.5) }],
+    transform: [{ translateY: (1 - progress.value) * Math.min(440, height * 0.56) }],
     opacity: progress.value,
   }));
 
   if (!mounted) return null;
 
+  const strong = GLASS_LEVELS.strong;
+  const isDark = true; // native is always dark (master craft §1)
+
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={24} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={dismissable ? onClose : undefined}
-            accessibilityLabel="Close"
-          />
+          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(2,2,10,0.44)" }]} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
         </Animated.View>
 
-        <Animated.View style={[styles.sheetWrap, sheetStyle, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-          <Pressable style={styles.grabberWrap} onPress={dismissable ? onClose : undefined}>
-            <View style={styles.grabber} />
-          </Pressable>
+        <Animated.View
+          style={[
+            styles.sheetWrap,
+            sheetStyle,
+            {
+              paddingBottom: Math.max(insets.bottom, 12),
+              backgroundColor: strong.backgroundDark,
+              borderColor: strong.borderDark,
+            },
+          ]}
+        >
+          <BlurView intensity={strong.blurIntensity} tint="dark" style={[StyleSheet.absoluteFill, { borderTopLeftRadius: RADIUS.xxl, borderTopRightRadius: RADIUS.xxl, overflow: "hidden" }]} />
+          {/* handle */}
+          <View style={styles.grabberWrap} pointerEvents={dismissable ? "auto" : "none"}>
+            <Pressable onPress={dismissable ? onClose : undefined} style={styles.grabberHit} accessibilityLabel="Dismiss">
+              <View style={styles.grabber} />
+            </Pressable>
+          </View>
 
-          {title && (
+          {title ? (
             <View style={styles.header}>
-              <Text style={styles.title}>{title}</Text>
+              <Text style={styles.title} numberOfLines={1}>
+                {title}
+              </Text>
               {dismissable && (
-                <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
-                  <Ionicons name="close" size={20} color={COLORS.muted} />
+                <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={styles.closeBtn}>
+                  <Ionicons name="close" size={16} color={COLORS.muted} />
                 </Pressable>
               )}
             </View>
-          )}
-
-          {children}
+          ) : null}
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
+            {children}
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
   );
 }
 
-/**
- * A confirmation dialog — the same sheet with a smaller footprint, used for
- * destructive actions (delete a whisper, log out). The web app has a
- * `ConfirmDialog` for exactly these and it is always two buttons and a sentence.
- */
+/** Alias required by spec — WhisperActionSheet is the compact premium sheet everywhere */
+export const WhisperActionSheet = Sheet;
+
 export function ConfirmSheet({
   visible,
   title,
@@ -137,30 +137,26 @@ export function ConfirmSheet({
   return (
     <Sheet visible={visible} onClose={onCancel} title={title}>
       {message ? <Text style={styles.message}>{message}</Text> : null}
-
       <View style={styles.actions}>
-        <Pressable style={[styles.action, styles.actionGhost]} onPress={onCancel} disabled={busy}>
+        <Pressable style={[styles.action, styles.actionGhost]} onPress={onCancel} disabled={busy} accessibilityRole="button">
           <Text style={styles.actionGhostText}>Cancel</Text>
         </Pressable>
-
         <Pressable
           style={[
             styles.action,
-            { backgroundColor: destructive ? "rgba(239,68,68,0.18)" : "rgba(34,211,238,0.16)" },
+            destructive ? styles.actionDanger : styles.actionPrimary,
           ]}
           onPress={onConfirm}
           disabled={busy}
+          accessibilityRole="button"
         >
-          <Text style={[styles.actionText, { color: destructive ? COLORS.danger : COLORS.cyan }]}>
-            {busy ? "Working…" : confirmLabel}
-          </Text>
+          <Text style={[styles.actionText, { color: destructive ? COLORS.danger : COLORS.cyan }]}>{busy ? "Working…" : confirmLabel}</Text>
         </Pressable>
       </View>
     </Sheet>
   );
 }
 
-/** A tappable row inside a sheet — the shape every menu in the app uses. */
 export function SheetRow({
   icon,
   label,
@@ -176,64 +172,59 @@ export function SheetRow({
 }) {
   const styles = useStyles(makeStyles);
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
-      <View style={[styles.rowIcon, danger && { backgroundColor: "rgba(239,68,68,0.14)" }]}>
-        <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.purple} />
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: "rgba(255,255,255,0.06)" }}>
+      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
+        <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.violet} />
       </View>
       <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, danger && { color: COLORS.danger }]}>{label}</Text>
-        {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+        <Text style={[styles.rowLabel, danger && { color: COLORS.danger }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {detail ? (
+          <Text style={styles.rowDetail} numberOfLines={1}>
+            {detail}
+          </Text>
+        ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+      <Ionicons name="chevron-forward" size={14} color={COLORS.subtle} style={{ opacity: 0.9 }} />
     </Pressable>
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4,2,10,0.66)" },
-  sheetWrap: {
-    borderTopLeftRadius: RADIUS.xxl,
-    borderTopRightRadius: RADIUS.xxl,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: GLASS.border,
-    backgroundColor: "rgba(12,9,24,0.96)",
-    paddingHorizontal: 18,
-    paddingTop: 8,
-    maxHeight: "86%",
-  },
-  grabberWrap: { alignItems: "center", paddingVertical: 8 },
-  grabber: { width: 42, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.22)" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBottom: 12,
-  },
-  title: { color: COLORS.text, fontSize: 17, fontWeight: "800" },
-  message: { color: COLORS.muted, fontSize: 14, lineHeight: 20, paddingBottom: 18 },
-  actions: { flexDirection: "row", gap: 10 },
-  action: {
-    flex: 1,
-    height: 48,
-    borderRadius: RADIUS.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionGhost: { backgroundColor: "rgba(255,255,255,0.06)" },
-  actionGhostText: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
-  actionText: { fontSize: 15, fontWeight: "800" },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-  rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: "rgba(168,85,247,0.14)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowText: { flex: 1 },
-  rowLabel: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
-  rowDetail: { color: COLORS.subtle, fontSize: 12, marginTop: 1 },
-});
+const makeStyles = () =>
+  StyleSheet.create({
+    root: { flex: 1, justifyContent: "flex-end" },
+    backdrop: { ...StyleSheet.absoluteFillObject },
+    sheetWrap: {
+      borderTopLeftRadius: RADIUS.xxl,
+      borderTopRightRadius: RADIUS.xxl,
+      borderWidth: 1,
+      borderBottomWidth: 0,
+      paddingHorizontal: 16,
+      paddingTop: 6,
+      maxHeight: "78%",
+      overflow: "hidden",
+    },
+    grabberWrap: { alignItems: "center", paddingVertical: 4, zIndex: 2 },
+    grabberHit: { paddingHorizontal: 24, paddingVertical: 5 },
+    grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.16)" },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 10, paddingTop: 2, zIndex: 1, gap: 12 },
+    title: { color: COLORS.text, fontSize: 16, fontWeight: "800", letterSpacing: -0.2, flex: 1 },
+    closeBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(255,255,255,0.06)", alignItems: "center", justifyContent: "center" },
+    scroll: { zIndex: 1, maxHeight: 420 },
+    content: { paddingBottom: 6 },
+    message: { color: COLORS.muted, fontSize: 13.5, lineHeight: 19, paddingBottom: 14 },
+    actions: { flexDirection: "row", gap: 10, paddingTop: 2 },
+    action: { flex: 1, height: 46, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center", borderWidth: 1 },
+    actionGhost: { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.08)" },
+    actionPrimary: { backgroundColor: "rgba(34,211,238,0.14)", borderColor: "rgba(34,211,238,0.18)" },
+    actionDanger: { backgroundColor: "rgba(239,68,68,0.14)", borderColor: "rgba(239,68,68,0.2)" },
+    actionGhostText: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
+    actionText: { fontSize: 14.5, fontWeight: "800" },
+    row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, minHeight: 44 },
+    rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: "rgba(139,92,246,0.12)", alignItems: "center", justifyContent: "center" },
+    rowIconDanger: { backgroundColor: "rgba(239,68,68,0.12)" },
+    rowText: { flex: 1, gap: 1 },
+    rowLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "600" },
+    rowDetail: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "500" },
+  });

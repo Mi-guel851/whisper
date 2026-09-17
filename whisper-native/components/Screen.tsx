@@ -10,12 +10,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 /**
- * The screen shell.
- *
- * Every screen in this app is the same three things: the `#000000` background,
- * a safe-area inset, and a fade-in on mount. Putting them in one component is
- * not just convenience — it is what makes "no white screens anywhere" a
- * structural property rather than a rule forty files have to remember.
+ * WHISPER NATIVE 2.0 — Screen Shell (§38, §34-36, §54-58)
+ * Every screen: near-black background, safe-area, fade-in, no white flash.
  */
 export function Screen({
   children,
@@ -37,13 +33,6 @@ export function Screen({
   );
 }
 
-/**
- * The full-screen gate.
- *
- * Shown while a session read or a first page is in flight — and always on
- * `#000000`, so the splash is part of the app rather than a white flash with a
- * spinner on it.
- */
 export function LoadingScreen({ label = "Loading" }: { label?: string }) {
   const styles = useStyles(makeStyles);
   const rotation = useSharedValue(0);
@@ -59,12 +48,7 @@ export function LoadingScreen({ label = "Loading" }: { label?: string }) {
       <Background />
       <View style={styles.loadingWrap}>
         <Animated.View style={style}>
-          <LinearGradient
-            colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.spinner}
-          >
+          <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.spinner}>
             <View style={styles.spinnerHole} />
           </LinearGradient>
         </Animated.View>
@@ -74,7 +58,6 @@ export function LoadingScreen({ label = "Loading" }: { label?: string }) {
   );
 }
 
-/** A centred spinner sized for a section rather than a screen. */
 export function InlineLoader({ label }: { label?: string }) {
   const styles = useStyles(makeStyles);
   return (
@@ -86,11 +69,8 @@ export function InlineLoader({ label }: { label?: string }) {
 }
 
 /**
- * The empty state.
- *
- * Big glyph, one sentence, an optional action. The wording is the caller's —
- * this only guarantees that "nothing here" never renders as a blank screen,
- * which reads as a bug.
+ * Premium Empty State — §35 Helpful, not "No data."
+ * Glass card, icon gradient, title, body, optional action.
  */
 export function EmptyState({
   icon,
@@ -108,22 +88,20 @@ export function EmptyState({
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.emptyWrap}>
-      <GlassCard style={styles.emptyCard} radius={RADIUS.xl}>
+      <GlassCard level="medium" style={styles.emptyCard} radius={RADIUS.xl}>
         <View style={styles.emptyInner}>
           <LinearGradient
-            colors={["rgba(34,211,238,0.22)", "rgba(168,85,247,0.22)"]}
+            colors={["rgba(34,211,238,0.16)", "rgba(168,85,247,0.16)"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.emptyIcon}
           >
-            <Ionicons name={icon} size={30} color={COLORS.text} />
+            <Ionicons name={icon} size={28} color={COLORS.text} />
           </LinearGradient>
-
           <Text style={styles.emptyTitle}>{title}</Text>
           {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
-
           {actionLabel && onAction ? (
-            <Pressable onPress={onAction} style={styles.emptyAction}>
+            <Pressable onPress={onAction} style={styles.emptyAction} accessibilityRole="button">
               <Text style={styles.emptyActionText}>{actionLabel}</Text>
             </Pressable>
           ) : null}
@@ -133,51 +111,94 @@ export function EmptyState({
   );
 }
 
-/** A pulse placeholder for a list that is still loading. */
+/**
+ * Premium Error State — §36 Clear message, retry, non-technical wording
+ */
+export function ErrorState({
+  title = "Something went wrong",
+  body,
+  onRetry,
+}: {
+  title?: string;
+  body?: string;
+  onRetry?: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.emptyWrap}>
+      <GlassCard level="medium" style={styles.emptyCard} radius={RADIUS.xl}>
+        <View style={styles.emptyInner}>
+          <View style={[styles.emptyIcon, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
+            <Ionicons name="alert-circle-outline" size={28} color={COLORS.danger} />
+          </View>
+          <Text style={styles.emptyTitle}>{title}</Text>
+          {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
+          {onRetry ? (
+            <Pressable onPress={onRetry} style={styles.retryBtn} accessibilityRole="button">
+              <Ionicons name="refresh" size={16} color="#FFFFFF" />
+              <Text style={styles.retryText}>Try again</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </GlassCard>
+    </View>
+  );
+}
+
 export function SkeletonRow({ height = 72 }: { height?: number }) {
   const styles = useStyles(makeStyles);
   const opacity = useSharedValue(0.35);
-
   React.useEffect(() => {
     opacity.value = withRepeat(withTiming(0.7, { duration: 750, easing: Easing.inOut(Easing.ease) }), -1, true);
   }, [opacity]);
-
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
-
   return <Animated.View style={[styles.skeleton, { height }, style]} />;
 }
 
-const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.background },
-  flex: { flex: 1 },
-  padded: { paddingHorizontal: 16 },
+export function GlassSkeletonCard({ height = 120 }: { height?: number }) {
+  const styles = useStyles(makeStyles);
+  const opacity = useSharedValue(0.35);
+  React.useEffect(() => {
+    opacity.value = withRepeat(withTiming(0.65, { duration: 820, easing: Easing.inOut(Easing.ease) }), -1, true);
+  }, [opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return (
+    <Animated.View style={[styles.skeleton, { height, borderRadius: RADIUS.xl } as any, style]}>
+      <View style={styles.skeletonInner} />
+    </Animated.View>
+  );
+}
 
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },
-  spinner: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  spinnerHole: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.background },
-  loadingLabel: { color: COLORS.muted, fontSize: 14, fontWeight: "600" },
-
-  inlineLoader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 18 },
-  inlineLabel: { color: COLORS.muted, fontSize: 13 },
-
-  emptyWrap: { paddingTop: 40, alignItems: "center" },
-  emptyCard: { width: "100%" },
-  emptyInner: { alignItems: "center", gap: 12, paddingVertical: 22, paddingHorizontal: 18 },
-  emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" },
-  emptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
-  emptyBody: {
-    color: COLORS.muted,
-    fontSize: 14,
-    textAlign: "center",
-    lineHeight: 20,
-    paddingHorizontal: 8,
-  },
-  emptyAction: { marginTop: 6, paddingVertical: 8, paddingHorizontal: 12 },
-  emptyActionText: { color: COLORS.cyan, fontSize: 14, fontWeight: "800" },
-
-  skeleton: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: RADIUS.lg,
-    marginBottom: 12,
-  },
-});
+const makeStyles = () =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: COLORS.background },
+    flex: { flex: 1 },
+    padded: { paddingHorizontal: 16 },
+    loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },
+    spinner: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+    spinnerHole: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.background },
+    loadingLabel: { color: COLORS.muted, fontSize: 14, fontWeight: "600" },
+    inlineLoader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 18 },
+    inlineLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
+    emptyWrap: { paddingTop: 36, alignItems: "center" },
+    emptyCard: { width: "100%" },
+    emptyInner: { alignItems: "center", gap: 12, paddingVertical: 26, paddingHorizontal: 18 },
+    emptyIcon: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
+    emptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
+    emptyBody: { color: COLORS.muted, fontSize: 13.5, textAlign: "center", lineHeight: 20, paddingHorizontal: 8 },
+    emptyAction: { marginTop: 6, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: "rgba(34,211,238,0.12)", borderWidth: 1, borderColor: "rgba(34,211,238,0.18)" },
+    emptyActionText: { color: COLORS.cyan, fontSize: 14, fontWeight: "800" },
+    retryBtn: {
+      marginTop: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: COLORS.text,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 999,
+    },
+    retryText: { color: COLORS.background, fontSize: 14, fontWeight: "800" },
+    skeleton: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: RADIUS.lg, marginBottom: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.05)", overflow: "hidden" },
+    skeletonInner: { flex: 1, opacity: 0.3 },
+  });

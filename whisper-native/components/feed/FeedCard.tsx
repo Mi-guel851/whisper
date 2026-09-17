@@ -50,6 +50,11 @@ export function FeedCard({
   liked,
   likeCount,
   replyCount,
+  reposted = false,
+  repostCount = 0,
+  quotedPost = null,
+  onToggleRepost,
+  onQuote,
   imageState,
   openImageUri,
   onToggleLike,
@@ -73,6 +78,11 @@ export function FeedCard({
   liked: boolean;
   likeCount: number;
   replyCount: number;
+  reposted?: boolean;
+  repostCount?: number;
+  quotedPost?: FeedPost | null;
+  onToggleRepost?: () => void;
+  onQuote?: () => void;
   imageState: FeedImageState;
   openImageUri?: string | null;
   onToggleLike: () => void;
@@ -152,7 +162,7 @@ export function FeedCard({
     <GlassCard
       style={[styles.card, highlight && styles.highlighted]}
       radius={RADIUS.xl}
-      strong={highlight}
+      level={highlight ? "strong" : "medium"}
     >
       <View style={styles.head}>
         <Pressable
@@ -223,6 +233,20 @@ export function FeedCard({
         />
       )}
 
+      {quotedPost && (
+        <View style={styles.quote}>
+          <View style={styles.quoteHead}>
+            <Ionicons name="repeat-outline" size={11} color={COLORS.muted} />
+            <Text style={styles.quoteAuthor} numberOfLines={1}>
+              {quotedPost.author_id === myId ? "You" : "Anonymous"} · {timeAgo(quotedPost.created_at)}
+            </Text>
+          </View>
+          <Text style={styles.quoteBody} numberOfLines={4}>
+            {quotedPost.body}
+          </Text>
+        </View>
+      )}
+
       {/* Only a root post carries the author's Whisper link. Repeating it on
           every reply would turn a thread into a wall of identical CTAs. */}
       {!isReply && !official && post.whisper_link && (
@@ -279,6 +303,24 @@ export function FeedCard({
             <Text style={[styles.actionLabel, liked && { color: COLORS.rose }]}>{formatCount(likeCount)}</Text>
           )}
         </Pressable>
+
+        {onToggleRepost && (
+          <Pressable
+            onPress={() => {
+              vibrate("select");
+              onToggleRepost();
+            }}
+            style={styles.action}
+            accessibilityRole="button"
+            accessibilityState={{ selected: reposted }}
+            accessibilityLabel={reposted ? "Remove repost" : "Repost"}
+          >
+            <Ionicons name={reposted ? "repeat" : "repeat-outline"} size={17} color={reposted ? COLORS.cyan : COLORS.subtle} />
+            {repostCount > 0 && (
+              <Text style={[styles.actionLabel, reposted && { color: COLORS.cyan }]}>{formatCount(repostCount)}</Text>
+            )}
+          </Pressable>
+        )}
 
         <ActionButton
           icon="bar-chart-outline"
@@ -425,6 +467,18 @@ const makeStyles = () => StyleSheet.create({
   replyTag: { color: COLORS.muted, fontSize: 11, fontWeight: "600" },
   menu: { padding: 4, marginTop: -2 },
   body: { color: COLORS.text, fontSize: 15, lineHeight: 21.5, marginTop: 10 },
+  quote: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: RADIUS.lg,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    gap: 6,
+  },
+  quoteHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  quoteAuthor: { color: COLORS.muted, fontSize: 11.5, fontWeight: "700", flex: 1 },
+  quoteBody: { color: COLORS.text, fontSize: 13, lineHeight: 18 },
   linkRow: {
     flexDirection: "row",
     alignItems: "center",

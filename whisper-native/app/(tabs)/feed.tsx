@@ -26,6 +26,8 @@ import {
   blockAuthor,
   createFeedPost,
   fetchFeedPage,
+  fetchPost,
+  fetchQuoteRefs,
   fetchSpotlight,
   fetchThread,
   reportPost,
@@ -173,6 +175,8 @@ export default function Feed() {
     liked,
     likeCounts,
     replyCounts,
+    reposted,
+    repostCounts,
     imageStates,
     imageUris,
     pollCounts,
@@ -182,12 +186,16 @@ export default function Feed() {
     savesAvailable,
     seed,
     markSaved,
+    markReposts,
     noteReply,
     toggleLike,
+    toggleRepost,
     vote,
     openPhoto,
     toggleSaved,
   } = useFeedEngagement(userId);
+
+  const [quotes, setQuotes] = useState<Record<string, FeedPost | null>>({});
 
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   /* Threads are opened one at a time and cached once fetched — the site starts
@@ -243,8 +251,30 @@ export default function Feed() {
 
       /* The server's counts for the viewer, applied in one place. */
       seed(fresh, userId ?? "");
+      void markReposts(fresh);
+      void (async () => {
+        const refs = await fetchQuoteRefs(fresh.map((p) => p.id));
+        const entries = Object.entries(refs);
+        if (entries.length === 0) return;
+        const onScreen = new Map(fresh.map((p) => [p.id, p]));
+        const missing = [...new Set(entries.map(([, qid]) => qid))].filter((qid) => !onScreen.has(qid));
+        const fetched = new Map<string, FeedPost | null>();
+        await Promise.all(
+          missing.map(async (qid) => {
+            const row = await fetchPost(qid);
+            fetched.set(qid, row ?? null);
+          })
+        );
+        setQuotes((cur) => {
+          const nxt = { ...cur };
+          for (const [quotingId, quotedId] of entries) {
+            nxt[quotingId] = (onScreen.get(quotedId) as FeedPost | undefined) ?? fetched.get(quotedId) ?? null;
+          }
+          return nxt;
+        });
+      })();
     },
-    [userId]
+    [markReposts, seed, userId]
   );
 
   const load = useCallback(
@@ -601,6 +631,13 @@ export default function Feed() {
             liked={Boolean(liked[item.id])}
             likeCount={likeCounts[item.id] ?? 0}
             replyCount={replyCounts[item.id] ?? 0}
+            reposted={Boolean(reposted[item.id])}
+            repostCount={repostCounts[item.id] ?? 0}
+            quotedPost={quotes[item.id] ?? null}
+            onToggleRepost={() => void toggleRepost(item)}
+            onQuote={() =>
+              router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })
+            }
             imageState={imageStates[item.id] ?? "locked"}
             openImageUri={imageUris[item.id] ?? null}
             pollCounts={pollCounts[item.id]}
@@ -637,6 +674,13 @@ export default function Feed() {
                 liked={Boolean(liked[reply.id])}
                 likeCount={likeCounts[reply.id] ?? 0}
                 replyCount={replyCounts[reply.id] ?? 0}
+                reposted={Boolean(reposted[reply.id])}
+                repostCount={repostCounts[reply.id] ?? 0}
+                quotedPost={quotes[reply.id] ?? null}
+                onToggleRepost={() => void toggleRepost(reply)}
+                onQuote={() =>
+                  router.push({ pathname: "/create-whisper", params: { quotePostId: reply.id, quoteBody: reply.body.slice(0, 120) } })
+                }
                 imageState={imageStates[reply.id] ?? "locked"}
                 openImageUri={imageUris[reply.id] ?? null}
                 pollCounts={pollCounts[reply.id]}

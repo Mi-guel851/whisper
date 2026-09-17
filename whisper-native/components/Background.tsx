@@ -1,62 +1,67 @@
 import React, { useEffect } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { BLOBS, COLORS, FILLS, MOTION, RADIUS, useStyles } from "@/lib/theme";
 
 /**
- * The background of every screen.
+ * WHISPER NATIVE 2.0 — Premium Dark Glassmorphism Background
+ * Spec §4 + §6 Performance-first glass
  *
- * Two soft radial washes — cyan top-left, purple bottom-right — over the flat
- * `#000000`. This is the same treatment the web app's `Background` component
- * gives the landing and dashboard: the colour is never a decorative gradient
- * across the whole surface, it is two lights sitting behind the content, which
- * is what keeps the glass panels reading as glass.
- *
- * `LinearGradient`'s `colors` cannot be transparent-to-colour in a radial
- * sense, so the washes are drawn as very large, very rounded gradient views
- * positioned partly off-screen. The effect is the same and it costs one view
- * each rather than a shader.
+ * Near-black with deep charcoal/navy undertones.
+ * Two controlled ambient glows (cyan top, violet bottom) — not giant circles,
+ * not random gradients. Subtle depth without clutter.
+ * Performance: limited to 2 large gradient views, no animated blur.
  */
-export function Background({ children }: { children?: React.ReactNode }) {
+
+export function Background({ children, subtle = false }: { children?: React.ReactNode; subtle?: boolean }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.root} pointerEvents="none">
+      {/* Base canvas is COLORS.background via parent — this adds the ambient washes */}
       <LinearGradient
-        colors={[BLOBS[2], "transparent"]}
+        colors={[subtle ? "rgba(34,211,238,0.06)" : BLOBS[2], "transparent"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.glowTop}
       />
       <LinearGradient
-        colors={[BLOBS[1], "transparent"]}
+        colors={[subtle ? "rgba(139,92,246,0.09)" : BLOBS[1], "transparent"]}
         start={{ x: 1, y: 1 }}
         end={{ x: 0, y: 0 }}
         style={styles.glowBottom}
       />
+      {/* Very subtle centre violet haze for depth — low opacity, performance-safe */}
+      {!subtle && <View style={styles.centreHaze} />}
       {children}
     </View>
   );
 }
 
 /**
- * Fades its children in on mount, and (optionally) rises them into place.
- *
- * Every screen uses this, which is what the brief asks for and what the web app
- * does with Framer Motion's `template.tsx`: content arrives rather than
- * appearing. 220ms is long enough to read as motion and short enough that a fast
- * screen never feels gated by its own animation.
+ * Premium Splash Background — used during launch animation (§10)
+ * Includes the orb/sweep affordance without expensive blur animation.
  */
+export function SplashBackground() {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.root}>
+      <View style={styles.splashBase} />
+      <LinearGradient
+        colors={["rgba(34,211,238,0.10)", "transparent", "rgba(168,85,247,0.14)"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.splashGlow}
+      />
+    </View>
+  );
+}
+
 export function FadeIn({
   children,
   delay = 0,
-  distance = 12,
+  distance = 10,
   duration = MOTION.base,
   style,
   ...rest
@@ -88,12 +93,7 @@ export function FadeIn({
   );
 }
 
-/** A rounded, tinted plate used for icon buttons and small chips. */
-export function Surface({
-  children,
-  style,
-  ...rest
-}: ViewProps & { children: React.ReactNode }) {
+export function Surface({ children, style, ...rest }: ViewProps & { children: React.ReactNode }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={[styles.surface, style]} {...rest}>
@@ -110,19 +110,42 @@ const makeStyles = () => StyleSheet.create({
   },
   glowTop: {
     position: "absolute",
-    top: -180,
-    left: -160,
-    width: 420,
-    height: 420,
-    borderRadius: 210,
+    top: -140,
+    left: -120,
+    width: 360,
+    height: 360,
+    borderRadius: 180,
+    opacity: 0.9,
   },
   glowBottom: {
     position: "absolute",
-    bottom: -220,
-    right: -180,
-    width: 480,
-    height: 480,
-    borderRadius: 240,
+    bottom: -180,
+    right: -140,
+    width: 420,
+    height: 420,
+    borderRadius: 210,
+    opacity: 0.85,
+  },
+  centreHaze: {
+    position: "absolute",
+    top: "38%",
+    left: "22%",
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: "rgba(139,92,246,0.035)",
+  },
+  splashBase: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.background,
+  },
+  splashGlow: {
+    position: "absolute",
+    top: -80,
+    left: -60,
+    right: -60,
+    height: 420,
+    borderRadius: 220,
   },
   surface: {
     backgroundColor: FILLS[1],

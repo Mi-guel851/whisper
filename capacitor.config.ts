@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
     captureInput: false,
     webContentsDebuggingEnabled: false,
     overrideUserAgent: "WhisperApp/1.0 Android",
-    backgroundColor: "#000000",
+    backgroundColor: "#050508",
   },
   server: {
     url: 'https://whisper-anonymous.vercel.app',
@@ -42,7 +42,7 @@ const config: CapacitorConfig = {
     },
     SplashScreen: {
       launchShowDuration: 0,
-      backgroundColor: "#634BFF",
+      backgroundColor: "#050508",
       androidSplashResourceName: "splash",
       androidScaleType: "CENTER_CROP",
       showSpinner: false,

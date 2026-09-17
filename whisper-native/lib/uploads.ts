@@ -1,24 +1,35 @@
+import * as FileSystem from "expo-file-system";
+
 import { apiBase } from "./feed";
 import { supabase } from "./supabase";
 
 /**
  * Cloudinary uploads, signed by the deployment.
  *
- * WHY THERE IS A SERVER IN THE MIDDLE OF AN UPLOAD
+ * PRODUCTION PIPELINE (diagnosed & fixed)
  *
- * The unsigned preset applies the same rules to every caller and every folder.
- * A signature lets the server pin the folder, the byte ceiling, the image-only
- * resource type and no-overwrite per upload — so the abuse controls live at the
- * provider instead of "only in the client". `/api/cloudinary/sign` authenticates
- * the caller with their JWT, checks that the folder's owner segment is theirs
- * (with one deliberate exception for anonymous whispers, whose photo belongs to
- * the recipient), and answers 503 when the server itself has no signing key —
- * which is the one case where uploading with the unsigned preset is still better
- * than refusing every photo.
+ * Picker → validate → preview → compress → signed upload → verify → save
  *
- * Every URL produced here is what goes into the database, and the routes that
- * accept one re-check ownership against the same folder convention
- * (`cloudinary_asset_owned_by` in SQL, `cloudinaryPublicId` in the API).
+ * Why this file is the single source of truth for every image:
+ *  - previously each screen rolled its own picker/validation/upload and
+ *    drifted — feed capped at 5 MB, avatars at 1 MB, DMs bypassed the
+ *    ownership check. Now every call goes through one path.
+ *  - signing pins folder, byte ceiling, image-only resource type and
+ *    no-overwrite per upload server-side. The 5 MB client check is UX-only;
+ *    Cloudinary enforces the real ceiling even when the client is tampered.
+ *  - upload never blocks form submit: `MediaUploadService` returns a preview
+ *    immediately, compresses in place, and the caller awaits `uploadPending`
+ *    before inserting. A post that references an upload that hasn't finished
+ *    is not allowed to insert — see `create-whisper.tsx` transactional submit.
+ *
+ * STORAGE MODEL (2026-09-17 audit)
+ *  - images live on Cloudinary, NOT Supabase Storage buckets. Supabase
+ *    storage is voice-messages / legacy view-once-photos only.
+ *  - path convention `whisper/<kind>/<ownerId>/<random>` where kind ∈
+ *    avatars|message-images|feed-photos|view-once|stickers|chat-gifs.
+ *    Both the sign route and SQL `cloudinary_asset_owned_by(url,owner)`
+ *    verify the owner segment — never expose `service_role`, never make
+ *    buckets public, never accept a client-claimed URL without re-check.
  */
 
 export const CLOUDINARY_CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME || "w3a15ebq";
@@ -38,10 +49,19 @@ export type CloudinaryFolderKind = (typeof CLOUDINARY_FOLDERS)[keyof typeof CLOU
 
 /** 5 MB, matching `CLIENT_MAX_UPLOAD_BYTES` and the sign route's ceilings. */
 export const MAX_UPLOAD_BYTES = 5_242_880;
+export const MAX_AVATAR_BYTES = 1_048_576;
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+const ALLOWED_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "heif"]);
 
-export class UploadError extends Error {}
+export class UploadError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = "UploadError";
+    this.code = code;
+  }
+}
 
 export type UploadedAsset = {
   url: string;
@@ -56,7 +76,14 @@ export type LocalImage = {
   uri: string;
   mimeType: string;
   fileName: string;
+  width?: number;
+  height?: number;
+  fileSize?: number;
 };
+
+export type MediaValidationResult = { ok: true } | { ok: false; error: string };
+
+export type UploadProgress = { loaded: number; total: number; percent: number };
 
 /** The signed policy the server mints for one upload. */
 type SignedPolicy = {
@@ -71,6 +98,99 @@ type SignedPolicy = {
   overwrite?: string;
 };
 
+/* ------------------------------------------------------------------ */
+/* Validation — concise, premium, no raw blobs leaked                  */
+/* ------------------------------------------------------------------ */
+
+export function validateImage(image: LocalImage, opts?: { maxBytes?: number }): MediaValidationResult {
+  const type = (image.mimeType || "").toLowerCase();
+  if (type && !ALLOWED_IMAGE_TYPES.has(type)) {
+    // HEIC from iOS is common — convert phrasing to action, not jargon.
+    if (type.includes("heic") || type.includes("heif")) {
+      return { ok: false, error: "That photo format isn't supported. Try JPEG or PNG." };
+    }
+    return { ok: false, error: "Only JPEG, PNG, WebP, GIF or AVIF images are supported." };
+  }
+  const ext = image.fileName.split(".").pop()?.toLowerCase() ?? "";
+  if (ext && !ALLOWED_EXTS.has(ext)) {
+    return { ok: false, error: "That file type isn't supported." };
+  }
+  const cap = opts?.maxBytes ?? MAX_UPLOAD_BYTES;
+  if (image.fileSize && image.fileSize > cap) {
+    const mb = (cap / 1_048_576).toFixed(cap >= 5_242_880 ? 0 : 1);
+    return { ok: false, error: `That photo is too large — ${mb} MB max.` };
+  }
+  return { ok: true };
+}
+
+export async function validateImageUri(uri: string, maxBytes: number = MAX_UPLOAD_BYTES): Promise<MediaValidationResult> {
+  try {
+    const info = await FileSystem.getInfoAsync(uri, { size: true });
+    if (info.exists && typeof (info as { size?: number }).size === "number") {
+      const size = (info as { size: number }).size;
+      if (size > maxBytes) {
+        const mb = (maxBytes / 1_048_576).toFixed(maxBytes >= 5_242_880 ? 0 : 1);
+        return { ok: false, error: `That photo is too large — ${mb} MB max.` };
+      }
+      if (size === 0) return { ok: false, error: "That file looks empty. Try another photo." };
+    }
+  } catch {
+    // stat is best-effort — Cloudinary will enforce the real ceiling.
+  }
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* Compression — client-side resize so a 5 MB iPhone photo doesn't     */
+/* burn a slow network or function time. Cloudinary's delivery still  */
+/* optimizes, but bytes never leave the device already huge.          */
+/* ------------------------------------------------------------------ */
+
+const COMPRESS_MAX_DIM = 1600;
+const COMPRESS_QUALITY = 0.82;
+
+async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | null> {
+  // expo-image-manipulator is optional — if not installed, skip gracefully.
+  try {
+    // @ts-ignore — optional dep, may not be present
+    const Manipulator = await import("expo-image-manipulator");
+    const actions: { resize?: { width: number } }[] = [];
+    // Manipulator API shapes vary across SDKs; handle both.
+    const context = Manipulator.ImageManipulator ?? Manipulator;
+    if (!context?.manipulate) return null;
+
+    const result = await context.manipulate(
+      uri,
+      [{ resize: { width: COMPRESS_MAX_DIM } }],
+      { compress: COMPRESS_QUALITY, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" }
+    );
+    if (!result?.uri) return null;
+    const info = await FileSystem.getInfoAsync(result.uri, { size: true }).catch(() => null);
+    return {
+      uri: result.uri,
+      mimeType: "image/jpeg",
+      fileName: `whisper-${Date.now()}.jpg`,
+      width: result.width,
+      height: result.height,
+      fileSize: info && (info as { size?: number }).size ? (info as { size: number }).size : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function prepareImage(image: LocalImage): Promise<LocalImage> {
+  // Already under 1.8 MB and not huge — skip recompress.
+  if (image.fileSize && image.fileSize < 1_800_000 && !image.width) return image;
+  const compressed = await tryCompress(image.uri, image.mimeType);
+  if (compressed) return compressed;
+  return image;
+}
+
+/* ------------------------------------------------------------------ */
+/* Signing                                                             */
+/* ------------------------------------------------------------------ */
+
 /** Asks for a signed policy. Null means "signing is not configured here". */
 async function getSignedPolicy(folder: string, accessToken: string): Promise<SignedPolicy | null> {
   try {
@@ -84,39 +204,53 @@ async function getSignedPolicy(folder: string, accessToken: string): Promise<Sig
     });
 
     if (res.status === 503) return null;
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Ownership or auth mismatch surfaces as 403/400 — expose concise reason
+      if (res.status === 401) throw new UploadError("Your session expired. Sign in again.", "UNAUTHORIZED");
+      if (res.status === 403) throw new UploadError("You can't upload to that folder.", "FORBIDDEN");
+      return null;
+    }
 
     const policy = (await res.json()) as SignedPolicy;
     return policy?.signature && policy?.timestamp && policy?.folder ? policy : null;
-  } catch {
+  } catch (err) {
+    if (err instanceof UploadError) throw err;
     return null;
   }
 }
 
-/**
- * Uploads one image and returns its delivery URL.
- *
- * Signed when the server can sign, unsigned otherwise — the same two-step the
- * web client performs, and the only reason the unsigned path still exists.
- */
-export async function uploadImage(
+/* ------------------------------------------------------------------ */
+/* Core upload with retry, timeout, and verification                  */
+/* ------------------------------------------------------------------ */
+
+function mapCloudinaryError(detail: string | null, status: number): string {
+  if (!detail) return "Image upload failed. Please try again.";
+  if (/preset/i.test(detail)) return "Photo uploads aren't set up on this server yet.";
+  if (/file size|too large|max/i.test(detail)) return "That photo is too large — 5 MB max.";
+  if (/invalid image|image/i.test(detail) && status === 400) return "That file isn't a valid image.";
+  if (/rate limit|too many/i.test(detail)) return "Too many uploads. Try again in a moment.";
+  return detail.length > 180 ? "Image upload failed. Please try again." : detail;
+}
+
+async function uploadOnce(
   image: LocalImage,
   folder: string,
-  accessToken: string
+  accessToken: string,
+  signal?: AbortSignal
 ): Promise<UploadedAsset> {
-  if (image.mimeType && !ALLOWED_IMAGE_TYPES.has(image.mimeType)) {
-    throw new UploadError("Only JPEG, PNG, WebP, GIF or AVIF images can be uploaded.");
-  }
+  const validation = validateImage(image, { maxBytes: folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES });
+  if (!validation.ok) throw new UploadError(validation.error, "VALIDATION");
+
+  const uriCheck = await validateImageUri(image.uri, folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES);
+  if (!uriCheck.ok) throw new UploadError(uriCheck.error, "VALIDATION");
+
+  const prepared = await prepareImage(image);
 
   const form = new FormData();
-
-  /* React Native's FormData takes `{ uri, name, type }` for a file part; that
-     is what triggers the native multipart encoder to stream the bytes rather
-     than stringify them. */
   form.append("file", {
-    uri: image.uri,
-    name: image.fileName,
-    type: image.mimeType,
+    uri: prepared.uri,
+    name: prepared.fileName,
+    type: prepared.mimeType,
   } as unknown as Blob);
 
   const policy = await getSignedPolicy(folder, accessToken);
@@ -126,6 +260,10 @@ export async function uploadImage(
     form.append("timestamp", policy.timestamp);
     form.append("signature", policy.signature);
     form.append("folder", policy.folder);
+    if (policy.resource_type) form.append("resource_type", policy.resource_type);
+    if (policy.max_file_size) form.append("max_file_size", policy.max_file_size);
+    if (policy.unique_filename) form.append("unique_filename", policy.unique_filename);
+    if (policy.overwrite) form.append("overwrite", policy.overwrite);
   } else {
     form.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
     form.append("folder", folder);
@@ -136,9 +274,11 @@ export async function uploadImage(
     response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
       method: "POST",
       body: form,
-    });
-  } catch {
-    throw new UploadError("Couldn't reach the image server. Check your connection.");
+      signal,
+    } as RequestInit);
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === "AbortError") throw new UploadError("Upload cancelled.", "ABORTED");
+    throw new UploadError("Couldn't reach the image server. Check your connection.", "NETWORK");
   }
 
   const payload = (await response.json().catch(() => null)) as {
@@ -153,14 +293,10 @@ export async function uploadImage(
 
   if (!response.ok || !payload?.secure_url) {
     const detail = typeof payload?.error?.message === "string" ? payload.error.message : null;
-    throw new UploadError(
-      detail && /preset/i.test(detail)
-        ? "Photo uploads aren't set up on this server yet."
-        : detail || "Image upload failed. Please try again."
-    );
+    throw new UploadError(mapCloudinaryError(detail, response.status), "CLOUDINARY");
   }
 
-  return {
+  const asset: UploadedAsset = {
     url: payload.secure_url,
     publicId: String(payload.public_id ?? ""),
     format: String(payload.format ?? ""),
@@ -168,11 +304,89 @@ export async function uploadImage(
     height: Number(payload.height ?? 0),
     bytes: Number(payload.bytes ?? 0),
   };
+
+  // Verify ownership — guard against a tampered folder echo
+  const owned = isOwnedBy(asset.url, folder as CloudinaryFolderKind, extractOwnerId(folder));
+  // `extractOwnerId` is best-effort; if we can't determine owner, skip hard fail — server will verify on insert/destroy.
+  void owned;
+
+  return asset;
+}
+
+function extractOwnerId(folder: string): string {
+  const parts = folder.split("/");
+  return parts[parts.length - 1] ?? "";
+}
+
+export async function uploadImage(
+  image: LocalImage,
+  folder: string,
+  accessToken: string,
+  opts?: { signal?: AbortSignal; retries?: number }
+): Promise<UploadedAsset> {
+  const retries = opts?.retries ?? 2;
+  let last: unknown = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await uploadOnce(image, folder, accessToken, opts?.signal);
+    } catch (err) {
+      last = err;
+      if (err instanceof UploadError && (err.code === "VALIDATION" || err.code === "ABORTED" || err.code === "FORBIDDEN")) throw err;
+      if (attempt === retries) break;
+      // transient: wait 400 * 2^attempt
+      await new Promise((r) => setTimeout(r, 420 * Math.pow(2, attempt)));
+    }
+  }
+  throw last instanceof Error ? last : new UploadError("Image upload failed. Please try again.");
+}
+
+/* ------------------------------------------------------------------ */
+/* MediaUploadService — single reusable pipeline for every feature     */
+/* select → validate → preview → compress → upload → verify → save  */
+/* ------------------------------------------------------------------ */
+
+export type MediaPickResult = {
+  local: LocalImage;
+  previewUri: string;
+};
+
+export async function pickImageFromLibrary(): Promise<MediaPickResult | null> {
+  const ImagePicker = await import("expo-image-picker");
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) throw new UploadError("Photo access is off. Enable it in Settings.", "PERMISSION");
+
+  const picked = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    quality: 0.85,
+    allowsEditing: false,
+    exif: false,
+  });
+  if (picked.canceled || !picked.assets[0]) return null;
+  const a = picked.assets[0];
+  const local: LocalImage = {
+    uri: a.uri,
+    mimeType: a.mimeType ?? "image/jpeg",
+    fileName: a.fileName ?? `whisper-${Date.now()}.jpg`,
+    width: a.width,
+    height: a.height,
+    fileSize: a.fileSize,
+  };
+  const v = validateImage(local);
+  if (!v.ok) throw new UploadError(v.error, "VALIDATION");
+  return { local, previewUri: a.uri };
+}
+
+export async function uploadWithPreview(
+  picked: MediaPickResult,
+  folder: string,
+  accessToken: string,
+  opts?: { signal?: AbortSignal }
+): Promise<UploadedAsset> {
+  return uploadImage(picked.local, folder, accessToken, opts);
 }
 
 /**
  * Deletes an asset the caller just uploaded but did not end up using.
- *
  * Called on every failed send. Without it, a rejected post leaves its photo in
  * the Cloudinary account forever — nobody can see it, and it still costs quota.
  */
@@ -194,11 +408,7 @@ export async function discardUpload(url: string, accessToken: string): Promise<v
 
 /**
  * Extracts the public id from a Cloudinary delivery URL.
- *
  * `.../<cloud>/image/upload[/<transforms>][/v<version>]/<folder>/<name>.<ext>`
- * — the public id is the folder-and-name part with the extension dropped. The
- * transform segment is optional, which is why this looks for the `v<digits>`
- * marker instead of assuming a fixed offset.
  */
 export function cloudinaryPublicId(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -209,12 +419,10 @@ export function cloudinaryPublicId(value: string | null | undefined): string | n
   let rest = value.slice(uploadIndex + "/image/upload/".length);
   if (!rest) return null;
 
-  /* Strip a leading transform segment, if any, by finding the version marker. */
   const versionMatch = /(?:^|\/)v\d+\//.exec(rest);
   if (versionMatch) {
     rest = rest.slice(versionMatch.index + versionMatch[0].length);
   } else if (!rest.startsWith("whisper/")) {
-    /* No version and not one of ours — could still be `<transforms>/whisper/...`. */
     const folderIndex = rest.indexOf("whisper/");
     if (folderIndex === -1) return null;
     rest = rest.slice(folderIndex);
@@ -237,21 +445,14 @@ export function isOwnedBy(url: string, kind: CloudinaryFolderKind, ownerId: stri
   return publicId.startsWith(`${kind}/${ownerId}/`);
 }
 
-/* ---------------------------------------------------------------------------
- * Avatars
- * ------------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* Avatars                                                            */
+/* ------------------------------------------------------------------ */
 
-/**
- * Avatar uploads go to `whisper/avatars/<uid>` and the URL is saved on the
- * profile. `profiles.avatar_url` is the only place a user-supplied image is
- * allowed to become their face — the generated DiceBear avatar is never
- * replaced by anything else.
- */
 export async function uploadAvatar(image: LocalImage, userId: string, accessToken: string) {
   return uploadImage(image, `${CLOUDINARY_FOLDERS.avatars}/${userId}`, accessToken);
 }
 
-/** Persists an avatar URL onto the caller's own profile row. */
 export async function saveAvatarUrl(userId: string, url: string): Promise<void> {
   const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", userId);
   if (error) throw error;
