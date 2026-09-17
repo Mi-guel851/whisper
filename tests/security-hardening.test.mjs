@@ -142,7 +142,15 @@ const sweep = await read('app/api/calls/sweep/route.ts');
 assert.match(sweep, /CRON_SECRET/, 'the cron endpoint is keyed');
 assert.match(sweep, /Bearer \$\{CRON_SECRET\}|header\.startsWith\("Bearer "\)/, 'Vercel-cron auth style');
 assert.match(sweep, /rpc\("expire_stale_calls"\)/, 'it calls the server-side expiry, no client logic');
+/* The deployment runs on Vercel's free tier, where scheduled crons are not
+   available: vercel.json must stay cron-free, and the verification expiry
+   sweep rides on ordinary server traffic instead (calls were always swept
+   lazily by design). */
 const cronCfg = JSON.parse(await read('vercel.json'));
-assert.equal(cronCfg.crons[0].path, '/api/calls/sweep', 'the cron entry exists');
+assert.ok(!cronCfg.crons || cronCfg.crons.length === 0, 'free-tier Vercel: no scheduled crons');
+const sweepLib = await read('lib/serverVerificationSweep.ts');
+assert.match(sweepLib, /expire_verifications/, 'the opportunistic sweep calls the expiry RPC');
+const verificationStatus = await read('app/api/verification/status/route.ts');
+assert.match(verificationStatus, /sweepExpiredVerificationsSoon/, 'verification status traffic triggers the sweep');
 
 console.log('PASS csp report-only, signed-upload authority, awaited durable guards, revocation and cron auth');

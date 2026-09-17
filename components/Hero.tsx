@@ -2,9 +2,7 @@
 
 import { motion } from "framer-motion";
 import { ArrowRight, Play } from "lucide-react";
-import PhoneMockup from "./PhoneMockup";
 import AnimatedHeading from "./AnimatedHeading";
-import OrbitChips from "./home/OrbitChips";
 import Avatar from "./home/Avatar";
 import CountUp from "./home/CountUp";
 import { ButtonLink } from "./Button";
@@ -142,9 +140,12 @@ export default function Hero() {
         </motion.div>
       </motion.div>
 
-      {/* --- Device column --- */}
+      {/* --- Device column ---
+          The product render replaces the old CSS-built phone. The image ships
+          on the site's own backdrop colour, and the radial mask feathers its
+          rectangular edge into the page so no seam is visible at any width. */}
       <motion.div
-        className="relative"
+        className="relative flex items-center justify-center"
         initial={reduced ? { opacity: 0 } : { opacity: 0, y: 44 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
@@ -153,9 +154,56 @@ export default function Hero() {
           ease: ease.outExpo,
         }}
       >
-        <div className="relative">
-          <OrbitChips />
-          <PhoneMockup />
+        <div className="relative w-[min(78vw,24rem)] sm:w-[min(60vw,26rem)] lg:w-[min(34vw,29rem)]">
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10 scale-[1.35] rounded-full"
+            style={{
+              background:
+                "radial-gradient(circle, color-mix(in srgb, var(--theme-accent-purple) 24%, transparent) 0%, color-mix(in srgb, var(--theme-accent-pink) 10%, transparent) 42%, transparent 68%)",
+              filter: "blur(34px)",
+            }}
+          />
+          <motion.img
+            src="/assets/phone-hero.png"
+            alt="Whisper on a smartphone"
+            draggable={false}
+            className="relative w-full select-none"
+            style={{
+              maskImage: "radial-gradient(115% 115% at 50% 50%, black 60%, transparent 97%)",
+              WebkitMaskImage: "radial-gradient(115% 115% at 50% 50%, black 60%, transparent 97%)",
+            }}
+            animate={reduced ? undefined : { y: [0, -10, 0] }}
+            transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+          />
+
+          {/* Floating proof cards, glass over the render. */}
+          <motion.div
+            className="hero-float-card left-[-14%] top-[16%] hidden sm:flex"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, y: [0, -6, 0] }}
+            transition={
+              reduced
+                ? { duration: 0.2 }
+                : { opacity: { delay: 0.9, duration: 0.5 }, y: { delay: 1.4, duration: 5, repeat: Infinity, ease: "easeInOut" } }
+            }
+          >
+            <span className="hero-float-dot" aria-hidden />
+            Anonymous friend · online
+          </motion.div>
+          <motion.div
+            className="hero-float-card bottom-[14%] right-[-12%] hidden flex-col items-center gap-0 sm:flex"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -12 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, y: [0, 6, 0] }}
+            transition={
+              reduced
+                ? { duration: 0.2 }
+                : { opacity: { delay: 1.1, duration: 0.5 }, y: { delay: 1.6, duration: 6, repeat: Infinity, ease: "easeInOut" } }
+            }
+          >
+            <span className="text-xl font-extrabold leading-none" style={{ color: "var(--bridge-text)" }}>120k</span>
+            <span className="text-[11px]" style={{ color: "var(--bridge-text-muted)" }}>whispers this week</span>
+          </motion.div>
         </div>
       </motion.div>
     </section>

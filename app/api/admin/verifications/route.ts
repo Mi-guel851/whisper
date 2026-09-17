@@ -4,6 +4,7 @@ import {
   handleAdminError,
   requireAdmin,
 } from "@/lib/admin/auth";
+import { sweepExpiredVerificationsSoon } from "@/lib/serverVerificationSweep";
 
 /**
  * The verification review queue.
@@ -21,6 +22,10 @@ const STATUSES = new Set(["pending", "approved", "rejected", "expired"]);
 export async function GET(req: NextRequest) {
   try {
     const { db } = await requireAdmin(req);
+
+    /* No cron on this deployment: admin traffic keeps the expiry sweep alive,
+       so the queue never shows badges the predicate already considers dead. */
+    sweepExpiredVerificationsSoon();
 
     const status = req.nextUrl.searchParams.get("status");
     const limit = Number(req.nextUrl.searchParams.get("limit") ?? 50);

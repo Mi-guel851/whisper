@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { sweepExpiredVerificationsSoon } from "@/lib/serverVerificationSweep";
 
 /**
  * The caller's own verification status and full application history.
@@ -37,6 +38,9 @@ export async function GET(req: NextRequest) {
     if (userError || !user) {
       return NextResponse.json({ error: "Your session has expired. Sign in again." }, { status: 401 });
     }
+
+    /* No cron on this deployment: the sweep rides on traffic instead. */
+    sweepExpiredVerificationsSoon();
 
     const asUser = createClient(supabaseUrl, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },

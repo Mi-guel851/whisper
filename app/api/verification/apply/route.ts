@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { consume, rateLimitedResponse } from "@/lib/apiGuard";
+import { sweepExpiredVerificationsSoon } from "@/lib/serverVerificationSweep";
 
 /**
  * Applying for Whisper verification — 40 coins buys a REVIEW, never a badge.
@@ -71,6 +72,9 @@ export async function POST(req: NextRequest) {
     if (userError || !user) {
       return NextResponse.json({ error: "Your session has expired. Sign in again." }, { status: 401 });
     }
+
+    /* No cron on this deployment: the expiry sweep rides on traffic. */
+    sweepExpiredVerificationsSoon();
 
     /* Anti-abuse floor only — the product cooldown does not apply to applying.
        Five attempts per ten minutes is far beyond a double-click and far short

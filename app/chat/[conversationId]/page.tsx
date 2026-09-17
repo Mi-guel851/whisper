@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
-import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST } from "@/lib/coins";
+import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_LIMIT } from "@/lib/coins";
 import { requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
@@ -1847,11 +1847,21 @@ export default function ChatPage() {
       showToast("Accept the friend request to reply.");
       return;
     }
+    /* Free tier: text messages up to FREE_MESSAGE_LIMIT characters need no
+       unlock — the database admits them through the free arm of the insert
+       policy. The unlock is the upgrade for unlimited length (and media). */
     if (!chatUnlocked) {
-      showToast(isFriendConversation
-        ? "You need 40 coins to unlock this conversation."
-        : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins to send messages.`);
-      return;
+      const freeLength = input.trim().length;
+      if (freeLength > FREE_MESSAGE_LIMIT) {
+        showToast(`Free messages are up to ${FREE_MESSAGE_LIMIT} characters. Unlock this chat for ${UNLOCK_CHAT_COST} coins for unlimited length.`);
+        return;
+      }
+      if (freeLength === 0) {
+        showToast(isFriendConversation
+          ? `Unlock this conversation for ${UNLOCK_CHAT_COST} coins to send photos and voice notes.`
+          : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins to send photos and voice notes.`);
+        return;
+      }
     }
     if (!hasMessage || !myId) return;
 
@@ -2419,9 +2429,9 @@ export default function ChatPage() {
                 <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full" style={{ background: "color-mix(in srgb, var(--theme-accent-purple) 16%, transparent)", color: "var(--theme-accent-purple)" }}>
                   <LockKeyhole />
                 </div>
-                <h2 className="text-2xl font-black">Chat locked</h2>
+                <h2 className="text-2xl font-black">Message free</h2>
                 <p className="chat-meta mx-auto mt-2 max-w-sm text-sm">
-                  {isFriendConversation ? "Unlock this friend conversation once for 40 Coins to send messages." : "Unlock this anonymous conversation once to send messages normally."}
+                  Text messages up to {FREE_MESSAGE_LIMIT} characters are free here. Unlock once for {UNLOCK_CHAT_COST} Coins for unlimited lengthy messages, photos and voice notes.
                 </p>
                 <button onClick={unlockChat} disabled={unlocking} className="mt-5 inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-black shadow-lg transition active:scale-95 disabled:opacity-60" style={{ background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))", color: "var(--theme-accent-contrast)" }}>
                   <Coins size={18} /> {unlocking ? "Unlocking..." : `Unlock for ${UNLOCK_CHAT_COST} Coins`}
@@ -2629,7 +2639,7 @@ export default function ChatPage() {
               {!loading && !gateError && !acceptLocked && composerLocked && (
                 <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-gray-200">
-                    Unlock this chat once to send messages.
+                    Free up to {FREE_MESSAGE_LIMIT} characters — unlock for unlimited lengthy messages.
                   </p>
                   <button
                     type="button"
@@ -2640,6 +2650,23 @@ export default function ChatPage() {
                   >
                     <Coins size={13} /> {unlocking ? "Unlocking…" : `Unlock · ${UNLOCK_CHAT_COST}`}
                   </button>
+                </div>
+              )}
+              {/* Free-tier length meter: only meaningful while the conversation
+                  is still locked — unlocked chats have no free cap to watch. */}
+              {!loading && !gateError && !acceptLocked && !chatUnlocked && input.trim().length > 0 && (
+                <div className="mb-1 flex justify-end px-3" aria-live="polite">
+                  <span
+                    className={`text-[10px] font-bold tabular-nums ${
+                      input.trim().length > FREE_MESSAGE_LIMIT
+                        ? "text-rose-400"
+                        : input.trim().length > FREE_MESSAGE_LIMIT - 60
+                          ? "text-amber-300"
+                          : "text-[var(--chat-meta)]"
+                    }`}
+                  >
+                    {input.trim().length}/{FREE_MESSAGE_LIMIT} free · unlock for more
+                  </span>
                 </div>
               )}
               <div className="relative flex items-end gap-2">
@@ -2671,8 +2698,8 @@ export default function ChatPage() {
                      keyboard to make room for, and WhatsApp Web keeps its
                      panel open while you type. */
                   onFocus={() => { if (!isDesktop) closePicker(); }}
-                  placeholder={pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? "Unlock chat to send messages" : "Message"}
-                  disabled={loading || !chatUnlocked || acceptLocked}
+                  placeholder={pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? `Message · free up to ${FREE_MESSAGE_LIMIT} characters` : "Message"}
+                  disabled={loading || acceptLocked}
                   rows={1}
                   className="max-h-32 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-2.5 leading-6 outline-none placeholder:text-[var(--chat-meta)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
@@ -2685,7 +2712,7 @@ export default function ChatPage() {
               </button>
             </div>
             {!recordingVoice && (input.trim().length > 0 || pendingPhoto) ? (
-              <button ref={sendButtonRef} type="submit" disabled={!chatUnlocked || (pendingPhoto ? uploadingPhoto : false)} aria-label={pendingPhoto ? `Send photo for ${SEND_IMAGE_COST} coins` : "Send message"} className={`chat-send-circle chat-send-circle-press flex h-[52px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${pendingPhoto ? "gap-1.5 px-4" : "w-[52px]"}`}>
+              <button ref={sendButtonRef} type="submit" disabled={pendingPhoto ? uploadingPhoto : false} aria-label={pendingPhoto ? `Send photo for ${SEND_IMAGE_COST} coins` : "Send message"} className={`chat-send-circle chat-send-circle-press flex h-[52px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${pendingPhoto ? "gap-1.5 px-4" : "w-[52px]"}`}>
                 {pendingPhoto ? (
                   uploadingPhoto ? <Loader2 size={18} className="animate-spin" /> : (<><Coins size={17} /><span className="text-sm font-black">{SEND_IMAGE_COST}</span></>)
                 ) : (

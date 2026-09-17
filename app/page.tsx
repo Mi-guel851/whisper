@@ -43,6 +43,7 @@ export default function Home() {
       className="landing-dark-theme theme-bg-gradient min-h-screen relative overflow-x-hidden"
     >
       <Background />
+      <div className="surface-grain" aria-hidden />
 
       {/* Sticky hero block.
           

@@ -202,3 +202,15 @@ Executed in this sandbox, all passing:
 - The existing `npm test` suite contains source-text guards; `tests/dashboard-redesign.test.mjs` was updated to reflect the new `sendFriendRequest` client helper.
 
 **Recommended before rollout:** apply the migration to a staging database first (`supabase db push` or psql), confirm the cron route responds, and smoke-test apply/approve/reject/expire with two test accounts.
+
+---
+
+## Addendum — 2026-09-17 (free-tier chat, no-cron expiry, redesign)
+
+**Chat free tier** (`202609170001_chat_free_tier.sql`): text messages up to 500 characters (`FREE_MESSAGE_LIMIT`, mirrored client + DB) are free between friends / pending-request senders; the existing 40-coin per-conversation unlock is now the upgrade for unlimited lengthy messages, photos and voice. Enforced server-side by the rewritten `direct_messages` insert policy (free arm requires `media_url is null` and `char_length(content) between 1 and 500`); new predicate `can_send_free_message` (relationship/block/ban arms, no unlock). Composer shows a live free-length meter and unlock upsell instead of a hard paywall.
+
+**No Vercel cron** (free-tier Vercel): `vercel.json` crons removed. Verification expiry now rides on traffic via `lib/serverVerificationSweep.ts` (throttled 5 min/instance, pre-check then `expire_verifications()`), wired into `/api/verification/status`, `/api/verification/apply` and the admin queue route. Correctness never depended on the cron: every badge predicate re-checks `verification_expires_at > now()`. Calls were reconfirmed free and cron-independent (caller-side finalization + lazy `start_call_log` sweep; `/api/calls/sweep` remains available but unscheduled).
+
+**Redesign**: hero now uses a product render of the phone (`public/assets/phone-hero.png`, feathered into the #0a0814 backdrop with radial glow + floating glass proof cards) instead of the CSS-built mockup; dashboard and landing gain a soft gradient + fine fractal-noise grain (`.surface-grain`, `.dashboard-shell .dashboard-ambient` tint). Existing bento/testimonials/steps sections kept; responsiveness unchanged (float cards hidden below `sm`).
+
+**Executed**: tsc clean · full `npm test` all pass · `npm run build` compiles · targeted ESLint 0 errors on touched files. Migration validated by review only (no Postgres in sandbox), as before.

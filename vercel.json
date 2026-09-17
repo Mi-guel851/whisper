@@ -1,12 +1,3 @@
 {
-  "crons": [
-    {
-      "path": "/api/calls/sweep",
-      "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/api/verification/expire",
-      "schedule": "0 0 * * *"
-    }
-  ]
+  "crons": []
 }
