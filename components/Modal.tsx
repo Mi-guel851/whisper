@@ -24,6 +24,12 @@ type ModalProps = {
   showClose?: boolean;
   /** Set false for destructive flows that must be answered explicitly. */
   dismissOnBackdrop?: boolean;
+  /**
+   * Render the panel as a translucent glass sheet instead of the solid
+   * surface — for showcase dialogs (the verification center) where the page
+   * glowing faintly through the panel is part of the presentation.
+   */
+  glass?: boolean;
   className?: string;
   /**
    * The element focus should land on when the dialog opens, ahead of the
@@ -67,6 +73,7 @@ export default function Modal({
   size = "md",
   showClose = true,
   dismissOnBackdrop = true,
+  glass = false,
   className = "",
   initialFocus,
 }: ModalProps) {
@@ -196,13 +203,29 @@ export default function Modal({
                   ? "max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem]"
                   : `${sizeClasses[size]} max-h-[90dvh] overflow-y-auto rounded-[1.5rem]`
             } ${className}`}
-            style={{
-              background: "var(--theme-surface-solid)",
-              border: "1px solid var(--theme-glass-border)",
-              boxShadow: "var(--elev-5), var(--elev-rim)",
-              backdropFilter: "blur(36px) saturate(190%)",
-              WebkitBackdropFilter: "blur(36px) saturate(190%)",
-            }}
+            style={
+              glass
+                ? {
+                    /* Theme-aware glass: the elevated tone violet-tinted and
+                       semi-transparent over the blur, so the page glows
+                       faintly through in dark *and* light themes. */
+                    background:
+                      "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-elevated)) 82%, transparent), color-mix(in srgb, var(--theme-bg) 90%, transparent))",
+                    border:
+                      "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
+                    boxShadow:
+                      "0 24px 90px rgba(0, 0, 0, 0.55), 0 0 70px color-mix(in srgb, var(--theme-accent-purple) 16%, transparent), inset 0 1px 0 color-mix(in srgb, var(--theme-text) 9%, transparent)",
+                    backdropFilter: "blur(30px) saturate(180%)",
+                    WebkitBackdropFilter: "blur(30px) saturate(180%)",
+                  }
+                : {
+                    background: "var(--theme-surface-solid)",
+                    border: "1px solid var(--theme-glass-border)",
+                    boxShadow: "var(--elev-5), var(--elev-rim)",
+                    backdropFilter: "blur(36px) saturate(190%)",
+                    WebkitBackdropFilter: "blur(36px) saturate(190%)",
+                  }
+            }
           >
             {isSheet && (
               <div className="flex justify-center pt-3">

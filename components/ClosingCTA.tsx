@@ -4,7 +4,6 @@ import Image from "next/image";
 import { motion } from "framer-motion";
 import { ArrowRight, Check } from "lucide-react";
 import EdgeLitCard from "./EdgeLitCard";
-import { ButtonLink } from "./Button";
 import DownloadAndroidButton from "./DownloadAndroidButton";
 import { respectMotion, staggerContainer, staggerItem } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
@@ -145,23 +144,23 @@ export default function ClosingCTA() {
                 Create My Link — It&apos;s Free
                 <ArrowRight size={18} />
               </a>
-              <span
-                className="text-xs font-semibold"
-                style={{ color: "var(--bridge-text-muted)" }}
-              >
-                No credit card. No hassle.
-              </span>
+              {/* The one quiet store offer on this card — a ghost lockup, not
+                  a second headline-sized button. */}
+              <DownloadAndroidButton
+                variant="ghost"
+                size="sm"
+                lockup="store"
+                label="Download Android app — Get it on Google Play"
+              />
             </motion.div>
 
-            <motion.div
+            <motion.p
               variants={respectMotion(staggerItem, reduced)}
-              className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start"
+              className="mt-4 text-xs font-semibold"
+              style={{ color: "var(--bridge-text-muted)" }}
             >
-              <DownloadAndroidButton variant="secondary" size="md" label="Download Android App" className="w-full sm:w-auto !bg-white/10 !text-white !border-white/15" />
-              <span className="text-xs font-medium" style={{ color: "var(--bridge-text-muted)" }}>
-                Prefer the app? Get it on Google Play
-              </span>
-            </motion.div>
+              No credit card. No hassle.
+            </motion.p>
           </div>
         </EdgeLitCard>
       </motion.div>

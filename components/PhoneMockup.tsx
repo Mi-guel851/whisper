@@ -98,7 +98,13 @@ function VoiceBars() {
 
 /* -------------------------------------------------------------------------- */
 
-export default function PhoneMockup() {
+export default function PhoneMockup({
+  widthClassName = "w-[80vw] max-w-[320px]",
+}: {
+  /** Outer frame width. The landing hero asks for a bigger phone than the
+      default, without the mockup itself caring where it is rendered. */
+  widthClassName?: string;
+}) {
   const [shown, setShown] = useState(0);
   const [typing, setTyping] = useState(false);
   const reduced = useSafeReducedMotion();
@@ -181,7 +187,7 @@ export default function PhoneMockup() {
 
       <div
         data-surface="dark"
-        className={`relative w-[80vw] max-w-[320px] rounded-[2.75rem] p-2.5 ${
+        className={`relative ${widthClassName} rounded-[2.75rem] p-2.5 ${
           reduced ? "" : "phone-tilt"
         }`}
         style={{
@@ -228,7 +234,7 @@ export default function PhoneMockup() {
               alt=""
               width={30}
               height={30}
-              className="drop-shadow-[0_0_10px_rgba(34,211,238,0.6)]"
+              className="drop-shadow-[0_0_10px_rgba(139,92,246,0.65)]"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-bold leading-tight text-white">
@@ -380,9 +386,12 @@ export default function PhoneMockup() {
             </div>
             <div
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
-              style={{ background: "linear-gradient(135deg, #22d3ee, #a855f7)" }}
+              style={{
+                background: "linear-gradient(135deg, #6c3bff, #d946ef)",
+                boxShadow: "0 4px 14px rgba(108, 59, 255, 0.4)",
+              }}
             >
-              <Send size={14} style={{ color: "#0b0016" }} />
+              <Send size={14} style={{ color: "#ffffff" }} />
             </div>
           </div>
 
