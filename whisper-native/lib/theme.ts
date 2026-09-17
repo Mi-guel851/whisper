@@ -2,61 +2,57 @@ import { useMemo, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 
 /**
- * The design system, in one place.
+ * WHISPER NATIVE 2.0 — MASTER CRAFT DESIGN TOKENS
+ * Premium Dark Glassmorphism System
  *
- * Every screen background is `#000000` in dark — the web's own `--theme-bg`,
- * value for value — and `#f2f4fb` in light, the web's tinted canvas. Every
- * primary button is the accent gradient; every card is a dark translucent pane
- * over a blur. Those three rules are the whole visual identity, so they are
- * constants rather than values typed into forty files.
+ * Sections 4-9 of the Master Craft spec implemented as code:
+ * - Premium dark: near-black base, deep charcoal, very dark navy blue undertones
+ * - Controlled accents: cyan/blue, violet/purple, magenta sparse
+ * - White/off-white typography, muted gray secondary
+ * - Glass levels 1/2/3 with performance-first rendering
+ * - Centralized tokens for radii, spacing, typography, shadows, blur, animation
  *
- * THE TWO PALETTES
- *
- * The web declares the dark palette on `:root` and re-declares every token
- * under `:root[data-theme="light"]` (globals.css). This file is the same
- * arrangement, translated: one `Palette` interface, two exact copies of the
- * web's values, and exports that always point at the active one. Components
- * read `COLORS.text`, `FILLS[1]`, `CHAT.canvas` exactly as before — the theme
- * provider swaps what those names resolve to, re-renders every mounted screen
- * through `useStyles`, and the app changes clothes in one frame, like the site.
- *
- * StyleSheet constants are therefore NOT module-level snapshots: a style block
- * is built by a `makeStyles()` factory and read through `useStyles(makeStyles)`
- * (below), which re-runs the factory only when the palette version changes.
+ * Every screen background is #000000 in dark — the web's own --theme-bg —
+ * and #f2f4fb in light. Every primary button is the accent gradient; every
+ * card is a dark translucent pane over a blur. Those rules are constants.
  */
 
 /* ------------------------------------------------------------------ */
 /* Types                                                              */
 /* ------------------------------------------------------------------ */
 
-/** The colour tokens — the web's `--theme-*` variables, camelCased. */
 export interface ThemeColors {
   background: string;
+  backgroundDeep: string;
+  backgroundElevated: string;
   surface: string;
   surfaceSolid: string;
   card: string;
   elevated: string;
   border: string;
   borderStrong: string;
-
+  hairlineStrong: string;
   text: string;
+  textSoft: string;
   muted: string;
   subtle: string;
-
+  placeholder: string;
   cyan: string;
+  cyanSoft: string;
   purple: string;
   violet: string;
   pink: string;
+  magenta: string;
   info: string;
-
   success: string;
+  successSoft: string;
   warning: string;
+  warningSoft: string;
   danger: string;
+  dangerSoft: string;
   rose: string;
   hoverPink: string;
   contrast: string;
-
-  /* Tailwind-standard colours the web's components reach for directly. */
   green400: string;
   emerald500: string;
   teal300: string;
@@ -65,7 +61,6 @@ export interface ThemeColors {
   indigo500: string;
 }
 
-/** The chat surface tokens — `--chat-*` in globals.css, per theme. */
 export interface ChatColors {
   canvas: string;
   bubbleIn: string;
@@ -94,278 +89,339 @@ export interface Palette {
   id: "dark" | "light";
   colors: ThemeColors;
   chat: ChatColors;
-  /** `--fill-1` … `--fill-4`, the site's stepped overlays. */
   fills: Record<1 | 2 | 3 | 4, string>;
-  /** `--hairline`. */
   hairline: string;
-  /** The tab bar / nav surface (`--theme-nav-*`). */
   nav: { gloss: string; solid: string; border: string; inactive: string };
-  /** The glass film (`--theme-glass*`). */
   glass: {
     background: string;
     backgroundStrong: string;
+    backgroundElevated: string;
     border: string;
     borderStrong: string;
     sheen: string;
-    /** expo-blur intensity and tint — how the film is rendered natively. */
     blurIntensity: number;
     tint: "dark" | "light";
   };
-  /** The hero's ambient blobs (`--theme-blob-*` + `--grid-line`). */
   blobs: { 1: string; 2: string; 3: string; gridLine: string; alpha: number };
-  /** The accent gradient (`--theme-accent-from` → `--theme-accent-to`). */
   gradient: [string, string];
-  /** The premium gradient (`accent-purple` → `accent-pink`). */
   gradientPremium: [string, string];
-  /** The doodle wallpaper behind chat threads (`.chat-doodles*`). */
+  gradientSubtle: [string, string];
   doodles: { color: string; opacity: number; glowA: string; glowB: string };
 }
 
 /* ------------------------------------------------------------------ */
-/* DARK — `:root` in globals.css, value for value                     */
+/* DARK — Premium Dark Glassmorphism (master spec §4)                  */
 /* ------------------------------------------------------------------ */
 
 export const DARK: Palette = {
   id: "dark",
   colors: {
-    background: "#000000",
+    // Base environment: near-black, deep charcoal, very dark navy/blue undertones
+    background: "#050508",
+    backgroundDeep: "#020208",
+    backgroundElevated: "#0B0B10",
     surface: "#0a0a0c",
-    surfaceSolid: "#17171e",
-    card: "#111114",
+    surfaceSolid: "#13131A",
+    card: "#0F0F14",
     elevated: "#17171c",
-    border: "#242429",
-    borderStrong: "#33333a",
-
-    text: "#ffffff",
-    muted: "#b3b3c0",
-    subtle: "#7a7a8a",
-
-    cyan: "#22d3ee",
-    purple: "#a855f7",
-    violet: "#8b5cf6",
-    pink: "#ec4899",
-    info: "#38bdf8",
-
-    success: "#22c55e",
-    warning: "#f59e0b",
-    danger: "#ef4444",
-    rose: "#ec4899",
-    hoverPink: "#f472b6",
-    contrast: "#05050a",
-
-    green400: "#4ade80",
-    emerald500: "#10b981",
-    teal300: "#6ee7b7",
-    amber400: "#fbbf24",
-    sky500: "#0ea5e9",
-    indigo500: "#6366f1",
+    border: "rgba(255,255,255,0.08)",
+    borderStrong: "rgba(255,255,255,0.14)",
+    hairlineStrong: "rgba(255,255,255,0.12)",
+    // Typography: white/off-white primary, muted gray secondary
+    text: "#FFFFFF",
+    textSoft: "#F8FAFC",
+    muted: "#A1A1B5",
+    subtle: "#717184",
+    placeholder: "#5A5A6E",
+    // Accents: controlled cyan/blue, violet/purple, magenta sparse
+    cyan: "#22D3EE",
+    cyanSoft: "rgba(34,211,238,0.12)",
+    purple: "#A855F7",
+    violet: "#8B5CF6",
+    pink: "#EC4899",
+    magenta: "#D946EF",
+    info: "#38BDF8",
+    success: "#22C55E",
+    successSoft: "rgba(34,197,94,0.12)",
+    warning: "#F59E0B",
+    warningSoft: "rgba(245,158,11,0.12)",
+    danger: "#EF4444",
+    dangerSoft: "rgba(239,68,68,0.12)",
+    rose: "#EC4899",
+    hoverPink: "#F472B6",
+    contrast: "#05050A",
+    green400: "#4ADE80",
+    emerald500: "#10B981",
+    teal300: "#6EE7B7",
+    amber400: "#FBBF24",
+    sky500: "#0EA5E9",
+    indigo500: "#6366F1",
   },
   chat: {
-    canvas: "#08080f",
-    bubbleIn: "#191922",
-    bubbleInBorder: "rgba(255,255,255,0.07)",
-    bubbleOut: "#2a2142",
-    bubbleOutBorder: "rgba(168,85,247,0.22)",
-    bubbleText: "#f1f1f6",
-    meta: "#8b8b9c",
-    chrome: "rgba(13,13,19,0.82)",
-    chromeBorder: "rgba(255,255,255,0.08)",
-    field: "rgba(255,255,255,0.05)",
-    recordingBg: "#1a1a24",
-    ctrl: "rgba(255,255,255,0.07)",
-    ctrlText: "#d8d8e4",
-    danger: "#f4566d",
-    dangerSoft: "rgba(244,63,94,0.16)",
-    icon: "#9797aa",
-    iconHover: "rgba(255,255,255,0.09)",
-    chip: "rgba(18,18,26,0.88)",
-    chipText: "#b6b6c6",
-    quoteBg: "rgba(255,255,255,0.06)",
-    quoteText: "#b3b3c0",
+    canvas: "#06060E",
+    bubbleIn: "#16161F",
+    bubbleInBorder: "rgba(255,255,255,0.06)",
+    bubbleOut: "#221B3A",
+    bubbleOutBorder: "rgba(168,85,247,0.18)",
+    bubbleText: "#F1F1F6",
+    meta: "#8B8B9C",
+    chrome: "rgba(11,11,16,0.82)",
+    chromeBorder: "rgba(255,255,255,0.07)",
+    field: "rgba(255,255,255,0.04)",
+    recordingBg: "#15151F",
+    ctrl: "rgba(255,255,255,0.06)",
+    ctrlText: "#D8D8E4",
+    danger: "#F4566D",
+    dangerSoft: "rgba(244,63,94,0.14)",
+    icon: "#9090A6",
+    iconHover: "rgba(255,255,255,0.08)",
+    chip: "rgba(16,16,22,0.86)",
+    chipText: "#B6B6C6",
+    quoteBg: "rgba(255,255,255,0.05)",
+    quoteText: "#A1A1B5",
   },
   fills: {
-    1: "rgba(255,255,255,0.04)",
-    2: "rgba(255,255,255,0.07)",
-    3: "rgba(255,255,255,0.11)",
-    4: "rgba(255,255,255,0.16)",
+    1: "rgba(255,255,255,0.035)",
+    2: "rgba(255,255,255,0.06)",
+    3: "rgba(255,255,255,0.095)",
+    4: "rgba(255,255,255,0.13)",
   },
-  hairline: "rgba(255,255,255,0.1)",
+  hairline: "rgba(255,255,255,0.08)",
   nav: {
-    gloss: "rgba(13,13,19,0.86)",
-    solid: "#0b0b11",
-    border: "rgba(255,255,255,0.13)",
-    inactive: "#7a7a8a",
+    gloss: "rgba(8,8,12,0.88)",
+    solid: "#07070B",
+    border: "rgba(255,255,255,0.09)",
+    inactive: "#717184",
   },
   glass: {
-    background: "rgba(15,15,21,0.72)",
-    backgroundStrong: "rgba(17,17,24,0.82)",
-    border: "rgba(255,255,255,0.14)",
-    borderStrong: "rgba(255,255,255,0.18)",
-    sheen: "rgba(255,255,255,0.09)",
-    blurIntensity: 40,
+    background: "rgba(18,18,26,0.64)",
+    backgroundStrong: "rgba(20,20,30,0.82)",
+    backgroundElevated: "rgba(24,24,36,0.92)",
+    border: "rgba(255,255,255,0.10)",
+    borderStrong: "rgba(255,255,255,0.16)",
+    sheen: "rgba(255,255,255,0.06)",
+    blurIntensity: 36,
     tint: "dark",
   },
   blobs: {
-    1: "rgba(139,92,246,0.5)",
-    2: "rgba(34,211,238,0.34)",
-    3: "rgba(236,72,153,0.32)",
-    gridLine: "rgba(255,255,255,0.16)",
-    alpha: 0.55,
+    1: "rgba(139,92,246,0.22)",
+    2: "rgba(34,211,238,0.14)",
+    3: "rgba(236,72,153,0.12)",
+    gridLine: "rgba(255,255,255,0.04)",
+    alpha: 0.4,
   },
-  gradient: ["#22d3ee", "#a855f7"],
-  gradientPremium: ["#8b5cf6", "#ec4899"],
+  gradient: ["#22D3EE", "#A855F7"],
+  gradientPremium: ["#8B5CF6", "#EC4899"],
+  gradientSubtle: ["rgba(34,211,238,0.18)", "rgba(168,85,247,0.18)"],
   doodles: {
     color: "#ffffff",
-    opacity: 0.2,
-    glowA: "rgba(255,255,255,0.04)",
-    glowB: "rgba(34,211,238,0.05)",
+    opacity: 0.06,
+    glowA: "rgba(255,255,255,0.03)",
+    glowB: "rgba(34,211,238,0.04)",
   },
 };
 
 /* ------------------------------------------------------------------ */
-/* LIGHT — `:root[data-theme="light"]` in globals.css, value for value */
+/* LIGHT — tinted canvas, value-matched to globals.css                */
 /* ------------------------------------------------------------------ */
 
 export const LIGHT: Palette = {
   id: "light",
   colors: {
-    background: "#f2f4fb",
-    surface: "#f8f9fd",
-    surfaceSolid: "#ffffff",
-    card: "#ffffff",
-    elevated: "#ffffff",
-    border: "#e3e6f2",
-    borderStrong: "#cfd4e8",
-
-    text: "#16172c",
-    muted: "#4b5273",
-    subtle: "#767d9d",
-
-    cyan: "#6d3fe0",
-    purple: "#2563eb",
-    violet: "#6d3fe0",
-    pink: "#d33d92",
-    info: "#0d74d4",
-
-    success: "#12a150",
-    warning: "#c2620a",
-    danger: "#d92d20",
-    rose: "#d33d92",
-    hoverPink: "#bd2f7f",
+    background: "#F2F4FB",
+    backgroundDeep: "#EAECEE",
+    backgroundElevated: "#FFFFFF",
+    surface: "#F8F9FD",
+    surfaceSolid: "#FFFFFF",
+    card: "#FFFFFF",
+    elevated: "#FFFFFF",
+    border: "rgba(22,23,44,0.08)",
+    borderStrong: "rgba(22,23,44,0.13)",
+    hairlineStrong: "rgba(22,23,44,0.16)",
+    text: "#0F1020",
+    textSoft: "#16172C",
+    muted: "#4B5273",
+    subtle: "#767D9D",
+    placeholder: "#9AA0BC",
+    cyan: "#6D3FE0",
+    cyanSoft: "rgba(109,63,224,0.08)",
+    purple: "#2563EB",
+    violet: "#6D3FE0",
+    pink: "#D33D92",
+    magenta: "#BE185D",
+    info: "#0D74D4",
+    success: "#12A150",
+    successSoft: "rgba(18,161,80,0.10)",
+    warning: "#C2620A",
+    warningSoft: "rgba(194,98,10,0.10)",
+    danger: "#D92D20",
+    dangerSoft: "rgba(217,45,32,0.10)",
+    rose: "#D33D92",
+    hoverPink: "#BD2F7F",
     contrast: "#ffffff",
-
-    green400: "#12a150",
-    emerald500: "#12a150",
-    teal300: "#0d74d4",
-    amber400: "#c2620a",
-    sky500: "#0d74d4",
-    indigo500: "#6d3fe0",
+    green400: "#12A150",
+    emerald500: "#12A150",
+    teal300: "#0D74D4",
+    amber400: "#C2620A",
+    sky500: "#0D74D4",
+    indigo500: "#6D3FE0",
   },
   chat: {
-    canvas: "#ebe9f5",
-    bubbleIn: "#ffffff",
+    canvas: "#EDE7F6",
+    bubbleIn: "#FFFFFF",
     bubbleInBorder: "rgba(22,23,44,0.05)",
-    bubbleOut: "#e5ddfb",
-    bubbleOutBorder: "rgba(109,63,224,0.14)",
-    bubbleText: "#16172c",
-    meta: "#767d9d",
-    chrome: "rgba(255,255,255,0.86)",
-    chromeBorder: "rgba(22,23,44,0.08)",
-    field: "#ffffff",
-    recordingBg: "#ffffff",
-    ctrl: "rgba(22,23,44,0.055)",
-    ctrlText: "#3c4262",
-    danger: "#e11d48",
-    dangerSoft: "rgba(225,29,72,0.10)",
-    icon: "#5f6684",
-    iconHover: "rgba(22,23,44,0.06)",
+    bubbleOut: "#E8E0FD",
+    bubbleOutBorder: "rgba(109,63,224,0.13)",
+    bubbleText: "#16172C",
+    meta: "#767D9D",
+    chrome: "rgba(255,255,255,0.92)",
+    chromeBorder: "rgba(22,23,44,0.06)",
+    field: "#FFFFFF",
+    recordingBg: "#FFFFFF",
+    ctrl: "rgba(22,23,44,0.05)",
+    ctrlText: "#3C4262",
+    danger: "#E11D48",
+    dangerSoft: "rgba(225,29,72,0.08)",
+    icon: "#5F6684",
+    iconHover: "rgba(22,23,44,0.05)",
     chip: "rgba(255,255,255,0.92)",
-    chipText: "#5f6684",
-    quoteBg: "rgba(109,63,224,0.07)",
-    quoteText: "#4b5273",
+    chipText: "#5F6684",
+    quoteBg: "rgba(109,63,224,0.06)",
+    quoteText: "#4B5273",
   },
   fills: {
-    1: "rgba(22,23,44,0.035)",
-    2: "rgba(22,23,44,0.06)",
-    3: "rgba(22,23,44,0.09)",
-    4: "rgba(22,23,44,0.13)",
+    1: "rgba(22,23,44,0.03)",
+    2: "rgba(22,23,44,0.055)",
+    3: "rgba(22,23,44,0.085)",
+    4: "rgba(22,23,44,0.12)",
   },
-  hairline: "rgba(22,23,44,0.1)",
+  hairline: "rgba(22,23,44,0.08)",
   nav: {
-    gloss: "rgba(255,255,255,0.91)",
-    solid: "#f8f9fd",
-    border: "rgba(22,23,44,0.1)",
-    inactive: "#6a7192",
+    gloss: "rgba(255,255,255,0.94)",
+    solid: "#F8F9FD",
+    border: "rgba(22,23,44,0.07)",
+    inactive: "#6A7192",
   },
   glass: {
-    background: "rgba(255,255,255,0.72)",
+    background: "rgba(255,255,255,0.68)",
     backgroundStrong: "rgba(255,255,255,0.84)",
-    border: "rgba(22,23,44,0.11)",
-    borderStrong: "rgba(22,23,44,0.15)",
-    sheen: "rgba(255,255,255,0.95)",
-    blurIntensity: 40,
+    backgroundElevated: "rgba(255,255,255,0.96)",
+    border: "rgba(22,23,44,0.09)",
+    borderStrong: "rgba(22,23,44,0.14)",
+    sheen: "rgba(255,255,255,0.90)",
+    blurIntensity: 32,
     tint: "light",
   },
   blobs: {
-    1: "rgba(124,82,232,0.2)",
-    2: "rgba(56,160,235,0.16)",
-    3: "rgba(224,108,176,0.15)",
-    gridLine: "rgba(38,43,90,0.1)",
-    alpha: 0.55,
+    1: "rgba(124,82,232,0.14)",
+    2: "rgba(56,160,235,0.10)",
+    3: "rgba(224,108,176,0.09)",
+    gridLine: "rgba(38,43,90,0.06)",
+    alpha: 0.35,
   },
-  gradient: ["#6d3fe0", "#2563eb"],
-  gradientPremium: ["#6d3fe0", "#d33d92"],
+  gradient: ["#6D3FE0", "#2563EB"],
+  gradientPremium: ["#6D3FE0", "#D33D92"],
+  gradientSubtle: ["rgba(109,63,224,0.12)", "rgba(37,99,235,0.12)"],
   doodles: {
-    color: "#6d3fe0",
-    opacity: 0.13,
-    glowA: "rgba(109,63,224,0.08)",
-    glowB: "rgba(211,61,146,0.07)",
+    color: "#6D3FE0",
+    opacity: 0.08,
+    glowA: "rgba(109,63,224,0.06)",
+    glowB: "rgba(211,61,146,0.04)",
   },
 };
 
 /* ------------------------------------------------------------------ */
-/* The live exports                                                   */
+/* Live exports                                                        */
 /* ------------------------------------------------------------------ */
 
-/**
- * The active palette. Do not snapshot these exports at module scope — read
- * them at render time (directly in JSX props, or inside a `makeStyles`
- * factory invoked through `useStyles`), so a theme switch is picked up.
- */
 export let COLORS: ThemeColors = DARK.colors;
 export let CHAT: ChatColors = DARK.chat;
 export let FILLS: Palette["fills"] = DARK.fills;
 export let HAIRLINE: string = DARK.hairline;
 export let NAV: Palette["nav"] = DARK.nav;
-export let GLASS: Palette["glass"] = { ...DARK.glass, blurIntensity: 40, tint: "dark" };
+export let GLASS: Palette["glass"] = { ...DARK.glass };
 export let BLOBS: Palette["blobs"] = DARK.blobs;
-/** The chat thread's doodle wallpaper (`.chat-doodles` in globals.css). */
 export let DOODLES: Palette["doodles"] = DARK.doodles;
 
-/** The accent gradient, `[from, to]`. */
 export let GRADIENT_COLORS: [string, string] = DARK.gradient;
-/** Same gradient as a plain tuple for `expo-linear-gradient`'s `colors`. */
 export let GRADIENT: readonly [string, string] = DARK.gradient;
-/** HORIZONTAL is `start={{x:0,y:0.5}} end={{x:1,y:0.5}}` — left to right, as the site's. */
 export const GRADIENT_START = { x: 0, y: 0.5 } as const;
 export const GRADIENT_END = { x: 1, y: 0.5 } as const;
-/** The purple→pink gradient the site reserves for its premium controls. */
 export let GRADIENT_PREMIUM: readonly [string, string] = DARK.gradientPremium;
+export let GRADIENT_SUBTLE: readonly [string, string] = DARK.gradientSubtle;
 
-/**
- * Text on a gradient control. White, bold — which is also the site's own
- * choice: `.premium-button-primary` sets `color: #ffffff` in both themes.
- */
 export const ON_GRADIENT = "#ffffff";
 
 /* ------------------------------------------------------------------ */
-/* Palette switching                                                  */
+/* Glass Levels — Spec §5 Performance-first (three intentional levels) */
+/* ------------------------------------------------------------------ */
+
+export const GLASS_LEVELS = {
+  subtle: {
+    // Headers, Navigation, Small controls, Inputs
+    // High transparency, low/moderate blur, thin border, minimal shadow
+    blurIntensity: 24,
+    backgroundDark: "rgba(18,18,26,0.42)",
+    backgroundLight: "rgba(255,255,255,0.52)",
+    borderDark: "rgba(255,255,255,0.08)",
+    borderLight: "rgba(22,23,44,0.07)",
+    shadowOpacity: 0.12,
+  },
+  medium: {
+    // Cards, Hero containers, Feed posts, Profile panels, Content groups
+    // Medium opacity, medium blur, subtle highlight, thin translucent border
+    blurIntensity: 36,
+    backgroundDark: "rgba(18,18,26,0.64)",
+    backgroundLight: "rgba(255,255,255,0.72)",
+    borderDark: "rgba(255,255,255,0.10)",
+    borderLight: "rgba(22,23,44,0.09)",
+    shadowOpacity: 0.18,
+  },
+  strong: {
+    // Modals, Bottom sheets, Popups, Menus, Call overlays, Focused surfaces
+    // Higher opacity, stronger blur, clear separation, accessible contrast
+    blurIntensity: 52,
+    backgroundDark: "rgba(16,16,24,0.86)",
+    backgroundLight: "rgba(255,255,255,0.92)",
+    borderDark: "rgba(255,255,255,0.14)",
+    borderLight: "rgba(22,23,44,0.12)",
+    shadowOpacity: 0.26,
+  },
+} as const;
+
+export type GlassLevel = keyof typeof GLASS_LEVELS;
+
+export function glassFor(level: GlassLevel, isDark: boolean) {
+  const cfg = GLASS_LEVELS[level];
+  return {
+    blurIntensity: cfg.blurIntensity,
+    background: isDark ? cfg.backgroundDark : cfg.backgroundLight,
+    border: isDark ? cfg.borderDark : cfg.borderLight,
+    shadowOpacity: cfg.shadowOpacity,
+  };
+}
+
+/** Fallback when blur is unavailable or on low-end device: translucent + border + gradient tint + shadow */
+export function glassFallback(isDark: boolean, level: GlassLevel = "medium") {
+  const g = glassFor(level, isDark);
+  return {
+    backgroundColor: g.background,
+    borderColor: g.border,
+    borderWidth: 1 as const,
+    shadowColor: isDark ? "#000000" : "#1A1D3A",
+    shadowOpacity: g.shadowOpacity,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: level === "strong" ? 8 : level === "medium" ? 4 : 2,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Palette switching                                                   */
 /* ------------------------------------------------------------------ */
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
-
-/** Monotonic version of the active palette; the `useStyles` dependency. */
 let paletteVersion = 0;
 
 export function subscribePalette(listener: Listener): () => void {
@@ -379,27 +435,27 @@ export function getPaletteVersion(): number {
   return paletteVersion;
 }
 
-/** Point every live export at `palette` and re-render the subscribers. */
 export function applyPalette(palette: Palette): void {
   COLORS = palette.colors;
   CHAT = palette.chat;
   FILLS = palette.fills;
   HAIRLINE = palette.hairline;
   NAV = palette.nav;
-  GLASS = { ...palette.glass, blurIntensity: 40, tint: palette.id === "dark" ? "dark" : "light" };
+  GLASS = { ...palette.glass };
   BLOBS = palette.blobs;
   DOODLES = palette.doodles;
   GRADIENT_COLORS = palette.gradient;
   GRADIENT = palette.gradient;
   GRADIENT_PREMIUM = palette.gradientPremium;
+  GRADIENT_SUBTLE = palette.gradientSubtle;
   CARD_SHADOW = Platform.select({
     ios: {
-      shadowColor: palette.id === "dark" ? "#000000" : "#262b5a",
-      shadowOpacity: 0.45,
-      shadowRadius: 18,
-      shadowOffset: { width: 0, height: 10 },
+      shadowColor: palette.id === "dark" ? "#000000" : "#1E2050",
+      shadowOpacity: palette.id === "dark" ? 0.42 : 0.14,
+      shadowRadius: 22,
+      shadowOffset: { width: 0, height: 14 },
     },
-    android: { elevation: 4 },
+    android: { elevation: 3 },
     default: {},
   });
   paletteVersion += 1;
@@ -407,62 +463,127 @@ export function applyPalette(palette: Palette): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Hooks                                                              */
+/* Hooks                                                               */
 /* ------------------------------------------------------------------ */
 
-/**
- * Themed styles: `const styles = useStyles(makeStyles);`
- *
- * Subscribes the component to palette changes and memoises the built sheet
- * per version, so a factory runs once per theme, not once per render.
- */
 export function useStyles<T>(make: () => T): T {
   const version = useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
   return useMemo(() => make(), [make, version]);
 }
 
 /* ------------------------------------------------------------------ */
-/* Theme-independent constants                                        */
+/* Design Tokens — §7 Centralized (no random hard-coded values)        */
 /* ------------------------------------------------------------------ */
 
-/**
- * Corner radii — the site's `--radius-*` scale, one for one.
- */
 export const RADIUS = {
-  xs: 6,
+  xs: 8,
+  sm: 10,
+  md: 14,
+  lg: 18,
+  xl: 22,
+  xxl: 28,
+  xxxl: 36,
+  pill: 999,
+} as const;
+
+export const SPACING = {
+  xs: 4,
   sm: 8,
   md: 12,
   lg: 16,
   xl: 20,
   xxl: 24,
   xxxl: 32,
-  pill: 999,
+  giant: 48,
+  section: 28,
 } as const;
 
-/** Motion. Mirrors lib/motion.ts on the web side. */
+export const TYPOGRAPHY = {
+  display: { fontSize: 34, fontWeight: "900" as const, letterSpacing: -1.2, lineHeight: 38 },
+  largeTitle: { fontSize: 28, fontWeight: "900" as const, letterSpacing: -0.8, lineHeight: 32 },
+  screenTitle: { fontSize: 22, fontWeight: "800" as const, letterSpacing: -0.4, lineHeight: 26 },
+  sectionTitle: { fontSize: 16, fontWeight: "800" as const, letterSpacing: -0.2, lineHeight: 20 },
+  body: { fontSize: 15, fontWeight: "500" as const, lineHeight: 22 },
+  bodyStrong: { fontSize: 15, fontWeight: "700" as const, lineHeight: 22 },
+  secondary: { fontSize: 13, fontWeight: "600" as const, lineHeight: 18 },
+  caption: { fontSize: 12, fontWeight: "600" as const, lineHeight: 16 },
+  micro: { fontSize: 10.5, fontWeight: "700" as const, letterSpacing: 0.8, lineHeight: 14 },
+  buttonLabel: { fontSize: 15, fontWeight: "800" as const, letterSpacing: 0.1, lineHeight: 18 },
+  buttonSmall: { fontSize: 13, fontWeight: "700" as const, lineHeight: 16 },
+} as const;
+
+export const ICON_SIZE = {
+  xs: 12,
+  sm: 16,
+  md: 20,
+  lg: 24,
+  xl: 28,
+  hero: 36,
+} as const;
+
+export const BUTTON_HEIGHT = {
+  sm: 36,
+  md: 46,
+  lg: 54,
+  xl: 58,
+} as const;
+
+export const SHADOWS = {
+  soft: Platform.select({
+    ios: { shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    android: { elevation: 2 },
+    default: {},
+  }),
+  medium: Platform.select({
+    ios: { shadowColor: "#000", shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
+    android: { elevation: 4 },
+    default: {},
+  }),
+  strong: Platform.select({
+    ios: { shadowColor: "#000", shadowOpacity: 0.34, shadowRadius: 26, shadowOffset: { width: 0, height: 16 } },
+    android: { elevation: 8 },
+    default: {},
+  }),
+  glowCyan: Platform.select({
+    ios: { shadowColor: "#22D3EE", shadowOpacity: 0.32, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
+    android: { elevation: 6 },
+    default: {},
+  }),
+} as const;
+
+export const BLUR = {
+  subtle: 20,
+  medium: 36,
+  strong: 52,
+  max: 64,
+} as const;
+
+export const ANIMATION = {
+  instant: 120,
+  fast: 180,
+  base: 280,
+  slow: 420,
+  slower: 660,
+  springConfig: { damping: 18, stiffness: 260, mass: 0.9 },
+} as const;
+
 export const MOTION = {
   instant: 110,
   fast: 170,
   base: 260,
   slow: 420,
   slower: 640,
-  /** The stagger step between items in an entering group. */
   stagger: 55,
-  /** The hero's slower per-word stagger. */
   staggerHero: 75,
 } as const;
 
-/** CSS easing curves from lib/motion.ts, as Reanimated beziers. */
 export const EASINGS = {
-  /** `--ease-out-quint` — the default enter. */
   outQuint: [0.22, 1, 0.36, 1] as [number, number, number, number],
-  /** `--ease-out-expo` — headings, hero lines. */
   outExpo: [0.16, 1, 0.3, 1] as [number, number, number, number],
-  /** `--ease-soft` — exits and crossfades. */
   soft: [0.65, 0, 0.35, 1] as [number, number, number, number],
+  emphasized: [0.4, 0, 0.2, 1] as [number, number, number, number],
 } as const;
 
-/** Springs from lib/motion.ts (`stiffness / damping / mass`). */
 export const SPRINGS = {
   snappy: { stiffness: 520, damping: 34, mass: 0.7 },
   smooth: { stiffness: 320, damping: 32, mass: 0.9 },
@@ -471,11 +592,7 @@ export const SPRINGS = {
   gesture: { stiffness: 500, damping: 40, mass: 0.8 },
 } as const;
 
-/**
- * A soft glow for gradient elements — read at call time, so it follows the
- * active palette's accent.
- */
-export function glow(color: string = COLORS.cyan, radius = 18, opacity = 0.35) {
+export function glow(color: string = COLORS.cyan, radius = 18, opacity = 0.32) {
   return Platform.select({
     ios: {
       shadowColor: color,
@@ -483,28 +600,23 @@ export function glow(color: string = COLORS.cyan, radius = 18, opacity = 0.35) {
       shadowRadius: radius,
       shadowOffset: { width: 0, height: 8 },
     },
-    android: { elevation: 6 },
+    android: { elevation: 5 },
     default: {},
   });
 }
 
-/**
- * The standard card shadow for non-glass surfaces. The web tints light-theme
- * shadows cool (`rgba(38,43,90,…)`, "neutral grey on a tinted canvas reads as
- * dirt") — this carries that rule.
- */
 export let CARD_SHADOW = Platform.select({
   ios: {
     shadowColor: "#000000",
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.38,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 12 },
   },
   android: { elevation: 4 },
   default: {},
 });
 
-/**
- * Room to leave at the bottom of every scrollable tab screen.
- */
-export const TAB_BAR_SPACE = 96;
+export const TAB_BAR_SPACE = 108;
+
+/** Whether reduced motion is preferred — caller reads from accessibility settings */
+export const REDUCED_MOTION_FALLBACK = false;

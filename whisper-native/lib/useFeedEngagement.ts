@@ -1,6 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
-import { claimFeedPhoto, fetchSavedIds, areSavesAvailable, toggleLike as toggleLikeRow, toggleSave } from "@/lib/feed";
+import {
+  claimFeedPhoto,
+  fetchRepostStates,
+  fetchSavedIds,
+  areSavesAvailable,
+  toggleLike as toggleLikeRow,
+  toggleRepost as toggleRepostRow,
+  toggleSave,
+} from "@/lib/feed";
+import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { vibrate } from "@/lib/haptics";
@@ -11,25 +20,9 @@ import type { FeedPost } from "@/lib/types";
 
 /**
  * The engagement behind a feed card, in one place.
- *
- * The feed and the saved-posts list render the same `FeedCard` and therefore owe
- * it the same answers: is this liked, how many likes, which poll option is mine,
- * has this photo been claimed, is it saved. Keeping that state in one hook means
- * the two screens cannot drift into disagreeing about the same post — and that a
- * post liked in the feed arrives at the saved list already liked, because both
- * seed from the same server columns.
- *
- * EVERY WRITE HERE IS OPTIMISTIC AND EVERY ONE ROLLS BACK
- *
- * A like has to move the moment a thumb lands on it — a round trip to Lagos
- * over a phone connection is visible. But an optimistic number that is never
- * reconciled is a lie the user can see on the next refresh, so every handler
- * keeps the previous value and puts it back when the request fails.
- *
- * The authoritative counts come from the server on the next page fetch, and
- * `seed` is what applies them: a row that has just arrived overwrites whatever
- * this session had guessed.
+ * Now includes real reposts (server-validated) with optimistic mirror.
  */
+
 export function useFeedEngagement(viewerId: string | null) {
   const { session } = useSession();
   const { showToast } = useToast();
@@ -37,24 +30,19 @@ export function useFeedEngagement(viewerId: string | null) {
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
+  const [reposted, setReposted] = useState<Record<string, boolean>>({});
+  const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
   const [imageStates, setImageStates] = useState<Record<string, FeedImageState>>({});
   const [imageUris, setImageUris] = useState<Record<string, string>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollPending, setPollPending] = useState<Record<string, boolean>>({});
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
-  /* The save migration is applied by hand, so the bookmark stays hidden until a
-     save is known to work. A control that looks tappable and does nothing costs
-     more trust than a missing one. */
   const [savesAvailable, setSavesAvailable] = useState(false);
 
-  /**
-   * Merges the engagement columns of freshly arrived rows.
-   *
-   * Called once per page rather than per card: the counts on a row are the
-   * server's answer for this viewer, and an optimistic update from a moment ago
-   * is superseded by it.
-   */
+  const repostedRef = useRef<Record<string, boolean>>({});
+  repostedRef.current = reposted;
+
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
     if (rows.length === 0) return;
 
@@ -94,7 +82,6 @@ export function useFeedEngagement(viewerId: string | null) {
     });
   }, []);
 
-  /** One query per page for the bookmark states, not one per card. */
   const markSaved = useCallback(async (rows: FeedPost[]) => {
     if (rows.length === 0) return;
 
@@ -102,9 +89,6 @@ export function useFeedEngagement(viewerId: string | null) {
     const known = areSavesAvailable();
 
     setSavesAvailable(known !== false);
-    /* A failed call reports an empty set. Writing that as "nothing is saved"
-       would clear bookmarks the user really has, so it is only trusted when the
-       RPC is known to work. */
     if (known !== true && ids.size === 0) return;
 
     setSavedIds((value) => {
@@ -114,11 +98,32 @@ export function useFeedEngagement(viewerId: string | null) {
     });
   }, []);
 
-  /**
-   * Records a reply that this session just posted, so the thread count on the
-   * card moves without a refetch. The server's count replaces it on the next
-   * page load, which is the point of keeping it optimistic rather than official.
-   */
+  const markReposts = useCallback(
+    async (rows: FeedPost[]) => {
+      if (rows.length === 0 || !viewerId) return;
+      const states = await fetchRepostStates(
+        rows.map((r) => r.id),
+        viewerId
+      );
+      setRepostCounts((current) => {
+        const next = { ...current };
+        for (const row of rows) {
+          // server count is truth; fallback to local mirror pre-migration
+          next[row.id] = states.counts[row.id] ?? (localReposted(row.id) ? 1 : 0);
+        }
+        return next;
+      });
+      setReposted((current) => {
+        const next = { ...current };
+        for (const row of rows) {
+          if (next[row.id] === undefined) next[row.id] = states.mine.has(row.id) || localReposted(row.id);
+        }
+        return next;
+      });
+    },
+    [viewerId]
+  );
+
   const noteReply = useCallback((parentPostId: string) => {
     setReplyCounts((value) => ({ ...value, [parentPostId]: (value[parentPostId] ?? 0) + 1 }));
   }, []);
@@ -137,14 +142,42 @@ export function useFeedEngagement(viewerId: string | null) {
       try {
         await toggleLikeRow(post.id, viewerId, wasLiked);
       } catch {
-        /* Undo in both places, or the button disagrees with the server until the
-           next reload. */
         setLiked((value) => ({ ...value, [post.id]: wasLiked }));
         setLikeCounts((value) => ({ ...value, [post.id]: likeCounts[post.id] ?? 0 }));
         showToast("Couldn't save that like.", { variant: "error" });
       }
     },
     [likeCounts, liked, showToast, viewerId]
+  );
+
+  const toggleRepost = useCallback(
+    async (post: FeedPost) => {
+      if (!viewerId) return;
+      const was = Boolean(repostedRef.current[post.id]);
+      // optimistic local mirror
+      flipLocalRepost(post.id);
+      setReposted((v) => ({ ...v, [post.id]: !was }));
+      setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? -1 : 1)) }));
+      vibrate("select");
+      try {
+        const serverState = await toggleRepostRow(post.id, viewerId, was);
+        if (serverState === null) {
+          // pre-migration — local mirror is truth, keep optimistic
+          return;
+        }
+        confirmServerRepost(post.id, serverState);
+        setReposted((v) => ({ ...v, [post.id]: serverState }));
+        if (!was && serverState) showToast("Reposted.", { variant: "subtle" });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Couldn't repost that.";
+        showToast(msg, { variant: "error" });
+        // rollback
+        flipLocalRepost(post.id);
+        setReposted((v) => ({ ...v, [post.id]: was }));
+        setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)) }));
+      }
+    },
+    [showToast, viewerId]
   );
 
   const vote = useCallback(
@@ -180,14 +213,6 @@ export function useFeedEngagement(viewerId: string | null) {
     [pollChoices, pollPending, showToast, viewerId]
   );
 
-  /**
-   * Claims a view-once photo whisper.
-   *
-   * The bytes only exist after this call — the feed carries a blurred preview —
-   * because the view-once rule is enforced on the server. Your own photo is
-   * already yours, and asking the server to spend your own view is the bug this
-   * branch exists to prevent.
-   */
   const openPhoto = useCallback(
     async (post: FeedPost) => {
       if (!session?.access_token) return;
@@ -211,15 +236,6 @@ export function useFeedEngagement(viewerId: string | null) {
     [session?.access_token, showToast, viewerId]
   );
 
-  /**
-   * Saving is private: the author is never told, and nothing is counted.
-   *
-   * Returns the state the server settled on — `true` saved, `false` unsaved,
-   * `null` when this database has no save table — because a screen whose list
-   * *is* the set of saves (the saved-posts screen) has to know whether the row it
-   * just removed should come back. It does not throw: every path is reported, so
-   * a caller that ignores the result cannot end up with an unhandled rejection.
-   */
   const toggleSaved = useCallback(
     async (post: FeedPost): Promise<boolean | null> => {
       const wasSaved = Boolean(savedIds[post.id]);
@@ -253,6 +269,8 @@ export function useFeedEngagement(viewerId: string | null) {
     liked,
     likeCounts,
     replyCounts,
+    reposted,
+    repostCounts,
     imageStates,
     imageUris,
     pollCounts,
@@ -262,8 +280,10 @@ export function useFeedEngagement(viewerId: string | null) {
     savesAvailable,
     seed,
     markSaved,
+    markReposts,
     noteReply,
     toggleLike,
+    toggleRepost,
     vote,
     openPhoto,
     toggleSaved,

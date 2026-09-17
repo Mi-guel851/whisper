@@ -1,14 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { Easing, FadeInDown, FadeInUp, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from "react-native";
+import Animated, { Easing, FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { Background } from "@/components/Background";
-import { GradientButton } from "@/components/GradientButton";
-import { GoogleButton } from "@/components/GoogleButton";
-import { signInWithGoogle, SIGNUPS_CLOSED } from "@/lib/googleAuth";
+import { GlassCard } from "@/components/GlassCard";
 import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { Field } from "@/components/Input";
@@ -17,37 +16,24 @@ import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
 import { hasSupabaseConfig, supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, SPACING, TYPOGRAPHY, useStyles } from "@/lib/theme";
+import { signInWithGoogle, SIGNUPS_CLOSED } from "@/lib/googleAuth";
+import { GoogleButton } from "@/components/GoogleButton";
 
-/**
- * The CONFIG_ERROR copy lives once, next to the check that needs it.
- *
- * Nothing on this screen can work without a Supabase project, and the failure
- * without this check is a request to localhost that reads like a bug in the
- * app rather than a missing line in `.env`.
- */
 const CONFIG_ERROR =
-  "This build has no backend configured. Put EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in whisper-native/.env, then restart with `npx expo start --clear`.";
+  "This build has no backend configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in whisper-native/.env, then restart with --clear.";
 
-/**
- * Login.
- *
- * The web app's `/login`, field for field: email, password, a "Forgot
- * password?" link, and `signInWithPassword`. The errors are inline rather than
- * toasted, because an auth error is about the form — it belongs next to it.
- *
- * FIRST RUN
- *
- * A user who has never seen the app is sent to the onboarding intro first, once
- * — the flag is read on mount and the redirect happens before the form paints.
- * Everyone else lands here directly, forever.
- *
- * AFTER THE SIGN-IN
- *
- * Nothing here navigates on success. The (auth) layout sees the session from
- * `onAuthStateChange` and redirects to the tabs; two navigators racing to the
- * same destination is how a sign-in ends up pushing the feed twice.
- */
+function friendlyAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) return "That email and password don't match. Check for typos.";
+  if (lower.includes("email not confirmed")) return "Confirm your email first — check your inbox for the link.";
+  if (lower.includes("already registered") || lower.includes("already been registered")) return "That email already has an account. Log in instead.";
+  if (lower.includes("rate limit") || lower.includes("too many")) return "Too many attempts. Wait a minute and try again.";
+  if (lower.includes("weak password")) return "That password is too easy to guess.";
+  if (lower.includes("failed to fetch") || lower.includes("network")) return "Can't reach Whisper. Check your connection.";
+  return message;
+}
+
 export default function Login() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -60,7 +46,9 @@ export default function Login() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /* First-timers meet the intro before they meet this form. */
+  // Guard double-submit and ensure timeout doesn't hang forever
+  const busyRef = useRef(false);
+
   useEffect(() => {
     let cancelled = false;
     void isOnboarded().then((seen) => {
@@ -71,16 +59,15 @@ export default function Login() {
     };
   }, []);
 
-  const submit = async () => {
+  const submit = useCallback(async () => {
+    if (busyRef.current) return;
     const trimmedEmail = email.trim().toLowerCase();
-
     setError(null);
 
     if (!hasSupabaseConfig) {
       setError(CONFIG_ERROR);
       return;
     }
-
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
       setError("Enter a valid email address.");
       return;
@@ -90,190 +77,208 @@ export default function Login() {
       return;
     }
 
+    busyRef.current = true;
     setBusy(true);
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: trimmedEmail,
-        password,
+      // Timeout guard: Supabase fetch hanging should not freeze UI forever
+      const authPromise = supabase.auth.signInWithPassword({ email: trimmedEmail, password });
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("Request timed out. Check your connection.")), 14000);
       });
 
+      const { error: signInError } = (await Promise.race([authPromise, timeoutPromise])) as Awaited<typeof authPromise>;
+
+      if (timeoutId) clearTimeout(timeoutId);
       if (signInError) {
-        setError(friendlyAuthError(signInError.message));
-        vibrate("warning");
+        const msg = friendlyAuthError(signInError.message);
+        setError(msg);
+        try { vibrate("warning"); } catch {}
         return;
       }
-
-      vibrate("success");
+      try { vibrate("success"); } catch {}
       showToast("Welcome back! 👋", { variant: "success" });
-      /* The layout reacts to the session; nothing navigates here. */
+      // Navigation is handled by (auth) layout reacting to session — no manual push to avoid double-nav crash
     } catch (cause) {
-      setError(safeErrorMessage(cause, "Something went wrong. Try again."));
+      const msg = safeErrorMessage(cause, "Something went wrong. Try again.");
+      setError(msg);
+      try { vibrate("warning"); } catch {}
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      busyRef.current = false;
       setBusy(false);
     }
-  };
+  }, [email, password, showToast]);
 
-  /* The web login's Google branch: signups closed means this button is the
-     side door, so it routes to /signup instead of opening the picker. */
-  const onGoogle = async () => {
+  const onGoogle = useCallback(async () => {
+    if (busyRef.current || googleBusy) return;
     setError(null);
     if (SIGNUPS_CLOSED) {
       router.push("/(auth)/signup");
       return;
     }
     setGoogleBusy(true);
-    const result = await signInWithGoogle();
-    setGoogleBusy(false);
-    if (result.cancelled) return;
-    if ("error" in result && result.error) {
-      setError(result.error);
-      vibrate("warning");
-      return;
+    try {
+      const result = await signInWithGoogle();
+      if ((result as any).cancelled) return;
+      if ("error" in result && (result as any).error) {
+        setError((result as any).error);
+        try { vibrate("warning"); } catch {}
+        return;
+      }
+      try { vibrate("success"); } catch {}
+      showToast("Welcome back! 👋", { variant: "success" });
+    } catch (cause) {
+      setError(safeErrorMessage(cause, "Google sign-in failed. Try again."));
+    } finally {
+      setGoogleBusy(false);
     }
-    vibrate("success");
-    showToast("Welcome back! 👋", { variant: "success" });
-    /* The layout reacts to the session; nothing navigates here. */
-  };
-
-  const errorStyle = useAnimatedStyle(() => ({ opacity: error ? 1 : 0 }));
+  }, [googleBusy, showToast]);
 
   return (
     <View style={styles.root}>
       <Background />
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
-      >
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
         <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            { paddingTop: insets.top + 40, paddingBottom: Math.max(insets.bottom, 24) + 24 },
-          ]}
+          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 28, paddingBottom: Math.max(insets.bottom, 24) + 24 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          bounces={false}
         >
+          {/* Brand — premium, compact, no giant circles */}
           <Animated.View entering={FadeInDown.duration(420).easing(Easing.out(Easing.cubic))} style={styles.brand}>
-            <View style={styles.brandMark}>
-              <GhostMark size={46} />
+            <View style={styles.brandMarkOuter}>
+              <LinearGradient
+                colors={["rgba(34,211,238,0.18)", "rgba(168,85,247,0.16)"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.brandMark}>
+                <GhostMark size={40} />
+              </View>
             </View>
-
             <GradientText style={styles.wordmark}>Whisper</GradientText>
-            <Text style={styles.sub}>Login to your Whisper account</Text>
+            <Text style={styles.brandSub}>Anonymous. Connected.</Text>
           </Animated.View>
 
+          {/* Config warning — production-ready, never a white screen */}
           {!hasSupabaseConfig && (
-            <View style={[styles.banner, styles.bannerWarn, styles.bannerTop]}>
+            <View style={styles.configBanner}>
               <Ionicons name="construct-outline" size={16} color={COLORS.warning} />
-              <Text style={styles.bannerWarnText}>{CONFIG_ERROR}</Text>
+              <Text style={styles.configText}>{CONFIG_ERROR}</Text>
             </View>
           )}
 
-          <Animated.View entering={FadeInUp.delay(80).duration(420).easing(Easing.out(Easing.cubic))}>
-            <View style={styles.card}>
+          <Animated.View entering={FadeInUp.delay(80).duration(440).easing(Easing.out(Easing.cubic))} style={styles.cardWrap}>
+            <GlassCard level="medium" radius={RADIUS.xxl} style={styles.card}>
               <View style={styles.cardInner}>
-                <Text style={styles.title}>Log in</Text>
-                <Text style={styles.subtitle}>Your whispers are waiting.</Text>
+                <View style={styles.header}>
+                  <Text style={styles.title}>Welcome back</Text>
+                  <Text style={styles.subtitle}>Your whispers are waiting.</Text>
+                </View>
 
-                <Field
-                  label="Email"
-                  icon="mail-outline"
-                  value={email}
-                  onChangeText={(value) => {
-                    setEmail(value);
-                    setError(null);
-                  }}
-                  placeholder="you@example.com"
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  style={styles.field}
-                />
-
-                <Field
-                  label="Password"
-                  icon="lock-closed-outline"
-                  value={password}
-                  onChangeText={(value) => {
-                    setPassword(value);
-                    setError(null);
-                  }}
-                  placeholder="••••••••"
-                  secureTextEntry={!showPassword}
-                  autoComplete="password"
-                  style={styles.field}
-                />
-
-                <Pressable
-                  onPress={() => setShowPassword((value) => !value)}
-                  style={styles.reveal}
-                  accessibilityLabel={showPassword ? "Hide password" : "Show password"}
-                >
-                  <Ionicons
-                    name={showPassword ? "eye-off-outline" : "eye-outline"}
-                    size={14}
-                    color={COLORS.muted}
+                <View style={styles.fields}>
+                  <Field
+                    label="Email"
+                    icon="mail-outline"
+                    value={email}
+                    onChangeText={(v) => { setEmail(v); if (error) setError(null); }}
+                    placeholder="you@example.com"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    returnKeyType="next"
+                    editable={!busy && !googleBusy}
                   />
-                  <Text style={styles.revealText}>{showPassword ? "Hide" : "Show"} password</Text>
-                </Pressable>
+
+                  <View style={styles.passwordBlock}>
+                    <Field
+                      label="Password"
+                      icon="lock-closed-outline"
+                      value={password}
+                      onChangeText={(v) => { setPassword(v); if (error) setError(null); }}
+                      placeholder="••••••••"
+                      secureTextEntry={!showPassword}
+                      autoComplete="password"
+                      autoCapitalize="none"
+                      returnKeyType="done"
+                      editable={!busy && !googleBusy}
+                      onSubmitEditing={() => void submit()}
+                    />
+                    <Pressable
+                      onPress={() => setShowPassword((v) => !v)}
+                      style={styles.revealBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                      hitSlop={10}
+                    >
+                      <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={COLORS.muted} />
+                      <Text style={styles.revealText}>{showPassword ? "Hide" : "Show"}</Text>
+                    </Pressable>
+                  </View>
+                </View>
 
                 {error ? (
-                  <View style={styles.banner}>
-                    <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
-                    <Text style={styles.bannerError}>{error}</Text>
+                  <View style={styles.errorBanner} accessibilityRole="alert">
+                    <Ionicons name="alert-circle" size={16} color={COLORS.danger} style={{ marginTop: 1 }} />
+                    <Text style={styles.errorText}>{error}</Text>
                   </View>
                 ) : null}
 
-                <GradientButton
-                  label="Login"
-                  icon="log-in-outline"
-                  size="lg"
-                  fullWidth
-                  loading={busy}
-                  disabled={busy || googleBusy}
+                {/* Primary CTA — premium gradient, haptic, loading, disabled states per spec §16 */}
+                <Pressable
                   onPress={() => void submit()}
-                  style={styles.submit}
-                />
+                  disabled={busy || googleBusy}
+                  style={({ pressed }) => [styles.primaryBtn, (busy || googleBusy) && styles.btnDisabled, pressed && styles.btnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log in"
+                  accessibilityState={{ busy, disabled: busy || googleBusy }}
+                >
+                  <LinearGradient
+                    colors={busy || googleBusy ? ["#6B7280", "#4B5563"] : ["#22D3EE", "#A855F7"]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={styles.primaryGradient}
+                  >
+                    {busy ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Ionicons name="log-in-outline" size={18} color="#FFFFFF" />}
+                    <Text style={styles.primaryLabel}>{busy ? "Signing you in…" : "Log in"}</Text>
+                  </LinearGradient>
+                </Pressable>
 
                 {!SIGNUPS_CLOSED ? (
-                  <GoogleButton
-                    loading={googleBusy}
-                    disabled={busy}
-                    onPress={() => void onGoogle()}
-                    style={styles.googleButton}
-                  />
+                  <>
+                    <View style={styles.dividerRow}>
+                      <View style={styles.dividerLine} />
+                      <Text style={styles.dividerText}>or</Text>
+                      <View style={styles.dividerLine} />
+                    </View>
+                    <GoogleButton loading={googleBusy} disabled={busy} onPress={() => void onGoogle()} style={styles.googleBtn} />
+                  </>
                 ) : null}
 
-                <Pressable
-                  onPress={() => router.push("/forgot-password")}
-                  style={styles.forgot}
-                  accessibilityRole="link"
-                  accessibilityLabel="Forgot password"
-                >
+                <Pressable onPress={() => router.push("/forgot-password")} style={styles.forgotBtn} accessibilityRole="link">
                   <Text style={styles.forgotText}>Forgot password?</Text>
                 </Pressable>
 
-                <Pressable
-                  onPress={() => router.push("/(auth)/signup")}
-                  style={styles.swap}
-                  accessibilityRole="link"
-                >
-                  <Text style={styles.swapText}>
-                    Don't have an account? <Text style={styles.swapLink}>Sign Up</Text>
-                  </Text>
-                </Pressable>
+                <View style={styles.swapRow}>
+                  <Text style={styles.swapText}>Don&apos;t have an account? </Text>
+                  <Pressable onPress={() => router.push("/(auth)/signup")} accessibilityRole="link">
+                    <Text style={styles.swapLink}>Sign up</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
+            </GlassCard>
           </Animated.View>
 
           <Pressable
-            onPress={() => {
-              showToast("Anonymous by design — we never ask for your real name.", { variant: "subtle" });
-            }}
+            onPress={() => showToast("Anonymous by design — we never ask for your real name.", { variant: "subtle" })}
             style={styles.footnote}
+            accessibilityRole="button"
           >
-            <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.purple} />
+            <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.violet} />
             <Text style={styles.footnoteText}>Your email is never shown to anyone.</Text>
           </Pressable>
         </ScrollView>
@@ -282,98 +287,82 @@ export default function Login() {
   );
 }
 
-/**
- * Auth failures worth a sentence rather than a code.
- *
- * Supabase is precise and unhelpful: "Invalid login credentials" is fine, but
- * "Email not confirmed" leaves people stuck, and a rate limit reads as a broken
- * app. Each of these says what to do next.
- */
-function friendlyAuthError(message: string): string {
-  const lower = message.toLowerCase();
+const makeStyles = () =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: COLORS.background },
+    flex: { flex: 1 },
+    scroll: { paddingHorizontal: 20, flexGrow: 1, justifyContent: "center" },
 
-  if (lower.includes("invalid login credentials")) return "That email and password don't match.";
-  if (lower.includes("email not confirmed")) return "Confirm your email first — check your inbox for the link.";
-  if (lower.includes("already registered") || lower.includes("already been registered")) {
-    return "That email already has an account. Log in instead.";
-  }
-  if (lower.includes("rate limit") || lower.includes("too many")) {
-    return "Too many attempts. Wait a minute and try again.";
-  }
-  if (lower.includes("weak password")) return "That password is too easy to guess.";
-  if (lower.includes("failed to fetch") || lower.includes("network")) {
-    return "Can't reach the server. Check your connection.";
-  }
+    brand: { alignItems: "center", marginBottom: 22 },
+    brandMarkOuter: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.10)",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(18,18,26,0.52)",
+    },
+    brandMark: { width: 72, height: 72, alignItems: "center", justifyContent: "center" },
+    wordmark: { fontSize: 30, fontWeight: "900", letterSpacing: -1, marginTop: 12 },
+    brandSub: { color: COLORS.muted, fontSize: 12.5, fontWeight: "600", letterSpacing: 1.1, textTransform: "uppercase", marginTop: 4, opacity: 0.9 },
 
-  return message;
-}
+    configBanner: {
+      flexDirection: "row",
+      gap: 8,
+      padding: 12,
+      borderRadius: RADIUS.lg,
+      backgroundColor: "rgba(245,158,11,0.10)",
+      borderWidth: 1,
+      borderColor: "rgba(245,158,11,0.26)",
+      marginBottom: 14,
+    },
+    configText: { flex: 1, color: COLORS.warning, fontSize: 12.2, lineHeight: 17 },
 
-const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.background },
-  flex: { flex: 1 },
-  scroll: { paddingHorizontal: 22, flexGrow: 1, justifyContent: "center" },
+    cardWrap: {},
+    card: { overflow: "hidden" },
+    cardInner: { padding: 18, gap: 14 },
+    header: { gap: 4, marginBottom: 2 },
+    title: { ...TYPOGRAPHY.screenTitle, color: COLORS.text },
+    subtitle: { ...TYPOGRAPHY.secondary, color: COLORS.muted },
 
-  brand: { alignItems: "center", marginBottom: 26 },
-  brandMark: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(34,211,238,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(34,211,238,0.2)",
-  },
-  wordmark: { fontSize: 34, fontWeight: "900", letterSpacing: -1.2, marginTop: 14 },
-  sub: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600", marginTop: 6 },
+    fields: { gap: 14 },
+    passwordBlock: { gap: 6 },
+    revealBtn: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-end", paddingHorizontal: 6, paddingVertical: 4 },
+    revealText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
 
-  card: {
-    borderRadius: RADIUS.xxl,
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.55)",
-    overflow: "hidden",
-  },
-  cardInner: { padding: 18, gap: 12 },
+    errorBanner: {
+      flexDirection: "row",
+      gap: 8,
+      padding: 11,
+      borderRadius: RADIUS.md,
+      backgroundColor: "rgba(239,68,68,0.10)",
+      borderWidth: 1,
+      borderColor: "rgba(239,68,68,0.20)",
+      alignItems: "flex-start",
+    },
+    errorText: { flex: 1, color: "#FCA5A5", fontSize: 13, lineHeight: 18, fontWeight: "600" },
 
-  title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
-  subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600", marginTop: -8 },
+    primaryBtn: { borderRadius: RADIUS.pill, overflow: "hidden", marginTop: 2 },
+    primaryGradient: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 52, paddingHorizontal: 18 },
+    primaryLabel: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", letterSpacing: 0.1 },
+    btnDisabled: { opacity: 0.62 },
+    btnPressed: { opacity: 0.96, transform: [{ scale: 0.99 }] },
 
-  field: {},
-  reveal: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-end", marginTop: -4 },
-  revealText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "700" },
+    dividerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 2 },
+    dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: COLORS.border },
+    dividerText: { color: COLORS.subtle, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+    googleBtn: {},
 
-  banner: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    padding: 11,
-    borderRadius: RADIUS.md,
-    backgroundColor: "rgba(239,68,68,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(239,68,68,0.28)",
-  },
-  bannerError: { color: COLORS.danger, fontSize: 13, flexShrink: 1, lineHeight: 18 },
-  bannerWarn: {
-    borderColor: "rgba(245,158,11,0.32)",
-    backgroundColor: "rgba(245,158,11,0.10)",
-  },
-  bannerWarnText: {
-    flex: 1,
-    color: COLORS.warning,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  bannerTop: { marginBottom: 16 },
+    forgotBtn: { alignItems: "center", paddingVertical: 6 },
+    forgotText: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "700" },
 
-  googleButton: { marginTop: 12 },
-  submit: { marginTop: 4 },
-  forgot: { alignItems: "center", paddingVertical: 2 },
-  forgotText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
-  swap: { alignItems: "center", paddingVertical: 6 },
-  swapText: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
-  swapLink: { color: COLORS.cyan, fontWeight: "800" },
+    swapRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", paddingTop: 4, flexWrap: "wrap" },
+    swapText: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+    swapLink: { color: COLORS.cyan, fontWeight: "800", fontSize: 13 },
 
-  footnote: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", marginTop: 20 },
-  footnoteText: { color: COLORS.subtle, fontSize: 12, fontWeight: "600" },
-});
+    footnote: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", marginTop: 18, opacity: 0.95 },
+    footnoteText: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "600" },
+  });

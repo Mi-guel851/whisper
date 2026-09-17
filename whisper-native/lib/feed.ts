@@ -302,6 +302,88 @@ export async function fetchMyLikes(userId: string): Promise<Set<string>> {
 }
 
 /* ---------------------------------------------------------------------------
+ * Reposts — REAL server-validated system (202609170003)
+ * One row per (post_id,user_id), RLS owner-only write, realtime enabled.
+ * Quote = new post + quote_post_id FK. Repost = pointer, not copy.
+ * ------------------------------------------------------------------------ */
+
+export type FeedRepostRow = { post_id: string; user_id: string };
+let repostsAvailable: boolean | null = null;
+export function areRepostsAvailable() {
+  return repostsAvailable;
+}
+let quotesAvailable: boolean | null = null;
+export function areQuotesAvailable() {
+  return quotesAvailable;
+}
+/** Repost totals + viewer state for one page — one query, aggregated locally. Empty on error (safe default = no count, never fake zero). */
+export async function fetchRepostStates(
+  postIds: string[],
+  myId: string
+): Promise<{ counts: Record<string, number>; mine: Set<string> }> {
+  const empty = { counts: {} as Record<string, number>, mine: new Set<string>() };
+  if (postIds.length === 0 || repostsAvailable === false) return empty;
+  const { data, error } = await supabase.from("public_feed_reposts").select("post_id,user_id").in("post_id", postIds);
+  if (error) {
+    if (isMissingSchema(error)) repostsAvailable = false;
+    else console.warn("[feed] reposts fetch failed:", error.message);
+    return empty;
+  }
+  repostsAvailable = true;
+  const counts: Record<string, number> = {};
+  const mine = new Set<string>();
+  for (const row of (data || []) as FeedRepostRow[]) {
+    counts[row.post_id] = (counts[row.post_id] ?? 0) + 1;
+    if (row.user_id === myId) mine.add(row.post_id);
+  }
+  return { counts, mine };
+}
+/** Toggles repost with server validation. Returns resulting state or null if feature unavailable (caller falls back to local mirror). Prevents duplicates via PK, blocks deleted/private via RLS/FK. */
+export async function toggleRepost(postId: string, myId: string, currentlyReposted: boolean): Promise<boolean | null> {
+  if (repostsAvailable === false) return null;
+  // Verify original still exists and not deleted/expired; prevents reposting a ghost.
+  const { data: exists, error: checkErr } = await supabase.from("public_feed_posts").select("id,expires_at").eq("id", postId).maybeSingle();
+  if (checkErr) {
+    if (isMissingSchema(checkErr)) {
+      repostsAvailable = false;
+      return null;
+    }
+    throw new Error(checkErr.message);
+  }
+  if (!exists) throw new Error("That post no longer exists.");
+  if (new Date(exists.expires_at).getTime() < Date.now()) throw new Error("That post has expired.");
+
+  const result = currentlyReposted
+    ? await supabase.from("public_feed_reposts").delete().eq("post_id", postId).eq("user_id", myId)
+    : await supabase.from("public_feed_reposts").insert({ post_id: postId, user_id: myId });
+  if (!result.error) {
+    repostsAvailable = true;
+    return !currentlyReposted;
+  }
+  if (isMissingSchema(result.error)) {
+    repostsAvailable = false;
+    return null;
+  }
+  // duplicate (already reposted) — treat as desired state
+  if (result.error.code === "23505") return true;
+  throw new Error(result.error.message);
+}
+/** Maps quoting post id → quoted post id for this page. Only rows that quote appear. */
+export async function fetchQuoteRefs(postIds: string[]): Promise<Record<string, string>> {
+  if (postIds.length === 0 || quotesAvailable === false) return {};
+  const { data, error } = await supabase.from("public_feed_posts").select("id,quote_post_id").in("id", postIds).not("quote_post_id", "is", null);
+  if (error) {
+    if (isMissingSchema(error)) quotesAvailable = false;
+    else console.warn("[feed] quote refs failed:", error.message);
+    return {};
+  }
+  quotesAvailable = true;
+  const refs: Record<string, string> = {};
+  for (const row of (data || []) as { id: string; quote_post_id: string }[]) if (row.quote_post_id) refs[row.id] = row.quote_post_id;
+  return refs;
+}
+
+/* ---------------------------------------------------------------------------
  * Creating
  * ------------------------------------------------------------------------ */
 
@@ -312,6 +394,7 @@ export type CreatePostInput = {
   imageUrl?: string | null;
   imagePreview?: string | null;
   parentPostId?: string | null;
+  quotePostId?: string | null;
 };
 
 /**
@@ -341,6 +424,7 @@ export async function createFeedPost(
       imagePreview: input.imagePreview ?? null,
       pollOptions: input.pollOptions ?? null,
       parentPostId: input.parentPostId ?? null,
+      quotePostId: input.quotePostId ?? null,
     }),
   });
 

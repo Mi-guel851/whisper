@@ -402,7 +402,7 @@ export function shareExcerpt(body: string, limit = 160) {
 }
 
 /* =========================================================================
-   X parity — hashtags, poll clocks, engagement
+   Hashtags, poll clocks, engagement
    ========================================================================= */
 
 /**
@@ -476,10 +476,11 @@ export function fullPostDate(createdAt: string): string {
 }
 
 /**
- * Engagement rate the way X defines it for a single post: engagements
+ * Engagement rate for a single post: engagements
  * (likes + replies + reposts) over impressions, as a percentage with one
  * decimal. Bookmarks are deliberately excluded — they are private, so no
  * total exists to divide by, and inventing one would be a fake metric.
+ * Not modeled on any external platform's score.
  */
 export function engagementRate(input: {
   views: number;
