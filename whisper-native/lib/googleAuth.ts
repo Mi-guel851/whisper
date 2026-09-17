@@ -1,4 +1,3 @@
-import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { Platform } from "react-native";
 
 import { supabase } from "@/lib/supabase";
@@ -31,16 +30,35 @@ const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || WEB_CLIENT_I
 
 let configured = false;
 
+type GoogleSigninApi = typeof import("@react-native-google-signin/google-signin").GoogleSignin;
+
+function getGoogleSignin(): GoogleSigninApi | null {
+  try {
+    return require("@react-native-google-signin/google-signin").GoogleSignin as GoogleSigninApi;
+  } catch {
+    return null;
+  }
+}
+
+export function isGoogleSignInAvailable() {
+  return getGoogleSignin() !== null;
+}
+
 function ensureConfigured() {
   if (configured) return;
-  GoogleSignin.configure({
-    webClientId,
-    scopes: ["profile", "email"],
-    /* The idToken is all Supabase needs; offline access would mint a refresh
-       token nobody in this app consumes. */
-    offlineAccess: false,
-  });
-  configured = true;
+  try {
+    const GoogleSignin = getGoogleSignin();
+    if (!GoogleSignin) return false;
+    GoogleSignin.configure({
+      webClientId,
+      scopes: ["profile", "email"],
+      offlineAccess: false,
+    });
+    configured = true;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export type GoogleSignInResult =
@@ -61,9 +79,14 @@ export const SIGNUPS_CLOSED = !SIGNUPS_OPEN;
  * toast on the same condition). Any other failure surfaces as a message.
  */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
-  ensureConfigured();
-
   try {
+    if (!ensureConfigured()) {
+      return { cancelled: false, error: "Google sign-in is unavailable. Use email login instead." };
+    }
+    const GoogleSignin = getGoogleSignin();
+    if (!GoogleSignin) {
+      return { cancelled: false, error: "Google sign-in is unavailable. Use email login instead." };
+    }
     if (Platform.OS === "android") {
       /* Throws if Play Services are missing/outdated unless we allow the
          recovery dialog — the same prompt the Capacitor plugin showed. */

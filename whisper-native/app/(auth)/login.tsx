@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Background } from "@/components/Background";
 import { GradientButton } from "@/components/GradientButton";
 import { GoogleButton } from "@/components/GoogleButton";
-import { signInWithGoogle, SIGNUPS_CLOSED } from "@/lib/googleAuth";
+import { isGoogleSignInAvailable, signInWithGoogle, SIGNUPS_CLOSED } from "@/lib/googleAuth";
 import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { Field } from "@/components/Input";
@@ -236,7 +236,7 @@ export default function Login() {
                   style={styles.submit}
                 />
 
-                {!SIGNUPS_CLOSED ? (
+                {!SIGNUPS_CLOSED && isGoogleSignInAvailable() ? (
                   <GoogleButton
                     loading={googleBusy}
                     disabled={busy}

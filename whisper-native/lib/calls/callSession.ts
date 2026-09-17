@@ -2,8 +2,9 @@ import InCallManager from "react-native-incall-manager";
 import {
   MediaStream,
   RTCPeerConnection,
+  WEBRTC_AVAILABLE,
   mediaDevices,
-} from "react-native-webrtc";
+} from "./webrtcStub";
 
 /** The wire shape of an ICE candidate, as both sides of the signaling speak it. */
 type NativeCandidateInit = {
@@ -21,11 +22,11 @@ import { supabase } from "@/lib/supabase";
  * The 1:1 voice call — one engine, owned by nobody in particular.
  *
  * A port of the web app's `lib/calls/callSession.ts`, protocol-identical: a
- * native caller and a web callee shake hands through the same broadcast
+  * native caller and a web callee shake hands through the same broadcast
  * channel, the same SDP/ICE shapes, the same retransmission cadences, and the
  * same server bookkeeping (`start_call_log` / `end_call_log` / the call-logs
  * realtime channel). The only platform differences are the media layer —
- * react-native-webrtc in place of the browser's WebRTC — and the audio
+ * native media in place of the browser's WebRTC — and the audio
  * routing, which InCallManager owns (earpiece by default, speaker on toggle).
  *
  * THE WEB MODULE'S ARCHITECTURE, KEPT INTACT
@@ -692,7 +693,7 @@ class CallSession {
       });
     };
 
-    pc.ontrack = (event: { track?: import("react-native-webrtc").MediaStreamTrack; streams?: MediaStream[] }) => {
+    pc.ontrack = (event: { track?: import("./webrtcStub").MediaStreamTrack; streams?: MediaStream[] }) => {
       const stream = (event.streams && event.streams[0]) || null;
       const remote = stream ?? new MediaStream([event.track!]);
       /* React Native only routes remote audio to the hardware when the stream
@@ -976,6 +977,10 @@ class CallSession {
    * the server before it takes the screen.
    */
   async beginIncomingRing(ring: IncomingRing): Promise<boolean> {
+    if (!WEBRTC_AVAILABLE) {
+      this.notice("Voice calls are coming soon on this device.");
+      return false;
+    }
     if (!ring.conversationId || !ring.callerId) return false;
     if (typeof ring.createdAt === "number" && Date.now() - ring.createdAt > RING_WINDOW_MS) return false;
 
@@ -1061,6 +1066,11 @@ class CallSession {
    * ~2s — is what gets answered.
    */
   accept = async () => {
+    if (!WEBRTC_AVAILABLE) {
+      this.notice("Voice calls are coming soon on this device.");
+      this.endLocalCall(true);
+      return;
+    }
     if (this.state.status !== "incoming") return;
     /* Double-tap must not build a second peer connection under the first. */
     if (this.answering) return;
@@ -1198,6 +1208,10 @@ class CallSession {
   /* ------------------------------------------------------------------ */
 
   startCall = async ({ conversationId, peerId }: { conversationId: string; peerId: string }) => {
+    if (!WEBRTC_AVAILABLE) {
+      this.notice("Voice calls are coming soon on this device.");
+      return;
+    }
     if (!this.myId || !conversationId || !peerId) return;
     if (this.state.status !== "idle") return;
 

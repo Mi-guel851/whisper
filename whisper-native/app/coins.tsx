@@ -49,7 +49,7 @@ import type { CoinTransaction, Wallet } from "@/lib/types";
  * Getting that wrong by a factor of 100 is the classic version of this bug, so
  * the conversion lives in one place (`chargeFor`) rather than at the call site.
  */
-export default function Coins() {
+export default function CoinsScreen() {
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
   const { showToast } = useToast();

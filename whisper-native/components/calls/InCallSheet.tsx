@@ -154,13 +154,11 @@ export default function InCallSheet({
       {/* React Native's WebRTC routes remote audio to the hardware only when
           the stream is attached to an RTCView — a 1×1 one, invisible but
           mounted, is the whole point of this element. */}
-      {remoteStreamUrl ? (
-        <RTCViewFallback uri={remoteStreamUrl} />
-      ) : null}
+      {remoteStreamUrl ? <Text style={styles.comingSoon}>Voice calls are coming soon.</Text> : null}
 
-      <View style={styles.bgBase} />
-      <View style={styles.glowGreen} />
-      <View style={styles.glowCyan} />
+      <View pointerEvents="none" style={styles.bgBase} />
+      <View pointerEvents="none" style={styles.glowGreen} />
+      <View pointerEvents="none" style={styles.glowCyan} />
 
       {onMinimize ? (
         <Pressable
@@ -255,24 +253,12 @@ export default function InCallSheet({
   );
 }
 
-/**
- * The remote audio element. `react-native-webrtc`'s RTCView is registered by
- * the native module; requiring it through a lazy indirection keeps the module
- * reference in exactly one place and lets the surface render nothing when
- * there is no stream yet.
- */
-function RTCViewFallback({ uri }: { uri: string }) {
-  const styles = useStyles(makeStyles);
-  const { RTCView } = require("react-native-webrtc") as { RTCView: React.ComponentType<{ streamURL: string; style: object }> };
-  return <RTCView streamURL={uri} style={styles.remoteAudio} />;
-}
-
 const makeStyles = () => StyleSheet.create({
   root: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: CALL_COLORS.island,
   },
-  remoteAudio: { width: 1, height: 1, opacity: 0.01 },
+  comingSoon: { color: COLORS.text, fontSize: 16, textAlign: "center" },
   bgBase: { ...StyleSheet.absoluteFillObject, backgroundColor: CALL_COLORS.island },
   glowGreen: { ...StyleSheet.absoluteFillObject, backgroundColor: CALL_COLORS.glow, opacity: 0.9 },
   glowCyan: { ...StyleSheet.absoluteFillObject, backgroundColor: CALL_COLORS.glowCyan },

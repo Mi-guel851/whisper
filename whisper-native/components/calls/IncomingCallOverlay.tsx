@@ -118,10 +118,10 @@ export default function IncomingCallOverlay({ name, avatarUrl, onAccept, onDecli
     <View style={styles.root}>
       {/* The web's layered background: radial green glow up top, faint cyan
           low right, the vertical green-to-black ramp, then the grid at 20%. */}
-      <View style={styles.bgBase} />
-      <View style={styles.glowGreen} />
-      <View style={styles.glowCyan} />
-      <View style={styles.grid} />
+      <View pointerEvents="none" style={styles.bgBase} />
+      <View pointerEvents="none" style={styles.glowGreen} />
+      <View pointerEvents="none" style={styles.glowCyan} />
+      <View pointerEvents="none" style={styles.grid} />
 
       <View style={styles.content}>
         <View style={styles.header}>

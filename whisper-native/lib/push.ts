@@ -34,14 +34,18 @@ import { COLORS } from "@/lib/theme";
  */
 
 /** Foreground presentation: show the banner rather than swallowing the push. */
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+} catch (error) {
+  console.warn("Notifications not available in Expo Go:", error);
+}
 
 export type PushRouteHint = {
   conversationId?: string;
@@ -72,55 +76,60 @@ export type PushRouteHint = {
 const activeSubscriptions: { remove: () => void }[] = [];
 
 export async function registerForPushNotifications(userId: string): Promise<string | null> {
-  if (!Device.isDevice) {
+  try {
+    if (!Device.isDevice) {
     /* A simulator cannot receive an FCM/APNs token. Silent, because this is
        what every developer sees on their first run. */
-    return null;
-  }
+      return null;
+    }
 
   /* The user's own switch wins. NULL means on (`is distinct from false` in the
      triggers), and a profile row that has not loaded yet must not be read as
      "off". */
-  const { data: profile } = await supabase
+    const { data: profile } = await supabase
     .from("profiles")
     .select("push_notifications")
     .eq("id", userId)
     .maybeSingle();
 
-  if ((profile as { push_notifications?: boolean | null } | null)?.push_notifications === false) {
-    return null;
-  }
+    if ((profile as { push_notifications?: boolean | null } | null)?.push_notifications === false) {
+      return null;
+    }
 
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", {
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync("default", {
       name: "Whisper",
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: COLORS.cyan,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-    });
-  }
+      });
+    }
 
-  const existing = await Notifications.getPermissionsAsync();
-  let status = existing.status;
+    const existing = await Notifications.getPermissionsAsync();
+    let status = existing.status;
 
-  if (status !== "granted") {
-    const requested = await Notifications.requestPermissionsAsync();
-    status = requested.status;
-  }
+    if (status !== "granted") {
+      const requested = await Notifications.requestPermissionsAsync();
+      status = requested.status;
+    }
 
-  if (status !== "granted") return null;
+    if (status !== "granted") return null;
 
   /* `getDevicePushTokenAsync` returns the raw FCM/APNs token the server's
      senders expect. `getExpoPushTokenAsync` would return an Expo relay token,
      which the Edge Functions cannot use — they post straight to FCM. */
-  const token = await Notifications.getDevicePushTokenAsync();
-  const value = token.data;
+    const token = await Notifications.getDevicePushTokenAsync();
+    const value = token.data;
 
-  if (typeof value !== "string" || !value) return null;
+    if (typeof value !== "string" || !value) return null;
 
-  await saveDeviceToken(value, Platform.OS === "ios" ? "ios" : "android");
-  return value;
+    await saveDeviceToken(value, Platform.OS === "ios" ? "ios" : "android");
+    return value;
+  } catch (error) {
+    console.warn("Notifications not available in Expo Go:", error);
+    return null;
+  }
 }
 
 /** Stores the token, preferring the definer RPC over a direct upsert. */
@@ -203,17 +212,22 @@ export function routeHintFromNotification(notification: Notifications.Notificati
 export function handleNotificationResponse(
   handler: (hint: PushRouteHint) => void
 ): () => void {
-  const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    handler(routeHintFromNotification(response.notification));
-  });
+  try {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      handler(routeHintFromNotification(response.notification));
+    });
 
-  activeSubscriptions.push(subscription);
+    activeSubscriptions.push(subscription);
 
-  void Notifications.getLastNotificationResponseAsync().then((response) => {
-    if (response) handler(routeHintFromNotification(response.notification));
-  });
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) handler(routeHintFromNotification(response.notification));
+    });
 
-  return () => subscription.remove();
+    return () => subscription.remove();
+  } catch (error) {
+    console.warn("Notifications not available in Expo Go:", error);
+    return () => {};
+  }
 }
 
 /** Clears the app icon badge. Called when the notifications screen is opened. */
