@@ -3,6 +3,7 @@
 import { memo } from "react";
 import { useAnonNames } from "@/lib/anonNames";
 import { timeAgo, type FeedPost } from "@/lib/feed";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 
 /**
  * The embedded post inside a quote, X style: a bordered card with the quoted
@@ -47,6 +48,9 @@ function FeedQuoteCardBase({ quoted, onOpen }: FeedQuoteCardProps) {
     <button type="button" onClick={() => onOpen(quoted.id)} className="feed-quote">
       <span className="feed-quote-head">
         <span className="feed-quote-author truncate">{nameOf(quoted.author_id)}</span>
+        {/* The quoted post keeps its author's full identity — the mark that
+            follows the name on the original follows it into the quote. */}
+        {quoted.author_verified === true && <VerifiedBadge size="compact" />}
         <span className="feed-dot shrink-0" aria-hidden>
           ·
         </span>

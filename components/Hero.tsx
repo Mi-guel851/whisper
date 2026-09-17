@@ -6,7 +6,6 @@ import AnimatedHeading from "./AnimatedHeading";
 import CountUp from "./home/CountUp";
 import PhoneMockup from "./PhoneMockup";
 import { ButtonLink } from "./Button";
-import DownloadAndroidButton from "./DownloadAndroidButton";
 import ShimmerButton from "./ui/ShimmerButton";
 import { ease, respectMotion, staggerContainer, staggerItem } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
@@ -155,22 +154,11 @@ export default function Hero() {
           </ButtonLink>
         </motion.div>
 
-        {/* The store lockup, not a one-line label: "Download Android app — Get
-            it on Google Play" measured 307px in Roboto and this column gives a
-            320px phone 288px, so the old pill was overflowing its own section.
-            The badge arrangement says the same thing in 142px. */}
-        <motion.div
-          variants={respectMotion(staggerItem, reduced)}
-          className="mt-3 flex justify-center lg:justify-start"
-        >
-          <DownloadAndroidButton
-            variant="ghost"
-            size="sm"
-            lockup="store"
-            label="Download Android app — Get it on Google Play"
-            className="max-w-full"
-          />
-        </motion.div>
+        {/* No store badge here. The hero is the pitch, not the download page:
+            the Play lockup sat under the wordmark's sight-line and crowded
+            the CTA pair, and removing it is what makes the section read
+            clean and premium. The Android offer lives in the banner under
+            the hero, the menu, the closing CTA and the footer. */}
 
         {/* --- Scoreboard ---
             Three stats, two dividers and four gaps measured ~312px — wider
@@ -253,7 +241,7 @@ export default function Hero() {
           {/* Chip: new message arriving (top-left). Mobile positions overlap the
               glass like a real notification — beside the phone, never past the
               viewport edge (see the compact sizing below 40rem). */}
-          <HeroChip side="left" delay={1.0} className="left-[-14%] top-[5%] sm:left-[-24%] sm:top-[7%] xl:left-[-38%]">
+          <HeroChip side="left" delay={1.0} className="left-[-14%] top-[5%] max-[22.5rem]:left-[-6%] sm:left-[-24%] sm:top-[7%] xl:left-[-38%]">
             <span
               aria-hidden
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base"
@@ -272,7 +260,7 @@ export default function Hero() {
           </HeroChip>
 
           {/* Chip: who's on your link right now (top-right). */}
-          <HeroChip side="right" delay={1.35} className="right-[-12%] top-[-3%] sm:right-[-20%] sm:top-[-2%] xl:right-[-32%]">
+          <HeroChip side="right" delay={1.35} className="right-[-12%] top-[-3%] max-[22.5rem]:right-[-4%] sm:right-[-20%] sm:top-[-2%] xl:right-[-32%]">
             <span className="flex shrink-0 -space-x-1" aria-hidden>
               {PILL_AVATARS.map(({ letter, background }) => (
                 <span
@@ -291,7 +279,7 @@ export default function Hero() {
           </HeroChip>
 
           {/* Chip: today's volume (bottom-right). */}
-          <HeroChip side="right" delay={1.7} className="bottom-[15%] right-[-10%] flex-col sm:bottom-[16%] sm:right-[-18%] xl:right-[-28%]">
+          <HeroChip side="right" delay={1.7} className="bottom-[15%] right-[-10%] flex-col max-[22.5rem]:right-[-3%] sm:bottom-[16%] sm:right-[-18%] xl:right-[-28%]">
             <span className="text-center">
               <span className="block text-[22px] font-black leading-none tracking-[-0.03em] text-white">
                 +18
@@ -301,7 +289,7 @@ export default function Hero() {
           </HeroChip>
 
           {/* Chip: a reaction landing (bottom-left). */}
-          <HeroChip side="left" delay={2.05} className="bottom-[3%] left-[-12%] sm:bottom-[4%] sm:left-[-22%] xl:left-[-34%]">
+          <HeroChip side="left" delay={2.05} className="bottom-[3%] left-[-12%] max-[22.5rem]:left-[-5%] sm:bottom-[4%] sm:left-[-22%] xl:left-[-34%]">
             <span aria-hidden className="text-lg leading-none">❤️</span>
             <span>
               <span className="hero-chip-title block">Someone reacted</span>

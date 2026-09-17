@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { Clock3, Loader2, MoreHorizontal } from "lucide-react";
+import { Clock3, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
   compactCount,
@@ -127,6 +127,16 @@ function FeedPostCardBase({
         highlighted ? " is-highlighted" : ""
       }${official ? " feed-post-official" : ""}`}
     >
+      {/* X's context line: a post that reached the feed through your repost
+          says so above the card, and the card below keeps showing the person
+          who actually wrote it. */}
+      {isRoot && reposted && (
+        <p className="feed-repost-context">
+          <Repeat2 size={13} strokeWidth={2.6} aria-hidden />
+          You reposted
+        </p>
+      )}
+
       <div className="flex gap-3">
         <div className="relative flex shrink-0 flex-col items-center">
           <FeedAvatar

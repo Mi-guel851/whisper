@@ -97,14 +97,11 @@ export default function Navbar() {
           ))}
         </nav>
 
+        {/* No store badge in the top bar: at narrow or zoomed widths it
+            collided with the wordmark, and a cleaner bar is a more premium
+            bar. The Android offer lives in the menu sheet, the download
+            banner under the hero, the closing CTA and the footer. */}
         <div className="flex items-center gap-2 lg:justify-self-end">
-          <DownloadAndroidButton
-            variant="ghost"
-            size="sm"
-            lockup="store"
-            className="hidden xl:inline-flex"
-            label="Download the Android app"
-          />
           <ButtonLink
             href="/login"
             variant="ghost"
@@ -124,7 +121,7 @@ export default function Navbar() {
             href="/signup"
             onClick={handleStartWhispering}
             aria-label="Start Whispering"
-            className="premium-button premium-button-primary h-9 px-4 text-[13px] rounded-full inline-flex items-center justify-center gap-2 font-bold whitespace-nowrap sm:px-5"
+            className="nav-start premium-button premium-button-primary h-9 px-4 text-[13px] rounded-full inline-flex items-center justify-center gap-2 font-bold whitespace-nowrap sm:px-5"
           >
             <span className="sm:hidden">Start</span>
             <span className="hidden sm:inline">Start Whispering</span>
@@ -135,7 +132,7 @@ export default function Navbar() {
             onClick={() => setMenuOpen((open) => !open)}
             aria-expanded={menuOpen}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="grid h-9 w-9 place-items-center rounded-xl lg:hidden"
+              className="nav-menu-btn grid h-9 w-9 place-items-center rounded-xl lg:hidden"
             style={{
               color: "var(--bridge-text)",
               background: "var(--fill-2)",
