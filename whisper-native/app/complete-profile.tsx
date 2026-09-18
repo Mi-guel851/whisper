@@ -3,20 +3,20 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { Field } from "@/components/Input";
-import { GradientButton } from "@/components/GradientButton";
-import { Logo } from "@/components/Logo";
-import { Screen } from "@/components/Screen";
+import { GradientText } from "@/components/GradientText";
+import { GhostMark } from "@/components/Logo";
+import { Sheet } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
+import { Screen } from "@/components/Screen";
+import { AuthButton, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
 import { apiBase } from "@/lib/feed";
-import { isProfileComplete, validateUsername, USERNAME_MIN } from "@/lib/profile";
+import { validateUsername, USERNAME_MIN } from "@/lib/profile";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
-import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/lib/toast";
-import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * Complete your profile — the native port of the web app's `/complete-profile`.
@@ -43,6 +43,15 @@ import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
  *
  * The last write is `profiles.profile_completed = true` — the flag the fork on
  * `index` and the auth layout check, so this screen is the only door out.
+ *
+ * THE MATERIAL
+ *
+ * This is the first screen after the auth flow, so it keeps the auth flow's
+ * material: the rim light travelling around a liquid-glass card, the fields that
+ * answer a keystroke, the gradient CTA. It is *not* on the always-dark auth
+ * shell — the user is signed in now and the app's own theme applies, which is
+ * why the kit's theme-aware pieces (`EdgeGlow`, `GlassCard`, `GlowInput`,
+ * `AuthButton`) are used here and `AuthBackground` is not.
  */
 export default function CompleteProfile() {
   const styles = useStyles(makeStyles);
@@ -199,9 +208,12 @@ export default function CompleteProfile() {
     return (
       <Screen edges={["top", "left", "right"]}>
         <View style={styles.signedOut}>
-          <Logo compact />
+          <View style={styles.signedOutMark}>
+            <GhostMark size={30} />
+          </View>
+          <GradientText style={styles.signedOutWordmark}>Whisper</GradientText>
           <Text style={styles.signedOutText}>Sign in to finish setting up your profile.</Text>
-          <GradientButton label="Sign in" onPress={() => router.replace("/(auth)/login")} />
+          <AuthButton label="Sign in" onPress={() => router.replace("/(auth)/login")} style={styles.signedOutCta} />
         </View>
       </Screen>
     );
@@ -210,9 +222,14 @@ export default function CompleteProfile() {
   return (
     <Screen edges={["top", "left", "right"]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {/* The brand hierarchy, kept from the auth screens: mark → wordmark →
+              what this screen is for. */}
           <View style={styles.header}>
-            <Logo compact />
+            <View style={styles.mark}>
+              <GhostMark size={26} />
+            </View>
+            <GradientText style={styles.wordmark}>Whisper</GradientText>
             <Text style={styles.title}>
               {step === 1 ? "Finish setting up" : "Save your recovery phrase"}
             </Text>
@@ -225,120 +242,132 @@ export default function CompleteProfile() {
 
           <View style={styles.stepsRow}>
             {[1, 2].map((n) => (
-              <View key={n} style={[styles.stepDot, n <= step && styles.stepDotOn]} />
+              <View key={n} style={[styles.stepDot, n === step && styles.stepDotOn, n < step && styles.stepDotDone]} />
             ))}
             <Text style={styles.stepLabel}>Step {step} of 2</Text>
           </View>
 
-          {step === 1 ? (
-            <View style={styles.card}>
-              <Field
-                label="Username"
-                icon="at-outline"
-                value={username}
-                onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
-                placeholder={`at least ${USERNAME_MIN} characters`}
-                autoCapitalize="none"
-                autoComplete="username"
-                maxLength={20}
-                editable={!checking}
-                error={usernameError}
-              />
+          <EdgeGlow style={styles.cardEdge} intensity={0.85} radius={RADIUS.xl}>
+            <GlassCard radius={RADIUS.xl} padding={20} noShadow>
+              {step === 1 ? (
+                <View style={styles.cardBody}>
+                  <GlowInput
+                    label="Username"
+                    icon="at-outline"
+                    value={username}
+                    onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+                    placeholder={`at least ${USERNAME_MIN} characters`}
+                    autoCapitalize="none"
+                    autoComplete="username"
+                    maxLength={20}
+                    editable={!checking}
+                    error={usernameError}
+                  />
 
-              <Text style={styles.label}>Country</Text>
-              <Pressable style={styles.picker} onPress={() => setCountrySheet(true)}>
-                <Text style={styles.pickerFlag}>{flagFromCode(countryCode)}</Text>
-                <Text style={styles.pickerValue}>{country ? country.name : countryCode}</Text>
-                <Ionicons name="chevron-down" size={16} color={COLORS.subtle} />
-              </Pressable>
+                  <PickerField
+                    label="Country"
+                    leading={flagFromCode(countryCode)}
+                    value={country ? country.name : countryCode}
+                    onPress={() => setCountrySheet(true)}
+                  />
 
-              <Field
-                label="Phone number"
-                icon="call-outline"
-                value={phone}
-                onChangeText={(value) => setPhone(value.replace(/[^\d\s+()-]/g, ""))}
-                placeholder={country ? `${country.dialCode} ••• ••• ••••` : "Phone number"}
-                keyboardType="phone-pad"
-              />
+                  <GlowInput
+                    label="Phone number"
+                    icon="call-outline"
+                    value={phone}
+                    onChangeText={(value) => setPhone(value.replace(/[^\d\s+()-]/g, ""))}
+                    placeholder={country ? `${country.dialCode} ••• ••• ••••` : "Phone number"}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                  />
 
-              <Pressable
-                style={styles.consentRow}
-                onPress={() => setConsented((value) => !value)}
-              >
-                <Toggle value={consented} onChange={setConsented} />
-                <Text style={styles.consentText}>
-                  I agree to the{" "}
-                  <Text
-                    style={styles.consentLink}
-                    onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
+                  <Pressable
+                    style={styles.consentRow}
+                    onPress={() => setConsented((value) => !value)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: consented }}
                   >
-                    Privacy Policy
-                  </Text>{" "}
-                  and{" "}
-                  <Text
-                    style={styles.consentLink}
-                    onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
+                    <Toggle value={consented} onChange={setConsented} />
+                    <Text style={styles.consentText}>
+                      I agree to the{" "}
+                      <Text
+                        style={styles.consentLink}
+                        onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
+                      >
+                        Privacy Policy
+                      </Text>{" "}
+                      and{" "}
+                      <Text
+                        style={styles.consentLink}
+                        onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
+                      >
+                        Terms of Service
+                      </Text>
+                      .
+                    </Text>
+                  </Pressable>
+
+                  <AuthButton
+                    label="Continue"
+                    icon="arrow-forward"
+                    loading={savingStep1}
+                    disabled={!step1Valid || checking || savingStep1}
+                    onPress={() => void saveStep1()}
+                    style={styles.cta}
+                  />
+                </View>
+              ) : (
+                <View style={styles.cardBody}>
+                  <View style={styles.phraseNotice}>
+                    <Ionicons name="key-outline" size={18} color={COLORS.warning} />
+                    <Text style={styles.phraseNoticeText}>
+                      Write it down and keep it offline. Anyone with this phrase can recover your
+                      account — including you, when the password is gone.
+                    </Text>
+                  </View>
+
+                  <GlowInput
+                    label="Recovery phrase"
+                    icon="shield-checkmark-outline"
+                    value={phrase}
+                    onChangeText={setPhrase}
+                    placeholder="8+ characters you won't forget"
+                    secureTextEntry
+                    autoComplete="off"
+                  />
+                  <GlowInput
+                    label="Repeat it"
+                    icon="shield-checkmark-outline"
+                    value={phraseConfirm}
+                    onChangeText={setPhraseConfirm}
+                    placeholder="Same phrase, again"
+                    secureTextEntry
+                    autoComplete="off"
+                    error={phraseConfirm && phrase !== phraseConfirm ? "The phrases don't match." : null}
+                  />
+
+                  <Pressable
+                    style={styles.consentRow}
+                    onPress={() => setSavedTick((v) => !v)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: savedTick }}
                   >
-                    Terms of Service
-                  </Text>
-                  .
-                </Text>
-              </Pressable>
+                    <Toggle value={savedTick} onChange={setSavedTick} />
+                    <Text style={styles.consentText}>I&apos;ve saved my phrase somewhere safe.</Text>
+                  </Pressable>
 
-              <GradientButton
-                label="Continue"
-                icon="arrow-forward"
-                loading={savingStep1}
-                disabled={!step1Valid || checking}
-                onPress={() => void saveStep1()}
-                style={styles.cta}
-              />
-            </View>
-          ) : (
-            <View style={styles.card}>
-              <View style={styles.phraseNotice}>
-                <Ionicons name="key-outline" size={18} color={COLORS.warning} />
-                <Text style={styles.phraseNoticeText}>
-                  Write it down and keep it offline. Anyone with this phrase can recover your
-                  account — including you, when the password is gone.
-                </Text>
-              </View>
-
-              <Field
-                label="Recovery phrase"
-                icon="shield-checkmark-outline"
-                value={phrase}
-                onChangeText={setPhrase}
-                placeholder="8+ characters you won't forget"
-                secureTextEntry
-                autoComplete="off"
-              />
-              <Field
-                label="Repeat it"
-                icon="shield-checkmark-outline"
-                value={phraseConfirm}
-                onChangeText={setPhraseConfirm}
-                placeholder="Same phrase, again"
-                secureTextEntry
-                autoComplete="off"
-                error={phraseConfirm && phrase !== phraseConfirm ? "The phrases don't match." : null}
-              />
-
-              <Pressable style={styles.consentRow} onPress={() => setSavedTick((v) => !v)}>
-                <Toggle value={savedTick} onChange={setSavedTick} />
-                <Text style={styles.consentText}>I&apos;ve saved my phrase somewhere safe.</Text>
-              </Pressable>
-
-              <GradientButton
-                label="Save and finish"
-                icon="checkmark"
-                loading={savingStep2}
-                disabled={!step2Valid}
-                onPress={() => void saveStep2()}
-                style={styles.cta}
-              />
-            </View>
-          )}
+                  <AuthButton
+                    label="Save and finish"
+                    icon="checkmark"
+                    loading={savingStep2}
+                    disabled={!step2Valid || savingStep2}
+                    onPress={() => void saveStep2()}
+                    style={styles.cta}
+                  />
+                </View>
+              )}
+            </GlassCard>
+          </EdgeGlow>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -367,79 +396,86 @@ export default function CompleteProfile() {
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  flex: { flex: 1 },
-  scroll: { padding: 18, paddingBottom: 48 },
+const makeStyles = () => {
+  const isDark = GLASS.tint === "dark";
 
-  header: { alignItems: "center", gap: 8, marginTop: 12 },
-  title: { color: COLORS.text, fontSize: 22, fontWeight: "900", textAlign: "center" },
-  subtitle: {
-    color: COLORS.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: "center",
-    maxWidth: 320,
-  },
+  return StyleSheet.create({
+    flex: { flex: 1 },
+    scroll: { padding: 18, paddingBottom: 48 },
 
-  stepsRow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", marginTop: 16 },
-  stepDot: { width: 26, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.12)" },
-  stepDotOn: { backgroundColor: COLORS.cyan },
-  stepLabel: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", marginLeft: 4 },
+    header: { alignItems: "center", gap: 6, marginTop: 14 },
+    mark: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(109,63,224,0.08)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
+    },
+    wordmark: { fontSize: 22, fontWeight: "800", letterSpacing: -0.7, marginTop: 8 },
+    title: { color: COLORS.text, fontSize: 22, fontWeight: "800", textAlign: "center", marginTop: 12, letterSpacing: -0.4 },
+    subtitle: {
+      color: COLORS.muted,
+      fontSize: 13,
+      lineHeight: 19,
+      textAlign: "center",
+      maxWidth: 320,
+      marginTop: 4,
+    },
 
-  card: {
-    marginTop: 18,
-    padding: 16,
-    gap: 14,
-    borderRadius: RADIUS.lg,
-    backgroundColor: GLASS.background,
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    ...CARD_SHADOW,
-  },
+    stepsRow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", marginTop: 18 },
+    stepDot: { width: 26, height: 4, borderRadius: 2, backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(22,23,44,0.12)" },
+    stepDotDone: { backgroundColor: COLORS.purple, opacity: 0.6 },
+    stepDotOn: { backgroundColor: COLORS.cyan, opacity: 1 },
+    stepLabel: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", marginLeft: 4 },
 
-  label: { color: COLORS.muted, fontSize: 12.5, fontWeight: "800", marginBottom: -6 },
-  picker: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    padding: 13,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.55)",
-  },
-  pickerFlag: { fontSize: 18 },
-  pickerValue: { flex: 1, color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
+    cardEdge: { marginTop: 18 },
+    cardBody: { gap: 16 },
 
-  consentRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
-  consentText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, flex: 1 },
-  consentLink: { color: COLORS.cyan, fontWeight: "800" },
+    consentRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
+    consentText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, flex: 1 },
+    consentLink: { color: COLORS.cyan, fontWeight: "800" },
 
-  phraseNotice: {
-    flexDirection: "row",
-    gap: 9,
-    padding: 11,
-    borderRadius: RADIUS.md,
-    backgroundColor: "rgba(245,158,11,0.10)",
-    borderWidth: 1,
-    borderColor: "rgba(245,158,11,0.32)",
-  },
-  phraseNoticeText: { flex: 1, color: COLORS.warning, fontSize: 12, lineHeight: 17 },
+    phraseNotice: {
+      flexDirection: "row",
+      gap: 9,
+      padding: 12,
+      borderRadius: RADIUS.md,
+      backgroundColor: "rgba(245,158,11,0.10)",
+      borderWidth: 1,
+      borderColor: "rgba(245,158,11,0.32)",
+    },
+    phraseNoticeText: { flex: 1, color: COLORS.warning, fontSize: 12, lineHeight: 17 },
 
-  cta: { marginTop: 6 },
+    cta: { marginTop: 6 },
 
-  countryList: { maxHeight: 420 },
-  countryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 6,
-  },
-  countryFlag: { fontSize: 18, width: 30 },
-  countryName: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "700" },
-  countryDial: { color: COLORS.subtle, fontSize: 12.5, fontWeight: "700" },
+    countryList: { maxHeight: 420 },
+    countryRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 11,
+      paddingHorizontal: 6,
+    },
+    countryFlag: { fontSize: 18, width: 30 },
+    countryName: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    countryDial: { color: COLORS.subtle, fontSize: 12.5, fontWeight: "700" },
 
-  signedOut: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 28 },
-  signedOutText: { color: COLORS.muted, fontSize: 14, textAlign: "center" },
-});
+    signedOut: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 28 },
+    signedOutMark: {
+      width: 62,
+      height: 62,
+      borderRadius: 31,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(109,63,224,0.08)",
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
+    },
+    signedOutWordmark: { fontSize: 26, fontWeight: "800", letterSpacing: -0.8 },
+    signedOutText: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 20 },
+    signedOutCta: { marginTop: 8, maxWidth: 320 },
+  });
+};

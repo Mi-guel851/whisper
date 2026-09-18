@@ -66,8 +66,12 @@ app/                    the route tree (expo-router, file-based)
     _layout.tsx         the pre-account guard: redirects signed-in users (through the fork)
     onboarding.tsx      the landing — the web hero: pill, word-sweep headline,
                         Create My Link, social proof, the four-step how-it-works
-    login.tsx           signInWithPassword, inline errors, forgot-password link
-    signup.tsx          signUp with the username in metadata
+    login.tsx           signInWithPassword, inline errors, forgot-password link,
+                        then the Google door
+    signup.tsx          Google-first, like the site's /signup — or the Coming Soon
+                        gate while EXPO_PUBLIC_SIGNUPS_OPEN is unset
+    signup-email.tsx    signUp with the username in metadata, behind signup's
+                        secondary door
   (tabs)/
     _layout.tsx         the floating glass tab bar (Feed · DMs · Alerts · Profile);
                         mounts the "Before you whisper..." agreement once per session
@@ -138,6 +142,24 @@ Components worth knowing: `Background` (the gradient wash every screen sits on),
 `CoinTipSheet`, `WhisperCard`, `Input`/`SearchField`, `Toast`, `TabIcon`, and
 `feed/`'s `FeedCard`, `Poll` and `PhotoWhisper`.
 
+`components/ui/` is the auth kit — the material the sign-in flow is built from,
+one import (`@/components/ui`) for all of it:
+
+| Piece | What it is |
+| --- | --- |
+| `EdgeGlow` | the rim light that travels around a card: a diagonal-sized linear gradient (cyan → purple → transparent → cyan) rotating inside a container clipped to the card's shape, 4s per revolution, on the UI thread, with two dimmer copies behind it standing in for the site's `filter: blur(16px)` |
+| `GlassCard` | `expo-blur` at `intensity={40}` / `tint="dark"` under `rgba(20,12,40,0.7)`, a hairline border, the violet wash at the top, and a purple drop shadow. `EdgeGlow` goes *outside* it |
+| `GlowInput` | the text field that answers a keystroke: a 400ms violet→cyan→violet border sweep, a caret burst on the bottom edge, and a gradient focus ring. `components/Input.tsx`'s `Field` and `SearchField` are now wrappers over it, so every field in the app has the effect |
+| `AuthBackground` | `#0a0814` → `#1a0a2e` with a violet centre glow and five bokeh blobs breathing on a 6s loop (radial SVG gradients — native has no CSS blur) |
+| `AuthBrand` | the lockup above every auth card: ghost mark in a circle → gradient wordmark → tagline, in that order and at those sizes |
+| `AuthButton` | the three controls an auth screen may have: gradient CTA, white Google button (the brand's own `G`, ported as SVG), ghost secondary. Haptics, spinner-instead-of-label while loading, `disabled` while a request is in flight |
+| `AuthParts` | headings, the "or" divider, gradient swap/terms links, banners, the back button, and a picker field that matches `GlowInput` |
+| `tokens.ts` | every colour, radius, duration and shadow above, in one place |
+
+The kit respects reduced motion (the rim parks at a fixed angle instead of
+travelling, the blobs stop breathing, the bursts stop) and stops its loops when
+the app is backgrounded.
+
 ## The rules this app follows
 
 * **No white screens.** `#0a0814` behind everything, including the navigation
@@ -146,6 +168,12 @@ Components worth knowing: `Background` (the gradient wash every screen sits on),
   button, with white bold text on a rounded-full shape.
 * **Glass cards.** `expo-blur`, `tint="dark"`, `intensity={40}` — the value in
   `lib/theme.ts` as `GLASS.blurIntensity`, so it is one number, not forty.
+* **The auth flow is Google-first and edge-lit.** `signup` shows the site's one
+  button; the email form is a second screen behind it. Every auth screen stands
+  on `AuthBackground`, carries the `AuthBrand` lockup above the card, and wraps
+  that card in `EdgeGlow` → `GlassCard`. `EXPO_PUBLIC_SIGNUPS_OPEN` still gates
+  account creation exactly as the web's `lib/signupGate.ts` does — closed, the
+  signup screen is the Coming Soon gate.
 * **Motion in reanimated.** Fade-in on mount, spring on press, slide-up for
   sheets.
 * **A save is a pointer, not a copy.** `public_feed_saves` cascades with its
