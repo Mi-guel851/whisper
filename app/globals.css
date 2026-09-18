@@ -1173,8 +1173,7 @@ main[data-surface="dark"]::before {
    row is a visible 10px gap on each side, which reads as the row detaching
    from its container rather than as a press. */
 :where(button, [role="button"], a[href]).w-full:active:not(:disabled),
-.settings-row:active,
-.person-row:active {
+.settings-row:active {
   scale: 0.99;
 }
 
@@ -2192,16 +2191,11 @@ html.viewport-locked body {
   border-radius: 0;
 }
 
-.person-row {
-  transition: background-color var(--dur-fast) var(--ease-out-quint),
-              scale var(--dur-fast) var(--ease-out-quint);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .person-row:hover {
-    background: var(--fill-1);
-  }
-}
+/* `.person-row` used to live here, for components/PersonRow.tsx. The Friends
+   hub renders components/friends/FriendRow.tsx now, which owns its own
+   `.friend-row` rules — including the press feedback this block carried — so
+   the class went with the component. `.person-list` above stays: it is the
+   panel the hub's rows sit in. */
 
 /* --- Chat list (inbox) -------------------------------------------------- */
 
