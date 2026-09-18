@@ -240,7 +240,6 @@ export default function ProfileOptionsSheet({
         variant="sheet"
         size="md"
         glass
-        className="public-profile-theme"
         title={mode === "own" ? "Account options" : profile ? `@${profile.username}` : "Profile"}
         description={
           mode === "own"
@@ -266,7 +265,7 @@ export default function ProfileOptionsSheet({
                 ))}
               </div>
 
-              <div className="mt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }} />
+              <div className="mt-4" style={{ borderTop: "1px solid var(--hairline)" }} />
 
               <div className="mt-4">
                 <LogoutButton />
@@ -279,7 +278,7 @@ export default function ProfileOptionsSheet({
                 <SheetRow
                   icon={UserPlus}
                   label="Sign in"
-                  detail="To follow, report or block this user"
+                  detail="To add, report or block this user"
                   onClick={() => {
                     onClose();
                     router.push("/login");
@@ -330,7 +329,6 @@ export default function ProfileOptionsSheet({
         variant="sheet"
         size="md"
         glass
-        className="public-profile-theme"
         title={`Report @${profile?.username ?? ""}`}
         description="Reports are anonymous. They never see who reported them."
       >
@@ -343,13 +341,7 @@ export default function ProfileOptionsSheet({
                 role="radio"
                 aria-checked={reportReason === entry.key}
                 onClick={() => setReportReason(entry.key)}
-                className="feed-report-reason"
-                data-active={reportReason === entry.key ? "true" : undefined}
-                style={
-                  reportReason === entry.key
-                    ? { borderColor: "rgba(168,85,247,0.5)", background: "rgba(168,85,247,0.1)" }
-                    : undefined
-                }
+                className={`feed-report-reason${reportReason === entry.key ? " is-active" : ""}`}
               >
                 <span className="feed-report-reason-label">{entry.label}</span>
                 <span className="feed-report-reason-hint">{entry.hint}</span>
@@ -382,7 +374,8 @@ export default function ProfileOptionsSheet({
             style={{
               height: 44,
               borderRadius: 12,
-              background: "linear-gradient(135deg, #22d3ee, #a855f7)",
+              background:
+                "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
               fontSize: 14,
             }}
           >
@@ -414,14 +407,16 @@ function SheetRow({ icon: Icon, label, detail, danger = false, onClick }: SheetR
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3.5 p-3 text-left transition-colors hover:bg-white/5"
-      style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}
+      className="flex w-full items-center gap-3.5 p-3 text-left transition-colors hover:bg-[var(--fill-2)]"
+      style={{ borderBottom: "1px solid var(--hairline)" }}
     >
       <span
         className="grid h-9 w-9 flex-none place-items-center rounded-[10px]"
         style={{
-          background: danger ? "rgba(239,68,68,0.12)" : "rgba(139,92,246,0.14)",
-          color: danger ? "#f87171" : "#c4b5fd",
+          background: danger
+            ? "color-mix(in srgb, var(--theme-error) 12%, transparent)"
+            : "color-mix(in srgb, var(--theme-accent-purple) 14%, transparent)",
+          color: danger ? "var(--theme-error)" : "var(--theme-accent-purple)",
         }}
       >
         <Icon size={17} />
@@ -429,11 +424,15 @@ function SheetRow({ icon: Icon, label, detail, danger = false, onClick }: SheetR
       <span className="min-w-0 flex-1">
         <span
           className="block truncate"
-          style={{ fontSize: 14, fontWeight: 600, color: danger ? "#f87171" : "#ffffff" }}
+          style={{
+            fontSize: 14,
+            fontWeight: 600,
+            color: danger ? "var(--theme-error)" : "var(--theme-text)",
+          }}
         >
           {label}
         </span>
-        <span className="block truncate" style={{ fontSize: 12, color: "rgba(255,255,255,0.4)" }}>
+        <span className="block truncate" style={{ fontSize: 12, color: "var(--theme-text-muted)" }}>
           {detail}
         </span>
       </span>

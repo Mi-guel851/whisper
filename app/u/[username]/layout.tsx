@@ -51,7 +51,8 @@ export async function generateMetadata({
 }
 
 export default function ProfileLayout({ children }: Props) {
-  // Public profiles are a deliberately dark, theme-isolated experience. The
-  // user's preference continues to control the rest of the application.
-  return <div className="public-profile-theme">{children}</div>;
+  // Public profiles follow the viewer's global appearance setting — the same
+  // theme contract as every other in-app screen. The cover banner keeps its
+  // own fixed artwork, the way a chosen banner photo would.
+  return <>{children}</>;
 }

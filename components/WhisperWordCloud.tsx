@@ -79,7 +79,7 @@ export default function WhisperWordCloud() {
             morphSeconds={1.2}
             blurPx={8}
             phase={line.phase}
-            className={`${line.size} font-black uppercase tracking-tight text-white/[0.09]`}
+            className={`${line.size} font-black uppercase tracking-tight whisper-word-line`}
           />
         </div>
       ))}

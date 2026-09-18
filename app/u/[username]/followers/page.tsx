@@ -1,12 +1,6 @@
-"use client";
+import Link from "next/link";
+import { Lock } from "lucide-react";
 
-import { useParams } from "next/navigation";
-import FollowListPage from "@/components/profile/FollowListPage";
-
-/** Who follows this user, from their public profile's stats row. */
-export default function UserFollowersPage() {
-  const params = useParams();
-  const username = (params.username as string) ?? "";
-
-  return <FollowListPage mode="target" targetUsername={username} kind="followers" />;
+export default function PrivateFriendsList() {
+  return <main className="min-h-dvh px-6 py-20 text-center" style={{ color: "var(--theme-text)" }}><Lock className="mx-auto mb-4" /><h1 className="text-2xl font-bold">Friends lists are private</h1><p className="mt-3 theme-text-muted">Only the account owner can view their friends.</p><Link className="mt-6 inline-block theme-accent-text" href="/friends?tab=friends">View your friends</Link></main>;
 }

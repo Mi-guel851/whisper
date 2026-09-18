@@ -61,7 +61,7 @@ export default function SettingsPage() {
       <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/20 blur-[150px]" />
       <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />
 
-      <div className="relative z-10 mx-auto max-w-xl">
+      <div className="relative z-10 mx-auto max-w-2xl">
         <BackButton />
 
         <h1 className="page-title mb-8">Settings</h1>
