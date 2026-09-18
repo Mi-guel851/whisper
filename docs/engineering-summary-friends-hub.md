@@ -70,11 +70,16 @@ every other migration here — by hand, against the database.
   properties above, including that every class they reference exists in
   `globals.css`.
 
+## Superseded
+
+* `components/PersonRow.tsx` was removed. `components/friends/FriendRow.tsx`
+  replaces it and adds what this screen needed: the presence ring, the meta
+  chip strip, and controls that sit *outside* the tap target instead of nested
+  inside it. Nothing imported it after the rebuild — `app/friends/page.tsx` was
+  its only consumer.
+
 ## Still open
 
-* `components/PersonRow.tsx` is now unused (the hub uses `components/friends/FriendRow.tsx`,
-  which adds the ring, meta chips and the sibling controls). Left in place
-  deliberately — delete it if nothing else adopts it.
 * `whisper-native/app/friends.tsx` still renders the older four-tab screen; the
   native port pairs with `lib/friends.ts` and would need its own pass to match
   this hierarchy.
