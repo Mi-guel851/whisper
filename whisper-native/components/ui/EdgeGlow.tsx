@@ -62,6 +62,18 @@ import { useReducedMotion } from "./useReducedMotion";
  *   <GlassCard>{children}</GlassCard>
  * </EdgeGlow>
  * ```
+ *
+ * NOT THE OTHER `EdgeGlow`
+ *
+ * `components/profile/CoverBanner.tsx` exports a component by the same name: a
+ * static two-pixel cyan→purple **seam** with a bloom under it, drawn along the
+ * bottom edge of the profile's cover banner, whose comment says it was exported
+ * "for the auth screens' header treatment". That intention is what this file
+ * answers — a seam is a rule, and the brief's edge lighting moves around the
+ * whole card. The two are unrelated in code and in what they draw, they live in
+ * different modules, and the profile's is used only inside its own banner. The
+ * seam would read better as `HeaderSeam`; renaming it belongs in a change that
+ * touches the profile screen, not in this one.
  */
 
 type EdgeGlowProps = {
