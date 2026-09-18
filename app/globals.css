@@ -8379,7 +8379,19 @@ body { scroll-behavior: smooth; }
   border-bottom: 1px solid var(--hairline);
   padding-bottom: 0.6rem;
   margin-bottom: 0.35rem;
-}ze: 0.82rem;
+}
+
+.notif-bell-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--theme-text-secondary);
+}
+
+.notif-bell-label strong {
+  color: var(--theme-text);
+  font-size: 0.82rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -10821,7 +10833,3 @@ body { scroll-behavior: smooth; }
 /* Decorative Discover artwork keeps white ink in both appearance modes. */
 .discover-page .on-dark .text-white { color: #fff; }
 .discover-page .on-dark .text-white\/80 { color: rgba(255,255,255,.86); }
-ecorative Discover artwork keeps white ink in both appearance modes. */
-.discover-page .on-dark .text-white { color: #fff; }
-.discover-page .on-dark .text-white\/80 { color: rgba(255,255,255,.86); }
-hite\/80 { color: rgba(255,255,255,.86); }
