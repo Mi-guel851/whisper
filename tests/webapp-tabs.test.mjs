@@ -54,9 +54,45 @@ ok(
     /onClick=\{\(\) => switchTab\(tab\.id\)\}/.test(app)
 );
 ok("the Whispers tab always carries its red notification dot", /wwa-tab-dot/.test(app) && /wwa-tab-dot/.test(css));
+/* The premium pass moved the tab row from a text-only sticky bar under the site
+   navbar to a real bottom navigation: icon over label, 44px tap targets, and a
+   2px x 20px gradient pill under the active tab instead of a full-width
+   underline. These three assertions encode that contract. */
 ok(
-  "the active tab is lilac text with a solid purple underline",
-  /\.wwa-tab\.is-active \{[^}]*color: #a78bfa;[^}]*border-bottom: 2px solid #7c3aed;/.test(css)
+  "the active tab is lilac and its marker is a 2px x 20px gradient pill",
+  /\.wwa-tab\.is-active \{[^}]*color: #a78bfa;/.test(css) &&
+    /\.wwa-tab-pill \{[^}]*width: 20px;[^}]*height: 2px;[^}]*linear-gradient\(90deg, #7c3aed, #db2777\);/.test(css) &&
+    /\.wwa-tab\.is-active \.wwa-tab-pill \{\s*opacity: 1;\s*\}/.test(css)
+);
+ok(
+  "each tab is an icon over a 9px label with a 44px minimum tap target",
+  /<span className="wwa-tab-icon">/.test(app) &&
+    /<span className="wwa-tab-label">\{tab\.label\}<\/span>/.test(app) &&
+    /\.wwa-tab \{[^}]*min-height: 44px;[^}]*font-size: 9px;/.test(css)
+);
+ok(
+  "the bar is bottom chrome: app background, hairline top border, safe-area padding",
+  /\.wwa-tabbar \{[^}]*background: #0a0a0f;[^}]*border-top: 0\.5px solid #1e1e28;/.test(css) &&
+    /\.wwa-tabbar \{[^}]*padding: 5px 8px calc\(14px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(css) &&
+    /\.wwa-tab \{[^}]*transition: color 150ms ease;/.test(css)
+);
+ok(
+  "the app bar is 52px, flat app background, hairline underline, no blur",
+  /\.wwa-navbar \{[^}]*height: 52px;[^}]*background: #0a0a0f;[^}]*border-bottom: 0\.5px solid #1e1e28;/.test(css) &&
+    !/backdrop-filter/.test(css)
+);
+ok(
+  "the logo is a gradient mark with an inline ghost glyph beside the wordmark",
+  /<span className="wwa-logo" aria-hidden="true">\s*<WwaIcon name="ghost" size=\{16\} \/>/.test(app) &&
+    /\.wwa-logo \{[^}]*background: linear-gradient\(135deg, #7c3aed, #db2777\);/.test(css) &&
+    /<span className="wwa-wordmark">Whisper<\/span>/.test(app)
+);
+ok(
+  "the app bar carries search, bell and avatar spaced 14px apart",
+  /wwa-nav-actions \{[^}]*gap: 14px;/.test(css) &&
+    /name="search" size=\{18\}/.test(app) &&
+    /name="bell" size=\{18\}/.test(app) &&
+    /className="wwa-nav-avatar"/.test(app)
 );
 ok(
   "switching tabs snaps the scroller back to the top",
@@ -92,7 +128,10 @@ for (const copy of [
   "Buy more",
   "Transfer",
   "LIVE",
-  "Public feed · whispers from across the app",
+  "Whispers from across the app, live right now.",
+  "YOUR SPACE",
+  "Wallet Address",
+  "via Paystack",
 ]) {
   ok(`home shows “${copy}”`, app.includes(copy));
 }
@@ -136,9 +175,12 @@ for (const copy of [
   "WHISPERS – 7YSK – EA2V – DVB1 – QCEP",
   "Copy address",
   "Copied!",
+  "Copied ✓",
+  "No whispers yet",
+  "Share my link",
   "POPULAR",
   "Buy now",
-  "Added!",
+  "Added ✓",
   "Charged via Paystack",
   "Wallet History",
   "4 of 20+",
@@ -157,7 +199,10 @@ ok(
   "the segmented control is a second state switch, not a second nav",
   /const \[segment, setSegment\] = useState<WhisperSegment>/.test(app)
 );
-ok("the reveal, copy and buy confirmations reset after 1.5s", (app.match(/1500/g) || []).length >= 3);
+/* Copy confirmations hold for 1.5s; the buy button's "Added ✓" receipt for
+   1.2s — both per the interaction spec. */
+ok("copy confirmations reset after 1.5s", (app.match(/1500/g) || []).length >= 2);
+ok("the buy confirmation resets after 1.2s", /\[pack\.id\]: false \}\)\), 1200\);/.test(app));
 
 console.log("\nthe design system is hardcoded literals, never variables");
 
@@ -181,10 +226,47 @@ for (const literal of [
   ok(`the stylesheet hardcodes ${literal}`, css.includes(literal));
 }
 ok("no CSS variable sneaks in for a brand color", !/var\(--/.test(css));
-ok("the tab bar owns its sticky, full-width chrome", /\.wwa-tabbar \{[^}]*position: sticky;[^}]*background: #0a0a0f;/.test(css));
+/* The bar is no longer sticky chrome at the top of the scroller — it is the
+   shell's bottom navigation, a flex sibling of the scroller (asserted above),
+   so it can never cut content off. */
 ok(
-  "tab switches fade and rise in 150ms",
-  /@keyframes wwaFadeSlide/.test(css) && /\.wwa-panel \{[^}]*animation: wwaFadeSlide 150ms ease;/.test(css)
+  "the tab bar is shell chrome, not an overlay",
+  /\.wwa-tabbar \{[^}]*flex: none;[^}]*z-index: 30;/.test(css) &&
+    /\.wwa-panels \{[^}]*padding-bottom: 28px;/.test(css)
+);
+ok(
+  "tab switches fade and rise 4px in 150ms",
+  /@keyframes wwaFadeSlide \{\s*from \{\s*opacity: 0;\s*transform: translateY\(4px\);/.test(css) &&
+    /\.wwa-panel \{[^}]*animation: wwaFadeSlide 150ms ease;/.test(css)
+);
+ok(
+  "feed filters fade their content in 100ms",
+  /@keyframes wwaFeedIn/.test(css) &&
+    /\.wwa-feed-list \{[^}]*animation: wwaFeedIn 100ms ease;/.test(css) &&
+    /<div className="wwa-feed-list" key=\{feedFilter\}>/.test(app)
+);
+ok(
+  "the glow orbs are inert and painted beneath the card content",
+  (app.match(/className="wwa-(hero|wallet)-orb/g) || []).length === 4 &&
+    new RegExp("\\.wwa-(hero|wallet)-orb \\{[^}]*pointer-events: none;").test(css) &&
+    /\.wwa-hero-orb \{[^}]*z-index: 0;/.test(css) &&
+    /\.wwa-hero-inner \{[^}]*z-index: 1;/.test(css) &&
+    /\.wwa-wallet-orb \{[^}]*z-index: 0;/.test(css) &&
+    /\.wwa-wallet-inner \{[^}]*z-index: 1;/.test(css)
+);
+ok(
+  "the live badges pulse at 1.5s",
+  /animation: wwaPulse 1\.5s ease infinite;/.test(css)
+);
+ok(
+  "the POPULAR pack is a 1px brand border on the darkest surface",
+  /\.wwa-pack\.is-popular \{[^}]*border: 1px solid #7c3aed;[^}]*background: #12091f;/.test(css) &&
+    /border-radius: 0 14px 0 14px;/.test(css)
+);
+ok(
+  "cards step their border up on hover, 150ms",
+  /\.wwa-card \{[^}]*transition: border-color 150ms ease;/.test(css) &&
+    (css.match(/border-color: #2a2a3a;/g) || []).length >= 5
 );
 ok(
   "the tab content scrolls inside a hidden scrollbar",
@@ -192,16 +274,41 @@ ok(
     /\.wwa-scroll::-webkit-scrollbar \{\s*display: none;\s*\}/.test(css)
 );
 ok("readability caps at a centered 900px", /max-width: 900px;/.test(css));
-ok("grids collapse to one column below 600px", /@media \(max-width: 600px\)/.test(css));
+ok("narrow screens get their own tuning block", /@media \(max-width: 600px\)/.test(css) && /\.wwa-page \{\s*padding-top: 88px;/.test(css));
 
-console.log("\ntype never drops below 11px");
+/* The premium pass introduces 9-10px type for micro-labels, uppercase section
+   labels and timestamps — the sizes the spec calls for. Body copy does not
+   move: it stays at 13px and above. Both halves of that rule are asserted. */
+console.log("\n9px micro-labels, but body copy never drops below 13px");
 
 const fontSizes = [...css.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
-ok(`every font-size is >= 11px (found ${fontSizes.length} declarations)`, fontSizes.length > 0);
+ok(`every font-size is >= 9px (found ${fontSizes.length} declarations)`, fontSizes.length > 0);
 for (const size of fontSizes) {
-  assert.ok(size >= 11, `font-size ${size}px is below the 11px floor`);
+  assert.ok(size >= 9, `font-size ${size}px is below the 9px micro-label floor`);
 }
 console.log(`  ok   smallest size is ${Math.min(...fontSizes)}px`);
+
+for (const [selector, floor] of [
+  [".wwa-post-body", 13],
+  [".wwa-whisper-preview-line", 13],
+  [".wwa-sent-text", 13],
+  [".wwa-whisper-revealed", 13],
+  [".wwa-feature-title", 14],
+  [".wwa-tap-title", 13],
+  [".wwa-pack-amount", 22],
+  [".wwa-wallet-balance", 34],
+  [".wwa-hero-title", 26],
+  [".wwa-search input", 13],
+]) {
+  const block = new RegExp(`\\${selector.replace(".", "")} \\{[^}]*font-size: ([\\d.]+)px;`);
+  const match = css.match(new RegExp(`${selector.replace(/[.]/g, "\\.")} \\{[^}]*font-size: ([\\d.]+)px;`));
+  assert.ok(match, `${selector} declares a font-size`);
+  assert.ok(
+    Number(match[1]) >= floor,
+    `${selector} is ${match[1]}px, below its ${floor}px floor`
+  );
+}
+console.log("  ok   every reading-surface selector holds its floor");
 
 console.log("\neverything is inline — no external assets or icon libraries");
 
