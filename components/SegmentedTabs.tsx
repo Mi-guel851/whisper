@@ -10,6 +10,12 @@ export type SegmentedTab<T extends string> = {
   label: string;
   /** Rendered as a pill on the tab. Omit or pass 0 to hide. */
   badge?: number;
+  /**
+   * Optional glyph before the label. Kept as a node rather than an icon name
+   * so the control stays free of an icon-library dependency; callers pass a
+   * lucide element sized ~14.
+   */
+  icon?: React.ReactNode;
 };
 
 type SegmentedTabsProps<T extends string> = {
@@ -19,6 +25,12 @@ type SegmentedTabsProps<T extends string> = {
   /** Accessible name for the group, e.g. "Friends sections". */
   label: string;
   className?: string;
+  /**
+   * Drops the control's own glass so it can sit inside a larger glass surface
+   * (the Friends hub's sticky deck) without stacking two films — two
+   * translucent layers over each other is where "frosted" turns to "muddy".
+   */
+  bare?: boolean;
 };
 
 /**
@@ -40,6 +52,7 @@ export default function SegmentedTabs<T extends string>({
   onChange,
   label,
   className = "",
+  bare = false,
 }: SegmentedTabsProps<T>) {
   const reduced = useSafeReducedMotion();
   // Scopes the shared layout animation to this instance, so two segmented
@@ -51,12 +64,16 @@ export default function SegmentedTabs<T extends string>({
       role="tablist"
       aria-label={label}
       className={`relative flex gap-1 rounded-2xl p-1 ${className}`}
-      style={{
-        background: "var(--theme-glass)",
-        border: "1px solid var(--theme-glass-border)",
-        backdropFilter: "blur(20px)",
-        WebkitBackdropFilter: "blur(20px)",
-      }}
+      style={
+        bare
+          ? undefined
+          : {
+              background: "var(--theme-glass)",
+              border: "1px solid var(--theme-glass-border)",
+              backdropFilter: "blur(20px)",
+              WebkitBackdropFilter: "blur(20px)",
+            }
+      }
     >
       {tabs.map((tab) => {
         const active = tab.value === value;
@@ -91,6 +108,11 @@ export default function SegmentedTabs<T extends string>({
               // colour is one cascade change away from being invisible.
               style={{ color: active ? "#ffffff" : "var(--theme-text-muted)" }}
             >
+              {tab.icon && (
+                <span className="segmented-icon" aria-hidden>
+                  {tab.icon}
+                </span>
+              )}
               {tab.label}
             </span>
 

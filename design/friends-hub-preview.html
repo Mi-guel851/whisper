@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Whisper — Friends hub (design preview)</title>
+<!--
+  A static, self-contained preview of the redesigned Friends hub.
+
+  It links the SAME stylesheet the app ships (app/globals.css) and uses the
+  SAME class names the components use, so what renders here is the real
+  material: the real glass films, the real token values, the real light/dark
+  palettes. Only the layout utilities the React components get from Tailwind
+  are shimmed below, and the data is mock.
+
+  Not part of the bundle: this file is a design review surface, not a route.
+-->
+<link rel="stylesheet" href="../app/globals.css" />
+<style>
+  /* ---- shims for the handful of layout utilities the components use ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #07070c;
+    color: var(--theme-text);
+    font-family: var(--font-inter);
+    -webkit-font-smoothing: antialiased;
+  }
+  html[data-theme="light"] body { background: #e9ecf7; }
+
+  .u-flex { display: flex; }
+  .u-col { display: flex; flex-direction: column; }
+  .u-center { align-items: center; }
+  .u-between { justify-content: space-between; }
+  .u-min0 { min-width: 0; }
+  .u-flex1 { flex: 1 1 auto; }
+  .u-none { flex: none; }
+  .u-wrap { flex-wrap: wrap; }
+  .u-gap-sm { gap: 0.3rem; }
+  .u-gap { gap: 0.6rem; }
+  .u-mt { margin-top: 0.6rem; }
+  .u-mt-lg { margin-top: 1.1rem; }
+  button { font-family: inherit; }
+
+  /* ---- preview chrome (not part of the product) ---- */
+  .pv-stage {
+    display: flex;
+    min-height: 100vh;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 0.75rem 3rem;
+  }
+  .pv-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 0.4rem 0.5rem;
+    background: rgba(18,18,26,0.86);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    position: sticky;
+    top: 0.75rem;
+    z-index: 60;
+  }
+  html[data-theme="light"] .pv-controls {
+    border-color: rgba(22,23,44,0.12);
+    background: rgba(255,255,255,0.92);
+    box-shadow: 0 10px 30px rgba(38,43,90,0.14);
+  }
+  .pv-controls button {
+    height: 2rem;
+    padding-inline: 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #9a9aa8;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  html[data-theme="light"] .pv-controls button { color: #5b6180; }
+  .pv-controls button[aria-pressed="true"] {
+    background: linear-gradient(135deg, var(--theme-accent-purple), var(--theme-accent-pink));
+    color: #fff;
+  }
+  .pv-caption {
+    max-width: 28rem;
+    text-align: center;
+    color: #8c8c9a;
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+  html[data-theme="light"] .pv-caption { color: #5b6180; }
+
+  /* The app's own column: max-w-2xl with px-6, exactly like the page. */
+  .pv-shell {
+    width: 100%;
+    max-width: 26rem;
+    padding: 0 1.5rem 6rem;
+    border-radius: 2rem;
+    overflow: hidden;
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-glass-border);
+    box-shadow: 0 40px 120px rgba(0,0,0,0.55);
+  }
+  html[data-theme="light"] .pv-shell { box-shadow: 0 40px 90px rgba(38,43,90,0.18); }
+
+  .pv-panel { display: none; }
+  body[data-tab="discover"] .pv-panel[data-panel="discover"],
+  body[data-tab="active"] .pv-panel[data-panel="active"],
+  body[data-tab="requests"] .pv-panel[data-panel="requests"],
+  body[data-tab="friends"] .pv-panel[data-panel="friends"] { display: block; }
+
+  .pv-tabbar {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 0.25rem;
+    margin: 1.5rem -1.5rem -6rem;
+    border-top: 1px solid var(--theme-nav-border);
+    padding: 0.55rem 0.5rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+    background: var(--theme-nav-bg);
+  }
+  .pv-tabbar span { color: var(--theme-nav-inactive); display: grid; place-items: center; }
+  .pv-tabbar span[data-on] { color: var(--theme-nav-active-text); }
+
+  .pv-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 2rem;
+    padding-inline: 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--theme-glass-border);
+    background: var(--fill-1);
+    color: var(--theme-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 650;
+  }
+
+  /* Section rhythm used by the page's own wrappers. */
+  .pv-section { margin-top: 1.6rem; }
+  .pv-stack { display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .pv-sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(4,4,10,0.6);
+    backdrop-filter: blur(10px) saturate(140%);
+  }
+  body[data-sheet="open"] .pv-sheet-scrim { display: flex; }
+  .pv-sheet {
+    width: 100%;
+    max-width: 26rem;
+    margin-bottom: 0.5rem;
+    border-radius: 1.75rem;
+    background: var(--theme-surface-solid);
+    border: 1px solid var(--theme-glass-border);
+    box-shadow: var(--elev-5), var(--elev-rim);
+    overflow: hidden;
+  }
+  .pv-sheet-grab { display: flex; justify-content: center; padding-top: 0.75rem; }
+  .pv-sheet-grab i { display: block; width: 2.5rem; height: 0.25rem; border-radius: 999px; background: var(--fill-4); }
+  .seg-root { position: relative; display: flex; gap: 0.25rem; border-radius: 1rem; padding: 0.25rem; }
+  .segmented-tab {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.35rem;
+    background: transparent;
+    cursor: pointer;
+  }
+  .seg-pill {
+    position: absolute;
+    inset: 0;
+    display: none;
+    border-radius: 0.75rem;
+    background: linear-gradient(135deg, var(--theme-accent-purple), var(--theme-accent-pink));
+    box-shadow: var(--elev-2);
+  }
+  .segmented-tab[data-on] .seg-pill { display: block; }
+  .seg-label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--theme-text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .segmented-tab[data-on] .seg-label { color: #fff; }
+  .seg-badge {
+    display: grid;
+    height: 1rem;
+    min-width: 1rem;
+    place-items: center;
+    border-radius: 999px;
+    padding-inline: 0.25rem;
+    background: color-mix(in srgb, var(--theme-accent-purple) 26%, transparent);
+    color: var(--theme-accent-purple);
+    font-size: 0.625rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+  }
+  .segmented-tab[data-on] .seg-badge { background: rgba(255,255,255,0.28); color: #fff; }
+
+  .pv-kebab {
+    display: grid; width: 2.35rem; height: 2.35rem; place-items: center;
+    border-radius: 999px; border: 1px solid var(--theme-glass-border);
+    background: var(--fill-1); color: var(--theme-text-secondary);
+  }
+</style>
+</head>
+<body data-tab="discover">
+
+<div class="pv-stage">
+  <div class="pv-controls" role="group" aria-label="Preview controls">
+    <button type="button" data-jump="discover" aria-pressed="true">Discover</button>
+    <button type="button" data-jump="active" aria-pressed="false">Active</button>
+    <button type="button" data-jump="requests" aria-pressed="false">Requests</button>
+    <button type="button" data-jump="friends" aria-pressed="false">Friends</button>
+    <button type="button" id="pv-theme">Light</button>
+    <button type="button" id="pv-sheet">Action sheet</button>
+  </div>
+
+  <p class="pv-caption">
+    Design preview of the rebuilt Friends hub — real stylesheet, real class names, mock data.
+    Tap through the tabs, switch themes, and open a person's action sheet.
+  </p>
+
+  <main class="pv-shell theme-bg-gradient">
+    <div style="padding-top:1.5rem">
+      <span class="pv-back">← Back</span>
+    </div>
+
+    <!-- ── Hero ─────────────────────────────────────────────────────────── -->
+    <header class="friends-hero u-mt-lg">
+      <span class="friends-aurora" aria-hidden="true"></span>
+      <div class="u-flex u-center u-gap" style="gap:0.875rem">
+        <span class="friends-tile" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </span>
+        <div class="u-min0 u-flex1">
+          <h1 class="page-title" style="margin:0">Friends</h1>
+          <p class="friends-tagline">Meet Whisper users anonymously.</p>
+        </div>
+        <button type="button" class="friends-invite">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5"/></svg>
+          Invite
+        </button>
+      </div>
+
+      <div class="friends-stats" role="group" aria-label="Friend counts">
+        <button type="button" class="friends-stat" data-jump-chip="friends">
+          <span class="friends-stat-dot" style="background:var(--theme-accent-purple)"></span><b>6</b><span>friends</span>
+        </button>
+        <button type="button" class="friends-stat" data-active data-jump-chip="active">
+          <span class="friends-stat-dot" style="background:var(--theme-success)"></span><b>7</b><span>online</span>
+        </button>
+        <button type="button" class="friends-stat" data-jump-chip="requests">
+          <span class="friends-stat-dot" style="background:var(--theme-warning)"></span><b>2</b><span>requests</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ── Control deck ─────────────────────────────────────────────────── -->
+    <div class="friends-deck">
+      <div class="friend-search">
+        <svg class="friend-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input class="friend-search-input" type="search" placeholder="Search friends…" aria-label="Search friends" />
+      </div>
+
+      <div role="tablist" aria-label="Friends sections" class="seg-root">
+        <button class="segmented-tab" type="button" role="tab" data-jump="discover" data-on>
+          <span class="seg-pill"></span>
+          <span class="seg-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.9 6.4-6.4 2.9 2.9-6.4z"/></svg>Discover</span>
+        </button>
+        <button class="segmented-tab" type="button" role="tab" data-jump="active">
+          <span class="seg-pill"></span>
+          <span class="seg-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>Active<span class="seg-badge">7</span></span>
+        </button>
+        <button class="segmented-tab" type="button" role="tab" data-jump="requests">
+          <span class="seg-pill"></span>
+          <span class="seg-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg>Requests<span class="seg-badge">2</span></span>
+        </button>
+        <button class="segmented-tab" type="button" role="tab" data-jump="friends">
+          <span class="seg-pill"></span>
+          <span class="seg-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>Friends</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Discover ─────────────────────────────────────────────────────── -->
+    <div class="pv-panel" data-panel="discover">
+      <section class="friend-section" aria-labelledby="pv-online">
+        <div class="friend-section-head">
+          <h2 id="pv-online" class="eyebrow friend-section-title"><span class="friend-live-dot"></span>Online now</h2>
+          <span class="friend-section-count">7 people</span>
+          <span class="friend-section-spacer"></span>
+          <button type="button" class="friend-section-action" data-jump="active">See all</button>
+        </div>
+        <div class="friend-rail">
+          <button type="button" class="rail-tile">
+            <span class="avatar-shell avatar-ring" data-online style="width:58px;height:58px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/adventurer/svg?seed=EchoHalo" alt="" /></span><span class="presence-dot"></span></span>
+            <span class="rail-name">EchoHalo</span>
+          </button>
+          <button type="button" class="rail-tile">
+            <span class="avatar-shell avatar-ring" data-online style="width:58px;height:58px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/lorelei/svg?seed=EmberGhost" alt="" /></span><span class="presence-dot"></span></span>
+            <span class="rail-name">EmberGhost</span>
+          </button>
+          <button type="button" class="rail-tile">
+            <span class="avatar-shell avatar-ring" data-online style="width:58px;height:58px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/notionists/svg?seed=LunarOwl" alt="" /></span><span class="presence-dot"></span></span>
+            <span class="rail-name">LunarOwl</span>
+          </button>
+          <button type="button" class="rail-tile rail-tile-more">
+            <span class="rail-more"><span>+4</span></span>
+            <span class="rail-name">more</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="friend-section">
+        <button type="button" class="requests-card" data-jump="requests">
+          <span class="requests-glow" aria-hidden="true"></span>
+          <span class="requests-faces" aria-hidden="true">
+            <span class="requests-face"><span class="avatar-shell" style="width:44px;height:44px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/open-peeps/svg?seed=VoidWisp" alt="" /></span></span></span>
+            <span class="requests-face"><span class="avatar-shell" style="width:44px;height:44px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/personas/svg?seed=NeonDrift" alt="" /></span></span></span>
+          </span>
+          <span class="requests-copy">
+            <span class="requests-title">2 friend requests<span class="requests-pulse"></span></span>
+            <span class="requests-detail">VoidWisp and 1 other want to connect.</span>
+          </span>
+          <span class="requests-cta">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+            <span>Review</span>
+          </span>
+        </button>
+      </section>
+
+      <section class="friend-section">
+        <div class="friend-section-head">
+          <h2 class="eyebrow friend-section-title">Find people</h2>
+        </div>
+        <div class="match-card">
+          <span class="match-card-glow" aria-hidden="true"></span>
+          <span class="match-card-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg>
+          </span>
+          <span class="match-card-copy">
+            <span class="match-card-title">Find a Match</span>
+            <span class="match-card-detail">Sweep for people active in your region — your chosen country only, never a location.</span>
+          </span>
+          <button type="button" class="match-card-scan">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+            Scan
+          </button>
+        </div>
+      </section>
+
+      <section class="friend-section">
+        <div class="friend-section-head">
+          <h2 class="eyebrow friend-section-title">People you may know</h2>
+          <span class="friend-section-count">4 people</span>
+        </div>
+        <ul class="person-list friend-list">
+          <li class="friend-row">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/micah/svg?seed=SilentFern" alt="" /></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">SilentFern.2043</span></span>
+                <span class="friend-row-sub">New on Whisper</span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Add SilentFern">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options"><span class="pv-kebab" style="border:0;background:transparent;width:auto;height:auto">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </span></button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/adventurer/svg?seed=NeonDrift" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">NeonDrift.8821</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Add NeonDrift">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/notionists/svg?seed=PaperLantern" alt="" /></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">PaperLantern.1177</span></span>
+                <span class="friend-row-sub">New on Whisper</span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Add PaperLantern">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+        </ul>
+        <button type="button" class="friend-more">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+          Show more people
+        </button>
+      </section>
+    </div>
+
+    <!-- ── Active ───────────────────────────────────────────────────────── -->
+    <div class="pv-panel" data-panel="active">
+      <section class="friend-section">
+        <div class="friend-section-head">
+          <h2 class="eyebrow friend-section-title"><span class="friend-live-dot"></span>Online right now</h2>
+          <span class="friend-section-count">5 people</span>
+          <span class="friend-section-spacer"></span>
+          <button type="button" class="friend-section-action" data-jump="discover">Find a Match</button>
+        </div>
+        <ul class="person-list friend-list">
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/adventurer/svg?seed=EchoHalo" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">EchoHalo.3468</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Message EchoHalo">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/lorelei/svg?seed=EmberGhost" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">EmberGhost.9021</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Message EmberGhost">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/micah/svg?seed=NeonDrift" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">NeonDrift.8821</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Add NeonDrift">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/personas/svg?seed=HollowRain" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">HollowRain.5510</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <span class="friend-chip-static" data-warning>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Pending
+              </span>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- ── Requests ─────────────────────────────────────────────────────── -->
+    <div class="pv-panel" data-panel="requests">
+      <section class="friend-section">
+        <div class="friend-section-head">
+          <h2 class="eyebrow friend-section-title">Wants to be friends</h2>
+          <span class="friend-section-count">2 requests</span>
+        </div>
+        <ul class="person-list friend-list">
+          <li class="friend-row" data-tone="request">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/open-peeps/svg?seed=VoidWisp" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">VoidWisp.7312</span></span>
+                <span class="friend-row-sub">Wants to be friends</span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Accept">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="Decline">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row" data-tone="request">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/personas/svg?seed=NeonDrift" alt="" /></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">NeonDrift.8821</span></span>
+                <span class="friend-row-sub">Wants to be friends</span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Accept">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="Decline">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="friend-section">
+        <div class="friend-section-head">
+          <h2 class="eyebrow friend-section-title">You asked</h2>
+          <span class="friend-section-count">1 request</span>
+        </div>
+        <ul class="person-list friend-list">
+          <li class="friend-row">
+            <div class="friend-row-main">
+              <span class="avatar-shell avatar-ring" style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/personas/svg?seed=HollowRain" alt="" /></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">HollowRain.5510</span></span>
+                <span class="friend-row-sub">Waiting for an answer</span>
+                <span class="friend-row-meta">
+                  <span class="friend-chip-static" data-warning>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    Pending
+                  </span>
+                  <span class="friend-chip-static">Sent 18 Sep</span>
+                </span>
+              </span>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" aria-label="Message HollowRain">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- ── Friends ──────────────────────────────────────────────────────── -->
+    <div class="pv-panel" data-panel="friends">
+      <section class="friend-section">
+        <div class="friend-section-head">
+          <h2 class="eyebrow friend-section-title">All friends</h2>
+          <span class="friend-section-count">6 friends</span>
+          <span class="friend-section-spacer"></span>
+          <button type="button" class="friend-section-action">Manage</button>
+        </div>
+
+        <div class="u-flex u-wrap u-gap-sm" style="margin-bottom:0.75rem">
+          <button type="button" class="friend-chip" data-active>Online first</button>
+          <button type="button" class="friend-chip">Recently added</button>
+          <button type="button" class="friend-chip">A–Z</button>
+        </div>
+
+        <ul class="person-list friend-list">
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/adventurer/svg?seed=EchoHalo" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">EchoHalo.3468</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+                <span class="friend-row-meta"><span class="friend-chip-static">Friends since Mar 2026</span></span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Message EchoHalo">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options" id="pv-open-sheet">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" data-online style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/lorelei/svg?seed=EmberGhost" alt="" /></span><span class="presence-dot"></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">EmberGhost.9021</span></span>
+                <span class="friend-row-sub"><span class="friend-online-label">Active now</span></span>
+                <span class="friend-row-meta"><span class="friend-chip-static">Friends since Feb 2026</span></span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Message EmberGhost">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/notionists/svg?seed=LunarOwl" alt="" /></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">LunarOwl.4407</span></span>
+                <span class="friend-row-sub">Friends since Feb 2026</span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Message LunarOwl">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+          <li class="friend-row">
+            <button type="button" class="friend-row-main">
+              <span class="avatar-shell avatar-ring" style="width:54px;height:54px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/micah/svg?seed=FadedRaven" alt="" /></span></span>
+              <span class="friend-row-text">
+                <span class="friend-row-name"><span class="friend-row-name-text">FadedRaven.4510</span></span>
+                <span class="friend-row-sub">Friends since Jan 2026</span>
+              </span>
+            </button>
+            <div class="friend-row-actions">
+              <button type="button" class="friend-ico" data-primary aria-label="Message FadedRaven">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              </button>
+              <button type="button" class="friend-ico" aria-label="More options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <nav class="pv-tabbar" aria-label="Primary navigation">
+      <span data-on>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      </span>
+      <span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 5-5 2.2 2.2-5z"/></svg>
+      </span>
+      <span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+      </span>
+      <span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 21s-6.5-4.6-9-8.6C1.4 9.7 3 6 6.5 6c2 0 3.4 1.2 4.5 2.6" /><circle cx="17" cy="8" r="4"/></svg>
+      </span>
+      <span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.4 3-5.6 7-5.6s7 2.2 7 5.6"/></svg>
+      </span>
+      <span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m12 3 2.6 5.7 6.4.7-4.7 4.2 1.3 6.4L12 17l-5.6 3 1.3-6.4L3 9.4l6.4-.7z"/></svg>
+      </span>
+    </nav>
+  </main>
+</div>
+
+<!-- ── Action sheet ───────────────────────────────────────────────────── -->
+<div class="pv-sheet-scrim" id="pv-scrim">
+  <div class="pv-sheet" role="dialog" aria-modal="true" aria-label="EchoHalo.3468">
+    <div class="pv-sheet-grab"><i></i></div>
+    <div class="friend-sheet-head">
+      <span class="avatar-shell avatar-ring" data-online style="width:52px;height:52px"><span class="avatar-core"><img src="https://api.dicebear.com/9.x/adventurer/svg?seed=EchoHalo" alt="" /></span><span class="presence-dot"></span></span>
+      <div class="u-min0">
+        <p class="friend-sheet-name" style="margin:0">EchoHalo.3468</p>
+        <p class="friend-sheet-sub" style="margin:0">Active now · Friend</p>
+      </div>
+    </div>
+    <div class="friend-sheet-actions">
+      <button type="button" class="friend-sheet-action">
+        <span class="friend-sheet-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+        </span>
+        <span class="friend-sheet-copy">
+          <span class="friend-sheet-label">Message</span>
+          <span class="friend-sheet-detail">Open your private thread</span>
+        </span>
+      </button>
+      <button type="button" class="friend-sheet-action" data-danger>
+        <span class="friend-sheet-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5M22 8l-5 5"/></svg>
+        </span>
+        <span class="friend-sheet-copy">
+          <span class="friend-sheet-label">Remove friend</span>
+          <span class="friend-sheet-detail">Keeps your chat history, ends the friendship</span>
+        </span>
+      </button>
+      <button type="button" class="friend-sheet-action" data-danger>
+        <span class="friend-sheet-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
+        </span>
+        <span class="friend-sheet-copy">
+          <span class="friend-sheet-label">Block</span>
+          <span class="friend-sheet-detail">No whispers, calls or requests from them</span>
+        </span>
+      </button>
+    </div>
+    <div class="friend-sheet-foot">
+      <span class="friend-sheet-foot-link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Manage blocked users
+      </span>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* Preview-only wiring: no app logic lives here. */
+  const body = document.body;
+  const jumpButtons = document.querySelectorAll("[data-jump]");
+
+  function setTab(name) {
+    body.dataset.tab = name;
+    document.querySelectorAll(".seg-root .segmented-tab").forEach((button) => {
+      if (button.dataset.jump === name) button.setAttribute("data-on", "");
+      else button.removeAttribute("data-on");
+    });
+    document.querySelectorAll(".pv-controls [data-jump]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.jump === name));
+    });
+  }
+
+  jumpButtons.forEach((button) => {
+    button.addEventListener("click", () => setTab(button.dataset.jump));
+  });
+
+  document.querySelectorAll("[data-jump-chip]").forEach((button) => {
+    button.addEventListener("click", () => setTab(button.dataset.jumpChip));
+  });
+
+  document.getElementById("pv-theme").addEventListener("click", (event) => {
+    const light = document.documentElement.dataset.theme === "light";
+    document.documentElement.dataset.theme = light ? "dark" : "light";
+    event.currentTarget.textContent = light ? "Light" : "Dark";
+  });
+
+  const sheet = () => body.dataset.sheet === "open";
+  document.querySelectorAll("#pv-sheet, #pv-open-sheet").forEach((button) => {
+    button.addEventListener("click", () => {
+      body.dataset.sheet = sheet() ? "closed" : "open";
+    });
+  });
+  document.getElementById("pv-scrim").addEventListener("click", (event) => {
+    if (event.target.id === "pv-scrim") body.dataset.sheet = "closed";
+  });
+</script>
+</body>
+</html>

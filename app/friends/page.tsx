@@ -2,44 +2,65 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Clock, Compass, Ghost, MessageCircle, Radar, UserPlus, Users, X } from "lucide-react";
-import { motion } from "framer-motion";
+import {
+  Ban,
+  Check,
+  Clock,
+  Compass,
+  Ghost,
+  Mail,
+  MessageCircle,
+  MoreVertical,
+  Radio,
+  UserMinus,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { presenceManager } from "@/lib/realtime/presence";
 import { requireOnline } from "@/lib/offline";
-import { COUNTRIES } from "@/lib/countries";
+import { HAPTIC, vibrate } from "@/lib/haptics";
+import { blockUser } from "@/lib/blocks";
 import BackButton from "@/components/BackButton";
 import BottomNavigation from "@/components/BottomNavigation";
-import Button from "@/components/Button";
 import BrandedLoader from "@/components/BrandedLoader";
-import GlassPanel from "@/components/GlassPanel";
-import PersonRow from "@/components/PersonRow";
-import RadarSweep from "@/components/RadarSweep";
-import SegmentedTabs from "@/components/SegmentedTabs";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
+import SegmentedTabs from "@/components/SegmentedTabs";
 import type { SegmentedTab } from "@/components/SegmentedTabs";
 import { useToast } from "@/components/ToastProvider";
 import { useAnonNames } from "@/lib/anonNames";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
+import { useWhisperShare } from "@/lib/useWhisperShare";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
-import { staggerContainer } from "@/lib/motion";
 import { sendFriendRequest } from "@/lib/verification";
 import { formatCooldown } from "@/lib/cooldownText";
 
-type FriendTab = "discover" | "requests" | "friends" | "active";
-type RequestStatus = "pending" | "accepted" | "rejected" | "cancelled";
+import FriendsHero from "@/components/friends/FriendsHero";
+import FriendSearchField from "@/components/friends/FriendSearchField";
+import OnlineNowRail from "@/components/friends/OnlineNowRail";
+import FriendRequestsCard from "@/components/friends/FriendRequestsCard";
+import FindMatchSection from "@/components/friends/FindMatchSection";
+import FriendRow, { FriendList } from "@/components/friends/FriendRow";
+import FriendActionSheet from "@/components/friends/FriendActionSheet";
+import type { FriendAction } from "@/components/friends/FriendActionSheet";
+import FriendsSkeleton from "@/components/friends/FriendsSkeleton";
+import SectionHeader from "@/components/friends/SectionHeader";
+import type { FriendSort, FriendTab, HubPerson, MatchCandidate } from "@/components/friends/types";
 
+type RequestStatus = "pending" | "accepted" | "rejected" | "cancelled";
 type ProfileSummary = { id: string };
 
-type RawFriendRow = Omit<FriendRow, "friend"> & { friend: ProfileSummary | ProfileSummary[] | null };
+type RawFriendRow = Omit<FriendshipRow, "friend"> & { friend: ProfileSummary | ProfileSummary[] | null };
 type RawFriendRequestRow = Omit<FriendRequestRow, "sender" | "receiver"> & {
   sender: ProfileSummary | ProfileSummary[] | null;
   receiver: ProfileSummary | ProfileSummary[] | null;
 };
 
-type FriendRow = {
+type FriendshipRow = {
   id: string;
   user_id: string;
   friend_id: string;
@@ -64,10 +85,16 @@ type RelatedUserIds = {
   blockedUserIds: Set<string>;
 };
 
-type MatchCandidate = {
-  profile_id: string;
-  country_code: string | null;
-  active_recent: boolean;
+/**
+ * What the action sheet is currently opened on. `kind` decides which actions
+ * exist, because the same face offers different verbs depending on how the
+ * viewer already relates to them — and the sheet must never offer something
+ * the server would refuse.
+ */
+type MenuTarget = {
+  kind: "friend" | "incoming" | "outgoing" | "suggested";
+  id: string;
+  requestId?: string;
 };
 
 const PAGE_SIZE = 5;
@@ -84,10 +111,8 @@ const SWEEP_MS = 2500;
 /** The RPC's page size — "Scan again" advances one of these at a time. */
 const MATCH_PAGE_SIZE = 20;
 
-function regionLabel(countryCode: string | null | undefined) {
-  if (!countryCode) return "Nearby";
-  return COUNTRIES.find((country) => country.code === countryCode)?.name ?? "Nearby";
-}
+/** Faces in the online rail before it hands off to the Active tab. */
+const RAIL_MAX = 9;
 
 type MatchScanError = { code?: string; message?: string };
 
@@ -126,7 +151,7 @@ function singleProfile<T extends ProfileSummary>(profile: T | T[] | null): T | n
   return Array.isArray(profile) ? profile[0] ?? null : profile;
 }
 
-function normalizeFriendRows(rows: RawFriendRow[]): FriendRow[] {
+function normalizeFriendRows(rows: RawFriendRow[]): FriendshipRow[] {
   return rows.map((row) => ({ ...row, friend: singleProfile(row.friend) }));
 }
 
@@ -135,44 +160,42 @@ function normalizeRequestRows(rows: RawFriendRequestRow[]): FriendRequestRow[] {
 }
 
 /**
- * A list surface for `PersonRow`s, with an empty state that fills the same
- * slot. Every tab on this screen renders one of these, so "no results" can't
- * drift into four different-looking blank panels.
+ * A short, honest date: "12 Mar" this month, "Mar 2026" before that.
  *
- * The panel is bare of padding on purpose: `empty` is an `EmptyState`, which
- * brings its own.
+ * The month is what people actually compare on a roster, and a full timestamp
+ * on every row is noise. Anything older than the current month keeps the year,
+ * because "since March" stops meaning anything once it could be any of five
+ * Marches — while something added three days ago wants its day.
  */
-function PersonList({
-  children,
-  empty,
-  isEmpty,
-}: {
-  children: React.ReactNode;
-  empty: React.ReactNode;
-  isEmpty: boolean;
-}) {
-  if (isEmpty) {
-    return <GlassPanel className="rounded-2xl">{empty}</GlassPanel>;
-  }
+function shortDate(createdAt: string): string {
+  const at = new Date(createdAt);
+  if (!Number.isFinite(at.getTime())) return "";
 
-  return (
-    <motion.div
-      className="person-list"
-      variants={staggerContainer(0.05)}
-      initial="hidden"
-      animate="visible"
-    >
-      {children}
-    </motion.div>
-  );
+  const now = new Date();
+  if (at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth()) {
+    return at.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  return at.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+}
+
+function friendsSince(createdAt: string): string {
+  const date = shortDate(createdAt);
+  return date ? `Friends since ${date}` : "Friend";
 }
 
 function ActiveNowLabel() {
+  return <span className="friend-online-label">Active now</span>;
+}
+
+/** The shared body for "your search matched nothing". */
+function NoMatches({ query, what, onClear }: { query: string; what: string; onClear: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: "var(--theme-success)" }}>
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--theme-success)" }} />
-      Active now
-    </span>
+    <EmptyState
+      icon={<Users size={26} />}
+      title={`No ${what} match “${query}”`}
+      description="Try a shorter name, or clear the search to see everyone again."
+      action={{ label: "Clear search", onClick: onClear }}
+    />
   );
 }
 
@@ -180,16 +203,30 @@ function FriendsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { sharePrompt, ready: inviteReady } = useWhisperShare();
+
   const [myId, setMyId] = useState("");
   const [loading, setLoading] = useState(true);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverPage, setDiscoverPage] = useState(0);
   const [hasMorePeople, setHasMorePeople] = useState(false);
   const [people, setPeople] = useState<ProfileSummary[]>([]);
-  const [friends, setFriends] = useState<FriendRow[]>([]);
+  const [friends, setFriends] = useState<FriendshipRow[]>([]);
   const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
+
+  /* Presentation state — the search field, the roster's order, and the three
+     overlays (per-person menu, and the two confirmations). None of it belongs
+     in the URL: a refresh should return you to the list you were reading, not
+     to a dialog you opened once. */
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<FriendSort>("online");
+  const [manageMode, setManageMode] = useState(false);
+  const [menuTarget, setMenuTarget] = useState<MenuTarget | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<MenuTarget | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState<MenuTarget | null>(null);
 
   /* Friend-request cooldown: remaining seconds seeded from the server's
      retry_after_seconds and ticked down locally for the live display. */
@@ -210,10 +247,9 @@ function FriendsPageContent() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [coolingDown]);
-  const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
 
   /* Find a Match. `idle` → `scanning` (sweep on screen, RPC in flight) →
-     `results` (ranked rows + Scan again). The page is 0-based and advances
+     `results` (ranked faces + Scan again). The page is 0-based and advances
      per rescan — the RPC's deterministic daily order makes paging stable
      within a day, so "Scan again" surfaces the NEXT twenty, not a reshuffle
      of the same twenty. */
@@ -375,18 +411,16 @@ function FriendsPageContent() {
 
   /* Everyone online but me.
 
-     This used to also exclude friends, on the reasoning that a friend belongs
-     on the Friends tab. But the people actually online are overwhelmingly the
-     ones you've already added, so the filter removed most of its own input and
-     the tab read as empty even with a room full of users. "Active now" means
-     active now — the row's action just changes: Message someone you've added,
-     Add Friend for anyone else. */
+     This deliberately does NOT exclude friends: the people actually online are
+     overwhelmingly the ones you've already added, so the filter removed most of
+     its own input and the section read as empty even with a room full of users.
+     "Active now" means active now — the row's action just changes. */
   const activeNow = useMemo(
     () => onlineUserIds.filter((id) => id !== myId),
     [onlineUserIds, myId]
   );
 
-  /* Every id any tab on this screen can render, resolved in one batch. All four
+  /* Every id any section on this screen can render, resolved in one batch. All
      lists go through one request rather than one per list, and switching tabs
      costs nothing because the names are already cached. The same id list feeds
      the verified batch, so names and seals arrive together. */
@@ -402,19 +436,100 @@ function FriendsPageContent() {
   const anonymousName = useAnonNames(allVisibleIds);
   const isVerified = useVerifiedUsers(allVisibleIds);
 
-  // The count lives on the tab as a badge, not baked into the label string —
-  // a label that changes width every time someone comes online re-lays out the
-  // whole control mid-animation.
+  const needle = query.trim().toLowerCase();
+  const searching = needle.length > 0;
+  /** One predicate for every list, so search behaves the same everywhere. */
+  const matchesQuery = useCallback(
+    (id: string) => !needle || anonymousName(id).toLowerCase().includes(needle),
+    [needle, anonymousName]
+  );
+
+  /* The roster, ordered. "Online" is the default because the question this
+     screen answers most often is "is anyone about?", and a friend list sorted
+     purely by recency buries the people who are actually there. Every branch
+     falls back to recency, so the order is total and stable. */
+  const visibleFriends = useMemo(() => {
+    const rows = friends.filter((friend) => matchesQuery(friend.friend_id));
+    const recency = (row: FriendshipRow) => Date.parse(row.created_at) || 0;
+
+    if (sort === "name") {
+      return [...rows].sort((a, b) => anonymousName(a.friend_id).localeCompare(anonymousName(b.friend_id)));
+    }
+    if (sort === "recent") {
+      return [...rows].sort((a, b) => recency(b) - recency(a));
+    }
+    return [...rows].sort(
+      (a, b) =>
+        Number(onlineSet.has(b.friend_id)) - Number(onlineSet.has(a.friend_id)) ||
+        recency(b) - recency(a)
+    );
+  }, [friends, matchesQuery, sort, anonymousName, onlineSet]);
+
+  const visibleIncoming = useMemo(
+    () => incoming.filter((request) => matchesQuery(request.sender_id)),
+    [incoming, matchesQuery]
+  );
+  const visibleOutgoing = useMemo(
+    () => outgoing.filter((request) => matchesQuery(request.receiver_id)),
+    [outgoing, matchesQuery]
+  );
+  const visiblePeople = useMemo(
+    () => people.filter((profile) => matchesQuery(profile.id)),
+    [people, matchesQuery]
+  );
+  const visibleActive = useMemo(
+    () => activeNow.filter((id) => matchesQuery(id)),
+    [activeNow, matchesQuery]
+  );
+
+  /* The rail leads with friends — they are who you are most likely to message —
+     and every online friend is in it, up to the rail's limit. */
+  const railPeople: HubPerson[] = useMemo(
+    () =>
+      friends
+        .filter((friend) => onlineSet.has(friend.friend_id))
+        .slice(0, RAIL_MAX)
+        .map((friend) => ({
+          id: friend.friend_id,
+          name: anonymousName(friend.friend_id),
+          avatarUrl: generatedAvatarUrl(friend.friend_id),
+          online: true,
+          verified: isVerified(friend.friend_id),
+        })),
+    [friends, onlineSet, anonymousName, isVerified]
+  );
+
+  /* Everyone else online who is not already in the rail — the "+N" tile. */
+  const railMoreCount = Math.max(0, activeNow.length - railPeople.length);
+
+  /* How many results the search has narrowed the CURRENT tab to. The field
+     shows it live, which is what makes the search feel attached to the list. */
+  const searchResultCount = (() => {
+    if (tab === "friends") return visibleFriends.length;
+    if (tab === "active") return visibleActive.length;
+    if (tab === "requests") return visibleIncoming.length + visibleOutgoing.length;
+    return visiblePeople.length;
+  })();
+
   const tabs: SegmentedTab<FriendTab>[] = [
-    { value: "discover", label: "Discover" },
-    { value: "active", label: "Active", badge: activeNow.length },
-    { value: "requests", label: "Requests", badge: incoming.length },
-    { value: "friends", label: "Friends" },
+    { value: "discover", label: "Discover", icon: <Compass size={14} /> },
+    { value: "active", label: "Active", icon: <Radio size={14} />, badge: activeNow.length },
+    { value: "requests", label: "Requests", icon: <Mail size={14} />, badge: incoming.length },
+    { value: "friends", label: "Friends", icon: <Users size={14} /> },
   ];
 
   function setActiveTab(nextTab: FriendTab) {
+    vibrate(HAPTIC.tap);
+    setManageMode(false);
     router.replace(`/friends${nextTab === "discover" ? "" : `?tab=${nextTab}`}`);
   }
+
+  function openMenu(target: MenuTarget) {
+    vibrate(HAPTIC.tap);
+    setMenuTarget(target);
+  }
+
+  /* ── Actions ─────────────────────────────────────────────────────────── */
 
   async function showMorePeople() {
     if (!myId) return;
@@ -488,7 +603,9 @@ function FriendsPageContent() {
     const result = await sendFriendRequest(profileId);
 
     if (result.ok) {
+      vibrate(HAPTIC.success);
       setPeople((prev) => prev.filter((p) => p.id !== profileId));
+      setMatchCandidates((prev) => prev.filter((candidate) => candidate.profile_id !== profileId));
       showToast("Friend request sent.");
       /* Push is sent by `friend_request_event_trigger` + 202608190003. */
       await refreshAll(myId);
@@ -499,6 +616,7 @@ function FriendsPageContent() {
     if (!result.ok && result.rateLimited) {
       /* Mirror the server's cooldown and show a live countdown; the state is
          authoritative in the database, this is only its display. */
+      vibrate(HAPTIC.warning);
       setCooldownRemaining(result.retryAfterSeconds);
       showToast("Slow down! You're sending friend requests too quickly.", { variant: "error" });
       await refreshAll(myId);
@@ -506,6 +624,7 @@ function FriendsPageContent() {
       return;
     }
 
+    vibrate(HAPTIC.warning);
     showToast(result.ok ? "" : (result as { error?: string }).error ?? "Friend request failed.");
     await refreshAll(myId);
     setBusyId(null);
@@ -526,6 +645,7 @@ function FriendsPageContent() {
     if (!error) {
       const outcome = (data ?? {}) as { success?: boolean; error?: string };
       if (outcome.success) {
+        vibrate(HAPTIC.success);
         showToast("Friend added.");
         /* The acceptance push comes from the friend-request trigger, which
            fires on the status UPDATE the RPC performs. */
@@ -572,7 +692,7 @@ function FriendsPageContent() {
     const { error: friendError } = await supabase.from("friends")
       .insert({ user_id: myId, friend_id: requestRow.sender_id, source: "request" });
     if (friendError && friendError.code !== "23505") showSupabaseError("Request accepted, but adding the friend failed.", friendError);
-    else showToast("Friend added.");
+    else { vibrate(HAPTIC.success); showToast("Friend added."); }
     const { error: reverseError } = await supabase.from("friends")
       .insert({ user_id: requestRow.sender_id, friend_id: myId, source: "request" });
     if (reverseError && reverseError.code !== "23505") {
@@ -587,7 +707,7 @@ function FriendsPageContent() {
     setBusyId(requestId);
     const { error } = await supabase.from("friend_requests").delete().eq("id", requestId).eq("receiver_id", myId).eq("status", "pending");
     if (error) showSupabaseError("Could not decline request.", error);
-    else showToast("Request declined.");
+    else { vibrate(HAPTIC.warning); showToast("Request declined."); }
     await refreshAll(myId);
     setBusyId(null);
   }
@@ -597,8 +717,103 @@ function FriendsPageContent() {
     setBusyId(requestId);
     const { error } = await supabase.from("friend_requests").delete().eq("id", requestId).eq("sender_id", myId).eq("status", "pending");
     if (error) showSupabaseError("Could not cancel request.", error);
-    else showToast("Request cancelled.");
+    else { vibrate(HAPTIC.warning); showToast("Request cancelled."); }
     await refreshAll(myId);
+    setBusyId(null);
+  }
+
+  /**
+   * Ends a friendship, both directions.
+   *
+   * The RPC (202609180001) is the only path that can: the table's RLS grants a
+   * SELECT policy and nothing else, so a client-side delete matches zero rows
+   * AND reports no error — the UI would toast success over a row that is still
+   * there. On a database where the migration has not been applied, the legacy
+   * delete is attempted and then VERIFIED, and the honest answer is given if
+   * nothing changed.
+   */
+  async function removeFriend(friendId: string) {
+    if (!myId) return;
+    setBusyId(friendId);
+
+    const { data, error } = await supabase.rpc("remove_friend", { friend_id: friendId } as never);
+    const outcome = (data ?? {}) as { success?: boolean; error?: string; removed?: number };
+
+    if (!error) {
+      if (outcome.success) {
+        vibrate(HAPTIC.success);
+        showToast("Removed from your friends.");
+        await refreshAll(myId);
+        setBusyId(null);
+        return;
+      }
+      if (outcome.error === "not_friends") {
+        showToast("They're no longer in your friends list.");
+        await refreshAll(myId);
+        setBusyId(null);
+        return;
+      }
+      showToast("Couldn't remove this friend. Please try again.", { variant: "error" });
+      setBusyId(null);
+      return;
+    }
+
+    const missing =
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /function .* does not exist|could not find the function/i.test(error.message ?? "");
+
+    if (!missing) {
+      showSupabaseError("Could not remove friend.", error);
+      setBusyId(null);
+      return;
+    }
+
+    /* Pre-migration database. Attempt the pair delete, then read the roster
+       back: a delete that affected nothing under RLS is silent, so the only
+       trustworthy signal is whether the row is gone. */
+    console.warn("remove_friend RPC unavailable; falling back to a direct delete.", error.message);
+    const { error: deleteError } = await supabase
+      .from("friends")
+      .delete()
+      .or(`and(user_id.eq.${myId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${myId})`);
+
+    if (deleteError) {
+      showSupabaseError("Could not remove friend.", deleteError);
+      setBusyId(null);
+      return;
+    }
+
+    const { data: stillThere } = await supabase
+      .from("friends").select("id").eq("user_id", myId).eq("friend_id", friendId).maybeSingle();
+
+    if (stillThere) {
+      showToast("Removing friends needs the latest server update. Nothing was changed.", { variant: "error" });
+    } else {
+      vibrate(HAPTIC.success);
+      showToast("Removed from your friends.");
+    }
+    await refreshAll(myId);
+    setBusyId(null);
+  }
+
+  /**
+   * Blocking is the stronger action and the server's, not ours: block_user
+   * (202609120002) drops the friendship in both directions, any pending
+   * request and anything still ringing between the two. The UI's only job is
+   * to ask first and then re-read the roster.
+   */
+  async function blockPerson(userId: string) {
+    if (!myId) return;
+    setBusyId(userId);
+    const result = await blockUser(userId);
+    if (result.ok) {
+      vibrate(HAPTIC.warning);
+      showToast("Blocked. They can't whisper, call or request you.", { variant: "success" });
+      await refreshAll(myId);
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
     setBusyId(null);
   }
 
@@ -653,25 +868,191 @@ function FriendsPageContent() {
     setBusyId(null);
   }
 
-  if (loading) return <BrandedLoader label="Finding people" />;
+  async function invite() {
+    await sharePrompt(
+      "I'm on Whisper — you get an anonymous name, no numbers, no profile photos. Pull up a ghost and message me."
+    );
+  }
+
+  /* ── The per-person sheet's contents, chosen by how we relate ────────── */
+
+  /**
+   * Deliberately not memoised. The list closes over live handlers (startChat,
+   * acceptRequest, the confirm dialogs), and a memo keyed on `menuTarget`
+   * alone would hand the sheet whichever versions of those existed when it was
+   * opened. Rebuilding four objects per render is free; a stale handler on a
+   * destructive action is not.
+   */
+  function sheetActions(): FriendAction[] {
+    if (!menuTarget) return [];
+    const id = menuTarget.id;
+
+    if (menuTarget.kind === "friend") {
+      return [
+        {
+          key: "message",
+          label: "Message",
+          icon: MessageCircle,
+          onSelect: () => startChat(id),
+          detail: "Open your private thread",
+        },
+        {
+          key: "remove",
+          label: "Remove friend",
+          icon: UserMinus,
+          tone: "danger",
+          onSelect: () => setConfirmRemove(menuTarget),
+          detail: "Keeps your chat history, ends the friendship",
+        },
+        {
+          key: "block",
+          label: "Block",
+          icon: Ban,
+          tone: "danger",
+          onSelect: () => setConfirmBlock(menuTarget),
+          detail: "No whispers, calls or requests from them",
+        },
+      ];
+    }
+
+    if (menuTarget.kind === "incoming") {
+      return [
+        {
+          key: "accept",
+          label: "Accept request",
+          icon: Check,
+          onSelect: () => menuTarget.requestId && acceptRequest(menuTarget.requestId),
+          detail: "You can message each other privately",
+        },
+        {
+          key: "decline",
+          label: "Decline",
+          icon: X,
+          tone: "danger",
+          onSelect: () => menuTarget.requestId && declineRequest(menuTarget.requestId),
+        },
+        {
+          key: "block",
+          label: "Block",
+          icon: Ban,
+          tone: "danger",
+          onSelect: () => setConfirmBlock(menuTarget),
+        },
+      ];
+    }
+
+    if (menuTarget.kind === "outgoing") {
+      return [
+        {
+          key: "message",
+          label: "Message",
+          icon: MessageCircle,
+          onSelect: () => openPendingThread(id),
+          detail: "They can read it once they accept",
+        },
+        {
+          key: "cancel",
+          label: "Cancel request",
+          icon: X,
+          tone: "danger",
+          onSelect: () => menuTarget.requestId && cancelRequest(menuTarget.requestId),
+        },
+        {
+          key: "block",
+          label: "Block",
+          icon: Ban,
+          tone: "danger",
+          onSelect: () => setConfirmBlock(menuTarget),
+        },
+      ];
+    }
+
+    return [
+      {
+        key: "add",
+        label: "Add friend",
+        icon: UserPlus,
+        onSelect: () => addFriend(id),
+        detail: "Sends an anonymous request",
+      },
+      {
+        key: "block",
+        label: "Block",
+        icon: Ban,
+        tone: "danger",
+        onSelect: () => setConfirmBlock(menuTarget),
+      },
+    ];
+  }
+
+  const menuPerson = menuTarget
+    ? {
+        name: anonymousName(menuTarget.id),
+        avatarUrl: generatedAvatarUrl(menuTarget.id),
+        online: onlineSet.has(menuTarget.id),
+        verified: isVerified(menuTarget.id),
+        subtitle: (() => {
+          if (menuTarget.kind === "incoming") return "Wants to be friends";
+          if (menuTarget.kind === "outgoing") return "Waiting for an answer";
+          if (menuTarget.kind === "suggested") return "New on Whisper";
+          return onlineSet.has(menuTarget.id) ? "Active now · Friend" : "Friend";
+        })(),
+      }
+    : null;
+
+  const placeholder =
+    tab === "friends" ? "Search friends…" : tab === "requests" ? "Search requests…" : "Search people…";
+
+  /* ── Shared row furniture ────────────────────────────────────────────── */
+
+  function messageButton(id: string, label: string) {
+    return (
+      <button
+        type="button"
+        className="friend-ico"
+        data-primary
+        onClick={() => { vibrate(HAPTIC.tap); void startChat(id); }}
+        disabled={busyId === id}
+        aria-label={label}
+      >
+        <MessageCircle size={17} aria-hidden />
+      </button>
+    );
+  }
+
+  function menuButton(target: MenuTarget, label: string) {
+    return (
+      <button
+        type="button"
+        className="friend-ico"
+        onClick={() => openMenu(target)}
+        aria-label={label}
+      >
+        <MoreVertical size={17} aria-hidden />
+      </button>
+    );
+  }
+
+  if (loading && !myId) return <BrandedLoader label="Finding people" />;
 
   return (
-    <main className="min-h-screen theme-bg-gradient pb-28 text-white">
+    <main className="min-h-screen theme-bg-gradient pb-32 text-white">
       <div className="mx-auto max-w-2xl px-6 py-8">
         <BackButton />
-        <div className="mt-4 flex items-center gap-3">
-          <Users className="text-purple-400" size={24} />
-          <h1 className="page-title">Discover People</h1>
+
+        <div className="mt-4">
+          <FriendsHero
+            tab={tab}
+            counts={{ friends: friends.length, online: activeNow.length, requests: incoming.length }}
+            onSelectTab={setActiveTab}
+            onInvite={() => void invite()}
+            inviteReady={inviteReady}
+          />
         </div>
-        <p className="page-subtitle mt-2">Meet registered Whisper users anonymously.</p>
 
         {cooldownRemaining > 0 && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mt-4 flex items-center gap-2.5 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-200"
-          >
-            <Clock size={16} className="shrink-0" aria-hidden />
+          <div role="status" aria-live="polite" className="friends-cooldown">
+            <Clock size={16} aria-hidden />
             <span>
               Slow down! You&apos;re sending friend requests too quickly. Try again in{" "}
               {formatCooldown(cooldownRemaining)}.
@@ -679,425 +1060,541 @@ function FriendsPageContent() {
           </div>
         )}
 
-        <SegmentedTabs
-          className="mt-6"
-          label="Friends sections"
-          tabs={tabs}
-          value={tab}
-          onChange={setActiveTab}
-        />
+        {/* ── Control deck ──
+            Search and tabs stick together: they answer one question ("which
+            list, and which part of it") and scrolling one out of reach while
+            using the other is the thing every list screen gets wrong. */}
+        <div className="friends-deck">
+          <FriendSearchField
+            value={query}
+            onChange={setQuery}
+            placeholder={placeholder}
+            resultCount={searching ? searchResultCount : null}
+          />
+          <SegmentedTabs
+            bare
+            label="Friends sections"
+            tabs={tabs}
+            value={tab}
+            onChange={setActiveTab}
+          />
+        </div>
 
-        {/* ── Find a Match ──
-            A scan action, not a fifth tab: the four tabs above are stable
-            lists, and a radar is a *moment* — tap it, watch it sweep, read
-            what it finds, scan again or walk away. Tucking it into the
-            segmented control would make a one-shot gesture look like a
-            permanent section. */}
-        <section className="mt-4">
-          {matchState === "idle" && (
-            <GlassPanel strong className="rounded-3xl p-5">
-              <div className="flex items-center gap-3.5">
-                <span
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-                  style={{
-                    background:
-                      "linear-gradient(135deg, color-mix(in srgb, #22d3ee 18%, transparent), color-mix(in srgb, #a855f7 18%, transparent))",
-                    color: "var(--theme-accent-from)",
-                  }}
-                >
-                  <Radar size={22} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="card-title">Find a Match</h2>
-                  <p className="truncate text-xs theme-text-muted">
-                    Sweep for people in your region who are active — your chosen country only, never a location.
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => runMatchScan(0)}
-                  icon={<Radar size={15} />}
-                >
-                  Scan
-                </Button>
-              </div>
-            </GlassPanel>
-          )}
-
-          {matchState === "scanning" && (
-            <GlassPanel strong className="rounded-3xl p-6">
-              <RadarSweep durationMs={SWEEP_MS} />
-            </GlassPanel>
-          )}
-
-          {matchState === "results" && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="section-title">Matches on this sweep</h2>
-                <Button size="sm" variant="ghost" onClick={() => setMatchState("idle")}>
-                  Close
-                </Button>
-              </div>
-
-              <PersonList
-                isEmpty={matchCandidates.length === 0}
-                empty={
-                  <EmptyState
-                    icon={<Radar size={26} />}
-                    title="No matches on this sweep"
-                    description="Everyone who fits is already a friend, has a request in flight, or has opted out of the radar. New people show up as they join and set their country."
+        {loading ? (
+          <FriendsSkeleton rows={tab === "friends" ? 5 : 4} showRail={tab === "discover" || tab === "active"} />
+        ) : (
+          <>
+            {/* ── Discover ── */}
+            {tab === "discover" && (
+              <>
+                {!searching && (
+                  <OnlineNowRail
+                    people={railPeople}
+                    moreCount={railMoreCount}
+                    onOpen={(id) => { vibrate(HAPTIC.tap); void startChat(id); }}
+                    onSeeAll={() => setActiveTab("active")}
+                    busyId={busyId}
                   />
-                }
-              >
-                {matchCandidates.map((candidate) => {
-                  const online = onlineSet.has(candidate.profile_id);
-                  const sameRegion = Boolean(myCountryCode) && candidate.country_code === myCountryCode;
-                  return (
-                    <PersonRow
-                      key={candidate.profile_id}
-                      avatarUrl={generatedAvatarUrl(candidate.profile_id)}
-                      name={anonymousName(candidate.profile_id)}
-                      online={online}
-                      verified={isVerified(candidate.profile_id)}
-                      subtitle={
-                        <span className="inline-flex items-center gap-1.5">
-                          <span>{regionLabel(candidate.country_code)}</span>
-                          {sameRegion && (
-                            <span
-                              className="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
-                              style={{
-                                background: "color-mix(in srgb, #22d3ee 18%, transparent)",
-                                color: "#22d3ee",
-                              }}
-                            >
-                              Your region
-                            </span>
-                          )}
-                          {candidate.active_recent && (
-                            <span className="font-semibold" style={{ color: "var(--theme-success)" }}>
-                              · Active recently
-                            </span>
-                          )}
-                        </span>
-                      }
-                      actions={
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          loading={busyId === candidate.profile_id}
-                          onClick={() => addFriend(candidate.profile_id)}
-                          icon={<UserPlus size={15} />}
-                        >
-                          Add Friend
-                        </Button>
-                      }
+                )}
+
+                {!searching && incoming.length > 0 && (
+                  <section className="friend-section">
+                    <FriendRequestsCard
+                      count={incoming.length}
+                      names={incoming.map((request) => anonymousName(request.sender_id))}
+                      avatarUrls={incoming.map((request) => generatedAvatarUrl(request.sender_id))}
+                      onOpen={() => setActiveTab("requests")}
                     />
-                  );
-                })}
-              </PersonList>
+                  </section>
+                )}
 
-              {matchHasMore && (
-                <Button variant="secondary" fullWidth onClick={() => runMatchScan(matchPage + 1)}>
-                  Scan again
-                </Button>
-              )}
-            </div>
-          )}
-        </section>
+                {/* The radar hands over to its own result view rather than
+                    sitting above one: "sweep, read the answer, sweep again" is
+                    a loop, and leaving the idle card on screen underneath makes
+                    the page look like it never started. Search narrows the
+                    results in place — the sweep already ran, and re-running it
+                    because someone typed a letter would waste a page of the
+                    day's deterministic order. */}
+                {matchState === "results" ? (
+                  <section className="friend-section">
+                    <FindMatchSection
+                      state="results"
+                      sweepMs={SWEEP_MS}
+                      candidates={matchCandidates.filter((candidate) => matchesQuery(candidate.profile_id))}
+                      busyId={busyId}
+                      myCountryCode={myCountryCode}
+                      onlineSet={onlineSet}
+                      hasMore={matchHasMore}
+                      nameOf={anonymousName}
+                      isVerified={isVerified}
+                      onScan={() => void runMatchScan(0)}
+                      onScanAgain={() => void runMatchScan(matchPage + 1)}
+                      onClose={() => {
+                        setMatchState("idle");
+                        setMatchCandidates([]);
+                      }}
+                      onAddFriend={(id) => void addFriend(id)}
+                    />
+                  </section>
+                ) : (
+                  !searching && (
+                    <section className="friend-section">
+                      <SectionHeader title="Find people" />
+                      <FindMatchSection
+                        state={matchState}
+                        sweepMs={SWEEP_MS}
+                        candidates={matchCandidates}
+                        busyId={busyId}
+                        myCountryCode={myCountryCode}
+                        onlineSet={onlineSet}
+                        hasMore={matchHasMore}
+                        nameOf={anonymousName}
+                        isVerified={isVerified}
+                        onScan={() => void runMatchScan(0)}
+                        onScanAgain={() => void runMatchScan(matchPage + 1)}
+                        onClose={() => setMatchState("idle")}
+                        onAddFriend={(id) => void addFriend(id)}
+                      />
+                    </section>
+                  )
+                )}
 
-        {/* ── Discover ── */}
-        {tab === "discover" && (
-          <section className="mt-6 space-y-3">
-            <PersonList
-              isEmpty={people.length === 0}
-              empty={
-                <EmptyState
-                  icon={<Compass size={26} />}
-                  title="No one new right now"
-                  description="You have reached everyone on Whisper for now. New people show up here as they join."
-                />
-              }
-            >
-              {people.map((profile) => {
-                const online = onlineSet.has(profile.id);
-                return (
-                  <PersonRow
-                    key={profile.id}
-                    avatarUrl={generatedAvatarUrl(profile.id)}
-                    name={anonymousName(profile.id)}
-                    online={online}
-                    verified={isVerified(profile.id)}
-                    subtitle={online ? <ActiveNowLabel /> : "Anonymous Whisper user"}
-                    actions={
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        loading={busyId === profile.id}
-                        onClick={() => addFriend(profile.id)}
-                        icon={<UserPlus size={15} />}
-                      >
-                        Add Friend
-                      </Button>
-                    }
+                <section className="friend-section">
+                  <SectionHeader
+                    title="People you may know"
+                    count={visiblePeople.length}
+                    countNoun={visiblePeople.length === 1 ? "person" : "people"}
                   />
-                );
-              })}
-            </PersonList>
 
-            {hasMorePeople && (
-              <Button
-                variant="secondary"
-                fullWidth
-                loading={discoverLoading}
-                onClick={showMorePeople}
-              >
-                Show more people
-              </Button>
-            )}
-          </section>
-        )}
-
-        {/* ── Active ── */}
-        {tab === "active" && (
-          <section className="mt-6">
-            <div className="mb-3 flex items-center gap-2">
-              <span
-                className="h-2 w-2 animate-pulse rounded-full"
-                style={{ background: "var(--theme-success)" }}
-              />
-              <h2 className="eyebrow" style={{ color: "var(--theme-success)" }}>
-                Online right now
-              </h2>
-              <span
-                className="rounded-full px-2 py-0.5 text-xs font-bold tabular-nums"
-                style={{
-                  background: "color-mix(in srgb, var(--theme-success) 20%, transparent)",
-                  color: "var(--theme-success)",
-                }}
-              >
-                {activeNow.length}
-              </span>
-            </div>
-
-            <PersonList
-              isEmpty={activeNow.length === 0}
-              empty={
-                <EmptyState
-                  icon={<Ghost size={26} />}
-                  title="No one else is online"
-                  description="Active friends appear here the moment they open Whisper. Check back soon."
-                />
-              }
-            >
-              {activeNow.map((id) => {
-                const isFriend = friendIdSet.has(id);
-                const isPending = pendingIdSet.has(id);
-
-                return (
-                  <PersonRow
-                    key={id}
-                    avatarUrl={generatedAvatarUrl(id)}
-                    name={anonymousName(id)}
-                    online
-                    verified={isVerified(id)}
-                    subtitle={<ActiveNowLabel />}
-                    actions={
-                      isFriend ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          loading={busyId === id}
-                          onClick={() => startChat(id)}
-                          icon={<MessageCircle size={15} />}
-                        >
-                          Message
-                        </Button>
-                      ) : isPending ? (
-                        /* Requested already — shown disabled rather than hidden,
-                           so the row doesn't vanish the moment you tap it. */
-                        <Button size="sm" variant="ghost" disabled>
-                          Pending
-                        </Button>
+                  <FriendList
+                    isEmpty={visiblePeople.length === 0}
+                    empty={
+                      searching ? (
+                        <NoMatches query={query.trim()} what="people" onClear={() => setQuery("")} />
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          loading={busyId === id}
-                          onClick={() => addFriend(id)}
-                          icon={<UserPlus size={15} />}
-                        >
-                          Add Friend
-                        </Button>
+                        <EmptyState
+                          icon={<Compass size={26} />}
+                          title="No one new right now"
+                          description="You have reached everyone on Whisper for now. New people show up here as they join — or bring someone yourself."
+                          action={{ label: "Invite a friend", onClick: () => void invite() }}
+                        />
                       )
                     }
-                  />
-                );
-              })}
-            </PersonList>
-          </section>
-        )}
+                  >
+                    {visiblePeople.map((profile) => (
+                      <FriendRow
+                        key={profile.id}
+                        avatarUrl={generatedAvatarUrl(profile.id)}
+                        name={anonymousName(profile.id)}
+                        verified={isVerified(profile.id)}
+                        online={onlineSet.has(profile.id)}
+                        subtitle={onlineSet.has(profile.id) ? <ActiveNowLabel /> : "New on Whisper"}
+                        busy={busyId === profile.id}
+                        actions={
+                          <>
+                            <button
+                              type="button"
+                              className="friend-ico"
+                              data-primary
+                              onClick={() => void addFriend(profile.id)}
+                              disabled={busyId === profile.id}
+                              aria-label={`Add ${anonymousName(profile.id)} as a friend`}
+                            >
+                              <UserPlus size={17} aria-hidden />
+                            </button>
+                            {menuButton({ kind: "suggested", id: profile.id }, `More options for ${anonymousName(profile.id)}`)}
+                          </>
+                        }
+                      />
+                    ))}
+                  </FriendList>
 
-        {/* ── Requests ── */}
-        {tab === "requests" && (
-          <section className="mt-6 space-y-6">
-            <RequestList title="Requests" empty="No incoming requests" requests={incoming} mode="incoming" busyId={busyId} onAccept={acceptRequest} onDecline={declineRequest} onCancel={cancelRequest} onMessage={openPendingThread} onlineSet={onlineSet} />
-            <RequestList title="Sent requests" empty="No sent requests" requests={outgoing} mode="outgoing" busyId={busyId} onAccept={acceptRequest} onDecline={declineRequest} onCancel={cancelRequest} onMessage={openPendingThread} onlineSet={onlineSet} />
-          </section>
-        )}
-
-        {/* ── Friends ── */}
-        {tab === "friends" && (
-          <section className="mt-6">
-            <PersonList
-              isEmpty={friends.length === 0}
-              empty={
-                <EmptyState
-                  icon={<Users size={26} />}
-                  title="No friends yet"
-                  description="Add someone from Discover and you can chat privately, without either of you giving up a name."
-                  action={{ label: "Open Discover", onClick: () => setActiveTab("discover") }}
-                />
-              }
-            >
-              {friends.map((friend) => (
-                <PersonRow
-                  key={friend.id}
-                  avatarUrl={generatedAvatarUrl(friend.friend_id)}
-                  name={anonymousName(friend.friend_id)}
-                  online={onlineSet.has(friend.friend_id)}
-                  verified={isVerified(friend.friend_id)}
-                  subtitle={
-                    onlineSet.has(friend.friend_id) ? <ActiveNowLabel /> : "Friend"
-                  }
-                  actions={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={busyId === friend.friend_id}
-                      onClick={() => startChat(friend.friend_id)}
-                      icon={<MessageCircle size={15} />}
+                  {hasMorePeople && !searching && (
+                    <button
+                      type="button"
+                      className="friend-more"
+                      onClick={() => void showMorePeople()}
+                      disabled={discoverLoading}
                     >
-                      Message
-                    </Button>
+                      <Users size={15} aria-hidden />
+                      {discoverLoading ? "Looking…" : "Show more people"}
+                    </button>
+                  )}
+                </section>
+              </>
+            )}
+
+            {/* ── Active ── */}
+            {tab === "active" && (
+              <section className="friend-section">
+                <SectionHeader
+                  title="Online right now"
+                  live
+                  count={visibleActive.length}
+                  countNoun={visibleActive.length === 1 ? "person" : "people"}
+                  action={{ label: "Find a Match", onClick: () => { setActiveTab("discover"); void runMatchScan(0); } }}
+                />
+
+                <FriendList
+                  isEmpty={visibleActive.length === 0}
+                  empty={
+                    searching ? (
+                      <NoMatches query={query.trim()} what="people" onClear={() => setQuery("")} />
+                    ) : (
+                      <EmptyState
+                        icon={<Ghost size={26} />}
+                        title="No one else is online"
+                        description="Active people appear here the moment they open Whisper. Check back soon — or sweep for someone new."
+                        action={{ label: "Open Find a Match", onClick: () => { setActiveTab("discover"); void runMatchScan(0); } }}
+                      />
+                    )
+                  }
+                >
+                  {visibleActive.map((id) => {
+                    const isFriend = friendIdSet.has(id);
+                    const isPending = pendingIdSet.has(id);
+
+                    return (
+                      <FriendRow
+                        key={id}
+                        avatarUrl={generatedAvatarUrl(id)}
+                        name={anonymousName(id)}
+                        online
+                        verified={isVerified(id)}
+                        subtitle={<ActiveNowLabel />}
+                        busy={busyId === id}
+                        onPress={
+                          isFriend
+                            ? () => {
+                                vibrate(HAPTIC.tap);
+                                void startChat(id);
+                              }
+                            : undefined
+                        }
+                        pressLabel={isFriend ? `Open your chat with ${anonymousName(id)}` : undefined}
+                        actions={
+                          isFriend ? (
+                            <>
+                              {messageButton(id, `Message ${anonymousName(id)}`)}
+                              {menuButton({ kind: "friend", id }, `More options for ${anonymousName(id)}`)}
+                            </>
+                          ) : isPending ? (
+                            <>
+                              <span className="friend-chip-static" data-warning>
+                                <Clock size={12} aria-hidden />
+                                Pending
+                              </span>
+                              {menuButton({ kind: "outgoing", id }, `More options for ${anonymousName(id)}`)}
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="friend-ico"
+                                data-primary
+                                onClick={() => void addFriend(id)}
+                                disabled={busyId === id}
+                                aria-label={`Add ${anonymousName(id)} as a friend`}
+                              >
+                                <UserPlus size={17} aria-hidden />
+                              </button>
+                              {menuButton({ kind: "suggested", id }, `More options for ${anonymousName(id)}`)}
+                            </>
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </FriendList>
+              </section>
+            )}
+
+            {/* ── Requests ── */}
+            {tab === "requests" && (
+              <>
+                <section className="friend-section">
+                  <SectionHeader
+                    title="Wants to be friends"
+                    count={visibleIncoming.length}
+                    countNoun={visibleIncoming.length === 1 ? "request" : "requests"}
+                  />
+
+                  <FriendList
+                    isEmpty={visibleIncoming.length === 0}
+                    empty={
+                      searching ? (
+                        <NoMatches query={query.trim()} what="requests" onClear={() => setQuery("")} />
+                      ) : (
+                        <EmptyState
+                          icon={<UserPlus size={26} />}
+                          title="No incoming requests"
+                          description="When someone asks to be friends, their request lands here with the two buttons that answer it."
+                          action={{ label: "Discover people", onClick: () => setActiveTab("discover") }}
+                        />
+                      )
+                    }
+                  >
+                    {visibleIncoming.map((request) => {
+                      const id = request.sender_id;
+                      const busy = busyId === request.id;
+
+                      return (
+                        <FriendRow
+                          key={request.id}
+                          tone="request"
+                          avatarUrl={generatedAvatarUrl(id)}
+                          name={anonymousName(id)}
+                          online={onlineSet.has(id)}
+                          verified={isVerified(id)}
+                          subtitle="Wants to be friends"
+                          busy={busy}
+                          actions={
+                            <>
+                              <button
+                                type="button"
+                                className="friend-ico"
+                                data-primary
+                                onClick={() => void acceptRequest(request.id)}
+                                disabled={busy}
+                                aria-label={`Accept request from ${anonymousName(id)}`}
+                              >
+                                <Check size={17} aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                className="friend-ico"
+                                onClick={() => void declineRequest(request.id)}
+                                disabled={busy}
+                                aria-label={`Decline request from ${anonymousName(id)}`}
+                              >
+                                <X size={17} aria-hidden />
+                              </button>
+                              {menuButton({ kind: "incoming", id, requestId: request.id }, `More options for ${anonymousName(id)}`)}
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </FriendList>
+                </section>
+
+                <section className="friend-section">
+                  <SectionHeader
+                    title="You asked"
+                    count={visibleOutgoing.length}
+                    countNoun={visibleOutgoing.length === 1 ? "request" : "requests"}
+                  />
+
+                  <FriendList
+                    isEmpty={visibleOutgoing.length === 0}
+                    empty={
+                      searching ? (
+                        <NoMatches query={query.trim()} what="sent requests" onClear={() => setQuery("")} />
+                      ) : (
+                        <EmptyState
+                          icon={<Clock size={26} />}
+                          title="No sent requests"
+                          description="Requests you send stay here until they are answered, so you can always cancel one."
+                          action={{ label: "Discover people", onClick: () => setActiveTab("discover") }}
+                        />
+                      )
+                    }
+                  >
+                    {visibleOutgoing.map((request) => {
+                      const id = request.receiver_id;
+                      const busy = busyId === request.id;
+
+                      return (
+                        <FriendRow
+                          key={request.id}
+                          avatarUrl={generatedAvatarUrl(id)}
+                          name={anonymousName(id)}
+                          online={onlineSet.has(id)}
+                          verified={isVerified(id)}
+                          subtitle="Waiting for an answer"
+                          meta={
+                            <>
+                              <span className="friend-chip-static" data-warning>
+                                <Clock size={12} aria-hidden />
+                                Pending
+                              </span>
+                              <span className="friend-chip-static">Sent {shortDate(request.created_at)}</span>
+                            </>
+                          }
+                          busy={busy}
+                          actions={
+                            <>
+                              <button
+                                type="button"
+                                className="friend-ico"
+                                onClick={() => void openPendingThread(id)}
+                                disabled={busy}
+                                aria-label={`Message ${anonymousName(id)}`}
+                              >
+                                <MessageCircle size={17} aria-hidden />
+                              </button>
+                              {menuButton({ kind: "outgoing", id, requestId: request.id }, `More options for ${anonymousName(id)}`)}
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </FriendList>
+                </section>
+              </>
+            )}
+
+            {/* ── Friends ── */}
+            {tab === "friends" && (
+              <section className="friend-section">
+                <SectionHeader
+                  title="All friends"
+                  count={visibleFriends.length}
+                  countNoun={visibleFriends.length === 1 ? "friend" : "friends"}
+                  action={
+                    friends.length > 0
+                      ? { label: manageMode ? "Done" : "Manage", onClick: () => { vibrate(HAPTIC.select); setManageMode((current) => !current); } }
+                      : undefined
                   }
                 />
-              ))}
-            </PersonList>
-          </section>
+
+                {/* Sorting is a first-class control here, not a hidden menu: "who
+                    is online" and "who did I add last" are genuinely different
+                    questions, and the answer to the first one changes minute to
+                    minute. */}
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  {([
+                    { value: "online", label: "Online first" },
+                    { value: "recent", label: "Recently added" },
+                    { value: "name", label: "A–Z" },
+                  ] as { value: FriendSort; label: string }[]).map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className="friend-chip"
+                      data-active={sort === option.value || undefined}
+                      onClick={() => { vibrate(HAPTIC.select); setSort(option.value); }}
+                      aria-pressed={sort === option.value}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+
+                {manageMode && (
+                  <p className="mb-2 px-1 text-xs" style={{ color: "var(--theme-text-muted)" }}>
+                    Removing someone ends the friendship on both sides. Your chat history stays.
+                  </p>
+                )}
+
+                <FriendList
+                  isEmpty={visibleFriends.length === 0}
+                  empty={
+                    searching ? (
+                      <NoMatches query={query.trim()} what="friends" onClear={() => setQuery("")} />
+                    ) : (
+                      <EmptyState
+                        icon={<Users size={26} />}
+                        title="No friends yet"
+                        description="Add someone from Discover and you can chat privately, without either of you giving up a name."
+                        action={{ label: "Open Discover", onClick: () => setActiveTab("discover") }}
+                      />
+                    )
+                  }
+                >
+                  {visibleFriends.map((friend) => {
+                    const id = friend.friend_id;
+                    const online = onlineSet.has(id);
+
+                    return (
+                      <FriendRow
+                        key={friend.id}
+                        avatarUrl={generatedAvatarUrl(id)}
+                        name={anonymousName(id)}
+                        online={online}
+                        verified={isVerified(id)}
+                        subtitle={online ? <ActiveNowLabel /> : friendsSince(friend.created_at)}
+                        onPress={
+                          manageMode
+                            ? undefined
+                            : () => {
+                                vibrate(HAPTIC.tap);
+                                void startChat(id);
+                              }
+                        }
+                        pressLabel={`Open your chat with ${anonymousName(id)}`}
+                        meta={
+                          online ? (
+                            <span className="friend-chip-static">{friendsSince(friend.created_at)}</span>
+                          ) : null
+                        }
+                        busy={busyId === id}
+                        actions={
+                          manageMode ? (
+                            <button
+                              type="button"
+                              className="friend-chip"
+                              style={{ color: "var(--theme-error)", borderColor: "color-mix(in srgb, var(--theme-error) 34%, transparent)" }}
+                              onClick={() => { vibrate(HAPTIC.warning); setConfirmRemove({ kind: "friend", id }); }}
+                              disabled={busyId === id}
+                            >
+                              <UserMinus size={13} aria-hidden />
+                              Remove
+                            </button>
+                          ) : (
+                            <>
+                              {messageButton(id, `Message ${anonymousName(id)}`)}
+                              {menuButton({ kind: "friend", id }, `More options for ${anonymousName(id)}`)}
+                            </>
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </FriendList>
+              </section>
+            )}
+          </>
         )}
       </div>
+
+      <FriendActionSheet
+        open={Boolean(menuTarget) && Boolean(menuPerson)}
+        onClose={() => setMenuTarget(null)}
+        name={menuPerson?.name ?? ""}
+        subtitle={menuPerson?.subtitle ?? ""}
+        avatarUrl={menuPerson?.avatarUrl ?? generatedAvatarUrl("whisper")}
+        online={menuPerson?.online ?? false}
+        verified={menuPerson?.verified ?? false}
+        actions={sheetActions()}
+      />
+
+      {confirmRemove && (
+        <ConfirmDialog
+          open
+          title={`Remove ${anonymousName(confirmRemove.id)}?`}
+          description="You'll both drop off each other's friends list. Your chat history stays where it is, and either of you can send a new request later."
+          confirmLabel="Remove friend"
+          onConfirm={() => { const target = confirmRemove; setConfirmRemove(null); void removeFriend(target.id); }}
+          onCancel={() => setConfirmRemove(null)}
+          loading={busyId === confirmRemove.id}
+        />
+      )}
+
+      {confirmBlock && (
+        <ConfirmDialog
+          open
+          title={`Block ${anonymousName(confirmBlock.id)}?`}
+          description="They can't whisper you, call you, or send another friend request. Any friendship between you ends now. You can unblock them from your blocked list."
+          confirmLabel="Block"
+          onConfirm={() => { const target = confirmBlock; setConfirmBlock(null); void blockPerson(target.id); }}
+          onCancel={() => setConfirmBlock(null)}
+          loading={busyId === confirmBlock.id}
+        />
+      )}
+
       <BottomNavigation />
     </main>
-  );
-}
-
-function RequestList({ title, empty, requests, mode, busyId, onAccept, onDecline, onCancel, onMessage, onlineSet }: {
-  title: string; empty: string; requests: FriendRequestRow[]; mode: "incoming" | "outgoing";
-  busyId: string | null; onAccept: (id: string) => void; onDecline: (id: string) => void; onCancel: (id: string) => void; onMessage: (profileId: string) => void; onlineSet: ReadonlySet<string>;
-}) {
-  /* Its own batch rather than a prop threaded down from the page: the resolver
-     caches per tab-lifetime, so asking twice for the same id costs one map
-     lookup and no second request. Same for the verified batch below. */
-  const requestIds = useMemo(
-    () =>
-      requests.map((request) =>
-        mode === "incoming" ? request.sender_id : request.receiver_id
-      ),
-    [requests, mode]
-  );
-  const anonymousName = useAnonNames(requestIds);
-  const isVerified = useVerifiedUsers(requestIds);
-
-  return (
-    <div>
-      <h2 className="section-title mb-3">{title}</h2>
-      <PersonList
-        isEmpty={requests.length === 0}
-        empty={
-          <EmptyState
-            icon={mode === "incoming" ? <UserPlus size={26} /> : <Clock size={26} />}
-            title={empty}
-            description={
-              mode === "incoming"
-                ? "When someone asks to be friends, their request lands here for you to accept."
-                : "Requests you send stay here until they are accepted, so you can always cancel one."
-            }
-            className="py-8"
-          />
-        }
-      >
-        {requests.map((request) => {
-          const profileId = mode === "incoming" ? request.sender_id : request.receiver_id;
-          const busy = busyId === request.id;
-          return (
-            <PersonRow
-              key={request.id}
-              avatarUrl={generatedAvatarUrl(profileId)}
-              name={anonymousName(profileId)}
-              online={onlineSet.has(profileId)}
-              verified={isVerified(profileId)}
-              subtitle={mode === "incoming" ? "Wants to be friends" : "Request pending"}
-              actions={
-                mode === "incoming" ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="success"
-                      loading={busy}
-                      onClick={() => onAccept(request.id)}
-                      icon={<Check size={15} />}
-                    >
-                      Accept
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => onDecline(request.id)}
-                      aria-label={`Decline request from ${anonymousName(profileId)}`}
-                    >
-                      <X size={17} />
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <span
-                      className="flex items-center gap-1 text-xs font-semibold"
-                      style={{ color: "var(--theme-warning)" }}
-                    >
-                      <Clock size={14} />
-                      Pending
-                    </span>
-                    {/* The pending thread: you may message first (after the
-                        one-time coin unlock, like any chat); they may not
-                        reply until they accept. The button opens the thread
-                        through ensure_pending_conversation. */}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => onMessage(profileId)}
-                      icon={<MessageCircle size={15} />}
-                    >
-                      Message
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={busy}
-                      onClick={() => onCancel(request.id)}
-                    >
-                      Cancel
-                    </Button>
-                  </>
-                )
-              }
-            />
-          );
-        })}
-      </PersonList>
-    </div>
   );
 }
 
