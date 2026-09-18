@@ -1,43 +1,319 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { AtSign, Loader2, Save, Sparkles, User } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { safeErrorMessage } from "@/lib/safeErrorMessage";
+import { useToast } from "@/components/ToastProvider";
+import Modal from "@/components/Modal";
+import AvatarUpload from "@/components/AvatarUpload";
+import { tween } from "@/lib/motion";
+import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
+import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 
-export default function EditProfileModal() {
-  const [username, setUsername] = useState("");
+/* --------------------------------------------------------------------------
+ * Edit profile — the sheet behind the cover banner's "✏️ Edit profile".
+ *
+ * Replaces the old stub (username-only, alert()). Everything the previous
+ * inline editor on /profile could do now happens here, in one place:
+ *
+ *   - display name (50 chars)
+ *   - username (3–24, [a-z0-9_.], live validation, duplicate detection)
+ *   - bio (140 chars with a counter)
+ *   - avatar via the existing Cloudinary flow (AvatarUpload, untouched)
+ *
+ * Save semantics are the old page's verbatim: the button only enables when
+ * something actually changed, trims before persisting, and answers the
+ * one actionable database failure (unique username) with a message a user
+ * can act on.
+ *
+ * The form seeds its state from a fresh mount, not an effect: `Modal` only
+ * mounts its children while open, and the inner form is keyed by the open
+ * state, so every open re-runs `useState(initial)` with the profile as it
+ * stands on screen. That is what makes a closed-and-reopened editor always
+ * start from current values without a setState-in-effect.
+ * ------------------------------------------------------------------------ */
 
-  async function save() {
-    const user = await supabase.auth.getUser();
+const BIO_LIMIT = 140;
+const USERNAME_MIN = 3;
 
-    await supabase
+type ProfileFields = {
+  displayName: string;
+  username: string;
+  bio: string;
+};
+
+type EditProfileModalProps = {
+  open: boolean;
+  onClose: () => void;
+  /** The profile as the page currently shows it. */
+  initial: ProfileFields;
+  /** Fired after a successful save so the page can re-render the display. */
+  onSaved: (fields: ProfileFields) => void;
+};
+
+export default function EditProfileModal({ open, onClose, initial, onSaved }: EditProfileModalProps) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      variant="sheet"
+      size="md"
+      glass
+      className="public-profile-theme"
+      title="Edit profile"
+      description="Changes save to your Whisper profile instantly."
+    >
+      {/* Keyed remount: the form's useState seeds from `initial` each open. */}
+      <ProfileEditForm
+        key={open ? "open" : "closed"}
+        initial={initial}
+        onSaved={onSaved}
+        onClose={onClose}
+      />
+    </Modal>
+  );
+}
+
+function ProfileEditForm({
+  initial,
+  onSaved,
+  onClose,
+}: {
+  initial: ProfileFields;
+  onSaved: (fields: ProfileFields) => void;
+  onClose: () => void;
+}) {
+  const { showToast } = useToast();
+  const reduced = useSafeReducedMotion();
+
+  const [fields, setFields] = useState<ProfileFields>(initial);
+  // The last persisted values. Diffing against this drives the Save button's
+  // enabled state — a save button that's always live invites no-op writes and
+  // gives no signal that anything actually changed.
+  const [saved, setSaved] = useState<ProfileFields>(initial);
+  const [saving, setSaving] = useState(false);
+
+  const update = <K extends keyof ProfileFields>(key: K, value: ProfileFields[K]) => {
+    setFields((current) => ({ ...current, [key]: value }));
+  };
+
+  const usernameError = useMemo(() => {
+    if (!fields.username) return null;
+    if (fields.username.length < USERNAME_MIN) {
+      return `At least ${USERNAME_MIN} characters`;
+    }
+    return null;
+  }, [fields.username]);
+
+  const dirty =
+    fields.displayName !== saved.displayName ||
+    fields.username !== saved.username ||
+    fields.bio !== saved.bio;
+
+  const canSave = dirty && !usernameError && !saving;
+
+  async function saveProfile() {
+    if (!canSave) return;
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return;
+
+    setSaving(true);
+    const payload = {
+      displayName: fields.displayName.trim(),
+      username: fields.username,
+      bio: fields.bio.trim(),
+    };
+    const { error } = await supabase
       .from("profiles")
-      .update({ username })
-      .eq("id", user.data.user?.id);
+      .update({
+        display_name: payload.displayName,
+        username: payload.username,
+        bio: payload.bio,
+      })
+      .eq("id", session.user.id);
+    setSaving(false);
 
-    alert("Profile updated");
+    if (error) {
+      // 23505 is Postgres' unique_violation — the one failure here a user can
+      // actually act on, so it gets a message they can act on.
+      const duplicate = error.code === "23505" || /duplicate|unique/i.test(error.message);
+      showToast(duplicate ? "That username is already taken." : safeErrorMessage(error), {
+        variant: "error",
+      });
+      return;
+    }
+
+    setSaved(payload);
+    // Reflect the trim back into the inputs, or the fields stay "dirty"
+    // against their own saved values forever.
+    setFields((current) => ({ ...current, displayName: payload.displayName, bio: payload.bio }));
+    onSaved(payload);
+    showToast("Profile updated 👤", { variant: "success" });
+    onClose();
   }
 
+  const bioRemaining = BIO_LIMIT - fields.bio.length;
+
   return (
-    <div className="rounded-3xl bg-white/10 border border-white/10 p-6 backdrop-blur-xl">
+    <div className="feed-sheet-body">
+      {/* Avatar — the existing picker/Cloudinary flow, unchanged. */}
+      <div className="flex justify-center">
+        <AvatarUpload framed={false} />
+      </div>
 
-      <h2 className="text-white font-bold text-xl mb-4">
-        Edit Profile
-      </h2>
+      <div className="mt-5 flex flex-col gap-4">
+        <Field icon={<User size={13} />} label="Display Name" reduced={reduced}>
+          <input
+            value={fields.displayName}
+            onChange={(event) => update("displayName", event.target.value)}
+            placeholder="Your name"
+            maxLength={50}
+            className="w-full bg-transparent text-lg font-semibold text-white outline-none"
+          />
+        </Field>
 
-      <input
-        className="w-full p-3 rounded-xl bg-black/40 text-white"
-        placeholder="Username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-      />
+        <Field
+          icon={<AtSign size={13} />}
+          label="Username"
+          error={usernameError}
+          reduced={reduced}
+        >
+          <div className="flex min-w-0 items-center text-lg">
+            <span className="shrink-0" style={{ color: "rgba(255,255,255,0.4)" }}>
+              whisper.app/u/
+            </span>
+            <input
+              value={fields.username}
+              onChange={(event) =>
+                update(
+                  "username",
+                  event.target.value
+                    .replace(/[^a-zA-Z0-9_.]/g, "")
+                    .toLowerCase()
+                )
+              }
+              placeholder="username"
+              maxLength={24}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={Boolean(usernameError) || undefined}
+              className="min-w-0 flex-1 bg-transparent font-semibold text-white outline-none"
+            />
+          </div>
+        </Field>
 
-      <button
-        onClick={save}
-        className="mt-4 w-full bg-purple-500 text-black font-bold p-3 rounded-xl"
+        <Field icon={<Sparkles size={13} />} label="Bio" reduced={reduced}>
+          <textarea
+            {...PROSE_INPUT_PROPS}
+            value={fields.bio}
+            onChange={(event) => update("bio", event.target.value.slice(0, BIO_LIMIT))}
+            placeholder="Tell people a little about yourself..."
+            rows={3}
+            className="w-full resize-none bg-transparent text-white outline-none"
+          />
+          <div
+            className="text-right text-xs tabular-nums"
+            style={{
+              color: bioRemaining <= 15 ? "rgba(245,158,11,0.9)" : "rgba(255,255,255,0.35)",
+            }}
+          >
+            {fields.bio.length}/{BIO_LIMIT}
+          </div>
+        </Field>
+      </div>
+
+      <motion.button
+        type="button"
+        onClick={() => {
+          void saveProfile();
+        }}
+        disabled={!canSave}
+        whileTap={reduced || !canSave ? undefined : { scale: 0.985 }}
+        transition={tween.base}
+        className="mt-5 flex w-full items-center justify-center gap-2 font-semibold text-white disabled:opacity-45"
+        style={{
+          height: 48,
+          borderRadius: 14,
+          fontSize: 15,
+          background: canSave
+            ? "linear-gradient(135deg, #22d3ee, #a855f7)"
+            : "rgba(255,255,255,0.08)",
+          boxShadow: canSave ? "0 4px 20px rgba(168,85,247,0.3)" : "none",
+        }}
       >
-        Save
-      </button>
+        {saving && <Loader2 size={17} className="animate-spin" />}
+        {!saving && dirty && <Save size={17} />}
+        {saving ? "Saving..." : dirty ? "Save changes" : "Saved"}
+      </motion.button>
 
+      {/* Unsaved-changes hint, mirrored from the old page's pinned pill. */}
+      <motion.div
+        initial={false}
+        animate={{ opacity: dirty ? 1 : 0 }}
+        transition={tween.base}
+        aria-hidden={!dirty}
+        className="pointer-events-none mt-3 flex justify-center"
+      >
+        <span
+          className="rounded-full px-3.5 py-1.5 text-xs font-semibold"
+          style={{
+            background: "rgba(255,255,255,0.06)",
+            border: "1px solid rgba(255,255,255,0.12)",
+            color: "rgba(255,255,255,0.55)",
+          }}
+        >
+          Unsaved changes
+        </span>
+      </motion.div>
+    </div>
+  );
+}
+
+function Field({
+  icon,
+  label,
+  error,
+  children,
+  reduced,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  error?: string | null;
+  children: React.ReactNode;
+  reduced: boolean;
+}) {
+  return (
+    <div>
+      <label
+        className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest"
+        style={{ color: "rgba(255,255,255,0.45)" }}
+      >
+        {icon}
+        {label}
+      </label>
+      <div
+        className="mt-2 flex flex-col gap-2 rounded-2xl p-4"
+        style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.08)" }}
+      >
+        {children}
+      </div>
+      {error && (
+        <motion.p
+          initial={reduced ? false : { opacity: 0, y: -3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={tween.fast}
+          className="mt-1.5 text-xs font-medium"
+          style={{ color: "#f87171" }}
+        >
+          {error}
+        </motion.p>
+      )}
     </div>
   );
 }
