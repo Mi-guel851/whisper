@@ -5,9 +5,9 @@ import { motion } from "framer-motion";
 import { supabase } from "@/lib/supabase/client";
 import { useToast } from "@/components/ToastProvider";
 import BackButton from "@/components/BackButton";
-import PersonRow from "@/components/PersonRow";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { Skeleton } from "@/components/Skeleton";
-import { staggerContainer, spring } from "@/lib/motion";
+import { staggerContainer, staggerItem, spring } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { fetchVerifiedAuthors } from "@/lib/verification";
 import { avatarOrInitials } from "./ProfileShared";
@@ -334,7 +334,7 @@ export default function FollowListPage({
                 const isMe = person.id === myId;
                 const isFollowing = followingIds.has(person.id);
                 return (
-                  <PersonRow
+                  <FollowRow
                     key={person.id}
                     avatarUrl={avatarOrInitials(person.avatar_url, person.display_name || person.username)}
                     name={person.display_name || person.username}
@@ -388,5 +388,52 @@ export default function FollowListPage({
         </div>
       </main>
     </div>
+  );
+}
+
+function FollowRow({
+  avatarUrl,
+  name,
+  subtitle,
+  verified = false,
+  actions,
+}: {
+  avatarUrl: string;
+  name: string;
+  subtitle: string;
+  verified?: boolean;
+  actions: React.ReactNode;
+}) {
+  return (
+    <motion.div
+      variants={staggerItem}
+      className="person-row flex items-center gap-3.5 rounded-2xl p-3.5 sm:gap-4 sm:p-4"
+    >
+      <div className="relative shrink-0">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={avatarUrl}
+          alt=""
+          loading="lazy"
+          className="h-14 w-14 rounded-full object-cover"
+          style={{
+            border: "1px solid var(--theme-glass-border)",
+            background: "var(--fill-2)",
+          }}
+        />
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="card-title flex items-center gap-1.5">
+            <span className="truncate">{name}</span>
+            {verified && <VerifiedBadge size="compact" />}
+          </p>
+          <p className="truncate text-xs theme-text-muted">{subtitle}</p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      </div>
+    </motion.div>
   );
 }
