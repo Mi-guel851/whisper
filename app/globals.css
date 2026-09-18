@@ -986,46 +986,76 @@ main[data-surface="dark"]::before {
    The wrapper is `pointer-events-none` so the strip outside the bar never eats
    taps meant for content beneath — the bar itself re-enables them. */
 
+/* The bar is the app background plus a hairline — flat chrome, the way a
+   system tab bar is drawn. It used to carry the nav lacquer and a lift
+   shadow; at the bottom of a phone screen that read as a floating slab, so
+   the surface is the plain app background now and the border does the
+   separating. Items are icon-over-label; the active state is colour plus a
+   20x2px gradient pill, not a filled chip. */
 .app-tabbar {
   width: 100%;
-  background:
-    linear-gradient(
-      177deg,
-      color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent) 0%,
-      color-mix(in srgb, var(--theme-glass-sheen) 16%, transparent) 64%,
-      transparent 64%
-    ),
-    var(--theme-nav-bg);
-  border-top: 1px solid var(--theme-nav-border);
-  box-shadow: var(--theme-nav-shadow);
+  background: var(--theme-bg);
+  border-top: 1px solid var(--theme-border);
   /* Seats the bar on the home indicator instead of floating above it. Zero in
      a browser tab, where the inset is 0. */
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
 }
 
 .app-tabbar-row {
   padding-inline: 0.35rem;
 }
 
+/* 44px floor, so every tab is a real touch target rather than a label with a
+   hit area the size of its glyph count. */
 .app-tabbar-item {
-  min-height: 3.9rem;
+  min-height: 44px;
   border-radius: 0;
+  transition: color 150ms ease;
 }
 
-.app-tabbar-marker {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 0;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  transform: translateX(-50%);
+.app-tabbar-pill {
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
   background: linear-gradient(90deg, var(--theme-accent-from), var(--theme-accent-to));
-  transition: width var(--dur-base) var(--ease-out-quint);
+  opacity: 0;
+  transition: opacity 150ms ease;
 }
 
-.app-tabbar-item.is-active .app-tabbar-marker {
-  width: 2rem;
+.app-tabbar-item.is-active .app-tabbar-pill {
+  opacity: 1;
+}
+
+/* Always lit on Whispers: a dot, not a count. */
+.app-tabbar-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--theme-error);
+  box-shadow: 0 0 0 1.5px var(--theme-bg);
+  pointer-events: none;
+}
+
+/* Counted badges keep the numeric chip for the tabs that report one. */
+.app-tabbar-count {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.45rem;
+  display: grid;
+  min-width: 0.9rem;
+  height: 0.9rem;
+  place-items: center;
+  border: 1.5px solid var(--theme-bg);
+  border-radius: 999px;
+  padding: 0 0.15rem;
+  color: #fff;
+  background: var(--theme-accent-pink);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 /* Narrow phones: the six labels are what overflow first, so they tighten
@@ -1039,9 +1069,10 @@ main[data-surface="dark"]::before {
   }
 }
 
-/* Reduced motion: the marker still appears, it just doesn't grow. */
+/* Reduced motion: the pill still appears, it just doesn't fade. */
 @media (prefers-reduced-motion: reduce) {
-  .app-tabbar-marker {
+  .app-tabbar-pill,
+  .app-tabbar-item {
     transition: none;
   }
 }
@@ -7304,6 +7335,10 @@ html.is-native-app [data-download-app] {
 .dashboard-side-logout { display: grid; width: 2.2rem; height: 2.2rem; flex: none; place-items: center; border-radius: 0.7rem; color: var(--theme-text-muted); }
 .dashboard-side-logout:hover { color: var(--theme-error); background: color-mix(in srgb, var(--theme-error) 10%, transparent); }
 
+/* App bar. 52px, the app background, a hairline underneath — and no blur.
+   It used to be frosted chrome (`--theme-glass-chrome` + a 22px backdrop
+   filter); at 52px that read as a translucent smear over the feed sliding
+   under it, so the bar is flat now and the hairline alone separates it. */
 .dashboard-topbar {
   position: sticky;
   z-index: 18;
@@ -7311,16 +7346,44 @@ html.is-native-app [data-download-app] {
   grid-column: 2 / 4;
   display: flex;
   min-width: 0;
-  height: 4.25rem;
+  height: 52px;
   align-items: center;
-  gap: 1rem;
-  padding: 0.72rem 1.2rem;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--theme-glass-chrome);
-  backdrop-filter: blur(22px) saturate(155%);
-  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  gap: 0.75rem;
+  padding: 0 0.9rem;
+  border-bottom: 1px solid var(--theme-border);
+  background: var(--theme-bg);
 }
-.dashboard-mobile-brand { display: none; }
+.dashboard-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Logo mark — the brand gradient in a rounded square around the ghost glyph,
+   shared by the app bar and the web app's bar (components/LogoMark.tsx). */
+.logo-mark-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.logo-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: linear-gradient(135deg, var(--theme-accent-purple), var(--theme-accent-pink));
+  color: #ffffff;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--theme-accent-purple) 38%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.logo-mark-wordmark {
+  color: var(--theme-text);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
 .dashboard-global-search {
   display: flex;
   width: min(38rem, 64%);
@@ -7342,7 +7405,8 @@ html.is-native-app [data-download-app] {
 .dashboard-global-search input { width: 100%; min-width: 0; height: 2.52rem; border: 0; outline: 0; color: var(--theme-text); background: transparent; font-size: 0.78rem; }
 .dashboard-global-search input::placeholder { color: var(--theme-text-muted); }
 .dashboard-global-search kbd { border: 1px solid var(--hairline); border-radius: 0.38rem; padding: 0.15rem 0.35rem; color: var(--theme-text-muted); background: var(--fill-1); font-size: 0.58rem; }
-.dashboard-top-actions { display: flex; align-items: center; gap: 0.42rem; margin-left: auto; }
+/* Search / messages / bell / avatar, evenly spaced. */
+.dashboard-top-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .dashboard-top-action {
   position: relative;
   display: grid;
@@ -7536,8 +7600,7 @@ html.is-native-app [data-download-app] {
   .dashboard-sidebar { display:none; }
   .dashboard-bottom-nav { display:block; }
   .dashboard-topbar { grid-column:1 / 3; }
-  .dashboard-mobile-brand { display:block;flex:none; }
-  .dashboard-mobile-brand img { width:1.85rem;height:1.85rem; }.dashboard-mobile-brand > div > div > span:first-child{font-size:1.05rem;}
+  .dashboard-brand > .logo-mark-group > .logo-mark-wordmark { font-size: 1.05rem; }
   .dashboard-center-column { grid-column:1;padding-left:1rem; }
   .dashboard-right-rail { grid-column:2;padding-bottom:6rem; }
 }
@@ -7569,8 +7632,10 @@ html.is-native-app [data-download-app] {
 }
 
 @media (max-width: 44rem) {
-  .dashboard-topbar { display:grid;height:auto;grid-template-columns:1fr auto;gap:.55rem;padding:.62rem .85rem .72rem; }
-  .dashboard-mobile-brand { grid-column:1; }
+  /* Phones stack the on-demand search under the controls, so the bar is
+     auto-height here — 52px is its floor, not its cap. */
+  .dashboard-topbar { display:grid;height:auto;min-height:52px;grid-template-columns:1fr auto;gap:.55rem;padding:.62rem .85rem .72rem; }
+  .dashboard-brand { grid-column:1; }
   .dashboard-top-actions { grid-column:2;margin:0; }
   .dashboard-global-search { grid-column:1 / -1;grid-row:2;width:100%;min-width:0; }.dashboard-global-search kbd { display:none; }
   .dashboard-global-search input { height:2.35rem;font-size:.72rem; }
@@ -7596,7 +7661,7 @@ html.is-native-app [data-download-app] {
   /* Narrow phones keep every top-bar control — including the theme toggle.
      Room comes from tightening the chrome, not from hiding the one control
      with no duplicate anywhere else in the app. */
-  .dashboard-top-actions { gap:0; }
+  .dashboard-top-actions { gap:2px; }
   /* Triple-class specificity on purpose: the calm-dashboard pass below sets
      44px with a single class and sits later in the file, which would win a
      tie and silently un-tighten this breakpoint. */
@@ -7694,8 +7759,10 @@ html.is-native-app [data-download-app] {
   .dashboard-right-rail { max-width:44rem; }
 }
 @media (max-width: 44rem) {
+  /* The 14px control gap from the base rule holds on phones — it is the
+     spacing the spec asks for, and at four controls it still fits a 360px
+     bar. Only the sub-23rem escape hatch below tightens it further. */
   .dashboard-topbar { padding:calc(.5rem + env(safe-area-inset-top,0px)) 1rem .5rem; gap:0; }
-  .dashboard-top-actions { gap:.15rem; }
   .dashboard-search-toggle { display:grid; }
   /* The theme toggle stays visible on mobile — it is the only in-app path to
      the light theme, and hiding it stranded phone users in whichever theme
