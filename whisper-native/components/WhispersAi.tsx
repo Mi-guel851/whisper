@@ -50,11 +50,31 @@ const nextId = () => `ai-${++bubbleSeq}`;
  * scrolling under it. The keyboard is handled with `KeyboardAvoidingView`, so the
  * composer stays on screen while typing.
  */
-export function WhispersAi({ bottomOffset = 0 }: { bottomOffset?: number }) {
+export function WhispersAi({
+  bottomOffset = 0,
+  showLauncher = true,
+  open: openProp,
+  onOpenChange,
+}: {
+  bottomOffset?: number;
+  /** Render the floating sparkle launcher (default true — the feed's corner button). */
+  showLauncher?: boolean;
+  /** Controlled open state. When omitted the panel manages itself, exactly as before. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
 
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = useCallback(
+    (value: boolean) => {
+      setOpenState(value);
+      onOpenChange?.(value);
+    },
+    [onOpenChange]
+  );
   const [draft, setDraft] = useState("");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [pending, setPending] = useState(false);
@@ -155,25 +175,29 @@ export function WhispersAi({ bottomOffset = 0 }: { bottomOffset?: number }) {
 
   return (
     <>
-      {/* The launcher: the same gradient chip the site parks in the corner. */}
-      <Pressable
-        onPress={() => {
-          vibrate("tap");
-          setOpen(true);
-        }}
-        style={[styles.fabWrap, { bottom: bottomOffset }]}
-        accessibilityRole="button"
-        accessibilityLabel="Ask Whispers AI"
-      >
-        <LinearGradient
-          colors={GRADIENT_COLORS}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.fab, glow(COLORS.purple, 18, 0.45)]}
+      {/* The launcher: the same gradient chip the site parks in the corner.
+          Suppressed on screens that open the panel from their own menu (the
+          profile's account sheet), so there is never a stray sparkle FAB. */}
+      {showLauncher && (
+        <Pressable
+          onPress={() => {
+            vibrate("tap");
+            setOpen(true);
+          }}
+          style={[styles.fabWrap, { bottom: bottomOffset }]}
+          accessibilityRole="button"
+          accessibilityLabel="Ask Whispers AI"
         >
-          <Ionicons name="sparkles" size={20} color={COLORS.contrast} />
-        </LinearGradient>
-      </Pressable>
+          <LinearGradient
+            colors={GRADIENT_COLORS}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.fab, glow(COLORS.purple, 18, 0.45)]}
+          >
+            <Ionicons name="sparkles" size={20} color={COLORS.contrast} />
+          </LinearGradient>
+        </Pressable>
+      )}
 
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)}>
         <View style={styles.root}>
