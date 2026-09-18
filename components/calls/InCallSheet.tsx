@@ -1,18 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   ChevronDown,
   Lock,
   Mic,
   MicOff,
-  MoreHorizontal,
+  Phone,
   PhoneCall,
   PhoneOff,
   UserPlus,
-  Video,
-  VideoOff,
   Volume2,
   VolumeX,
   MessageCircle,
@@ -24,42 +22,43 @@ import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring } from "@/lib/motion";
 import VoiceWaveform from "./VoiceWaveform";
 
+/** Every state the sheet draws — everything but "no call". */
+export type SheetStatus = Exclude<CallStatus, "idle">;
+
 type InCallSheetProps = {
   name: string;
   avatarUrl: string;
-  status: Exclude<CallStatus, "idle" | "incoming">;
+  status: SheetStatus;
   startedAt: number | null;
   muted: boolean;
   speakerSupported: boolean;
   speakerOn: boolean;
-  videoSupported: boolean;
-  cameraOn: boolean;
   selectedCandidateType: "host" | "srflx" | "prflx" | "relay" | null;
   onToggleMute: () => void;
   onToggleSpeaker: () => void;
-  onToggleVideo: () => void;
   onSendMessage: () => void;
   onHangUp: () => void;
+  /** Ring actions — only used while `status === "incoming"`. */
+  onAccept?: () => void;
+  onDecline?: () => void;
   /** Collapse into the floating top pill. */
   onMinimize?: () => void;
   /** When peer identity is still resolving show a shimmer. */
   isLoading?: boolean;
   /** Live audio analyser for the voice waveform. */
   audioAnalyser: AnalyserNode | null;
-  /** Remote MediaStream (audio + optional video). */
-  remoteStream: MediaStream | null;
-  /** Local MediaStream (for local video preview). */
-  localStream: MediaStream | null;
 };
 
-const STATUS_LABEL: Record<Exclude<CallStatus, "idle" | "incoming">, string> = {
+const STATUS_LABEL: Record<SheetStatus, string> = {
+  incoming: "Incoming call",
   outgoing: "Ringing…",
   connecting: "Connecting…",
   reconnecting: "Reconnecting…",
   in_call: "Connected",
 };
 
-const SUB_LABEL: Record<Exclude<CallStatus, "idle" | "incoming">, string> = {
+const SUB_LABEL: Record<SheetStatus, string> = {
+  incoming: "An anonymous friend is calling…",
   outgoing: "Calling an anonymous friend…",
   connecting: "Establishing secure connection…",
   reconnecting: "Connection lost — retrying…",
@@ -67,12 +66,17 @@ const SUB_LABEL: Record<Exclude<CallStatus, "idle" | "incoming">, string> = {
 };
 
 /**
- * Premium dark call sheet.
+ * Premium dark voice-call sheet — the ONE call surface.
  *
- * Black background with green accent lighting, large glowing circular avatar,
- * voice waveform, full control row (speaker / mute / video / more / add /
- * send-message), big red end-call button. The UI NEVER claims connected until
- * the RTCPeerConnection is actually in `connected`/`completed`.
+ * Mounted from the very first frame of a call session (incoming ring,
+ * outgoing ring, connecting, connected, reconnecting) and kept mounted until
+ * the engine goes idle. The shell — background, header pill, glowing avatar,
+ * name, "Anonymous Caller", waveform slot, control row — never changes; only
+ * the status text and the available actions do. An incoming ring swaps the
+ * red end-call button for Decline / Accept and hides the collapse button (a
+ * ring is a modal interruption with exactly three endings: accept, decline,
+ * expiry). The UI NEVER claims connected until the RTCPeerConnection is
+ * actually in `connected`/`completed`.
  */
 export default function InCallSheet({
   name,
@@ -82,23 +86,22 @@ export default function InCallSheet({
   muted,
   speakerSupported,
   speakerOn,
-  videoSupported,
-  cameraOn,
   selectedCandidateType,
   onToggleMute,
   onToggleSpeaker,
-  onToggleVideo,
   onSendMessage,
   onHangUp,
+  onAccept,
+  onDecline,
   onMinimize,
   isLoading = false,
   audioAnalyser,
-  remoteStream,
-  localStream,
 }: InCallSheetProps) {
   const reduced = useSafeReducedMotion();
   const [now, setNow] = useState(() => Date.now());
-  const [menuOpen, setMenuOpen] = useState(false);
+  const incoming = status === "incoming";
+  const acceptRef = useRef<HTMLButtonElement | null>(null);
+  const previouslyFocused = useRef<Element | null>(null);
 
   useEffect(() => {
     void import("@/lib/calls/iceServers").then(({ getIceServers }) => {
@@ -112,6 +115,28 @@ export default function InCallSheet({
     return () => clearInterval(timer);
   }, [startedAt]);
 
+  /* Ring keyboard contract: Escape declines — the universal "make it stop"
+     key must work, but a ring deliberately CANNOT dismiss without an outcome
+     (no backdrop-tap close). Initial focus lands on Accept and is restored
+     when the ring resolves. */
+  useEffect(() => {
+    if (!incoming || !onDecline) return;
+    previouslyFocused.current = document.activeElement;
+    acceptRef.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onDecline?.();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const el = previouslyFocused.current as HTMLElement | null;
+      if (el && typeof el.focus === "function") el.focus();
+    };
+  }, [incoming, onDecline]);
+
   const label = useMemo(() => {
     if (status === "in_call" && startedAt !== null) {
       return formatCallDuration(now - startedAt);
@@ -120,15 +145,25 @@ export default function InCallSheet({
   }, [status, startedAt, now]);
 
   const subLabel = SUB_LABEL[status];
-  const showVideo = cameraOn;
+  const canMinimize = !incoming && typeof onMinimize === "function";
 
   return (
     <motion.div
-      className="call-surface fixed inset-0 z-[60] flex flex-col overflow-hidden bg-black px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-white"
+      role={incoming ? "dialog" : undefined}
+      aria-modal={incoming ? "true" : undefined}
+      aria-label={incoming ? `Incoming voice call from ${name}` : `Voice call with ${name}`}
+      className="call-surface fixed inset-0 z-[70] flex flex-col overflow-hidden bg-black px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-white"
       initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 1.02 }}
       animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0 }}
       transition={reduced ? { duration: 0 } : { duration: 0.22, ease: "easeOut" }}
     >
+      {incoming && (
+        <span className="sr-only" role="status" aria-live="polite">
+          Incoming voice call from {name}
+        </span>
+      )}
+
       {/* Green accent lighting + vignette */}
       <div
         className="pointer-events-none absolute inset-0"
@@ -141,7 +176,7 @@ export default function InCallSheet({
 
       {/* Header row */}
       <div className="relative z-10 flex items-center justify-between">
-        {onMinimize ? (
+        {canMinimize ? (
           <button
             type="button"
             onClick={onMinimize}
@@ -151,7 +186,7 @@ export default function InCallSheet({
             <ChevronDown size={22} />
           </button>
         ) : (
-          <div className="h-11 w-11" />
+          <div className="h-11 w-11" aria-hidden />
         )}
 
         <div className="flex flex-col items-center leading-tight">
@@ -165,15 +200,8 @@ export default function InCallSheet({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-label="More"
-          aria-expanded={menuOpen}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white/8 text-white/80 transition hover:bg-white/15 active:scale-95"
-        >
-          <MoreHorizontal size={22} />
-        </button>
+        {/* Balances the back button so the header pill stays centred. */}
+        <div className="h-11 w-11" aria-hidden />
       </div>
 
       {/* Center: avatar, name, state, waveform */}
@@ -220,8 +248,6 @@ export default function InCallSheet({
                 style={{ border: "3px solid rgba(37,211,102,0.35)" }}
                 aria-hidden
               />
-            ) : showVideo && remoteStream ? (
-              <VideoAvatar stream={remoteStream} />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -236,20 +262,6 @@ export default function InCallSheet({
               />
             )}
           </div>
-          {/* Local camera preview pip */}
-          {showVideo && localStream && (
-            <div className="absolute -bottom-2 -right-2 h-20 w-16 overflow-hidden rounded-xl border border-emerald-400/40 bg-black shadow-xl">
-              <video
-                autoPlay
-                playsInline
-                muted
-                ref={(el) => {
-                  if (el) el.srcObject = localStream;
-                }}
-                className="h-full w-full object-cover"
-              />
-            </div>
-          )}
         </div>
 
         {isLoading ? (
@@ -269,6 +281,8 @@ export default function InCallSheet({
               className={`mt-4 text-lg font-bold tabular-nums ${
                 status === "in_call" ? "text-emerald-300" : "text-white/85"
               }`}
+              role="status"
+              aria-live="polite"
             >
               {label}
             </p>
@@ -276,7 +290,8 @@ export default function InCallSheet({
           </>
         )}
 
-        {/* Waveform */}
+        {/* Waveform — the slot is always there so the layout never shifts;
+            the bars only move once audio is actually flowing. */}
         <div className="mt-8 h-14 w-full max-w-sm">
           <VoiceWaveform
             analyser={audioAnalyser}
@@ -292,78 +307,100 @@ export default function InCallSheet({
 
       {/* Controls */}
       <div className="relative z-10 w-full">
-        <div className="mx-auto grid w-full max-w-md grid-cols-6 items-end justify-items-center gap-2">
-          <RoundSecondaryButton
-            label={speakerOn ? "Speaker on" : "Speaker"}
-            active={speakerOn}
-            disabled={!speakerSupported}
-            onClick={onToggleSpeaker}
-            reduced={reduced}
-          >
-            {speakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
-          </RoundSecondaryButton>
+        {incoming ? (
+          /* Ring: Decline / Accept occupy the same band the in-call controls
+             will, so answering changes the buttons — not the page. */
+          <div className="mx-auto flex w-full max-w-xs items-center justify-between px-2 pt-[3.75rem]">
+            <div className="flex flex-col items-center gap-2">
+              <motion.button
+                type="button"
+                onClick={onDecline}
+                whileTap={reduced ? undefined : { scale: 0.92, transition: spring.snappy }}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-2xl shadow-red-950/60 ring-4 ring-red-500/20 transition active:brightness-90 focus:outline-none focus-visible:ring-white/80"
+                aria-label="Decline call"
+              >
+                <PhoneOff size={28} />
+              </motion.button>
+              <span className="text-[11px] font-bold text-white/80">Decline</span>
+            </div>
 
-          <RoundSecondaryButton
-            label={muted ? "Unmute" : "Mute"}
-            active={muted}
-            onClick={onToggleMute}
-            reduced={reduced}
-          >
-            {muted ? <MicOff size={22} /> : <Mic size={22} />}
-          </RoundSecondaryButton>
+            <div className="flex flex-col items-center gap-2">
+              <motion.button
+                ref={acceptRef}
+                type="button"
+                onClick={onAccept}
+                animate={reduced ? undefined : { scale: [1, 1.06, 1] }}
+                transition={reduced ? { duration: 0 } : { duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                whileTap={reduced ? undefined : { scale: 0.92 }}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-[#25D366] text-white shadow-2xl shadow-emerald-950/60 ring-4 ring-emerald-400/20 focus:outline-none focus-visible:ring-white/80"
+                aria-label="Accept call"
+              >
+                <motion.span
+                  animate={reduced ? undefined : { rotate: [0, -14, 14, 0] }}
+                  transition={reduced ? { duration: 0 } : { duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  <Phone size={28} />
+                </motion.span>
+              </motion.button>
+              <span className="text-[11px] font-bold text-white/80">Accept</span>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mx-auto grid w-full max-w-sm grid-cols-4 items-end justify-items-center gap-3">
+              <RoundSecondaryButton
+                label={speakerOn ? "Speaker on" : "Speaker"}
+                active={speakerOn}
+                disabled={!speakerSupported}
+                onClick={onToggleSpeaker}
+                reduced={reduced}
+              >
+                {speakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
+              </RoundSecondaryButton>
 
-          <RoundSecondaryButton
-            label={cameraOn ? "Video on" : "Video"}
-            active={cameraOn}
-            disabled={!videoSupported}
-            onClick={onToggleVideo}
-            reduced={reduced}
-          >
-            {cameraOn ? <Video size={22} /> : <VideoOff size={22} />}
-          </RoundSecondaryButton>
+              <RoundSecondaryButton
+                label={muted ? "Unmute" : "Mute"}
+                active={muted}
+                onClick={onToggleMute}
+                reduced={reduced}
+              >
+                {muted ? <MicOff size={22} /> : <Mic size={22} />}
+              </RoundSecondaryButton>
 
-          <RoundSecondaryButton
-            label="More"
-            active={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
-            reduced={reduced}
-          >
-            <MoreHorizontal size={22} />
-          </RoundSecondaryButton>
+              <RoundSecondaryButton
+                label="Add to call"
+                onClick={() => {
+                  /* Add to call (conference) not yet supported in 1:1 engine. */
+                }}
+                reduced={reduced}
+                disabled
+              >
+                <UserPlus size={22} />
+              </RoundSecondaryButton>
 
-          <RoundSecondaryButton
-            label="Add"
-            onClick={() => {
-              /* Add to call (conference) not yet supported in 1:1 engine. */
-              setMenuOpen(false);
-            }}
-            reduced={reduced}
-            disabled
-          >
-            <UserPlus size={22} />
-          </RoundSecondaryButton>
+              <RoundSecondaryButton
+                label="Message"
+                onClick={onSendMessage}
+                reduced={reduced}
+              >
+                <MessageCircle size={22} />
+              </RoundSecondaryButton>
+            </div>
 
-          <RoundSecondaryButton
-            label="Message"
-            onClick={onSendMessage}
-            reduced={reduced}
-          >
-            <MessageCircle size={22} />
-          </RoundSecondaryButton>
-        </div>
-
-        {/* Big red end call */}
-        <div className="mt-7 flex justify-center">
-          <motion.button
-            type="button"
-            onClick={onHangUp}
-            whileTap={reduced ? undefined : { scale: 0.92, transition: spring.snappy }}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-2xl shadow-red-950/60 ring-4 ring-red-500/20 transition active:brightness-90"
-            aria-label="End call"
-          >
-            <PhoneOff size={28} />
-          </motion.button>
-        </div>
+            {/* Big red end call */}
+            <div className="mt-7 flex justify-center">
+              <motion.button
+                type="button"
+                onClick={onHangUp}
+                whileTap={reduced ? undefined : { scale: 0.92, transition: spring.snappy }}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-2xl shadow-red-950/60 ring-4 ring-red-500/20 transition active:brightness-90"
+                aria-label="End call"
+              >
+                <PhoneOff size={28} />
+              </motion.button>
+            </div>
+          </>
+        )}
 
         <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] font-semibold text-white/60">
           <Lock size={11} className="text-emerald-400" aria-hidden />
@@ -371,29 +408,6 @@ export default function InCallSheet({
         </p>
       </div>
     </motion.div>
-  );
-}
-
-function VideoAvatar({ stream }: { stream: MediaStream }) {
-  return (
-    <div
-      className="h-40 w-40 overflow-hidden rounded-full"
-      style={{
-        border: "3px solid rgba(37,211,102,0.65)",
-        boxShadow: "0 0 60px rgba(37,211,102,0.35)",
-        background: "#000",
-      }}
-    >
-      <video
-        autoPlay
-        playsInline
-        muted
-        ref={(el) => {
-          if (el) el.srcObject = stream;
-        }}
-        className="h-full w-full object-cover"
-      />
-    </div>
   );
 }
 

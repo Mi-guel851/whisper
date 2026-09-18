@@ -27,7 +27,6 @@ const [
   provider,
   pill,
   sheet,
-  overlay,
   chat,
   layout,
   format,
@@ -46,7 +45,6 @@ const [
   read("components/calls/CallSessionProvider.tsx"),
   read("components/calls/InCallPill.tsx"),
   read("components/calls/InCallSheet.tsx"),
-  read("components/calls/IncomingCallOverlay.tsx"),
   read("app/chat/[conversationId]/page.tsx"),
   read("app/layout.tsx"),
   read("lib/calls/callFormat.ts"),
@@ -106,7 +104,11 @@ ok("the root layout mounts it", /<CallSessionProvider \/>/.test(layout) && !/Glo
 ok("the chat page no longer owns the call or its surfaces", !/useVoiceCall|IncomingCallOverlay|InCallSheet/.test(chat));
 ok("the chat page registers the thread so it can ring live", /call\.attachThread\(\{/.test(chat) && /enabled: Boolean\(isFriendConversation\)/.test(chat));
 ok("the chat page places calls through the shared engine", /call\.startCall\(\{ conversationId, peerId: otherUserId \}\)/.test(chat));
-ok("the ring has no route exception — it is enforced everywhere", !/usePathname/.test(provider) && /call\.status === "incoming" && \(/.test(provider));
+ok("the ring has no route exception — it is enforced everywhere", !/usePathname/.test(provider) && /call\.status === "incoming" \|\| !call\.minimized/.test(provider));
+ok("one call page from the first frame: the sheet renders the ring, there is no separate incoming overlay", !/IncomingCallOverlay/.test(provider) && /status === "incoming"/.test(sheet) && /onAccept/.test(sheet) && /onDecline/.test(sheet) && /Exclude<CallStatus, "idle">/.test(sheet));
+ok("answering does not swap the page — the sheet stays up, only status and controls change", /Answering keeps the SAME full-screen call page up/.test(engine) && /this\.state\.minimized = false;\s*\/\* ANSWERED/.test(engine));
+ok("the call page is voice-only: no video or camera controls", !/Video|cameraOn|videoSupported|localStream|remoteStream/.test(sheet) && !/Video|cameraOn|videoSupported/.test(pill) && !/toggleVideo|cameraOn|videoSupported/.test(provider));
+ok("there is no More button on the call page", !/MoreHorizontal|label="More"|aria-label="More"/.test(sheet));
 ok("every ring path converges on the engine", ["postgres_changes", "INCOMING_CALL_EVENT", "PENDING_CALL_KEY", "beginIncomingRing"].every((needle) => provider.includes(needle)));
 ok("the ring stands down when its row is read or deleted", /cancelRing\(/.test(provider) && /cancelRing = \(callId/.test(engine));
 
@@ -194,11 +196,11 @@ ok("an ICE restart carries the call id it belongs to", /payload: \{ sdp: offer\.
 console.log("answered calls minimize to the top pill");
 /* ------------------------------------------------------------------------- */
 
-ok("accepting collapses the call into the pill", /this\.state\.minimized = true;/.test(engine) && /this\.setStatus\("connecting"\);/.test(engine));
+ok("accepting goes to connecting on the same page; minimizing is the user's choice", /this\.setStatus\("connecting"\);/.test(engine) && /setMinimized = \(minimized: boolean\)/.test(engine));
 ok("the pill can be expanded again", /onMinimize/.test(sheet) && /onExpand/.test(pill) && /setMinimized/.test(engine));
 ok("the pill carries the call controls", ["onToggleMute", "onHangUp", "call-pill-end", "formatCallDuration"].every((needle) => pill.includes(needle)));
 ok("the pill floats over every route from the provider, not the chat page", /<InCallPill/.test(provider) && /call-pill-layer/.test(css) && /\.call-pill-layer \{[\s\S]{0,200}position: fixed/.test(css));
-ok("the pill sits above page chrome but below an incoming ring", /z-index: 68;/.test(css) && /z-\[70\]/.test(overlay));
+ok("the pill sits above page chrome but below the call page", /z-index: 68;/.test(css) && /z-\[70\]/.test(sheet));
 
 /* ------------------------------------------------------------------------- */
 console.log("call surfaces keep their contrast in the light theme");
@@ -207,11 +209,11 @@ console.log("call surfaces keep their contrast in the light theme");
 ok("the generic dialog surface rule still paints popovers", /\[role="dialog"\], \[role="alertdialog"\] \{\s*background-color:var\(--theme-surface-solid\);/.test(css));
 ok("call surfaces opt out of it by class", /\[role="dialog"\]\.call-surface \{/.test(css) && /\.call-surface,[\s\S]{0,120}background-color: #07130f;/.test(css));
 ok("the opt-out pins a dark palette and colour-scheme", /\.call-surface,[\s\S]{0,200}color-scheme: dark;/.test(css));
-ok("the ring, the sheet and the pill all carry the opt-out", /className="call-surface fixed/.test(overlay) && /className="call-surface fixed/.test(sheet) && /call-pill call-surface/.test(pill));
+ok("the call page and the pill both carry the opt-out", /className="call-surface fixed/.test(sheet) && /call-pill call-surface/.test(pill));
 /* Every legible label on a call surface is at least 60% white on the dark
    island — 7:1 or better. The one deliberate exception is the disabled speaker
    placeholder, which is aria-hidden and meant to read as "not a control". */
-const callTextAlphas = `${overlay}\n${sheet}`
+const callTextAlphas = `${sheet}`
   .split("\n")
   .filter((line) => /text-white\/\d+/.test(line) && !line.includes("aria-hidden"))
   .flatMap((line) => [...line.matchAll(/text-white\/(\d+)/g)].map((match) => Number(match[1])));
