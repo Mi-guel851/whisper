@@ -1,15 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import { useState } from "react";
-import { StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle } from "react-native";
+import type { KeyboardTypeOptions, StyleProp, ViewStyle } from "react-native";
 
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { GlowInput } from "@/components/ui/GlowInput";
+import { RADIUS } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE 2.0 — Glass Inputs (Spec §5, §12, §32)
  * Level 1 (subtle): high transparency, low/moderate blur, thin border
  * Focus: cyan border — the only place accent appears outside a button.
  * Premium, native keyboard behavior, accessible focus states.
+ *
+ * WHY THIS FILE IS NOW MOSTLY A SIGNPOST
+ *
+ * `Field` and `SearchField` are the app's two text inputs, and both are thin
+ * wrappers over `components/ui/GlowInput` — the field that reacts to being typed
+ * in (border sweep, caret burst, gradient focus ring). The website gets that
+ * effect from one global emitter (`components/TypingSparks`) hanging off
+ * `document`; React Native has no document-level input event, so the equivalent
+ * of "one emitter, every field" is one component that every field already goes
+ * through. Delegating here means the thirty-odd fields across the app — chat
+ * composer, feed search, coin tip, support form — all have it, with no screen
+ * touched and no wrapper per field.
+ *
+ * Both wrappers keep their old signatures exactly, including the level-1 glass
+ * frame and the 18px radius the rest of the app is laid out against; only the
+ * auth screens ask for the tighter 14px of the brief.
  */
 export function Field({
   label,
@@ -48,69 +63,32 @@ export function Field({
   returnKeyType?: "done" | "next" | "go" | "send" | "search";
   blurOnSubmit?: boolean;
 }) {
-  const styles = useStyles(makeStyles);
-  const [focused, setFocused] = useState(false);
-  const isDark = GLASS.tint === "dark";
-  const subtle = GLASS_LEVELS.subtle;
-
   return (
-    <View style={style}>
-      {label && <Text style={styles.label}>{label}</Text>}
-      <BlurView
-        intensity={subtle.blurIntensity}
-        tint={GLASS.tint}
-        style={[
-          styles.frame,
-          multiline && styles.frameMultiline,
-          {
-            borderColor: error ? COLORS.danger : focused ? COLORS.cyan : isDark ? subtle.borderDark : subtle.borderLight,
-            backgroundColor: focused
-              ? isDark
-                ? "rgba(34,211,238,0.07)"
-                : "rgba(109,63,224,0.06)"
-              : isDark
-                ? subtle.backgroundDark
-                : subtle.backgroundLight,
-          },
-        ]}
-      >
-        <View style={styles.inner}>
-          {icon && (
-            <Ionicons
-              name={icon}
-              size={17}
-              color={focused ? COLORS.cyan : COLORS.subtle}
-              style={multiline ? styles.iconMultiline : undefined}
-            />
-          )}
-          <TextInput
-            value={value}
-            onChangeText={onChangeText}
-            placeholder={placeholder}
-            placeholderTextColor={COLORS.placeholder}
-            secureTextEntry={secureTextEntry}
-            keyboardType={keyboardType}
-            autoCapitalize={autoCapitalize}
-            autoComplete={autoComplete as any}
-            autoCorrect={false}
-            multiline={multiline}
-            maxLength={maxLength}
-            editable={editable}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onSubmitEditing={onSubmitEditing}
-            returnKeyType={returnKeyType}
-            blurOnSubmit={blurOnSubmit}
-            keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
-            selectionColor={COLORS.cyan}
-            style={[styles.input, multiline && styles.inputMultiline]}
-            // Prevent Android crash on secureTextEntry toggle by keeping stable key
-            importantForAutofill="yes"
-          />
-        </View>
-      </BlurView>
-      {error && <Text style={styles.error}>{error}</Text>}
-    </View>
+    <GlowInput
+      label={label}
+      icon={icon}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      secureTextEntry={secureTextEntry}
+      keyboardType={keyboardType}
+      autoCapitalize={autoCapitalize}
+      autoComplete={autoComplete}
+      multiline={multiline}
+      maxLength={maxLength}
+      editable={editable}
+      error={error}
+      style={style}
+      onSubmitEditing={onSubmitEditing}
+      returnKeyType={returnKeyType}
+      blurOnSubmit={blurOnSubmit}
+      /* The app's fields have always been 18px; only the auth kit is 14px. */
+      radius={multiline ? RADIUS.xl : RADIUS.lg}
+      /* Screens that wanted a reveal toggle drew their own, beside the field —
+         keep that exactly as it was rather than growing an eye inside it. */
+      revealToggle={false}
+      importantForAutofill="yes"
+    />
   );
 }
 
@@ -125,91 +103,21 @@ export function SearchField({
   placeholder?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const styles = useStyles(makeStyles);
-  const [focused, setFocused] = useState(false);
-  const subtle = GLASS_LEVELS.subtle;
-  const isDark = GLASS.tint === "dark";
-
   return (
-    <BlurView
-      intensity={subtle.blurIntensity}
-      tint={GLASS.tint}
-      style={[
-        styles.searchFrame,
-        {
-          borderColor: focused ? COLORS.cyan : isDark ? subtle.borderDark : subtle.borderLight,
-          backgroundColor: focused ? (isDark ? "rgba(34,211,238,0.06)" : "rgba(109,63,224,0.05)") : isDark ? subtle.backgroundDark : subtle.backgroundLight,
-        },
-        style,
-      ]}
-    >
-      <Ionicons name="search" size={16} color={COLORS.subtle} />
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={COLORS.placeholder}
-        autoCorrect={false}
-        autoCapitalize="none"
-        returnKeyType="search"
-        keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
-        selectionColor={COLORS.cyan}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={styles.searchInput}
-      />
-    </BlurView>
+    <GlowInput
+      compact
+      icon="search"
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      returnKeyType="search"
+      autoCorrect={false}
+      autoCapitalize="none"
+      style={style}
+      /* No caret burst in a filter field: it re-queries on every keystroke, and
+         a flare per character is noise over a list that is already moving. The
+         border sweep still answers the thumb. */
+      caretGlow={false}
+    />
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    label: {
-      color: COLORS.muted,
-      fontSize: 11,
-      fontWeight: "700",
-      textTransform: "uppercase",
-      letterSpacing: 0.7,
-      marginBottom: 7,
-      marginLeft: 4,
-    },
-    frame: {
-      borderRadius: RADIUS.lg,
-      borderWidth: 1,
-      overflow: "hidden",
-    },
-    frameMultiline: { borderRadius: RADIUS.xl },
-    inner: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingHorizontal: 14,
-      minHeight: 50,
-    },
-    iconMultiline: { alignSelf: "flex-start", marginTop: 16 },
-    input: {
-      flex: 1,
-      color: COLORS.text,
-      fontSize: 15.5,
-      fontWeight: "500",
-      paddingVertical: 13,
-      includeFontPadding: false as any,
-    },
-    inputMultiline: {
-      minHeight: 110,
-      textAlignVertical: "top",
-      paddingTop: 14,
-    },
-    error: { color: COLORS.danger, fontSize: 12.5, marginTop: 6, marginLeft: 4, fontWeight: "600" },
-    searchFrame: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      borderRadius: RADIUS.pill,
-      borderWidth: 1,
-      paddingHorizontal: 14,
-      height: 42,
-      overflow: "hidden",
-    },
-    searchInput: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 0, includeFontPadding: false as any },
-  });

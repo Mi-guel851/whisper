@@ -1,41 +1,46 @@
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { Easing, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Background } from "@/components/Background";
-import { GradientButton } from "@/components/GradientButton";
 import { GradientText } from "@/components/GradientText";
-import { Field } from "@/components/Input";
+import {
+  AUTH,
+  AuthBackground,
+  AuthBackButton,
+  AuthBanner,
+  AuthBrand,
+  AuthButton,
+  AuthHeading,
+  EdgeGlow,
+  GlassCard,
+  GlowInput,
+} from "@/components/ui";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 
 /**
- * Reset password — the no-email path.
+ * RESET PASSWORD — the no-email path, in the auth kit.
  *
  * The web app's `/forgot-password`, field for field: username, recovery phrase,
- * new password, confirm. The knowledge of (username, phrase) *is* the
- * credential, and the check happens server-side at `/api/reset-with-phrase` —
- * the same route the site posts to, with the same rate limits and the same
- * PBKDF2-verified phrase hash. The client never sees the hash and never
- * guesses; a wrong pair reads exactly like an unknown username.
+ * new password, confirm. The knowledge of (username, phrase) *is* the credential,
+ * and the check happens server-side at `/api/reset-with-phrase` — the same route
+ * the site posts to, with the same rate limits and the same PBKDF2-verified
+ * phrase hash. The client never sees the hash and never guesses; a wrong pair
+ * reads exactly like an unknown username.
  *
- * The password rules are the signup's: at least 8 characters here (the web
- * form's own check), and the two copies must match before a round trip is
- * spent on either.
+ * There is no OTP screen anywhere in the product, on either client: the phrase
+ * is the second factor, and Supabase's email-OTP flow is not wired to these
+ * accounts. That is why "Forgot password?" lands here rather than on a code
+ * entry screen.
+ *
+ * Same shell as the rest of the auth flow — `AuthBackground`, the brand trio
+ * above the card, `EdgeGlow` around `GlassCard`, `GlowInput` for every field, a
+ * gradient CTA that hides its label and shows a spinner while it works — with
+ * the way back top-left, where the site puts it.
  */
 export default function ForgotPassword() {
   const styles = useStyles(makeStyles);
@@ -46,11 +51,11 @@ export default function ForgotPassword() {
   const [phrase, setPhrase] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
+    if (loading) return;
     setError(null);
 
     const cleanUsername = username.trim().toLowerCase();
@@ -105,7 +110,7 @@ export default function ForgotPassword() {
 
   return (
     <View style={styles.root}>
-      <Background />
+      <AuthBackground />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -115,197 +120,152 @@ export default function ForgotPassword() {
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
-            { paddingTop: insets.top + 30, paddingBottom: Math.max(insets.bottom, 24) + 24 },
+            { paddingTop: insets.top + 18, paddingBottom: Math.max(insets.bottom, 24) + 28 },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          bounces={false}
         >
-          <Pressable
-            onPress={() => router.back()}
+          <AuthBackButton
+            label="Back to login"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(auth)/login"))}
             style={styles.back}
-            accessibilityRole="link"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="chevron-back" size={16} color={COLORS.muted} />
-            <Text style={styles.backText}>Back to login</Text>
-          </Pressable>
+          />
 
-          <Animated.View entering={FadeInDown.duration(420)} style={styles.brand}>
-            <LinearGradient
-              colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.badge}
-            >
-              <Ionicons name="key-outline" size={24} color={COLORS.cyan} />
-            </LinearGradient>
+          <AuthBrand tagline="Recover it with your phrase" markSize={72} wordmarkSize={30} style={styles.brand} />
 
-            <GradientText style={styles.wordmark}>Reset password</GradientText>
-            <Text style={styles.subtitle}>
-              Enter your username and the recovery phrase you set when you signed up.
-            </Text>
-          </Animated.View>
-
-          <Animated.View entering={FadeInUp.delay(80).duration(420)}>
-            <View style={styles.card}>
-              <View style={styles.cardInner}>
-                <Field
-                  label="Username"
-                  icon="at-outline"
-                  value={username}
-                  onChangeText={(value) => {
-                    setUsername(value);
-                    setError(null);
-                  }}
-                  placeholder="yourname"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  style={styles.field}
+          <Animated.View entering={FadeInUp.delay(60).duration(440).easing(Easing.out(Easing.cubic))}>
+            <EdgeGlow>
+              <GlassCard paddingVertical={26} paddingHorizontal={22}>
+                <AuthHeading
+                  title="Reset password"
+                  subtitle="Enter your username and the recovery phrase you set when you signed up."
                 />
 
-                <Field
-                  label="Recovery phrase"
-                  icon="key-outline"
-                  value={phrase}
-                  onChangeText={(value) => {
-                    setPhrase(value);
-                    setError(null);
-                  }}
-                  placeholder="e.g. purple-ghost-echoes-42"
-                  secureTextEntry={!showPassword}
-                  style={styles.field}
-                />
-
-                <Field
-                  label="New password"
-                  icon="lock-closed-outline"
-                  value={newPassword}
-                  onChangeText={(value) => {
-                    setNewPassword(value);
-                    setError(null);
-                  }}
-                  placeholder="At least 8 characters"
-                  secureTextEntry={!showPassword}
-                  autoComplete="password"
-                  style={styles.field}
-                />
-
-                <Field
-                  label="Confirm new password"
-                  icon="lock-closed-outline"
-                  value={confirmPassword}
-                  onChangeText={(value) => {
-                    setConfirmPassword(value);
-                    setError(null);
-                  }}
-                  placeholder="Repeat your new password"
-                  secureTextEntry={!showPassword}
-                  autoComplete="password"
-                  style={styles.field}
-                />
-
-                <Pressable
-                  onPress={() => setShowPassword((value) => !value)}
-                  style={styles.reveal}
-                  accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"}
-                >
-                  <Ionicons
-                    name={showPassword ? "eye-off-outline" : "eye-outline"}
-                    size={14}
-                    color={COLORS.muted}
+                <View style={styles.fields}>
+                  <GlowInput
+                    label="Username"
+                    icon="at-outline"
+                    value={username}
+                    onChangeText={(value) => {
+                      setUsername(value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="yourname"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    returnKeyType="next"
+                    editable={!loading}
                   />
-                  <Text style={styles.revealText}>{showPassword ? "Hide" : "Show"} passwords</Text>
-                </Pressable>
+
+                  <GlowInput
+                    label="Recovery phrase"
+                    icon="key-outline"
+                    value={phrase}
+                    onChangeText={(value) => {
+                      setPhrase(value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="e.g. purple-ghost-echoes-42"
+                    secureTextEntry
+                    autoComplete="off"
+                    editable={!loading}
+                    returnKeyType="next"
+                  />
+
+                  <GlowInput
+                    label="New password"
+                    icon="lock-closed-outline"
+                    value={newPassword}
+                    onChangeText={(value) => {
+                      setNewPassword(value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="At least 8 characters"
+                    secureTextEntry
+                    autoComplete="password-new"
+                    textContentType="newPassword"
+                    editable={!loading}
+                    returnKeyType="next"
+                  />
+
+                  <GlowInput
+                    label="Confirm new password"
+                    icon="lock-closed-outline"
+                    value={confirmPassword}
+                    onChangeText={(value) => {
+                      setConfirmPassword(value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Repeat your new password"
+                    secureTextEntry
+                    autoComplete="password-new"
+                    textContentType="newPassword"
+                    editable={!loading}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleSubmit()}
+                    error={confirmPassword && newPassword !== confirmPassword ? "The passwords don't match." : null}
+                  />
+                </View>
 
                 {error ? (
-                  <View style={styles.banner}>
-                    <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
-                    <Text style={styles.bannerError}>{error}</Text>
-                  </View>
+                  <AuthBanner tone="error" style={styles.banner}>
+                    {error}
+                  </AuthBanner>
                 ) : null}
 
-                <GradientButton
-                  label={loading ? "Resetting…" : "Reset password"}
+                <AuthButton
+                  label="Reset password"
                   icon="shield-checkmark-outline"
-                  size="lg"
-                  fullWidth
                   loading={loading}
                   disabled={loading}
                   onPress={() => void handleSubmit()}
-                  style={styles.submit}
+                  style={styles.cta}
                 />
-              </View>
-            </View>
-          </Animated.View>
 
-          <Text style={styles.footnote}>
-            No recovery phrase? The website can email you a reset link instead.
-          </Text>
+                <View style={styles.footnoteRow}>
+                  <Text style={styles.footnote}>No recovery phrase? </Text>
+                  <Pressable
+                    onPress={() => router.replace("/(auth)/login")}
+                    hitSlop={6}
+                    accessibilityRole="link"
+                    accessibilityLabel="Go back to login"
+                  >
+                    <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.footnoteLink}>
+                      Back to login
+                    </GradientText>
+                  </Pressable>
+                  <Text style={styles.footnote}> — the website can email you a reset link instead.</Text>
+                </View>
+              </GlassCard>
+            </EdgeGlow>
+          </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.background },
-  flex: { flex: 1 },
-  scroll: { paddingHorizontal: 22, flexGrow: 1, justifyContent: "center" },
+const makeStyles = () =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: AUTH.backgroundTop },
+    flex: { flex: 1 },
+    scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
 
-  back: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginBottom: 18 },
-  backText: { color: COLORS.muted, fontSize: 13, fontWeight: "700" },
+    back: { marginBottom: 6 },
+    brand: { marginTop: 12, marginBottom: 20 },
 
-  brand: { alignItems: "center", marginBottom: 26 },
-  badge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  wordmark: { fontSize: 26, fontWeight: "900", letterSpacing: -0.8, marginTop: 14 },
-  subtitle: {
-    color: COLORS.muted,
-    fontSize: 13,
-    fontWeight: "600",
-    marginTop: 6,
-    textAlign: "center",
-    lineHeight: 19,
-    paddingHorizontal: 12,
-  },
+    fields: { gap: 16, marginTop: 22 },
+    banner: { marginTop: 16 },
+    cta: { marginTop: 22 },
 
-  card: {
-    borderRadius: RADIUS.xxl,
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.55)",
-    overflow: "hidden",
-  },
-  cardInner: { padding: 18, gap: 12 },
-
-  field: {},
-  reveal: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-end", marginTop: -4 },
-  revealText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "700" },
-
-  banner: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    padding: 11,
-    borderRadius: RADIUS.md,
-    backgroundColor: "rgba(239,68,68,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(239,68,68,0.28)",
-  },
-  bannerError: { color: COLORS.danger, fontSize: 13, flexShrink: 1, lineHeight: 18 },
-
-  submit: { marginTop: 4 },
-  footnote: {
-    color: COLORS.subtle,
-    fontSize: 12,
-    textAlign: "center",
-    marginTop: 18,
-    lineHeight: 17,
-    paddingHorizontal: 12,
-  },
-});
+    footnoteRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 16,
+    },
+    footnote: { color: "rgba(255,255,255,0.38)", fontSize: 11.5, lineHeight: 17 },
+    footnoteLink: { fontSize: 11.5, fontWeight: "700", letterSpacing: 0, lineHeight: 17 },
+  });

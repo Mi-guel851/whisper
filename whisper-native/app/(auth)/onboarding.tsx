@@ -16,9 +16,12 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Background } from "@/components/Background";
+import { GradientText } from "@/components/GradientText";
+import { GhostMark } from "@/components/Logo";
+import { EdgeGlow, GlassCard } from "@/components/ui";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
-import { BLOBS, COLORS, FILLS, HAIRLINE, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, HAIRLINE, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * Onboarding — the native port of the web landing page (`app/page.tsx` +
@@ -291,7 +294,12 @@ export default function Onboarding() {
       >
         {/* --- Navbar (web Navbar.tsx, mobile fold) --- */}
         <View style={styles.nav}>
-          <Text style={styles.navMark}>Whisper</Text>
+          <View style={styles.navBrand}>
+            <View style={styles.navMarkCircle}>
+              <GhostMark size={17} />
+            </View>
+            <GradientText style={styles.navMark}>Whisper</GradientText>
+          </View>
           <View style={styles.navActions}>
             <Pressable
               onPress={() => {
@@ -400,20 +408,27 @@ export default function Onboarding() {
           </Text>
           <Text style={styles.howSub}>Four steps. Zero identity. Nothing to install.</Text>
 
-          <View style={styles.steps}>
-            {STEPS.map((step, index) => (
-              <View key={step.title} style={styles.step}>
-                <View style={styles.stepNode}>
-                  <Ionicons name={step.icon} size={19} color={COLORS.text} />
-                  <View style={styles.stepBadge}>
-                    <Text style={styles.stepBadgeText}>{index + 1}</Text>
+          {/* The same material the auth screens behind this one use: a rim
+              light travelling around a glass panel. The steps are the pitch, so
+              they get the card rather than sitting loose on the background. */}
+          <EdgeGlow style={styles.stepsEdge} radius={RADIUS.xl} intensity={0.8}>
+            <GlassCard radius={RADIUS.xl} padding={22} noShadow>
+              <View style={styles.steps}>
+                {STEPS.map((step, index) => (
+                  <View key={step.title} style={styles.step}>
+                    <View style={styles.stepNode}>
+                      <Ionicons name={step.icon} size={19} color={COLORS.text} />
+                      <View style={styles.stepBadge}>
+                        <Text style={styles.stepBadgeText}>{index + 1}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.stepTitle}>{step.title}</Text>
+                    <Text style={styles.stepDesc}>{step.desc}</Text>
                   </View>
-                </View>
-                <Text style={styles.stepTitle}>{step.title}</Text>
-                <Text style={styles.stepDesc}>{step.desc}</Text>
+                ))}
               </View>
-            ))}
-          </View>
+            </GlassCard>
+          </EdgeGlow>
         </View>
 
         <Pressable onPress={start} accessibilityRole="button" style={styles.closing}>
@@ -442,7 +457,18 @@ const makeStyles = () =>
     sweepStrip: { width: "260%", height: "100%" },
 
     nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 34 },
-    navMark: { color: COLORS.text, fontSize: 19, fontWeight: "900", letterSpacing: -0.5 },
+    navBrand: { flexDirection: "row", alignItems: "center", gap: 8 },
+    navMarkCircle: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.05)",
+      borderWidth: 1,
+      borderColor: HAIRLINE,
+    },
+    navMark: { fontSize: 19, fontWeight: "900", letterSpacing: -0.5 },
     navActions: { flexDirection: "row", alignItems: "center", gap: 10 },
     navGhost: {
       paddingHorizontal: 14,
@@ -541,7 +567,8 @@ const makeStyles = () =>
     howAccent: { color: COLORS.violet },
     howSub: { color: COLORS.muted, fontSize: 14, marginTop: 6 },
 
-    steps: { gap: 22, marginTop: 26 },
+    stepsEdge: { marginTop: 24 },
+    steps: { gap: 22 },
     step: { gap: 6 },
     stepNode: {
       width: 46,

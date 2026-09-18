@@ -5,9 +5,12 @@ same Supabase project and the same `/api/*` routes as the site; it creates no
 tables, no policies, and no Edge Functions of its own.
 
 ```
-branch   arena/01a09583-whisper
+branch   arena/01a0b1b0-whisper
 router   expo-router (file-based), app/ is the route tree
-build    npx tsc --noEmit clean · expo export (android) succeeds — every import resolves
+build    npx tsc --noEmit clean · Metro bundles the android entry clean (13.4 MB dev,
+         every module resolved). `npx expo export` fails in its serializer with
+         "Chunk containing module not found" — identically on the untouched tree,
+         so it is this machine's Metro, not the app
 ```
 
 ## Verified in this pass (phase 2 — feature parity)
@@ -38,9 +41,10 @@ app/
 │                          whisper is a modal, hub pages push
 ├── index.tsx              the fork: session ? (profile complete ? feed : complete-profile) : login
 ├── (auth)/                _layout guards: signed-in users are redirected (through the fork)
-│   ├── onboarding.tsx     animated gradient logo · "Say it. Anonymously." · Get Started
-│   ├── login.tsx          signInWithPassword · inline errors · forgot-password link
-│   └── signup.tsx         signUp · username in metadata · email-confirmation notice
+│   ├── onboarding.tsx     the landing hero · the four steps now on rim-lit glass
+│   ├── login.tsx          signInWithPassword · inline errors · forgot-password · Google
+│   ├── signup.tsx         Google-first (the site's /signup) · or the Coming Soon gate
+│   └── signup-email.tsx   signUp · username in metadata · email-confirmation notice
 ├── (tabs)/
 │   ├── _layout.tsx        floating dark-glass tab bar, gradient pill on the active tab
 │   ├── feed.tsx           sorts · topics · search · likes · threads · Daily Whisper card
@@ -66,6 +70,31 @@ app/
 ├── saved.tsx              saved posts (bookmark) — pointer, not archive
 └── u.tsx                  another user's profile · send-whisper CTA · report / block
 ```
+
+## The auth kit (components/ui) — what changed in the last pass
+
+The sign-in flow was rebuilt to match the site's auth screens and then go past
+them, because a phone in a hand should feel richer than the same page in a
+browser tab. Everything below is new in `components/ui/`, one import away:
+
+| Requirement | Result |
+| --- | --- |
+| Moving edge light | `EdgeGlow`: a diagonal-sized `LinearGradient` (cyan-400 → purple-500 → transparent → cyan-400) rotating inside a container clipped to the card's rounded rect — a linear gradient swept in a circle is the native stand-in for the site's animated `conic-gradient`. One `Animated.loop`, 4000ms, `useNativeDriver: true`; two dimmer unclipped copies behind the card are the site's `filter: blur(16px)` bloom. Parks at a fixed angle under reduced motion, stops when the app is backgrounded |
+| Liquid glass | `GlassCard`: `BlurView intensity={40} tint="dark"` under `rgba(20,12,40,0.7)`, `rgba(255,255,255,0.08)` hairline, radius 24, purple shadow (0,8 / 0.3 / 24), the violet wash at the top of the panel, 28 inner padding (26/22 on the form screens — the site's own mobile measure) |
+| Typing burst | `GlowInput`: on every `onChangeText`, an `Animated.sequence` of four timings runs a ring over the border violet → cyan → violet → nothing in 400ms, a radial glow bursts at the (estimated) caret on the bottom edge, and the edge itself lights cyan→purple. Focus cross-fades a gradient ring, an outer halo, an inner wash and a bottom gradient bar. Quiet on `secureTextEntry` fields for the site's own reason — a caret marker is a character count |
+| Global reach | `components/Input.tsx`'s `Field` and `SearchField` are now wrappers over `GlowInput`, so the effect is on every field in the app (chat composer, feed search, coin tip, support, feedback), the native equivalent of the site's one global `TypingSparks` emitter |
+| Animated background | `AuthBackground`: `#0a0814` → `#1a0a2e`, a violet radial centre glow, and five bokeh blobs pulsing scale 1.0 → 1.15 → 1.0 on a 6s loop (8s counter-phase for the second pair). The blobs are radial SVG gradients because native has no CSS blur to soften a circle with |
+| Haptics | every `AuthButton` press goes through `vibrate("tap")` — this repo's wrapper for `Haptics.impactAsync(ImpactFeedbackStyle.Light)` (CLOCK_TICK on Android), routed through `lib/haptics.ts` so the user's own haptics switch in Settings still governs |
+| Loading states | `AuthButton` hides its label and shows an `ActivityIndicator` while a request is in flight, and sets `disabled` on the `Pressable` itself — a double-submit is impossible rather than ignored |
+| Google-first signup | `signup` is the site's screen: brand lockup, "Create Account", "No name. No number. Just a whisper.", the white Google button as the only primary CTA, an "or", then "Sign up with email" as a ghost door to the new `signup-email` route, the swap line and the terms. The email form kept its old logic verbatim on that new screen |
+| The gate | `EXPO_PUBLIC_SIGNUPS_OPEN` unset ⇒ `signup` renders the Coming Soon gate with the web's own copy (`SIGNUP_GATE_COPY`, added to `lib/googleAuth.ts` beside the flag it belongs to). That also closes the email form, which the previous layout left open — the side door `lib/signupGate.ts` exists to prevent. The live site shows this same gate today |
+| Brand hierarchy | `AuthBrand` is the trio — ghost mark in an 80×80 circle of `rgba(255,255,255,0.05)`, gradient "Whisper" at 32/700, tagline at 14 and 0.6 — above the card on login, signup, signup-email, forgot-password and the gate, so no screen can drift from it |
+| Login | the site's order: email, password (reveal inside the field now), "Forgot password?" right-aligned in gradient, the gradient Login CTA, "or", Google, "Don't have an account? Sign Up". `signInWithPassword` + the 14s timeout race + `friendlyAuthError` unchanged |
+| Forgot password | same shell, back button top-left, four `GlowInput`s (username, phrase, new password, confirm), gradient CTA. Still posts to `/api/reset-with-phrase`. There is no OTP screen in the product on either client — the phrase is the second factor — so there was nothing to port |
+| Complete profile | kept the app's own theme (the user is signed in here) but took the kit's material: rim-lit glass card per step, `GlowInput` for every field, a `PickerField` for the country that matches those fields, `AuthButton` CTAs. All writes, the consent tick and the two-step order unchanged |
+| Type-check | `npx tsc --noEmit` — zero errors |
+| Bundle | Metro built the Android bundle clean (HTTP 200, ~13.4 MB dev, every new module and the `signup-email` route in it). `npx expo export` fails at the serializer with "Chunk containing module not found" — it fails identically on the untouched tree, so it is the environment, not this pass |
+| Dependencies | nothing to install: `expo-blur`, `expo-linear-gradient`, `expo-haptics`, `@react-native-masked-view/masked-view` and `react-native-svg` were all already in `package.json` |
 
 ## Deliberate deviations (unchanged, plus two new ones)
 
