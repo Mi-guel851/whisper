@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState, useSyncExternalStore } from "react";
 import { MessageCircle, Moon, Search, Sun } from "lucide-react";
 
-import Logo from "@/components/Logo";
+import LogoMark from "@/components/LogoMark";
 import NotificationBell from "@/components/NotificationBell";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import {
@@ -54,8 +54,8 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
 
   return (
     <header className="dashboard-topbar">
-      <Link href="/dashboard" className="dashboard-mobile-brand" aria-label="Whisper home">
-        <Logo compact showTagline={false} />
+      <Link href="/dashboard" className="dashboard-brand" aria-label="Whisper home">
+        <LogoMark wordmark />
       </Link>
 
       <form id="dashboard-search" className={`dashboard-global-search ${searchOpen ? "is-open" : ""}`} role="search" onSubmit={submit}>
