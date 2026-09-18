@@ -151,7 +151,11 @@ export default function NotificationActivityList() {
                 type="button"
                 onClick={() => void dismiss(row)}
                 aria-label="Mark as read"
-                className="no-press mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white/50 transition hover:text-white"
+                /* Token colour + an opacity step: `text-white/50` compiles to
+                   a variant class the theme bridge never rewrites, so it
+                   stayed literal white and vanished on the light canvas. */
+                className="no-press mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full opacity-55 transition hover:opacity-100"
+                style={{ color: "var(--theme-text-muted)" }}
               >
                 <X size={13} />
               </button>

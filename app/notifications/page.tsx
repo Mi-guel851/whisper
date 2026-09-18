@@ -13,7 +13,7 @@ import GlassPanel from "@/components/GlassPanel";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
 import { useToast } from "@/components/ToastProvider";
 import { HAPTIC, vibrate } from "@/lib/haptics";
-import { Heart, Download, Trash2, Lightbulb, LockKeyhole, Loader2, ChevronDown, Check, X } from "lucide-react";
+import { Heart, Download, Trash2, Lightbulb, LockKeyhole, Loader2, ChevronDown, Check, X, Ghost, Image as ImageIcon } from "lucide-react";
 
 type Notification = {
   id: string;
@@ -273,7 +273,7 @@ export default function NotificationsPage() {
     }
 
     setUnlockingHintId(messageId);
-    const { data, error } = await supabase.rpc("unlock_hint_with_coins", { target_message_id: messageId });
+    const { error } = await supabase.rpc("unlock_hint_with_coins", { target_message_id: messageId });
 
     if (error) {
       showToast(safeErrorMessage(error));
@@ -315,22 +315,31 @@ export default function NotificationsPage() {
     const deviceType = senderParts[0] || "Unknown Device";
     const browserName = senderParts[1] || "Unknown Browser";
 
+    /* Token-driven success panel: the old emerald-50-on-emerald-400/10 pair
+       was near-white text on a pale wash in the light theme. */
     return (
-      <div className="grid gap-2 rounded-2xl bg-emerald-400/10 p-3 text-sm text-emerald-50 ring-1 ring-emerald-300/20">
-        <div className="flex justify-between border-b border-emerald-400/10 pb-1">
-          <span className="opacity-70">Location:</span>
+      <div
+        className="grid gap-2 rounded-2xl p-3 text-sm"
+        style={{
+          background: "color-mix(in srgb, var(--theme-success) 10%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--theme-success) 26%, transparent)",
+          color: "var(--theme-text)",
+        }}
+      >
+        <div className="flex justify-between pb-1" style={{ borderBottom: "1px solid color-mix(in srgb, var(--theme-success) 16%, transparent)" }}>
+          <span style={{ color: "var(--theme-text-secondary)" }}>Location:</span>
           <span className="font-bold">{location || "Unknown"}</span>
         </div>
-        <div className="flex justify-between border-b border-emerald-400/10 pb-1">
-          <span className="opacity-70">Time sent:</span>
+        <div className="flex justify-between pb-1" style={{ borderBottom: "1px solid color-mix(in srgb, var(--theme-success) 16%, transparent)" }}>
+          <span style={{ color: "var(--theme-text-secondary)" }}>Time sent:</span>
           <span className="font-bold">{timeStr}</span>
         </div>
-        <div className="flex justify-between border-b border-emerald-400/10 pb-1">
-          <span className="opacity-70">Device:</span>
+        <div className="flex justify-between pb-1" style={{ borderBottom: "1px solid color-mix(in srgb, var(--theme-success) 16%, transparent)" }}>
+          <span style={{ color: "var(--theme-text-secondary)" }}>Device:</span>
           <span className="font-bold">{deviceType}</span>
         </div>
         <div className="flex justify-between">
-          <span className="opacity-70">Browser:</span>
+          <span style={{ color: "var(--theme-text-secondary)" }}>Browser:</span>
           <span className="font-bold">{browserName}</span>
         </div>
       </div>
@@ -456,8 +465,12 @@ export default function NotificationsPage() {
   }
 
   return (
-    <main className="min-h-screen theme-bg-gradient pb-28 text-white">
-      <div className="p-6">
+    <main className="min-h-screen theme-bg-gradient pb-28" style={{ color: "var(--theme-text)" }}>
+      {/* A readable centred column instead of rows stretched wall-to-wall:
+          an activity list at monitor width is a scanning problem, not a
+          space-filling one. The shell still spans the viewport (background,
+          ambient, dock); the content takes the width it can be read at. */}
+      <div className="mx-auto w-full max-w-3xl p-6">
         <BackButton />
 
         {selectionMode ? (
@@ -471,7 +484,8 @@ export default function NotificationsPage() {
             <button
               type="button"
               onClick={exitSelection}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/5 text-gray-200 transition hover:bg-white/10 active:scale-95"
+              className="glass-button grid h-10 w-10 shrink-0 place-items-center rounded-full"
+              style={{ color: "var(--theme-text-secondary)" }}
               aria-label="Cancel selection"
             >
               <X size={18} />
@@ -482,7 +496,8 @@ export default function NotificationsPage() {
             <button
               type="button"
               onClick={allSelected ? clearSelected : selectAll}
-              className="shrink-0 rounded-full bg-white/10 px-3.5 py-2 text-xs font-black text-cyan-100 transition hover:bg-white/15 active:scale-95"
+              className="glass-button shrink-0 rounded-full px-3.5 py-2 text-xs font-black"
+              style={{ color: "var(--theme-accent-purple)" }}
             >
               {allSelected ? "Clear all" : "Select all"}
             </button>
@@ -490,7 +505,11 @@ export default function NotificationsPage() {
               type="button"
               onClick={() => setPendingDelete(notifications.filter((item) => selectedIds.has(item.id)))}
               disabled={selectedIds.size === 0 || deleting}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-red-500/20 text-red-300 transition hover:bg-red-500/30 active:scale-95 disabled:opacity-40"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-95 disabled:opacity-40"
+              style={{
+                background: "color-mix(in srgb, var(--theme-error) 16%, transparent)",
+                color: "var(--theme-error)",
+              }}
               aria-label={`Delete ${selectedIds.size} selected whisper${selectedIds.size === 1 ? "" : "s"}`}
             >
               <Trash2 size={18} />
@@ -498,12 +517,31 @@ export default function NotificationsPage() {
           </div>
         ) : (
           <>
-            <h1 className="page-title mt-4">📡 Activity</h1>
-            {notifications.length > 0 && (
-              <p className="mt-1 text-xs text-gray-400">
-                Press and hold a whisper to select several, then delete them together.
-              </p>
-            )}
+            {/* Heading: a real SVG mark in an accent well, matching the inbox
+                header — the satellite emoji this replaced was decoration
+                pretending to be an icon. */}
+            <div className="mt-4 flex items-center gap-3">
+              <span
+                className="grid h-11 w-11 flex-none place-items-center rounded-2xl"
+                style={{
+                  background: "color-mix(in srgb, var(--theme-accent-pink) 13%, transparent)",
+                  border: "1px solid color-mix(in srgb, var(--theme-accent-pink) 24%, transparent)",
+                  color: "var(--theme-accent-pink)",
+                  boxShadow: "inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 50%, transparent)",
+                }}
+                aria-hidden
+              >
+                <Ghost size={20} strokeWidth={2.1} />
+              </span>
+              <div className="min-w-0">
+                <h1 className="page-title mb-0.5">Activity</h1>
+                {notifications.length > 0 && (
+                  <p className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
+                    Press and hold a whisper to select several, then delete them together.
+                  </p>
+                )}
+              </div>
+            </div>
           </>
         )}
 
@@ -513,11 +551,17 @@ export default function NotificationsPage() {
         <NotificationActivityList />
 
         {loading ? (
-          <p className="mt-8 text-gray-400">Loading...</p>
+          /* Skeleton rows in the shape of the real list — a bare "Loading..."
+             line made every arrival re-read the page twice. */
+          <div className="mt-8 space-y-3" aria-label="Loading whispers" role="status">
+            {[0, 1, 2].map((n) => (
+              <div key={n} className="skeleton h-[84px] rounded-2xl" />
+            ))}
+          </div>
         ) : loadError && notifications.length === 0 ? (
           <GlassPanel className="mt-8 rounded-3xl p-8 text-center">
             <h2 className="text-xl font-bold">Couldn&apos;t load your whispers</h2>
-            <p className="mt-2 text-sm text-gray-400">
+            <p className="mt-2 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
               {loadError} Check your connection and try again — your messages are safe.
             </p>
             <button
@@ -527,15 +571,23 @@ export default function NotificationsPage() {
                 setLoading(true);
                 setReloadToken((token) => token + 1);
               }}
-              className="mt-5 w-full rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-500 py-3.5 font-bold text-white shadow-lg shadow-fuchsia-500/20 transition active:scale-[0.98] hover:opacity-95"
+              className="mt-5 w-full rounded-2xl py-3.5 font-bold transition active:scale-[0.98] hover:opacity-95"
+              style={{
+                background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                color: "var(--theme-accent-contrast)",
+                boxShadow: "0 8px 26px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+              }}
             >
               Try again
             </button>
           </GlassPanel>
         ) : notifications.length === 0 ? (
           <GlassPanel className="mt-8 rounded-3xl p-8 text-center">
+            <span className="empty-medallion mx-auto mb-4" aria-hidden>
+              <Ghost size={26} />
+            </span>
             <h2 className="text-xl font-bold">No notifications yet</h2>
-            <p className="mt-2 text-gray-400">
+            <p className="mt-2" style={{ color: "var(--theme-text-secondary)" }}>
               You&apos;ll see new anonymous messages here.
             </p>
           </GlassPanel>
@@ -564,12 +616,15 @@ export default function NotificationsPage() {
                     setSelectionMode(true);
                     setSelectedIds(new Set([item.id]));
                   }}
-                  className={`select-none rounded-2xl p-4 transition-all duration-300 ${
+                  /* Row states are token classes now (`.whisper-row-*` in
+                     globals.css): the literal white/black utilities they
+                     replace only ever resolved on the dark canvas. */
+                  className={`whisper-row premium-card-list-item select-none rounded-2xl p-4 ${
                     selected
-                      ? "bg-emerald-400/10 ring-2 ring-emerald-400/40"
+                      ? "whisper-row-selected"
                       : unread
-                        ? "bg-white/5 ring-1 ring-white/10 shadow-lg shadow-black/20"
-                        : "bg-white/[0.03] opacity-60"
+                        ? "whisper-row-unread"
+                        : "whisper-row-read"
                   }`}
                 >
                   <div className="flex w-full items-center gap-4">
@@ -578,9 +633,10 @@ export default function NotificationsPage() {
                         aria-hidden
                         className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border transition ${
                           selected
-                            ? "border-emerald-300 bg-emerald-400 text-black"
-                            : "border-white/30 text-transparent"
+                            ? "border-transparent bg-emerald-500 text-white"
+                            : "text-transparent"
                         }`}
+                        style={selected ? undefined : { borderColor: "var(--theme-border-strong)" }}
                       >
                         <Check size={14} strokeWidth={3.5} />
                       </span>
@@ -591,10 +647,17 @@ export default function NotificationsPage() {
                       aria-label={selectionMode ? `Select whisper from ${new Date(item.created_at).toLocaleDateString()}` : undefined}
                       className="flex min-w-0 flex-1 items-center gap-4 text-left"
                     >
-                      <div className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${unread ? "bg-gradient-to-br from-pink-500 to-red-500" : "bg-gradient-to-br from-pink-500/45 to-red-500/45"}`}>
+                      {/* `on-dark` keeps the medallion an always-dark island:
+                          the white heart sits on a saturated pink-red gradient
+                          in both themes, and without the island the bridge
+                          would flip the heart to dark ink in light mode. */}
+                      <div className={`on-dark relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${unread ? "bg-gradient-to-br from-pink-500 to-red-500" : "bg-gradient-to-br from-pink-500/45 to-red-500/45"}`}>
                         <Heart size={20} className={`fill-white text-white ${unread ? "" : "opacity-60"}`} />
                         {unread && (
-                          <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-black/40 bg-rose-500 shadow-lg shadow-rose-500/40" />
+                          <span
+                            className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 bg-rose-500"
+                            style={{ borderColor: "var(--theme-card)", boxShadow: "0 2px 8px color-mix(in srgb, var(--theme-error) 45%, transparent)" }}
+                          />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -605,12 +668,14 @@ export default function NotificationsPage() {
                           <p className={`truncate text-sm ${unread ? "text-gray-100" : "text-gray-500"}`}>{item.message}</p>
                         )}
                         {!item.message && item.image_url && (
-                          <p className={`truncate text-sm ${unread ? "text-gray-100" : "text-gray-500"}`}>📷 Image</p>
+                          <p className={`flex items-center gap-1.5 truncate text-sm ${unread ? "text-gray-100" : "text-gray-500"}`}>
+                            <ImageIcon size={13} aria-hidden /> Photo
+                          </p>
                         )}
                       </div>
                     </button>
 
-                    <span className={`shrink-0 text-xs ${unread ? "text-gray-300" : "text-gray-500/80"}`}>
+                    <span className={`shrink-0 text-xs ${unread ? "text-gray-300" : "text-gray-500 opacity-80"}`}>
                       {new Date(item.created_at).toLocaleDateString()}
                     </span>
 
@@ -619,7 +684,7 @@ export default function NotificationsPage() {
                         data-no-longpress
                         onClick={() => setPendingDelete([item])}
                         disabled={deleting}
-                        className="shrink-0 flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-gray-400 transition hover:bg-red-500/20 hover:text-red-400 disabled:opacity-50"
+                        className="whisper-row-delete shrink-0 flex h-9 w-9 items-center justify-center rounded-full transition disabled:opacity-50"
                         aria-label="Delete message"
                       >
                         <Trash2 size={16} />
@@ -629,6 +694,10 @@ export default function NotificationsPage() {
 
                   {item.image_url && (
                     <div className="relative mt-3">
+                      {/* Remote message media can be Cloudinary or a legacy
+                          signed bucket URL, so it cannot rely on one fixed
+                          Next Image host allowlist. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={item.image_url}
                         alt="Anonymous attachment"
@@ -638,7 +707,10 @@ export default function NotificationsPage() {
                         data-no-longpress
                         onClick={() => downloadImage(item.image_url!, item.id)}
                         disabled={downloading === item.id}
-                        className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-md px-3 py-2 text-xs font-semibold text-white hover:bg-black/90 transition disabled:opacity-60"
+                        /* `on-dark`: the chip sits on a photograph, so it stays
+                           a dark scrim with white text in both themes — the
+                           bridge would otherwise flip the label to ink. */
+                        className="on-dark absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-md px-3 py-2 text-xs font-semibold text-white hover:bg-black/90 transition disabled:opacity-60"
                       >
                         <Download size={14} />
                         {downloading === item.id ? "Saving..." : "Save"}
@@ -650,13 +722,16 @@ export default function NotificationsPage() {
                     <button
                       data-no-longpress
                       onClick={() => setExpandedHintId((current) => (current === item.id ? null : item.id))}
-                      className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs font-black text-cyan-100 transition hover:bg-white/15 active:scale-95"
+                      className="glass-button inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-black"
+                      style={{ color: "var(--theme-accent-purple)" }}
+                      aria-expanded={expandedHintId === item.id}
                     >
-                      <Lightbulb size={14} className="text-yellow-200" />
+                      <Lightbulb size={14} style={{ color: "var(--theme-warning)" }} aria-hidden />
                       Hint
                       <ChevronDown
                         size={14}
                         className={`transition-transform duration-300 ${expandedHintId === item.id ? "rotate-180" : ""}`}
+                        aria-hidden
                       />
                     </button>
 
@@ -666,25 +741,33 @@ export default function NotificationsPage() {
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="mt-3 rounded-2xl border border-white/10 bg-black/20 p-4">
+                        <div
+                          className="mt-3 rounded-2xl p-4"
+                          style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)" }}
+                        >
                           {hintFor(item.id) ? (
                             hintContent(item, hintFor(item.id)!)
                           ) : (
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                               <div>
-                                <p className="text-sm font-black text-white">
+                                <p className="text-sm font-black" style={{ color: "var(--theme-text)" }}>
                                   {hintUnlocked(item.id)
                                     ? "Load unlocked hint"
                                     : `Unlock hint for ${HINT_UNLOCK_COST} coins`}
                                 </p>
-                                <p className="mt-1 text-xs text-gray-400">
+                                <p className="mt-1 text-xs" style={{ color: "var(--theme-text-muted)" }}>
                                   Reveals sender metadata like approximate location and time of whisper.
                                 </p>
                               </div>
                               <button
                                 onClick={() => unlockHint(item.id)}
                                 disabled={unlockingHintId === item.id}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-400 to-pink-300 px-4 py-2 text-sm font-black text-black transition active:scale-95 disabled:opacity-60"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-black transition active:scale-95 disabled:opacity-60"
+                                style={{
+                                  background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                                  color: "var(--theme-accent-contrast)",
+                                  boxShadow: "0 4px 16px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                                }}
                               >
                                 {unlockingHintId === item.id ? <Loader2 size={16} className="animate-spin" /> : <LockKeyhole size={16} />}
                                 {unlockingHintId === item.id

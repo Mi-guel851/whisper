@@ -34,6 +34,9 @@ export type ChatRowProps = {
   verified?: boolean;
   /** Held row while its long-press action menu is open. */
   selected: boolean;
+  /** Desktop: this row's conversation is the one shown in the preview pane.
+      Primitive, like every other prop, so the memo keeps holding. */
+  open?: boolean;
   onOpen: (conversationId: string) => void;
   /** Long-press / right-click: open the WhatsApp-style row menu. */
   onLongPress: (conversationId: string, anchor: { x: number; y: number }) => void;
@@ -75,6 +78,7 @@ function ChatRowBase({
   missedCall = false,
   verified = false,
   selected,
+  open = false,
   onOpen,
   onLongPress,
 }: ChatRowProps) {
@@ -152,7 +156,8 @@ function ChatRowBase({
            doesn't rewrite, so it would flash white in light theme. */
         className={`chat-row flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6 ${
           selected ? "chat-row-selected" : ""
-        }`}
+        } ${open ? "is-open" : ""}`}
+        aria-current={open ? "true" : undefined}
       >
         <div className="relative h-12 w-12 shrink-0">
           {/* `unoptimized` on purpose: DiceBear returns an SVG, and running an

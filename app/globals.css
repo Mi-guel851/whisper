@@ -130,6 +130,10 @@
   --theme-glass-strong:
     linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.055)),
     rgba(17, 17, 24, 0.82);
+  /* Plain colour counterpart to the layered --theme-glass background. Used
+     where CSS needs an actual <color> (for color-mix); a layered gradient
+     cannot legally be passed into color-mix(). */
+  --theme-glass-film:   rgba(15, 15, 21, 0.58);
   --theme-glass-border: rgba(255, 255, 255, 0.14);
   --theme-glass-sheen:  rgba(255, 255, 255, 0.09);
 
@@ -265,6 +269,7 @@
   --theme-glass-strong:
     linear-gradient(155deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.86)),
     rgba(255, 255, 255, 0.84);
+  --theme-glass-film:   rgba(255, 255, 255, 0.64);
   --theme-glass-border: rgba(22, 23, 44, 0.11);
   --theme-glass-sheen:  rgba(255, 255, 255, 0.95);
 
@@ -861,6 +866,145 @@ main[data-surface="dark"]::before {
   transition-duration: var(--dur-instant);
 }
 
+/* --------------------------------------------------------------------------
+   THE LIQUID GLASS LEVELS
+   --------------------------------------------------------------------------
+   One material, six densities. Every translucent surface in the app should
+   read from this ladder rather than inventing its own blur/film/border stack,
+   so glass always behaves like the same physical sheet viewed at different
+   depths instead of six unrelated effects.
+
+     1. .glass-subtle    — content wells and inset fields. A whisper of film,
+                           a short blur: it separates without floating.
+     2. .premium-card    — the regular card level (declared above). The
+                           default surface for anything you look *at*.
+     3. .glass-elevated  — panels that sit above cards: rails, popovers,
+                           preview panes. Denser film, wider blur, deeper cast.
+     4. .glass-modal     — dialogs and sheets. The densest film short of
+                           opaque, the widest blur, the highest elevation:
+                           everything behind it must lose to it.
+     5. .glass-dock      — navigation chrome over live-scrolling content
+                           (the tab bar). Chrome-film density so labels stay
+                           legible while posts smear underneath.
+     6. .glass-button    — pressable glass. Small radius-friendly blur, a
+                           brighter specular top edge, pressed/hover states.
+
+   Blur rises with elevation on purpose: the higher a surface floats, the
+   further it is from the backdrop, and the more that backdrop should lose
+   coherence through it. Each level keeps `saturate()` so the environment's
+   colour bleeds through alive rather than grey.
+
+   Cost note: these are opt-in classes, not a blanket rule. A long feed of
+   `.glass-elevated` rows would pay a full-strength backdrop readback per row
+   per frame — lists keep using `.premium-card-list-item` (below) or plain
+   fills. Use the highest level the design actually needs, not the highest
+   one available.
+   -------------------------------------------------------------------------- */
+
+.glass-subtle {
+  position: relative;
+  background:
+    linear-gradient(160deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 40%, transparent) 0%,
+      transparent 46%),
+    color-mix(in srgb, var(--theme-glass-film) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-glass-border) 70%, transparent);
+  box-shadow: var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 45%, transparent);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+}
+
+.glass-elevated {
+  position: relative;
+  background:
+    linear-gradient(155deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 62%, transparent) 0%,
+      transparent 44%),
+    var(--theme-glass-strong);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: var(--elev-4), var(--elev-rim);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+}
+
+.glass-modal {
+  position: relative;
+  background:
+    linear-gradient(165deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent) 0%,
+      transparent 40%),
+    var(--theme-glass-strong);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: var(--elev-5), var(--elev-rim);
+  backdrop-filter: blur(34px) saturate(190%);
+  -webkit-backdrop-filter: blur(34px) saturate(190%);
+}
+
+.glass-dock {
+  position: relative;
+  background:
+    linear-gradient(177deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent) 0%,
+      color-mix(in srgb, var(--theme-glass-sheen) 14%, transparent) 40%,
+      transparent 62%),
+    var(--theme-glass-chrome);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: var(--elev-4), var(--elev-rim);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+}
+
+.glass-button {
+  position: relative;
+  background:
+    linear-gradient(165deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 75%, transparent) 0%,
+      color-mix(in srgb, var(--theme-glass-sheen) 18%, transparent) 48%,
+      transparent 70%),
+    var(--theme-glass);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: var(--elev-2), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 65%, transparent);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  transition:
+    transform var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-base) var(--ease-out-quint),
+    background-color var(--dur-fast) var(--ease-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-button:hover {
+    box-shadow: var(--elev-3), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 80%, transparent);
+    transform: translateY(-1px);
+  }
+}
+
+.glass-button:active {
+  transform: translateY(0) scale(0.98);
+  box-shadow: var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 40%, transparent);
+  transition-duration: var(--dur-instant);
+}
+
+/* Reduced motion: the glass ladder keeps its material, loses its movement. */
+@media (prefers-reduced-motion: reduce) {
+  .glass-button,
+  .glass-button:hover,
+  .glass-button:active {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Edit Profile uses the shared modal primitive, but needs enough horizontal
+   room for a URL-prefix field and a real textarea without squeezing either.
+   On phones the sheet remains edge-to-edge with safe margins from Modal; from
+   tablet upward this cap beats Modal's generic max-w-lg. */
+@media (min-width: 40rem) {
+  .edit-profile-modal {
+    max-width: 36rem;
+  }
+}
+
 .feature-card {
   transition: box-shadow var(--dur-base) var(--ease-out-quint);
 }
@@ -987,26 +1131,50 @@ main[data-surface="dark"]::before {
     box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
-/* --- Full-bleed bottom tab bar (X style) ---------------------------------- */
-/* The bar is chrome, not a floating card: edge-to-edge surface, hairline top
-   border, safe-area seating. Same nav lacquer as before (`.app-nav` keeps its
-   job for any other surface that references it); only the silhouette changed.
-   The wrapper is `pointer-events-none` so the strip outside the bar never eats
-   taps meant for content beneath — the bar itself re-enables them. */
+/* --- Liquid glass bottom dock ---------------------------------------------- */
+/* The bar is chrome, and chrome is glass: the same dense film the feed's
+   pinned header uses (--theme-glass-chrome, ~86% body) behind a real
+   backdrop blur. Two earlier passes sat at opposite extremes — a thin
+   translucent pane that ghosted readable content under the labels, then a
+   fully opaque slab that read as flat paint. The chrome-film density is the
+   balance: motion behind the bar still registers as depth, nothing under it
+   stays legible, and the specular top edge + hairline border make the
+   material. The wrapper stays `pointer-events-none` so the strip outside the
+   bar never eats taps meant for content beneath — the bar re-enables them.
 
-/* The bar is the app background plus a hairline — flat chrome, the way a
-   system tab bar is drawn. It used to carry the nav lacquer and a lift
-   shadow; at the bottom of a phone screen that read as a floating slab, so
-   the surface is the plain app background now and the border does the
-   separating. Items are icon-over-label; the active state is colour plus a
-   20x2px gradient pill, not a filled chip. */
+   On desktop (≥64rem) the same bar lifts off the edge into a floating dock:
+   rounded, marginated, elevated — an Apple-dock silhouette over the page
+   background instead of a phone tab bar welded to the viewport. All six
+   destinations, badges and the active treatment are untouched; only the
+   silhouette and material change per breakpoint. */
 .app-tabbar {
   width: 100%;
-  background: var(--theme-bg);
-  border-top: 1px solid var(--theme-border);
+  background:
+    linear-gradient(177deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent) 0%,
+      color-mix(in srgb, var(--theme-glass-sheen) 12%, transparent) 38%,
+      transparent 60%),
+    var(--theme-glass-chrome);
+  border-top: 1px solid var(--theme-glass-border);
+  box-shadow: var(--theme-nav-shadow), var(--elev-rim);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  transition:
+    background-color var(--dur-base) var(--ease-soft),
+    border-color var(--dur-base) var(--ease-soft),
+    box-shadow var(--dur-base) var(--ease-out-quint);
   /* Seats the bar on the home indicator instead of floating above it. Zero in
      a browser tab, where the inset is 0. */
   padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The Capacitor WebView composites backdrop-filter far slower than desktop
+   Chrome (see components/NativeShell.tsx). Inside the app the dock keeps the
+   film, the border and the gloss — only the blur radius comes down, which is
+   where the per-frame cost lives. */
+:root[data-native="true"] .app-tabbar {
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
 }
 
 .app-tabbar-row {
@@ -1018,7 +1186,7 @@ main[data-surface="dark"]::before {
 .app-tabbar-item {
   min-height: 44px;
   border-radius: 0;
-  transition: color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 
 .app-tabbar-pill {
@@ -1043,7 +1211,7 @@ main[data-surface="dark"]::before {
   height: 6px;
   border-radius: 50%;
   background: var(--theme-error);
-  box-shadow: 0 0 0 1.5px var(--theme-bg);
+  box-shadow: 0 0 0 1.5px var(--theme-nav-solid);
   pointer-events: none;
 }
 
@@ -1056,7 +1224,7 @@ main[data-surface="dark"]::before {
   min-width: 0.9rem;
   height: 0.9rem;
   place-items: center;
-  border: 1.5px solid var(--theme-bg);
+  border: 1.5px solid var(--theme-nav-solid);
   border-radius: 999px;
   padding: 0 0.15rem;
   color: #fff;
@@ -1064,6 +1232,72 @@ main[data-surface="dark"]::before {
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
+}
+
+/* ── Desktop: the floating dock ───────────────────────────────────────────
+   Same six destinations, same badges, same active colour — re-mounted as a
+   centred pill floating above the page with real margins, a full hairline
+   border and the elevated cast shadow. The 20x2px underline pill is a
+   full-bleed-bar idiom; inside a floating dock the active tab wears a soft
+   accent-tinted chip instead, which reads as "lit" from every side. */
+@media (min-width: 64rem) {
+  .app-tabbar-wrap {
+    padding: 0 1.25rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-tabbar {
+    width: auto;
+    max-width: 46rem;
+    margin-inline: auto;
+    border: 1px solid var(--theme-glass-border);
+    border-radius: 999px;
+    padding-block: 0.4rem;
+    padding-bottom: 0.4rem;
+    background:
+      linear-gradient(168deg,
+        color-mix(in srgb, var(--theme-glass-sheen) 72%, transparent) 0%,
+        color-mix(in srgb, var(--theme-glass-sheen) 16%, transparent) 42%,
+        transparent 64%),
+      var(--theme-glass-strong);
+    box-shadow: var(--elev-5), var(--elev-rim);
+    backdrop-filter: blur(30px) saturate(190%);
+    -webkit-backdrop-filter: blur(30px) saturate(190%);
+  }
+
+  .app-tabbar-row {
+    padding-inline: 0.5rem;
+  }
+
+  .app-tabbar-item {
+    min-height: 48px;
+    border-radius: 999px;
+    padding-inline: 0.5rem;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .app-tabbar-item:hover {
+      background: var(--fill-1);
+    }
+  }
+
+  .app-tabbar-item.is-active {
+    background: color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent);
+  }
+
+  .app-tabbar-item.is-active:hover {
+    background: color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
+  }
+
+  /* The chip carries the state now; the underline pill would double-mark it. */
+  .app-tabbar-item.is-active .app-tabbar-pill {
+    opacity: 0;
+  }
+
+  .app-tabbar-dot,
+  .app-tabbar-count {
+    box-shadow: 0 0 0 1.5px var(--theme-nav-solid);
+  }
 }
 
 /* Narrow phones: the six labels are what overflow first, so they tighten
@@ -2317,6 +2551,162 @@ html.viewport-locked body {
   }
 }
 
+/* --- Inbox desktop workspace --------------------------------------------- */
+
+/* At ≥64rem the inbox stops being a phone list centred in a browser and
+   becomes a two-pane messaging workspace: the conversation rail on the left
+   at a comfortable fixed-ish width, the selected conversation's live preview
+   taking the rest of the viewport. The grid lives on the page markup
+   (`lg:grid-cols-[minmax(340px,26rem)_minmax(0,1fr)]`); what lives here is
+   the material of the two panes. */
+
+/* Both panes are one elevated glass sheet each — the same material as the
+   rest of the app's panels, thick enough that the ambient background reads
+   as light behind glass rather than as a stain. The rail scrolls inside its
+   own pane on desktop instead of dragging the whole document, the way
+   WhatsApp Web's list does. */
+.inbox-pane {
+  position: relative;
+  border-radius: var(--radius-3xl);
+  background:
+    linear-gradient(160deg,
+      color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent) 0%,
+      transparent 42%),
+    var(--theme-glass);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: var(--elev-3), var(--elev-rim);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* The preview pane is a fixed-height column: header, scrolling thread,
+   pinned footer action. `dvh`-relative so a short laptop window never puts
+   the Open button below the fold. */
+.inbox-preview {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 13.5rem);
+  min-height: 26rem;
+  overflow: hidden;
+}
+
+.inbox-preview-thread {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* The rail's search field. `placeholder:text-gray-500` compiles to a
+   `::placeholder` variant class the theme bridge never matched, so the
+   light theme used to show a near-invisible hint on a white well. */
+.inbox-search-input::placeholder {
+  color: var(--theme-text-muted);
+}
+
+/* Preview bubbles. Deliberately NOT the chat page's bubbles: this pane is a
+   read-only glance, so the bubbles borrow the chat palette (which already
+   resolves per theme through the --chat-* tokens) at a lighter weight. */
+.inbox-bubble {
+  max-width: min(78%, 34rem);
+  padding: 0.55rem 0.85rem;
+  border-radius: 1.05rem;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  box-shadow: var(--chat-bubble-shadow);
+}
+
+.inbox-bubble-in {
+  background: var(--chat-bubble-in);
+  border: 1px solid var(--chat-bubble-in-bd);
+  color: var(--chat-bubble-text);
+  border-bottom-left-radius: 0.35rem;
+}
+
+.inbox-bubble-out {
+  background: var(--chat-bubble-out);
+  border: 1px solid var(--chat-bubble-out-bd);
+  color: var(--chat-bubble-text);
+  border-bottom-right-radius: 0.35rem;
+}
+
+.inbox-bubble-meta {
+  color: var(--chat-meta);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-2xs);
+}
+
+/* The selected rail row: the desktop twin of `.chat-row-selected`, with the
+   accent tint the active dock tab wears, so "which conversation is in the
+   right pane" is answerable at a glance. */
+@media (min-width: 64rem) {
+  .chat-row.is-open {
+    background: color-mix(in srgb, var(--theme-accent-purple) 10%, transparent);
+    box-shadow: inset 2px 0 0 var(--theme-accent-purple);
+  }
+  .chat-row.is-open:hover {
+    background: color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
+  }
+}
+
+/* --- Activity list rows (notifications page) ------------------------------ */
+
+/* The Whispers rows used to stack literal white/black utilities
+   (`bg-white/[0.03]`, `ring-white/10`, `shadow-black/20`) that only ever
+   resolved on the dark canvas. These three states are tokens now, so the
+   read/unread/selected vocabulary survives the theme switch. */
+.whisper-row {
+  transition:
+    background-color var(--dur-base) var(--ease-soft),
+    border-color var(--dur-base) var(--ease-soft),
+    box-shadow var(--dur-base) var(--ease-soft),
+    opacity var(--dur-base) var(--ease-soft);
+}
+
+.whisper-row-read {
+  background: color-mix(in srgb, var(--theme-glass-film) 64%, transparent);
+  border: 1px solid transparent;
+  box-shadow: none;
+  opacity: 0.72;
+}
+
+.whisper-row-unread {
+  background: var(--theme-glass);
+  border: 1px solid var(--theme-glass-border);
+  box-shadow: var(--elev-2), var(--elev-rim);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+}
+
+.whisper-row-selected {
+  background: color-mix(in srgb, var(--theme-success) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-success) 42%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-success) 22%, transparent);
+  opacity: 1;
+}
+
+/* The row's delete control. Hover states are CSS rather than Tailwind
+   variants for the theme-bridge reason that covers every press/hover fill in
+   the app: `hover:bg-red-500/20` compiles to a class the bridge never
+   rewrites, so it stayed literal on the light canvas. */
+.whisper-row-delete {
+  background: var(--fill-1);
+  color: var(--theme-text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .whisper-row-delete:hover {
+    background: color-mix(in srgb, var(--theme-error) 14%, transparent);
+    color: var(--theme-error);
+  }
+}
+
+.whisper-row-delete:active {
+  background: color-mix(in srgb, var(--theme-error) 20%, transparent);
+  color: var(--theme-error);
+}
+
 @keyframes blobDrift {
   0%, 100% { translate: 0 0;        scale: 1;    }
   33%      { translate: 3% -4%;     scale: 1.06; }
@@ -2541,10 +2931,38 @@ html.viewport-locked body {
 .bg-white\/15  { background-color: var(--fill-3) !important; }
 .bg-white\/20  { background-color: var(--fill-4) !important; }
 
+/* Arbitrary-value white fills compile to their own classes
+   (`.bg-white\/\[0\.06\]`), which the bare-value rules above never matched —
+   every one of them was a dark-theme-only surface sitting unreadable on the
+   light canvas. The nearest fill token adopts each. */
+.bg-white\/\[0\.02\],
+.bg-white\/\[0\.03\],
+.bg-white\/\[0\.04\]   { background-color: var(--fill-1) !important; }
+.bg-white\/\[0\.05\],
+.bg-white\/\[0\.06\],
+.bg-white\/\[0\.07\]   { background-color: var(--fill-2) !important; }
+.bg-white\/\[0\.08\],
+.bg-white\/\[0\.09\],
+.bg-white\/\[0\.1\],
+.bg-white\/\[0\.12\]   { background-color: var(--fill-3) !important; }
+
 .border-white\/5,
 .border-white\/10,
 .border-white\/15,
 .border-white\/20 { border-color: var(--hairline) !important; }
+
+.border-white\/\[0\.06\],
+.border-white\/\[0\.08\],
+.border-white\/\[0\.1\] { border-color: var(--hairline) !important; }
+
+.border-white\/25,
+.border-white\/30,
+.border-white\/\[0\.25\],
+.border-white\/\[0\.3\] { border-color: var(--theme-border-strong) !important; }
+
+.ring-white\/5,
+.ring-white\/10,
+.ring-white\/\[0\.1\] { --tw-ring-color: var(--hairline) !important; }
 
 .divide-white\/\[0\.06\] > * + * { border-color: var(--hairline) !important; }
 
@@ -7654,6 +8072,7 @@ html.is-native-app [data-download-app] {
   .dashboard-section-heading p { display:none; }.dashboard-view-all { border:0;background:transparent;padding:0; }
   .dashboard-feed-card { padding:.8rem; }
   .dashboard-feed-author { gap:.55rem; }.dashboard-topic-pill { max-width:7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+  .dashboard-feed-body { padding-left:0; }.dashboard-feed-actions { padding-left:0; }.dashboard-feed-actions .dashboarfeed-author { gap:.55rem; }.dashboard-topic-pill { max-width:7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
   .dashboard-feed-body { padding-left:0; }.dashboard-feed-actions { padding-left:0; }.dashboard-feed-actions .dashboard-feed-share span { display:none; }
   .dashboard-right-rail { grid-template-columns:1fr;padding:.25rem .75rem 7.5rem; }
   .dashboard-bottom-nav { display:block; }
@@ -7960,19 +8379,7 @@ body { scroll-behavior: smooth; }
   border-bottom: 1px solid var(--hairline);
   padding-bottom: 0.6rem;
   margin-bottom: 0.35rem;
-}
-
-.notif-bell-label {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.55rem;
-  color: var(--theme-text-secondary);
-}
-
-.notif-bell-label strong {
-  color: var(--theme-text);
-  font-size: 0.82rem;
+}ze: 0.82rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -10414,3 +10821,7 @@ body { scroll-behavior: smooth; }
 /* Decorative Discover artwork keeps white ink in both appearance modes. */
 .discover-page .on-dark .text-white { color: #fff; }
 .discover-page .on-dark .text-white\/80 { color: rgba(255,255,255,.86); }
+ecorative Discover artwork keeps white ink in both appearance modes. */
+.discover-page .on-dark .text-white { color: #fff; }
+.discover-page .on-dark .text-white\/80 { color: rgba(255,255,255,.86); }
+hite\/80 { color: rgba(255,255,255,.86); }

@@ -1036,8 +1036,12 @@ function FriendsPageContent() {
   if (loading && !myId) return <BrandedLoader label="Finding people" />;
 
   return (
-    <main className="min-h-screen theme-bg-gradient pb-32 text-white">
-      <div className="mx-auto max-w-2xl px-6 py-8">
+    <main className="min-h-screen theme-bg-gradient pb-32" style={{ color: "var(--theme-text)" }}>
+      {/* The hub keeps its comfortable reading width on phones and tablets and
+          opens up on desktop — the rails, request cards and friend rows all
+          flex, so the extra viewport becomes usable space rather than empty
+          margin around a phone strip. */}
+      <div className="mx-auto w-full max-w-2xl px-6 py-8 lg:max-w-5xl">
         <BackButton />
 
         <div className="mt-4">

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
-import { MessageSquareQuote, ArrowUpRight } from "lucide-react";
+import { MessageSquareQuote, ArrowUpRight, Image as ImageIcon } from "lucide-react";
 import ShareMessageCard from "./ShareMessageCard";
 import SectionLoadingBar from "./SectionLoadingBar";
 import EdgeLitCard from "./EdgeLitCard";
@@ -145,8 +145,8 @@ export default function RecentMessages({ initialUserId }: { initialUserId?: stri
                 </p>
               )}
               {!msg.message && msg.image_url && (
-                <p className="text-sm text-gray-100 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  📷 Image
+                <p className="flex items-center gap-1.5 text-sm text-gray-100 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  <ImageIcon size={14} aria-hidden /> Photo
                 </p>
               )}
               <div className="mt-2 flex items-center justify-between text-xs text-gray-500">

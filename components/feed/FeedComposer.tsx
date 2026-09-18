@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import { Image as ImageIcon, ListOrdered, Loader2, Plus, Send, X } from "lucide-react";
+import { Image as ImageIcon, ListOrdered, Loader2, Plus, Send, Sparkles, X } from "lucide-react";
 import GlassPanel from "@/components/GlassPanel";
 import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 import { useToast } from "@/components/ToastProvider";
@@ -317,20 +317,35 @@ export default function FeedComposer({
                 ref={aiButtonRef}
                 type="button"
                 onClick={handleAiWriteClick}
-                className="group inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold tracking-wide transition hover:border-white/20 hover:bg-white/[0.08] active:scale-[0.98]"
+                className="glass-button group inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold tracking-wide"
                 aria-label="AI Write suggestion"
               >
+                {/* A real SVG spark, not a typed emoji standing in for one:
+                    the gradient label keeps the brand ramp, the icon inherits
+                    the accent so it reads in both themes. */}
+                <Sparkles size={12} style={{ color: "var(--theme-accent-from)" }} aria-hidden />
                 <span className="bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent group-hover:from-cyan-300 group-hover:to-purple-400">
-                  ✨ AI Write
+                  AI Write
                 </span>
               </button>
 
               {showReplaceConfirm && (
                 <div
                   ref={confirmRef}
-                  className="flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900/90 px-2.5 py-1 backdrop-blur-md"
+                  className="flex items-center gap-1.5 rounded-full px-2.5 py-1"
+                  style={{
+                    /* The pill used to be a hardcoded zinc-900 slab with white
+                       text — an unthemed hole on the light canvas. It's the
+                       solid popover surface now, which is exactly what a
+                       question floating over a composer is. */
+                    background: "var(--theme-surface-solid)",
+                    border: "1px solid var(--theme-glass-border)",
+                    boxShadow: "var(--elev-3), var(--elev-rim)",
+                  }}
                 >
-                  <span className="text-[11px] text-white/60">Replace your text?</span>
+                  <span className="text-[11px]" style={{ color: "var(--theme-text-secondary)" }}>
+                    Replace your text?
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -338,9 +353,13 @@ export default function FeedComposer({
                       setShowReplaceConfirm(false);
                       setPendingAiText(null);
                     }}
-                    className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/15"
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition hover:opacity-90"
+                    style={{
+                      background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                      color: "var(--theme-accent-contrast)",
+                    }}
                   >
-                    ✨ Yes
+                    <Sparkles size={11} aria-hidden /> Yes
                   </button>
                   <button
                     type="button"
@@ -348,9 +367,10 @@ export default function FeedComposer({
                       setShowReplaceConfirm(false);
                       setPendingAiText(null);
                     }}
-                    className="rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-white/70 transition hover:bg-white/10 hover:text-white/90"
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition hover:opacity-80"
+                    style={{ background: "var(--fill-2)", color: "var(--theme-text-secondary)" }}
                   >
-                    ✕ Keep
+                    <X size={11} aria-hidden /> Keep
                   </button>
                 </div>
               )}

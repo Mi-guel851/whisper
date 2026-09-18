@@ -64,8 +64,9 @@ export default function EditProfileModal({ open, onClose, initial, onSaved }: Ed
       open={open}
       onClose={onClose}
       variant="sheet"
-      size="md"
+      size="lg"
       glass
+      className="edit-profile-modal"
       title="Edit profile"
       description="Make it yours. Save when you’re ready."
     >
@@ -238,33 +239,44 @@ function ProfileEditForm({
         </Field>
       </div>
 
-      <motion.button
-        type="button"
-        onClick={() => {
-          void saveProfile();
-        }}
-        disabled={!canSave}
-        whileTap={reduced || !canSave ? undefined : { scale: 0.985 }}
-        transition={tween.base}
-        className="mt-5 flex w-full items-center justify-center gap-2 font-semibold disabled:opacity-45"
-        style={{
-          height: 48,
-          borderRadius: 14,
-          fontSize: 15,
-          color: canSave ? "var(--theme-accent-contrast)" : "var(--theme-text-secondary)",
-          background: canSave
-            ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
-            : "var(--fill-1)",
-          boxShadow: canSave
-            ? "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)"
-            : "none",
-          border: canSave ? "none" : "1px solid var(--hairline)",
-        }}
-      >
-        {saving && <Loader2 size={17} className="animate-spin" />}
-        {!saving && dirty && <Save size={17} />}
-        {saving ? "Saving..." : dirty ? "Save changes" : "Saved"}
-      </motion.button>
+      {/* Explicit Cancel + Save actions. The close icon and Escape still work,
+          but a form should never make someone infer that dismissing a sheet is
+          how to cancel edits. Both controls keep a 48px touch target. */}
+      <div className="mt-5 grid grid-cols-[minmax(0,0.65fr)_minmax(0,1.35fr)] gap-3">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={saving}
+          className="glass-button flex h-12 items-center justify-center rounded-[14px] text-[15px] font-semibold disabled:opacity-45"
+          style={{ color: "var(--theme-text-secondary)" }}
+        >
+          Cancel
+        </button>
+        <motion.button
+          type="button"
+          onClick={() => {
+            void saveProfile();
+          }}
+          disabled={!canSave}
+          whileTap={reduced || !canSave ? undefined : { scale: 0.985 }}
+          transition={tween.base}
+          className="flex h-12 items-center justify-center gap-2 rounded-[14px] text-[15px] font-semibold disabled:opacity-45"
+          style={{
+            color: canSave ? "var(--theme-accent-contrast)" : "var(--theme-text-secondary)",
+            background: canSave
+              ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
+              : "var(--fill-1)",
+            boxShadow: canSave
+              ? "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)"
+              : "none",
+            border: canSave ? "none" : "1px solid var(--hairline)",
+          }}
+        >
+          {saving && <Loader2 size={17} className="animate-spin" />}
+          {!saving && dirty && <Save size={17} />}
+          {saving ? "Saving..." : dirty ? "Save changes" : "Saved"}
+        </motion.button>
+      </div>
 
       {/* Unsaved-changes hint, mirrored from the old page's pinned pill. */}
       <motion.div

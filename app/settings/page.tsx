@@ -57,16 +57,32 @@ function LinkRow({ href, label, icon: Icon }: { href: string; label: string; ico
 
 export default function SettingsPage() {
   return (
-    <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16 pb-28">
-      <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/20 blur-[150px]" />
-      <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />
+    <main
+      className="relative min-h-screen overflow-hidden theme-bg-gradient px-4 py-16 pb-28"
+      style={{ color: "var(--theme-text)" }}
+    >
+      {/* Ambient wash, token-derived: the hardcoded purple-600/20 blobs these
+          replace stayed at neon strength on the light canvas. */}
+      <div
+        className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full blur-[150px]"
+        style={{ background: "color-mix(in srgb, var(--theme-accent-purple) 16%, transparent)" }}
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full blur-[180px]"
+        style={{ background: "color-mix(in srgb, var(--theme-accent-pink) 12%, transparent)" }}
+        aria-hidden
+      />
 
-      <div className="relative z-10 mx-auto max-w-2xl">
+      {/* One column on phones; the two panels sit side by side on desktop so
+          the page uses the viewport instead of a phone strip down its middle. */}
+      <div className="relative z-10 mx-auto w-full max-w-2xl lg:max-w-5xl">
         <BackButton />
 
         <h1 className="page-title mb-8">Settings</h1>
 
-        <GlassPanel strong className="rounded-3xl p-5 mb-4 divide-y divide-white/[0.06]">
+        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
+        <GlassPanel strong className="rounded-3xl p-5 mb-4 divide-y divide-white/[0.06] lg:mb-0">
           <h2 className="text-xs font-bold uppercase tracking-wider theme-text-subtle mb-1 px-1">
             Preferences
           </h2>
@@ -95,7 +111,7 @@ export default function SettingsPage() {
         {/* `divide-white/[0.06]` rather than `divide-white/5`: only the first of
             those is in the theme bridge, so the second drew a literally-white
             hairline that vanished on the light panel. */}
-        <GlassPanel strong className="rounded-3xl p-5 mb-4 divide-y divide-white/[0.06]">
+        <GlassPanel strong className="rounded-3xl p-5 mb-4 divide-y divide-white/[0.06] lg:mb-0">
           <h2 className="text-xs font-bold uppercase tracking-wider theme-text-subtle mb-1 px-1">
             Your Content
           </h2>
@@ -103,8 +119,11 @@ export default function SettingsPage() {
             <LinkRow key={link.href} {...link} />
           ))}
         </GlassPanel>
+        </div>
 
-        <LogoutButton />
+        <div className="mt-4 lg:max-w-[calc(50%-0.625rem)]">
+          <LogoutButton />
+        </div>
       </div>
     </main>
   );
