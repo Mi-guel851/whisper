@@ -766,6 +766,14 @@ main[data-surface="dark"]::before {
 .theme-text-muted  { color: var(--theme-text-secondary); }
 .theme-text-subtle { color: var(--theme-text-muted); }
 
+/* The ambient word wall behind public profiles and the dashboard welcome
+   card. Was `text-white/[0.09]`, which only ever reads on a dark canvas —
+   on the light theme white at 9% simply vanished. Resolving the ink through
+   the theme token keeps the same faint texture in both directions. */
+.whisper-word-line {
+  color: color-mix(in srgb, var(--theme-text) 9%, transparent);
+}
+
 /* --- Glass surfaces ---------------------------------------------------- */
 
 .theme-surface,
@@ -10402,3 +10410,7 @@ body { scroll-behavior: smooth; }
 [data-native="true"] .friends-aurora {
   filter: blur(20px);
 }
+
+/* Decorative Discover artwork keeps white ink in both appearance modes. */
+.discover-page .on-dark .text-white { color: #fff; }
+.discover-page .on-dark .text-white\/80 { color: rgba(255,255,255,.86); }

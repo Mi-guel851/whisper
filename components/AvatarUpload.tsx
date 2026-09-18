@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Camera, Loader2, User } from "lucide-react";
+import { Camera, Loader2, User, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { useToast } from "@/components/ToastProvider";
 import { spring, tween } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import {
+  discardCloudinaryUpload,
   CLOUDINARY_FOLDERS,
   CloudinaryUploadError,
   uploadToCloudinary,
@@ -38,6 +39,8 @@ export default function AvatarUpload({
   const { showToast } = useToast();
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const reduced = useSafeReducedMotion();
 
   // Tracked so we can revoke it exactly once, on replacement or unmount.
@@ -142,7 +145,24 @@ export default function AvatarUpload({
     setAvatarUrl(url);
     releasePreview();
     onUploaded?.(url);
-    showToast("Profile picture updated 👻", { variant: "success" });
+    showToast("Profile picture updated", { variant: "success" });
+  }
+
+  async function removeAvatar() {
+    setMenuOpen(false);
+    setLoading(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Please sign in again.");
+      const oldUrl = avatarUrl;
+      const { error } = await supabase.from("profiles").update({ avatar_url: null }).eq("id", session.user.id);
+      if (error) throw error;
+      setAvatarUrl(null);
+      onUploaded?.("");
+      await discardCloudinaryUpload(oldUrl, session.access_token);
+      showToast("Profile picture removed.");
+    } catch { showToast("Could not remove your picture. Please try again.", { variant: "error" }); }
+    finally { setLoading(false); }
   }
 
   const inner = (
@@ -204,8 +224,11 @@ export default function AvatarUpload({
         </AnimatePresence>
       </motion.div>
 
-      <label
-        htmlFor="avatar-input"
+      <button
+        type="button"
+        disabled={loading}
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen(!menuOpen)}
         className="absolute bottom-0 right-0 grid h-10 w-10 cursor-pointer place-items-center rounded-full transition-transform duration-200 hover:scale-110 active:scale-95"
         style={{
           background:
@@ -214,12 +237,19 @@ export default function AvatarUpload({
           boxShadow: "var(--elev-2)",
         }}
       >
-        <Camera size={17} style={{ color: "#0b0016" }} />
+        <Camera size={17} style={{ color: "var(--theme-accent-contrast)" }} />
         <span className="sr-only">Change profile picture</span>
-      </label>
+      </button>
 
+      {menuOpen && (
+        <div className="absolute left-1/2 top-full z-20 mt-3 w-52 -translate-x-1/2 rounded-2xl border p-2 shadow-xl" style={{ background: "var(--theme-card)", borderColor: "var(--hairline)", color: "var(--theme-text)" }}>
+          <button type="button" className="flex w-full items-center gap-3 rounded-xl p-3 hover:bg-[var(--fill-2)]" onClick={() => { setMenuOpen(false); inputRef.current?.click(); }}><Camera size={17} />Change photo</button>
+          <button type="button" disabled={!avatarUrl} className="flex w-full items-center gap-3 rounded-xl p-3 disabled:opacity-40" style={{ color: "var(--theme-error)" }} onClick={() => void removeAvatar()}><Trash2 size={17} />Remove photo</button>
+          <button type="button" className="flex w-full items-center gap-3 rounded-xl p-3" onClick={() => setMenuOpen(false)}><X size={17} />Cancel</button>
+        </div>
+      )}
       <input
-        id="avatar-input"
+        ref={inputRef}
         type="file"
         accept="image/*"
         onChange={upload}

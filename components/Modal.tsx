@@ -158,7 +158,7 @@ export default function Modal({
       {open && (
         <div
           className={`fixed inset-0 z-[999] flex ${
-            isSheet ? "items-end" : isFullscreen ? "items-stretch justify-center" : "items-center"
+            isSheet ? "items-end sm:items-center sm:p-6" : isFullscreen ? "items-stretch justify-center" : "items-center"
           } justify-center ${isSheet || isFullscreen ? "" : "p-4"}`}
         >
           <motion.div
@@ -200,7 +200,7 @@ export default function Modal({
               isFullscreen
                 ? "modal-fullscreen"
                 : isSheet
-                  ? "max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem]"
+                  ? "max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] sm:max-w-lg sm:rounded-[1.75rem]"
                   : `${sizeClasses[size]} max-h-[90dvh] overflow-y-auto rounded-[1.5rem]`
             } ${className}`}
             style={

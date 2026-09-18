@@ -13,10 +13,10 @@ import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 
 /* --------------------------------------------------------------------------
- * Edit profile — the sheet behind the cover banner's "✏️ Edit profile".
+ * Edit profile — the sheet behind the profile's "Edit profile" action.
  *
- * Replaces the old stub (username-only, alert()). Everything the previous
- * inline editor on /profile could do now happens here, in one place:
+ * Everything the inline editor on /profile could do happens here, in one
+ * place:
  *
  *   - display name (50 chars)
  *   - username (3–24, [a-z0-9_.], live validation, duplicate detection)
@@ -33,6 +33,11 @@ import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
  * state, so every open re-runs `useState(initial)` with the profile as it
  * stands on screen. That is what makes a closed-and-reopened editor always
  * start from current values without a setState-in-effect.
+ *
+ * Theme: fully token-driven — no dark-only scope. The sheet, inputs, labels
+ * and states all read the semantic --theme-* variables, so this sheet looks
+ * native in whatever appearance the user has set, exactly like the page
+ * that opened it.
  * ------------------------------------------------------------------------ */
 
 const BIO_LIMIT = 140;
@@ -61,9 +66,8 @@ export default function EditProfileModal({ open, onClose, initial, onSaved }: Ed
       variant="sheet"
       size="md"
       glass
-      className="public-profile-theme"
       title="Edit profile"
-      description="Changes save to your Whisper profile instantly."
+      description="Make it yours. Save when you’re ready."
     >
       {/* Keyed remount: the form's useState seeds from `initial` each open. */}
       <ProfileEditForm
@@ -100,7 +104,7 @@ function ProfileEditForm({
   };
 
   const usernameError = useMemo(() => {
-    if (!fields.username) return null;
+    if (!fields.username) return "Username is required";
     if (fields.username.length < USERNAME_MIN) {
       return `At least ${USERNAME_MIN} characters`;
     }
@@ -153,15 +157,17 @@ function ProfileEditForm({
     // against their own saved values forever.
     setFields((current) => ({ ...current, displayName: payload.displayName, bio: payload.bio }));
     onSaved(payload);
-    showToast("Profile updated 👤", { variant: "success" });
+    showToast("Profile updated", { variant: "success" });
     onClose();
   }
 
   const bioRemaining = BIO_LIMIT - fields.bio.length;
 
   return (
-    <div className="feed-sheet-body">
-      {/* Avatar — the existing picker/Cloudinary flow, unchanged. */}
+    <div className="feed-sheet-body px-5 pb-6 sm:px-6">
+      {/* Avatar — the existing picker/Cloudinary flow, unchanged. Its ring
+          and camera badge already read the accent tokens, so it now follows
+          the user's appearance instead of a forced dark scope. */}
       <div className="flex justify-center">
         <AvatarUpload framed={false} />
       </div>
@@ -173,7 +179,8 @@ function ProfileEditForm({
             onChange={(event) => update("displayName", event.target.value)}
             placeholder="Your name"
             maxLength={50}
-            className="w-full bg-transparent text-lg font-semibold text-white outline-none"
+            className="w-full bg-transparent text-lg font-semibold outline-none"
+            style={{ color: "var(--theme-text)" }}
           />
         </Field>
 
@@ -184,7 +191,7 @@ function ProfileEditForm({
           reduced={reduced}
         >
           <div className="flex min-w-0 items-center text-lg">
-            <span className="shrink-0" style={{ color: "rgba(255,255,255,0.4)" }}>
+            <span className="shrink-0" style={{ color: "var(--theme-text-muted)" }}>
               whisper.app/u/
             </span>
             <input
@@ -203,7 +210,8 @@ function ProfileEditForm({
               autoCorrect="off"
               spellCheck={false}
               aria-invalid={Boolean(usernameError) || undefined}
-              className="min-w-0 flex-1 bg-transparent font-semibold text-white outline-none"
+              className="min-w-0 flex-1 bg-transparent font-semibold outline-none"
+              style={{ color: "var(--theme-text)" }}
             />
           </div>
         </Field>
@@ -215,12 +223,14 @@ function ProfileEditForm({
             onChange={(event) => update("bio", event.target.value.slice(0, BIO_LIMIT))}
             placeholder="Tell people a little about yourself..."
             rows={3}
-            className="w-full resize-none bg-transparent text-white outline-none"
+            className="w-full resize-none bg-transparent outline-none"
+            style={{ color: "var(--theme-text)" }}
           />
           <div
             className="text-right text-xs tabular-nums"
             style={{
-              color: bioRemaining <= 15 ? "rgba(245,158,11,0.9)" : "rgba(255,255,255,0.35)",
+              color:
+                bioRemaining <= 15 ? "var(--theme-warning)" : "var(--theme-text-muted)",
             }}
           >
             {fields.bio.length}/{BIO_LIMIT}
@@ -236,15 +246,19 @@ function ProfileEditForm({
         disabled={!canSave}
         whileTap={reduced || !canSave ? undefined : { scale: 0.985 }}
         transition={tween.base}
-        className="mt-5 flex w-full items-center justify-center gap-2 font-semibold text-white disabled:opacity-45"
+        className="mt-5 flex w-full items-center justify-center gap-2 font-semibold disabled:opacity-45"
         style={{
           height: 48,
           borderRadius: 14,
           fontSize: 15,
+          color: canSave ? "var(--theme-accent-contrast)" : "var(--theme-text-secondary)",
           background: canSave
-            ? "linear-gradient(135deg, #22d3ee, #a855f7)"
-            : "rgba(255,255,255,0.08)",
-          boxShadow: canSave ? "0 4px 20px rgba(168,85,247,0.3)" : "none",
+            ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
+            : "var(--fill-1)",
+          boxShadow: canSave
+            ? "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)"
+            : "none",
+          border: canSave ? "none" : "1px solid var(--hairline)",
         }}
       >
         {saving && <Loader2 size={17} className="animate-spin" />}
@@ -263,9 +277,9 @@ function ProfileEditForm({
         <span
           className="rounded-full px-3.5 py-1.5 text-xs font-semibold"
           style={{
-            background: "rgba(255,255,255,0.06)",
-            border: "1px solid rgba(255,255,255,0.12)",
-            color: "rgba(255,255,255,0.55)",
+            background: "var(--fill-1)",
+            border: "1px solid var(--hairline)",
+            color: "var(--theme-text-secondary)",
           }}
         >
           Unsaved changes
@@ -292,14 +306,17 @@ function Field({
     <div>
       <label
         className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest"
-        style={{ color: "rgba(255,255,255,0.45)" }}
+        style={{ color: "var(--theme-text-secondary)" }}
       >
         {icon}
         {label}
       </label>
       <div
         className="mt-2 flex flex-col gap-2 rounded-2xl p-4"
-        style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.08)" }}
+        style={{
+          background: "var(--fill-2)",
+          border: "1px solid var(--hairline)",
+        }}
       >
         {children}
       </div>
@@ -309,7 +326,7 @@ function Field({
           animate={{ opacity: 1, y: 0 }}
           transition={tween.fast}
           className="mt-1.5 text-xs font-medium"
-          style={{ color: "#f87171" }}
+          style={{ color: "var(--theme-error)" }}
         >
           {error}
         </motion.p>
