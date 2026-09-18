@@ -937,17 +937,17 @@ export default function InboxPage() {
      thing somewhere else entirely. Holding the chrome still and filling in the
      list is what makes the same wait read as fast. */
   return (
-    <main className="min-h-screen theme-bg-gradient" style={{ color: "var(--theme-text)" }}>
+    <main className="inbox-page min-h-screen theme-bg-gradient" style={{ color: "var(--theme-text)" }}>
       {/* One shell for both layouts: the phone column keeps its max-w-2xl,
           and at lg the same shell opens up into the two-pane workspace — the
           rail capped at a comfortable reading width, the preview pane taking
           the rest of the viewport (see `.inbox-pane` in globals.css). */}
-      <div className="mx-auto w-full max-w-2xl px-4 py-8 pb-28 sm:px-6 lg:max-w-[1500px]">
-        <BackButton />
+      <div className="inbox-shell mx-auto w-full max-w-2xl px-4 py-6 pb-24 sm:px-6 lg:max-w-[1600px]">
+        <BackButton className="inbox-back mb-2" />
 
         {/* Heading: a real SVG mark in an accent well — the emoji this
             replaced was the last icon on the page that wasn't an icon. */}
-        <div className="mb-5 mt-4 flex items-center gap-3">
+        <div className="inbox-page-heading mb-5 mt-4 flex items-center gap-3">
           <span
             className="grid h-11 w-11 flex-none place-items-center rounded-2xl"
             style={{
@@ -966,8 +966,9 @@ export default function InboxPage() {
           </div>
         </div>
 
-        <div className="lg:grid lg:grid-cols-[minmax(340px,26rem)_minmax(0,1fr)] lg:items-start lg:gap-7">
-          <div className="min-w-0">
+        <div className="inbox-workspace lg:grid lg:grid-cols-[minmax(340px,27rem)_minmax(0,1fr)]">
+          <section className="inbox-list-pane min-w-0">
+            <div className="inbox-list-controls">
         {/* Search — WhatsApp keeps it pinned above the list. The field is a
             subtle liquid-glass well now: one material with the rest of the
             app instead of a dark-only white wash (the old `bg-white/[0.06]`
@@ -1005,7 +1006,11 @@ export default function InboxPage() {
           onlineUserIds={onlineUserIds}
           onSelect={openFriend}
         />
+            </div>
 
+            {/* The chat rows own this scrollport on desktop. The controls above
+                and the conversation on the right never move with it. */}
+            <div className="inbox-list-scroll">
         {loading ? (
           <InboxSkeleton />
         ) : conversations.length === 0 ? (
@@ -1085,7 +1090,8 @@ export default function InboxPage() {
             })}
           </ul>
         )}
-          </div>
+            </div>
+          </section>
 
           {/* ── Desktop preview pane ────────────────────────────────────
               The right half of the workspace: a live, read-only glance at
@@ -1093,7 +1099,7 @@ export default function InboxPage() {
               realtime tail), with the full chat page one click away. Below
               lg it is not rendered at all — the phone keeps the
               list-navigates-to-chat flow it has always had. */}
-          <div className="hidden lg:sticky lg:top-6 lg:block">
+          <div className="inbox-preview-slot hidden lg:block">
             {selectedRow ? (
               <InboxPreviewPane
                 conversationId={selectedRow.id}
@@ -1104,7 +1110,7 @@ export default function InboxPage() {
                 verified={isVerified(otherUserId(selectedRow))}
               />
             ) : (
-              <div className="inbox-pane flex min-h-[26rem] flex-col items-center justify-center gap-3 p-10 text-center">
+              <div className="inbox-pane inbox-preview flex min-h-0 flex-col items-center justify-center gap-3 p-10 text-center">
                 <span className="empty-medallion" aria-hidden>
                   <MessagesSquare size={26} />
                 </span>

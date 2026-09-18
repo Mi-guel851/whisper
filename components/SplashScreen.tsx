@@ -17,7 +17,7 @@ export default function SplashScreen() {
   if (!show) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#05000f]">
+    <div data-surface="dark" className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#05000f]">
 
       <div className="text-center">
 

@@ -328,7 +328,7 @@ export function ProfileAvatar({
               className="absolute inset-0 grid place-items-center rounded-full"
               style={{ background: "rgba(0,0,0,0.45)" }}
             >
-              <Loader2 size={22} className="animate-spin text-white" />
+              <Loader2 size={22} className="animate-spin" style={{ color: "#ffffff" }} />
             </div>
           )}
         </div>
@@ -440,7 +440,7 @@ export function VerifiedRow({ state, expiresAt, onClick, label, detail }: Verifi
             state === "verified"
               ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
               : "var(--fill-2)",
-          color: state === "verified" ? "#ffffff" : iconColor,
+          color: state === "verified" ? "var(--theme-accent-contrast)" : iconColor,
         }}
       >
         <BadgeCheck size={16} aria-hidden />
@@ -900,7 +900,11 @@ export function IdentityBlock({ displayName, username, bio, verified }: Identity
               }}
               aria-hidden
             >
-              <Check size={11} strokeWidth={3.5} className="text-white" />
+              <Check
+                size={11}
+                strokeWidth={3.5}
+                style={{ color: "var(--theme-accent-contrast)" }}
+              />
             </span>
             <span
               style={{

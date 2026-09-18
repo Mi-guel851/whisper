@@ -312,8 +312,9 @@ function SendWhisperForm({
           />
         ) : (
           <span
-            className="grid h-10 w-10 place-items-center rounded-full text-base font-bold text-white"
+            className="grid h-10 w-10 place-items-center rounded-full text-base font-bold"
             style={{
+              color: "var(--theme-accent-contrast)",
               background:
                 "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
             }}
@@ -380,8 +381,9 @@ function SendWhisperForm({
                 }
                 whileTap={reduced ? undefined : { scale: 0.97 }}
                 transition={spring.snappy}
-                className="w-full rounded-2xl p-4 font-bold text-white transition hover:opacity-90"
+                className="w-full rounded-2xl p-4 font-bold transition hover:opacity-90"
                 style={{
+                  color: "var(--theme-accent-contrast)",
                   background:
                     "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
                 }}
@@ -470,6 +472,7 @@ function SendWhisperForm({
                 type="button"
                 onClick={removeImage}
                 className="absolute top-2 right-2 rounded-full bg-black/70 p-1.5 hover:bg-black transition"
+                style={{ color: "#ffffff" }}
               >
                 <X size={16} />
               </button>
@@ -510,8 +513,9 @@ function SendWhisperForm({
             disabled={loading}
             whileTap={reduced || loading ? undefined : { scale: 0.98 }}
             transition={spring.snappy}
-            className="w-full rounded-2xl p-4 font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+            className="w-full rounded-2xl p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
             style={{
+              color: "var(--theme-accent-contrast)",
               background:
                 "linear-gradient(135deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
               boxShadow:

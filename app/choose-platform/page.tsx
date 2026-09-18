@@ -34,7 +34,7 @@ export default function ChoosePlatformPage() {
 
   if (!ready) {
     return (
-      <div className="min-h-[100dvh] grid place-items-center bg-[#050208] text-white">
+      <div data-surface="dark" className="min-h-[100dvh] grid place-items-center bg-[#050208] text-white">
         <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-white/80" aria-hidden />
       </div>
     );
@@ -56,7 +56,7 @@ export default function ChoosePlatformPage() {
   };
 
   return (
-    <main className="min-h-[100dvh] bg-[#050208] text-white selection:bg-[#8b5cf6]/30">
+    <main data-surface="dark" className="min-h-[100dvh] bg-[#050208] text-white selection:bg-[#8b5cf6]/30">
       {/* aurora — same family as auth-shell so this feels like part of the product, not a marketing detour */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         <span className="absolute -top-28 -left-24 h-[30rem] w-[30rem] rounded-full bg-[rgba(124,58,237,0.45)] blur-[90px]" />

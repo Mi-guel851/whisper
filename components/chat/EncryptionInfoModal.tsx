@@ -50,6 +50,7 @@ export default function EncryptionInfoModal({ open, onClose, recipientName }: Pr
             onClick={onClose}
           >
             <div
+              data-surface="dark"
               className="relative w-full max-w-[360px] overflow-hidden rounded-[24px] border border-white/[0.08] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
               style={{ background: "#0a0814" }}
               onClick={(e) => e.stopPropagation()}
