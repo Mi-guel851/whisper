@@ -905,7 +905,7 @@ export default function WhisperWebApp() {
               {INBOX_PREVIEWS.length === 0 ? (
                 <div className="wwa-empty-state">
                   <span className="wwa-empty-icon" aria-hidden="true">
-                    <WwaIcon name="ghost" size={26} />
+                    <WwaIcon name="ghost" size={40} />
                   </span>
                   <p className="wwa-empty-title">No whispers yet</p>
                   <p className="wwa-empty-sub">Share your link to start receiving messages.</p>
