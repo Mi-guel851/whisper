@@ -1714,10 +1714,11 @@ class CallSession {
     stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
     this.wirePeerConnection(pc);
 
-    /* Answering collapses the full-screen ring into the pill at the top of the
-       screen: the call is live, and the app the user was already in is still
-       theirs to use. Expanding is one tap on the pill. */
-    this.state.minimized = true;
+    /* Answering keeps the SAME full-screen call page up: the ring and the
+       live call are one surface, and pickup only swaps its status and its
+       buttons. Collapsing into the pill is the user's choice (the back
+       button, or Send Message), never something that happens under a tap. */
+    this.state.minimized = false;
     /* ANSWERED, from this instant — not from the moment the peer's `answer`
        signal comes back through the channel. Two reasons, both of them bugs
        that were real: (1) if the answer signal is lost, the retransmitted

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronUp, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
+import { ChevronUp, Mic, MicOff, PhoneOff } from "lucide-react";
 
 import { formatCallDuration } from "@/lib/calls/callFormat";
 import type { CallStatus } from "@/lib/calls/callSession";
@@ -15,11 +15,8 @@ type InCallPillProps = {
   status: Exclude<CallStatus, "idle" | "incoming">;
   startedAt: number | null;
   muted: boolean;
-  cameraOn: boolean;
   onExpand: () => void;
   onToggleMute: () => void;
-  onToggleVideo: () => void;
-  videoSupported: boolean;
   onHangUp: () => void;
 };
 
@@ -29,11 +26,8 @@ export default function InCallPill({
   status,
   startedAt,
   muted,
-  cameraOn,
   onExpand,
   onToggleMute,
-  onToggleVideo,
-  videoSupported,
   onHangUp,
 }: InCallPillProps) {
   const reduced = useSafeReducedMotion();
@@ -87,19 +81,6 @@ export default function InCallPill({
           >
             {muted ? <MicOff size={17} /> : <Mic size={17} />}
           </motion.button>
-          {videoSupported && (
-            <motion.button
-              type="button"
-              onClick={onToggleVideo}
-              whileTap={reduced ? undefined : { scale: 0.9, transition: spring.snappy }}
-              className="call-pill-button"
-              data-active={cameraOn ? "true" : undefined}
-              aria-label={cameraOn ? "Stop video" : "Start video"}
-              aria-pressed={cameraOn}
-            >
-              {cameraOn ? <Video size={17} /> : <VideoOff size={17} />}
-            </motion.button>
-          )}
           <motion.button
             type="button"
             onClick={onHangUp}

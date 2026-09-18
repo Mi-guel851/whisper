@@ -10,7 +10,6 @@ import { useAnonNames } from "@/lib/anonNames";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { callSession } from "@/lib/calls/callSession";
 import { useCallSession } from "@/lib/calls/useCallSession";
-import IncomingCallOverlay from "./IncomingCallOverlay";
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
 
@@ -27,17 +26,17 @@ import InCallPill from "./InCallPill";
  *      `whisper:pending-call` stash left behind by a tap that cold-started the
  *      WebView. All three hand the same shape to `callSession`.
  *
- *   2. ENFORCES the overlay, on every route, with no exceptions. The old split —
+ *   2. ENFORCES the ring, on every route, with no exceptions. The old split —
  *      a global listener that stayed silent on the ringing conversation's chat
  *      page because that page rendered its own — existed only because two things
  *      owned one call. The engine is the single owner now, so there is exactly
- *      one overlay and it appears wherever the user is standing.
+ *      one call page and it appears wherever the user is standing.
  *
- *   3. RENDERS the surfaces from the engine's state: the full-screen ring, the
- *      full-screen in-call sheet, or — the moment a call is answered or
- *      minimized — the pill at the top of the screen. Because this is in the root
- *      layout, the pill is still there after a navigation, and the call behind it
- *      is still live.
+ *   3. RENDERS the surfaces from the engine's state: ONE full-screen call page
+ *      (`InCallSheet`) for every live status — incoming, outgoing, connecting,
+ *      connected, reconnecting — or, when the user minimizes it, the pill at the
+ *      top of the screen. Because this is in the root layout, the pill is still
+ *      there after a navigation, and the call behind it is still live.
  *
  * EXPIRY
  *
@@ -428,7 +427,6 @@ export default function CallSessionProvider() {
   const hangUp = useCallback(() => callSession.hangUp("Call ended."), []);
   const toggleMute = useCallback(() => callSession.toggleMute(), []);
   const toggleSpeaker = useCallback(() => void callSession.toggleSpeaker(), []);
-  const toggleVideo = useCallback(() => void callSession.toggleVideo(), []);
   const sendMessage = useCallback(() => callSession.openMessageThread(router), [router]);
   const expand = useCallback(() => callSession.setMinimized(false), []);
   const minimize = useCallback(() => callSession.setMinimized(true), []);
@@ -443,8 +441,12 @@ export default function CallSessionProvider() {
   const avatarUrl = prefetchedAvatar || generatedAvatarUrl(call.peerId ?? "ghost");
   // Skeleton briefly when incoming ring hasn't yet delivered peer identity via FCM prefetch
   const isSheetLoading = call.status === "connecting" && !prefetchedName && !prefetchedAvatar;
-  /* Narrowed once, here: includes reconnecting as an active (non-idle, non-incoming) state. */
-  const activeStatus =
+  /* Narrowed once, here: every live state, ring included. The sheet is the
+     one call surface and it is mounted from the first frame of a session —
+     answering changes its status and its buttons, never the page. */
+  const sheetStatus = call.status === "idle" ? null : call.status;
+  /* The pill only exists for an answered/placed call; a ring is never minimized. */
+  const pillStatus =
     call.status === "outgoing" ||
     call.status === "connecting" ||
     call.status === "reconnecting" ||
@@ -479,62 +481,49 @@ export default function CallSessionProvider() {
 
   return (
     <>
-      {/* The ring. Strictly enforced: no route is exempt, there is no
-          backdrop-tap close, and the only ways out are Accept, Decline or the
-          60 seconds the server allows a call to ring for. */}
-      {call.status === "incoming" && (
-        <IncomingCallOverlay
-          name={name}
-          avatarUrl={avatarUrl}
-          onAccept={accept}
-          onDecline={decline}
-        />
-      )}
-
       {/* Answered calls collapse to the pill, which is the whole point of the
           engine living here: it floats over every route, and the call behind it
           keeps running while the user does something else. */}
       <AnimatePresence>
-        {activeStatus && call.minimized && (
+        {pillStatus && call.minimized && (
           <InCallPill
             key="call-pill"
             name={name}
             avatarUrl={avatarUrl}
-            status={activeStatus}
+            status={pillStatus}
             startedAt={call.startedAt}
             muted={call.muted}
-            cameraOn={call.cameraOn}
-            videoSupported={call.videoSupported}
             onExpand={expand}
             onToggleMute={toggleMute}
-            onToggleVideo={toggleVideo}
             onHangUp={hangUp}
           />
         )}
       </AnimatePresence>
 
-      {activeStatus && !call.minimized && (
+      {/* The one call page, ring included. Strictly enforced while ringing: no
+          route is exempt, there is no backdrop-tap close, and the only ways out
+          are Accept, Decline or the 60 seconds the server allows a call to ring
+          for. The same shell then carries the call through connecting,
+          connected and reconnecting — only the status and the controls change. */}
+      {sheetStatus && (call.status === "incoming" || !call.minimized) && (
         <InCallSheet
           name={name}
           avatarUrl={avatarUrl}
-          status={activeStatus}
+          status={sheetStatus}
           startedAt={call.startedAt}
           muted={call.muted}
           speakerSupported={call.speakerSupported}
           speakerOn={call.speakerOn}
-          videoSupported={call.videoSupported}
-          cameraOn={call.cameraOn}
           selectedCandidateType={call.ice.selectedCandidateType}
           onToggleMute={toggleMute}
           onToggleSpeaker={toggleSpeaker}
-          onToggleVideo={toggleVideo}
           onSendMessage={sendMessage}
           onHangUp={hangUp}
+          onAccept={accept}
+          onDecline={decline}
           onMinimize={minimize}
           isLoading={isSheetLoading}
           audioAnalyser={call.audioAnalyser}
-          remoteStream={call.remoteStream}
-          localStream={call.localStream}
         />
       )}
     </>

@@ -118,7 +118,7 @@ try {
 
       ok("the callee's engine reports the call live", harness.snapshot("callee").status === "in_call");
       ok("the caller's engine reports the call live", harness.snapshot("caller").status === "in_call");
-      ok("the callee's ring collapsed into the pill", harness.snapshot("callee").minimized === true);
+      ok("the callee stays on the same full-screen call page after answering (no collapse to the pill)", harness.snapshot("callee").minimized === false);
       ok("the call clock started when media connected", typeof harness.snapshot("caller").startedAt === "number");
 
       const row = harness.row(callId);
