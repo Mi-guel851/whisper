@@ -16,12 +16,14 @@ type TabId = "home" | "discover" | "inbox" | "whispers" | "coins";
 type FeedFilter = "foryou" | "trending" | "new" | "discussed";
 type WhisperSegment = "received" | "sent" | "public";
 
-const TABS: { id: TabId; label: string; dot?: boolean }[] = [
-  { id: "home", label: "Home" },
-  { id: "discover", label: "Discover" },
-  { id: "inbox", label: "Inbox" },
-  { id: "whispers", label: "Whispers", dot: true },
-  { id: "coins", label: "Coins" },
+/* Each tab carries its own 18px stroke icon now that the bar sits at the
+   bottom of the shell: icon over label, the shape every phone nav uses. */
+const TABS: { id: TabId; label: string; icon: string; dot?: boolean }[] = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "discover", label: "Discover", icon: "compass" },
+  { id: "inbox", label: "Inbox", icon: "inbox" },
+  { id: "whispers", label: "Whispers", icon: "ghost", dot: true },
+  { id: "coins", label: "Coins", icon: "coin" },
 ];
 
 const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
@@ -46,6 +48,31 @@ const ICON_PATHS: Record<string, React.ReactNode> = {
       <path d="m21 21-4.35-4.35" />
     </>
   ),
+  home: (
+    <>
+      <path d="M3 10.2 12 3l9 7.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+    </>
+  ),
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </>
+  ),
+  ghost: (
+    <>
+      <path d="M12 3a7 7 0 0 0-7 7v9.6l2.3-1.9 2.2 1.9 2.5-1.9 2.5 1.9 2.2-1.9L19 19.6V10a7 7 0 0 0-7-7Z" />
+      <path d="M9.6 10.4h.01" />
+      <path d="M14.4 10.4h.01" />
+    </>
+  ),
+  back: <path d="m15 18-6-6 6-6" />,
   friends: (
     <>
       <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -316,7 +343,7 @@ const SUPPORT_LINKS = [
 ];
 
 const LEGAL_LINKS = [
-  { label: "Privacy policy", href: "/privacy", icon: "file" },
+  { label: "Privacy policy", href: "/privacy", icon: "lock" },
   { label: "Terms of service", href: "/terms", icon: "file" },
 ];
 
@@ -421,8 +448,9 @@ export default function WhisperWebApp() {
   const handleBuy = useCallback(
     (pack: { id: string; amount: string }) => {
       setBought((prev) => ({ ...prev, [pack.id]: true }));
-      showToast(`${pack.amount} Whisper Coins added · Charged via Paystack`);
-      setTimeout(() => setBought((prev) => ({ ...prev, [pack.id]: false })), 1500);
+      showToast(`Added! ${pack.amount} Whisper Coins · Charged via Paystack`);
+      /* "Added ✓" is a receipt, not a state: it clears itself after 1.2s. */
+      setTimeout(() => setBought((prev) => ({ ...prev, [pack.id]: false })), 1200);
     },
     [showToast]
   );
@@ -446,30 +474,54 @@ export default function WhisperWebApp() {
 
   return (
     <div className="wwa">
-      <div className="wwa-scroll" ref={scrollRef}>
-        {/* In-page tab bar — sticky below the site navbar */}
-        <div className="wwa-tabbar">
-          <div className="wwa-container">
-            <div className="wwa-tabbar-inner" role="tablist" aria-label="Whisper sections">
-              {TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
-                  aria-controls={`wwa-panel-${tab.id}`}
-                  id={`wwa-tab-${tab.id}`}
-                  className={activeTab === tab.id ? "wwa-tab is-active" : "wwa-tab"}
-                  onClick={() => switchTab(tab.id)}
-                >
-                  {tab.label}
-                  {tab.dot && <span className="wwa-tab-dot" aria-label="New activity" />}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+      {/* App bar — logo mark + wordmark, then search / notifications / avatar.
+          52px, hairline underline, flat app background (no blur). */}
+      <header className="wwa-navbar">
+        <button
+          type="button"
+          className="wwa-brand"
+          onClick={() => switchTab("home")}
+          aria-label="Whisper home"
+        >
+          <span className="wwa-logo" aria-hidden="true">
+            <WwaIcon name="ghost" size={16} />
+          </span>
+          <span className="wwa-wordmark">Whisper</span>
+        </button>
 
+        <div className="wwa-nav-actions">
+          <button
+            type="button"
+            className="wwa-nav-btn"
+            aria-label="Search whispers"
+            onClick={() => {
+              switchTab("discover");
+              showToast("Search people, topics and games");
+            }}
+          >
+            <WwaIcon name="search" size={18} />
+          </button>
+          <button
+            type="button"
+            className="wwa-nav-btn"
+            aria-label="Open whispers"
+            onClick={() => switchTab("whispers")}
+          >
+            <WwaIcon name="bell" size={18} />
+            <span className="wwa-nav-dot" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="wwa-nav-avatar"
+            aria-label="Open your profile"
+            onClick={() => showToast("Opening your profile…")}
+          >
+            F
+          </button>
+        </div>
+      </header>
+
+      <div className="wwa-scroll" ref={scrollRef}>
         <div className="wwa-container wwa-panels">
           {/* ============================ HOME ============================ */}
           {activeTab === "home" && (
@@ -480,32 +532,42 @@ export default function WhisperWebApp() {
               aria-labelledby="wwa-tab-home"
               className="wwa-panel"
             >
+              {/* Hero — deepest surface gradient with two brand glow orbs
+                  painted behind the content (pointer-events none, z-index 0;
+                  the copy and buttons sit at z-index 1 above them). */}
               <div className="wwa-hero">
-                <span className="wwa-badge wwa-badge-purple">YOUR SPACE</span>
-                <h1 className="wwa-hero-title">Hey, Fonzie ✦</h1>
-                <p className="wwa-hero-sub">Your inbox is open — let the honest thoughts in.</p>
-                <div className="wwa-hero-actions">
-                  <button type="button" className="wwa-btn wwa-btn-primary" onClick={() => switchTab("whispers")}>
-                    Open whispers <WwaIcon name="arrow" size={16} />
-                  </button>
-                  <button type="button" className="wwa-btn wwa-btn-ghost" onClick={handleShareLink}>
-                    Share link
-                  </button>
+                <span className="wwa-hero-orb is-top" aria-hidden="true" />
+                <span className="wwa-hero-orb is-bottom" aria-hidden="true" />
+                <div className="wwa-hero-inner">
+                  <span className="wwa-badge wwa-badge-purple">
+                    <WwaIcon name="ghost" size={12} />
+                    YOUR SPACE
+                  </span>
+                  <h1 className="wwa-hero-title">Hey, Fonzie ✦</h1>
+                  <p className="wwa-hero-sub">Your inbox is open — let the honest thoughts in.</p>
+                  <div className="wwa-hero-actions">
+                    <button type="button" className="wwa-btn wwa-btn-primary" onClick={() => switchTab("whispers")}>
+                      Open whispers <WwaIcon name="arrow" size={16} />
+                    </button>
+                    <button type="button" className="wwa-btn wwa-btn-ghost" onClick={handleShareLink}>
+                      Share link
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <div className="wwa-stats">
-                <div className="wwa-card">
+                <div className="wwa-stat">
                   <span className="wwa-stat-value">30</span>
                   <span className="wwa-stat-name">Whispers</span>
                   <span className="wwa-stat-delta is-green">+5 this week</span>
                 </div>
-                <div className="wwa-card">
+                <div className="wwa-stat">
                   <span className="wwa-stat-value">64</span>
                   <span className="wwa-stat-name">Link views</span>
                   <span className="wwa-stat-delta is-muted">+0 today</span>
                 </div>
-                <div className="wwa-card">
+                <div className="wwa-stat">
                   <span className="wwa-stat-value">145</span>
                   <span className="wwa-stat-name">Post views</span>
                   <span className="wwa-stat-delta is-green">+6 live</span>
@@ -521,13 +583,14 @@ export default function WhisperWebApp() {
                     onClick={() => showToast("Opening Friends…")}
                   >
                     <span className="wwa-tap-icon is-purple">
-                      <WwaIcon name="friends" size={20} />
+                      <WwaIcon name="friends" size={16} />
                     </span>
                     <span>
                       <span className="wwa-tap-title">Friends</span>
+                      <span className="wwa-tap-sub">Chat &amp; connect</span>
                     </span>
                     <span className="wwa-tap-chevron">
-                      <WwaIcon name="chevron" size={18} />
+                      <WwaIcon name="chevron" size={16} />
                     </span>
                   </button>
                   <button
@@ -536,13 +599,14 @@ export default function WhisperWebApp() {
                     onClick={() => showToast("Opening Whisper Games…")}
                   >
                     <span className="wwa-tap-icon is-blue">
-                      <WwaIcon name="games" size={20} />
+                      <WwaIcon name="games" size={16} />
                     </span>
                     <span>
                       <span className="wwa-tap-title">Games</span>
+                      <span className="wwa-tap-sub">Play &amp; win</span>
                     </span>
                     <span className="wwa-tap-chevron">
-                      <WwaIcon name="chevron" size={18} />
+                      <WwaIcon name="chevron" size={16} />
                     </span>
                   </button>
                 </div>
@@ -569,11 +633,14 @@ export default function WhisperWebApp() {
                     </button>
                   ))}
                 </div>
-                <div className="wwa-feed-list">
+                {/* keyed on the active filter so the 100ms fade replays on every
+                    switch instead of only on first mount */}
+                <div className="wwa-feed-list" key={feedFilter}>
                   {FEED_POSTS.map((post) => {
                     const state = likes[post.id] ?? { liked: post.liked, count: post.likes };
                     return (
                       <article key={post.id} className="wwa-card">
+                        {post.badge && <span className="wwa-post-flag">{post.badge}</span>}
                         <div className="wwa-post-head">
                           <span className={`wwa-avatar wwa-avatar-${post.tone}`} aria-hidden="true">
                             {post.initial}
@@ -582,9 +649,6 @@ export default function WhisperWebApp() {
                             <span className="wwa-post-user">{post.user}</span>
                             <span className="wwa-post-meta">{post.meta}</span>
                           </div>
-                          {post.badge && (
-                            <span className="wwa-badge wwa-badge-yellow">{post.badge}</span>
-                          )}
                         </div>
                         <p className="wwa-post-body">{post.text}</p>
                         <div className="wwa-post-actions">
@@ -595,7 +659,7 @@ export default function WhisperWebApp() {
                             className={state.liked ? "wwa-action is-liked" : "wwa-action"}
                             onClick={() => toggleLike(post.id)}
                           >
-                            <WwaIcon name="heart" size={17} filled={state.liked} />
+                            <WwaIcon name="heart" size={14} filled={state.liked} />
                             {state.count}
                           </button>
                           <button
@@ -604,12 +668,11 @@ export default function WhisperWebApp() {
                             aria-label="View comments"
                             onClick={() => showToast("Opening comments…")}
                           >
-                            <WwaIcon name="comment" size={17} />
+                            <WwaIcon name="comment" size={14} />
                             {post.comments}
                           </button>
-                          <span className="wwa-action is-static">
-                            <WwaIcon name="eye" size={17} />
-                            {post.views}
+                          <span className="wwa-post-views">
+                            <WwaIcon name="eye" size={12} /> {post.views}
                           </span>
                         </div>
                       </article>
@@ -620,9 +683,9 @@ export default function WhisperWebApp() {
 
               <div className="wwa-section">
                 <span className="wwa-label">Your Coins</span>
-                <div className="wwa-card wwa-coins-strip">
-                  <span className="wwa-coin-icon">
-                    <WwaIcon name="coin" size={24} />
+                <div className="wwa-coins-strip">
+                  <span className="wwa-coin-icon" aria-hidden="true">
+                    <WwaIcon name="coin" size={18} />
                   </span>
                   <span>
                     <span className="wwa-coins-balance">{COIN_BALANCE}</span>
@@ -650,15 +713,19 @@ export default function WhisperWebApp() {
               <div className="wwa-section">
                 <button
                   type="button"
-                  className="wwa-tap-card wwa-live-row"
+                  className="wwa-tap-card wwa-live-card"
                   onClick={() => switchTab("discover")}
                 >
-                  <span className="wwa-live-dot" aria-hidden="true" />
+                  <span className="wwa-live-icon" aria-hidden="true">
+                    <WwaIcon name="eye" size={16} />
+                  </span>
                   <span>
-                    <span className="wwa-tap-title">
-                      <span className="wwa-badge wwa-badge-red">LIVE</span>
-                    </span>
-                    <span className="wwa-tap-sub">Public feed · whispers from across the app</span>
+                    <span className="wwa-tap-title">Public feed</span>
+                    <span className="wwa-tap-sub">Whispers from across the app, live right now.</span>
+                  </span>
+                  <span className="wwa-live-badge">
+                    <span className="wwa-live-dot" aria-hidden="true" />
+                    LIVE
                   </span>
                   <span className="wwa-tap-chevron">
                     <WwaIcon name="chevron" size={18} />
@@ -679,13 +746,13 @@ export default function WhisperWebApp() {
             >
               <div className="wwa-page-head">
                 <h1 className="wwa-page-title is-italic">
-                  Discover <span className="wwa-badge wwa-badge-gradient">EXPLORE</span>
+                  Discover <span className="wwa-pill-inline">EXPLORE</span>
                 </h1>
                 <p className="wwa-page-sub">Your world, expanded.</p>
               </div>
 
               <div className="wwa-search">
-                <WwaIcon name="search" size={18} />
+                <WwaIcon name="search" size={14} />
                 <input
                   type="search"
                   value={query}
@@ -706,36 +773,36 @@ export default function WhisperWebApp() {
                       {showFriends && (
                         <button
                           type="button"
-                          className="wwa-tap-card"
+                          className="wwa-tap-card wwa-feature-card"
                           onClick={() => showToast("Opening Friends…")}
                         >
                           <span className="wwa-feature-icon is-purple">
-                            <WwaIcon name="friends" size={22} />
+                            <WwaIcon name="friends" size={20} />
                           </span>
-                          <span>
-                            <span className="wwa-tap-title">Friends</span>
-                            <span className="wwa-tap-sub">Connect, chat and discover new people.</span>
+                          <span className="wwa-feature-body">
+                            <span className="wwa-feature-title">Friends</span>
+                            <span className="wwa-feature-sub">Connect, chat and discover new people.</span>
                           </span>
-                          <span className="wwa-tap-chevron">
-                            <WwaIcon name="chevron" size={18} />
+                          <span className="wwa-feature-chevron">
+                            <WwaIcon name="chevron" size={16} />
                           </span>
                         </button>
                       )}
                       {showGames && (
                         <button
                           type="button"
-                          className="wwa-tap-card"
+                          className="wwa-tap-card wwa-feature-card"
                           onClick={() => showToast("Opening Whisper Games…")}
                         >
                           <span className="wwa-feature-icon is-blue">
-                            <WwaIcon name="games" size={22} />
+                            <WwaIcon name="games" size={20} />
                           </span>
-                          <span>
-                            <span className="wwa-tap-title">Whisper Games</span>
-                            <span className="wwa-tap-sub">Play, have fun and win rewards.</span>
+                          <span className="wwa-feature-body">
+                            <span className="wwa-feature-title">Whisper Games</span>
+                            <span className="wwa-feature-sub">Play, have fun and win rewards.</span>
                           </span>
-                          <span className="wwa-tap-chevron">
-                            <WwaIcon name="chevron" size={18} />
+                          <span className="wwa-feature-chevron">
+                            <WwaIcon name="chevron" size={16} />
                           </span>
                         </button>
                       )}
@@ -748,8 +815,10 @@ export default function WhisperWebApp() {
                       <div className="wwa-mini-grid">
                         {supportResults.map((item) => (
                           <a key={item.label} href={item.href} className="wwa-mini-card">
-                            <WwaIcon name={item.icon} size={18} />
-                            {item.label}
+                            <span className="wwa-mini-icon" aria-hidden="true">
+                              <WwaIcon name={item.icon} size={15} />
+                            </span>
+                            <span className="wwa-mini-label">{item.label}</span>
                           </a>
                         ))}
                       </div>
@@ -763,12 +832,16 @@ export default function WhisperWebApp() {
                         className="wwa-tap-card wwa-live-card"
                         onClick={() => showToast("Opening the live public feed…")}
                       >
-                        <span className="wwa-live-dot" aria-hidden="true" />
+                        <span className="wwa-live-icon" aria-hidden="true">
+                          <WwaIcon name="eye" size={16} />
+                        </span>
                         <span>
-                          <span className="wwa-tap-title">
-                            Public feed <span className="wwa-badge wwa-badge-red">LIVE</span>
-                          </span>
+                          <span className="wwa-tap-title">Public feed</span>
                           <span className="wwa-tap-sub">Fresh whispers from across the app, right now.</span>
+                        </span>
+                        <span className="wwa-live-badge">
+                          <span className="wwa-live-dot" aria-hidden="true" />
+                          LIVE
                         </span>
                         <span className="wwa-tap-chevron">
                           <WwaIcon name="chevron" size={18} />
@@ -780,11 +853,13 @@ export default function WhisperWebApp() {
                   {legalResults.length > 0 && (
                     <div className="wwa-section">
                       <span className="wwa-label">Legal</span>
-                      <div className="wwa-mini-grid">
+                      <div className="wwa-mini-grid is-legal">
                         {legalResults.map((item) => (
                           <a key={item.label} href={item.href} className="wwa-mini-card">
-                            <WwaIcon name={item.icon} size={18} />
-                            {item.label}
+                            <span className="wwa-mini-icon" aria-hidden="true">
+                              <WwaIcon name={item.icon} size={15} />
+                            </span>
+                            <span className="wwa-mini-label">{item.label}</span>
                           </a>
                         ))}
                       </div>
@@ -809,50 +884,68 @@ export default function WhisperWebApp() {
                 <p className="wwa-page-sub">Your anonymous messages</p>
               </div>
 
-              <div className="wwa-feed-list">
-                {INBOX_PREVIEWS.map((item) => {
-                  const isOpen = Boolean(revealed[item.id]);
-                  return (
-                    <div key={item.id} className="wwa-card">
-                      <div className="wwa-whisper-preview">
-                        <span className="wwa-avatar wwa-avatar-dim" aria-hidden="true">
-                          ?
-                        </span>
-                        <span className="wwa-whisper-preview-text">
-                          <span className="wwa-whisper-preview-title">Someone sent you a whisper</span>
-                          <span className="wwa-whisper-preview-time">{item.time}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="wwa-btn wwa-btn-primary wwa-btn-sm"
-                          onClick={() =>
-                            setRevealed((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                          }
-                        >
-                          {isOpen ? "Hide" : "Tap to reveal"}
-                        </button>
-                      </div>
-                      {isOpen && <p className="wwa-whisper-revealed">{item.message}</p>}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="wwa-card wwa-link-card">
+              {/* Your whisper link — the sharing surface every new message
+                  starts from, so it leads the panel. */}
+              <div className="wwa-link-card">
                 <span className="wwa-label">Your Whisper Link</span>
                 <p className="wwa-link-card-title">A little curiosity starts here.</p>
                 <div className="wwa-inset wwa-link-card-box">{WHISPER_LINK}</div>
                 <div className="wwa-link-card-actions">
                   <button type="button" className="wwa-btn wwa-btn-ghost" onClick={handleCopyLink}>
-                    <WwaIcon name="copy" size={16} />
-                    {copiedLink ? "Copied!" : "Copy"}
+                    <WwaIcon name="copy" size={15} />
+                    {copiedLink ? "Copied ✓" : "Copy"}
                   </button>
                   <button type="button" className="wwa-btn wwa-btn-primary" onClick={handleShareLink}>
-                    <WwaIcon name="share" size={16} />
+                    <WwaIcon name="share" size={15} />
                     Share
                   </button>
                 </div>
               </div>
+
+              {INBOX_PREVIEWS.length === 0 ? (
+                <div className="wwa-empty-state">
+                  <span className="wwa-empty-icon" aria-hidden="true">
+                    <WwaIcon name="ghost" size={40} />
+                  </span>
+                  <p className="wwa-empty-title">No whispers yet</p>
+                  <p className="wwa-empty-sub">Share your link to start receiving messages.</p>
+                  <button
+                    type="button"
+                    className="wwa-btn wwa-btn-primary wwa-empty-cta"
+                    onClick={handleShareLink}
+                  >
+                    <WwaIcon name="share" size={15} />
+                    Share my link
+                  </button>
+                </div>
+              ) : (
+                <div className="wwa-whisper-list">
+                  {INBOX_PREVIEWS.map((item) => {
+                    const isOpen = Boolean(revealed[item.id]);
+                    return (
+                      <div key={item.id} className="wwa-card">
+                        <div className="wwa-whisper-preview">
+                          <span className="wwa-avatar wwa-avatar-blur" aria-hidden="true" />
+                          <span className="wwa-whisper-preview-text">
+                            <span className="wwa-whisper-preview-title">Someone sent you a whisper</span>
+                            <span className="wwa-whisper-preview-time">{item.time}</span>
+                          </span>
+                          <button
+                            type="button"
+                            className="wwa-btn wwa-btn-primary"
+                            onClick={() =>
+                              setRevealed((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                            }
+                          >
+                            {isOpen ? "Hide" : "Tap to reveal"}
+                          </button>
+                        </div>
+                        {isOpen && <p className="wwa-whisper-revealed">{item.message}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
 
@@ -867,7 +960,7 @@ export default function WhisperWebApp() {
             >
               <div className="wwa-page-head">
                 <h1 className="wwa-page-title">
-                  Whispers <span className="wwa-badge wwa-badge-pink wwa-activity-pill">5 new</span>
+                  Whispers <span className="wwa-badge wwa-badge-purple wwa-count-pill">19 activity</span>
                 </h1>
               </div>
 
@@ -895,12 +988,12 @@ export default function WhisperWebApp() {
                       <div key={item.id} className="wwa-card">
                         <div className="wwa-whisper-head">
                           <span className="wwa-whisper-lock">
-                            <WwaIcon name="lock" size={17} />
+                            <WwaIcon name="lock" size={14} />
                           </span>
                           <span>
                             <span className="wwa-whisper-title">Anonymous whisper</span>
-                            <span className="wwa-whisper-time">{item.time}</span>
                           </span>
+                          <span className="wwa-whisper-time is-right">{item.time}</span>
                         </div>
                         <p className={isUnlocked ? "wwa-whisper-preview-line" : "wwa-whisper-preview-line wwa-blur"}>
                           {item.preview}
@@ -909,17 +1002,19 @@ export default function WhisperWebApp() {
                         <div className="wwa-whisper-actions">
                           <button
                             type="button"
-                            className="wwa-btn wwa-btn-ghost wwa-btn-sm"
+                            className="wwa-btn wwa-btn-ghost wwa-btn-coin"
+                            aria-label={isUnlocked ? "Hide the unlocked hint" : "Unlock hint for 5 coins"}
                             onClick={() => {
                               if (!isUnlocked) showToast("Hint unlocked · −5 coins");
                               setUnlocked((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
                             }}
                           >
+                            <WwaIcon name="coin" size={13} />
                             {isUnlocked ? "Hide hint" : "Unlock hint −5 coins"}
                           </button>
                           <button
                             type="button"
-                            className="wwa-btn wwa-btn-primary wwa-btn-sm"
+                            className="wwa-btn wwa-btn-primary wwa-btn-reply"
                             onClick={() =>
                               setReplying((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                             }
@@ -1042,63 +1137,83 @@ export default function WhisperWebApp() {
               aria-labelledby="wwa-tab-coins"
               className="wwa-panel"
             >
-              <div className="wwa-page-head">
-                <h1 className="wwa-page-title">Whisper Coins</h1>
-                <p className="wwa-page-sub">Your wallet for hints, sends and more.</p>
+              <div className="wwa-back-bar">
+                <button
+                  type="button"
+                  className="wwa-back-btn"
+                  aria-label="Back"
+                  onClick={() => switchTab("home")}
+                >
+                  <WwaIcon name="back" size={16} />
+                </button>
+                <h1 className="wwa-wallet-title">Whisper Coins</h1>
               </div>
 
+              {/* Wallet hero — deepest card gradient, purple orb top-right and
+                  pink orb bottom-left, both inert and beneath the content. */}
               <div className="wwa-wallet">
-                <span className="wwa-badge wwa-badge-purple">
-                  <WwaIcon name="shield" size={13} />
-                  PREMIUM WALLET
-                </span>
-                <span className="wwa-wallet-balance-label">Current balance</span>
-                <span className="wwa-wallet-balance">✦ {COIN_BALANCE}</span>
-                <p className="wwa-wallet-sub">Whisper Coins · hints, image sends, inbox access</p>
-                <div className="wwa-inset wwa-wallet-address">{WALLET_ADDRESS}</div>
-                <div className="wwa-wallet-actions">
-                  <button type="button" className="wwa-btn wwa-btn-ghost" onClick={handleCopyAddress}>
-                    <WwaIcon name="copy" size={16} />
-                    {copiedAddress ? "Copied!" : "Copy address"}
-                  </button>
-                  <button
-                    type="button"
-                    className="wwa-btn wwa-btn-primary"
-                    onClick={() => showToast("Pick a recipient to transfer coins")}
-                  >
-                    <WwaIcon name="send" size={16} />
-                    Transfer
-                  </button>
+                <span className="wwa-wallet-orb is-top" aria-hidden="true" />
+                <span className="wwa-wallet-orb is-bottom" aria-hidden="true" />
+                <div className="wwa-wallet-inner">
+                  <span className="wwa-badge wwa-badge-purple">
+                    <WwaIcon name="shield" size={10} />
+                    PREMIUM WALLET
+                  </span>
+                  <span className="wwa-wallet-balance-label">Current balance</span>
+                  <span className="wwa-wallet-balance">
+                    <span className="wwa-wallet-spark" aria-hidden="true">
+                      ✦
+                    </span>
+                    {COIN_BALANCE}
+                  </span>
+                  <p className="wwa-wallet-sub">Whisper Coins · hints, image sends, inbox access</p>
+                  <div className="wwa-wallet-address">
+                    <span className="wwa-label is-micro">Wallet Address</span>
+                    <span className="wwa-wallet-address-value">{WALLET_ADDRESS}</span>
+                  </div>
+                  <div className="wwa-wallet-actions">
+                    <button type="button" className="wwa-btn wwa-btn-ghost" onClick={handleCopyAddress}>
+                      <WwaIcon name="copy" size={15} />
+                      {copiedAddress ? "Copied!" : "Copy address"}
+                    </button>
+                    <button
+                      type="button"
+                      className="wwa-btn wwa-btn-primary"
+                      onClick={() => showToast("Pick a recipient to transfer coins")}
+                    >
+                      <WwaIcon name="send" size={15} />
+                      Transfer
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <div className="wwa-section">
-                <span className="wwa-label">Buy Coins</span>
+                <div className="wwa-history-head">
+                  <span className="wwa-label">Buy Coins</span>
+                  <span className="wwa-pay-note">via Paystack</span>
+                </div>
                 <div className="wwa-pack-grid">
                   {COIN_PACKS.map((pack) => (
                     <div key={pack.id} className={pack.popular ? "wwa-pack is-popular" : "wwa-pack"}>
-                      {pack.popular && (
-                        <span className="wwa-pack-flag">
-                          <span className="wwa-badge wwa-badge-gradient">POPULAR</span>
-                        </span>
-                      )}
-                      <span className="wwa-coin-icon">
-                        <WwaIcon name="coin" size={24} />
+                      {pack.popular && <span className="wwa-pack-flag">POPULAR</span>}
+                      <span className="wwa-coin-icon is-sm" aria-hidden="true">
+                        <WwaIcon name="coin" size={15} />
                       </span>
                       <span className="wwa-pack-amount">{pack.amount}</span>
                       <span className="wwa-pack-name">Whisper Coins</span>
                       <span className="wwa-pack-price">{pack.price}</span>
                       <button
                         type="button"
-                        className="wwa-btn wwa-btn-primary wwa-btn-sm"
+                        className="wwa-btn wwa-btn-primary"
                         onClick={() => handleBuy(pack)}
                       >
-                        {bought[pack.id] ? "Added!" : "Buy now"}
+                        {bought[pack.id] ? "Added ✓" : "Buy now"}
                       </button>
                     </div>
                   ))}
                 </div>
-                <p className="wwa-pay-note">Charged via Paystack</p>
+                <p className="wwa-pay-note is-note">Charged via Paystack</p>
               </div>
 
               <div className="wwa-section">
@@ -1108,7 +1223,7 @@ export default function WhisperWebApp() {
                 </div>
                 <div className="wwa-history-list">
                   {WALLET_HISTORY.map((row) => (
-                    <div key={row.id} className="wwa-card wwa-history-row">
+                    <div key={row.id} className="wwa-history-row">
                       <span
                         className={
                           row.kind === "earned"
@@ -1116,9 +1231,9 @@ export default function WhisperWebApp() {
                             : "wwa-history-icon"
                         }
                       >
-                        <WwaIcon name={row.kind === "earned" ? "coin" : "lock"} size={18} />
+                        <WwaIcon name={row.kind === "earned" ? "coin" : "lock"} size={15} />
                       </span>
-                      <span>
+                      <span className="wwa-history-body">
                         <span className="wwa-history-title">{row.title}</span>
                         <span className="wwa-history-date">{row.date}</span>
                       </span>
@@ -1139,6 +1254,30 @@ export default function WhisperWebApp() {
           )}
         </div>
       </div>
+
+      {/* Bottom navigation — icon over label, 44px tap targets, gradient pill
+          under the active tab, and the always-on red dot on Whispers. */}
+      <nav className="wwa-tabbar" role="tablist" aria-label="Whisper sections">
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`wwa-panel-${tab.id}`}
+            id={`wwa-tab-${tab.id}`}
+            className={activeTab === tab.id ? "wwa-tab is-active" : "wwa-tab"}
+            onClick={() => switchTab(tab.id)}
+          >
+            <span className="wwa-tab-icon">
+              <WwaIcon name={tab.icon} size={18} />
+              {tab.dot && <span className="wwa-tab-dot" aria-label="New activity" />}
+            </span>
+            <span className="wwa-tab-label">{tab.label}</span>
+            <span className="wwa-tab-pill" aria-hidden="true" />
+          </button>
+        ))}
+      </nav>
 
       {toast && (
         <div className="wwa-toast" role="status" aria-live="polite">
