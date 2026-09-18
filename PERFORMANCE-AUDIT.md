@@ -4,7 +4,7 @@
 
 **A note on the numbers before anything else.** The build toolchain has been unavailable for this pass — `npx tsc --noEmit`, `npx eslint` and `npm run build` could not be run. That means **nothing below is a measured figure.** Every number in §4, §5 and §6 is a projection derived from what the change does mechanically (a removed backdrop readback, a removed style recalculation, a removed re-render), not from a Lighthouse run or a DevTools trace. They are labelled as estimates throughout and should be treated as hypotheses to confirm, not results. §1, §2, §3 and §7 are statements about the code and are verifiable by reading it.
 
-The baseline build log at `baseline-build.log` captures a successful pre-change build (Next 16.2.9, Turbopack, 45 static routes, compile 66s) but Turbopack did not emit the per-route size table, so there is **no baseline bundle figure to diff against.** §6 is therefore reasoned, not measured.
+The baseline build log at `baseline-build.log` captures a successful pre-change build (Next 16.2.9, Turbopack, 45 static routes, compile 66s) but Turbopack did not emit the per-route size table, so there is *no baseline bundle figure to diff against.** §6 is therefore reasoned, not measured.
 
 -
 
