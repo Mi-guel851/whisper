@@ -5,9 +5,26 @@
    is prefixed with `.wwa` so nothing leaks into the rest of the app, and every
    brand color below is a hardcoded literal per the design system — no CSS
    variables for brand colors anywhere in this file.
+
+   Premium redesign pass. The frozen brand palette is unchanged:
+
+     app ground      #0a0a0f      hairline       #1e1e28
+     surface         #0f0f1a      border-strong  #2a2a3a
+     elevated        #13131f      brand border   #3d1a6e
+     deepest         #120722 / #170a2c / #12091f / #1f0a3a
+     text            #ffffff / #cccccc / #888888 / #555555 / #444444
+     brand           #7c3aed → #db2777   accent light #a78bfa   pink #f472b6
+     coin            #eab308 → #f97316
+     success #22c55e / #4ade80   danger #ef4444 / #f87171
+     warning #facc15             blue   #3b82f6 / #93c5fd
+
+   Type floor: body copy stays at 11px and above; 9–10px is reserved for
+   uppercase micro-labels and timestamps, where the tracking does the work.
    ========================================================================== */
 
-/* --- Page shell (below the existing fixed site navbar) ------------------- */
+/* ==========================================================================
+   1. SHELL — page, app bar, scroller, bottom navigation
+   ========================================================================== */
 
 .wwa-page {
   background: #0a0a0f;
@@ -32,7 +49,113 @@
   font-family: system-ui, -apple-system, sans-serif;
 }
 
-/* Scrollable tab content: inner scroller with a hidden scrollbar. */
+/* --- App bar -------------------------------------------------------------
+   Logo mark + wordmark on the left, the three app controls on the right.
+   52px tall, hairline underneath, flat app background — no blur, so the bar
+   never smears the panel scrolling under it. */
+
+.wwa-navbar {
+  flex: none;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 52px;
+  padding: 0 14px;
+  background: #0a0a0f;
+  border-bottom: 0.5px solid #1e1e28;
+}
+
+.wwa-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+
+/* The logo mark: the brand gradient in a small rounded square, wrapping the
+   ghost glyph. */
+.wwa-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+}
+
+.wwa-wordmark {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.wwa-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.wwa-nav-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: none;
+  border: none;
+  color: #888888;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.wwa-nav-btn:hover {
+  color: #ffffff;
+  background: #13131f;
+}
+
+.wwa-nav-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px #0a0a0f;
+}
+
+.wwa-nav-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0.5px solid #3d1a6e;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* --- Scrollable panel area: inner scroller with a hidden scrollbar -------- */
+
 .wwa-scroll {
   flex: 1;
   min-height: 0;
@@ -52,13 +175,15 @@
   max-width: 900px;
   margin-left: auto;
   margin-right: auto;
-  padding-left: 24px;
-  padding-right: 24px;
+  padding-left: 14px;
+  padding-right: 14px;
 }
 
 .wwa-panels {
-  padding-top: 24px;
-  padding-bottom: 56px;
+  padding-top: 16px;
+  /* The bottom nav is a sibling of the scroller, not an overlay, so this only
+     has to cover the toast — the bar itself can never cut content off. */
+  padding-bottom: 28px;
 }
 
 /* Tab switch transition: opacity fade + slight rise, 150ms ease. */
@@ -69,7 +194,7 @@
 @keyframes wwaFadeSlide {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -77,86 +202,126 @@
   }
 }
 
-/* --- In-page tab bar (sticky, sits directly below the site navbar) ------- */
+/* --- Bottom navigation ---------------------------------------------------
+   Five tabs, icon over label, centred, 44px minimum tap target. The active
+   tab is brand-tinted with a 2px gradient pill under the label; the inactive
+   state is muted. The bar is app background + hairline, and its bottom
+   padding carries the mobile safe area. */
 
 .wwa-tabbar {
-  position: sticky;
-  top: 0;
+  flex: none;
   z-index: 30;
-  background: #0a0a0f;
-  border-bottom: 0.5px solid #1a1a25;
-}
-
-.wwa-tabbar-inner {
   display: flex;
   align-items: stretch;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.wwa-tabbar-inner::-webkit-scrollbar {
-  display: none;
+  gap: 2px;
+  padding: 5px 8px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #0a0a0f;
+  border-top: 0.5px solid #1e1e28;
 }
 
 .wwa-tab {
   position: relative;
-  flex: 1 0 auto;
-  display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 15px 16px 13px;
+  gap: 3px;
+  padding: 5px 2px 3px;
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 14px;
+  font-size: 9px;
   font-weight: 600;
-  white-space: nowrap;
+  letter-spacing: 0.2px;
   cursor: pointer;
-  transition: color 150ms ease, border-color 150ms ease;
+  transition: color 150ms ease;
 }
 
 .wwa-tab:hover {
-  color: #ffffff;
+  color: #cccccc;
 }
 
 .wwa-tab.is-active {
   color: #a78bfa;
-  border-bottom: 2px solid #7c3aed;
 }
 
-/* Red notification badge dot on the Whispers tab — always visible. */
+.wwa-tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.wwa-tab-label {
+  display: block;
+  line-height: 1;
+}
+
+/* The active marker: 2px tall, 20px wide, brand gradient, centred below the
+   label — the last line of the item, so it reads as an underline. */
+.wwa-tab-pill {
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #7c3aed, #db2777);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.wwa-tab.is-active .wwa-tab-pill {
+  opacity: 1;
+}
+
+/* Red notification dot — always visible on the Whispers tab. */
 .wwa-tab-dot {
   position: absolute;
-  top: 9px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
+  top: -1px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: #ef4444;
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+  box-shadow: 0 0 0 1.5px #0a0a0f;
   pointer-events: none;
 }
 
-/* --- Primitives ---------------------------------------------------------- */
+/* ==========================================================================
+   2. PRIMITIVES
+   ========================================================================== */
 
 .wwa-label {
   display: block;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: #444444;
+  color: #888888;
+  margin-bottom: 8px;
+}
+
+.wwa-label.is-micro {
+  font-size: 9px;
+  letter-spacing: 0.5px;
 }
 
 .wwa-card {
+  position: relative;
   background: #0f0f1a;
   border: 0.5px solid #1e1e28;
   border-radius: 14px;
-  padding: 16px;
+  padding: 12px;
+  transition: border-color 150ms ease;
+}
+
+.wwa-card.is-tappable {
+  cursor: pointer;
+}
+
+.wwa-card.is-tappable:hover {
+  border-color: #2a2a3a;
 }
 
 .wwa-btn {
@@ -167,12 +332,13 @@
   border-radius: 10px;
   padding: 11px 18px;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 150ms ease, filter 150ms ease, background-color 150ms ease;
+  transition: transform 150ms ease, filter 150ms ease, border-color 150ms ease,
+    background-color 150ms ease;
 }
 
 .wwa-btn:hover {
@@ -196,9 +362,13 @@
   color: #cccccc;
 }
 
+.wwa-btn-ghost:hover {
+  border-color: #2a2a3a;
+}
+
 .wwa-btn-sm {
   padding: 8px 14px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .wwa-btn-block {
@@ -211,7 +381,7 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.4px;
   white-space: nowrap;
@@ -262,14 +432,16 @@
 .wwa-inset {
   background: rgba(0, 0, 0, 0.35);
   border: 0.5px solid #2a2a3a;
-  border-radius: 10px;
-  padding: 12px 14px;
+  border-radius: 8px;
+  padding: 10px 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: 10px;
+  letter-spacing: 0.3px;
   color: #cccccc;
   overflow-x: auto;
   white-space: nowrap;
   scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .wwa-inset::-webkit-scrollbar {
@@ -280,10 +452,10 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 42px;
-  height: 42px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  font-size: 17px;
+  font-size: 11px;
   font-weight: 700;
   color: #ffffff;
 }
@@ -300,6 +472,13 @@
   background: linear-gradient(135deg, #7c3aed, #db2777);
 }
 
+/* Identity is hidden, not just unlabelled: the circle is the brand gradient
+   with a blur on top, so no initial ever leaks through. */
+.wwa-avatar-blur {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  filter: blur(4px);
+}
+
 .wwa-avatar-dim {
   background: linear-gradient(135deg, #3a3a4a, #23232e);
   filter: blur(1.5px);
@@ -308,19 +487,12 @@
 .wwa-blur {
   filter: blur(4px);
   user-select: none;
+  -webkit-user-select: none;
   pointer-events: none;
 }
 
 .wwa-section {
-  margin-top: 28px;
-}
-
-.wwa-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  margin-top: 16px;
 }
 
 .wwa-view-all {
@@ -332,42 +504,75 @@
   padding: 0;
   color: #a78bfa;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
+  transition: color 150ms ease;
 }
 
 .wwa-view-all:hover {
-  text-decoration: underline;
+  color: #f472b6;
 }
 
-/* --- Home hero ----------------------------------------------------------- */
+/* ==========================================================================
+   3. HOME
+   ========================================================================== */
+
+/* --- Hero card -----------------------------------------------------------
+   Deepest surface gradient, two radial glows painted behind the content.
+   Both orbs are inert and sit at z-index 0; `.wwa-hero-inner` is lifted to
+   z-index 1 so nothing can ever land on top of a button. */
 
 .wwa-hero {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 88% 0%, rgba(124, 58, 237, 0.38), transparent 55%),
-    linear-gradient(135deg, #170a2c, #120722);
+  isolation: isolate;
+  background: linear-gradient(135deg, #170a2c, #120722);
   border: 0.5px solid #3d1a6e;
   border-radius: 18px;
-  padding: 26px 24px;
+  padding: 18px;
   box-shadow: 0 12px 44px rgba(124, 58, 237, 0.18);
+}
+
+.wwa-hero-orb {
+  position: absolute;
+  z-index: 0;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.wwa-hero-orb.is-top {
+  top: -92px;
+  right: -72px;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.38), transparent 70%);
+}
+
+.wwa-hero-orb.is-bottom {
+  bottom: -108px;
+  left: -84px;
+  background: radial-gradient(circle, rgba(219, 39, 119, 0.2), transparent 70%);
+}
+
+.wwa-hero-inner {
+  position: relative;
+  z-index: 1;
 }
 
 .wwa-hero-title {
   margin: 12px 0 0;
   font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   color: #ffffff;
 }
 
 .wwa-hero-sub {
   margin: 8px 0 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.55;
   color: #888888;
@@ -376,8 +581,8 @@
 .wwa-hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 /* --- Stats row ----------------------------------------------------------- */
@@ -385,14 +590,21 @@
 .wwa-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.wwa-stat {
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
+  border-radius: 10px;
+  padding: 10px;
 }
 
 .wwa-stat-value {
   display: block;
-  font-size: 24px;
-  font-weight: 800;
+  font-size: 19px;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
@@ -400,16 +612,18 @@
 
 .wwa-stat-name {
   display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 400;
+  margin-top: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
   color: #888888;
 }
 
 .wwa-stat-delta {
   display: block;
-  margin-top: 6px;
-  font-size: 12px;
+  margin-top: 5px;
+  font-size: 10px;
   font-weight: 600;
 }
 
@@ -418,27 +632,27 @@
 }
 
 .wwa-stat-delta.is-muted {
-  color: #555555;
+  color: #888888;
 }
 
-/* --- Explore strip ------------------------------------------------------- */
+/* --- Explore strip (Friends / Games) ------------------------------------- */
 
 .wwa-duo {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: 7px;
 }
 
 .wwa-tap-card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
+  min-height: 44px;
   background: #0f0f1a;
   border: 0.5px solid #1e1e28;
-  border-radius: 14px;
-  padding: 16px;
+  border-radius: 12px;
+  padding: 10px;
   color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
   text-align: left;
@@ -459,13 +673,13 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
 }
 
 .wwa-tap-icon.is-purple {
-  background: rgba(124, 58, 237, 0.15);
+  background: rgba(124, 58, 237, 0.22);
   border: 0.5px solid rgba(124, 58, 237, 0.4);
   color: #a78bfa;
 }
@@ -478,7 +692,7 @@
 
 .wwa-tap-title {
   display: block;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   color: #ffffff;
 }
@@ -486,7 +700,7 @@
 .wwa-tap-sub {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 400;
   color: #888888;
 }
@@ -497,29 +711,28 @@
   color: #555555;
 }
 
-/* --- Feed ---------------------------------------------------------------- */
+/* --- Public feed --------------------------------------------------------- */
 
 .wwa-feed-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .wwa-feed-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #ffffff;
 }
 
 .wwa-feedtabs {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   overflow-x: auto;
-  padding-bottom: 4px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -530,16 +743,16 @@
 
 .wwa-feedtab {
   flex: none;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: transparent;
-  border: 0.5px solid transparent;
+  padding: 0 0 7px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
 .wwa-feedtab:hover {
@@ -547,20 +760,32 @@
 }
 
 .wwa-feedtab.is-active {
-  color: #ffffff;
-  background: rgba(124, 58, 237, 0.18);
-  border-color: rgba(124, 58, 237, 0.45);
+  color: #a78bfa;
+  font-weight: 600;
+  border-bottom: 2px solid #7c3aed;
 }
 
+/* Content area fades when the sort changes: 100ms, opacity only. */
 .wwa-feed-list {
   display: grid;
-  gap: 12px;
+  gap: 7px;
+  animation: wwaFeedIn 100ms ease;
+}
+
+@keyframes wwaFeedIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .wwa-post-head {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 9px;
+  padding-right: 62px;
 }
 
 .wwa-post-who {
@@ -570,9 +795,9 @@
 
 .wwa-post-user {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  color: #cccccc;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -580,17 +805,17 @@
 
 .wwa-post-meta {
   display: block;
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: 1px;
+  font-size: 10px;
   font-weight: 400;
-  color: #555555;
+  color: #888888;
 }
 
 .wwa-post-body {
-  margin: 12px 0 0;
-  font-size: 14px;
+  margin: 9px 0 0;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.45;
   color: #ffffff;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -599,39 +824,32 @@
 .wwa-post-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 0.5px solid #1e1e28;
+  gap: 12px;
+  margin-top: 9px;
 }
 
 .wwa-action {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: none;
   border: none;
-  border-radius: 8px;
-  padding: 6px 10px;
+  border-radius: 7px;
+  padding: 3px 0;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 150ms ease;
 }
 
 .wwa-action:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.05);
 }
 
 .wwa-action.is-liked {
   color: #db2777;
-}
-
-.wwa-action.is-liked:hover {
-  color: #f472b6;
 }
 
 .wwa-action.is-static {
@@ -640,35 +858,68 @@
 
 .wwa-action.is-static:hover {
   color: #888888;
-  background: none;
 }
 
-/* --- Coins preview strip (Home) ------------------------------------------ */
+.wwa-post-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 400;
+  color: #888888;
+}
+
+/* ADVICE tag: pinned to the card's top-right corner. */
+.wwa-post-flag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(234, 179, 8, 0.15);
+  border: 0.5px solid rgba(234, 179, 8, 0.45);
+  color: #facc15;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+
+/* --- Your coins (Home preview) ------------------------------------------- */
 
 .wwa-coins-strip {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 12px;
+  gap: 12px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 14px;
 }
 
 .wwa-coin-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 48px;
-  height: 48px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: linear-gradient(135deg, #eab308, #f97316);
   color: #1a1005;
   box-shadow: 0 6px 20px rgba(234, 179, 8, 0.25);
 }
 
+.wwa-coin-icon.is-sm {
+  width: 26px;
+  height: 26px;
+}
+
 .wwa-coins-balance {
   display: block;
   font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
 }
@@ -676,32 +927,59 @@
 .wwa-coins-sub {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 400;
   color: #888888;
 }
 
 .wwa-coins-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
   flex: none;
 }
 
-/* --- Live teaser row ----------------------------------------------------- */
+/* --- Live feed teaser ---------------------------------------------------- */
 
-.wwa-live-row {
-  margin-top: 12px;
+.wwa-live-card {
+  align-items: center;
+}
+
+.wwa-live-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
+  color: #a78bfa;
+}
+
+.wwa-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 0.5px solid rgba(239, 68, 68, 0.5);
+  color: #f87171;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
 }
 
 .wwa-live-dot {
   flex: none;
-  width: 9px;
-  height: 9px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: #ef4444;
   box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
-  animation: wwaPulse 1.6s ease infinite;
+  animation: wwaPulse 1.5s ease infinite;
 }
 
 @keyframes wwaPulse {
@@ -709,26 +987,28 @@
     box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+    box-shadow: 0 0 0 7px rgba(239, 68, 68, 0);
   }
   100% {
     box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
   }
 }
 
-/* --- Page headers (Discover / Inbox / Whispers / Coins) ------------------- */
+/* ==========================================================================
+   4. DISCOVER
+   ========================================================================== */
 
 .wwa-page-head {
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .wwa-page-title {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  font-size: 26px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: #ffffff;
@@ -737,27 +1017,46 @@
 .wwa-page-title.is-italic {
   font-style: italic;
   font-weight: 800;
+  font-size: 26px;
+  letter-spacing: -0.03em;
 }
 
 .wwa-page-sub {
-  margin: 6px 0 0;
-  font-size: 14px;
+  margin: 4px 0 0;
+  font-size: 12px;
   font-weight: 400;
   color: #888888;
 }
 
-/* --- Search -------------------------------------------------------------- */
+/* Inline EXPLORE pill that rides beside the italic heading. */
+.wwa-pill-inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.6px;
+}
 
 .wwa-search {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: #0f0f1a;
-  border: 0.5px solid #2a2a3a;
+  gap: 8px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
   border-radius: 12px;
-  padding: 12px 16px;
-  color: #555555;
+  padding: 9px 12px;
+  color: #888888;
   transition: border-color 150ms ease;
+}
+
+.wwa-search:hover {
+  border-color: #2a2a3a;
 }
 
 .wwa-search:focus-within {
@@ -772,93 +1071,168 @@
   outline: none;
   color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
 }
 
 .wwa-search input::placeholder {
-  color: #555555;
+  color: #888888;
 }
-
-/* --- Feature cards (Discover) -------------------------------------------- */
 
 .wwa-feature-list {
   display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.wwa-feature-card {
+  border-radius: 16px;
+  padding: 14px;
   gap: 12px;
-  margin-top: 20px;
 }
 
 .wwa-feature-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
 }
 
 .wwa-feature-icon.is-purple {
-  background: rgba(124, 58, 237, 0.15);
+  background: rgba(124, 58, 237, 0.22);
   border: 0.5px solid rgba(124, 58, 237, 0.4);
   color: #a78bfa;
 }
 
 .wwa-feature-icon.is-blue {
-  background: rgba(59, 130, 246, 0.13);
+  background: rgba(59, 130, 246, 0.16);
   border: 0.5px solid rgba(59, 130, 246, 0.4);
   color: #93c5fd;
 }
 
-/* --- Mini grids (Support / Legal) ---------------------------------------- */
+.wwa-feature-body {
+  min-width: 0;
+  flex: 1;
+  padding-right: 22px;
+}
+
+.wwa-feature-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.wwa-feature-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-feature-chevron {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  color: #555555;
+}
+
+/* --- Support / legal mini grids ------------------------------------------ */
 
 .wwa-mini-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: 7px;
 }
 
 .wwa-mini-card {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: #0f0f1a;
   border: 0.5px solid #1e1e28;
-  border-radius: 14px;
-  padding: 14px 16px;
-  color: #ffffff;
+  border-radius: 12px;
+  padding: 10px;
+  color: #cccccc;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  transition: border-color 150ms ease, transform 150ms ease;
+  transition: border-color 150ms ease;
 }
 
 .wwa-mini-card:hover {
   border-color: #2a2a3a;
-  transform: translateY(-1px);
 }
 
-.wwa-mini-card svg {
+.wwa-mini-icon {
+  display: grid;
+  place-items: center;
   flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
   color: #a78bfa;
 }
 
-/* --- Live public feed card (Discover) ------------------------------------ */
-
-.wwa-live-card {
-  margin-top: 12px;
-  width: 100%;
-  text-align: left;
+.wwa-mini-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* --- Inbox --------------------------------------------------------------- */
+.wwa-mini-grid.is-legal .wwa-mini-card {
+  padding: 9px 10px;
+}
+
+.wwa-mini-grid.is-legal .wwa-mini-icon {
+  color: #888888;
+}
+
+/* ==========================================================================
+   5. INBOX
+   ========================================================================== */
+
+.wwa-link-card {
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.wwa-link-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: #ffffff;
+}
+
+.wwa-link-card-box {
+  margin-top: 10px;
+}
+
+.wwa-link-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wwa-link-card-actions .wwa-btn {
+  flex: 1;
+}
 
 .wwa-whisper-preview {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
 }
 
 .wwa-whisper-preview-text {
@@ -868,80 +1242,109 @@
 
 .wwa-whisper-preview-title {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  color: #cccccc;
 }
 
 .wwa-whisper-preview-time {
   display: block;
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 10px;
   font-weight: 400;
-  color: #555555;
+  color: #888888;
+}
+
+.wwa-whisper-preview .wwa-btn {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 6px;
 }
 
 .wwa-whisper-revealed {
-  margin: 12px 0 0;
-  padding: 12px 14px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
   background: rgba(124, 58, 237, 0.08);
   border: 0.5px solid rgba(124, 58, 237, 0.3);
-  border-radius: 12px;
-  font-size: 14px;
-  line-height: 1.6;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
   color: #ffffff;
 }
 
-.wwa-link-card {
-  margin-top: 28px;
+/* --- Empty state --------------------------------------------------------- */
+
+.wwa-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  margin-top: 40px;
 }
 
-.wwa-link-card-title {
-  margin: 8px 0 0;
+.wwa-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(124, 58, 237, 0.08);
+  border: 0.5px solid rgba(124, 58, 237, 0.3);
+  color: #888888;
+}
+
+.wwa-empty-title {
+  margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #ffffff;
+  color: #cccccc;
 }
 
-.wwa-link-card-box {
-  margin-top: 12px;
+.wwa-empty-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: #888888;
 }
 
-.wwa-link-card-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 12px;
+.wwa-empty-cta {
+  margin-top: 4px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 12px;
 }
 
-.wwa-link-card-actions .wwa-btn {
-  flex: 1;
-}
+/* ==========================================================================
+   6. WHISPERS
+   ========================================================================== */
 
-/* --- Whispers ------------------------------------------------------------ */
-
-.wwa-activity-pill {
-  font-size: 12px;
+.wwa-count-pill {
+  padding: 2px 8px;
+  font-size: 10px;
+  letter-spacing: 0;
 }
 
 .wwa-segmented {
   display: flex;
   gap: 4px;
-  background: #0f0f1a;
+  background: #13131f;
   border: 0.5px solid #1e1e28;
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 4px;
-  margin-top: 4px;
 }
 
 .wwa-segmented-btn {
   flex: 1;
   border: none;
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   background: transparent;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
@@ -952,81 +1355,94 @@
 }
 
 .wwa-segmented-btn.is-active {
-  background: #7c3aed;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
   color: #ffffff;
 }
 
 .wwa-whisper-list {
   display: grid;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 7px;
+  margin-top: 14px;
 }
 
 .wwa-whisper-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .wwa-whisper-lock {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: rgba(124, 58, 237, 0.12);
-  border: 0.5px solid rgba(124, 58, 237, 0.35);
-  color: #a78bfa;
+  color: #888888;
 }
 
 .wwa-whisper-title {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  color: #cccccc;
 }
 
 .wwa-whisper-time {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 400;
-  color: #555555;
+  color: #888888;
+}
+
+.wwa-whisper-time.is-right {
+  margin: 0 0 0 auto;
 }
 
 .wwa-whisper-preview-line {
-  margin: 12px 0 0;
-  font-size: 14px;
-  line-height: 1.6;
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  font-style: italic;
+  line-height: 1.5;
   color: #888888;
 }
 
 .wwa-whisper-hint {
-  margin: 12px 0 0;
-  padding: 10px 12px;
+  margin: 10px 0 0;
+  padding: 9px 11px;
   background: rgba(34, 197, 94, 0.07);
   border: 0.5px solid rgba(34, 197, 94, 0.3);
   border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.5;
   color: #4ade80;
 }
 
 .wwa-whisper-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .wwa-whisper-actions .wwa-btn {
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.wwa-whisper-actions .wwa-btn-coin {
+  flex: none;
+  gap: 6px;
+}
+
+.wwa-whisper-actions .wwa-btn-reply {
   flex: 1;
+  font-weight: 700;
 }
 
 .wwa-reply-box {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .wwa-reply-box input {
@@ -1035,10 +1451,10 @@
   background: rgba(0, 0, 0, 0.3);
   border: 0.5px solid #2a2a3a;
   border-radius: 10px;
-  padding: 10px 14px;
+  padding: 9px 12px;
   color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   outline: none;
 }
 
@@ -1052,99 +1468,191 @@
 
 .wwa-sent-to {
   display: block;
-  font-size: 12px;
+  margin-top: 8px;
+  font-size: 11px;
   font-weight: 600;
   color: #a78bfa;
 }
 
 .wwa-sent-text {
-  margin: 10px 0 0;
-  font-size: 14px;
-  line-height: 1.6;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
   color: #ffffff;
 }
 
 .wwa-activity-card {
-  margin-top: 16px;
+  margin-top: 14px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
+  border-radius: 12px;
+  padding: 12px;
 }
 
 .wwa-activity-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 12px;
   text-align: center;
 }
 
 .wwa-activity-stat {
-  flex: 1;
+  min-width: 0;
 }
 
 .wwa-activity-value {
   display: block;
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 16px;
+  font-weight: 700;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
 }
 
 .wwa-activity-name {
   display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  font-weight: 400;
-  color: #555555;
+  margin-top: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #888888;
 }
 
-/* --- Coins --------------------------------------------------------------- */
+/* ==========================================================================
+   7. COINS
+   ========================================================================== */
+
+.wwa-back-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.wwa-back-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
+  color: #cccccc;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.wwa-back-btn:hover {
+  border-color: #2a2a3a;
+  color: #ffffff;
+}
+
+.wwa-wallet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
 
 .wwa-wallet {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 88% 0%, rgba(124, 58, 237, 0.32), transparent 52%),
-    radial-gradient(circle at 8% 100%, rgba(219, 39, 119, 0.24), transparent 55%),
-    linear-gradient(135deg, #12091f, #1f0a3a);
+  isolation: isolate;
+  background: linear-gradient(135deg, #12091f, #1f0a3a);
   border: 0.5px solid #3d1a6e;
   border-radius: 20px;
-  padding: 24px;
+  padding: 18px;
   box-shadow: 0 12px 48px rgba(124, 58, 237, 0.2);
+}
+
+.wwa-wallet-orb {
+  position: absolute;
+  z-index: 0;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.wwa-wallet-orb.is-top {
+  top: -110px;
+  right: -80px;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.35), transparent 70%);
+}
+
+.wwa-wallet-orb.is-bottom {
+  bottom: -120px;
+  left: -90px;
+  background: radial-gradient(circle, rgba(219, 39, 119, 0.2), transparent 70%);
+}
+
+.wwa-wallet-inner {
+  position: relative;
+  z-index: 1;
 }
 
 .wwa-wallet-balance-label {
   display: block;
-  margin-top: 16px;
-  font-size: 12px;
+  margin-top: 14px;
+  font-size: 11px;
   font-weight: 400;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
   color: #888888;
 }
 
 .wwa-wallet-balance {
-  display: block;
-  margin-top: 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
   font-size: 34px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -1px;
+  line-height: 1;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
 }
 
+.wwa-wallet-spark {
+  font-size: 18px;
+  color: #a78bfa;
+}
+
 .wwa-wallet-sub {
-  margin: 6px 0 0;
-  font-size: 13px;
+  margin: 8px 0 0;
+  font-size: 12px;
   font-weight: 400;
   color: #888888;
 }
 
 .wwa-wallet-address {
-  margin-top: 16px;
+  display: block;
+  margin-top: 14px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 0.5px solid #2a2a3a;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+.wwa-wallet-address-value {
+  display: block;
+  margin-top: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.3px;
+  color: #cccccc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wwa-wallet-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 16px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .wwa-wallet-actions .wwa-btn {
@@ -1154,8 +1662,7 @@
 .wwa-pack-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: 7px;
 }
 
 .wwa-pack {
@@ -1164,60 +1671,88 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 4px;
+  gap: 2px;
+  overflow: hidden;
   background: #0f0f1a;
   border: 0.5px solid #1e1e28;
   border-radius: 14px;
-  padding: 20px 16px 16px;
+  padding: 14px;
+  transition: border-color 150ms ease;
+}
+
+.wwa-pack:hover {
+  border-color: #2a2a3a;
 }
 
 .wwa-pack.is-popular {
-  border: 0.5px solid #7c3aed;
+  border: 1px solid #7c3aed;
+  background: #12091f;
   box-shadow: 0 0 24px rgba(124, 58, 237, 0.18);
 }
 
 .wwa-pack-flag {
   position: absolute;
-  top: -9px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  right: 0;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 0 14px 0 14px;
 }
 
 .wwa-pack-amount {
   display: block;
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 22px;
   font-weight: 800;
+  letter-spacing: -0.02em;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
 }
 
 .wwa-pack-name {
   display: block;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 400;
   color: #888888;
 }
 
 .wwa-pack-price {
   display: block;
-  margin-top: 2px;
-  font-size: 15px;
-  font-weight: 700;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 600;
   color: #a78bfa;
 }
 
 .wwa-pack .wwa-btn {
   width: 100%;
-  margin-top: 12px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
 }
 
 .wwa-pay-note {
-  margin: 12px 0 0;
-  text-align: center;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
   font-weight: 400;
-  color: #555555;
+  color: #888888;
+}
+
+/* The bottom receipt line, as opposed to the header's right-hand note. */
+.wwa-pay-note.is-note {
+  display: block;
+  margin: 10px 0 0;
+  text-align: center;
 }
 
 .wwa-history-head {
@@ -1225,35 +1760,44 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .wwa-history-count {
-  font-size: 12px;
-  font-weight: 600;
-  color: #555555;
+  font-size: 11px;
+  font-weight: 400;
+  color: #888888;
 }
 
 .wwa-history-list {
   display: grid;
-  gap: 10px;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 2px 12px;
 }
 
 .wwa-history-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 0.5px solid #1e1e28;
+}
+
+.wwa-history-row:last-child {
+  border-bottom: none;
 }
 
 .wwa-history-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 0.5px solid #2a2a3a;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #13131f;
+  border: 0.5px solid #1e1e28;
   color: #a78bfa;
 }
 
@@ -1261,25 +1805,30 @@
   color: #4ade80;
 }
 
+.wwa-history-body {
+  min-width: 0;
+  flex: 1;
+}
+
 .wwa-history-title {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  color: #cccccc;
 }
 
 .wwa-history-date {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 400;
-  color: #555555;
+  color: #888888;
 }
 
 .wwa-history-delta {
   margin-left: auto;
   flex: none;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -1292,20 +1841,22 @@
   color: #22c55e;
 }
 
-/* --- Toast --------------------------------------------------------------- */
+/* ==========================================================================
+   8. TOAST + EMPTY SEARCH
+   ========================================================================== */
 
 .wwa-toast {
   position: fixed;
-  bottom: 28px;
+  bottom: 88px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
-  max-width: calc(100vw - 48px);
+  max-width: calc(100vw - 32px);
   background: #13131f;
   border: 0.5px solid #2a2a3a;
   border-radius: 12px;
-  padding: 12px 20px;
-  font-size: 14px;
+  padding: 10px 16px;
+  font-size: 12px;
   font-weight: 600;
   color: #ffffff;
   text-align: center;
@@ -1324,62 +1875,27 @@
   }
 }
 
-/* --- Empty search -------------------------------------------------------- */
-
 .wwa-empty {
-  margin-top: 20px;
+  margin-top: 14px;
   text-align: center;
-  padding: 32px 16px;
-  font-size: 14px;
-  color: #555555;
+  padding: 24px 16px;
+  font-size: 13px;
+  color: #888888;
 }
 
-/* --- Responsive: columns collapse below 600px ---------------------------- */
+/* ==========================================================================
+   9. RESPONSIVE
+   ========================================================================== */
 
+/* Wide enough for a phone-less preview: keep the same single column reading
+   measure but let the two-up grids breathe. */
 @media (max-width: 600px) {
   .wwa-page {
     padding-top: 88px;
   }
 
   .wwa-panels {
-    padding-top: 18px;
-  }
-
-  .wwa-stats {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wwa-duo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wwa-mini-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wwa-pack-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wwa-coins-strip {
-    flex-wrap: wrap;
-  }
-
-  .wwa-coins-actions {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .wwa-coins-actions .wwa-btn {
-    flex: 1;
-  }
-
-  .wwa-whisper-preview {
-    flex-wrap: wrap;
-  }
-
-  .wwa-whisper-preview .wwa-btn {
-    width: 100%;
+    padding-top: 14px;
   }
 
   .wwa-hero-title {
@@ -1389,12 +1905,27 @@
   .wwa-wallet-balance {
     font-size: 30px;
   }
+
+  .wwa-coins-strip {
+    flex-wrap: wrap;
+  }
+
+  .wwa-coins-actions {
+    margin-left: 0;
+  }
+
+  .wwa-whisper-preview {
+    flex-wrap: wrap;
+  }
+
+  .wwa-whisper-preview .wwa-btn {
+    margin-left: auto;
+  }
 }
 
-/* --- Reduced motion ------------------------------------------------------ */
-
 @media (prefers-reduced-motion: reduce) {
-  .wwa-panel {
+  .wwa-panel,
+  .wwa-feed-list {
     animation: none;
   }
 
@@ -1409,11 +1940,13 @@
 
   .wwa-btn,
   .wwa-tab,
+  .wwa-tab-pill,
   .wwa-tap-card,
   .wwa-mini-card,
   .wwa-action,
   .wwa-feedtab,
-  .wwa-segmented-btn {
+  .wwa-segmented-btn,
+  .wwa-nav-btn {
     transition: none;
   }
 }
