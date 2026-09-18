@@ -71,6 +71,7 @@ export function FeedCard({
   pollPending,
   enteringIndex,
   onOpenGallery,
+  readOnlyActions = false,
   highlight = false,
 }: {
   post: FeedPost;
@@ -114,6 +115,8 @@ export function FeedCard({
    */
   enteringIndex?: number;
   onOpenGallery?: () => void;
+  /** Visual-only mode for previews; it must not expose dead action taps. */
+  readOnlyActions?: boolean;
   highlight?: boolean;
 }) {
   const styles = useStyles(makeStyles);
@@ -165,12 +168,16 @@ export function FeedCard({
       level={highlight ? "strong" : "medium"}
     >
       <View style={styles.head}>
-        <Pressable
-          onPress={onOpenThreadScreen ?? onOpenThread}
-          accessibilityLabel={`Open ${name}'s whisper`}
-        >
+        {readOnlyActions ? (
           <Avatar authorId={post.author_id} size={42} official={official} />
-        </Pressable>
+        ) : (
+          <Pressable
+            onPress={onOpenThreadScreen ?? onOpenThread}
+            accessibilityLabel={`Open ${name}'s whisper`}
+          >
+            <Avatar authorId={post.author_id} size={42} official={official} />
+          </Pressable>
+        )}
 
         <View style={styles.headText}>
           <View style={styles.nameRow}>
@@ -198,15 +205,17 @@ export function FeedCard({
           </View>
         </View>
 
-        <Pressable
-          onPress={onOpenMenu}
-          hitSlop={12}
-          style={styles.menu}
-          accessibilityLabel="More options"
-          accessibilityRole="button"
-        >
-          <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.subtle} />
-        </Pressable>
+        {!readOnlyActions ? (
+          <Pressable
+            onPress={onOpenMenu}
+            hitSlop={12}
+            style={styles.menu}
+            accessibilityLabel="More options"
+            accessibilityRole="button"
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.subtle} />
+          </Pressable>
+        ) : null}
       </View>
 
       <Text style={styles.body} numberOfLines={12}>
@@ -216,7 +225,7 @@ export function FeedCard({
       {post.has_image && (
         <PhotoWhisper
           preview={post.image_preview ?? null}
-          state={isMine ? "spent" : imageState}
+          state={readOnlyActions ? "unavailable" : isMine ? "spent" : imageState}
           isAuthor={isMine}
           openUri={openImageUri}
           onOpen={onOpenGallery ?? (() => {})}
@@ -271,7 +280,7 @@ export function FeedCard({
         </View>
       )}
 
-      <View style={styles.actions}>
+      {!readOnlyActions ? <View style={styles.actions}>
         <ActionButton
           icon="chatbubble-outline"
           label={replyCount > 0 ? formatCount(replyCount) : undefined}
@@ -380,7 +389,7 @@ export function FeedCard({
             <Text style={styles.tipText}>Tip</Text>
           </LinearGradient>
         </Pressable>
-      </View>
+      </View> : null}
     </GlassCard>
     </Animated.View>
   );

@@ -182,10 +182,18 @@ export default function Notifications() {
       setWhispers((current) =>
         current.map((row) => (row.id === whisper.id ? { ...row, is_read: true } : row))
       );
-      await markWhisperRead(whisper.id);
+      try {
+        await markWhisperRead(whisper.id);
+      } catch (cause) {
+        setWhispers((current) =>
+          current.map((row) => (row.id === whisper.id ? { ...row, is_read: false } : row))
+        );
+        showToast(safeErrorMessage(cause, "Couldn't mark that whisper as read."), { variant: "error" });
+        return;
+      }
       if (userId) void refreshBadges(userId);
     },
-    [userId]
+    [showToast, userId]
   );
 
   const toggleHint = useCallback(
@@ -251,7 +259,15 @@ export default function Notifications() {
     async (row: NotificationRow) => {
       if (!row.is_read) {
         setAlerts((current) => current.map((item) => (item.id === row.id ? { ...item, is_read: true } : item)));
-        await markNotificationRead(row.id);
+        try {
+          await markNotificationRead(row.id);
+        } catch (cause) {
+          setAlerts((current) =>
+            current.map((item) => (item.id === row.id ? { ...item, is_read: false } : item))
+          );
+          showToast(safeErrorMessage(cause, "Couldn't mark that alert as read."), { variant: "error" });
+          return;
+        }
         if (userId) void refreshBadges(userId);
       }
 
@@ -275,6 +291,8 @@ export default function Notifications() {
           setTab("whispers");
           break;
         case "friends":
+          router.push("/friends");
+          break;
         case "none":
         default:
           /* Routes this app has no screen for stay put rather than navigating
@@ -282,17 +300,22 @@ export default function Notifications() {
           break;
       }
     },
-    [userId]
+    [showToast, userId]
   );
 
   const readAll = async () => {
     if (!userId) return;
     vibrate("tap");
 
-    await Promise.all([
-      markAllNotificationsRead(userId),
-      markAllWhispersRead(whispers.filter((row) => !row.is_read).map((row) => row.id)),
-    ]);
+    try {
+      await Promise.all([
+        markAllNotificationsRead(userId),
+        markAllWhispersRead(whispers.filter((row) => !row.is_read).map((row) => row.id)),
+      ]);
+    } catch (cause) {
+      showToast(safeErrorMessage(cause, "Couldn't mark everything as read."), { variant: "error" });
+      return;
+    }
     setAlerts((current) => current.map((row) => ({ ...row, is_read: true })));
     setWhispers((current) => current.map((row) => ({ ...row, is_read: true })));
     if (userId) void refreshBadges(userId);

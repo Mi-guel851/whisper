@@ -114,10 +114,9 @@ export function SearchField({
       autoCorrect={false}
       autoCapitalize="none"
       style={style}
-      /* No caret burst in a filter field: it re-queries on every keystroke, and
-         a flare per character is noise over a list that is already moving. The
-         border sweep still answers the thumb. */
-      caretGlow={false}
+      /* Search inputs are sparkable on the web too; keep the native field in
+        sync with the site's global typing emitter. */
+      caretGlow
     />
   );
 }

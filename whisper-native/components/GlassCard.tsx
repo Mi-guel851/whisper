@@ -3,6 +3,7 @@ import React from "react";
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
+import { EdgeGlow } from "@/components/ui/EdgeGlow";
 
 /**
  * WHISPER NATIVE 2.0 — Glass Design System (§5, §6, §7)
@@ -30,6 +31,7 @@ interface GlassCardProps {
   padding?: number;
   noBorder?: boolean;
   noShadow?: boolean;
+  edgeLight?: boolean;
 }
 
 function resolveGlass(level: GlassLevel) {
@@ -41,7 +43,7 @@ function resolveGlass(level: GlassLevel) {
   };
 }
 
-export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false }: GlassCardProps) {
+export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = true }: GlassCardProps) {
   const styles = useStyles(makeStyles);
   const glass = resolveGlass(level);
 
@@ -57,7 +59,7 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
   // Android fallback: BlurView may be unsupported on older devices — the fill alone remains premium
   const blurSupported = Platform.OS === "ios" || Platform.OS === "android";
 
-  return (
+  const card = (
     <View style={[!noShadow && shadow, { borderRadius: radius }, style]}>
       <BlurView
         intensity={blurSupported ? glass.intensity : 0}
@@ -76,6 +78,19 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
         <View style={padded ? [styles.padded, padding !== undefined && { padding }] : undefined}>{children}</View>
       </BlurView>
     </View>
+  );
+
+  if (!edgeLight) return card;
+
+  return (
+    <EdgeGlow
+      radius={radius}
+      intensity={isSubtle ? 0.38 : level === "strong" ? 0.62 : 0.5}
+      bloom={level !== "subtle"}
+      duration={level === "strong" ? 5200 : 6800}
+    >
+      {card}
+    </EdgeGlow>
   );
 }
 

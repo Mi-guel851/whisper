@@ -13,7 +13,6 @@ import {
   AuthBanner,
   AuthBrand,
   AuthButton,
-  AuthDivider,
   AuthHeading,
   AuthSwap,
   EdgeGlow,
@@ -36,9 +35,8 @@ import { useStyles } from "@/lib/theme";
  * the account is created by the round trip. This screen used to lead with
  * email + username + password, which made the native app look like a different
  * (older) product than the one at whisper-anonymous.vercel.app — so the form has
- * moved to its own screen (`signup-email`) behind a secondary door, and the
- * primary CTA is the Google button, white on the near-black card, the most
- * recognisable control on the screen.
+ * The native app keeps the email-signup route for compatibility with existing
+ * deep links, but does not expose it from this screen, matching the website.
  *
  * THE GATE IS STILL THE GATE
  *
@@ -108,11 +106,6 @@ function SignupWithGoogle() {
     }
   }, [googleBusy, showToast]);
 
-  const openEmailSignup = useCallback(() => {
-    vibrate("tap");
-    router.push("/(auth)/signup-email");
-  }, []);
-
   return (
     <View style={styles.root}>
       <AuthBackground />
@@ -146,17 +139,6 @@ function SignupWithGoogle() {
                 onPress={() => void onGoogle()}
                 style={styles.primary}
                 accessibilityHint="Opens the Google account picker"
-              />
-
-              <AuthDivider style={styles.divider} />
-
-              <AuthButton
-                variant="ghost"
-                label="Sign up with email"
-                icon="mail-outline"
-                disabled={googleBusy}
-                onPress={openEmailSignup}
-                style={styles.secondary}
               />
 
               {error ? <AuthBanner tone="error" style={styles.banner}>{error}</AuthBanner> : null}

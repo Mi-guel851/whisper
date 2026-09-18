@@ -6,7 +6,7 @@
 
 The baseline build log at `baseline-build.log` captures a successful pre-change build (Next 16.2.9, Turbopack, 45 static routes, compile 66s) but Turbopack did not emit the per-route size table, so there is **no baseline bundle figure to diff against.** §6 is therefore reasoned, not measured.
 
----
+-
 
 ## 1. Files optimized
 

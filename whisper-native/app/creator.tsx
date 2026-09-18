@@ -274,6 +274,7 @@ export default function CreatorConsole() {
                       likeCount={0}
                       replyCount={0}
                       imageState="locked"
+                      readOnlyActions
                       onToggleLike={() => {}}
                       onOpenThread={() => {}}
                       onOpenMenu={() => {}}
@@ -321,6 +322,7 @@ export default function CreatorConsole() {
                       likeCount={post.like_count ?? 0}
                       replyCount={post.reply_count ?? 0}
                       imageState={post.image_preview ? "locked" : "unavailable"}
+                      readOnlyActions
                       onToggleLike={() => {}}
                       onOpenThread={() => {}}
                       onOpenMenu={() => {}}

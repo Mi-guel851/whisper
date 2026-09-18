@@ -288,6 +288,18 @@ export default function Settings() {
         {/* Account */}
         <Section title="Account">
           <SheetRow
+            icon="bar-chart-outline"
+            label="Analytics"
+            detail="Activity and engagement overview"
+            onPress={() => router.push("/analytics")}
+          />
+          <SheetRow
+            icon="shield-checkmark-outline"
+            label="Activity log"
+            detail="Recent sign-ins on this device"
+            onPress={() => router.push("/activity-log")}
+          />
+          <SheetRow
             icon="at-outline"
             label="Username"
             detail={profile?.username ? `@${profile.username}` : "Not set"}

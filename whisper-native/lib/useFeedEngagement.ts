@@ -9,7 +9,7 @@ import {
   toggleRepost as toggleRepostRow,
   toggleSave,
 } from "@/lib/feed";
-import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedLocal";
+import { confirmServerRepost } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { vibrate } from "@/lib/haptics";
@@ -108,15 +108,15 @@ export function useFeedEngagement(viewerId: string | null) {
       setRepostCounts((current) => {
         const next = { ...current };
         for (const row of rows) {
-          // server count is truth; fallback to local mirror pre-migration
-          next[row.id] = states.counts[row.id] ?? (localReposted(row.id) ? 1 : 0);
+          // Missing server state is unknown, never a locally persisted repost.
+          if (states.counts[row.id] !== undefined) next[row.id] = states.counts[row.id];
         }
         return next;
       });
       setReposted((current) => {
         const next = { ...current };
         for (const row of rows) {
-          if (next[row.id] === undefined) next[row.id] = states.mine.has(row.id) || localReposted(row.id);
+          if (next[row.id] === undefined && states.mine.has(row.id)) next[row.id] = true;
         }
         return next;
       });
@@ -154,27 +154,19 @@ export function useFeedEngagement(viewerId: string | null) {
     async (post: FeedPost) => {
       if (!viewerId) return;
       const was = Boolean(repostedRef.current[post.id]);
-      // optimistic local mirror
-      flipLocalRepost(post.id);
-      setReposted((v) => ({ ...v, [post.id]: !was }));
-      setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? -1 : 1)) }));
       vibrate("select");
       try {
         const serverState = await toggleRepostRow(post.id, viewerId, was);
         if (serverState === null) {
-          // pre-migration — local mirror is truth, keep optimistic
-          return;
+          throw new Error("Reposts are temporarily unavailable. Try again later.");
         }
         confirmServerRepost(post.id, serverState);
         setReposted((v) => ({ ...v, [post.id]: serverState }));
+        setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (serverState === was ? 0 : serverState ? 1 : -1)) }));
         if (!was && serverState) showToast("Reposted.", { variant: "subtle" });
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Couldn't repost that.";
         showToast(msg, { variant: "error" });
-        // rollback
-        flipLocalRepost(post.id);
-        setReposted((v) => ({ ...v, [post.id]: was }));
-        setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)) }));
       }
     },
     [showToast, viewerId]

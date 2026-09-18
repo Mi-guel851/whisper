@@ -3,8 +3,8 @@ import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments, useRootNavigationState } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
-import React, { useCallback, useEffect, useRef } from "react";
-import { AppState, BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Animated, {
@@ -12,15 +12,13 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import * as SplashScreen from "expo-splash-screen";
 import { LinearGradient } from "expo-linear-gradient";
 
-import { Background, SplashBackground } from "@/components/Background";
-import { GlassCard } from "@/components/GlassCard";
+import { SplashBackground } from "@/components/Background";
+
 import { resetBadges, watchBadges } from "@/lib/badges";
 import { registerForPushNotifications, handleNotificationResponse } from "@/lib/push";
 import CallSessionProvider from "@/components/calls/CallSessionProvider";
@@ -29,7 +27,7 @@ import AnnouncementPrompt from "@/components/AnnouncementPrompt";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider, useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, glow, useStyles, GRADIENT_COLORS } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 import { GhostMark } from "@/components/Logo";
 
 // Keep native splash visible until JS is ready — prevents white flash
@@ -93,9 +91,6 @@ function useHardwareBackHandler() {
   const navigationState = useRootNavigationState();
   const segments = useSegments();
   const lastPressRef = useRef<number>(0);
-
-  // We need toast here but it's inside providers — create local fallback
-  const canGoBack = navigationState?.key != null;
 
   const onBackPress = useCallback(() => {
     // If router can go back (there is history), consume event and go back
@@ -211,9 +206,25 @@ export default function RootLayout() {
 
 function RootShell() {
   const styles = useStyles(makeStyles);
-  const { session, userId, loading } = useSession();
+  const { userId, loading } = useSession();
   const { ready: themeReady, resolvedTheme } = useTheme();
+  const [launchReady, setLaunchReady] = useState(false);
+  const [pendingCallRoute, setPendingCallRoute] = useState<{
+    conversationId: string;
+    callerId: string;
+    callId: string;
+    callerName: string;
+    callerAvatar: string;
+  } | null>(null);
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
+
+  useEffect(() => {
+    /* Keep the session stack behind the launch choreography long enough for its
+       first logo/wordmark motion to register, without adding a full splash
+       delay to warm launches. */
+    const timer = setTimeout(() => setLaunchReady(true), 360);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Premium hardware back handling — fixes exit bug for every user
   useHardwareBackHandler();
@@ -238,9 +249,17 @@ function RootShell() {
           callerName: hint.callerName ?? null,
           callerAvatar: hint.callerAvatar ?? null,
         };
-        if (!ring.callerId) return;
-        void stashPendingRing(ring);
-        emitIncomingCallRing(ring);
+        if (ring.callerId) {
+          void stashPendingRing(ring);
+          emitIncomingCallRing(ring);
+        }
+        setPendingCallRoute({
+          conversationId: hint.conversationId,
+          callerId: hint.callerId ?? "",
+          callId: hint.callId ?? "",
+          callerName: hint.callerName ?? "",
+          callerAvatar: hint.callerAvatar ?? "",
+        });
         return;
       }
       const navigate = () => {
@@ -260,7 +279,13 @@ function RootShell() {
     });
   }, []);
 
-  if (loading || !themeReady) {
+  useEffect(() => {
+    if (!pendingCallRoute || loading || !themeReady || !launchReady) return;
+    router.push({ pathname: "/call", params: pendingCallRoute });
+    setPendingCallRoute(null);
+  }, [launchReady, loading, pendingCallRoute, themeReady]);
+
+  if (loading || !themeReady || !launchReady) {
     return (
       <View style={[rootBackground, styles.center]}>
         <PremiumLaunch />
@@ -298,6 +323,9 @@ function RootShell() {
       <Stack.Screen name="help" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="support" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="feedback" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="analytics" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="activity-log" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="call" options={{ animation: "fade" }} />
       <Stack.Screen name="favorites" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="admin" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade" }} />

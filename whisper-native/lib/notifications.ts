@@ -49,7 +49,7 @@ export async function fetchUnreadCount(userId: string): Promise<number> {
 /** Marks one alert read — the only write this list makes. */
 export async function markNotificationRead(id: string): Promise<void> {
   const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
-  if (error) console.warn("[notifications] mark read failed:", error.message);
+  if (error) throw error;
 }
 
 export async function markAllNotificationsRead(userId: string): Promise<void> {
@@ -59,7 +59,7 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
     .eq("user_id", userId)
     .eq("is_read", false);
 
-  if (error) console.warn("[notifications] mark all read failed:", error.message);
+  if (error) throw error;
 }
 
 export async function deleteNotification(id: string): Promise<void> {

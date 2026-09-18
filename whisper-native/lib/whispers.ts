@@ -35,7 +35,7 @@ export async function fetchWhispers(recipientId: string): Promise<Whisper[]> {
 /** Marks one whisper read. RLS allows the recipient to update their own row. */
 export async function markWhisperRead(messageId: string): Promise<void> {
   const { error } = await supabase.from("messages").update({ is_read: true }).eq("id", messageId);
-  if (error) console.warn("[whispers] mark read failed:", error.message);
+  if (error) throw error;
 }
 
 /* ---------------------------------------------------------------------------
@@ -171,5 +171,5 @@ export async function unlockHint(messageId: string): Promise<{ balance: number }
 export async function markAllWhispersRead(messageIds: string[]): Promise<void> {
   if (messageIds.length === 0) return;
   const { error } = await supabase.from("messages").update({ is_read: true }).in("id", messageIds);
-  if (error) console.warn("[whispers] mark all read failed:", error.message);
+  if (error) throw error;
 }
