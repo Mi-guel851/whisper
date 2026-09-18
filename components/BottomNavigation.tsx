@@ -2,22 +2,26 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   subscribeNavBadges,
   getNavBadges,
   getNavBadgesServerSnapshot,
 } from "@/lib/nav/navBadges";
-import { House, Compass, MessageCircle, User, Gem, type LucideIcon } from "lucide-react";
+import { House, Compass, MessageCircle, User, Gem, Ghost, type LucideIcon } from "lucide-react";
 
 /**
  * The bottom tab bar.
  *
  * Full-bleed, X style: the bar runs edge to edge along the bottom of every
- * screen rather than floating as a detached pill. The surface is the app's own
- * nav lacquer (`--theme-nav-bg`) with a hairline top border, so it reads as
- * chrome, not content — and it inverts with the theme like everything else.
+ * screen rather than floating as a detached pill. The surface is the app
+ * background with a hairline top border, so it reads as chrome, not content —
+ * and it inverts with the theme like everything else.
+ *
+ * Each item is an 18px stroke icon over a 9px label inside a 44px tap target.
+ * The active tab is brand-tinted with a 20x2px gradient pill under the label
+ * (no filled chip — the colour and the pill carry the state), and the Whispers
+ * tab keeps its red dot lit at all times.
  *
  * Thirteen pages each render their own copy of this rather than sharing one
  * from a layout, so it unmounts and remounts on every tab switch. It therefore
@@ -31,23 +35,27 @@ import { House, Compass, MessageCircle, User, Gem, type LucideIcon } from "lucid
  * would be a hike, not a nav. On phones the row is the full width.
  */
 
-/* Static shape, hoisted out of render. Only the badge numbers change. */
-type BadgeKey = "feed" | "chats" | "whispers";
+/* Static shape, hoisted out of render. Only the badge numbers change.
+   Whispers is deliberately not a counted badge any more: its tab wears a
+   persistent dot, so the store's whispers count is read elsewhere (sidebar,
+   topbar) and not here. */
+type BadgeKey = "feed" | "chats";
 
 type NavItem = {
   href: string;
-  /** `null` renders the ghost image instead of a stroke icon. */
-  icon: LucideIcon | null;
+  icon: LucideIcon;
   label: string;
   presenceDot: boolean;
   badge: BadgeKey | null;
+  /** Whispers wears a persistent dot instead of a count — see below. */
+  dot?: boolean;
 };
 
 const ITEMS: NavItem[] = [
   { href: "/dashboard", icon: House, label: "Home", presenceDot: false, badge: null },
   { href: "/discover", icon: Compass, label: "Discover", presenceDot: true, badge: "feed" },
   { href: "/inbox", icon: MessageCircle, label: "Inbox", presenceDot: false, badge: "chats" },
-  { href: "/notifications", icon: null, label: "Whispers", presenceDot: false, badge: "whispers" },
+  { href: "/notifications", icon: Ghost, label: "Whispers", presenceDot: false, badge: null, dot: true },
   { href: "/profile", icon: User, label: "Profile", presenceDot: false, badge: null },
   { href: "/premium", icon: Gem, label: "Coins", presenceDot: false, badge: null },
 ];
@@ -61,8 +69,8 @@ export default function BottomNavigation() {
 
   /* Resolved once per badge change rather than per item per render. */
   const counts = useMemo(
-    () => ({ feed: badges.feed, chats: badges.chats, whispers: badges.whispers }),
-    [badges.feed, badges.chats, badges.whispers]
+    () => ({ feed: badges.feed, chats: badges.chats }),
+    [badges.feed, badges.chats]
   );
 
   return (
@@ -83,61 +91,44 @@ export default function BottomNavigation() {
                 href={item.href}
                 prefetch
                 aria-current={active ? "page" : undefined}
-                className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-1 pb-1 pt-2 text-[10px] font-bold transition duration-300 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:scale-95${
+                className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:scale-95${
                   active ? " is-active" : ""
                 }`}
               >
-                {/* The active marker: a short gradient bar above the icon, X's
-                    filled-icon idea translated into Whisper's gradient voice. */}
-                <span className="app-tabbar-marker" aria-hidden />
-                <div
-                  className="relative flex h-9 w-9 items-center justify-center rounded-2xl transition-all duration-300 ease-out"
-                  style={{
-                    background: active
-                      ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to))"
-                      : "transparent",
-                    color: active ? "var(--theme-accent-contrast)" : "var(--theme-nav-inactive)",
-                    boxShadow: active
-                      ? "0 8px 22px color-mix(in srgb, var(--theme-accent-from) 32%, transparent)"
-                      : undefined,
-                  }}
+                <span
+                  className="app-tabbar-icon relative flex h-6 w-6 items-center justify-center"
+                  style={{ color: active ? "var(--theme-accent-purple)" : "var(--theme-text-muted)" }}
                 >
-                  {Icon ? (
-                    <Icon
-                      size={20}
-                      strokeWidth={active ? 2.6 : 2.1}
-                      className="transition-colors duration-300"
-                    />
-                  ) : (
-                    <Image
-                      src="/ghost.png"
-                      alt="Whispers"
-                      width={20}
-                      height={20}
-                      className={`transition duration-300 ${active ? "drop-shadow" : "opacity-70 grayscale"}`}
-                    />
-                  )}
+                  <Icon size={18} strokeWidth={active ? 2.4 : 2} aria-hidden />
 
                   {item.presenceDot && badges.friendOnline && (
                     <span
-                      className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 bg-green-400"
-                      style={{ borderColor: "var(--theme-nav-solid)" }}
+                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 bg-green-400"
+                      style={{ borderColor: "var(--theme-bg)" }}
                     />
                   )}
 
-                  {badge > 0 && (
-                    <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white shadow-lg shadow-rose-500/30">
+                  {/* Always-on dot, not a count: the Whispers tab is where the
+                      app's activity lands, and the spec keeps it lit. */}
+                  {item.dot && <span className="app-tabbar-dot" aria-hidden />}
+
+                  {!item.dot && badge > 0 && (
+                    <span className="app-tabbar-count">
                       {badge > 9 ? "9+" : badge}
                     </span>
                   )}
-                </div>
+                </span>
 
                 <span
-                  className="app-tabbar-label truncate transition-colors duration-300"
-                  style={{ color: active ? "var(--theme-nav-active-text)" : "var(--theme-nav-inactive)" }}
+                  className="app-tabbar-label truncate"
+                  style={{ color: active ? "var(--theme-accent-purple)" : "var(--theme-text-muted)" }}
                 >
                   {item.label}
                 </span>
+
+                {/* The active marker: a 20px gradient pill, centred under the
+                    label — the underline the spec asks for, in brand voice. */}
+                <span className="app-tabbar-pill" aria-hidden />
               </Link>
             );
           })}
