@@ -177,7 +177,7 @@ export default function SendWhisper() {
       if (image && session?.access_token) {
         setUploading(true);
         try {
-          const uploaded = await uploadImage(image, `whisper-photos/${subject.id}`, session.access_token);
+          const uploaded = await uploadImage(image, `whisper/message-images/${subject.id}`, session.access_token);
           imageUrl = uploaded.url;
         } catch (error) {
           showToast(error instanceof Error ? error.message : "Couldn't upload that photo.", {

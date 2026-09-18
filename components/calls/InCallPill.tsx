@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronUp, Mic, MicOff, PhoneOff } from "lucide-react";
+import { ChevronUp, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 
 import { formatCallDuration } from "@/lib/calls/callFormat";
 import type { CallStatus } from "@/lib/calls/callSession";
@@ -15,43 +15,25 @@ type InCallPillProps = {
   status: Exclude<CallStatus, "idle" | "incoming">;
   startedAt: number | null;
   muted: boolean;
+  cameraOn: boolean;
   onExpand: () => void;
   onToggleMute: () => void;
+  onToggleVideo: () => void;
+  videoSupported: boolean;
   onHangUp: () => void;
 };
 
-/**
- * The minimized call: a pill parked at the top of the screen, WhatsApp's shape.
- *
- * Answering a call should not confiscate the app. The full-screen ring does its
- * job — you cannot miss it — and the moment the call is accepted it collapses
- * into this, which keeps the three things a live call actually needs on screen
- * (who, how long, and the two controls you reach for: mute and hang up) while
- * handing the rest of the viewport back. Tapping the pill expands to the full
- * in-call sheet again.
- *
- * MOUNTED BY THE PROVIDER, NOT THE CHAT PAGE
- *
- * That is the whole reason the call engine is a singleton. A pill that lives on
- * the chat page can only float over the chat page; this one is rendered from the
- * root layout, so the call survives navigating to the feed, the inbox, anywhere
- * — the pill is still there when you arrive, still counting, still on.
- *
- * THEME
- *
- * `.call-surface` (globals.css) pins this to the dark call palette in BOTH
- * themes. The generic `[role="dialog"]` surface rule repaints dialogs with the
- * theme's own card colour, which on the light theme is white — a white pill with
- * white text is not a contrast problem, it is an invisible control.
- */
 export default function InCallPill({
   name,
   avatarUrl,
   status,
   startedAt,
   muted,
+  cameraOn,
   onExpand,
   onToggleMute,
+  onToggleVideo,
+  videoSupported,
   onHangUp,
 }: InCallPillProps) {
   const reduced = useSafeReducedMotion();
@@ -70,14 +52,11 @@ export default function InCallPill({
         : "0:00"
       : status === "outgoing"
         ? "Ringing…"
-        : "Connecting…";
+        : status === "reconnecting"
+          ? "Reconnecting…"
+          : "Connecting…";
 
   return (
-    /* The layer is the animated element, which is what `AnimatePresence` in the
-       provider needs: it can only run an exit on its own direct child. That is
-       safe here because the pill is centred by flexbox rather than by a
-       `translateX(-50%)`, so Framer's `y` is not fighting a transform of its
-       own — the whole strip drops in from the top edge and lifts back out. */
     <motion.div
       className="call-pill-layer"
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: -28 }}
@@ -108,6 +87,19 @@ export default function InCallPill({
           >
             {muted ? <MicOff size={17} /> : <Mic size={17} />}
           </motion.button>
+          {videoSupported && (
+            <motion.button
+              type="button"
+              onClick={onToggleVideo}
+              whileTap={reduced ? undefined : { scale: 0.9, transition: spring.snappy }}
+              className="call-pill-button"
+              data-active={cameraOn ? "true" : undefined}
+              aria-label={cameraOn ? "Stop video" : "Start video"}
+              aria-pressed={cameraOn}
+            >
+              {cameraOn ? <Video size={17} /> : <VideoOff size={17} />}
+            </motion.button>
+          )}
           <motion.button
             type="button"
             onClick={onHangUp}

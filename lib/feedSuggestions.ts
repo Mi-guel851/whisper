@@ -1,15 +1,11 @@
 /**
- * Public-feed writing ideas.
+ * Public-feed writing ideas — DEPRECATED 2026-09-17
  *
- * AI Write deliberately does not render a menu of canned ideas. It picks one fresh
- * idea on every tap from this topic-balanced bank and puts it straight into the
- * composer. Keeping the bank local makes the interaction instant and keeps it
- * useful when a phone is offline; the result is still generated at click time,
- * rather than being a visible list that the reader has to browse.
- *
- * There are 16 ideas for each public-feed topic (128 total). Keep every entry
- * short enough for the feed composer and conversational enough to invite an
- * anonymous reply.
+ * Previously powered the "AI Write" composer helper. That feature has been
+ * removed site-wide per product direction (no generic AI write-up, no canned
+ * prompts). This bank is retained only for backward compat and tests; it is
+ * not rendered anywhere and `generateFeedSuggestion` should not be called from
+ * UI. New whispers start blank.
  */
 
 import { FEED_TOPICS, type FeedTopic } from "@/lib/feed";
@@ -49,7 +45,7 @@ export const FEED_SUGGESTION_BANK: readonly FeedSuggestion[] = [
   { id: "advice-07", topic: "advice", text: "How do you know when it is time to stop trying and move on?" },
   { id: "advice-08", topic: "advice", text: "What is one money lesson you wish you had learned earlier?" },
   { id: "advice-09", topic: "advice", text: "How do you protect your peace when people keep bringing drama to you?" },
-  { id: "advice-10", topic: "advice", text: "What helps you turn a huge goal into a first step you can take today?" },
+  { id: "advice-10", topic: "advice", text: "What is one small habit that quietly made your days better?" },
   { id: "advice-11", topic: "advice", text: "How can someone make new friends when they are shy or starting over?" },
   { id: "advice-12", topic: "advice", text: "What is a respectful way to ask for more effort in a relationship?" },
   { id: "advice-13", topic: "advice", text: "How do you recover from an embarrassing mistake without replaying it forever?" },

@@ -69,6 +69,25 @@ export type FeedPost = {
 
   /** Verified authors may flag their own posts for featured placement. */
   featured?: boolean | null;
+
+  /**
+   * How many times this post has been reposted. Served by the repost side
+   * query in lib/feedApi (`fetchRepostStates`), never by `public_feed_page` —
+   * so it is absent until that query answers, and absent forever on a database
+   * without 202609170003. Consumers treat undefined as "unknown", not zero.
+   */
+  repost_count?: number | null;
+  /** Whether this viewer has reposted this post. Same source as above. */
+  viewer_reposted?: boolean | null;
+
+  /**
+   * The post this one quotes, or null. Set at insert by
+   * /api/coins/feed-post and read back by the quote side query — again so
+   * `public_feed_page` never needs to change shape. A quote whose target has
+   * expired out of the window renders as "no longer available", never as a
+   * broken card.
+   */
+  quote_post_id?: string | null;
 };
 
 export type FeedLike = { post_id: string; user_id: string };
@@ -380,4 +399,96 @@ export function shareExcerpt(body: string, limit = 160) {
   const clean = stripLinks(body).replace(/\s+/g, " ").trim();
   if (clean.length <= limit) return clean;
   return `${clean.slice(0, limit - 1).trimEnd()}…`;
+}
+
+/* =========================================================================
+   Hashtags, poll clocks, engagement
+   ========================================================================= */
+
+/**
+ * One rendered run of a post body: plain text, a tappable hashtag, or an
+ * @mention. Mentions are styled but not interactive — Whisper's anonymous
+ * names are not addressable, so a mention cannot link anywhere real, and a
+ * button that goes nowhere is worse than text that stays text.
+ */
+export type FeedBodySegment =
+  | { kind: "text"; text: string }
+  | { kind: "hashtag"; tag: string; text: string }
+  | { kind: "mention"; text: string };
+
+const BODY_TOKEN = /(#[A-Za-z0-9_]+|@[A-Za-z0-9_.]+)/g;
+
+/**
+ * Splits a body into renderable runs. Pure and allocation-light — one pass,
+ * no nested regexes — because it runs for every visible post on every render.
+ */
+export function parseFeedBody(body: string): FeedBodySegment[] {
+  const segments: FeedBodySegment[] = [];
+  let last = 0;
+  BODY_TOKEN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = BODY_TOKEN.exec(body)) !== null) {
+    if (match.index > last) {
+      segments.push({ kind: "text", text: body.slice(last, match.index) });
+    }
+    const token = match[0];
+    if (token.startsWith("#") && token.length > 1) {
+      segments.push({ kind: "hashtag", tag: token.slice(1), text: token });
+    } else if (token.startsWith("@") && token.length > 1) {
+      segments.push({ kind: "mention", text: token });
+    } else {
+      segments.push({ kind: "text", text: token });
+    }
+    last = match.index + token.length;
+  }
+  if (last < body.length) segments.push({ kind: "text", text: body.slice(last) });
+  return segments;
+}
+
+/**
+ * How long a poll (or any post) has left to live, X style: "45m left",
+ * "5h left". Posts expire 24h after they're written, so days never appear —
+ * but the guard is there so a clock change renders something sane instead of
+ * a negative number.
+ */
+export function timeLeft(expiresAt: string): string {
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return "ending soon";
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "ending soon";
+  if (minutes < 60) return `${minutes}m left`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h left`;
+  return `${Math.floor(hours / 24)}d left`;
+}
+
+/**
+ * The full timestamp X shows on a post's detail view: "7:42 PM · Sep 16, 2026".
+ * Locale-aware, because a detail view is read slowly and a compact "5h" is not
+ * what it is for.
+ */
+export function fullPostDate(createdAt: string): string {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return `${time} · ${day}`;
+}
+
+/**
+ * Engagement rate for a single post: engagements
+ * (likes + replies + reposts) over impressions, as a percentage with one
+ * decimal. Bookmarks are deliberately excluded — they are private, so no
+ * total exists to divide by, and inventing one would be a fake metric.
+ * Not modeled on any external platform's score.
+ */
+export function engagementRate(input: {
+  views: number;
+  likes: number;
+  replies: number;
+  reposts: number;
+}): number {
+  const engagements = input.likes + input.replies + input.reposts;
+  if (input.views <= 0 || engagements <= 0) return 0;
+  return Math.min(100, (engagements / input.views) * 100);
 }

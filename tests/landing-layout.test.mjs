@@ -65,10 +65,10 @@ ok(
     (download.match(/\{isStore \? storeLabel : label\}/g) || []).length === 2
 );
 ok(
-  "the hero asks for the compact lockup",
-  /lockup="store"/.test(hero) && /Download Android app — Get it on Google Play/.test(hero)
+  "the hero carries no store badge at all — the pitch, not the download page",
+  !/DownloadAndroidButton/.test(hero)
 );
-ok("the banner asks for it too, and fills the card when stacked", /lockup="store"/.test(banner) && /w-full shrink-0 md:w-auto/.test(banner));
+ok("the banner asks for the compact lockup, and fills the card when stacked", /lockup="store"/.test(banner) && /w-full shrink-0 md:w-auto/.test(banner));
 
 console.log("\nthe hero column is narrower than the narrowest phone");
 
@@ -84,13 +84,20 @@ ok(
   "the CTA group is a stack on phones, a row from sm — never two overflowing pills",
   /flex flex-col items-stretch gap-3 sm:flex-row/.test(hero)
 );
-ok("the download pill cannot exceed the column", /className="max-w-full"/.test(hero));
+ok(
+  "the orbiting chips tuck in on the narrowest (zoomed) viewports",
+  (hero.match(/max-\[22\.5rem\]:/g) || []).length >= 4
+);
 
 console.log("\nthe bar gives its controls room instead of squeezing them");
 
 ok(
-  "the download badge waits for xl — it was the fourth control in a full row",
-  /className="hidden xl:inline-flex"/.test(navbar)
+  "the top bar carries no store badge — it collided with the wordmark when narrow or zoomed",
+  !/lockup="store"/.test(navbar)
+);
+ok(
+  "the device is posed in 3D, not straight-on, so the chips float in front of the glass",
+  /perspective\(1400px\) rotateY\(-16deg\)/.test(globals)
 );
 ok(
   "the bar owns its padding as classes, so it can respond to the viewport",
@@ -108,8 +115,9 @@ ok(
     /aria-label="Start Whispering"/.test(navbar)
 );
 ok(
-  "the wordmark steps down at the smallest widths",
-  /compact \? "text-lg sm:text-xl" : "text-3xl"/.test(logo) && /const size = compact \? 32 : 48;/.test(logo)
+  "the wordmark is fluid below sm, so a zoomed viewport gets a bar that scales with it",
+  /compact \? "text-\[clamp\(1\.05rem,4\.2vw,1\.25rem\)\] sm:text-xl" : "text-3xl"/.test(logo) &&
+    /const size = compact \? 32 : 48;/.test(logo)
 );
 
 console.log("\nthe banner's row only starts when the row actually fits");

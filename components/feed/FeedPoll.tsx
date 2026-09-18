@@ -3,7 +3,7 @@
 import { memo } from "react";
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
-import { compactCount } from "@/lib/feed";
+import { compactCount, timeLeft } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 import { spring } from "@/lib/motion";
 
@@ -29,6 +29,8 @@ type FeedPollProps = {
   /** This viewer's option, 0-based, or null if they haven't voted. */
   choice: number | null;
   pending: boolean;
+  /** The post's expiry — a poll dies with its post, and the clock says so. */
+  expiresAt?: string | null;
   onVote: (optionIndex: number) => void;
   reducedMotion: boolean;
 };
@@ -38,11 +40,17 @@ function FeedPollBase({
   counts,
   choice,
   pending,
+  expiresAt = null,
   onVote,
   reducedMotion,
 }: FeedPollProps) {
   const voted = choice !== null;
   const total = counts.reduce((sum, value) => sum + (value || 0), 0);
+  /* A poll with no future takes no votes: the options go inert and the footer
+     says Final results, X style. The expiry comes from the post row, so there
+     is no second clock to drift. */
+  const closed = expiresAt ? new Date(expiresAt).getTime() <= Date.now() : false;
+  const leader = total > 0 ? counts.indexOf(Math.max(...counts.map((c) => c || 0))) : -1;
 
   return (
     <div className="feed-poll mt-2.5" role="group" aria-label="Poll">
@@ -57,14 +65,16 @@ function FeedPollBase({
           <button
             key={`${index}-${option}`}
             type="button"
-            disabled={pending}
+            disabled={pending || closed}
             aria-pressed={mine}
             onClick={() => {
-              if (pending || mine) return;
+              if (pending || mine || closed) return;
               vibrate(HAPTIC.select);
               onVote(index);
             }}
-            className={`feed-poll-option ${voted ? "is-resolved" : ""} ${mine ? "is-mine" : ""}`}
+            className={`feed-poll-option ${voted ? "is-resolved" : ""} ${mine ? "is-mine" : ""} ${
+              voted && index === leader ? "is-leading" : ""
+            }`}
           >
             {voted && (
               <motion.span
@@ -87,7 +97,7 @@ function FeedPollBase({
 
             {voted && (
               <span className="feed-poll-share tabular-nums">
-                {Math.round(share * 100)}%
+                {compactCount(count)} · {Math.round(share * 100)}%
               </span>
             )}
           </button>
@@ -95,13 +105,18 @@ function FeedPollBase({
       })}
 
       <p className="feed-poll-total">
-        {total === 0
-          ? "No votes yet"
-          : `${compactCount(total)} ${total === 1 ? "vote" : "votes"}`}
+        {closed ? (
+          <>Final results · {total === 0 ? "no votes" : `${compactCount(total)} ${total === 1 ? "vote" : "votes"}`}</>
+        ) : total === 0 ? (
+          "No votes yet"
+        ) : (
+          `${compactCount(total)} ${total === 1 ? "vote" : "votes"}`
+        )}
         {voted && " · you voted"}
         {/* Changing a vote is allowed server-side — the primary key upserts —
             so it is stated rather than left for someone to discover. */}
-        {voted && " · tap another to change"}
+        {voted && !closed && " · tap another to change"}
+        {!closed && expiresAt && ` · ${timeLeft(expiresAt)}`}
       </p>
     </div>
   );

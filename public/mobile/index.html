@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#0a0a0f"/>
+<meta name="description" content="Whisper — anonymous, connected. The unified Whisper mobile experience: home, discover, inbox, whispers and coins."/>
+<title>Whisper · Anonymous</title>
+<style>
+/* ============================================================
+   WHISPER UNIFIED MOBILE APP — single-file build
+   Brand palette is hardcoded by design (no CSS variables).
+   ============================================================ */
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+html, body { height: 100%; }
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(1100px 700px at 50% -10%, rgba(124,58,237,0.10), transparent 60%),
+    radial-gradient(900px 600px at 90% 110%, rgba(219,39,119,0.06), transparent 55%),
+    #0a0a0f;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+button { font-family: inherit; color: inherit; }
+input { font-family: inherit; }
+
+/* ---------- Phone frame ---------- */
+.phone {
+  position: relative;
+  width: 390px;
+  max-width: 100%;
+  height: 844px;
+  background: #0a0a0f;
+  border: 1px solid #1e1e28;
+  border-radius: 36px;
+  overflow: hidden;
+  box-shadow: 0 30px 90px rgba(0,0,0,0.65), 0 0 0 6px rgba(255,255,255,0.02);
+}
+
+.screens { position: absolute; inset: 0 0 64px 0; }
+
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  opacity: 0;
+  transform: translateY(10px);
+  visibility: hidden;
+  transition: opacity 150ms ease, transform 150ms ease, visibility 0s linear 150ms;
+}
+.screen.active {
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.content { display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 30px; }
+.pad-top { padding-top: 22px; }
+
+/* ---------- Shared components ---------- */
+.card {
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 12px;
+}
+.card.tappable { cursor: pointer; transition: transform 0.12s ease, border-color 0.12s ease; }
+.card.tappable:active { transform: scale(0.985); border-color: #2a2a3a; }
+
+.s-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #444;
+  margin-bottom: -6px; /* sit closer to the content it labels than the 14px stack gap */
+}
+.s-row .s-label { margin-bottom: 0; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1;
+  padding: 11px 14px;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(0.97); }
+.btn svg { width: 14px; height: 14px; }
+.btn-primary {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(124,58,237,0.28);
+}
+.btn-primary:hover { filter: brightness(1.07); }
+.btn-ghost {
+  background: rgba(255,255,255,0.05);
+  border: 0.5px solid #333;
+  color: #ccc;
+}
+.btn-sm { padding: 9px 12px; font-size: 12px; }
+.btn.done { opacity: 0.65; cursor: default; }
+
+.icon-btn {
+  width: 36px; height: 36px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.04);
+  border: 0.5px solid #1e1e28;
+  border-radius: 50%;
+  color: #ccc;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.icon-btn:active { transform: scale(0.92); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge svg { width: 10px; height: 10px; }
+.badge-purple { color: #a78bfa; background: rgba(124,58,237,0.14); border: 0.5px solid rgba(167,139,250,0.4); }
+.badge-red { color: #f87171; background: rgba(239,68,68,0.12); border: 0.5px solid rgba(239,68,68,0.4); }
+.badge-yellow { color: #eab308; background: rgba(234,179,8,0.12); border: 0.5px solid rgba(234,179,8,0.4); }
+.badge-green { color: #22c55e; background: rgba(34,197,94,0.12); border: 0.5px solid rgba(34,197,94,0.4); }
+.badge-gradient {
+  color: #fff;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  border: none;
+  box-shadow: 0 2px 10px rgba(124,58,237,0.35);
+}
+
+.chip {
+  width: 36px; height: 36px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.chip svg { width: 18px; height: 18px; }
+.chip-purple { background: rgba(124,58,237,0.16); color: #a78bfa; border: 0.5px solid rgba(124,58,237,0.35); }
+.chip-blue { background: rgba(59,130,246,0.14); color: #60a5fa; border: 0.5px solid rgba(59,130,246,0.35); }
+.chip-pink { background: rgba(219,39,119,0.14); color: #f472b6; border: 0.5px solid rgba(219,39,119,0.35); }
+.chip-gold { background: rgba(234,179,8,0.12); color: #eab308; border: 0.5px solid rgba(234,179,8,0.35); }
+
+.avatar {
+  width: 36px; height: 36px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; color: #fff;
+}
+.ava-orange { background: linear-gradient(135deg, #f97316, #ef4444); }
+.ava-blue { background: linear-gradient(135deg, #3b82f6, #06b6d4); }
+.ava-brand { background: linear-gradient(135deg, #7c3aed, #db2777); }
+
+.chev { width: 16px; height: 16px; color: #555; flex: 0 0 auto; }
+
+.link-btn {
+  background: none; border: none;
+  color: #a78bfa;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.link-btn:active { opacity: 0.7; }
+
+.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.55); opacity: 0.9; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+.live-dot { position: relative; width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #ef4444; }
+.live-dot::after {
+  content: "";
+  position: absolute; inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(239,68,68,0.65);
+  animation: pulse-ring 1.6s ease-out infinite;
+}
+
+/* ---------- Bottom tab bar ---------- */
+.tabbar {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 64px;
+  background: #0a0a0f;
+  border-top: 0.5px solid #1a1a25;
+  display: flex;
+  z-index: 30;
+}
+.tab-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  color: #555;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+  padding: 8px 0 7px;
+}
+.tab-item svg { width: 22px; height: 22px; }
+.tab-item.active { color: #a78bfa; }
+.tab-icon { position: relative; display: inline-flex; }
+.tab-dot {
+  position: absolute;
+  top: -2px; right: -6px;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px #0a0a0f;
+}
+.tab-bar { width: 22px; height: 2px; border-radius: 2px; background: transparent; }
+.tab-item.active .tab-bar { background: linear-gradient(90deg, #7c3aed, #db2777); }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: absolute;
+  left: 16px; right: 16px; bottom: 80px;
+  z-index: 40;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: #13131f;
+  border: 0.5px solid #2a2a3a;
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 12.5px; font-weight: 600; color: #eee;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  text-align: center;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast svg { width: 14px; height: 14px; color: #a78bfa; flex: 0 0 auto; }
+
+/* ============================================================
+   TAB 1 — HOME
+   ============================================================ */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px 12px;
+  background: rgba(10,10,15,0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.brand { display: flex; align-items: center; gap: 8px; }
+.logo {
+  width: 27px; height: 27px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 13px;
+  box-shadow: 0 3px 12px rgba(124,58,237,0.4);
+}
+.wordmark { font-size: 17px; font-weight: 800; letter-spacing: -0.2px; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.me {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  border: none; color: #fff;
+  font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px #0a0a0f, 0 0 0 3.5px rgba(167,139,250,0.45);
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  border: 0.5px solid #3d1a6e;
+  border-radius: 18px;
+  padding: 16px;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(219,39,119,0.30), transparent 46%),
+    radial-gradient(circle at 82% 8%, rgba(124,58,237,0.38), transparent 55%),
+    linear-gradient(135deg, #1b0b31, #0d0716);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.hero-title { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+.hero-sub { font-size: 13px; line-height: 1.45; color: #888888; }
+.hero-actions { display: flex; gap: 8px; margin-top: 4px; }
+.hero-actions .btn-primary { flex: 1.35; }
+.hero-actions .btn-ghost { flex: 1; }
+
+.stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat-num { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+.stat-label { font-size: 11px; color: #888888; }
+.stat-delta { font-size: 11px; font-weight: 600; margin-top: 5px; }
+.stat-delta.up { color: #22c55e; }
+.stat-delta.flat { color: #555555; }
+
+.explore-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.explore-card {
+  display: flex; align-items: center; gap: 9px;
+  text-align: left;
+  width: 100%;
+}
+.explore-name { font-size: 13px; font-weight: 600; flex: 1; }
+
+.feed-head { display: flex; align-items: center; justify-content: space-between; }
+.section-title { font-size: 15px; font-weight: 700; }
+
+.feed-tabs {
+  display: flex; gap: 18px;
+  border-bottom: 0.5px solid #1e1e28;
+  overflow-x: auto;
+  margin-top: -4px;
+}
+.feed-tab {
+  background: none; border: none;
+  color: #555555;
+  font-size: 13px; font-weight: 600;
+  padding: 9px 1px 10px;
+  position: relative;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+.feed-tab.active { color: #ffffff; }
+.feed-tab.active::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: -0.5px;
+  height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, #7c3aed, #db2777);
+}
+
+.feed-card { display: flex; flex-direction: column; gap: 9px; }
+.feed-top { display: flex; align-items: center; gap: 9px; }
+.feed-id { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.feed-user { font-size: 13px; font-weight: 700; }
+.feed-meta { font-size: 11px; color: #555555; }
+.feed-top .badge { margin-left: auto; }
+.feed-text { font-size: 13.5px; line-height: 1.5; color: #ddd; }
+.feed-actions { display: flex; align-items: center; gap: 18px; margin-top: 2px; }
+.fbtn {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: none; border: none;
+  color: #888888;
+  font-size: 11.5px; font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+  transition: color 0.12s ease, transform 0.12s ease;
+}
+.fbtn:active { transform: scale(0.94); }
+.fbtn svg { width: 16px; height: 16px; }
+.like-btn.liked { color: #db2777; }
+.like-btn.liked svg path { fill: #db2777; }
+.views { margin-left: auto; color: #555555; cursor: default; }
+
+.coins-card { display: flex; flex-direction: column; gap: 12px; }
+.coins-top { display: flex; align-items: center; gap: 11px; }
+.coin-badge { width: 42px; height: 42px; flex: 0 0 auto; }
+.coin-badge svg { width: 42px; height: 42px; display: block; }
+.coins-balance { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.1; }
+.coins-sub { font-size: 11px; color: #888888; margin-top: 2px; }
+.coins-actions { display: flex; gap: 8px; }
+.coins-actions .btn { flex: 1; }
+
+.live-row {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%;
+  text-align: left;
+}
+.live-text { font-size: 12.5px; color: #888888; flex: 1; min-width: 0; }
+.live-text strong { color: #fff; font-weight: 700; }
+.live-row .chev { margin-left: auto; }
+
+/* ============================================================
+   TAB 2 — DISCOVER
+   ============================================================ */
+.page-head { display: flex; flex-direction: column; gap: 4px; }
+.title-row { display: flex; align-items: center; gap: 9px; }
+.display-it { font-size: 30px; font-weight: 800; font-style: italic; letter-spacing: -0.5px; }
+.page-sub { font-size: 13px; color: #888888; }
+.page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; }
+
+.searchbar {
+  display: flex; align-items: center; gap: 9px;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 12px;
+  padding: 0 13px;
+  height: 44px;
+  transition: border-color 0.15s ease;
+}
+.searchbar:focus-within { border-color: rgba(124,58,237,0.65); }
+.searchbar svg { width: 17px; height: 17px; color: #555555; flex: 0 0 auto; }
+.searchbar input {
+  flex: 1; min-width: 0;
+  background: none; border: none; outline: none;
+  color: #ffffff;
+  font-size: 13.5px;
+}
+.searchbar input::placeholder { color: #555555; }
+
+.feature-card {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; text-align: left;
+  padding: 14px 12px;
+}
+.feature-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.feature-title { font-size: 14px; font-weight: 700; }
+.feature-sub { font-size: 12px; color: #888888; line-height: 1.35; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mini-card {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; text-align: left;
+  padding: 12px;
+}
+.mini-card svg { width: 16px; height: 16px; color: #888888; flex: 0 0 auto; }
+.mini-label { font-size: 12px; font-weight: 600; color: #ccc; line-height: 1.25; }
+
+.live-card {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; text-align: left;
+  padding: 14px 12px;
+}
+.live-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.live-title-row { display: flex; align-items: center; gap: 8px; }
+
+/* ============================================================
+   TAB 3 — INBOX
+   ============================================================ */
+.w-card { display: flex; align-items: center; gap: 11px; }
+.w-ava-wrap { position: relative; width: 42px; height: 42px; flex: 0 0 auto; }
+.w-ava {
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  filter: blur(5px) saturate(1.15);
+  opacity: 0.85;
+}
+.w-lock {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: #ffffff;
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,0.6));
+}
+.w-lock svg { width: 15px; height: 15px; }
+.w-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.w-title { font-size: 13px; font-weight: 700; }
+.w-time { font-size: 11px; color: #555555; }
+.w-msg {
+  font-size: 12.5px; line-height: 1.4; color: #aaa;
+  margin-top: 3px;
+  filter: blur(6px);
+  user-select: none;
+  transition: filter 0.3s ease, color 0.3s ease;
+}
+.w-msg.revealed { filter: blur(0); color: #ddd; user-select: text; }
+.reveal-btn { flex: 0 0 auto; }
+
+.link-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 90% 10%, rgba(124,58,237,0.18), transparent 50%),
+    #13131f;
+  border: 0.5px solid #2a2a3a;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.link-tagline { font-size: 14px; font-weight: 700; line-height: 1.35; }
+.link-box {
+  display: flex; align-items: center;
+  background: #0a0a0f;
+  border: 0.5px solid #2a2a3a;
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 12.5px;
+  color: #eee;
+  letter-spacing: 0.2px;
+}
+.link-actions { display: flex; gap: 8px; }
+.link-actions .btn { flex: 1; }
+
+/* ============================================================
+   TAB 4 — WHISPERS
+   ============================================================ */
+.head-row { display: flex; align-items: center; gap: 10px; }
+.head-sub { font-size: 13px; color: #888888; margin-top: 3px; }
+
+.seg {
+  display: flex; gap: 4px;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 12px;
+  padding: 4px;
+}
+.seg button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #888888;
+  font-size: 12.5px; font-weight: 600;
+  padding: 8px 0;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.seg button.active {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(124,58,237,0.3);
+}
+
+.w-panel { display: flex; flex-direction: column; gap: 12px; }
+.w-panel[hidden] { display: none; }
+
+.recv { display: flex; flex-direction: column; gap: 10px; }
+.recv-top { display: flex; align-items: center; gap: 10px; }
+.recv-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.recv-title { font-size: 13px; font-weight: 700; }
+.recv-time { font-size: 11px; color: #555555; }
+.recv-text {
+  font-size: 13px; line-height: 1.5; color: #bbb;
+  transition: filter 0.25s ease;
+}
+.recv-text.blurred { filter: blur(5px); user-select: none; }
+.recv-actions { display: flex; gap: 8px; }
+.recv-actions .btn-primary { flex: 1; }
+.cost-pill {
+  display: inline-flex; align-items: center;
+  font-size: 10px; font-weight: 700;
+  color: #eab308;
+  background: rgba(234,179,8,0.14);
+  border: 0.5px solid rgba(234,179,8,0.4);
+  border-radius: 999px;
+  padding: 2.5px 7px;
+  margin-left: 2px;
+}
+
+.sent-card { display: flex; flex-direction: column; gap: 8px; }
+.delivered { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #22c55e; }
+.delivered::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #22c55e; }
+
+.activity-card { display: flex; flex-direction: column; gap: 12px; }
+.activity-row { display: grid; grid-template-columns: repeat(3, 1fr); }
+.activity-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 6px; }
+.activity-cell + .activity-cell { border-left: 0.5px solid #1e1e28; }
+.activity-num { font-size: 19px; font-weight: 800; }
+.activity-label { font-size: 11px; color: #888888; text-align: center; }
+
+/* ============================================================
+   TAB 5 — COINS
+   ============================================================ */
+.coins-topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px 12px;
+  background: rgba(10,10,15,0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.coins-topbar .page-name { font-size: 16px; font-weight: 700; }
+
+.wallet {
+  position: relative;
+  overflow: hidden;
+  border: 0.5px solid #3d1a6e;
+  border-radius: 20px;
+  padding: 18px 16px;
+  background:
+    radial-gradient(circle at 86% 8%, rgba(124,58,237,0.42), transparent 46%),
+    radial-gradient(circle at 10% 94%, rgba(219,39,119,0.30), transparent 46%),
+    linear-gradient(135deg, #12091f, #1f0a3a);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.bal-label {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.5px;
+  text-transform: uppercase; color: #888888;
+}
+.bal { font-size: 34px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.05; }
+.bal .spark {
+  background: linear-gradient(135deg, #eab308, #f97316);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.wallet-sub { font-size: 11.5px; color: #888888; }
+.addr {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: rgba(0,0,0,0.38);
+  border: 0.5px solid #2a2a3a;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: #ccc;
+}
+.addr .addr-tag { color: #a78bfa; font-weight: 700; }
+.wallet-actions { display: flex; gap: 8px; margin-top: 6px; }
+.wallet-actions .btn { flex: 1; }
+
+.s-row { display: flex; align-items: baseline; justify-content: space-between; }
+.s-row .count { font-size: 11px; font-weight: 600; color: #555555; }
+
+.buy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.buy-card {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 16px 12px 12px;
+  text-align: center;
+}
+.buy-card.popular { border-color: rgba(124,58,237,0.75); box-shadow: 0 0 24px rgba(124,58,237,0.14); }
+.popular-flag {
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+  font-size: 9px; font-weight: 700; letter-spacing: 0.6px;
+  color: #fff;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  border-radius: 999px;
+  padding: 3px 9px;
+  box-shadow: 0 3px 10px rgba(124,58,237,0.4);
+}
+.buy-coin { width: 28px; height: 28px; }
+.buy-coin svg { width: 28px; height: 28px; display: block; }
+.buy-amount { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+.buy-label { font-size: 11px; color: #888888; }
+.buy-price { font-size: 13px; font-weight: 700; color: #a78bfa; margin-top: 2px; }
+.buy-btn { width: 100%; margin-top: 7px; }
+.pay-note { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: #555555; }
+.pay-note svg { width: 12px; height: 12px; }
+
+.hist-row { display: flex; align-items: center; gap: 10px; padding: 12px; }
+.hist-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hist-title { font-size: 13px; font-weight: 600; }
+.hist-date { font-size: 11px; color: #555555; }
+.hist-amt { font-size: 13px; font-weight: 700; }
+.hist-amt.neg { color: #ef4444; }
+.hist-amt.pos { color: #22c55e; }
+
+/* ---------- Small screens: go edge-to-edge ---------- */
+@media (max-width: 430px) {
+  body { padding: 0; }
+  .phone { width: 100%; height: 100dvh; border-radius: 0; border: none; box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Shared gradient defs (coin gold) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="coinGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eab308"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="phone" id="phone">
+  <main class="screens" id="screens">
+
+    <!-- ================= TAB 1 — HOME ================= -->
+    <section class="screen active" id="screen-home" role="tabpanel" aria-label="Home">
+      <header class="topbar">
+        <div class="brand">
+          <span class="logo" aria-hidden="true">✦</span>
+          <span class="wordmark">Whisper</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-btn" aria-label="Search" data-toast="Search — find people, topics and games.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <button class="icon-btn" aria-label="Notifications" data-toast="You're all caught up.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          </button>
+          <button class="me" aria-label="Your profile">F</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- Hero -->
+        <article class="hero">
+          <span class="badge badge-purple" style="align-self:flex-start">YOUR SPACE</span>
+          <h1 class="hero-title">Hey, Fonzie ✦</h1>
+          <p class="hero-sub">Your inbox is open — let the honest thoughts in.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" data-go="whispers">Open whispers →</button>
+            <button class="btn btn-ghost" id="hero-share">Share link</button>
+          </div>
+        </article>
+
+        <!-- Stats -->
+        <div class="stats-row">
+          <div class="card stat">
+            <span class="stat-num">30</span>
+            <span class="stat-label">Whispers</span>
+            <span class="stat-delta up">+5 this week</span>
+          </div>
+          <div class="card stat">
+            <span class="stat-num">64</span>
+            <span class="stat-label">Link views</span>
+            <span class="stat-delta flat">+0 today</span>
+          </div>
+          <div class="card stat">
+            <span class="stat-num">145</span>
+            <span class="stat-label">Post views</span>
+            <span class="stat-delta up">+6 live</span>
+          </div>
+        </div>
+
+        <!-- Embedded from Discover: Explore strip -->
+        <div class="s-label">EXPLORE</div>
+        <div class="explore-row">
+          <button class="card tappable explore-card" data-toast="Opening Friends…">
+            <span class="chip chip-purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+            <span class="explore-name">Friends</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <button class="card tappable explore-card" data-toast="Loading Whisper Games…">
+            <span class="chip chip-blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4"/><path d="M8 9v4"/><path d="M15.5 12.5h.01"/><path d="M18 10.5h.01"/><path d="M17.3 5H6.7a4.8 4.8 0 0 0-4.7 5.7l.9 4.5a3 3 0 0 0 3 2.4c.8 0 1.6-.3 2.2-.9l1.4-1.4h5l1.4 1.4c.6.6 1.4.9 2.2.9a3 3 0 0 0 3-2.4l.9-4.5A4.8 4.8 0 0 0 17.3 5Z"/></svg>
+            </span>
+            <span class="explore-name">Games</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+
+        <!-- Public feed -->
+        <div class="feed-head">
+          <h2 class="section-title">Public feed</h2>
+          <button class="link-btn" data-toast="Opening the full public feed…">View all →</button>
+        </div>
+        <div class="feed-tabs" id="feed-tabs" role="tablist" aria-label="Feed sorting">
+          <button class="feed-tab active" role="tab" aria-selected="true">For you</button>
+          <button class="feed-tab" role="tab" aria-selected="false">Trending</button>
+          <button class="feed-tab" role="tab" aria-selected="false">New</button>
+          <button class="feed-tab" role="tab" aria-selected="false">Discussed</button>
+        </div>
+
+        <article class="card feed-card">
+          <div class="feed-top">
+            <span class="avatar ava-orange">E</span>
+            <div class="feed-id">
+              <span class="feed-user">EmberShade.5553</span>
+              <span class="feed-meta">Anonymous · 18m</span>
+            </div>
+          </div>
+          <p class="feed-text">i pretend i don't care when people leave me on read, but honestly i check my phone every five minutes hoping they came back.</p>
+          <div class="feed-actions">
+            <button class="fbtn like-btn" aria-pressed="false" aria-label="Like">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+              <span class="like-count">8</span>
+            </button>
+            <button class="fbtn" data-toast="Comments open in the full feed.">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>3</span>
+            </button>
+            <span class="fbtn views">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>214</span>
+            </span>
+          </div>
+        </article>
+
+        <article class="card feed-card">
+          <div class="feed-top">
+            <span class="avatar ava-blue">F</span>
+            <div class="feed-id">
+              <span class="feed-user">FadedRaven.4510</span>
+              <span class="feed-meta">Anonymous · 17h</span>
+            </div>
+            <span class="badge badge-yellow">ADVICE</span>
+          </div>
+          <p class="feed-text">if someone shows you who they are once, believe them the first time. don't wait for the sequel to learn the plot.</p>
+          <div class="feed-actions">
+            <button class="fbtn like-btn liked" aria-pressed="true" aria-label="Like">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+              <span class="like-count">2</span>
+            </button>
+            <button class="fbtn" data-toast="Comments open in the full feed.">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>1</span>
+            </button>
+            <span class="fbtn views">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>89</span>
+            </span>
+          </div>
+        </article>
+
+        <!-- Embedded from Coins: balance strip -->
+        <div class="s-label">YOUR COINS</div>
+        <article class="card coins-card">
+          <div class="coins-top">
+            <span class="coin-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#coinGold)"/><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/><path d="M14.6 9.8a3.4 3.4 0 1 0 0 4.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <div>
+              <div class="coins-balance">1,279,935</div>
+              <div class="coins-sub">Whisper Coins</div>
+            </div>
+          </div>
+          <div class="coins-actions">
+            <button class="btn btn-primary btn-sm" data-go="coins">Buy more</button>
+            <button class="btn btn-ghost btn-sm" data-toast="Transfers open in the wallet flow.">Transfer</button>
+          </div>
+        </article>
+
+        <!-- Embedded from Discover: live feed teaser -->
+        <button class="card tappable live-row" data-go="discover" aria-label="Open the live public feed">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="badge badge-red">LIVE</span>
+          <span class="live-text"><strong>Public feed</strong> · whispers from across the app</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2 — DISCOVER ================= -->
+    <section class="screen" id="screen-discover" role="tabpanel" aria-label="Discover">
+      <div class="content pad-top">
+        <header class="page-head">
+          <div class="title-row">
+            <h1 class="display-it">Discover</h1>
+            <span class="badge badge-gradient">EXPLORE</span>
+          </div>
+          <p class="page-sub">Your world, expanded.</p>
+        </header>
+
+        <label class="searchbar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="discover-search" type="search" placeholder="Search people, topics, games…" aria-label="Search people, topics, games"/>
+        </label>
+
+        <button class="card tappable feature-card" data-toast="Opening Friends…">
+          <span class="chip chip-purple">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span class="feature-copy">
+            <span class="feature-title">Friends</span>
+            <span class="feature-sub">Connect, chat and discover new people.</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <button class="card tappable feature-card" data-toast="Loading Whisper Games…">
+          <span class="chip chip-blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4"/><path d="M8 9v4"/><path d="M15.5 12.5h.01"/><path d="M18 10.5h.01"/><path d="M17.3 5H6.7a4.8 4.8 0 0 0-4.7 5.7l.9 4.5a3 3 0 0 0 3 2.4c.8 0 1.6-.3 2.2-.9l1.4-1.4h5l1.4 1.4c.6.6 1.4.9 2.2.9a3 3 0 0 0 3-2.4l.9-4.5A4.8 4.8 0 0 0 17.3 5Z"/></svg>
+          </span>
+          <span class="feature-copy">
+            <span class="feature-title">Whisper Games</span>
+            <span class="feature-sub">Play, have fun and win rewards.</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <div class="s-label">SUPPORT</div>
+        <div class="grid2">
+          <button class="card tappable mini-card" data-toast="Thanks — feedback form opens here.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M12 7v4"/><path d="M10 9h4"/></svg>
+            <span class="mini-label">Feedback</span>
+          </button>
+          <button class="card tappable mini-card" data-toast="Connecting you with support…">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13a9 9 0 0 1 18 0"/><path d="M3 13.5A1.5 1.5 0 0 1 4.5 12H5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-.5A1.5 1.5 0 0 1 3 17.5Z"/><path d="M21 13.5a1.5 1.5 0 0 0-1.5-1.5H19a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h.5a1.5 1.5 0 0 0 1.5-1.5Z"/></svg>
+            <span class="mini-label">Contact support</span>
+          </button>
+          <button class="card tappable mini-card" data-toast="Opening the help center…">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+            <span class="mini-label">Help center</span>
+          </button>
+          <button class="card tappable mini-card" data-toast="Community guidelines keep Whisper safe.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5.5L12 2.5 4 5.5V12c0 6.4 8 10 8 10Z"/><path d="m9 11.5 2 2 4-4"/></svg>
+            <span class="mini-label">Community guidelines</span>
+          </button>
+        </div>
+
+        <button class="card tappable live-card" data-toast="Joining the live public feed…">
+          <span class="chip chip-pink">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+          </span>
+          <span class="live-copy">
+            <span class="live-title-row">
+              <span class="feature-title">Public feed</span>
+              <span class="live-dot" aria-hidden="true"></span>
+              <span class="badge badge-red">LIVE</span>
+            </span>
+            <span class="feature-sub">Real whispers from real people — streaming right now.</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+
+        <div class="s-label">LEGAL</div>
+        <div class="grid2">
+          <button class="card tappable mini-card" data-toast="Privacy policy — your data stays yours.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V8Z"/><path d="M14 2v6h6"/><path d="M8.5 13h7"/><path d="M8.5 17h7"/></svg>
+            <span class="mini-label">Privacy policy</span>
+          </button>
+          <button class="card tappable mini-card" data-toast="Terms of service — the fine print.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V8Z"/><path d="M14 2v6h6"/><path d="M8.5 13h7"/><path d="M8.5 17h7"/></svg>
+            <span class="mini-label">Terms of service</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3 — INBOX ================= -->
+    <section class="screen" id="screen-inbox" role="tabpanel" aria-label="Inbox">
+      <div class="content pad-top">
+        <header class="page-head">
+          <h1 class="page-title">Inbox</h1>
+          <p class="page-sub">Your anonymous messages</p>
+        </header>
+
+        <article class="card w-card">
+          <span class="w-ava-wrap" aria-hidden="true">
+            <span class="w-ava"></span>
+            <span class="w-lock">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </span>
+          </span>
+          <div class="w-copy">
+            <span class="w-title">Someone sent you a whisper</span>
+            <span class="w-time">2m ago</span>
+            <p class="w-msg">you make people feel safe enough to be weird. that's rare — don't ever lose that.</p>
+          </div>
+          <button class="btn btn-primary btn-sm reveal-btn">Tap to reveal</button>
+        </article>
+
+        <article class="card w-card">
+          <span class="w-ava-wrap" aria-hidden="true">
+            <span class="w-ava"></span>
+            <span class="w-lock">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </span>
+          </span>
+          <div class="w-copy">
+            <span class="w-title">Someone sent you a whisper</span>
+            <span class="w-time">1h ago</span>
+            <p class="w-msg">i was going to say something mean, but you smiled at me first — so now i owe you an apology.</p>
+          </div>
+          <button class="btn btn-primary btn-sm reveal-btn">Tap to reveal</button>
+        </article>
+
+        <article class="link-card">
+          <span class="s-label" style="color:#a78bfa">YOUR WHISPER LINK</span>
+          <p class="link-tagline">A little curiosity starts here.</p>
+          <div class="link-box mono" id="whisper-link">whisper.app/u/fonzie</div>
+          <div class="link-actions">
+            <button class="btn btn-ghost" id="copy-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/></svg>
+              Copy
+            </button>
+            <button class="btn btn-primary" id="share-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m8 7 4-4 4 4"/><path d="M6 12v7a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7"/></svg>
+              Share
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4 — WHISPERS ================= -->
+    <section class="screen" id="screen-whispers" role="tabpanel" aria-label="Whispers">
+      <div class="content pad-top">
+        <header class="page-head">
+          <div class="head-row">
+            <h1 class="page-title">Whispers</h1>
+            <span class="badge badge-red">3 NEW</span>
+          </div>
+          <p class="page-sub">Everything that came in while you were away</p>
+        </header>
+
+        <div class="seg" id="whisper-seg" role="tablist" aria-label="Whisper views">
+          <button class="active" data-seg="received" role="tab" aria-selected="true">Received</button>
+          <button data-seg="sent" role="tab" aria-selected="false">Sent</button>
+          <button data-seg="public" role="tab" aria-selected="false">Public</button>
+        </div>
+
+        <!-- Received -->
+        <div class="w-panel" data-panel="received">
+          <article class="card recv">
+            <div class="recv-top">
+              <span class="chip chip-purple">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </span>
+              <div class="recv-meta">
+                <span class="recv-title">Anonymous whisper</span>
+                <span class="recv-time">12m ago</span>
+              </div>
+            </div>
+            <p class="recv-text blurred">you were the only one who noticed when i went quiet. i never said thank you, but i needed you more than you know.</p>
+            <div class="recv-actions">
+              <button class="btn btn-ghost btn-sm unlock-btn">Unlock hint <span class="cost-pill">−5</span></button>
+              <button class="btn btn-primary btn-sm" data-toast="Reply drafted — you stay anonymous.">Reply</button>
+            </div>
+          </article>
+
+          <article class="card recv">
+            <div class="recv-top">
+              <span class="chip chip-purple">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </span>
+              <div class="recv-meta">
+                <span class="recv-title">Anonymous whisper</span>
+                <span class="recv-time">3h ago</span>
+              </div>
+            </div>
+            <p class="recv-text blurred">everyone thinks you're the loud one, but i've seen how gentle you are when nobody's watching. that's the real you.</p>
+            <div class="recv-actions">
+              <button class="btn btn-ghost btn-sm unlock-btn">Unlock hint <span class="cost-pill">−5</span></button>
+              <button class="btn btn-primary btn-sm" data-toast="Reply drafted — you stay anonymous.">Reply</button>
+            </div>
+          </article>
+
+          <article class="card recv">
+            <div class="recv-top">
+              <span class="chip chip-purple">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </span>
+              <div class="recv-meta">
+                <span class="recv-title">Anonymous whisper</span>
+                <span class="recv-time">1d ago</span>
+              </div>
+            </div>
+            <p class="recv-text blurred">i still laugh at that joke you made on the last day. some goodbyes are funnier than hellos.</p>
+            <div class="recv-actions">
+              <button class="btn btn-ghost btn-sm unlock-btn">Unlock hint <span class="cost-pill">−5</span></button>
+              <button class="btn btn-primary btn-sm" data-toast="Reply drafted — you stay anonymous.">Reply</button>
+            </div>
+          </article>
+        </div>
+
+        <!-- Sent -->
+        <div class="w-panel" data-panel="sent" hidden>
+          <article class="card sent-card">
+            <div class="recv-top">
+              <span class="chip chip-pink">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </span>
+              <div class="recv-meta">
+                <span class="recv-title">To NightOwl.2211</span>
+                <span class="recv-time">2h ago</span>
+              </div>
+              <span class="delivered">Delivered</span>
+            </div>
+            <p class="recv-text">your laugh is contagious and you don't even know it.</p>
+          </article>
+
+          <article class="card sent-card">
+            <div class="recv-top">
+              <span class="chip chip-pink">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </span>
+              <div class="recv-meta">
+                <span class="recv-title">To FadedRaven.4510</span>
+                <span class="recv-time">yesterday</span>
+              </div>
+              <span class="delivered">Delivered</span>
+            </div>
+            <p class="recv-text">thanks for listening when i couldn't explain myself. that meant more than you'll ever know.</p>
+          </article>
+        </div>
+
+        <!-- Public -->
+        <div class="w-panel" data-panel="public" hidden>
+          <article class="card feed-card">
+            <div class="recv-top">
+              <span class="avatar ava-brand">F</span>
+              <div class="recv-meta">
+                <span class="recv-title">Your public post</span>
+                <span class="recv-time">Public · 5h ago</span>
+              </div>
+            </div>
+            <p class="feed-text">hot take: 2am thoughts are always more honest than noon thoughts.</p>
+            <div class="feed-actions">
+              <button class="fbtn like-btn" aria-pressed="false" aria-label="Like">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                <span class="like-count">14</span>
+              </button>
+              <button class="fbtn" data-toast="Comments open in the full feed.">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>6</span>
+              </button>
+              <span class="fbtn views">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>312</span>
+              </span>
+            </div>
+          </article>
+
+          <article class="card feed-card">
+            <div class="recv-top">
+              <span class="avatar ava-brand">F</span>
+              <div class="recv-meta">
+                <span class="recv-title">Your public post</span>
+                <span class="recv-time">Public · 2d ago</span>
+              </div>
+            </div>
+            <p class="feed-text">some of you are one honest conversation away from being somebody's favorite person. go talk.</p>
+            <div class="feed-actions">
+              <button class="fbtn like-btn" aria-pressed="false" aria-label="Like">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                <span class="like-count">27</span>
+              </button>
+              <button class="fbtn" data-toast="Comments open in the full feed.">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>9</span>
+              </button>
+              <span class="fbtn views">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>508</span>
+              </span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Activity summary -->
+        <article class="card activity-card">
+          <span class="s-label">ACTIVITY THIS WEEK</span>
+          <div class="activity-row">
+            <div class="activity-cell">
+              <span class="activity-num">5</span>
+              <span class="activity-label">received</span>
+            </div>
+            <div class="activity-cell">
+              <span class="activity-num">2</span>
+              <span class="activity-label">sent</span>
+            </div>
+            <div class="activity-cell">
+              <span class="activity-num">6</span>
+              <span class="activity-label">public posts</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= TAB 5 — COINS ================= -->
+    <section class="screen" id="screen-coins" role="tabpanel" aria-label="Coins">
+      <header class="coins-topbar">
+        <button class="icon-btn" id="coins-back" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <span class="page-name">Whisper Coins</span>
+      </header>
+
+      <div class="content">
+        <!-- Wallet hero -->
+        <article class="wallet">
+          <span class="badge badge-purple" style="align-self:flex-start">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5.5L12 2.5 4 5.5V12c0 6.4 8 10 8 10Z"/></svg>
+            PREMIUM WALLET
+          </span>
+          <span class="bal-label">Current balance</span>
+          <div class="bal"><span class="spark">✦</span> 1,279,935</div>
+          <p class="wallet-sub">Whisper Coins · hints, image sends, inbox access</p>
+          <div class="addr mono">
+            <span class="addr-tag">WHISPERS</span>
+            <span>7YSK – EA2V – DVB1 – QCEP</span>
+          </div>
+          <div class="wallet-actions">
+            <button class="btn btn-ghost" id="copy-address">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/></svg>
+              Copy address
+            </button>
+            <button class="btn btn-primary" data-toast="Transfer flow opens in the wallet.">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              Transfer
+            </button>
+          </div>
+        </article>
+
+        <!-- Buy coins -->
+        <div class="s-label">BUY COINS</div>
+        <div class="buy-grid">
+          <article class="card buy-card">
+            <span class="buy-coin" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#coinGold)"/><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/><path d="M14.6 9.8a3.4 3.4 0 1 0 0 4.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="buy-amount">100</span>
+            <span class="buy-label">Whisper Coins</span>
+            <span class="buy-price">₦1,000</span>
+            <button class="btn btn-primary btn-sm buy-btn">Buy now</button>
+          </article>
+
+          <article class="card buy-card popular">
+            <span class="popular-flag">POPULAR</span>
+            <span class="buy-coin" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#coinGold)"/><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/><path d="M14.6 9.8a3.4 3.4 0 1 0 0 4.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="buy-amount">300</span>
+            <span class="buy-label">Whisper Coins</span>
+            <span class="buy-price">₦3,000</span>
+            <button class="btn btn-primary btn-sm buy-btn">Buy now</button>
+          </article>
+
+          <article class="card buy-card">
+            <span class="buy-coin" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#coinGold)"/><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/><path d="M14.6 9.8a3.4 3.4 0 1 0 0 4.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="buy-amount">500</span>
+            <span class="buy-label">Whisper Coins</span>
+            <span class="buy-price">₦5,000</span>
+            <button class="btn btn-primary btn-sm buy-btn">Buy now</button>
+          </article>
+
+          <article class="card buy-card">
+            <span class="buy-coin" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#coinGold)"/><circle cx="12" cy="12" r="7" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/><path d="M14.6 9.8a3.4 3.4 0 1 0 0 4.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="buy-amount">1,000</span>
+            <span class="buy-label">Whisper Coins</span>
+            <span class="buy-price">₦10,000</span>
+            <button class="btn btn-primary btn-sm buy-btn">Buy now</button>
+          </article>
+        </div>
+        <p class="pay-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          Charged via Paystack
+        </p>
+
+        <!-- Wallet history -->
+        <div class="s-row">
+          <span class="s-label">WALLET HISTORY</span>
+          <span class="count">4 of 20+</span>
+        </div>
+        <article class="card hist-row">
+          <span class="chip chip-purple" style="width:32px;height:32px;border-radius:9px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          </span>
+          <div class="hist-copy">
+            <span class="hist-title">Unlock hint</span>
+            <span class="hist-date">Sep 16, 2026</span>
+          </div>
+          <span class="hist-amt neg">−5</span>
+        </article>
+        <article class="card hist-row">
+          <span class="chip chip-gold" style="width:32px;height:32px;border-radius:9px">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="url(#coinGold)"/><path d="M14.4 9.9a3 3 0 1 0 0 4.2" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </span>
+          <div class="hist-copy">
+            <span class="hist-title">Coin purchase</span>
+            <span class="hist-date">Sep 12, 2026</span>
+          </div>
+          <span class="hist-amt pos">+300</span>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom navigation -->
+  <nav class="tabbar" role="tablist" aria-label="Primary">
+    <button class="tab-item active" role="tab" data-tab="home" aria-selected="true">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10.5 9-7.5 9 7.5"/><path d="M5 9v12h5v-6h4v6h5V9"/></svg>
+      </span>
+      Home
+      <span class="tab-bar"></span>
+    </button>
+    <button class="tab-item" role="tab" data-tab="discover" aria-selected="false">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m14.8 9.2-1.9 4.9-4.9 1.9 1.9-4.9z"/></svg>
+      </span>
+      Discover
+      <span class="tab-bar"></span>
+    </button>
+    <button class="tab-item" role="tab" data-tab="inbox" aria-selected="false">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.4 5.6 2 12v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5l-3.4-6.4a2 2 0 0 0-1.8-1.1H7.2a2 2 0 0 0-1.8 1.1Z"/></svg>
+      </span>
+      Inbox
+      <span class="tab-bar"></span>
+    </button>
+    <button class="tab-item" role="tab" data-tab="whispers" aria-selected="false">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+        <span class="tab-dot" aria-hidden="true"></span>
+      </span>
+      Whispers
+      <span class="tab-bar"></span>
+    </button>
+    <button class="tab-item" role="tab" data-tab="coins" aria-selected="false">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M15 9.3a4.2 4.2 0 1 0 0 5.4"/></svg>
+      </span>
+      Coins
+      <span class="tab-bar"></span>
+    </button>
+  </nav>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 14 10l7.5 2-7.5 2-2 7.5L12 14l-7.5-2L12 10Z"/></svg>
+    <span id="toast-text"></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (sel, el) { return (el || document).querySelector(sel); };
+  var $$ = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
+
+  /* ---------------- Tab navigation ---------------- */
+  var activeTab = "home";
+  function switchTab(name) {
+    var target = $("#screen-" + name);
+    if (!target) return;
+    if (name === activeTab) {
+      target.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    activeTab = name;
+    $$(".screen").forEach(function (s) {
+      s.classList.toggle("active", s.id === "screen-" + name);
+    });
+    $$(".tab-item").forEach(function (t) {
+      var on = t.getAttribute("data-tab") === name;
+      t.classList.toggle("active", on);
+      t.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+  $$(".tab-item").forEach(function (t) {
+    t.addEventListener("click", function () { switchTab(t.getAttribute("data-tab")); });
+  });
+  $$("[data-go]").forEach(function (el) {
+    el.addEventListener("click", function () { switchTab(el.getAttribute("data-go")); });
+  });
+
+  /* ---------------- Toast ---------------- */
+  var toastEl = $("#toast");
+  var toastText = $("#toast-text");
+  var toastTimer = null;
+  function toast(msg) {
+    toastText.textContent = msg;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1900);
+  }
+  $$("[data-toast]").forEach(function (el) {
+    el.addEventListener("click", function () { toast(el.getAttribute("data-toast")); });
+  });
+
+  /* ---------------- Clipboard ---------------- */
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+  function flashLabel(btn, label, ms) {
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = "1";
+    var keepIcon = btn.querySelector("svg");
+    var iconHtml = keepIcon ? keepIcon.outerHTML : "";
+    var original = btn.innerHTML;
+    btn.innerHTML = (iconHtml ? iconHtml + " " : "") + label;
+    setTimeout(function () {
+      btn.innerHTML = original;
+      delete btn.dataset.busy;
+    }, ms || 1500);
+  }
+
+  var WALLET_ADDRESS = "WHISPERS – 7YSK – EA2V – DVB1 – QCEP";
+  var WHISPER_LINK = "https://whisper.app/u/fonzie";
+
+  /* Copy address — label flips to "Copied!" for 1.5s */
+  var copyAddress = $("#copy-address");
+  copyAddress.addEventListener("click", function () {
+    copyText(WALLET_ADDRESS);
+    flashLabel(copyAddress, "Copied!", 1500);
+  });
+
+  /* Inbox link copy + share */
+  var copyLink = $("#copy-link");
+  copyLink.addEventListener("click", function () {
+    copyText(WHISPER_LINK);
+    flashLabel(copyLink, "Copied!", 1500);
+  });
+  $("#share-link").addEventListener("click", function () {
+    if (navigator.share) {
+      navigator.share({ title: "Whisper", text: "Send me an anonymous whisper ✦", url: WHISPER_LINK }).catch(function () {});
+    } else {
+      copyText(WHISPER_LINK);
+      toast("Link copied — whisper.app/u/fonzie");
+    }
+  });
+  $("#hero-share").addEventListener("click", function () {
+    copyText(WHISPER_LINK);
+    toast("Link copied — whisper.app/u/fonzie");
+  });
+
+  /* ---------------- Buy coins — "Added!" confirmation ---------------- */
+  $$(".buy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      flashLabel(btn, "Added!", 1500);
+    });
+  });
+
+  /* ---------------- Feed sort tabs ---------------- */
+  $$(".feed-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      var row = tab.parentElement;
+      $$(".feed-tab", row).forEach(function (t) {
+        var on = t === tab;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    });
+  });
+
+  /* ---------------- Heart likes ---------------- */
+  $$(".like-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var liked = btn.classList.toggle("liked");
+      btn.setAttribute("aria-pressed", liked ? "true" : "false");
+      var count = $(".like-count", btn);
+      if (count) {
+        var n = parseInt(count.textContent, 10) || 0;
+        count.textContent = String(Math.max(0, n + (liked ? 1 : -1)));
+      }
+    });
+  });
+
+  /* ---------------- Whispers segmented control ---------------- */
+  var segButtons = $$("#whisper-seg button");
+  segButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      segButtons.forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      var seg = btn.getAttribute("data-seg");
+      $$(".w-panel").forEach(function (p) {
+        if (p.getAttribute("data-panel") === seg) p.removeAttribute("hidden");
+        else p.setAttribute("hidden", "");
+      });
+    });
+  });
+
+  /* ---------------- Inbox reveal ---------------- */
+  $$(".reveal-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest(".w-card");
+      var msg = $(".w-msg", card);
+      var revealed = msg.classList.toggle("revealed");
+      btn.textContent = revealed ? "Hide" : "Tap to reveal";
+    });
+  });
+
+  /* ---------------- Unlock hint ---------------- */
+  $$(".unlock-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (btn.dataset.busy) return;
+      var card = btn.closest(".recv");
+      var text = $(".recv-text", card);
+      if (text) text.classList.remove("blurred");
+      btn.dataset.busy = "1";
+      btn.classList.add("done");
+      btn.innerHTML = "Unlocked";
+      toast("Hint unlocked · −5 coins");
+    });
+  });
+
+  /* ---------------- Coins back + Discover search ---------------- */
+  $("#coins-back").addEventListener("click", function () { switchTab("home"); });
+  var searchInput = $("#discover-search");
+  searchInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && searchInput.value.trim()) {
+      toast("Searching \u201C" + searchInput.value.trim() + "\u201D\u2026");
+    }
+  });
+})();
+</script>
+</body>
+</html>

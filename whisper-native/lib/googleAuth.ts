@@ -72,6 +72,20 @@ export const SIGNUPS_OPEN = process.env.EXPO_PUBLIC_SIGNUPS_OPEN === "true";
 export const SIGNUPS_CLOSED = !SIGNUPS_OPEN;
 
 /**
+ * What the gate says, verbatim from the web's `lib/signupGate.ts`.
+ *
+ * Kept beside the flag rather than in the screen, for the same reason the web
+ * keeps it beside its own: every surface that turns a new user away has to say
+ * the same thing, and a second copy of the sentence is how the two clients start
+ * disagreeing about whether the product is open.
+ */
+export const SIGNUP_GATE_COPY = {
+  title: "Coming Soon",
+  body: "Whisper is in private testing right now, so new accounts aren't open just yet. Leave your name at the door — we're opening to everyone soon.",
+  note: "Already have an account? You can still log in as normal.",
+} as const;
+
+/**
  * Run the native picker and exchange the result for a Supabase session.
  *
  * Resolves with `{ cancelled: true }` when the user backs out of the picker —

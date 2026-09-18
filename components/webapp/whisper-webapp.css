@@ -1,0 +1,1419 @@
+/* ==========================================================================
+   WHISPER ANONYMOUS — WEB APP (in-page 5-tab experience)
+   --------------------------------------------------------------------------
+   Scoped stylesheet for the content area below the site navbar. Every selector
+   is prefixed with `.wwa` so nothing leaks into the rest of the app, and every
+   brand color below is a hardcoded literal per the design system — no CSS
+   variables for brand colors anywhere in this file.
+   ========================================================================== */
+
+/* --- Page shell (below the existing fixed site navbar) ------------------- */
+
+.wwa-page {
+  background: #0a0a0f;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  /* The site navbar is fixed; this clears it without touching it. */
+  padding-top: 96px;
+  overflow: clip;
+}
+
+.wwa {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0a0a0f;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+/* Scrollable tab content: inner scroller with a hidden scrollbar. */
+.wwa-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.wwa-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.wwa-container {
+  width: 100%;
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.wwa-panels {
+  padding-top: 24px;
+  padding-bottom: 56px;
+}
+
+/* Tab switch transition: opacity fade + slight rise, 150ms ease. */
+.wwa-panel {
+  animation: wwaFadeSlide 150ms ease;
+}
+
+@keyframes wwaFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* --- In-page tab bar (sticky, sits directly below the site navbar) ------- */
+
+.wwa-tabbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #0a0a0f;
+  border-bottom: 0.5px solid #1a1a25;
+}
+
+.wwa-tabbar-inner {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.wwa-tabbar-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.wwa-tab {
+  position: relative;
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px 16px 13px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #888888;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.wwa-tab:hover {
+  color: #ffffff;
+}
+
+.wwa-tab.is-active {
+  color: #a78bfa;
+  border-bottom: 2px solid #7c3aed;
+}
+
+/* Red notification badge dot on the Whispers tab — always visible. */
+.wwa-tab-dot {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+  pointer-events: none;
+}
+
+/* --- Primitives ---------------------------------------------------------- */
+
+.wwa-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #444444;
+}
+
+.wwa-card {
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.wwa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 11px 18px;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 150ms ease, filter 150ms ease, background-color 150ms ease;
+}
+
+.wwa-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.wwa-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.wwa-btn-primary {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  border: none;
+  color: #ffffff;
+}
+
+.wwa-btn-ghost {
+  background: rgba(255, 255, 255, 0.05);
+  border: 0.5px solid #333333;
+  color: #cccccc;
+}
+
+.wwa-btn-sm {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.wwa-btn-block {
+  width: 100%;
+}
+
+.wwa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.wwa-badge-purple {
+  background: rgba(124, 58, 237, 0.15);
+  border: 0.5px solid rgba(124, 58, 237, 0.45);
+  color: #a78bfa;
+}
+
+.wwa-badge-pink {
+  background: rgba(219, 39, 119, 0.14);
+  border: 0.5px solid rgba(219, 39, 119, 0.45);
+  color: #f472b6;
+}
+
+.wwa-badge-yellow {
+  background: rgba(234, 179, 8, 0.12);
+  border: 0.5px solid rgba(234, 179, 8, 0.45);
+  color: #facc15;
+}
+
+.wwa-badge-green {
+  background: rgba(34, 197, 94, 0.12);
+  border: 0.5px solid rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+
+.wwa-badge-red {
+  background: rgba(239, 68, 68, 0.12);
+  border: 0.5px solid rgba(239, 68, 68, 0.5);
+  color: #f87171;
+}
+
+.wwa-badge-blue {
+  background: rgba(59, 130, 246, 0.12);
+  border: 0.5px solid rgba(59, 130, 246, 0.45);
+  color: #93c5fd;
+}
+
+.wwa-badge-gradient {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  border: none;
+  color: #ffffff;
+}
+
+.wwa-inset {
+  background: rgba(0, 0, 0, 0.35);
+  border: 0.5px solid #2a2a3a;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: #cccccc;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.wwa-inset::-webkit-scrollbar {
+  display: none;
+}
+
+.wwa-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.wwa-avatar-orange {
+  background: linear-gradient(135deg, #f97316, #ef4444);
+}
+
+.wwa-avatar-blue {
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+}
+
+.wwa-avatar-purple {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+}
+
+.wwa-avatar-dim {
+  background: linear-gradient(135deg, #3a3a4a, #23232e);
+  filter: blur(1.5px);
+}
+
+.wwa-blur {
+  filter: blur(4px);
+  user-select: none;
+  pointer-events: none;
+}
+
+.wwa-section {
+  margin-top: 28px;
+}
+
+.wwa-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.wwa-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #a78bfa;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wwa-view-all:hover {
+  text-decoration: underline;
+}
+
+/* --- Home hero ----------------------------------------------------------- */
+
+.wwa-hero {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(124, 58, 237, 0.38), transparent 55%),
+    linear-gradient(135deg, #170a2c, #120722);
+  border: 0.5px solid #3d1a6e;
+  border-radius: 18px;
+  padding: 26px 24px;
+  box-shadow: 0 12px 44px rgba(124, 58, 237, 0.18);
+}
+
+.wwa-hero-title {
+  margin: 12px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.wwa-hero-sub {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: #888888;
+}
+
+.wwa-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* --- Stats row ----------------------------------------------------------- */
+
+.wwa-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.wwa-stat-value {
+  display: block;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.wwa-stat-name {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-stat-delta {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wwa-stat-delta.is-green {
+  color: #22c55e;
+}
+
+.wwa-stat-delta.is-muted {
+  color: #555555;
+}
+
+/* --- Explore strip ------------------------------------------------------- */
+
+.wwa-duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.wwa-tap-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 16px;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.wwa-tap-card:hover {
+  border-color: #2a2a3a;
+  transform: translateY(-1px);
+}
+
+.wwa-tap-card:active {
+  transform: scale(0.99);
+}
+
+.wwa-tap-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.wwa-tap-icon.is-purple {
+  background: rgba(124, 58, 237, 0.15);
+  border: 0.5px solid rgba(124, 58, 237, 0.4);
+  color: #a78bfa;
+}
+
+.wwa-tap-icon.is-blue {
+  background: rgba(59, 130, 246, 0.13);
+  border: 0.5px solid rgba(59, 130, 246, 0.4);
+  color: #93c5fd;
+}
+
+.wwa-tap-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.wwa-tap-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-tap-chevron {
+  margin-left: auto;
+  flex: none;
+  color: #555555;
+}
+
+/* --- Feed ---------------------------------------------------------------- */
+
+.wwa-feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.wwa-feed-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.wwa-feedtabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.wwa-feedtabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wwa-feedtab {
+  flex: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: transparent;
+  border: 0.5px solid transparent;
+  color: #888888;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.wwa-feedtab:hover {
+  color: #ffffff;
+}
+
+.wwa-feedtab.is-active {
+  color: #ffffff;
+  background: rgba(124, 58, 237, 0.18);
+  border-color: rgba(124, 58, 237, 0.45);
+}
+
+.wwa-feed-list {
+  display: grid;
+  gap: 12px;
+}
+
+.wwa-post-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.wwa-post-who {
+  min-width: 0;
+  flex: 1;
+}
+
+.wwa-post-user {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wwa-post-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555555;
+}
+
+.wwa-post-body {
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: #ffffff;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.wwa-post-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 0.5px solid #1e1e28;
+}
+
+.wwa-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #888888;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.wwa-action:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.wwa-action.is-liked {
+  color: #db2777;
+}
+
+.wwa-action.is-liked:hover {
+  color: #f472b6;
+}
+
+.wwa-action.is-static {
+  cursor: default;
+}
+
+.wwa-action.is-static:hover {
+  color: #888888;
+  background: none;
+}
+
+/* --- Coins preview strip (Home) ------------------------------------------ */
+
+.wwa-coins-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.wwa-coin-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #eab308, #f97316);
+  color: #1a1005;
+  box-shadow: 0 6px 20px rgba(234, 179, 8, 0.25);
+}
+
+.wwa-coins-balance {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.wwa-coins-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-coins-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+/* --- Live teaser row ----------------------------------------------------- */
+
+.wwa-live-row {
+  margin-top: 12px;
+}
+
+.wwa-live-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+  animation: wwaPulse 1.6s ease infinite;
+}
+
+@keyframes wwaPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+/* --- Page headers (Discover / Inbox / Whispers / Coins) ------------------- */
+
+.wwa-page-head {
+  margin-bottom: 20px;
+}
+
+.wwa-page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.wwa-page-title.is-italic {
+  font-style: italic;
+  font-weight: 800;
+}
+
+.wwa-page-sub {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: #888888;
+}
+
+/* --- Search -------------------------------------------------------------- */
+
+.wwa-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #0f0f1a;
+  border: 0.5px solid #2a2a3a;
+  border-radius: 12px;
+  padding: 12px 16px;
+  color: #555555;
+  transition: border-color 150ms ease;
+}
+
+.wwa-search:focus-within {
+  border-color: #7c3aed;
+}
+
+.wwa-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.wwa-search input::placeholder {
+  color: #555555;
+}
+
+/* --- Feature cards (Discover) -------------------------------------------- */
+
+.wwa-feature-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.wwa-feature-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+
+.wwa-feature-icon.is-purple {
+  background: rgba(124, 58, 237, 0.15);
+  border: 0.5px solid rgba(124, 58, 237, 0.4);
+  color: #a78bfa;
+}
+
+.wwa-feature-icon.is-blue {
+  background: rgba(59, 130, 246, 0.13);
+  border: 0.5px solid rgba(59, 130, 246, 0.4);
+  color: #93c5fd;
+}
+
+/* --- Mini grids (Support / Legal) ---------------------------------------- */
+
+.wwa-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.wwa-mini-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 14px 16px;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.wwa-mini-card:hover {
+  border-color: #2a2a3a;
+  transform: translateY(-1px);
+}
+
+.wwa-mini-card svg {
+  flex: none;
+  color: #a78bfa;
+}
+
+/* --- Live public feed card (Discover) ------------------------------------ */
+
+.wwa-live-card {
+  margin-top: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+/* --- Inbox --------------------------------------------------------------- */
+
+.wwa-whisper-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wwa-whisper-preview-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.wwa-whisper-preview-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.wwa-whisper-preview-time {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555555;
+}
+
+.wwa-whisper-revealed {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  background: rgba(124, 58, 237, 0.08);
+  border: 0.5px solid rgba(124, 58, 237, 0.3);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #ffffff;
+}
+
+.wwa-link-card {
+  margin-top: 28px;
+}
+
+.wwa-link-card-title {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.wwa-link-card-box {
+  margin-top: 12px;
+}
+
+.wwa-link-card-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.wwa-link-card-actions .wwa-btn {
+  flex: 1;
+}
+
+/* --- Whispers ------------------------------------------------------------ */
+
+.wwa-activity-pill {
+  font-size: 12px;
+}
+
+.wwa-segmented {
+  display: flex;
+  gap: 4px;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 12px;
+  padding: 4px;
+  margin-top: 4px;
+}
+
+.wwa-segmented-btn {
+  flex: 1;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: transparent;
+  color: #888888;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.wwa-segmented-btn:hover {
+  color: #ffffff;
+}
+
+.wwa-segmented-btn.is-active {
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+.wwa-whisper-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.wwa-whisper-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wwa-whisper-lock {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(124, 58, 237, 0.12);
+  border: 0.5px solid rgba(124, 58, 237, 0.35);
+  color: #a78bfa;
+}
+
+.wwa-whisper-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.wwa-whisper-time {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555555;
+}
+
+.wwa-whisper-preview-line {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #888888;
+}
+
+.wwa-whisper-hint {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: rgba(34, 197, 94, 0.07);
+  border: 0.5px solid rgba(34, 197, 94, 0.3);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4ade80;
+}
+
+.wwa-whisper-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.wwa-whisper-actions .wwa-btn {
+  flex: 1;
+}
+
+.wwa-reply-box {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.wwa-reply-box input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.3);
+  border: 0.5px solid #2a2a3a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  outline: none;
+}
+
+.wwa-reply-box input::placeholder {
+  color: #555555;
+}
+
+.wwa-reply-box input:focus {
+  border-color: #7c3aed;
+}
+
+.wwa-sent-to {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a78bfa;
+}
+
+.wwa-sent-text {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #ffffff;
+}
+
+.wwa-activity-card {
+  margin-top: 16px;
+}
+
+.wwa-activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  margin-top: 12px;
+  text-align: center;
+}
+
+.wwa-activity-stat {
+  flex: 1;
+}
+
+.wwa-activity-value {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.wwa-activity-name {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555555;
+}
+
+/* --- Coins --------------------------------------------------------------- */
+
+.wwa-wallet {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(124, 58, 237, 0.32), transparent 52%),
+    radial-gradient(circle at 8% 100%, rgba(219, 39, 119, 0.24), transparent 55%),
+    linear-gradient(135deg, #12091f, #1f0a3a);
+  border: 0.5px solid #3d1a6e;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 12px 48px rgba(124, 58, 237, 0.2);
+}
+
+.wwa-wallet-balance-label {
+  display: block;
+  margin-top: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-wallet-balance {
+  display: block;
+  margin-top: 4px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.wwa-wallet-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-wallet-address {
+  margin-top: 16px;
+}
+
+.wwa-wallet-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.wwa-wallet-actions .wwa-btn {
+  flex: 1;
+}
+
+.wwa-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.wwa-pack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  background: #0f0f1a;
+  border: 0.5px solid #1e1e28;
+  border-radius: 14px;
+  padding: 20px 16px 16px;
+}
+
+.wwa-pack.is-popular {
+  border: 0.5px solid #7c3aed;
+  box-shadow: 0 0 24px rgba(124, 58, 237, 0.18);
+}
+
+.wwa-pack-flag {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.wwa-pack-amount {
+  display: block;
+  margin-top: 10px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.wwa-pack-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #888888;
+}
+
+.wwa-pack-price {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #a78bfa;
+}
+
+.wwa-pack .wwa-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.wwa-pay-note {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555555;
+}
+
+.wwa-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.wwa-history-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #555555;
+}
+
+.wwa-history-list {
+  display: grid;
+  gap: 10px;
+}
+
+.wwa-history-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wwa-history-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 0.5px solid #2a2a3a;
+  color: #a78bfa;
+}
+
+.wwa-history-icon.is-green {
+  color: #4ade80;
+}
+
+.wwa-history-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.wwa-history-date {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555555;
+}
+
+.wwa-history-delta {
+  margin-left: auto;
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wwa-history-delta.is-red {
+  color: #ef4444;
+}
+
+.wwa-history-delta.is-green {
+  color: #22c55e;
+}
+
+/* --- Toast --------------------------------------------------------------- */
+
+.wwa-toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  max-width: calc(100vw - 48px);
+  background: #13131f;
+  border: 0.5px solid #2a2a3a;
+  border-radius: 12px;
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  animation: wwaToastIn 180ms ease;
+}
+
+@keyframes wwaToastIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* --- Empty search -------------------------------------------------------- */
+
+.wwa-empty {
+  margin-top: 20px;
+  text-align: center;
+  padding: 32px 16px;
+  font-size: 14px;
+  color: #555555;
+}
+
+/* --- Responsive: columns collapse below 600px ---------------------------- */
+
+@media (max-width: 600px) {
+  .wwa-page {
+    padding-top: 88px;
+  }
+
+  .wwa-panels {
+    padding-top: 18px;
+  }
+
+  .wwa-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wwa-duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wwa-mini-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wwa-pack-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wwa-coins-strip {
+    flex-wrap: wrap;
+  }
+
+  .wwa-coins-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .wwa-coins-actions .wwa-btn {
+    flex: 1;
+  }
+
+  .wwa-whisper-preview {
+    flex-wrap: wrap;
+  }
+
+  .wwa-whisper-preview .wwa-btn {
+    width: 100%;
+  }
+
+  .wwa-hero-title {
+    font-size: 23px;
+  }
+
+  .wwa-wallet-balance {
+    font-size: 30px;
+  }
+}
+
+/* --- Reduced motion ------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .wwa-panel {
+    animation: none;
+  }
+
+  .wwa-live-dot {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+  }
+
+  .wwa-toast {
+    animation: none;
+  }
+
+  .wwa-btn,
+  .wwa-tab,
+  .wwa-tap-card,
+  .wwa-mini-card,
+  .wwa-action,
+  .wwa-feedtab,
+  .wwa-segmented-btn {
+    transition: none;
+  }
+}

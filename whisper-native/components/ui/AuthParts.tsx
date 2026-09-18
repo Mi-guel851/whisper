@@ -1,0 +1,413 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+
+import { GradientText } from "@/components/GradientText";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { AUTH } from "./tokens";
+
+/**
+ * AUTH PARTS — the pieces an auth screen is assembled from, besides the shell.
+ *
+ * Every one of these exists because the brief for the auth screens is a
+ * *hierarchy*, not a layout: the same heading sizes, the same "or" divider, the
+ * same gradient link in the swap line, the same banner for an error, on every
+ * screen. Keeping them here is what stops Login and Forgot Password from
+ * drifting a font size apart the next time either is touched — the same argument
+ * `components/glass/index.tsx` makes for the app's cards.
+ *
+ * Gradient links are a row of `GradientText` + `Text`, not nested `<Text>`:
+ * gradient text is a `MaskedView`, which is a view and cannot live inside a text
+ * run. The row wraps, so a long line still centres correctly on a small phone.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Heading                                                             */
+/* ------------------------------------------------------------------ */
+
+export function AuthHeading({
+  title,
+  subtitle,
+  size = AUTH.titleSize,
+  align = "left",
+  style,
+}: {
+  title: string;
+  subtitle?: string;
+  /** 22 for a form, 24 for the screen a user lands on first. */
+  size?: number;
+  align?: "left" | "center";
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[align === "center" && styles.centered, style]}>
+      <Text style={[styles.title, { fontSize: size }, align === "center" && styles.centeredText]}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text style={[styles.subtitle, align === "center" && styles.centeredText]}>{subtitle}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Divider                                                             */
+/* ------------------------------------------------------------------ */
+
+/** The thin rule with "or" in the middle, between the two doors. */
+export function AuthDivider({ label = "or", style }: { label?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.dividerRow, style]}>
+      <View style={styles.dividerLine} />
+      <Text style={styles.dividerLabel}>{label}</Text>
+      <View style={styles.dividerLine} />
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Swap line                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * "Already have an account? **Login**" — the link in gradient text, because it
+ * is the way off this screen and should read as the same material as a CTA.
+ */
+export function AuthSwap({
+  text,
+  linkLabel,
+  onPress,
+  style,
+}: {
+  text: string;
+  linkLabel: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.swapRow, style]}>
+      <Text style={styles.swapText}>{text}</Text>
+      <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={linkLabel}>
+        <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.swapLink}>
+          {linkLabel}
+        </GradientText>
+      </Pressable>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Terms                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The consent line, tiny and centred, with gradient links.
+ *
+ * Both documents open **in the app** (`/legal?slug=…`) rather than in a browser:
+ * the text is the web's own, extracted verbatim into `lib/legal.ts`, and leaving
+ * the app to read the terms you are about to agree to is a worse journey than
+ * the one the complete-profile consent tick already uses.
+ */
+export function TermsLine({
+  onTerms,
+  onPrivacy,
+  lead = "By signing up you agree to our ",
+  termsLabel = "Terms of Service",
+  privacyLabel = "Privacy Policy",
+  style,
+}: {
+  onTerms: () => void;
+  onPrivacy: () => void;
+  lead?: string;
+  termsLabel?: string;
+  privacyLabel?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.termsRow, style]}>
+      <Text style={styles.termsText}>{lead}</Text>
+      <Pressable onPress={onTerms} hitSlop={6} accessibilityRole="link" accessibilityLabel={termsLabel}>
+        <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.termsLink}>
+          {termsLabel}
+        </GradientText>
+      </Pressable>
+      <Text style={styles.termsText}> and </Text>
+      <Pressable onPress={onPrivacy} hitSlop={6} accessibilityRole="link" accessibilityLabel={privacyLabel}>
+        <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.termsLink}>
+          {privacyLabel}
+        </GradientText>
+      </Pressable>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Banners                                                             */
+/* ------------------------------------------------------------------ */
+
+export type AuthBannerTone = "error" | "info" | "warning";
+
+/**
+ * Inline error / notice. Never an alert: an alert on an auth screen is a
+ * interruption for something the user can read in place, and it hides the field
+ * that caused it.
+ */
+export function AuthBanner({
+  tone = "error",
+  children,
+  icon,
+  style,
+}: {
+  tone?: AuthBannerTone;
+  children: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const palette =
+    tone === "error"
+      ? { bg: "rgba(239,68,68,0.10)", border: "rgba(239,68,68,0.22)", text: "#FCA5A5", glyph: COLORS.danger }
+      : tone === "warning"
+        ? { bg: "rgba(245,158,11,0.10)", border: "rgba(245,158,11,0.28)", text: COLORS.warning, glyph: COLORS.warning }
+        : { bg: "rgba(34,211,238,0.08)", border: "rgba(34,211,238,0.20)", text: COLORS.cyan, glyph: COLORS.cyan };
+
+  const name = icon ?? (tone === "error" ? "alert-circle" : tone === "warning" ? "construct-outline" : "information-circle-outline");
+
+  return (
+    <View
+      style={[styles.banner, { backgroundColor: palette.bg, borderColor: palette.border }, style]}
+      accessibilityRole={tone === "error" ? "alert" : undefined}
+    >
+      <Ionicons name={name} size={16} color={palette.glyph} style={styles.bannerIcon} />
+      <Text style={[styles.bannerText, { color: palette.text }]}>{children}</Text>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Back                                                                */
+/* ------------------------------------------------------------------ */
+
+/** Top-left way back, the one the site's `.auth-back` draws. */
+export function AuthBackButton({
+  label = "Back",
+  onPress,
+  style,
+}: {
+  label?: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable
+      /* No tick here on purpose: the app's other back buttons (legal, help,
+         support, feedback, favorites) navigate silently, and a back chevron that
+         buzzes while nothing else in the app does is an inconsistency, not a
+         nicety. Haptics belong to the CTAs — `AuthButton` fires one on every
+         press, through `vibrate("tap")`, which is impactAsync(Light) on iOS and
+         CLOCK_TICK on Android, and is switched off by the user's own haptics
+         setting. */
+      onPress={onPress}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.back, pressed && styles.backPressed, style]}
+    >
+      <View style={styles.backCircle}>
+        <Ionicons name="chevron-back" size={17} color={AUTH.textOnAuth} />
+      </View>
+      <Text style={styles.backText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Picker field                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A pressable that looks exactly like a `GlowInput` — for the choices that are
+ * not text (the country picker on complete-profile). A select that does not
+ * match the fields beside it reads as a different form.
+ */
+export function PickerField({
+  label,
+  value,
+  leading,
+  onPress,
+  placeholder,
+  icon = "chevron-down",
+  style,
+}: {
+  label?: string;
+  value: string;
+  /** Emoji flag, or any short leading node. */
+  leading?: string;
+  onPress: () => void;
+  placeholder?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const styles = useStyles(makeThemedStyles);
+  return (
+    <View style={style}>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label ? `${label}: ${value}` : value}
+        style={({ pressed }) => [styles.picker, pressed && styles.pickerPressed]}
+      >
+        {leading ? <Text style={styles.pickerLeading}>{leading}</Text> : null}
+        <Text style={[styles.pickerValue, !value && styles.pickerPlaceholder]} numberOfLines={1}>
+          {value || placeholder || "Select"}
+        </Text>
+        <Ionicons name={icon} size={16} color={COLORS.subtle} />
+      </Pressable>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Styles                                                              */
+/* ------------------------------------------------------------------ */
+
+const styles = StyleSheet.create({
+  centered: { alignItems: "center" },
+  centeredText: { textAlign: "center" },
+
+  title: {
+    color: AUTH.textOnAuth,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+    lineHeight: 30,
+  },
+  subtitle: {
+    color: AUTH.textOnAuth,
+    opacity: 0.5,
+    fontSize: AUTH.subtitleSize,
+    fontWeight: "500",
+    lineHeight: 19,
+    marginTop: 5,
+  },
+
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: AUTH.ghostBorder,
+  },
+  dividerLabel: {
+    color: "rgba(255,255,255,0.45)",
+    fontSize: 12,
+    fontWeight: "600",
+    textTransform: "lowercase",
+    letterSpacing: 0.4,
+  },
+
+  swapRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swapText: {
+    color: AUTH.textOnAuth,
+    opacity: 0.55,
+    fontSize: AUTH.subtitleSize + 0.5,
+    fontWeight: "500",
+  },
+  swapLink: {
+    fontSize: AUTH.subtitleSize + 0.5,
+    fontWeight: "700",
+    letterSpacing: -0.2,
+  },
+
+  termsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  termsText: {
+    color: "rgba(255,255,255,0.38)",
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  termsLink: {
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 16,
+    letterSpacing: 0,
+  },
+
+  banner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
+  bannerIcon: { marginTop: 1 },
+  bannerText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },
+
+  back: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    alignSelf: "flex-start",
+    paddingVertical: 4,
+    paddingRight: 10,
+  },
+  backPressed: { opacity: 0.6 },
+  backCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+  },
+  backText: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+});
+
+/** The picker mirrors `GlowInput`'s frame, so it has to follow the live theme
+    the way that component does. */
+const makeThemedStyles = () => {
+  const isDark = GLASS.tint === "dark";
+  const subtle = GLASS_LEVELS.subtle;
+
+  return StyleSheet.create({
+    label: {
+      color: COLORS.muted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.7,
+      marginBottom: 7,
+      marginLeft: 4,
+    },
+    picker: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      minHeight: 50,
+      paddingHorizontal: 14,
+      borderRadius: AUTH.inputRadius,
+      borderWidth: 1,
+      borderColor: isDark ? AUTH.inputRest : "rgba(22,23,44,0.12)",
+      backgroundColor: isDark ? subtle.backgroundDark : subtle.backgroundLight,
+      overflow: "hidden",
+    },
+    pickerPressed: { opacity: 0.85 },
+    pickerLeading: { fontSize: 18 },
+    pickerValue: { flex: 1, color: COLORS.text, fontSize: 15.5, fontWeight: "600" },
+    pickerPlaceholder: { color: COLORS.placeholder, fontWeight: "500" },
+  });
+};

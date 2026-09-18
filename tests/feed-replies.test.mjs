@@ -32,8 +32,10 @@ function render(expanded, replyOpen = {}) {
     node: tree, depth: 0,
     controller: {
       myId: 'viewer', replyCost: 0, reducedMotion: true, expanded, replyOpen,
-      likeCount: {}, liked: {}, replyText: {}, replySending: {}, threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
-      onToggleLike: noop, onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop, onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop, onOpenImage: noop, onOpenMenu: noop,
+      likeCount: {}, liked: {}, repostCount: {}, reposted: {}, savedIds: new Set(), quotes: {}, translateNonce: {},
+      replyText: {}, replySending: {}, threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
+      onToggleLike: noop, onToggleRepost: noop, onOpenRepost: noop, onOpenAnalytics: noop, onQuote: noop, onToggleSave: noop,
+      onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop, onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop, onOpenImage: noop, onOpenMenu: noop,
     },
   }));
 }
@@ -63,11 +65,13 @@ function renderFriend(state) {
     node: make('author-1'), depth: 0,
     controller: {
       myId: 'viewer', replyCost: 0, reducedMotion: true,
-      expanded: {}, replyOpen: {}, likeCount: {}, liked: {}, replyText: {}, replySending: {},
+      expanded: {}, replyOpen: {}, likeCount: {}, liked: {}, repostCount: {}, reposted: {}, savedIds: new Set(), quotes: {}, translateNonce: {},
+      replyText: {}, replySending: {},
       threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
       friendStates: state ? { 'author-1': state } : {},
       onFriendAction: noop,
-      onToggleLike: noop, onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop,
+      onToggleLike: noop, onToggleRepost: noop, onOpenRepost: noop, onOpenAnalytics: noop, onQuote: noop, onToggleSave: noop,
+      onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop,
       onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop,
       onOpenImage: noop, onOpenMenu: noop,
     },

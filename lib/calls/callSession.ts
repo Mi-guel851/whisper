@@ -60,7 +60,23 @@ import { supabase } from "@/lib/supabase/client";
  * answer its own renegotiation. React sees an immutable snapshot per change.
  */
 
-export type CallStatus = "idle" | "outgoing" | "incoming" | "connecting" | "in_call";
+export type CallStatus =
+  | "idle"
+  | "outgoing"
+  | "incoming"
+  | "connecting"
+  | "reconnecting"
+  | "in_call";
+
+/** Safe (non-credential) ICE connection diagnostics for the UI/Diagnostic panel. */
+export type IceDiagnostics = {
+  iceConnectionState: RTCPeerConnectionState | RTCIceConnectionState | null;
+  connectionState: RTCPeerConnectionState | null;
+  signalingState: RTCSignalingState | null;
+  iceGatheringState: RTCIceGatheringState | null;
+  /** Candidate type of the selected pair: host/srflx/prflx/relay, or null. */
+  selectedCandidateType: "host" | "srflx" | "prflx" | "relay" | null;
+};
 
 /** What the UI renders from. Immutable between publishes. */
 export type CallSnapshot = {
@@ -76,11 +92,22 @@ export type CallSnapshot = {
   muted: boolean;
   speakerSupported: boolean;
   speakerOn: boolean;
+  videoEnabled: boolean;
+  videoSupported: boolean;
+  cameraOn: boolean;
   /** Collapsed into the floating top pill instead of taking the screen. */
   minimized: boolean;
   /** Prefetched peer display for instant call screen (FCM caller_name/avatar) */
   peerName: string | null;
   peerAvatar: string | null;
+  /** Safe ICE / connection diagnostics — never includes credentials or SDP. */
+  ice: IceDiagnostics;
+  /** Local MediaStream (for local camera preview + mute state). */
+  localStream: MediaStream | null;
+  /** Remote MediaStream (for remote audio/video rendering). */
+  remoteStream: MediaStream | null;
+  /** Audio analyser node for waveform visualization (in_call only). */
+  audioAnalyser: AnalyserNode | null;
 };
 
 /** A ring handed over from a `notifications` row or a push tap. */
@@ -172,9 +199,22 @@ const IDLE: CallSnapshot = {
   muted: false,
   speakerSupported: false,
   speakerOn: false,
+  videoEnabled: false,
+  videoSupported: false,
+  cameraOn: false,
   minimized: false,
   peerName: null,
   peerAvatar: null,
+  ice: {
+    iceConnectionState: null,
+    connectionState: null,
+    signalingState: null,
+    iceGatheringState: null,
+    selectedCandidateType: null,
+  },
+  localStream: null,
+  remoteStream: null,
+  audioAnalyser: null,
 };
 
 /**
@@ -222,6 +262,7 @@ class CallSession {
 
   private pc: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
+  private remoteStream: MediaStream | null = null;
   private remoteAudio: HTMLAudioElement | null = null;
   private pendingOfferSdp: string | null = null;
   /** ICE from the peer that landed before the remote description was set. */
@@ -233,6 +274,10 @@ class CallSession {
   private incomingCallId: string | null = null;
   private finalized = false;
   private answered = false;
+  /** Web Audio for the voice waveform visualization. */
+  private audioContext: AudioContext | null = null;
+  private audioAnalyser: AnalyserNode | null = null;
+  private audioSource: MediaStreamAudioSourceNode | null = null;
   /**
    * Media is actually flowing. NOT the same as `answered`, and telling them
    * apart is the difference between an honest call log and a lie.
@@ -288,6 +333,13 @@ class CallSession {
       typeof window !== "undefined" &&
       typeof HTMLMediaElement !== "undefined" &&
       "setSinkId" in HTMLMediaElement.prototype;
+    /* getUserMedia video availability indicates camera support. The button
+       is hidden on devices that will always reject it. */
+    this.state.videoSupported =
+      typeof window !== "undefined" &&
+      typeof navigator !== "undefined" &&
+      !!navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === "function";
   }
 
   /* ------------------------------------------------------------------ */
@@ -344,8 +396,59 @@ class CallSession {
   };
 
   private publish() {
+    // Keep snapshot live references up-to-date for the React UI.
+    this.state.localStream = this.localStream;
+    this.state.remoteStream = this.remoteStream;
+    this.state.audioAnalyser = this.audioAnalyser;
     this.snapshot = { ...this.state };
     for (const listener of this.listeners) listener();
+  }
+
+  /** Update ICE diagnostics and publish. Safe to call repeatedly. */
+  private updateIceDiagnostics() {
+    const pc = this.pc;
+    this.state.ice = {
+      iceConnectionState: pc?.iceConnectionState ?? null,
+      connectionState: pc?.connectionState ?? null,
+      signalingState: pc?.signalingState ?? null,
+      iceGatheringState: pc?.iceGatheringState ?? null,
+      selectedCandidateType: null,
+    };
+    // Best-effort selected candidate pair via getStats (never logs/returns candidate addresses).
+    if (pc && typeof (pc as RTCPeerConnection & { getStats?: () => Promise<RTCStatsReport> }).getStats === "function") {
+      void (pc as RTCPeerConnection).getStats().then((stats) => {
+        try {
+          let candidateType: IceDiagnostics["selectedCandidateType"] = null;
+          let selectedPairId: string | null = null;
+          stats.forEach((report) => {
+            const r = report as RTCStats & { selected?: boolean; localCandidateId?: string; candidateType?: string; selectedCandidatePairId?: string; nominated?: boolean; state?: string };
+            if (r.type === "transport" && r.selectedCandidatePairId) {
+              selectedPairId = r.selectedCandidatePairId;
+            }
+            // Older spec path: nominated+succeeded candidate-pair
+            if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") {
+              selectedPairId = r.id;
+            }
+          });
+          if (selectedPairId) {
+            const pair = stats.get(selectedPairId) as RTCStats & { localCandidateId?: string } | undefined;
+            const localId = pair?.localCandidateId;
+            if (localId) {
+              const local = stats.get(localId) as RTCStats & { candidateType?: string } | undefined;
+              const ct = local?.candidateType;
+              if (ct === "host" || ct === "srflx" || ct === "prflx" || ct === "relay") {
+                candidateType = ct;
+              }
+            }
+          }
+          this.state.ice.selectedCandidateType = candidateType;
+          this.publish();
+        } catch {
+          /* getStats shape varies by browser; diagnostics are best-effort. */
+        }
+      }).catch(() => {});
+    }
+    this.publish();
   }
 
   private notice(message: string) {
@@ -725,17 +828,35 @@ class CallSession {
     this.stopIncomingVibration();
     this.stopRemoteAudioRetry();
     this.clearTimers();
+    // Tear down Web Audio analyser
+    if (this.audioSource) {
+      try { this.audioSource.disconnect(); } catch {}
+      this.audioSource = null;
+    }
+    if (this.audioAnalyser) {
+      try { this.audioAnalyser.disconnect(); } catch {}
+      this.audioAnalyser = null;
+    }
+    if (this.audioContext) {
+      try { void this.audioContext.close(); } catch {}
+      this.audioContext = null;
+    }
     if (this.pc) {
       this.pc.onicecandidate = null;
       this.pc.oniceconnectionstatechange = null;
       this.pc.ontrack = null;
       this.pc.onconnectionstatechange = null;
+      this.pc.onsignalingstatechange = null;
       this.pc.close();
       this.pc = null;
     }
     if (this.localStream) {
       this.localStream.getTracks().forEach((track) => track.stop());
       this.localStream = null;
+    }
+    if (this.remoteStream) {
+      this.remoteStream.getTracks().forEach((track) => track.stop());
+      this.remoteStream = null;
     }
     if (this.remoteAudio) {
       this.remoteAudio.srcObject = null;
@@ -756,9 +877,15 @@ class CallSession {
     this.iceRestarted = false;
     this.state.muted = false;
     this.state.speakerOn = false;
+    this.state.videoEnabled = false;
+    this.state.cameraOn = false;
     this.state.startedAt = null;
     this.state.peerName = null;
     this.state.peerAvatar = null;
+    this.state.ice = { ...IDLE.ice };
+    this.state.localStream = null;
+    this.state.remoteStream = null;
+    this.state.audioAnalyser = null;
     this.prewarmedIce = null;
     this.pendingPeerName = null;
     this.pendingPeerAvatar = null;
@@ -773,6 +900,30 @@ class CallSession {
     this.state.peerName = null;
     this.state.peerAvatar = null;
     this.setStatus("idle");
+  }
+
+  /** Wire a Web Audio analyser to the LOCAL microphone stream so the UI can
+      draw a voice waveform. Attached after the call connects (requires a
+      non-suspended AudioContext, which on mobile must be created from a user
+      gesture — Accept is exactly that). */
+  private attachAudioAnalyser(stream: MediaStream) {
+    try {
+      const AC: typeof AudioContext =
+        (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
+      const ctx = new AC();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.72;
+      src.connect(analyser);
+      this.audioContext = ctx;
+      this.audioSource = src;
+      this.audioAnalyser = analyser;
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    } catch {
+      /* Audio analyser is cosmetic; it must never block a call. */
+    }
   }
 
   /**
@@ -835,17 +986,22 @@ class CallSession {
 
   /** The call connected. Both sides land here exactly once. */
   private markConnected() {
-    if (this.state.status !== "outgoing" && this.state.status !== "connecting") return;
+    if (this.state.status === "in_call") return;
+    if (this.state.status !== "outgoing" && this.state.status !== "connecting" && this.state.status !== "reconnecting") return;
     this.answered = true;
     this.connected = true;
+    this.iceRestarted = false;
     this.debug("connected");
     stopRingTone();
     if (this.connectWatchdog) {
       clearTimeout(this.connectWatchdog);
       this.connectWatchdog = null;
     }
-    this.state.startedAt = Date.now();
+    // Attach waveform analyser on first connect (user gesture already happened on Accept/Dial).
+    if (!this.audioAnalyser && this.localStream) this.attachAudioAnalyser(this.localStream);
+    this.state.startedAt = this.state.startedAt ?? Date.now();
     this.setStatus("in_call");
+    this.updateIceDiagnostics();
     vibrate(HAPTIC.success);
   }
 
@@ -926,8 +1082,19 @@ class CallSession {
     };
 
     pc.ontrack = (event) => {
+      // Maintain a single remote MediaStream that collects all remote tracks
+      // (audio + optional video) for the UI to render.
+      const incomingStream = event.streams[0];
+      if (incomingStream) {
+        if (!this.remoteStream || this.remoteStream.id !== incomingStream.id) {
+          this.remoteStream = incomingStream;
+        }
+      } else {
+        if (!this.remoteStream) this.remoteStream = new MediaStream();
+        this.remoteStream.addTrack(event.track);
+      }
       const audio = this.ensureRemoteAudio();
-      audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+      audio.srcObject = this.remoteStream;
       void audio.play().then(
         () => {
           this.remoteAudioBlocked = false;
@@ -944,10 +1111,13 @@ class CallSession {
           this.startRemoteAudioRetry();
         }
       );
+      this.publish();
     };
 
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
+      this.debug("iceConnectionState =", state);
+      this.updateIceDiagnostics();
       /* "completed" counts as connected. Chrome reports `connected` then
          `completed` once every pair is checked, and some builds — Firefox on
          some networks, the Android WebView among them — report only
@@ -957,18 +1127,21 @@ class CallSession {
         this.markConnected();
         return;
       }
-      /* A live call that reports "checking" is mid-ICE-restart, not failing:
-         leave it alone. The old code had no case for it and the aggregate
-         connection state could then report `failed` while ICE was recovering,
-         which hung up a call that was two seconds from healing. */
-      if (state === "checking" && this.state.status === "in_call") return;
-      if (state === "disconnected" && (this.state.status === "connecting" || this.state.status === "in_call")) {
+      /* Mid-restart checking is normal. If already in a call, show
+         "Reconnecting…" briefly rather than hanging up. */
+      if (state === "checking" && this.state.status === "in_call") {
+        this.setStatus("reconnecting");
+        return;
+      }
+      if (state === "disconnected" && (this.state.status === "connecting" || this.state.status === "in_call" || this.state.status === "reconnecting")) {
+        if (this.state.status === "in_call") this.setStatus("reconnecting");
         /* A momentary "disconnected" usually heals on its own; give it the
            grace, then restart ICE rather than strand the call. */
         if (!this.iceRestartTimer) {
           this.iceRestartTimer = setTimeout(() => {
             this.iceRestartTimer = null;
             if (pc.iceConnectionState === "disconnected" && this.state.status !== "idle") {
+              this.debug("disconnected beyond grace — restarting ICE");
               this.attemptIceRestart(pc);
             }
           }, ICE_DISCONNECT_GRACE_MS);
@@ -980,6 +1153,7 @@ class CallSession {
            same failed state is how a doomed pair gets retried forever. */
         if (!this.iceRestarted && this.state.status !== "idle") {
           this.iceRestarted = true;
+          this.setStatus("reconnecting");
           this.attemptIceRestart(pc);
         } else if (this.state.status !== "idle") {
           this.hangUp("Call ended. Check your connection and try again.");
@@ -988,6 +1162,8 @@ class CallSession {
     };
 
     pc.onconnectionstatechange = () => {
+      this.debug("connectionState =", pc.connectionState);
+      this.updateIceDiagnostics();
       /* The aggregate state is the second opinion: a transport that reaches
          `connected` did so even if the ICE event was missed. */
       if (pc.connectionState === "connected") {
@@ -1005,6 +1181,11 @@ class CallSession {
         this.hangUp("Call ended. Check your connection and try again.");
       }
     };
+
+    pc.onsignalingstatechange = () => {
+      this.debug("signalingState =", pc.signalingState);
+      this.updateIceDiagnostics();
+    };
   }
 
   private async acquireMedia(): Promise<MediaStream | null> {
@@ -1016,10 +1197,42 @@ class CallSession {
           autoGainControl: true,
         },
       });
-    } catch {
-      this.notice("Microphone unavailable. Check the device's microphone permission and try again.");
+    } catch (err) {
+      this.debug("getUserMedia(audio) failed:", (err as Error)?.name);
+      this.notice(this.describeMediaError(err, "microphone"));
       return null;
     }
+  }
+
+  private async acquireCamera(): Promise<MediaStream | null> {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    } catch (err) {
+      this.debug("getUserMedia(video) failed:", (err as Error)?.name);
+      this.notice(this.describeMediaError(err, "camera"));
+      return null;
+    }
+  }
+
+  private describeMediaError(err: unknown, device: "microphone" | "camera"): string {
+    const name = (err as DOMException)?.name;
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+      return device === "microphone"
+        ? "Microphone permission denied. Allow microphone access and try again."
+        : "Camera permission denied. Allow camera access and try again.";
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      return device === "microphone"
+        ? "No microphone found on this device."
+        : "No camera found on this device.";
+    }
+    if (name === "NotReadableError" || name === "TrackStartError") {
+      return `The ${device} is already in use by another app.`;
+    }
+    if (name === "SecurityError") {
+      return "Camera/microphone access requires a secure (HTTPS) connection.";
+    }
+    return `${device === "microphone" ? "Microphone" : "Camera"} unavailable. Check permissions and try again.`;
   }
 
   private broadcast(signal: Omit<CallSignal, "user_id"> & { payload?: CallSignal["payload"] }) {
@@ -1900,6 +2113,75 @@ class CallSession {
     } catch {
       /* Device vanished or policy denied: the call continues on whatever
          output it had. A speaker toggle must never kill a live call. */
+    }
+  };
+
+  /**
+   * Toggle the local camera. First enable acquires the camera, adds the video
+   * track to the peer connection (triggers a renegotiation), and marks camera
+   * on. Disable stops all camera tracks and removes them. Audio call still
+   * works if camera is denied; only the video half fails.
+   */
+  toggleVideo = async () => {
+    if (this.state.status === "idle") return;
+    const pc = this.pc;
+    const stream = this.localStream;
+    if (!pc || !stream) return;
+    this.resumeRemoteAudio();
+
+    if (this.state.cameraOn) {
+      // Turn camera off
+      stream.getVideoTracks().forEach((t) => {
+        t.stop();
+        stream.removeTrack(t);
+        const sender = pc.getSenders().find((s) => s.track === t);
+        if (sender) void pc.removeTrack(sender);
+      });
+      this.state.cameraOn = false;
+      this.state.videoEnabled = false;
+      this.publish();
+      vibrate(HAPTIC.tap);
+      return;
+    }
+
+    // Turn camera on
+    const cam = await this.acquireCamera();
+    if (!cam) return;
+    const videoTrack = cam.getVideoTracks()[0];
+    if (!videoTrack) { cam.getTracks().forEach((t) => t.stop()); return; }
+    stream.addTrack(videoTrack);
+    const sender = pc.addTrack(videoTrack, stream);
+    // Trigger renegotiation for the new track
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      this.broadcast({
+        event: "offer",
+        payload: { sdp: pc.localDescription?.sdp ?? "", restart: false, callId: this.incomingCallId ?? this.state.callId ?? undefined },
+      });
+    } catch (e) {
+      this.debug("video renegotiation failed:", (e as Error)?.name);
+      // Roll back
+      stream.removeTrack(videoTrack);
+      videoTrack.stop();
+      if (sender) try { pc.removeTrack(sender); } catch {}
+      return;
+    }
+    this.state.cameraOn = true;
+    this.state.videoEnabled = true;
+    this.publish();
+    vibrate(HAPTIC.tap);
+  };
+
+  /** Navigate to chat / send message — exposed as an action the UI can route. */
+  openMessageThread = (router: { push: (url: string) => void } | null = null) => {
+    const cid = this.state.conversationId;
+    if (!cid) return;
+    this.setMinimized(true);
+    if (router && typeof router.push === "function") {
+      router.push(`/chat/${cid}`);
+    } else if (typeof window !== "undefined") {
+      window.location.href = `/chat/${cid}`;
     }
   };
 

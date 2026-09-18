@@ -595,6 +595,132 @@ export async function fetchSavedPosts(
   return { mode: "ok", rows, hasMore: rows.length === limit };
 }
 
+/* --------------------------------------------------------------------------
+ * Reposts
+ *
+ * The same shape as likes — one row per person per post, anyone may count,
+ * only the owner writes their own row — so the access pattern is the same
+ * too: a direct table read for counts and a direct insert/delete for the
+ * toggle. No RPC, and `public_feed_page` is untouched, so a database without
+ * 202609170003 degrades to "unknown" instead of breaking the feed.
+ * ------------------------------------------------------------------------ */
+
+export type FeedRepostRow = { post_id: string; user_id: string };
+
+let repostsAvailable: boolean | null = null;
+
+/** True when reposts are known to be unavailable on this database. */
+export function areRepostsAvailable() {
+  return repostsAvailable;
+}
+
+/**
+ * Repost totals and this viewer's state for one page of posts. One query for
+ * the whole page, aggregated here — the table is tiny per page and the counts
+ * are public, so there is nothing to precompute server-side.
+ *
+ * Empty on any error: a missing count renders as no count, never as zero, so
+ * a failed fetch cannot present an un-reposted post as fact.
+ */
+export async function fetchRepostStates(
+  postIds: string[],
+  myId: string
+): Promise<{ counts: Record<string, number>; mine: Set<string> }> {
+  const empty = { counts: {}, mine: new Set<string>() };
+  if (postIds.length === 0 || repostsAvailable === false) return empty;
+
+  const { data, error } = await supabase
+    .from("public_feed_reposts")
+    .select("post_id,user_id")
+    .in("post_id", postIds);
+
+  if (error) {
+    if (isMissingSchema(error)) repostsAvailable = false;
+    else console.warn("Feed reposts fetch failed:", error.message);
+    return empty;
+  }
+
+  repostsAvailable = true;
+  const counts: Record<string, number> = {};
+  const mine = new Set<string>();
+  for (const row of (data || []) as FeedRepostRow[]) {
+    counts[row.post_id] = (counts[row.post_id] ?? 0) + 1;
+    if (row.user_id === myId) mine.add(row.post_id);
+  }
+  return { counts, mine };
+}
+
+/**
+ * Reposts or un-reposts one post. Returns the resulting state — `true` when
+ * it is now reposted — or `null` when the feature is not installed, so the
+ * caller can fall back to a device-local repost rather than show a toggle
+ * that does nothing.
+ */
+export async function toggleRepost(
+  postId: string,
+  myId: string,
+  currentlyReposted: boolean
+): Promise<boolean | null> {
+  if (repostsAvailable === false) return null;
+
+  const result = currentlyReposted
+    ? await supabase.from("public_feed_reposts").delete().eq("post_id", postId).eq("user_id", myId)
+    : await supabase.from("public_feed_reposts").insert({ post_id: postId, user_id: myId });
+
+  if (!result.error) {
+    repostsAvailable = true;
+    return !currentlyReposted;
+  }
+  if (isMissingSchema(result.error)) {
+    repostsAvailable = false;
+    return null;
+  }
+  throw new Error(result.error.message);
+}
+
+/* --------------------------------------------------------------------------
+ * Quote references
+ *
+ * Which visible posts quote which other posts. Read as a side query rather
+ * than through `public_feed_page` for the same reason reposts are: the ranked
+ * reader keeps its shape, and a database without the column answers "none"
+ * instead of failing the feed.
+ * ------------------------------------------------------------------------ */
+
+let quotesAvailable: boolean | null = null;
+
+/** True when quote references are known to be unavailable on this database. */
+export function areQuotesAvailable() {
+  return quotesAvailable;
+}
+
+/**
+ * Maps post id → quoted post id for the given page. Only posts that actually
+ * quote appear in the result; an empty map is the normal case, not an error.
+ */
+export async function fetchQuoteRefs(postIds: string[]): Promise<Record<string, string>> {
+  if (postIds.length === 0 || quotesAvailable === false) return {};
+
+  const { data, error } = await supabase
+    .from("public_feed_posts")
+    .select("id,quote_post_id")
+    .in("id", postIds)
+    .not("quote_post_id", "is", null);
+
+  if (error) {
+    if (isMissingSchema(error)) quotesAvailable = false;
+    else console.warn("Feed quote refs fetch failed:", error.message);
+    return {};
+  }
+
+  quotesAvailable = true;
+  const refs: Record<string, string> = {};
+  for (const row of (data || []) as { id: string; quote_post_id: string }[]) {
+    if (row.quote_post_id) refs[row.id] = row.quote_post_id;
+  }
+  return refs;
+}
+
 /**
  * Which of these post ids the viewer has saved. One call for a page of the feed, so
  * bookmark icons render filled without a query per card. Empty set on any error —

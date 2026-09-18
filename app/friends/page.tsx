@@ -22,6 +22,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import type { SegmentedTab } from "@/components/SegmentedTabs";
 import { useToast } from "@/components/ToastProvider";
 import { useAnonNames } from "@/lib/anonNames";
+import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { staggerContainer } from "@/lib/motion";
 import { sendFriendRequest } from "@/lib/verification";
@@ -387,18 +388,19 @@ function FriendsPageContent() {
 
   /* Every id any tab on this screen can render, resolved in one batch. All four
      lists go through one request rather than one per list, and switching tabs
-     costs nothing because the names are already cached. */
-  const anonymousName = useAnonNames(
-    useMemo(
-      () => [
-        ...people.map((profile) => profile.id),
-        ...activeNow,
-        ...friends.map((friend) => friend.friend_id),
-        ...matchCandidates.map((candidate) => candidate.profile_id),
-      ],
-      [people, activeNow, friends, matchCandidates]
-    )
+     costs nothing because the names are already cached. The same id list feeds
+     the verified batch, so names and seals arrive together. */
+  const allVisibleIds = useMemo(
+    () => [
+      ...people.map((profile) => profile.id),
+      ...activeNow,
+      ...friends.map((friend) => friend.friend_id),
+      ...matchCandidates.map((candidate) => candidate.profile_id),
+    ],
+    [people, activeNow, friends, matchCandidates]
   );
+  const anonymousName = useAnonNames(allVisibleIds);
+  const isVerified = useVerifiedUsers(allVisibleIds);
 
   // The count lives on the tab as a badge, not baked into the label string —
   // a label that changes width every time someone comes online re-lays out the
@@ -757,6 +759,7 @@ function FriendsPageContent() {
                       avatarUrl={generatedAvatarUrl(candidate.profile_id)}
                       name={anonymousName(candidate.profile_id)}
                       online={online}
+                      verified={isVerified(candidate.profile_id)}
                       subtitle={
                         <span className="inline-flex items-center gap-1.5">
                           <span>{regionLabel(candidate.country_code)}</span>
@@ -824,6 +827,7 @@ function FriendsPageContent() {
                     avatarUrl={generatedAvatarUrl(profile.id)}
                     name={anonymousName(profile.id)}
                     online={online}
+                    verified={isVerified(profile.id)}
                     subtitle={online ? <ActiveNowLabel /> : "Anonymous Whisper user"}
                     actions={
                       <Button
@@ -896,6 +900,7 @@ function FriendsPageContent() {
                     avatarUrl={generatedAvatarUrl(id)}
                     name={anonymousName(id)}
                     online
+                    verified={isVerified(id)}
                     subtitle={<ActiveNowLabel />}
                     actions={
                       isFriend ? (
@@ -961,6 +966,7 @@ function FriendsPageContent() {
                   avatarUrl={generatedAvatarUrl(friend.friend_id)}
                   name={anonymousName(friend.friend_id)}
                   online={onlineSet.has(friend.friend_id)}
+                  verified={isVerified(friend.friend_id)}
                   subtitle={
                     onlineSet.has(friend.friend_id) ? <ActiveNowLabel /> : "Friend"
                   }
@@ -992,16 +998,16 @@ function RequestList({ title, empty, requests, mode, busyId, onAccept, onDecline
 }) {
   /* Its own batch rather than a prop threaded down from the page: the resolver
      caches per tab-lifetime, so asking twice for the same id costs one map
-     lookup and no second request. */
-  const anonymousName = useAnonNames(
-    useMemo(
-      () =>
-        requests.map((request) =>
-          mode === "incoming" ? request.sender_id : request.receiver_id
-        ),
-      [requests, mode]
-    )
+     lookup and no second request. Same for the verified batch below. */
+  const requestIds = useMemo(
+    () =>
+      requests.map((request) =>
+        mode === "incoming" ? request.sender_id : request.receiver_id
+      ),
+    [requests, mode]
   );
+  const anonymousName = useAnonNames(requestIds);
+  const isVerified = useVerifiedUsers(requestIds);
 
   return (
     <div>
@@ -1030,6 +1036,7 @@ function RequestList({ title, empty, requests, mode, busyId, onAccept, onDecline
               avatarUrl={generatedAvatarUrl(profileId)}
               name={anonymousName(profileId)}
               online={onlineSet.has(profileId)}
+              verified={isVerified(profileId)}
               subtitle={mode === "incoming" ? "Wants to be friends" : "Request pending"}
               actions={
                 mode === "incoming" ? (

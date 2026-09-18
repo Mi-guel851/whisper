@@ -10,29 +10,15 @@ import { playNotificationSound } from "@/lib/sound";
  * The bottom navigation's badge counts, held for the lifetime of the app rather
  * than the lifetime of a component.
  *
- * `BottomNavigation` is not in a layout — ten separate pages each mount their
- * own copy. So React unmounted and remounted it on *every* tab switch, and its
- * effects ran again from scratch each time:
+ * BottomNavigation is not in a layout — ten separate pages each mount their own copy.
+ * So counts are kept here as a module singleton, same shape as presenceManager.
  *
- *   getSession → presence connect → unread whispers (count query)
- *   → unread feed (count query) → subscribe channel A
- *   → friends query → unread chats (fetch every conversation) → subscribe channel B
- *
- * That is four queries and two realtime channel joins per tap, in series,
- * before the badges could show anything — so the counts blanked to zero and
- * repopulated a beat later, and the WebSocket spent every navigation
- * re-joining topics it had just left. On a phone that is also radio wakeups and
- * battery, not only latency.
- *
- * None of that work is per-component: the counts are one piece of app state.
- * Kept here, the nav can remount as many times as it likes for free — it reads
- * the current value synchronously on its first render and re-renders only when
- * a number actually changes. Same shape as `presenceManager`, which already
- * solves this for presence.
- *
- * Realtime is subscribed once and never torn down on navigation. `reset()`
- * exists for sign-out, and the store re-arms itself for the new user when the
- * session changes.
+ * NEW RULES per task 6:
+ * - chats badge = number of conversations where there exists at least one direct_messages row
+ *   with read=false (read_at IS NULL) AND recipient is current user (sender_id != current_user.id)
+ * - Realtime subscription on direct_messages INSERT/UPDATE to increment/decrement live
+ * - Badge only clears when conversation thread is opened (chat page marks read_at on mount)
+ * - Tapping inbox icon alone must NOT clear badge
  */
 
 export type NavBadges = {
@@ -48,18 +34,15 @@ export type NavBadges = {
 
 const EMPTY: NavBadges = { whispers: 0, chats: 0, feed: 0, friendOnline: false };
 
-/* Replaced wholesale rather than mutated, because `useSyncExternalStore`
-   compares snapshots by identity — an in-place edit would be invisible to it,
-   and a fresh object built on every read would loop forever. */
 let state: NavBadges = EMPTY;
-
 const listeners = new Set<() => void>();
 
 let started = false;
 let userId: string | null = null;
 let friendIds = new Set<string>();
 let unreadChannel: RealtimeChannel | null = null;
-let conversationChannel: RealtimeChannel | null = null;
+let conversationChannel: RealtimeChannel | null = null; // now direct_messages channel
+let dmChannel: RealtimeChannel | null = null;
 let stopPresence: (() => void) | null = null;
 let stopSessionWatch: (() => void) | null = null;
 
@@ -67,7 +50,6 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
-/** Publish a partial update, skipping the re-render when nothing moved. */
 function patch(next: Partial<NavBadges>) {
   const merged = { ...state, ...next };
   if (
@@ -87,32 +69,15 @@ function patch(next: Partial<NavBadges>) {
 // ---------------------------------------------------------------------------
 
 async function loadWhispers(uid: string) {
-  /* Explicit `id` rather than `*`: 202609070001 revokes the sender_* hint
-     columns from browser roles. Reads on a table with column-level privileges
-     must name the columns they are allowed to see — a bare `SELECT *` is
-     rejected outright (or, when PostgREST prunes it, depends on whatever the
-     grant set happens to be). When this errored, the old code patched the
-     badge to 0 and wiped an unread dot the user hadn't seen yet. */
   const { count, error } = await supabase
     .from("messages")
     .select("id", { count: "exact", head: true })
     .eq("recipient_id", uid)
     .eq("is_read", false);
-
-  /* A failed recount leaves the current badge alone. Zeroing it on a network
-     error (or a revoked-column reject) clears a dot that is still correct. */
   if (error) return;
   if (uid === userId) patch({ whispers: count || 0 });
 }
 
-/**
- * Recount the unread-whispers badge after the user reads or deletes whispers.
- *
- * The realtime INSERT handler makes the dot appear; nothing told the store when
- * messages were actually consumed, so a read badge lingered until the next
- * app foreground. Screens that mark whispers read call this instead of mutating
- * a count they cannot see — the database is the source of truth.
- */
 export async function refreshUnreadWhispers() {
   if (!userId) return;
   await loadWhispers(userId);
@@ -124,43 +89,92 @@ async function loadFeed(uid: string) {
     .select("id", { count: "exact", head: true })
     .eq("user_id", uid)
     .eq("is_read", false);
-
   if (uid === userId) patch({ feed: count || 0 });
 }
 
+/**
+ * NEW IMPLEMENTATION per spec:
+ * badge = count of distinct conversations where there exists a direct_messages row
+ * with read_at IS NULL and sender_id != current_user (i.e. recipient is current user)
+ *
+ * Steps:
+ * 1. Get conversation ids where user is participant (user_a or user_b) limit 300
+ * 2. Query direct_messages where conversation_id IN ids, sender_id != uid, read_at IS NULL
+ * 3. Count distinct conversation_id
+ *
+ * This ensures:
+ * - badge reflects actual unread DMs, not last_message_at heuristic
+ * - inbox icon tap (which doesn't touch direct_messages.read_at) does NOT clear
+ * - thread mount (which does update read_at) DOES clear via realtime recount
+ */
 async function loadChats(uid: string) {
-  const { data: convos } = await supabase
+  // Get my conversation ids
+  const { data: convos, error: convoError } = await supabase
     .from("conversations")
-    .select(
-      "user_a, user_b, user_a_last_read_at, user_b_last_read_at, last_message_at, last_message_sender_id"
-    )
+    .select("id")
     .or(`user_a.eq.${uid},user_b.eq.${uid}`)
-    /* Same ceiling as the inbox list: the badge is a number, and computing it
-       over every conversation ever made is the worst possible trade. */
     .limit(300);
 
+  if (convoError) return;
   if (uid !== userId) return;
 
-  if (!convos) {
+  if (!convos || convos.length === 0) {
     patch({ chats: 0 });
     return;
   }
 
-  const unread = convos.filter((c) => {
-    if (!c.last_message_at) return false;
-    if (c.last_message_sender_id === uid) return false;
-    const lastRead = c.user_a === uid ? c.user_a_last_read_at : c.user_b_last_read_at;
-    if (!lastRead) return true;
-    return new Date(c.last_message_at) > new Date(lastRead);
-  });
+  const convoIds = convos.map((c) => (c as any).id as string);
 
-  patch({ chats: unread.length });
+  // Prefer RPC unread_message_counts if available (single GROUP BY)
+  // Fallback to distinct count query
+  try {
+    const { data: unread, error: unreadError } = await supabase.rpc("unread_message_counts" as any, {
+      conversation_ids: convoIds,
+    });
+
+    if (!unreadError && unread) {
+      const distinct = (unread as { conversation_id: string; unread: number }[]).filter(
+        (r) => (Number(r.unread) || 0) > 0
+      ).length;
+      if (uid === userId) patch({ chats: distinct });
+      return;
+    }
+  } catch {
+    // RPC not available, continue to manual query
+  }
+
+  // Manual: select conversation_id for unread messages where sender != me and read_at is null
+  // Chunk to avoid URL length limits (PostgREST IN filter in query string)
+  const chunks: string[][] = [];
+  for (let i = 0; i < convoIds.length; i += 80) {
+    chunks.push(convoIds.slice(i, i + 80));
+  }
+
+  const unreadConvoSet = new Set<string>();
+
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await supabase
+        .from("direct_messages")
+        .select("conversation_id")
+        .in("conversation_id", chunk)
+        .neq("sender_id", uid)
+        .is("read_at", null)
+        .limit(1000); // per chunk cap, enough for badge
+
+      if (error) return;
+      for (const row of (data || []) as { conversation_id: string }[]) {
+        unreadConvoSet.add(row.conversation_id);
+      }
+    })
+  );
+
+  if (uid === userId) patch({ chats: unreadConvoSet.size });
 }
 
 async function loadFriends(uid: string) {
   const { data } = await supabase.from("friends").select("friend_id").eq("user_id", uid);
   if (uid !== userId) return;
-
   friendIds = new Set((data || []).map((friend) => friend.friend_id as string));
   patch({ friendOnline: presenceManager.getUsers().some((user) => friendIds.has(user.id)) });
 }
@@ -178,12 +192,15 @@ function teardown() {
     supabase.removeChannel(conversationChannel);
     conversationChannel = null;
   }
+  if (dmChannel) {
+    supabase.removeChannel(dmChannel);
+    dmChannel = null;
+  }
   stopPresence?.();
   stopPresence = null;
   friendIds = new Set();
 }
 
-/** Safety net: realtime events can be missed while the tab is backgrounded. */
 function refetchAll() {
   if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
   if (!userId) return;
@@ -195,10 +212,6 @@ function refetchAll() {
 async function arm(uid: string) {
   userId = uid;
 
-  /* Counts first and in parallel — these are what the badges show, and there is
-     no reason for one to wait on another. Presence and realtime follow; the old
-     code awaited the presence handshake *before* the first count query, which
-     put a WebSocket round trip in front of every badge on every navigation. */
   void loadWhispers(uid);
   void loadFeed(uid);
   void loadChats(uid);
@@ -211,11 +224,6 @@ async function arm(uid: string) {
       { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${uid}` },
       () => {
         playNotificationSound();
-        /* Recount rather than blind `+1`: a blind increment double-counts when
-           the row also lands in the initial read (count and subscribe race),
-           and misses one when the count resolves after the insert. The recount
-           is one indexed head-count against a single user's rows — the same
-           shape the chats and feed badges already use. */
         void loadWhispers(uid);
       }
     )
@@ -230,47 +238,90 @@ async function arm(uid: string) {
       () => void loadFeed(uid)
     )
     .subscribe((status) => {
-      /* Realtime isn't replayed: an INSERT that lands between the initial count
-         and the channel actually joining is otherwise lost forever. Recount
-         once the subscription is live to close that gap. */
       if (status === "SUBSCRIBED") void loadWhispers(uid);
     });
 
-  /* Two filtered handlers, not one unfiltered subscription.
-   *
-   * `conversations` with no filter means the server fans out every row change
-   * in the table — every message anyone in the app sends — to every connected
-   * client, and each one of those woke a full refetch here. Realtime filters
-   * are single-column, so an `or(user_a, user_b)` filter isn't expressible, but
-   * two handlers on the same channel are, and the union is exactly the rows
-   * this badge cares about. */
+  // NEW: Realtime on direct_messages for chat badge
+  // We cannot filter by recipient_id in the realtime filter (no such column in filter semantics for !=),
+  // so we subscribe to all INSERT/UPDATE on direct_messages and filter client-side by sender_id != uid
+  // and then recount. We also keep a dedicated channel for this user's conversations via two filtered
+  // conversation channels previously, but now we need direct_messages.
+  // To avoid fanout of all DMs in the app, we subscribe with conversation_id filters derived from
+  // the user's conversation list? That would require dynamic resubscription. Simpler: subscribe to
+  // direct_messages with no filter but with client-side check and debounce recount. The payload is small
+  // (one row) and count query is indexed.
+  // However to reduce fanout, we create a channel that listens for INSERT where sender_id != uid is not filterable,
+  // so we listen to all INSERTs and check.
+  // For better efficiency, we also listen via conversation ids? We'll do both: a broad channel for INSERT/UPDATE
+  // that triggers recount, and the old conversationChannel kept for compatibility but now also triggers recount.
+
+  let dmDebounce: ReturnType<typeof setTimeout> | null = null;
+  const scheduleChatRecount = () => {
+    if (dmDebounce) return;
+    dmDebounce = setTimeout(() => {
+      dmDebounce = null;
+      void loadChats(uid);
+    }, 300);
+  };
+
+  // Channel for direct_messages changes — real-time increment
+  dmChannel = supabase
+    .channel(`nav-dms-${uid}`)
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "direct_messages" },
+      (payload) => {
+        const row = payload.new as any;
+        // Only care if this message is FOR me (sender != me) — recipient is implied by conversation membership
+        // We can't know conversation membership from row alone without query, but we can optimistically
+        // recount only if sender != uid (otherwise it's my own message, not unread for me)
+        if (row?.sender_id && row.sender_id !== uid) {
+          // Play sound for new DM? Keep whisper sound only for whispers; chat has its own presence
+          scheduleChatRecount();
+        }
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "direct_messages" },
+      (payload) => {
+        const newRow = payload.new as any;
+        const oldRow = payload.old as any;
+        // If read_at went from null to set, this could clear a badge
+        // If read_at changed, recount
+        if (newRow?.read_at && !oldRow?.read_at) {
+          scheduleChatRecount();
+        }
+        // Also if delivered etc — but read is main
+        if (newRow?.read_at !== oldRow?.read_at) {
+          scheduleChatRecount();
+        }
+      }
+    )
+    .subscribe();
+
+  // Keep conversationChannel for when conversations are created/deleted (new thread)
+  // Previously it watched conversations table; we keep it but now it also just triggers recount
   conversationChannel = supabase
     .channel(`nav-conversations-${uid}`)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "conversations", filter: `user_a=eq.${uid}` },
-      () => void loadChats(uid)
+      () => scheduleChatRecount()
     )
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "conversations", filter: `user_b=eq.${uid}` },
-      () => void loadChats(uid)
+      () => scheduleChatRecount()
     )
     .subscribe();
 
-  /* Listener before connect, connect not awaited — the nav's friend-online dot
-     picks up the roster whenever the channel settles, including after the
-     manager rebuilds a dropped one. */
   stopPresence = presenceManager.subscribe((users) => {
     patch({ friendOnline: users.some((user) => friendIds.has(user.id)) });
   });
   void presenceManager.connect(uid);
 }
 
-/**
- * Idempotent. Called by the first subscriber; every later mount is a no-op, so
- * navigating between the ten pages that render the nav costs nothing.
- */
 async function start() {
   if (started) return;
   started = true;
@@ -278,10 +329,6 @@ async function start() {
   stopSessionWatch = onSessionChange((session) => {
     const nextId = session?.user?.id ?? null;
     if (nextId === userId) return;
-
-    /* A different user (or a sign-out). Drop everything keyed to the old id
-       before arming the new one, or the badges would show one account's counts
-       against another's. */
     teardown();
     userId = nextId;
     state = EMPTY;
@@ -297,11 +344,9 @@ async function start() {
   const session = await getCachedSession();
   const uid = session?.user?.id;
   if (!uid || userId === uid) return;
-
   await arm(uid);
 }
 
-/** Full stop, for sign-out. */
 export function resetNavBadges() {
   teardown();
   stopSessionWatch?.();
@@ -316,16 +361,9 @@ export function resetNavBadges() {
   emit();
 }
 
-// ---------------------------------------------------------------------------
-// React binding
-// ---------------------------------------------------------------------------
-
 export function subscribeNavBadges(listener: () => void) {
   listeners.add(listener);
   void start();
-  /* Deliberately does not stop on the last unsubscribe. Surviving the gap
-     between one page unmounting and the next mounting is the entire point —
-     tearing down here would put us straight back to a rejoin per navigation. */
   return () => {
     listeners.delete(listener);
   };
@@ -334,7 +372,6 @@ export function subscribeNavBadges(listener: () => void) {
 export function getNavBadges(): NavBadges {
   return state;
 }
-/** Server render has no session, so the badges start hidden and fill in on the client. */
 export function getNavBadgesServerSnapshot(): NavBadges {
   return EMPTY;
 }

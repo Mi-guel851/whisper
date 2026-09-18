@@ -7,12 +7,12 @@
     "icon": "./assets/icon.png",
     "scheme": "whisper",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#000000",
+    "backgroundColor": "#050508",
     "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash.png",
-      "resizeMode": "cover",
-      "backgroundColor": "#634BFF"
+      "resizeMode": "contain",
+      "backgroundColor": "#050508"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -35,7 +35,7 @@
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#050508"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -45,7 +45,10 @@
         "android.permission.INTERNET"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "navigationBar": {
+        "visible": "leanBack"
+      }
     },
     "plugins": [
       [
@@ -80,6 +83,17 @@
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#050508",
+          "image": "./assets/splash.png",
+          "dark": {
+            "backgroundColor": "#050508",
+            "image": "./assets/splash.png"
+          }
         }
       ]
     ],

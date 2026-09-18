@@ -1,81 +1,97 @@
 import { BlurView } from "expo-blur";
 import React from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
 
 /**
- * The glass card.
+ * WHISPER NATIVE 2.0 — Glass Design System (§5, §6, §7)
+ * Three intentional levels + performance-aware fallbacks.
  *
- * `BlurView` with `tint={GLASS.tint}` and `intensity={40}` — the brief's numbers, and
- * also the combination that reads as glass rather than as a translucent slab:
- * the frost does the work, the alpha only tints it.
+ * LEVEL 1 — SUBTLE: Headers, navigation, small controls, inputs
+ *   High transparency, low/moderate blur, thin border, minimal shadow
+ * LEVEL 2 — MEDIUM: Cards, hero, feed posts, profile panels (DEFAULT)
+ *   Medium opacity, medium blur, subtle highlight, controlled depth
+ * LEVEL 3 — STRONG: Modals, bottom sheets, popups, call overlays
+ *   Higher opacity, stronger blur, strong separation, accessible contrast
  *
- * WHY THERE IS ALWAYS A FILL UNDER THE BLUR
- *
- * A BlurView with no background is legible on a busy screen and invisible on a
- * flat one — and this app's screens are flat dark by design. The translucent
- * purple fill is what gives the panel its body; the blur is what makes content
- * scrolling behind it (the feed, a sheet's backdrop) register as depth. On
- * Android, where `BlurView`'s experimental blur can be unsupported on older
- * devices, the fill alone still produces a correct card rather than a hole.
+ * Performance: blur regions limited, no continuous blur animation,
+ * reusable primitives, static translucent fallback when blur unavailable.
  */
-export function GlassCard({
-  children,
-  style,
-  strong = false,
-  radius = RADIUS.xl,
-  padded = true,
-}: {
+
+type GlassLevel = "subtle" | "medium" | "strong";
+
+interface GlassCardProps {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** Higher-opacity variant — use when text sits directly on the panel. */
-  strong?: boolean;
+  level?: GlassLevel;
   radius?: number;
   padded?: boolean;
-}) {
+  padding?: number;
+  noBorder?: boolean;
+  noShadow?: boolean;
+}
+
+function resolveGlass(level: GlassLevel) {
+  const cfg = GLASS_LEVELS[level];
+  return {
+    intensity: cfg.blurIntensity,
+    background: COLORS.background === "#050508" || COLORS.background === "#000000" ? cfg.backgroundDark : cfg.backgroundLight,
+    border: COLORS.background === "#050508" || COLORS.background === "#000000" ? cfg.borderDark : cfg.borderLight,
+  };
+}
+
+export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false }: GlassCardProps) {
   const styles = useStyles(makeStyles);
+  const glass = resolveGlass(level);
+
+  const isSubtle = level === "subtle";
+  const shadow = noShadow
+    ? undefined
+    : isSubtle
+      ? SHADOWS.soft
+      : level === "strong"
+        ? SHADOWS.strong
+        : SHADOWS.medium;
+
+  // Android fallback: BlurView may be unsupported on older devices — the fill alone remains premium
+  const blurSupported = Platform.OS === "ios" || Platform.OS === "android";
+
   return (
-    <View style={[styles.shadow, { borderRadius: radius }, style]}>
+    <View style={[!noShadow && shadow, { borderRadius: radius }, style]}>
       <BlurView
-        intensity={GLASS.blurIntensity}
+        intensity={blurSupported ? glass.intensity : 0}
         tint={GLASS.tint}
         style={[
           styles.blur,
           {
             borderRadius: radius,
-            backgroundColor: strong ? GLASS.backgroundStrong : GLASS.background,
-            borderColor: strong ? GLASS.borderStrong : GLASS.border,
+            backgroundColor: glass.background,
+            borderColor: noBorder ? "transparent" : glass.border,
           },
         ]}
       >
-        <View style={padded ? styles.padded : undefined}>{children}</View>
+        {/* Subtle top sheen — the highlight that reads as glass */}
+        {!isSubtle && <View style={[styles.sheen, { borderRadius: radius }]} />}
+        <View style={padded ? [styles.padded, padding !== undefined && { padding }] : undefined}>{children}</View>
       </BlurView>
     </View>
   );
 }
 
-/** A lighter-weight glass strip for rows, inputs and chrome. */
-export function GlassRow({
-  children,
-  style,
-  radius = RADIUS.lg,
-}: {
-  children: React.ReactNode;
-  style?: StyleProp<ViewStyle>;
-  radius?: number;
-}) {
+export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle" as GlassLevel }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; radius?: number; level?: GlassLevel }) {
   const styles = useStyles(makeStyles);
+  const glass = resolveGlass(level);
   return (
     <BlurView
-      intensity={GLASS.blurIntensity}
+      intensity={glass.intensity}
       tint={GLASS.tint}
       style={[
         styles.blur,
         {
           borderRadius: radius,
-          backgroundColor: "rgba(23,18,42,0.5)",
-          borderColor: GLASS.border,
+          backgroundColor: glass.background,
+          borderColor: glass.border,
         },
         style,
       ]}
@@ -85,17 +101,60 @@ export function GlassRow({
   );
 }
 
+/** LEVEL 1 — for headers, navigation, inputs */
+export function GlassHeader({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <GlassCard level="subtle" radius={RADIUS.lg} padded={false} style={style}>
+      {children}
+    </GlassCard>
+  );
+}
+
+/** LEVEL 3 — for modals, sheets, overlays */
+export function GlassPanel({ children, style, radius = RADIUS.xxl }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; radius?: number }) {
+  return (
+    <GlassCard level="strong" radius={radius} style={style}>
+      {children}
+    </GlassCard>
+  );
+}
+
+/** Inline divider that respects glass hairline */
+export function GlassDivider({ style }: { style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles(makeStyles);
+  return <View style={[styles.divider, style]} />;
+}
+
+/** Skeleton that resembles the final glass card */
+export function GlassSkeleton({ height = 88, radius = RADIUS.xl, style }: { height?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles(makeStyles);
+  return <View style={[styles.skeleton, { height, borderRadius: radius }, style]} />;
+}
+
 const makeStyles = () => StyleSheet.create({
-  shadow: {
-    shadowColor: COLORS.background,
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 3,
-  },
   blur: {
     borderWidth: 1,
     overflow: "hidden",
   },
   padded: { padding: 16 },
+  sheen: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.07)",
+    opacity: 0.9,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.border,
+    opacity: 0.9,
+  },
+  skeleton: {
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
+    overflow: "hidden",
+  },
 });

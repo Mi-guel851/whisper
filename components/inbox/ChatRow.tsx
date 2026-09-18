@@ -4,6 +4,7 @@ import { memo, useCallback, useRef } from "react";
 import Image from "next/image";
 import { PhoneMissed, Pin } from "lucide-react";
 import MessageTicks from "@/components/MessageTicks";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 
 export type ChatRowProps = {
@@ -29,6 +30,8 @@ export type ChatRowProps = {
    * than "they wrote".
    */
   missedCall?: boolean;
+  /** Counterpart is verified — a boolean primitive, so the memo still holds. */
+  verified?: boolean;
   /** Held row while its long-press action menu is open. */
   selected: boolean;
   onOpen: (conversationId: string) => void;
@@ -70,6 +73,7 @@ function ChatRowBase({
   readAt,
   pinned,
   missedCall = false,
+  verified = false,
   selected,
   onOpen,
   onLongPress,
@@ -177,11 +181,12 @@ function ChatRowBase({
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <p
-              className={`min-w-0 flex-1 truncate text-[15px] ${
+              className={`flex min-w-0 flex-1 items-center gap-1 text-[15px] ${
                 unread ? "font-bold text-white" : "font-semibold text-gray-200"
               }`}
             >
-              {label}
+              <span className="truncate">{label}</span>
+              {verified && <VerifiedBadge size="compact" />}
             </p>
             {pinned && (
               <Pin

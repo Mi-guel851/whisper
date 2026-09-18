@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, Share2 } from "lucide-react";
+import { Copy, PenLine, Share2, Type } from "lucide-react";
 import Modal from "@/components/Modal";
 import SocialIcon, { SOCIAL_LABELS } from "@/components/SocialIcon";
 import { shareExcerpt, shareTargetUrl, type FeedPost, type ShareTarget } from "@/lib/feed";
@@ -28,6 +28,13 @@ type FeedShareSheetProps = {
   post: FeedPost | null;
   onClose: () => void;
   onCopy: (post: FeedPost) => void;
+  /**
+   * Feed-only extras, optional so the saved-posts page keeps the plain sheet.
+   * Quoting from a share is X's own flow — the share sheet is where someone
+   * who wants to pass a post on has already arrived.
+   */
+  onQuote?: (post: FeedPost) => void;
+  onCopyText?: (post: FeedPost) => void;
 };
 
 /**
@@ -44,7 +51,7 @@ export function feedPostUrl(postId: string) {
   return `${origin}/public-feed?post=${postId}`;
 }
 
-export default function FeedShareSheet({ post, onClose, onCopy }: FeedShareSheetProps) {
+export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyText }: FeedShareSheetProps) {
   /* Resolved in an effect rather than inline: `navigator.share` does not exist
      during the server render, and reading it in the render body is a hydration
      mismatch that swaps a button in on the second frame. */
@@ -108,6 +115,38 @@ export default function FeedShareSheet({ post, onClose, onCopy }: FeedShareSheet
           <Copy size={17} aria-hidden />
           Copy link
         </button>
+
+        {onCopyText && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!post) return;
+              vibrate(HAPTIC.tap);
+              onCopyText(post);
+              onClose();
+            }}
+            className="feed-sheet-item"
+          >
+            <Type size={17} aria-hidden />
+            Copy post text
+          </button>
+        )}
+
+        {onQuote && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!post) return;
+              vibrate(HAPTIC.tap);
+              onClose();
+              onQuote(post);
+            }}
+            className="feed-sheet-item is-primary"
+          >
+            <PenLine size={17} aria-hidden />
+            Quote this whisper
+          </button>
+        )}
 
         <div className="feed-share-targets">
           {TARGETS.map((target) => (

@@ -149,6 +149,9 @@ export default function PhoneMockup({
 }) {
   const [shown, setShown] = useState(0);
   const [typing, setTyping] = useState(false);
+  /* Bumped every time the thread resets: each loop earns one glass shine.
+     The key remounts the sweep so the x animation replays from the left. */
+  const [sweep, setSweep] = useState(0);
   const reduced = useSafeReducedMotion();
 
   // Held in a ref rather than state: the timeline reschedules itself, and
@@ -169,6 +172,7 @@ export default function PhoneMockup({
         schedule(() => {
           setShown(0);
           index = 0;
+          setSweep((run) => run + 1);
           advance();
         }, RESET_MS);
         return;
@@ -374,6 +378,20 @@ export default function PhoneMockup({
         {/* Home indicator. Two pixels of detail that make the glass read as a
             running device rather than a picture of one. */}
         <span className="phone-app-home" aria-hidden />
+
+        {/* The timed shine, once per loop. Skipped under reduced motion —
+            the drift is already gone there, and a sweep without it would be
+            movement for its own sake. */}
+        {!reduced && sweep > 0 && (
+          <motion.span
+            key={sweep}
+            aria-hidden
+            className="phone-shine"
+            initial={{ x: "-60%" }}
+            animate={{ x: "60%" }}
+            transition={{ duration: 1.6, ease: "easeInOut" }}
+          />
+        )}
       </div>
 
       {/* The device itself, over the screen it is framing. `alt=""` with an

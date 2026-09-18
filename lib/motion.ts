@@ -112,17 +112,17 @@ export const modalIn: Variants = {
   exit: { opacity: 0, scale: 0.97, y: 6, transition: tween.fast },
 };
 
-/** Bottom sheet. */
+/** Bottom sheet — premium native-feel: open 210ms, close 170ms, transform+opacity only. */
 export const sheetUp: Variants = {
-  hidden: { y: "100%" },
-  visible: { y: 0, transition: spring.gentle },
-  exit: { y: "100%", transition: { duration: duration.base, ease: ease.soft } },
+  hidden: { y: "100%", opacity: 0.98 },
+  visible: { y: 0, opacity: 1, transition: { duration: 0.21, ease: ease.outQuint } },
+  exit: { y: "100%", opacity: 0, transition: { duration: 0.17, ease: ease.soft } },
 };
 
 export const backdrop: Variants = {
   hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { duration: duration.base, ease: ease.soft } },
-  exit: { opacity: 0, transition: { duration: duration.fast, ease: ease.soft } },
+  visible: { opacity: 1, transition: { duration: 0.21, ease: ease.soft } },
+  exit: { opacity: 0, transition: { duration: 0.15, ease: ease.soft } },
 };
 
 /** Toast — slides in from the edge with a spring. */
