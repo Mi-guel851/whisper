@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Capacitor } from "@capacitor/core";
 import { PLAY_STORE_URL, PLAY_STORE_READY } from "@/lib/appConfig";
 import { getPlatformChoice, setPlatformChoice, shouldShowPlatformChoice } from "@/lib/platformChoice";
+import { Check } from "lucide-react";
 import PlayStoreIcon from "@/components/PlayStoreIcon";
 
 export default function ChoosePlatformPage() {
@@ -28,7 +29,7 @@ export default function ChoosePlatformPage() {
         return;
       }
     }
-    setReady(true);
+    queueMicrotask(() => setReady(true));
   }, [router]);
 
   if (!ready) {
@@ -106,9 +107,9 @@ export default function ChoosePlatformPage() {
                 </div>
               </div>
               <ul className="mt-4 grid gap-2 text-[12.5px] leading-5 text-white/70">
-                <li className="flex gap-2"><span className="text-emerald-300">✓</span> Instant access, works on any device</li>
-                <li className="flex gap-2"><span className="text-emerald-300">✓</span> Same anonymous whispers, same inbox</li>
-                <li className="flex gap-2"><span className="text-emerald-300">✓</span> Remembers your choice — no second interstitial</li>
+                <li className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-300" aria-hidden /> Instant access, works on any device</li>
+                <li className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-300" aria-hidden /> Same anonymous whispers, same inbox</li>
+                <li className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-300" aria-hidden /> Remembers your choice — no second interstitial</li>
               </ul>
               <button
                 onClick={onContinueWeb}

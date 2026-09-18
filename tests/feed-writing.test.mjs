@@ -22,11 +22,18 @@ for (const topic of ["confession", "advice", "love", "vent", "funny", "deep", "q
 assert.match(suggestions, /export function generateFeedSuggestion/);
 assert.match(suggestions, /excludedIds/);
 
-// AI Write generates one idea on demand; it no longer renders a suggestion menu.
-assert.match(composer, /generateFeedSuggestion\(topic, generatedSuggestionIds\.current\)/);
-assert.match(composer, /onClick=\{writeWithAi\}/);
+// AI Write generates one idea on demand from the rotating bank in
+// lib/aiWriteSuggestions.ts; it renders no suggestion menu. (The composer
+// moved off lib/feedSuggestions.ts's generateFeedSuggestion — that module's
+// own header says it must not be called from the composer any more — so the
+// guard follows the bank the button actually reads.)
+assert.match(composer, /import \{ AI_WRITE_SUGGESTIONS \} from "@\/lib\/aiWriteSuggestions"/);
+assert.match(composer, /onClick=\{handleAiWriteClick\}/);
+assert.doesNotMatch(composer, /generateFeedSuggestion/);
 assert.doesNotMatch(composer, /AI_SUGGESTIONS\.map/);
 assert.doesNotMatch(composer, /showSuggestions/);
+// The button and its replace-confirm answers are real SVG icons, never emoji.
+assert.doesNotMatch(composer, /✨|✕/);
 
 // The bank covers every topic the public feed exposes.
 for (const topic of ["confession", "advice", "love", "vent", "funny", "deep", "question", "random"]) {

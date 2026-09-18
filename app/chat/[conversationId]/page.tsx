@@ -2459,8 +2459,13 @@ export default function ChatPage() {
               </div>
             )}
             {composerLocked && (
+              /* `on-dark`: the paywall card is intentionally dark artwork in
+                 both themes (fixed #0a0814 field, gold unlock button), but
+                 the theme bridge rewrites the bare `text-white` labels inside
+                 it — without the island, the light theme flipped them to dark
+                 ink on a near-black panel. */
               <div
-                className="mx-auto my-6 w-full max-w-sm rounded-[24px] p-6 text-center shadow-[0_16px_48px_rgba(0,0,0,0.6)] border border-white/[0.08]"
+                className="on-dark mx-auto my-6 w-full max-w-sm rounded-[24px] p-6 text-center shadow-[0_16px_48px_rgba(0,0,0,0.6)] border border-white/[0.08]"
                 style={{ background: "#0a0814", opacity: 1 }}
               >
                 <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-white/[0.08] text-white">
@@ -2679,7 +2684,7 @@ export default function ChatPage() {
                 </div>
               )}
               {!loading && !gateError && !acceptLocked && composerLocked && (
-                <div className="mb-2 flex items-center gap-3 rounded-2xl border border-[#FFD700]/20 bg-[#0a0814] px-3 py-2">
+                <div className="on-dark mb-2 flex items-center gap-3 rounded-2xl border border-[#FFD700]/20 bg-[#0a0814] px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-white/80">
                     You&apos;ve sent {sentCount}/100 messages — unlock to continue.
                   </p>

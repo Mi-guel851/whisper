@@ -343,9 +343,14 @@ export default function DiscoverPage() {
               >
                 Discover
               </h1>
+              {/* `on-dark` + an explicit white: the badge sits on a fixed
+                  accent gradient in both themes, and the bare `text-white`
+                  this replaces is rewritten by the theme bridge — which would
+                  flip the label to dark ink on a dark gradient in light mode. */}
               <span
-                className="inline-flex items-center rounded-full px-3 py-1 text-[10px] font-black tracking-[0.14em] text-white sm:px-3.5 sm:py-1.5 sm:text-[11px]"
+                className="on-dark inline-flex items-center rounded-full px-3 py-1 text-[10px] font-black tracking-[0.14em] sm:px-3.5 sm:py-1.5 sm:text-[11px]"
                 style={{
+                  color: "#ffffff",
                   background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
                   boxShadow:
                     "0 0 22px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent), inset 0 1px 0 rgba(255,255,255,0.25)",
@@ -440,8 +445,9 @@ export default function DiscoverPage() {
                 </p>
                 <Link
                   href="/friends?tab=discover"
-                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-white"
+                  className="on-dark mt-1.5 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold"
                   style={{
+                    color: "#ffffff",
                     background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
                     boxShadow: "0 4px 18px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
                   }}
@@ -535,7 +541,12 @@ export default function DiscoverPage() {
                             ? `Friend request sent to ${name}`
                             : `Add ${name} as a friend`
                         }
-                        className="mt-auto inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] text-[12px] font-bold text-white transition-transform duration-150 active:scale-[0.97] disabled:opacity-70"
+                        /* No bare `text-white`: the theme bridge rewrites that
+                           class with !important, which beat the inline colour
+                           the "Requested" state sets below and left both
+                           states fighting over one label colour. Each state
+                           now owns its colour outright. */
+                        className="mt-auto inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] text-[12px] font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-70"
                         style={
                           sent
                             ? {
@@ -550,6 +561,7 @@ export default function DiscoverPage() {
                                   "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
                                 boxShadow:
                                   "0 3px 14px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
+                                color: "#ffffff",
                               }
                         }
                       >
@@ -603,11 +615,7 @@ export default function DiscoverPage() {
                 <Link
                   key={row.href}
                   href={row.href}
-                  className="group flex items-center gap-3 rounded-[18px] p-4 transition-colors duration-200"
-                  style={{
-                    background: "var(--fill-1)",
-                    border: "1px solid var(--hairline)",
-                  }}
+                  className="glass-subtle group flex items-center gap-3 rounded-[18px] p-4 transition-colors duration-200"
                 >
                   <span
                     className="grid h-10 w-10 flex-none place-items-center rounded-[12px]"
@@ -668,70 +676,71 @@ function HeroTileCard({ tile, onlineCount }: { tile: HeroTile; onlineCount: numb
     (onlineCount > 0 ? { label: `${onlineCount} online`, pulse: true } : undefined);
 
   return (
-    <Link href={tile.href} className="on-dark group block w-[280px] flex-none snap-start no-press sm:w-[300px] md:w-auto">
+    <Link
+      href={tile.href}
+      className="group block w-[244px] flex-none snap-start no-press sm:w-[268px] md:w-auto"
+    >
+      {/* Compact feature tile, not a gradient billboard. The accent survives as
+          environmental light *behind* a dense glass film; text and controls use
+          semantic theme colours. This makes all three tiles feel like physical
+          panes cut from one material in light and dark modes. */}
       <div
-        className="relative overflow-hidden rounded-[22px] p-[18px] transition-transform duration-300 ease-out group-hover:-translate-y-[2px] group-active:translate-y-0 group-active:scale-[0.995] sm:p-6"
+        className="glass-elevated relative flex min-h-[118px] overflow-hidden rounded-[20px] p-4 transition-transform duration-300 ease-out group-hover:-translate-y-[2px] group-active:translate-y-0 group-active:scale-[0.99]"
         style={{
-          background: tile.gradient,
-          border: "1px solid rgba(255,255,255,0.18)",
-          boxShadow: `0 18px 44px -20px ${tile.glow}, inset 0 1px 0 rgba(255,255,255,0.14)`,
-          minHeight: 168,
-          display: "flex",
-          flexDirection: "column",
+          boxShadow: `0 16px 40px -26px ${tile.glow}, var(--elev-3), var(--elev-rim)`,
         }}
       >
-        {/* Top-right light sweep — the quiet premium sheen. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(130% 100% at 88% -12%, rgba(255,255,255,0.3), transparent 52%), linear-gradient(180deg, transparent 52%, rgba(0,0,0,0.24))",
-          }}
+          className="pointer-events-none absolute -right-10 -top-14 h-32 w-32 rounded-full blur-3xl"
+          style={{ background: tile.glow, opacity: 0.34 }}
         />
 
-        <div className="relative flex items-start gap-3.5">
+        <div className="relative flex min-w-0 flex-1 items-start gap-3">
           <span
-            className="grid h-[52px] w-[52px] flex-none place-items-center rounded-[14px] sm:h-[56px] sm:w-[56px] sm:rounded-[16px]"
+            className="grid h-11 w-11 flex-none place-items-center rounded-[13px]"
             style={{
-              background: "rgba(255,255,255,0.16)",
-              border: "1px solid rgba(255,255,255,0.24)",
-              backdropFilter: "blur(6px)",
-              WebkitBackdropFilter: "blur(6px)",
+              background: `color-mix(in srgb, ${tile.glow} 48%, var(--fill-2))`,
+              border: "1px solid var(--theme-glass-border)",
+              color: "var(--theme-text)",
+              boxShadow: "inset 0 1px 0 var(--theme-glass-sheen)",
             }}
           >
-            <Icon size={25} strokeWidth={2} className="text-white" />
+            <Icon size={21} strokeWidth={2.05} aria-hidden />
           </span>
-          <div className="min-w-0 pt-0.5">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <h3
-                className="text-[17px] font-bold leading-tight tracking-[-0.01em] text-white sm:text-[18px]"
+                className="text-[15px] font-bold leading-tight tracking-[-0.01em]"
+                style={{ color: "var(--theme-text)" }}
               >
                 {tile.title}
               </h3>
               {badge && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-bold tracking-wide"
+                  style={{ background: "var(--fill-2)", color: "var(--theme-text-secondary)" }}
+                >
                   {badge.pulse && (
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "var(--theme-success)" }} />
                   )}
                   {badge.label}
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[13px] font-medium leading-[1.4] text-white/80 sm:text-[14px]">
+            <p className="mt-1 text-[12.5px] font-medium leading-[1.4]" style={{ color: "var(--theme-text-secondary)" }}>
               {tile.desc}
             </p>
           </div>
         </div>
 
-        <div className="relative mt-auto flex justify-end pt-4">
-          <span
-            className="grid h-9 w-9 place-items-center rounded-full text-white transition-all duration-300 group-hover:translate-x-0.5"
-            style={{ background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.18)" }}
-          >
-            <ChevronRight size={18} strokeWidth={2.5} />
-          </span>
-        </div>
+        <span
+          className="relative ml-2 mt-auto grid h-8 w-8 flex-none place-items-center rounded-full transition-transform duration-300 group-hover:translate-x-0.5"
+          style={{ background: "var(--fill-2)", border: "1px solid var(--hairline)", color: "var(--theme-text-muted)" }}
+          aria-hidden
+        >
+          <ChevronRight size={15} strokeWidth={2.5} />
+        </span>
       </div>
     </Link>
   );

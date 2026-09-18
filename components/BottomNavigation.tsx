@@ -11,17 +11,24 @@ import {
 import { House, Compass, MessageCircle, User, Gem, Ghost, type LucideIcon } from "lucide-react";
 
 /**
- * The bottom tab bar.
+ * The bottom tab bar — a liquid glass dock.
  *
- * Full-bleed, X style: the bar runs edge to edge along the bottom of every
- * screen rather than floating as a detached pill. The surface is the app
- * background with a hairline top border, so it reads as chrome, not content —
- * and it inverts with the theme like everything else.
+ * On phones the dock is full-bleed along the bottom edge: the dense chrome
+ * glass the feed header uses (~86% film behind a real backdrop blur, a
+ * specular top edge and a hairline border), so it reads as a physical sheet
+ * over the page rather than flat paint, while nothing scrolling underneath
+ * stays legible through it.
  *
- * Each item is an 18px stroke icon over a 9px label inside a 44px tap target.
- * The active tab is brand-tinted with a 20x2px gradient pill under the label
- * (no filled chip — the colour and the pill carry the state), and the Whispers
- * tab keeps its red dot lit at all times.
+ * On desktop (≥64rem) the same bar lifts off the edge into a floating,
+ * centred pill — the Apple-dock silhouette — with the elevated glass film,
+ * a full hairline border and a deep cast shadow. All six destinations, the
+ * badge store and the active treatment survive the shape change; the active
+ * tab swaps its 20x2px underline pill for a soft accent-tinted chip, which
+ * reads as "lit" from every side inside a rounded dock.
+ *
+ * Each item is an 18px stroke icon over a 9px label inside a 44px tap target
+ * (48px on the dock), and the Whispers tab keeps its red dot lit at all
+ * times.
  *
  * Thirteen pages each render their own copy of this rather than sharing one
  * from a layout, so it unmounts and remounts on every tab switch. It therefore
@@ -30,9 +37,9 @@ import { House, Compass, MessageCircle, User, Gem, Ghost, type LucideIcon } from
  * single mount. Remounting this component now costs a render and nothing else —
  * no queries, no channel joins, and no badges blanking to zero on the way in.
  *
- * Width behaviour: the *surface* is always full-bleed, but the *items* cap at
- * `max-w-3xl` on large screens — six tabs stretched across a 27-inch monitor
- * would be a hike, not a nav. On phones the row is the full width.
+ * Width behaviour: the dock caps at 46rem on large screens — six tabs
+ * stretched across a 27-inch monitor would be a hike, not a nav. On phones
+ * the row is the full width.
  */
 
 /* Static shape, hoisted out of render. Only the badge numbers change.

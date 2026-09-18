@@ -9,6 +9,7 @@ import BottomNavigation from "@/components/BottomNavigation";
 import GlassPanel from "@/components/GlassPanel";
 import FriendsHeader from "@/components/FriendsHeader";
 import ChatRow from "@/components/inbox/ChatRow";
+import InboxPreviewPane from "@/components/inbox/InboxPreviewPane";
 import InboxSkeleton from "@/components/inbox/InboxSkeleton";
 import InboxChatMenu from "@/components/inbox/InboxChatMenu";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -21,6 +22,7 @@ import { messagePreviewText } from "@/lib/messagePreview";
 import { useChatListState } from "@/lib/chatListActions";
 import { presenceManager } from "@/lib/realtime/presence";
 import { typingManager } from "@/lib/realtime/typing";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { Search, X, MessagesSquare, SearchX } from "lucide-react";
 
 type ConversationRow = {
@@ -137,12 +139,19 @@ export default function InboxPage() {
   /* Latest missed call per conversation (conversation_id → row), read from the
      `notifications` table (`type = 'message'`, title containing "Missed").
      When the missed call is newer than the latest message, the row advertises
-     the call — red glyph, "Missed Voice Call 📞", call timestamp — instead of
+     the call — red glyph, "Missed voice call", call timestamp — instead of
      a stale message preview, exactly like WhatsApp's call entries. */
   const [missedCalls, setMissedCalls] = useState<Record<string, { id: string; created_at: string }>>({});
   const [query, setQuery] = useState("");
   const [myId, setMyId] = useState("");
   const [loading, setLoading] = useState(true);
+  /* Desktop workspace (≥64rem): the conversation a row click loads into the
+     right-hand preview pane instead of navigating away. `false` during SSR
+     and hydration, so the phone behaviour is what the server renders and a
+     desktop browser upgrades into the two-pane layout on the first client
+     paint — the same safe-default contract lib/useMediaQuery documents. */
+  const isDesktop = useMediaQuery("(min-width: 64rem)");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   /* The long-press row menu (Pin / Mark as read), WhatsApp-style. `menuFor`
      is the conversation id whose row is held; `menuAnchor` is the press point
      the sheet anchors to. */
@@ -635,10 +644,25 @@ export default function InboxPage() {
       return (
         nameOf(other).toLowerCase().includes(needle) ||
         (previews[c.id]?.content || "").toLowerCase().includes(needle) ||
-        (missedCalls[c.id] ? "missed voice call 📞".includes(needle) : false)
+        (missedCalls[c.id] ? "missed voice call".includes(needle) : false)
       );
     });
   }, [visibleConversations, myId, nameOf, previews, missedCalls, query]);
+
+  /* Desktop workspace always has something to show without an effect-driven
+     state update: an explicit selection wins while it still exists; otherwise
+     the newest conversation is the effective selection. Falling back does not
+     mark anything read — only an explicit row click calls markConversationRead. */
+  const effectiveSelectedId =
+    selectedId && visibleConversations.some((c) => c.id === selectedId)
+      ? selectedId
+      : visibleConversations[0]?.id ?? null;
+
+  /* The row whose conversation the desktop pane is showing. */
+  const selectedRow = useMemo(
+    () => visibleConversations.find((c) => c.id === effectiveSelectedId) ?? null,
+    [visibleConversations, effectiveSelectedId]
+  );
 
   /* Sets for O(1) lookup inside the map. The arrays come from state and change
      often (presence, typing), but the check `array.includes(id)` is O(n) and
@@ -664,47 +688,11 @@ export default function InboxPage() {
      also marks each `direct_messages.read_at`, so the inbox unread state and
      the per-message ticks cannot drift. Fire-and-forget: navigation must not
      wait on it, and the optimistic state above is what the user sees. */
-  const handleOpenConversation = useCallback(
-    (id: string) => {
-      const now = new Date().toISOString();
-
-      setConversations((prev) =>
-        prev.map((row) =>
-          row.id === id
-            ? {
-                ...row,
-                user_a_last_read_at: row.user_a === myId ? now : row.user_a_last_read_at,
-                user_b_last_read_at: row.user_b === myId ? now : row.user_b_last_read_at,
-              }
-            : row
-        )
-      );
-      setUnreadCounts((prev) => ({ ...prev, [id]: 0 }));
-      /* Opening a chat always clears a "marked unread" override. */
-      clearUnread(id);
-
-      /* Stamp only THIS user's read column — touching both would mark the
-         other participant's inbox read too. The open chat page performs the
-         same write as a backstop, so a failure here still self-heals. */
-      const column = readColumnFor(id);
-      if (myId && column) {
-        void supabase
-          .from("conversations")
-          .update({ [column]: now })
-          .eq("id", id)
-          .then(({ error }) => {
-            if (error) console.error("Inbox: could not persist read receipt:", error.message);
-          });
-      }
-
-      router.push(`/chat/${id}`);
-    },
-    [myId, router, clearUnread, readColumnFor]
-  );
-
   /* Persist a "mark as read" from the long-press menu without navigating:
      stamp the conversation read and zero the unread count, same write the open
-     path makes. */
+     path makes. Declared before `handleOpenConversation` because the desktop
+     workspace reuses it: selecting a row into the preview pane reads the
+     conversation exactly the way the long-press "Mark as read" does. */
   const markConversationRead = useCallback(
     async (id: string) => {
       const now = new Date().toISOString();
@@ -745,6 +733,55 @@ export default function InboxPage() {
       if (msgsError) console.error("Inbox: could not mark messages read:", msgsError.message);
     },
     [myId, clearUnread, readColumnFor]
+  );
+
+  const handleOpenConversation = useCallback(
+    (id: string) => {
+      /* Desktop workspace: a row click loads the conversation into the
+         preview pane instead of navigating. The click still reads the
+         conversation for real — same optimistic row/badge update and same
+         persisted writes the long-press "Mark as read" makes — so the rail
+         and the pane never disagree about what has been seen. */
+      if (isDesktop) {
+        setSelectedId(id);
+        void markConversationRead(id);
+        return;
+      }
+
+      const now = new Date().toISOString();
+
+      setConversations((prev) =>
+        prev.map((row) =>
+          row.id === id
+            ? {
+                ...row,
+                user_a_last_read_at: row.user_a === myId ? now : row.user_a_last_read_at,
+                user_b_last_read_at: row.user_b === myId ? now : row.user_b_last_read_at,
+              }
+            : row
+        )
+      );
+      setUnreadCounts((prev) => ({ ...prev, [id]: 0 }));
+      /* Opening a chat always clears a "marked unread" override. */
+      clearUnread(id);
+
+      /* Stamp only THIS user's read column — touching both would mark the
+         other participant's inbox read too. The open chat page performs the
+         same write as a backstop, so a failure here still self-heals. */
+      const column = readColumnFor(id);
+      if (myId && column) {
+        void supabase
+          .from("conversations")
+          .update({ [column]: now })
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) console.error("Inbox: could not persist read receipt:", error.message);
+          });
+      }
+
+      router.push(`/chat/${id}`);
+    },
+    [isDesktop, markConversationRead, myId, router, clearUnread, readColumnFor]
   );
 
   const handleLongPress = useCallback((id: string, anchor: { x: number; y: number }) => {
@@ -900,32 +937,62 @@ export default function InboxPage() {
      thing somewhere else entirely. Holding the chrome still and filling in the
      list is what makes the same wait read as fast. */
   return (
-    <main className="min-h-screen theme-bg-gradient text-white">
-      <div className="max-w-2xl mx-auto px-4 py-8 pb-28 sm:px-6">
+    <main className="min-h-screen theme-bg-gradient" style={{ color: "var(--theme-text)" }}>
+      {/* One shell for both layouts: the phone column keeps its max-w-2xl,
+          and at lg the same shell opens up into the two-pane workspace — the
+          rail capped at a comfortable reading width, the preview pane taking
+          the rest of the viewport (see `.inbox-pane` in globals.css). */}
+      <div className="mx-auto w-full max-w-2xl px-4 py-8 pb-28 sm:px-6 lg:max-w-[1500px]">
         <BackButton />
-        <h1 className="page-title mb-1 mt-4">💬 Chats</h1>
-        <p className="page-subtitle mb-5">Your anonymous conversations</p>
 
-        {/* Search — WhatsApp keeps it pinned above the list */}
-        <div className="mb-5 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-2">
-          <Search size={16} className="shrink-0 text-gray-500" />
+        {/* Heading: a real SVG mark in an accent well — the emoji this
+            replaced was the last icon on the page that wasn't an icon. */}
+        <div className="mb-5 mt-4 flex items-center gap-3">
+          <span
+            className="grid h-11 w-11 flex-none place-items-center rounded-2xl"
+            style={{
+              background: "color-mix(in srgb, var(--theme-accent-purple) 13%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 24%, transparent)",
+              color: "var(--theme-accent-purple)",
+              boxShadow: "inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 50%, transparent)",
+            }}
+            aria-hidden
+          >
+            <MessagesSquare size={20} strokeWidth={2.1} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="page-title mb-0.5">Chats</h1>
+            <p className="page-subtitle mb-0">Your anonymous conversations</p>
+          </div>
+        </div>
+
+        <div className="lg:grid lg:grid-cols-[minmax(340px,26rem)_minmax(0,1fr)] lg:items-start lg:gap-7">
+          <div className="min-w-0">
+        {/* Search — WhatsApp keeps it pinned above the list. The field is a
+            subtle liquid-glass well now: one material with the rest of the
+            app instead of a dark-only white wash (the old `bg-white/[0.06]`
+            compiled to a class the theme bridge never matched, so it stayed
+            literal white-on-white in the light theme). */}
+        <div className="glass-subtle mb-5 flex items-center gap-2 rounded-2xl px-3.5 py-2.5">
+          <Search size={16} className="shrink-0" style={{ color: "var(--theme-text-muted)" }} aria-hidden />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search chats..."
-            className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
+            aria-label="Search chats"
+            className="inbox-search-input min-w-0 flex-1 bg-transparent text-sm outline-none"
+            style={{ color: "var(--theme-text)" }}
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              /* `hover:text-gray-300` compiled to `.hover\:text-gray-300:hover`,
-                 which the theme bridge in globals.css does not rewrite — only the
-                 bare utilities are in it — so hovering pushed this to a literal
-                 light grey on the light theme's light search field. The resting
-                 colour is bridged and the hover is an opacity step, which reads
-                 the same in both themes. */
-              className="shrink-0 text-gray-500 opacity-80 transition-opacity hover:opacity-100"
+              /* Token colour + an opacity step for hover: the old
+                 `hover:text-gray-300` compiled to a variant class the theme
+                 bridge never rewrote, so hovering pushed a literal light
+                 grey onto the light theme's light field. */
+              className="shrink-0 opacity-70 transition-opacity hover:opacity-100"
+              style={{ color: "var(--theme-text-muted)" }}
               aria-label="Clear search"
             >
               <X size={15} />
@@ -998,7 +1065,7 @@ export default function InboxPage() {
                       ? chatListTime(missed.created_at)
                       : chatListTime(latestMessageAt)
                   }
-                  previewText={missedIsLatest ? "Missed Voice Call 📞" : previewText(c)}
+                  previewText={missedIsLatest ? "Missed voice call" : previewText(c)}
                   unread={unread}
                   unreadCount={unreadCount}
                   active={active}
@@ -1010,6 +1077,7 @@ export default function InboxPage() {
                   missedCall={missedIsLatest}
                   verified={isVerified(other)}
                   selected={menuFor === c.id}
+                  open={isDesktop && effectiveSelectedId === c.id}
                   onOpen={handleOpenConversation}
                   onLongPress={handleLongPress}
                 />
@@ -1017,6 +1085,41 @@ export default function InboxPage() {
             })}
           </ul>
         )}
+          </div>
+
+          {/* ── Desktop preview pane ────────────────────────────────────
+              The right half of the workspace: a live, read-only glance at
+              the selected conversation (real rows from `direct_messages`,
+              realtime tail), with the full chat page one click away. Below
+              lg it is not rendered at all — the phone keeps the
+              list-navigates-to-chat flow it has always had. */}
+          <div className="hidden lg:sticky lg:top-6 lg:block">
+            {selectedRow ? (
+              <InboxPreviewPane
+                conversationId={selectedRow.id}
+                otherUserId={otherUserId(selectedRow)}
+                label={labelFor(selectedRow)}
+                myId={myId || null}
+                online={onlineSet.has(otherUserId(selectedRow))}
+                verified={isVerified(otherUserId(selectedRow))}
+              />
+            ) : (
+              <div className="inbox-pane flex min-h-[26rem] flex-col items-center justify-center gap-3 p-10 text-center">
+                <span className="empty-medallion" aria-hidden>
+                  <MessagesSquare size={26} />
+                </span>
+                <p className="text-[15px] font-bold" style={{ color: "var(--theme-text)" }}>
+                  {conversations.length === 0 ? "No conversations yet" : "Select a conversation"}
+                </p>
+                <p className="max-w-[38ch] text-[13px]" style={{ color: "var(--theme-text-muted)" }}>
+                  {conversations.length === 0
+                    ? "Anyone who whispers you shows up here. Find someone active in Friends and start the first one."
+                    : "Pick a chat from the list and its latest messages appear here."}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <InboxChatMenu
