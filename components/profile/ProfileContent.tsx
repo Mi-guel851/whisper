@@ -194,8 +194,8 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
         role="tablist"
         aria-label="Profile content"
         style={{
-          background: "rgba(255,255,255,0.03)",
-          border: "1px solid rgba(255,255,255,0.06)",
+          background: "var(--fill-1)",
+          border: "1px solid var(--theme-border)",
           borderRadius: 14,
           padding: 3,
         }}
@@ -215,11 +215,13 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
                 borderRadius: 11,
                 fontSize: 13,
                 fontWeight: 600,
-                color: active ? "#e9d5ff" : "rgba(255,255,255,0.45)",
+                color: active ? "var(--theme-accent-purple)" : "var(--theme-text-muted)",
                 background: active
-                  ? "linear-gradient(135deg, rgba(34,211,238,0.16), rgba(168,85,247,0.22))"
+                  ? "linear-gradient(135deg, color-mix(in srgb, var(--theme-accent-from) 12%, var(--theme-card)), color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-card)))"
                   : "transparent",
-                border: active ? "1px solid rgba(168,85,247,0.35)" : "1px solid transparent",
+                border: active
+                  ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 38%, transparent)"
+                  : "1px solid transparent",
               }}
             >
               {entry.label}
@@ -249,7 +251,7 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
         />
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-3">
+          <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
             <AnimatePresence initial={false}>
               {rows.map((row) => (
                 <motion.div
@@ -282,11 +284,11 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
                 className="flex items-center gap-2 font-semibold disabled:opacity-60"
                 style={{
                   fontSize: 13,
-                  color: "rgba(255,255,255,0.7)",
-                  border: "1px solid rgba(255,255,255,0.1)",
+                  color: "var(--theme-text-secondary)",
+                  border: "1px solid var(--theme-border)",
                   borderRadius: 20,
                   padding: "8px 20px",
-                  background: "rgba(255,255,255,0.04)",
+                  background: "var(--theme-card)",
                 }}
               >
                 {loadingMore && <Loader2 size={14} className="animate-spin" />}
@@ -393,8 +395,8 @@ function TextCard({
     <div
       className="flex h-full flex-col"
       style={{
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.07)",
+        background: "var(--theme-card)",
+        border: "1px solid var(--theme-border)",
         borderRadius: 14,
         padding: 12,
       }}
@@ -404,7 +406,7 @@ function TextCard({
         style={{
           fontSize: 12.5,
           lineHeight: 1.45,
-          color: "rgba(255,255,255,0.82)",
+          color: "var(--theme-text)",
           display: "-webkit-box",
           WebkitLineClamp: 5,
           WebkitBoxOrient: "vertical" as const,
@@ -416,10 +418,14 @@ function TextCard({
       </p>
       <div
         className="mt-2.5 flex items-center gap-3"
-        style={{ fontSize: 11, color: "rgba(255,255,255,0.4)" }}
+        style={{ fontSize: 11, color: "var(--theme-text-muted)" }}
       >
         <span className="flex items-center gap-1" title={`${likes} reactions`}>
-          <Heart size={12} style={{ color: "#f472b6" }} fill="rgba(244,114,182,0.35)" />
+          <Heart
+            size={12}
+            style={{ color: "var(--theme-accent-pink)" }}
+            fill="color-mix(in srgb, var(--theme-accent-pink) 28%, transparent)"
+          />
           {likes}
         </span>
         <span className="flex items-center gap-1" title={`${replies} replies`}>
@@ -499,8 +505,8 @@ function MediaCell({ postId, title, signedIn }: { postId: string; title: string;
       className="relative h-full overflow-hidden"
       style={{
         minHeight: 150,
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.07)",
+        background: "var(--theme-card)",
+        border: "1px solid var(--theme-border)",
         borderRadius: 14,
       }}
     >
@@ -533,17 +539,17 @@ function MediaCell({ postId, title, signedIn }: { postId: string; title: string;
           ) : (
             <div className="flex flex-col items-center gap-2 text-center">
               {state === "locked" ? (
-                <LockKeyhole size={20} style={{ color: "rgba(255,255,255,0.35)" }} />
+                <LockKeyhole size={20} style={{ color: "var(--theme-text-muted)" }} />
               ) : (
-                <Lock size={20} style={{ color: "rgba(255,255,255,0.35)" }} />
+                <Lock size={20} style={{ color: "var(--theme-text-muted)" }} />
               )}
-              <span style={{ fontSize: 11, color: "rgba(255,255,255,0.45)" }}>
+              <span style={{ fontSize: 11, color: "var(--theme-text-muted)" }}>
                 {state === "locked" ? "Sign in to view" : "Viewed"}
               </span>
               <span
                 style={{
                   fontSize: 11,
-                  color: "rgba(255,255,255,0.6)",
+                  color: "var(--theme-text-secondary)",
                   display: "-webkit-box",
                   WebkitLineClamp: 2,
                   WebkitBoxOrient: "vertical" as const,
@@ -566,16 +572,16 @@ function LockedSavedPanel() {
     <div
       className="mt-3 flex flex-col items-center gap-2 px-6 py-10 text-center"
       style={{
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid rgba(255,255,255,0.06)",
+        background: "var(--theme-card)",
+        border: "1px solid var(--theme-border)",
         borderRadius: 14,
       }}
     >
-      <Lock size={20} style={{ color: "rgba(255,255,255,0.35)" }} />
-      <p style={{ fontSize: 13, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>
+      <Lock size={20} style={{ color: "var(--theme-text-muted)" }} />
+      <p style={{ fontSize: 13, fontWeight: 600, color: "var(--theme-text)" }}>
         Saved whispers are private
       </p>
-      <p style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", lineHeight: 1.5 }}>
+      <p style={{ fontSize: 12, color: "var(--theme-text-muted)", lineHeight: 1.5 }}>
         Only the author can see what they saved.
       </p>
     </div>
@@ -587,30 +593,30 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
     <div
       className="mt-3 flex flex-col items-center gap-1.5 px-6 py-12 text-center"
       style={{
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid rgba(255,255,255,0.06)",
+        background: "var(--theme-card)",
+        border: "1px solid var(--theme-border)",
         borderRadius: 14,
       }}
     >
       <span className="text-xl" aria-hidden>
         👻
       </span>
-      <p style={{ fontSize: 13, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>{title}</p>
-      <p style={{ fontSize: 12, color: "rgba(255,255,255,0.4)" }}>{detail}</p>
+      <p style={{ fontSize: 13, fontWeight: 600, color: "var(--theme-text)" }}>{title}</p>
+      <p style={{ fontSize: 12, color: "var(--theme-text-muted)" }}>{detail}</p>
     </div>
   );
 }
 
 function GridSkeleton() {
   return (
-    <div className="mt-3 grid grid-cols-2 gap-3">
+    <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
       {Array.from({ length: 4 }, (_, index) => (
         <div
           key={index}
           className="flex flex-col gap-2"
           style={{
-            background: "rgba(255,255,255,0.04)",
-            border: "1px solid rgba(255,255,255,0.07)",
+            background: "var(--theme-card)",
+            border: "1px solid var(--theme-border)",
             borderRadius: 14,
             padding: 12,
           }}

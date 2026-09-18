@@ -372,7 +372,7 @@ export default function PublicProfile() {
               borderRadius: 12,
               background:
                 "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-              color: "#ffffff",
+              color: "var(--theme-accent-contrast)",
               boxShadow:
                 "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
             }}
@@ -424,7 +424,7 @@ export default function PublicProfile() {
             style={{
               borderRadius: 12,
               background: "var(--theme-success)",
-              color: "#ffffff",
+              color: "#05050a",
               boxShadow:
                 "0 4px 20px color-mix(in srgb, var(--theme-success) 30%, transparent)",
             }}
@@ -531,8 +531,9 @@ export default function PublicProfile() {
               onClick={() => setSendOpen(true)}
               whileTap={reduced ? undefined : { scale: 0.985 }}
               transition={spring.snappy}
-              className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold text-white"
+              className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold"
               style={{
+                color: "var(--theme-accent-contrast)",
                 borderRadius: 12,
                 fontSize: 13.5,
                 fontWeight: 600,

@@ -19,12 +19,9 @@ import { House, Compass, MessageCircle, User, Gem, Ghost, type LucideIcon } from
  * over the page rather than flat paint, while nothing scrolling underneath
  * stays legible through it.
  *
- * On desktop (≥64rem) the same bar lifts off the edge into a floating,
- * centred pill — the Apple-dock silhouette — with the elevated glass film,
- * a full hairline border and a deep cast shadow. All six destinations, the
- * badge store and the active treatment survive the shape change; the active
- * tab swaps its 20x2px underline pill for a soft accent-tinted chip, which
- * reads as "lit" from every side inside a rounded dock.
+ * The bar stays attached to, and fills, the bottom edge at every breakpoint.
+ * Desktop no longer turns it into a floating pill: this is primary navigation,
+ * so its position and hit areas remain as predictable as X's mobile tab bar.
  *
  * Each item is an 18px stroke icon over a 9px label inside a 44px tap target
  * (48px on the dock), and the Whispers tab keeps its red dot lit at all
@@ -37,9 +34,8 @@ import { House, Compass, MessageCircle, User, Gem, Ghost, type LucideIcon } from
  * single mount. Remounting this component now costs a render and nothing else —
  * no queries, no channel joins, and no badges blanking to zero on the way in.
  *
- * Width behaviour: the dock caps at 46rem on large screens — six tabs
- * stretched across a 27-inch monitor would be a hike, not a nav. On phones
- * the row is the full width.
+ * Width behaviour: the chrome is always full-bleed. The destinations use a
+ * generous desktop rail while the bar itself reaches both viewport edges.
  */
 
 /* Static shape, hoisted out of render. Only the badge numbers change.
@@ -98,7 +94,7 @@ export default function BottomNavigation() {
                 href={item.href}
                 prefetch
                 aria-current={active ? "page" : undefined}
-                className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:scale-95${
+                className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]${
                   active ? " is-active" : ""
                 }`}
               >

@@ -6,7 +6,6 @@ import {
   Ban,
   BarChart3,
   Bookmark,
-  Copy,
   EyeOff,
   Flag,
   Languages,
@@ -154,26 +153,26 @@ export default function FeedPostMenu({
             aria-hidden
           />
 
-          {/* Sheet - compact bottom sheet, max 40% height, premium feel */}
+          {/* The sheet uses only semantic theme colours. Tailwind's `dark:`
+              variant follows the operating-system preference, not Whisper's
+              data-theme attribute; mixing the two was why a light sheet could
+              receive near-white dark-mode labels and icons. */}
           <motion.div
             key="sheet"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ duration: 0.15, ease: "easeOut" }}
-            className="fixed inset-x-0 bottom-0 z-[1000] mx-auto flex max-h-[40vh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] shadow-[0_-12px_40px_rgba(0,0,0,0.4),0_-1px_0_rgba(255,255,255,0.08)_inset] dark:shadow-[0_-12px_40px_rgba(0,0,0,0.6)]"
-            style={{
-              background: "var(--theme-surface-solid, #ffffff)",
-            }}
+            className="feed-post-menu-sheet fixed inset-x-0 bottom-0 z-[1000] mx-auto flex max-h-[52dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[28px]"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Post options"
           >
-            {/* Drag handle */}
             <div className="flex shrink-0 justify-center pb-1 pt-3">
-              <span className="h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/20" />
+              <span className="feed-post-menu-handle h-1.5 w-10 rounded-full" />
             </div>
 
-            {/* Content - scrollable if needed but capped to 40vh */}
             <div className="flex-1 overflow-y-auto px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
-              {/* Compact grid - 3 columns on mobile, premium pill/card buttons */}
               <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
                 {items.map((item) => {
                   const Icon = item.icon;
@@ -183,19 +182,11 @@ export default function FeedPostMenu({
                       key={item.key}
                       type="button"
                       onClick={run(item.action)}
-                      className={`group flex flex-col items-center justify-center gap-1.5 rounded-[16px] border px-2 py-3.5 text-center transition-all active:scale-[0.96] ${
-                        isDanger
-                          ? "border-red-500/15 bg-red-500/[0.06] text-red-500 hover:bg-red-500/[0.10] dark:border-red-500/20 dark:bg-red-500/[0.08]"
-                          : "border-black/[0.06] bg-black/[0.03] text-zinc-700 hover:bg-black/[0.06] dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.10]"
+                      className={`feed-post-menu-item group flex flex-col items-center justify-center gap-1.5 rounded-[16px] border px-2 py-3.5 text-center active:scale-[0.96]${
+                        isDanger ? " is-danger" : ""
                       }`}
                     >
-                      <span
-                        className={`flex h-9 w-9 items-center justify-center rounded-full ${
-                          isDanger
-                            ? "bg-red-500/15 text-red-500"
-                            : "bg-black/[0.06] text-zinc-700 dark:bg-white/[0.10] dark:text-zinc-100"
-                        }`}
-                      >
+                      <span className="feed-post-menu-icon flex h-9 w-9 items-center justify-center rounded-full">
                         <Icon size={18} strokeWidth={2.1} />
                       </span>
                       <span className="text-[11px] font-semibold leading-tight tracking-[-0.01em]">
@@ -206,11 +197,10 @@ export default function FeedPostMenu({
                 })}
               </div>
 
-              {/* Cancel - subtle, not tall */}
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-3 w-full rounded-full bg-black/[0.06] py-3 text-[13px] font-bold text-zinc-700 transition hover:bg-black/[0.08] active:scale-[0.98] dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.12]"
+                className="feed-post-menu-cancel mt-3 w-full rounded-full py-3 text-[13px] font-bold active:scale-[0.98]"
               >
                 Cancel
               </button>

@@ -343,8 +343,8 @@ export default function ProfilePage() {
             )}
           </div>
 
-          <div className="mx-auto w-full max-w-5xl px-6">
-            <div className="grid grid-cols-[minmax(300px,340px)_minmax(0,1fr)] gap-8">
+          <div className="profile-desktop-shell mx-auto w-full max-w-7xl px-6">
+            <div className="grid grid-cols-[minmax(310px,360px)_minmax(0,1fr)] gap-8">
               <div className="pt-0">
                 <div className="sticky top-4">{identity}</div>
               </div>

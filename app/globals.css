@@ -1234,69 +1234,44 @@ main[data-surface="dark"]::before {
   line-height: 1;
 }
 
-/* ── Desktop: the floating dock ───────────────────────────────────────────
-   Same six destinations, same badges, same active colour — re-mounted as a
-   centred pill floating above the page with real margins, a full hairline
-   border and the elevated cast shadow. The 20x2px underline pill is a
-   full-bleed-bar idiom; inside a floating dock the active tab wears a soft
-   accent-tinted chip instead, which reads as "lit" from every side. */
+/* Full-width at every breakpoint — primary navigation is never a floating
+   decoration. The row may stop growing on an ultrawide display, but the chrome,
+   divider and shadow always meet both viewport edges. */
+.app-tabbar-row {
+  max-width: 80rem;
+}
+
+.app-tabbar-icon {
+  transition: transform var(--dur-instant) var(--ease-out-quint);
+}
+
+/* X-like input feedback: the destination does not jump or move the page. The
+   icon compresses immediately under the pointer and the full hit area gets a
+   quiet wash, then both release quickly. */
+.app-tabbar-item:active {
+  background: var(--fill-2);
+}
+.app-tabbar-item:active .app-tabbar-icon {
+  transform: scale(0.86);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-tabbar-item:hover {
+    background: var(--fill-1);
+  }
+  .app-tabbar-item.is-active:hover {
+    background: color-mix(in srgb, var(--theme-accent-purple) 8%, transparent);
+  }
+}
+
 @media (min-width: 64rem) {
-  .app-tabbar-wrap {
-    padding: 0 1.25rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
-  }
-
   .app-tabbar {
-    width: auto;
-    max-width: 46rem;
-    margin-inline: auto;
-    border: 1px solid var(--theme-glass-border);
-    border-radius: 999px;
-    padding-block: 0.4rem;
-    padding-bottom: 0.4rem;
-    background:
-      linear-gradient(168deg,
-        color-mix(in srgb, var(--theme-glass-sheen) 72%, transparent) 0%,
-        color-mix(in srgb, var(--theme-glass-sheen) 16%, transparent) 42%,
-        transparent 64%),
-      var(--theme-glass-strong);
-    box-shadow: var(--elev-5), var(--elev-rim);
-    backdrop-filter: blur(30px) saturate(190%);
-    -webkit-backdrop-filter: blur(30px) saturate(190%);
-  }
-
-  .app-tabbar-row {
-    padding-inline: 0.5rem;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 
   .app-tabbar-item {
     min-height: 48px;
-    border-radius: 999px;
     padding-inline: 0.5rem;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .app-tabbar-item:hover {
-      background: var(--fill-1);
-    }
-  }
-
-  .app-tabbar-item.is-active {
-    background: color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent);
-  }
-
-  .app-tabbar-item.is-active:hover {
-    background: color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
-  }
-
-  /* The chip carries the state now; the underline pill would double-mark it. */
-  .app-tabbar-item.is-active .app-tabbar-pill {
-    opacity: 0;
-  }
-
-  .app-tabbar-dot,
-  .app-tabbar-count {
-    box-shadow: 0 0 0 1.5px var(--theme-nav-solid);
   }
 }
 
@@ -2579,15 +2554,110 @@ html.viewport-locked body {
   -webkit-backdrop-filter: blur(24px) saturate(180%);
 }
 
-/* The preview pane is a fixed-height column: header, scrolling thread,
-   pinned footer action. `dvh`-relative so a short laptop window never puts
-   the Open button below the fold. */
+/* On desktop the inbox itself is a viewport, not a document. Only the chat
+   list and the conversation thread scroll, independently, so a wheel over the
+   left rail can never drag the right conversation (or the whole page) with it. */
 .inbox-preview {
   display: flex;
   flex-direction: column;
   height: calc(100dvh - 13.5rem);
   min-height: 26rem;
   overflow: hidden;
+}
+
+@media (min-width: 64rem) {
+  .inbox-page {
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .inbox-shell {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    padding-top: 1rem;
+    padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .inbox-back {
+    display: none;
+  }
+
+  .inbox-page-heading {
+    flex: none;
+    margin-top: 0;
+    margin-bottom: 0.9rem;
+  }
+
+  .inbox-workspace {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--theme-border);
+    border-radius: var(--radius-xl);
+    background: var(--theme-card);
+    box-shadow: var(--elev-2);
+  }
+
+  .inbox-list-pane {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border-right: 1px solid var(--theme-border);
+    background: var(--theme-surface);
+  }
+
+  .inbox-list-controls {
+    flex: none;
+    padding: 1rem 1rem 0;
+    border-bottom: 1px solid var(--theme-border);
+    background: var(--theme-surface);
+  }
+
+  .inbox-list-controls .friends-strip {
+    position: relative;
+    top: auto;
+    z-index: 1;
+    margin: 0 -1rem;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
+
+  .inbox-list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline: 1.5rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--theme-border-strong) transparent;
+  }
+
+  .inbox-preview-slot {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .inbox-preview {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .inbox-workspace .inbox-pane {
+    border: 0;
+    border-radius: 0;
+    background: var(--theme-card);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .inbox-preview-thread {
@@ -2915,6 +2985,42 @@ html.viewport-locked body {
 .text-gray-500,
 .text-gray-600 { color: var(--bridge-text-muted) !important; }
 
+/* Tailwind opacity modifiers are separate class names, not a translucent form
+   of `.text-white`, so the bridge above never reached them. Resolve those
+   classes through the current theme as well. Fixed-dark experiences opt into
+   the white bridge through `[data-surface="dark"]` / `.call-surface`. */
+.text-white\/95 { color: var(--bridge-text) !important; }
+.text-white\/90 { color: var(--bridge-text) !important; }
+.text-white\/85 { color: var(--bridge-text-secondary) !important; }
+.text-white\/80 { color: var(--bridge-text-secondary) !important; }
+.text-white\/75 { color: var(--bridge-text-secondary) !important; }
+.text-white\/70 { color: var(--bridge-text-secondary) !important; }
+.text-white\/65 { color: var(--bridge-text-muted) !important; }
+.text-white\/60 { color: var(--bridge-text-muted) !important; }
+.text-white\/55 { color: var(--bridge-text-muted) !important; }
+.text-white\/50 { color: var(--bridge-text-muted) !important; }
+.text-white\/45 { color: var(--bridge-text-muted) !important; }
+.text-white\/40 { color: var(--bridge-text-muted) !important; }
+.text-white\/35 { color: var(--bridge-text-muted) !important; }
+.text-white\/30 { color: var(--bridge-text-muted) !important; }
+.text-white\/25 { color: var(--bridge-text-muted) !important; }
+.text-white\/20 { color: var(--bridge-text-muted) !important; }
+
+.hover\:text-white:hover { color: var(--bridge-text) !important; }
+.placeholder\:text-gray-400::placeholder { color: var(--bridge-text-secondary) !important; }
+.placeholder\:text-gray-500::placeholder,
+.placeholder\:text-gray-600::placeholder { color: var(--bridge-text-muted) !important; }
+
+/* Neutral utility colours have the same data-theme problem when a component
+   uses Tailwind's OS-driven dark variant. Mapping their common text levels to
+   semantic ink makes icons and labels deterministic. */
+.text-zinc-100, .text-zinc-200,
+.text-neutral-100, .text-neutral-200,
+.text-slate-100, .text-slate-200 { color: var(--bridge-text) !important; }
+.text-zinc-300, .text-zinc-400,
+.text-neutral-300, .text-neutral-400,
+.text-slate-300, .text-slate-400 { color: var(--bridge-text-secondary) !important; }
+
 /* Accents keep their identity, resolved per theme. */
 .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400 {
   color: var(--theme-accent-from) !important;
@@ -2926,10 +3032,20 @@ html.viewport-locked body {
   color: var(--theme-accent-pink) !important;
 }
 
-.bg-white\/5   { background-color: var(--fill-1) !important; }
+.bg-white\/5,
+.bg-white\/6   { background-color: var(--fill-1) !important; }
+.bg-white\/8,
 .bg-white\/10  { background-color: var(--fill-2) !important; }
+.bg-white\/12,
 .bg-white\/15  { background-color: var(--fill-3) !important; }
 .bg-white\/20  { background-color: var(--fill-4) !important; }
+
+.hover\:bg-white\/5:hover,
+.hover\:bg-white\/6:hover { background-color: var(--fill-1) !important; }
+.hover\:bg-white\/8:hover,
+.hover\:bg-white\/10:hover { background-color: var(--fill-2) !important; }
+.hover\:bg-white\/12:hover,
+.hover\:bg-white\/15:hover { background-color: var(--fill-3) !important; }
 
 /* Arbitrary-value white fills compile to their own classes
    (`.bg-white\/\[0\.06\]`), which the bare-value rules above never matched —
@@ -2947,7 +3063,9 @@ html.viewport-locked body {
 .bg-white\/\[0\.12\]   { background-color: var(--fill-3) !important; }
 
 .border-white\/5,
+.border-white\/8,
 .border-white\/10,
+.border-white\/12,
 .border-white\/15,
 .border-white\/20 { border-color: var(--hairline) !important; }
 
@@ -2981,6 +3099,7 @@ html.viewport-locked body {
 .on-dark,
 .auth-shell,
 .friends-strip,
+.call-surface,
 [data-surface="dark"] {
   --bridge-text: #ffffff;
   --bridge-text-secondary: rgba(226, 222, 245, 0.8);
@@ -4415,8 +4534,12 @@ html.is-native-app [data-download-app] {
 */
 @media (min-width: 64rem) {
   .feed-page {
-    --feed-gutter: clamp(1rem, 2vw, 2rem);
-    --feed-column-max: clamp(56rem, 70vw, 64rem);
+    --feed-gutter: clamp(1.25rem, 2.2vw, 2.5rem);
+    /* Use the desktop canvas instead of preserving a phone/tablet column.
+       The cap prevents unreadably long lines on ultrawide monitors, while an
+       ordinary laptop now gets the broad X-style timeline the viewport can
+       actually hold. */
+    --feed-column-max: clamp(64rem, 88vw, 90rem);
   }
 }
 
@@ -5014,6 +5137,70 @@ html.is-native-app [data-download-app] {
 }
 
 .feed-topic-emoji { font-size: 0.8125rem; line-height: 1; }
+
+/* --- Post overflow menu -------------------------------------------------- */
+
+/* Do not combine Tailwind's OS-driven `dark:` variant with Whisper's explicit
+   data-theme switch. Every value here resolves from the same semantic palette,
+   which keeps text, icons and hit surfaces visible when the site is light while
+   preserving the exact hierarchy in dark mode. */
+.feed-post-menu-sheet {
+  color: var(--theme-text);
+  background: var(--theme-surface-solid);
+  border: 1px solid var(--theme-border-strong);
+  border-bottom: 0;
+  box-shadow: var(--elev-5), var(--elev-rim);
+}
+
+.feed-post-menu-handle {
+  background: var(--fill-4);
+}
+
+.feed-post-menu-item {
+  min-height: 4.5rem;
+  color: var(--theme-text-secondary);
+  background: var(--fill-1);
+  border-color: var(--theme-border);
+  transition:
+    color var(--dur-fast) var(--ease-out-quint),
+    background-color var(--dur-fast) var(--ease-out-quint),
+    border-color var(--dur-fast) var(--ease-out-quint),
+    transform var(--dur-instant) var(--ease-out-quint);
+}
+
+.feed-post-menu-icon {
+  color: var(--theme-text);
+  background: var(--fill-2);
+}
+
+.feed-post-menu-item.is-danger {
+  color: var(--theme-error);
+  background: color-mix(in srgb, var(--theme-error) 7%, var(--theme-card));
+  border-color: color-mix(in srgb, var(--theme-error) 22%, transparent);
+}
+
+.feed-post-menu-item.is-danger .feed-post-menu-icon {
+  color: var(--theme-error);
+  background: color-mix(in srgb, var(--theme-error) 14%, transparent);
+}
+
+.feed-post-menu-cancel {
+  color: var(--theme-text);
+  background: var(--fill-2);
+  transition:
+    background-color var(--dur-fast) var(--ease-out-quint),
+    transform var(--dur-instant) var(--ease-out-quint);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .feed-post-menu-item:hover,
+  .feed-post-menu-cancel:hover {
+    background: var(--fill-3);
+  }
+  .feed-post-menu-item.is-danger:hover {
+    background: color-mix(in srgb, var(--theme-error) 11%, var(--theme-card));
+  }
+}
 
 /* --- Left drawer --------------------------------------------------------- */
 

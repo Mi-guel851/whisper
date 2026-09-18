@@ -370,9 +370,10 @@ export default function ProfileOptionsSheet({
             onClick={() => {
               void handleReport();
             }}
-            className="mt-4 w-full font-semibold text-white disabled:opacity-50"
+            className="mt-4 w-full font-semibold disabled:opacity-50"
             style={{
               height: 44,
+              color: "var(--theme-accent-contrast)",
               borderRadius: 12,
               background:
                 "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",

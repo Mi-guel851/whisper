@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState, useSyncExternalStore } from "react";
 import { MessageCircle, Moon, Search, Sun } from "lucide-react";
 
-import LogoMark from "@/components/LogoMark";
+import Logo from "@/components/Logo";
 import NotificationBell from "@/components/NotificationBell";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import {
@@ -55,7 +55,9 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
   return (
     <header className="dashboard-topbar">
       <Link href="/dashboard" className="dashboard-brand" aria-label="Whisper home">
-        <LogoMark wordmark />
+        {/* The real Whisper asset stays consistent with the desktop sidebar;
+            this slot no longer substitutes an inline SVG for the brand. */}
+        <Logo compact showTagline={false} />
       </Link>
 
       <form id="dashboard-search" className={`dashboard-global-search ${searchOpen ? "is-open" : ""}`} role="search" onSubmit={submit}>
