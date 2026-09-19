@@ -30,6 +30,19 @@ type ModalProps = {
    * glowing faintly through the panel is part of the presentation.
    */
   glass?: boolean;
+  /**
+   * The panel's own material, applied last so it wins over the variant's.
+   *
+   * Two dialogs need a glass that is *theirs* rather than the shared one: the
+   * anonymous-whisper sheet (a denser, violet-lit sheet than `glass` gives, so
+   * the profile behind it reads as a soft blur instead of disappearing) and
+   * anything else that owns its palette. Passing it here keeps that recipe in
+   * the component that means it, instead of growing a prop per material on the
+   * primitive — and it has to be inline, because the global
+   * `[role="dialog"]` rule paints every dialog opaque and only an inline style
+   * outranks it.
+   */
+  panelStyle?: React.CSSProperties;
   className?: string;
   /**
    * The element focus should land on when the dialog opens, ahead of the
@@ -74,6 +87,7 @@ export default function Modal({
   showClose = true,
   dismissOnBackdrop = true,
   glass = false,
+  panelStyle,
   className = "",
   initialFocus,
 }: ModalProps) {
@@ -203,8 +217,8 @@ export default function Modal({
                   ? "max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] sm:max-w-lg sm:rounded-[1.75rem]"
                   : `${sizeClasses[size]} max-h-[90dvh] overflow-y-auto rounded-[1.5rem]`
             } ${className}`}
-            style={
-              glass
+            style={{
+              ...(glass
                 ? {
                     /* Theme-aware glass: the elevated tone violet-tinted and
                        semi-transparent over the blur, so the page glows
@@ -224,8 +238,10 @@ export default function Modal({
                     boxShadow: "var(--elev-5), var(--elev-rim)",
                     backdropFilter: "blur(36px) saturate(190%)",
                     WebkitBackdropFilter: "blur(36px) saturate(190%)",
-                  }
-            }
+                  }),
+              /* Last, so a caller's own material is the one on screen. */
+              ...panelStyle,
+            }}
           >
             {isSheet && (
               <div className="flex justify-center pt-3">

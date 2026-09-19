@@ -138,12 +138,71 @@ export function topicMeta(slug?: string | null) {
  * The feed attaches the author's own Whisper link automatically, so an
  * arbitrary link in the body is either a competing CTA or spam.
  */
+/**
+ * Strips URLs from a post body.
+ *
+ * The feed attaches the author's own Whisper link automatically, so an
+ * arbitrary link in the body is either a competing CTA or spam.
+ */
 export function stripLinks(value: string) {
   return value
     .replace(/(?:https?:\/\/|www\.)\S+/gi, "")
     .replace(/\b[a-z0-9-]+\.(?:com|net|org|app|io|co)\S*/gi, "")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
+}
+
+/* --------------------------------------------------------------------------
+ * Where a feed row points
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The anonymous-write intent a feed post's CTA carries into a profile route.
+ *
+ * `whisper_link` is `/u/<username>` — the page a stranger is handed to write to
+ * somebody. The CTA keeps that destination, exactly as before, and adds this
+ * flag so the send box is already open when the page arrives: the line reads
+ * "Send me an anonymous Whisper", so it has to land in the writing experience,
+ * not on the profile the reader did not ask for.
+ *
+ * The avatar is what opens the profile (`authorProfilePath` below). One pick
+ * target, one destination, and the write path stays the write path.
+ */
+export const SEND_INTENT_PARAM = "send";
+
+/** The row's author link without its query or hash, or null if it has none. */
+function whisperLinkPath(whisperLink: string): string | null {
+  const match = /^(\/u\/[^?#]+)/.exec(whisperLink.trim());
+  return match ? match[1].replace(/\/+$/, "") : null;
+}
+
+/**
+ * The author's profile route for a feed row, read out of `whisper_link`.
+ *
+ * Whisper has no user ids in URLs — a person is reachable at `/u/<username>`,
+ * and every post row already carries that string (the database trigger writes it
+ * from the author's profile row, so it is the same link their share card shows).
+ * Nothing else is needed to make the avatar a working link, which keeps the
+ * profile fetch out of a list that renders forty of these.
+ *
+ * Returns null when the row carries no parseable link — an official post, the
+ * bare-table fallback read, or a database without the column. Callers render the
+ * avatar unlinked in that case: a dead tap is better than a wrong destination.
+ */
+export function authorProfilePath(whisperLink?: string | null): string | null {
+  if (!whisperLink) return null;
+  return whisperLinkPath(whisperLink);
+}
+
+/**
+ * `/u/<username>?send=1` — the CTA's href. Built here rather than by string
+ * concatenation at the call site so a link that ever arrives with a trailing
+ * slash or a query of its own cannot produce `/u/name/?send=1` or `?a=1?send=1`.
+ */
+export function whisperSendHref(whisperLink: string): string | null {
+  const path = whisperLinkPath(whisperLink);
+  if (!path) return null;
+  return `${path}?${SEND_INTENT_PARAM}=1`;
 }
 
 /** Compact relative time, Twitter style: 45s, 12m, 5h, 3d. */
