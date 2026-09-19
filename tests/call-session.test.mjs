@@ -102,7 +102,7 @@ console.log("one call engine, owned by the app");
 ok("the engine is a singleton, not a hook", /export const callSession = new CallSession\(\);/.test(engine) && !/from "react"/.test(engine));
 ok("the root layout mounts it", /<CallSessionProvider \/>/.test(layout) && !/GlobalCallListener/.test(layout));
 ok("the chat page no longer owns the call or its surfaces", !/useVoiceCall|IncomingCallOverlay|InCallSheet/.test(chat));
-ok("the chat page registers the thread so it can ring live", /call\.attachThread\(\{/.test(chat) && /enabled: Boolean\(isFriendConversation\)/.test(chat));
+ok("the chat page registers the thread so it can ring live", /call\.attachThread\(\{/.test(chat) && /enabled: Boolean\(isFriendConversation\) &&/.test(chat.replace(/\s+/g, " ")));
 ok("the chat page places calls through the shared engine", /call\.startCall\(\{ conversationId, peerId: otherUserId \}\)/.test(chat));
 ok("the ring has no route exception — it is enforced everywhere", !/usePathname/.test(provider) && /call\.status === "incoming" \|\| !call\.minimized/.test(provider));
 ok("one call page from the first frame: the sheet renders the ring, there is no separate incoming overlay", !/IncomingCallOverlay/.test(provider) && /status === "incoming"/.test(sheet) && /onAccept/.test(sheet) && /onDecline/.test(sheet) && /Exclude<CallStatus, "idle">/.test(sheet));

@@ -216,6 +216,13 @@ function FriendsPageContent() {
   const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
+  /* Every id blocked in either direction of me. A block no longer deletes the
+     friendship rows (202609190003), so the roster would otherwise keep showing
+     paused friends as live ones. The hub's answer is the product's: a blocked
+     person is not in your Friends list, your Requests list or your online
+     rail — they are in /blocklist, which is the one place with an Unblock
+     button and the one place that says "paused", not "gone". */
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
 
   /* Presentation state — the search field, the roster's order, and the three
      overlays (per-person menu, and the two confirmations). None of it belongs
@@ -268,6 +275,27 @@ function FriendsPageContent() {
     console.error(fallback, error);
     showToast(message);
   }, [showToast]);
+
+  const loadBlockedIds = useCallback(
+    async (userId: string) => {
+      const { data, error } = await supabase
+        .from("blocked_users")
+        .select("user_id,blocked_user_id")
+        .or(`user_id.eq.${userId},blocked_user_id.eq.${userId}`);
+      if (error) {
+        showSupabaseError("Could not load blocked users.", error);
+        return;
+      }
+      setBlockedIds(
+        new Set(
+          (data || []).map((row) =>
+            row.user_id === userId ? row.blocked_user_id : row.user_id
+          )
+        )
+      );
+    },
+    [showSupabaseError]
+  );
 
   const loadFriends = useCallback(async (userId: string) => {
     const { data, error } = await supabase
@@ -325,8 +353,13 @@ function FriendsPageContent() {
   }, [loadRelatedUserIds, showSupabaseError]);
 
   const refreshAll = useCallback(async (userId: string) => {
-    await Promise.all([loadFriends(userId), loadRequests(userId), loadPeople(userId, discoverPage)]);
-  }, [discoverPage, loadFriends, loadPeople, loadRequests]);
+    await Promise.all([
+      loadFriends(userId),
+      loadRequests(userId),
+      loadPeople(userId, discoverPage),
+      loadBlockedIds(userId),
+    ]);
+  }, [discoverPage, loadFriends, loadPeople, loadRequests, loadBlockedIds]);
 
   useEffect(() => {
     let cancelled = false;
@@ -362,7 +395,12 @@ function FriendsPageContent() {
         if (!cancelled) setOnlineUserIds(users.map((u) => u.id));
       });
       void presenceManager.connect(session.user.id);
-      await Promise.all([loadFriends(session.user.id), loadRequests(session.user.id), loadPeople(session.user.id, 0)]);
+      await Promise.all([
+        loadFriends(session.user.id),
+        loadRequests(session.user.id),
+        loadPeople(session.user.id, 0),
+        loadBlockedIds(session.user.id),
+      ]);
       if (cancelled) return;
       setLoading(false);
       requestChannel = supabase
@@ -382,7 +420,7 @@ function FriendsPageContent() {
       if (requestChannel) supabase.removeChannel(requestChannel);
       if (friendsChannel) supabase.removeChannel(friendsChannel);
     };
-  }, [loadFriends, loadPeople, loadRequests, refreshAll]);
+  }, [loadFriends, loadPeople, loadRequests, loadBlockedIds, refreshAll]);
 
   const tab = normalizeTab(searchParams.get("tab"));
 
@@ -416,8 +454,8 @@ function FriendsPageContent() {
      its own input and the section read as empty even with a room full of users.
      "Active now" means active now — the row's action just changes. */
   const activeNow = useMemo(
-    () => onlineUserIds.filter((id) => id !== myId),
-    [onlineUserIds, myId]
+    () => onlineUserIds.filter((id) => id !== myId && !blockedIds.has(id)),
+    [onlineUserIds, myId, blockedIds]
   );
 
   /* Every id any section on this screen can render, resolved in one batch. All
@@ -449,7 +487,12 @@ function FriendsPageContent() {
      purely by recency buries the people who are actually there. Every branch
      falls back to recency, so the order is total and stable. */
   const visibleFriends = useMemo(() => {
-    const rows = friends.filter((friend) => matchesQuery(friend.friend_id));
+    /* Blocked ids are filtered here, not in the query: the friendship rows
+       survive a block on purpose, and the hub's job is to not render a paused
+       friendship as a live one. /blocklist is where these people live. */
+    const rows = friends.filter(
+      (friend) => !blockedIds.has(friend.friend_id) && matchesQuery(friend.friend_id)
+    );
     const recency = (row: FriendshipRow) => Date.parse(row.created_at) || 0;
 
     if (sort === "name") {
@@ -463,15 +506,24 @@ function FriendsPageContent() {
         Number(onlineSet.has(b.friend_id)) - Number(onlineSet.has(a.friend_id)) ||
         recency(b) - recency(a)
     );
-  }, [friends, matchesQuery, sort, anonymousName, onlineSet]);
+  }, [friends, blockedIds, matchesQuery, sort, anonymousName, onlineSet]);
 
+  /* A frozen pending request is not an actionable one: while a block stands,
+     accept_friend_request refuses it server-side (202609190003), so the hub
+     must not offer the Accept button either. It comes back on unblock. */
   const visibleIncoming = useMemo(
-    () => incoming.filter((request) => matchesQuery(request.sender_id)),
-    [incoming, matchesQuery]
+    () =>
+      incoming.filter(
+        (request) => !blockedIds.has(request.sender_id) && matchesQuery(request.sender_id)
+      ),
+    [incoming, blockedIds, matchesQuery]
   );
   const visibleOutgoing = useMemo(
-    () => outgoing.filter((request) => matchesQuery(request.receiver_id)),
-    [outgoing, matchesQuery]
+    () =>
+      outgoing.filter(
+        (request) => !blockedIds.has(request.receiver_id) && matchesQuery(request.receiver_id)
+      ),
+    [outgoing, blockedIds, matchesQuery]
   );
   const visiblePeople = useMemo(
     () => people.filter((profile) => matchesQuery(profile.id)),
@@ -487,7 +539,7 @@ function FriendsPageContent() {
   const railPeople: HubPerson[] = useMemo(
     () =>
       friends
-        .filter((friend) => onlineSet.has(friend.friend_id))
+        .filter((friend) => !blockedIds.has(friend.friend_id) && onlineSet.has(friend.friend_id))
         .slice(0, RAIL_MAX)
         .map((friend) => ({
           id: friend.friend_id,
@@ -496,7 +548,7 @@ function FriendsPageContent() {
           online: true,
           verified: isVerified(friend.friend_id),
         })),
-    [friends, onlineSet, anonymousName, isVerified]
+    [friends, blockedIds, onlineSet, anonymousName, isVerified]
   );
 
   /* Everyone else online who is not already in the rail — the "+N" tile. */
@@ -511,10 +563,22 @@ function FriendsPageContent() {
     return visiblePeople.length;
   })();
 
+  /* The hero and the tab badges count the LIVE relationship, not the raw rows:
+     a paused friendship is not a friend on this screen, and a frozen request
+     is not a request waiting on you. */
+  const liveFriendCount = useMemo(
+    () => friends.filter((friend) => !blockedIds.has(friend.friend_id)).length,
+    [friends, blockedIds]
+  );
+  const liveIncomingCount = useMemo(
+    () => incoming.filter((request) => !blockedIds.has(request.sender_id)).length,
+    [incoming, blockedIds]
+  );
+
   const tabs: SegmentedTab<FriendTab>[] = [
     { value: "discover", label: "Discover", icon: <Compass size={14} /> },
     { value: "active", label: "Active", icon: <Radio size={14} />, badge: activeNow.length },
-    { value: "requests", label: "Requests", icon: <Mail size={14} />, badge: incoming.length },
+    { value: "requests", label: "Requests", icon: <Mail size={14} />, badge: liveIncomingCount },
     { value: "friends", label: "Friends", icon: <Users size={14} /> },
   ];
 
@@ -799,9 +863,11 @@ function FriendsPageContent() {
 
   /**
    * Blocking is the stronger action and the server's, not ours: block_user
-   * (202609120002) drops the friendship in both directions, any pending
-   * request and anything still ringing between the two. The UI's only job is
-   * to ask first and then re-read the roster.
+   * writes the block row, cancels anything still ringing between the two and
+   * LEAVES the friendship and any pending request where they are — suspended,
+   * not deleted (202609190003). The hub's only jobs are to ask first, then
+   * re-read the roster so the paused person leaves every list on this screen
+   * and lives in /blocklist until the unblock.
    */
   async function blockPerson(userId: string) {
     if (!myId) return;
@@ -809,7 +875,12 @@ function FriendsPageContent() {
     const result = await blockUser(userId);
     if (result.ok) {
       vibrate(HAPTIC.warning);
-      showToast("Blocked. They can't whisper, call or request you.", { variant: "success" });
+      showToast(
+        result.suspendedFriendships
+          ? "Blocked. Messages and calls are paused — the friendship waits in your blocked list."
+          : "Blocked. They can't whisper, call or request you.",
+        { variant: "success" }
+      );
       await refreshAll(myId);
     } else {
       showToast(result.error, { variant: "error" });
@@ -1047,7 +1118,7 @@ function FriendsPageContent() {
         <div className="mt-4">
           <FriendsHero
             tab={tab}
-            counts={{ friends: friends.length, online: activeNow.length, requests: incoming.length }}
+            counts={{ friends: liveFriendCount, online: activeNow.length, requests: liveIncomingCount }}
             onSelectTab={setActiveTab}
             onInvite={() => void invite()}
             inviteReady={inviteReady}
@@ -1589,7 +1660,7 @@ function FriendsPageContent() {
         <ConfirmDialog
           open
           title={`Block ${anonymousName(confirmBlock.id)}?`}
-          description="They can't whisper you, call you, or send another friend request. Any friendship between you ends now. You can unblock them from your blocked list."
+          description="They won't be able to message you, call you, or send another friend request. Your friendship is paused, not ended — it stays saved and comes back the moment you unblock them from your blocked list."
           confirmLabel="Block"
           onConfirm={() => { const target = confirmBlock; setConfirmBlock(null); void blockPerson(target.id); }}
           onCancel={() => setConfirmBlock(null)}

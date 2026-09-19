@@ -62,6 +62,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { CHAT, COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
+import { unblockUser } from "@/lib/blocks";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "@/lib/types";
 
@@ -126,6 +127,16 @@ export default function Conversation() {
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [locked, setLocked] = useState(false);
+  /* A block between the two of you (202609190003). The friendship rows can
+     still exist — a block pauses, it doesn't delete — but nothing may be
+     sent or rung while it stands. `byMe` is the half this screen names; the
+     other half reads neutrally, because disclosing whose block it is would
+     give away the other person's choice. */
+  const [blockState, setBlockState] = useState<{ byMe: boolean; either: boolean }>({
+    byMe: false,
+    either: false,
+  });
+  const [unblocking, setUnblocking] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [claimedPhotos, setClaimedPhotos] = useState<Record<string, string>>({});
@@ -173,18 +184,29 @@ export default function Conversation() {
   const load = useCallback(async () => {
     if (!userId || !conversationId) return;
 
-    const [row, transcript, friends, unlocked, wallet] = await Promise.all([
+    const [row, transcript, friends, unlocked, wallet, blocks] = await Promise.all([
       fetchConversation(conversationId),
       fetchMessages(conversationId),
       areFriends(userId, otherId),
       isChatUnlocked(conversationId, userId),
       fetchWallet(userId),
+      supabase
+        .from("blocked_users")
+        .select("user_id")
+        .or(
+          `and(user_id.eq.${userId},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${userId})`
+        ),
     ]);
 
     setConversation(row);
     setMessages(transcript);
     setLocked(!unlocked && !friends);
     setIsFriend(friends);
+    const blockRows = (blocks.data ?? []) as { user_id: string }[];
+    setBlockState({
+      byMe: blockRows.some((r) => r.user_id === userId),
+      either: blockRows.length > 0,
+    });
     setBalance(wallet?.balance ?? 0);
     setLoading(false);
 
@@ -390,9 +412,29 @@ export default function Conversation() {
      Sending
      -------------------------------------------------------------------- */
 
+  const unblockHere = useCallback(async () => {
+    if (!userId || !otherId || unblocking) return;
+    setUnblocking(true);
+    const result = await unblockUser(otherId);
+    if (result.ok) {
+      showToast(
+        result.friendshipRestored ? "Unblocked — your friendship is live again." : "Unblocked.",
+        { variant: "success" }
+      );
+      await load();
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+    setUnblocking(false);
+  }, [userId, otherId, unblocking, showToast, load]);
+
   const send = useCallback(async () => {
     const body = draft.trim();
     if (!body || !userId || sending || locked) return;
+    if (blockState.either) {
+      showToast("This conversation is blocked.", { variant: "warning" });
+      return;
+    }
 
     setSending(true);
     setDraft("");
@@ -413,9 +455,13 @@ export default function Conversation() {
     setMessages((current) =>
       current.some((message) => message.id === result.message.id) ? current : [...current, result.message]
     );
-  }, [conversationId, draft, locked, sending, showToast, userId]);
+  }, [conversationId, draft, locked, sending, showToast, userId, blockState.either]);
 
   const sendPhoto = useCallback(async () => {
+    if (blockState.either) {
+      showToast("This conversation is blocked.", { variant: "warning" });
+      return;
+    }
     if (!userId || !session?.access_token || sending) return;
 
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -469,6 +515,10 @@ export default function Conversation() {
   }, [balance, conversationId, draft, sending, session?.access_token, showToast, userId]);
 
   const sendVoice = useCallback(async () => {
+    if (blockState.either) {
+      showToast("This conversation is blocked.", { variant: "warning" });
+      return;
+    }
     if (!pendingVoice || !userId || sending) return;
 
     setSending(true);
@@ -694,7 +744,7 @@ export default function Conversation() {
             </View>
           </Pressable>
 
-          {isFriend && !locked ? (
+          {isFriend && !locked && !blockState.either ? (
             <IconButton
               icon="call-outline"
               size={40}
@@ -808,7 +858,38 @@ export default function Conversation() {
           }
         />
 
-        {!locked && (
+        {blockState.either ? (
+          <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composerInner}>
+              <View style={styles.blockStrip}>
+                <Ionicons
+                  name="shield-off-outline"
+                  size={16}
+                  color={blockState.byMe ? COLORS.danger : COLORS.muted}
+                />
+                <Text style={styles.blockStripText} numberOfLines={2}>
+                  {blockState.byMe
+                    ? "You blocked them. Messages and calls are paused."
+                    : "This conversation is blocked."}
+                </Text>
+                {blockState.byMe ? (
+                  <Pressable
+                    onPress={() => void unblockHere()}
+                    disabled={unblocking}
+                    style={styles.blockStripButton}
+                    accessibilityLabel="Unblock"
+                  >
+                    <Text style={styles.blockStripButtonText}>
+                      {unblocking ? "…" : "Unblock"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </BlurView>
+          </View>
+        ) : null}
+
+        {!locked && !blockState.either && (
           <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
@@ -1438,6 +1519,17 @@ const makeStyles = () => StyleSheet.create({
   },
   recorderError: { color: COLORS.danger, fontSize: 12, marginTop: 6, paddingHorizontal: 6 },
   composerHint: { color: COLORS.subtle, fontSize: 10.5, textAlign: "center", marginTop: 6 },
+  blockStrip: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  blockStripText: { flex: 1, color: COLORS.muted, fontSize: 12.5, lineHeight: 17 },
+  blockStripButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    backgroundColor: "rgba(255,255,255,0.07)",
+  },
+  blockStripButtonText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
 
   locked: { alignItems: "center", gap: 10, paddingVertical: 40, paddingHorizontal: 28 },
   lockedIcon: { width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center" },

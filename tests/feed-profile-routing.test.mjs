@@ -141,18 +141,32 @@ ok("an official post's icon opens the Whisper account", hrefOf(official, "feed-a
 const unlinked = render(post({ whisper_link: undefined }));
 ok("a row with no link renders a plain avatar, not a dead link", !/feed-avatar-link/.test(unlinked) && !/feed-cta/.test(unlinked));
 
-console.log("the sheet the line opens is glass, and it is a sheet");
+console.log("the popup the line opens is the glass card from the template");
 
 const sheet = fs.readFileSync(path.join(root, "components/profile/SendWhisperSheet.tsx"), "utf8");
-ok("the popup is a sheet, not a full-screen page", sheet.includes('variant="sheet"'));
-ok("the panel's material is the sheet's own", sheet.includes("panelStyle={LIQUID_GLASS_PANEL}"));
+/* The template the app's own screenshot sets: one centred floating glass
+   container — identity (avatar, name, @handle, bio), the label, the write
+   box, the dashed attach row, the gradient pill. A centred card on every
+   viewport, never a full-screen page and never a bottom-pinned sheet. */
+ok(
+  "the popup is a centred floating card, not a full-screen page",
+  sheet.includes('variant="center"') && !sheet.includes('variant="sheet"') && !sheet.includes('variant="fullscreen"')
+);
+ok("the panel's material is the card's own glass", sheet.includes("panelStyle={LIQUID_GLASS_PANEL}"));
 ok(
   "the material is inline, with the widest blur in the app",
   /backdropFilter: "blur\(36px\) saturate\(190%\)"/.test(sheet) &&
     /WebkitBackdropFilter/.test(sheet)
 );
-ok("the recipient card sits on an inset glass well", /whisper-glass-well/.test(sheet));
+ok(
+  "the template's order: identity, bio, label, write box, attach, pill",
+  /Send an anonymous message/.test(sheet) &&
+    /receiver\.bio/.test(sheet) &&
+    /Attach an image \(optional\)/.test(sheet) &&
+    /rounded-full p-4 font-bold/.test(sheet)
+);
 ok("the form itself is untouched", /Send Message/.test(sheet) && /supabase\.from\("messages"\)\.insert/.test(sheet));
+ok("a block wears the same glass, as the blocked face", /SendWhisperBlockedPanel/.test(sheet));
 
 const globals = fs.readFileSync(path.join(root, "app/globals.css"), "utf8");
 ok("the avatar link has its own press feedback", /\.feed-avatar-link:active \{ transform: scale\(0\.94\); \}/.test(globals));

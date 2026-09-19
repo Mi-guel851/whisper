@@ -33,7 +33,9 @@ import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Scr
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { WhispersAi } from "@/components/WhispersAi";
 import { fetchWallet } from "@/lib/coins";
-import { apiBase, blockAuthor, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
+import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
+import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
+import { SendWhisperSheet } from "@/components/SendWhisperCard";
 import { formatCoins, timeAgo } from "@/lib/format";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
@@ -41,7 +43,7 @@ import { useAnonName } from "@/lib/identity";
 import { BIO_LIMIT, fetchProfile, invalidateIdentity, saveProfile, whisperLink, whisperLinkLabel } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { TAB_BAR_SPACE } from "@/lib/theme";
+import { COLORS, TAB_BAR_SPACE } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
@@ -149,6 +151,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      three states the friend_requests flow can actually be in. */
   const [friendState, setFriendState] = useState<"none" | "pending" | "friends" | null>(null);
 
+  /* The glass send pop-up and the block state that gates it. A block pauses
+     the pair (202609190003): while mine stands, the CTA wears "Blocked" and
+     the pop-up opens on its blocked face, with the unblock one tap inside. */
+  const [sendSheet, setSendSheet] = useState(false);
+  const [blockedByMe, setBlockedByMe] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+
   const resolvedId = mode === "own" ? viewerId ?? "" : subjectId;
   const isSelfView = Boolean(viewerId) && viewerId === resolvedId;
   const fallbackName = useAnonName(resolvedId || undefined);
@@ -230,6 +239,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
   }, []);
 
+  const loadBlockedState = useCallback(async (viewer: string, subject: string) => {
+    const ids = await fetchBlockedIds(viewer);
+    setBlockedByMe(ids.has(subject));
+  }, []);
+
   const loadSaved = useCallback(async () => {
     try {
       const page = await fetchSavedPosts(0, 30);
@@ -286,11 +300,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setProfile(row);
     setPosts(mine);
     if (row?.username) void loadOtherVerified(row.username);
-    if (viewerId && viewerId !== id) void loadFriendState(viewerId, id);
+    if (viewerId && viewerId !== id) {
+      void loadFriendState(viewerId, id);
+      void loadBlockedState(viewerId, id);
+    }
     void loadStats(id, mine);
     setLoading(false);
     setRefreshing(false);
-  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadStats, loadSaved, loadOtherVerified, loadFriendState]);
+  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadStats, loadSaved, loadOtherVerified, loadFriendState, loadBlockedState]);
 
   useFocusEffect(
     useCallback(() => {
@@ -458,11 +475,39 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const sendAnonymous = () => {
     vibrate("tap");
-    router.push({
-      pathname: "/whisper",
-      params: profile?.username ? { username: profile.username } : { userId: resolvedId },
-    });
+    /* The write is a pop-up now — the centred glass card the web sheet wears,
+       not a route push: the profile stays under the glass, which is what
+       makes the material read as glass. */
+    setSendSheet(true);
   };
+
+  const applyBlockToggle = useCallback(
+    (wasBlocked: boolean) => {
+      if (!viewerId || !resolvedId) return;
+      setBlockBusy(true);
+      const action = wasBlocked ? unblockUser(resolvedId) : blockUser(resolvedId);
+      action
+        .then((result) => {
+          if (!result.ok) {
+            showToast(result.error, { variant: "error" });
+            return;
+          }
+          setBlockedByMe(wasBlocked ? false : true);
+          showToast(
+            wasBlocked
+              ? result.friendshipRestored
+                ? "Unblocked — you're friends again."
+                : "Unblocked."
+              : "Blocked. Messages and calls are paused — your friendship waits in the blocked list.",
+            { variant: "success" }
+          );
+          void loadFriendState(viewerId, resolvedId);
+        })
+        .catch(() => showToast("Couldn't update the block.", { variant: "error" }))
+        .finally(() => setBlockBusy(false));
+    },
+    [viewerId, resolvedId, showToast, loadFriendState]
+  );
 
   const onBellPress = async () => {
     if (!viewerId || !resolvedId) return;
@@ -506,13 +551,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const blockUserAction = () => {
     setOptionsSheet(false);
-    if (!viewerId) return;
-    void blockAuthor(viewerId, resolvedId)
-      .then(() => {
-        showToast("Blocked", { variant: "subtle" });
-        router.back();
-      })
-      .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
+    applyBlockToggle(blockedByMe);
   };
 
   /* ------------------------------------------------------------------ */
@@ -819,16 +858,25 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </Pressable>
         ) : (
           <>
-            <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
-              <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.ctaFill}
-              >
-                <Text style={styles.ctaText}>✉️ Send anonymous whisper</Text>
-              </LinearGradient>
-            </Pressable>
+            {blockedByMe ? (
+              <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Blocked">
+                <View style={styles.ctaBlockedFill}>
+                  <Ionicons name="shield-off-outline" size={15} color={COLORS.danger} />
+                  <Text style={styles.ctaBlockedText}>Blocked</Text>
+                </View>
+              </Pressable>
+            ) : (
+              <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
+                <LinearGradient
+                  colors={["#22d3ee", "#a855f7"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.ctaFill}
+                >
+                  <Text style={styles.ctaText}>✉️ Send anonymous whisper</Text>
+                </LinearGradient>
+              </Pressable>
+            )}
             <Pressable
               style={styles.squareGhost}
               onPress={() => void onBellPress()}
@@ -1149,10 +1197,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               <>
                 <SheetRow icon="flag-outline" label="Report this account" onPress={reportUser} />
                 <SheetRow
-                  icon="ban-outline"
-                  label="Block this account"
-                  danger
-                  detail="You won't see their posts or messages again"
+                  icon={blockedByMe ? "shield-checkmark-outline" : "ban-outline"}
+                  label={blockBusy ? "Working..." : blockedByMe ? "Unblock this account" : "Block this account"}
+                  danger={!blockedByMe}
+                  detail={
+                    blockedByMe
+                      ? "Messages, calls and the friendship resume"
+                      : "Pauses messages and calls; the friendship waits"
+                  }
                   onPress={blockUserAction}
                 />
               </>
@@ -1161,11 +1213,35 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         </Sheet>
       )}
 
+      {mode === "user" && (
+        <SendWhisperSheet
+          visible={sendSheet}
+          onClose={() => setSendSheet(false)}
+          username={profile?.username ?? undefined}
+          userId={resolvedId || undefined}
+          blocked={blockedByMe}
+          onUnblock={() => applyBlockToggle(true)}
+          unblockBusy={blockBusy}
+        />
+      )}
+
     </Screen>
   );
 }
 
 const profileStyles = StyleSheet.create({
+  ctaBlockedFill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: "100%",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(239,68,68,0.35)",
+    backgroundColor: "rgba(239,68,68,0.12)",
+  },
+  ctaBlockedText: { color: COLORS.danger, fontSize: 14.5, fontWeight: "800" },
   base: { flex: 1, backgroundColor: "#0a0814" },
 
   topBar: {

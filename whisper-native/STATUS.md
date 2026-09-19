@@ -132,3 +132,18 @@ npx expo start          # then press a / i
 
 `EXPO_PUBLIC_*` values are inlined at build time, so **changing `.env` requires
 restarting the bundler** (`npx expo start --clear`).
+
+## 2026-09-19 — block pauses, and the glass send pop-up
+
+* `lib/blocks.ts` now reads the pause payload (202609190003): `block_user`
+  suspends the friendship instead of deleting it, `unblock_user` answers
+  `friendship_restored`, and every confirmation says so out loud.
+* `ProfileScreen`'s primary button opens `SendWhisperSheet` — the centred
+  liquid-glass card the web pop-up wears (identity, bio, label, write box,
+  dashed attach row, gradient pill) — instead of pushing `/whisper`, which
+  now hosts the same card for deep links. While my block stands the CTA reads
+  "Blocked" and the pop-up opens on its blocked face with the unblock inside.
+* `friends.tsx` hides paused friendships from every tab and carries the
+  blocked list (its /blocklist) with Unblock in a sheet; `conversation.tsx`
+  kills the composer and the call button while a block stands, naming only
+  my own block — the other half stays neutral.
