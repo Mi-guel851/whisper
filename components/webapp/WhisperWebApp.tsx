@@ -331,7 +331,7 @@ const COIN_PACKS = [
 ];
 
 const WALLET_HISTORY = [
-  { id: "h1", kind: "spent" as const, title: "Unlock hint", date: "Sep 17, 2026", delta: "−5" },
+  { id: "h1", kind: "spent" as const, title: "Unlock hint", date: "Sep 17, 2026", delta: "−40" },
   { id: "h2", kind: "earned" as const, title: "Coin purchase", date: "Sep 15, 2026", delta: "+300" },
 ];
 

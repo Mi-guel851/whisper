@@ -2876,8 +2876,8 @@ export default function ChatPage() {
       </div>
 
       {pinDurationFor && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={() => setPinDurationFor(null)}>
-          <GlassPanel strong className="w-full max-w-sm rounded-t-3xl p-5 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPinDurationFor(null)}>
+          <GlassPanel strong className="w-full max-w-sm rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
             <div className="mb-1 flex items-center gap-2">
               <Pin size={16} style={{ color: "var(--theme-warning)" }} />
               <h2 className="text-base font-black">Pin this message</h2>

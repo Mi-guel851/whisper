@@ -13,11 +13,15 @@ type ModalProps = {
   title?: string;
   description?: string;
   /**
-   * "sheet" slides up from the bottom edge — better on phones. "fullscreen"
-   * is the compose-screen treatment: it covers 100% of the viewport height,
-   * sliding up from the bottom on mobile and centering as a full-height
-   * column over a dark backdrop on desktop. The panel is a flex column whose
-   * body scrolls, so long content (poll builders, topic rows) never clips.
+   * "center" and "sheet" both pop in and stay in the MIDDLE of the viewport
+   * on every screen size — the app's house treatment: a floating rounded
+   * card over a blurred backdrop, never pinned to the bottom edge. "sheet"
+   * keeps its name (callers read naturally) and simply renders as a centred
+   * card with the same material it always had. "fullscreen" is the
+   * compose-screen treatment: it covers 100% of the viewport height, sliding
+   * up from the bottom on mobile and centering as a full-height column over
+   * a dark backdrop on desktop. The panel is a flex column whose body
+   * scrolls, so long content (poll builders, topic rows) never clips.
    */
   variant?: "center" | "sheet" | "fullscreen";
   size?: "sm" | "md" | "lg";
@@ -172,8 +176,8 @@ export default function Modal({
       {open && (
         <div
           className={`fixed inset-0 z-[999] flex ${
-            isSheet ? "items-end sm:items-center sm:p-6" : isFullscreen ? "items-stretch justify-center" : "items-center"
-          } justify-center ${isSheet || isFullscreen ? "" : "p-4"}`}
+            isFullscreen ? "items-stretch justify-center" : "items-center justify-center p-4 sm:p-6"
+          }`}
         >
           <motion.div
             variants={backdrop}
@@ -195,26 +199,22 @@ export default function Modal({
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            variants={isSheet || isFullscreen ? sheetUp : modalIn}
+            variants={isFullscreen ? sheetUp : modalIn}
             initial="hidden"
             animate="visible"
             exit="exit"
             /* Fullscreen is dismissed by its close button, not by gesture: a
                drag that can nuke a half-written post is a trap, and the body
                needs its own vertical scroll (polls, topics) without fighting
-               the panel for the gesture. */
-            drag={isSheet ? "y" : false}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.4 }}
-            onDragEnd={(_, info) => {
-              // Flick down, or drag past a third of the sheet, to dismiss.
-              if (info.offset.y > 120 || info.velocity.y > 600) onClose();
-            }}
+               the panel for the gesture. Centred cards stay put — a floating
+               dialog that can be flicked away reads as accidental, so they
+               dismiss through the backdrop, Escape or the close button. */
+            drag={false}
             className={`overlay-surface relative w-full outline-none ${
               isFullscreen
                 ? "modal-fullscreen"
                 : isSheet
-                  ? "max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] sm:max-w-lg sm:rounded-[1.75rem]"
+                  ? `${sizeClasses[size]} max-h-[85dvh] overflow-y-auto rounded-[1.75rem]`
                   : `${sizeClasses[size]} max-h-[90dvh] overflow-y-auto rounded-[1.5rem]`
             } ${className}`}
             style={{
@@ -243,15 +243,6 @@ export default function Modal({
               ...panelStyle,
             }}
           >
-            {isSheet && (
-              <div className="flex justify-center pt-3">
-                <span
-                  className="h-1 w-10 rounded-full"
-                  style={{ background: "var(--fill-4)" }}
-                />
-              </div>
-            )}
-
             {showClose && (
               <button
                 type="button"
@@ -273,7 +264,7 @@ export default function Modal({
             )}
 
             {(title || description) && (
-              <header className={`px-6 ${isSheet ? "pt-4" : "pt-6"} pb-2`}>
+              <header className="px-6 pt-6 pb-2">
                 {title && (
                   <h2
                     className="pr-8 text-[1.25rem] font-bold"

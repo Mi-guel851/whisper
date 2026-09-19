@@ -266,7 +266,7 @@ export default function AdminVerificationsPage() {
       {/* ── Review dialog ─────────────────────────────────────────────────── */}
       {reviewTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Application review"
@@ -274,7 +274,7 @@ export default function AdminVerificationsPage() {
             if (event.target === event.currentTarget) closeReview();
           }}
         >
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0d0b18] p-6 shadow-2xl sm:rounded-3xl">
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/10 bg-[#0d0b18] p-6 shadow-2xl">
             <div className="flex items-start gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

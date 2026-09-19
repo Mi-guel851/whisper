@@ -409,13 +409,17 @@ export default function PublicProfile() {
   const friendButton = (() => {
     if (isSelfView || relation === null || !myId) return null;
 
+    /* Cased tiles, not strokes: every relationship state sits in a solid
+       elevated square with a visible border and ink, readable in both
+       themes. */
     const base =
-      "grid h-10 w-10 flex-none place-items-center transition-colors disabled:opacity-60";
+      "grid h-11 w-11 flex-none place-items-center transition-colors disabled:opacity-60";
     const glassStyle: CSSProperties = {
-      borderRadius: 12,
-      background: "var(--fill-1)",
-      border: "1px solid var(--hairline)",
-      color: "var(--theme-text-secondary)",
+      borderRadius: 14,
+      background: "var(--theme-elevated)",
+      border: "1px solid var(--theme-border)",
+      color: "var(--theme-text)",
+      boxShadow: "var(--elev-1)",
     };
 
     switch (relation) {
@@ -432,12 +436,13 @@ export default function PublicProfile() {
             transition={spring.snappy}
             className={base}
             style={{
-              borderRadius: 12,
+              borderRadius: 14,
               background:
-                "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-              color: "var(--theme-accent-contrast)",
+                "linear-gradient(100deg, var(--theme-accent-purple) 0%, var(--theme-accent-to) 45%, var(--theme-accent-from) 100%)",
+              color: "#ffffff",
+              textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
               boxShadow:
-                "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
             }}
           >
             {friendBusy ? (
@@ -515,7 +520,7 @@ export default function PublicProfile() {
               ...glassStyle,
               color: "var(--theme-accent-purple)",
               background:
-                "color-mix(in srgb, var(--theme-accent-purple) 12%, transparent)",
+                "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-elevated))",
               borderColor:
                 "color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
             }}
@@ -600,12 +605,13 @@ export default function PublicProfile() {
                 onClick={() => setSendOpen(true)}
                 whileTap={reduced ? undefined : { scale: 0.985 }}
                 transition={spring.snappy}
-                className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold"
+                className="flex h-11 flex-1 items-center justify-center gap-1.5 font-semibold"
                 style={{
-                  borderRadius: 12,
+                  borderRadius: 14,
                   fontSize: 13.5,
                   fontWeight: 600,
-                  background: "color-mix(in srgb, var(--theme-error) 12%, transparent)",
+                  background:
+                    "color-mix(in srgb, var(--theme-error) 12%, var(--theme-elevated))",
                   border: "1px solid color-mix(in srgb, var(--theme-error) 30%, transparent)",
                   color: "var(--theme-error)",
                 }}
@@ -618,16 +624,17 @@ export default function PublicProfile() {
                 onClick={() => setSendOpen(true)}
                 whileTap={reduced ? undefined : { scale: 0.985 }}
                 transition={spring.snappy}
-                className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold"
+                className="flex h-11 flex-1 items-center justify-center gap-1.5 font-bold"
                 style={{
-                  color: "var(--theme-accent-contrast)",
-                  borderRadius: 12,
+                  color: "#ffffff",
+                  textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
+                  borderRadius: 14,
                   fontSize: 13.5,
-                  fontWeight: 600,
+                  fontWeight: 700,
                   background:
-                    "linear-gradient(135deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
+                    "linear-gradient(100deg, var(--theme-accent-purple) 0%, var(--theme-accent-to) 45%, var(--theme-accent-from) 100%)",
                   boxShadow:
-                    "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                    "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
                 }}
               >
                 <Send size={14} aria-hidden /> Send anonymous whisper
@@ -645,12 +652,13 @@ export default function PublicProfile() {
               onClick={() => setOptionsOpen(true)}
               whileTap={reduced ? undefined : { scale: 0.96 }}
               transition={spring.snappy}
-              className="grid h-10 w-10 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
+              className="grid h-11 w-11 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
               style={{
-                borderRadius: 12,
-                background: "var(--fill-1)",
-                border: "1px solid var(--hairline)",
-                color: "var(--theme-text-secondary)",
+                borderRadius: 14,
+                background: "var(--theme-elevated)",
+                border: "1px solid var(--theme-border)",
+                color: "var(--theme-text)",
+                boxShadow: "var(--elev-1)",
               }}
             >
               <MoreHorizontal size={17} aria-hidden />
