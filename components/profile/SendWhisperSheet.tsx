@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
-import { Dices, ImagePlus, X } from "lucide-react";
+import { Dices, ImagePlus, ShieldOff, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
@@ -27,51 +27,49 @@ import {
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 
 /* --------------------------------------------------------------------------
- * The anonymous send flow, preserved.
+ * The anonymous send flow, preserved — on the template the app has always
+ * used for it: one floating liquid-glass container holding the whole write.
  *
- * This is the form that used to fill the whole /u/[username] page — rotating
- * placeholder, dice, image attachment, sender-context capture, the paper-plane
- * flight and the success state — now opened from the redesigned profile's
- * "✉️ Send anonymous whisper" button, and by `?send=1` on the feed's CTA. The
- * behaviour is the same end to end; only the surface it lives on changed, so a
- * visitor who lands on a profile still reaches every feature the old page had.
+ * THE TEMPLATE (the screenshot this surface is cut to match)
  *
- * THE SURFACE
+ *   ┌ glass card ─────────────────────────────────────────────┐
+ *   │ (avatar)  Display name                                  │
+ *   │           @handle                                       │
+ *   │ bio line                                                │
+ *   │ Send an anonymous message                               │
+ *   │ ┌ textarea ──────────────────────────────────────────┐  │
+ *   │ └────────────────────────────────────────────────────┘  │
+ *   │ ┄┄ Attach an image (optional) ┄┄                        │
+ *   │ [===========  Send Message  ===========]                │
+ *   └─────────────────────────────────────────────────────────┘
  *
- * It is a sheet, not a full-screen page, and it is glass, not paper: the send
- * form gets back the liquid-glass container it used to sit in, now floating over
- * the profile instead of replacing it. See `LIQUID_GLASS_PANEL` below for the
- * material and why it is built inline.
+ * Identity first — avatar with the violet ring, name, handle, then the bio —
+ * because "who am I writing to" is a thing you look at, not a line of modal
+ * chrome. The label under the bio is the whole instruction. Then the write
+ * box, the dashed attach row and the gradient pill, in that order, exactly as
+ * the form has always run. Rotating placeholder, dice, paper-plane flight and
+ * the success state all survive; only the container they sit in is the point.
+ *
+ * It floats CENTRED over the profile — a card on every viewport, not a bottom
+ * sheet — so the word wall and the drifting ghost stay visible around it,
+ * which is what makes the material read as glass instead of a dimmed panel.
+ *
+ * THE MATERIAL
+ *
+ * `LIQUID_GLASS_PANEL` below is the recipe: three-quarters-opaque violet film,
+ * the widest blur in the app, a specular sheen across the top-left and a bloom
+ * behind the top edge. Inline rather than a class because the global
+ * `[role="dialog"]` rule paints every dialog with `--theme-surface-solid` and
+ * only an inline style outranks it (same constraint as `.call-surface` in
+ * globals.css). Modal applies it after its own variant material.
  *
  * State lives in the inner form, which mounts only while the sheet is open
  * (keyed by recipient): closing the sheet unmounts it, so a draft left in a
  * closed sheet can never reappear against a different recipient.
  * ------------------------------------------------------------------------ */
 
-/**
- * The sheet's material — the liquid glass the whole popup is cut from.
- *
- * Built from the app's own tokens, and denser than the shared `glass` material
- * in Modal, because a writing surface has to hold text while the page keeps
- * moving behind it:
- *
- *   - the film is ~three-quarters opaque in both themes — the density the
- *     `--theme-glass` tokens were tuned to — so the placeholder and the counter
- *     stay legible over whatever the profile is doing back there;
- *   - the blur is the widest in the app, with the saturation lift, so the profile
- *     reads as colour and glow rather than as legible content (which is what
- *     makes it read as glass instead of a dimmed panel);
- *   - a specular sheen across the top-left is the light catching the sheet's
- *     leading edge — the detail that separates "glass" from "translucent box";
- *   - a violet bloom behind the top edge ties it to the brand the way the cover
- *     banner does, and the inset hairline is the polished rim.
- *
- * Inline rather than a CSS class: the global `[role="dialog"]` rule paints every
- * dialog with `--theme-surface-solid`, and only an inline style outranks it —
- * the same constraint documented at `.call-surface` in globals.css. It is passed
- * to `Modal`'s `panelStyle`, which applies it after the variant's own material.
- */
-const LIQUID_GLASS_PANEL: CSSProperties = {
+export const LIQUID_GLASS_PANEL: CSSProperties = {
+  borderRadius: 28,
   background: [
     /* Specular sheen. */
     "linear-gradient(150deg, color-mix(in srgb, var(--theme-glass-sheen) 90%, transparent) 0%, transparent 42%)",
@@ -87,38 +85,60 @@ const LIQUID_GLASS_PANEL: CSSProperties = {
   WebkitBackdropFilter: "blur(36px) saturate(190%)",
 };
 
+export type SendWhisperReceiver = {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio?: string | null;
+  verified: boolean;
+};
+
 type SendWhisperSheetProps = {
   open: boolean;
   onClose: () => void;
-  receiver: {
-    id: string;
-    username: string;
-    displayName: string | null;
-    avatarUrl: string | null;
-    verified: boolean;
-  } | null;
+  receiver: SendWhisperReceiver | null;
+  /** A block stands between the visitor and this recipient (either the
+      visitor's own block or, on the hub's rows, the pair's). The popup then
+      wears the block panel instead of the write box — same glass, same
+      radius — because a paused relationship must not offer a compose field. */
+  blocked?: boolean;
+  onUnblock?: () => void;
+  unblockBusy?: boolean;
 };
 
-export default function SendWhisperSheet({ open, onClose, receiver }: SendWhisperSheetProps) {
+export default function SendWhisperSheet({
+  open,
+  onClose,
+  receiver,
+  blocked = false,
+  onUnblock,
+  unblockBusy = false,
+}: SendWhisperSheetProps) {
   return (
     <>
       <Modal
         open={open && Boolean(receiver)}
         onClose={onClose}
-        /* A sheet on a phone, a centered floating card from `sm` up — the popup
-           shape the app's other glass dialogs use, and what lets the profile
-           stay visible through the material instead of being covered by it. */
-        variant="sheet"
+        /* Centred floating card on every viewport — the popup shape in the
+           template. No modal title: the identity block inside the glass IS
+           the header, and a second one above it would say the name twice. */
+        variant="center"
+        size="lg"
         panelStyle={LIQUID_GLASS_PANEL}
-        title="Send an anonymous whisper"
-        description={
-          receiver
-            ? `To ${receiver.displayName || `@${receiver.username}`} · they will never know it was you`
-            : undefined
-        }
         showClose
+        className="mx-4 sm:mx-0"
       >
-        {receiver && <SendWhisperForm key={receiver.id} receiver={receiver} />}
+        {receiver &&
+          (blocked && onUnblock ? (
+            <SendWhisperBlockedPanel
+              receiver={receiver}
+              onUnblock={onUnblock}
+              busy={unblockBusy}
+            />
+          ) : (
+            <SendWhisperForm key={receiver.id} receiver={receiver} />
+          ))}
       </Modal>
 
       <style>{`
@@ -134,22 +154,13 @@ export default function SendWhisperSheet({ open, onClose, receiver }: SendWhispe
   );
 }
 
-function SendWhisperForm({
-  receiver,
-}: {
-  receiver: {
-    id: string;
-    username: string;
-    displayName: string | null;
-    avatarUrl: string | null;
-    verified: boolean;
-  };
-}) {
+function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
   const { showToast } = useToast();
   const reduced = useSafeReducedMotion();
   const receiverId = receiver.id;
   const displayName = receiver.displayName ?? null;
   const avatarUrl = receiver.avatarUrl ?? null;
+  const bio = receiver.bio?.trim() || null;
 
   const [message, setMessage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -165,26 +176,14 @@ function SendWhisperForm({
   const lastAnonSuggestionRef = useRef<string | null>(null);
 
   /* The send-button celebration. `flightId` only ever moves after the insert
-     comes back clean, so the plane can never fly for a message that failed. The
-     origin is captured alongside it because the button is gone by the next
-     render — see PaperPlaneFlight's `origin` prop. */
+     comes back clean, so the plane can never fly for a message that failed. */
   const sendButtonRef = useRef<HTMLButtonElement | null>(null);
   const [flightId, setFlightId] = useState(0);
   const [flightOrigin, setFlightOrigin] = useState<{ x: number; y: number } | null>(null);
 
   /**
    * The sender's coarse location and device, for the recipient's paid Hint.
-   *
-   * WHY IT IS STARTED HERE AND NOT INSIDE `sendMessage`
-   *
-   * Pressing send should feel instantaneous, and this needs one request to our
-   * own origin. Started when the sheet opens, it resolves in the seconds the
-   * visitor spends typing, so by the time they press send the value is already
-   * sitting in this ref and the insert pays nothing for it. Awaiting the same
-   * promise at send time covers the one case that is left — somebody who pastes
-   * a message and sends immediately — and `captureSenderContext` carries its
-   * own short timeout and never rejects, so a slow or blocked endpoint costs
-   * the hint a field rather than costing the user their whisper.
+   * Started when the sheet opens so it resolves while the visitor types.
    */
   const senderContextRef = useRef<Promise<SenderContext> | null>(null);
   useEffect(() => {
@@ -247,7 +246,6 @@ function SendWhisperForm({
       attempts++;
     }
     if (next === exclude) {
-      // fallback pick any different
       const filtered = ANON_MESSAGE_SUGGESTIONS.filter((s) => s !== exclude);
       next = filtered.length ? filtered[Math.floor(Math.random() * filtered.length)] : next;
     }
@@ -255,7 +253,6 @@ function SendWhisperForm({
     setMessage(next);
     setDiceWiggling(true);
     window.setTimeout(() => setDiceWiggling(false), 200);
-    // focus textarea after state flush
     window.setTimeout(() => anonTextareaRef.current?.focus(), 0);
   }
 
@@ -274,8 +271,8 @@ function SendWhisperForm({
     if (imageFile) {
       /* Folder is the *recipient's* id, matching the old
          `message-images/<recipientId>/...` object key. The sender may not be
-         logged in at all, so the person who can delete this photo later is the
-         recipient — see app/api/cloudinary/destroy/route.ts. */
+         logged in at all, so the person who can delete this photo later is
+         the recipient — see app/api/cloudinary/destroy/route.ts. */
       try {
         const uploaded = await uploadToCloudinary(
           imageFile,
@@ -293,11 +290,6 @@ function SendWhisperForm({
       }
     }
 
-    /* Resolved, not re-fetched: this is the promise started when the sheet
-       opened, so on a normal send it is already settled and this line costs
-       nothing. The fallback is for the case where the ref has somehow not been
-       populated — a send that beats the open effect — and keeps the insert's
-       shape identical either way. */
     const context = (await senderContextRef.current) ?? EMPTY_SENDER_CONTEXT;
     const senderColumns = {
       sender_country: context.country,
@@ -307,13 +299,8 @@ function SendWhisperForm({
     };
 
     /* The sender's username, email-fragment and user id are deliberately NOT
-       written any more. They were stored on every logged-in send, never
-       rendered by any UI, and readable by the recipient for free — in an
-       "anonymous" product `sender_email_name` (a Gmail local part with the
-       digits stripped) is frequently enough to identify the sender outright,
-       and `sender_user_id` in particular is a client-supplied identity claim
-       any sender could set to somebody else's id. The paid Hint reads only the
-       four coarse context columns below, so no feature is lost. */
+       written. Only the four coarse context columns above ship — the paid
+       Hint reads those and nothing else. */
     const { error } = await supabase.from("messages").insert({
       recipient_id: receiverId,
       message: message.trim() ? message : null,
@@ -328,47 +315,43 @@ function SendWhisperForm({
       return;
     }
 
-    /* The paper-plane flight is the confirmation. A full toast on top of it, for
-       the most common successful action in the product, was the single loudest
-       thing on the screen. */
+    /* The paper-plane flight is the confirmation; the toast stays quiet. */
+    const origin = sendButtonRef.current?.getBoundingClientRect();
+    if (origin) {
+      setFlightOrigin({ x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 });
+      setFlightId((n) => n + 1);
+    }
     showToast("Sent anonymously", { variant: "subtle" });
     setMessage("");
     removeImage();
-
-    /* Measured here, before `setSent` detaches the button on the next render. */
-    const box = sendButtonRef.current?.getBoundingClientRect();
-    if (box) setFlightOrigin({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
-    setFlightId((n) => n + 1);
-
     setSent(true);
   }
 
-  const name = displayName || `@${receiver.username}`;
+  const name = displayName?.trim() || `@${receiver.username}`;
 
   return (
-    <div className="feed-sheet-body mx-auto w-full max-w-lg">
-      {/* Recipient line, on its own inset glass well — the identity card the
-          native send screen opens with, so "who am I writing to" is a thing you
-          look at rather than a line of text that happens to be first. */}
-      <div className="whisper-glass-well mb-4 flex items-center gap-3 rounded-2xl p-3">
+    <div className="px-5 pb-5 pt-5 sm:px-7 sm:pb-7 sm:pt-6">
+      {/* ── IDENTITY — the card's header, exactly as in the template ───── */}
+      <div className="flex items-center gap-3.5 pr-8">
         {avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={avatarUrl}
             alt={name}
-            className="h-10 w-10 rounded-full object-cover"
+            className="h-14 w-14 flex-none rounded-full object-cover"
             style={{
-              border:
-                "1.5px solid color-mix(in srgb, var(--theme-accent-purple) 40%, transparent)",
+              border: "2px solid color-mix(in srgb, var(--theme-accent-purple) 55%, transparent)",
+              boxShadow: "0 0 22px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
             }}
           />
         ) : (
           <span
-            className="grid h-10 w-10 place-items-center rounded-full text-base font-bold"
+            className="grid h-14 w-14 flex-none place-items-center rounded-full text-lg font-bold"
             style={{
               color: "var(--theme-accent-contrast)",
               background:
                 "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+              boxShadow: "0 0 22px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
             }}
           >
             {(displayName?.trim()[0] || receiver.username[0] || "W").toUpperCase()}
@@ -376,26 +359,31 @@ function SendWhisperForm({
         )}
         <div className="min-w-0">
           <p
-            className="flex items-center gap-1.5 truncate text-sm font-semibold"
-            style={{ color: "var(--theme-text)" }}
+            className="flex items-center gap-1.5 truncate font-bold"
+            style={{ color: "var(--theme-text)", fontSize: 21, letterSpacing: "-0.01em" }}
           >
-            {name}
+            <span className="truncate">{name}</span>
             {receiver.verified && <VerifiedBadge size="compact" />}
           </p>
-          <p className="truncate text-xs" style={{ color: "var(--theme-accent-purple)" }}>
+          <p className="truncate" style={{ color: "var(--theme-accent-purple)", fontSize: 13.5 }}>
             @{receiver.username}
           </p>
         </div>
       </div>
 
+      {bio && (
+        <p className="mt-3.5" style={{ color: "var(--theme-text)", fontSize: 14.5 }}>
+          {bio}
+        </p>
+      )}
+
       {sent ? (
-        <div className="space-y-6">
+        <div className="mt-5 space-y-5">
           <div
             className="rounded-2xl p-6 text-center"
             style={{
               background: "color-mix(in srgb, var(--theme-accent-purple) 8%, transparent)",
-              border:
-                "1px solid color-mix(in srgb, var(--theme-accent-purple) 25%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 25%, transparent)",
             }}
           >
             <p className="text-lg font-semibold" style={{ color: "var(--theme-text)" }}>
@@ -412,7 +400,7 @@ function SendWhisperForm({
               onClick={() => setSent(false)}
               whileTap={reduced ? undefined : { scale: 0.97 }}
               transition={spring.snappy}
-              className="flex-1 rounded-2xl p-4 font-semibold transition"
+              className="flex-1 rounded-full p-3.5 font-semibold transition"
               style={{
                 background: "var(--fill-1)",
                 border: "1px solid var(--hairline)",
@@ -421,19 +409,15 @@ function SendWhisperForm({
             >
               Send another
             </motion.button>
-            {/* The shimmer frame is the flex child now, so it owns the width
-                and the button fills it. This is the one CTA a visitor who
-                isn't a user yet is meant to notice, so it's the one place on
-                the page that keeps moving. */}
+            {/* The shimmer frame owns the width; the button fills it. This is
+                the one CTA a visitor who isn't a user yet is meant to notice. */}
             <ShimmerButton className="flex-1">
               <motion.button
                 type="button"
-                onClick={() =>
-                  window.open("https://whisper-anonymous.vercel.app/signup")
-                }
+                onClick={() => window.open("https://whisper-anonymous.vercel.app/signup")}
                 whileTap={reduced ? undefined : { scale: 0.97 }}
                 transition={spring.snappy}
-                className="w-full rounded-2xl p-4 font-bold transition hover:opacity-90"
+                className="w-full rounded-full p-3.5 font-bold transition hover:opacity-90"
                 style={{
                   color: "var(--theme-accent-contrast)",
                   background:
@@ -450,9 +434,14 @@ function SendWhisperForm({
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <>
+          {/* ── THE LABEL — the whole instruction, as in the template ───── */}
+          <p className="mt-3.5" style={{ color: "var(--theme-text-secondary)", fontSize: 14 }}>
+            Send an anonymous message
+          </p>
+
           {/* ── TEXTAREA ── */}
-          <div className="relative">
+          <div className="relative mt-3">
             <ExplodingInput className="rounded-2xl">
               <textarea
                 ref={anonTextareaRef}
@@ -460,7 +449,7 @@ function SendWhisperForm({
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
-                className="h-32 w-full rounded-2xl p-4 pr-12 outline-none resize-none placeholder:text-transparent transition"
+                className="min-h-[168px] w-full rounded-2xl p-4 pr-12 outline-none resize-none placeholder:text-transparent transition"
                 style={{
                   background: "var(--fill-1)",
                   border: "1px solid var(--hairline)",
@@ -511,9 +500,9 @@ function SendWhisperForm({
             </button>
           </div>
 
-          {/* ── IMAGE ATTACHMENT ── */}
+          {/* ── IMAGE ATTACHMENT — the dashed row from the template ── */}
           {imagePreview ? (
-            <div className="relative">
+            <div className="relative mt-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imagePreview}
@@ -525,13 +514,14 @@ function SendWhisperForm({
                 onClick={removeImage}
                 className="absolute top-2 right-2 rounded-full bg-black/70 p-1.5 hover:bg-black transition"
                 style={{ color: "#ffffff" }}
+                aria-label="Remove attached image"
               >
                 <X size={16} />
               </button>
             </div>
           ) : (
             <label
-              className="flex items-center justify-center gap-2 w-full rounded-2xl p-4 cursor-pointer transition"
+              className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl p-4 transition"
               style={{
                 border: "1px dashed var(--hairline)",
                 color: "var(--theme-text-muted)",
@@ -557,7 +547,7 @@ function SendWhisperForm({
             </label>
           )}
 
-          {/* ── SEND BUTTON ── */}
+          {/* ── SEND — the gradient pill from the template ── */}
           <motion.button
             ref={sendButtonRef}
             type="button"
@@ -565,24 +555,86 @@ function SendWhisperForm({
             disabled={loading}
             whileTap={reduced || loading ? undefined : { scale: 0.98 }}
             transition={spring.snappy}
-            className="w-full rounded-2xl p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
+            className="mt-4 w-full rounded-full p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
             style={{
               color: "var(--theme-accent-contrast)",
               background:
-                "linear-gradient(135deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
+                "linear-gradient(90deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
               boxShadow:
-                "0 4px 24px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
+                "0 4px 28px color-mix(in srgb, var(--theme-accent-purple) 40%, transparent)",
             }}
           >
             {loading ? "Sending..." : "Send Message"}
           </motion.button>
-        </div>
+
+          <p className="mt-3 text-center text-xs" style={{ color: "var(--theme-text-muted)" }}>
+            They&apos;ll never know it was you.
+          </p>
+        </>
       )}
 
-      {/* Outside the sent/unsent branch on purpose: the button it launches from
-          is unmounted by the time the plane is in the air, so anything rendered
-          inside that branch would be torn down mid-flight. */}
+      {/* Outside the sent/unsent branch on purpose: the button it launches
+          from is unmounted by the time the plane is in the air. */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------------------
+ * The Blocked state of the same popup.
+ *
+ * A block pauses everything between two people, so the write box must not be
+ * the thing a blocked pair sees. This panel sits in the identical glass
+ * container — same material, same radius — and says plainly what is off and
+ * how to turn it back on. The profile page routes its primary button here
+ * instead of to the form while the block stands.
+ * ------------------------------------------------------------------------ */
+export function SendWhisperBlockedPanel({
+  receiver,
+  onUnblock,
+  busy,
+}: {
+  receiver: SendWhisperReceiver;
+  onUnblock: () => void;
+  busy?: boolean;
+}) {
+  const reduced = useSafeReducedMotion();
+  const name = receiver.displayName?.trim() || `@${receiver.username}`;
+  return (
+    <div className="px-6 pb-6 pt-6 text-center sm:px-8">
+      <span
+        className="mx-auto grid h-14 w-14 place-items-center rounded-full"
+        style={{
+          background: "color-mix(in srgb, var(--theme-error) 12%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--theme-error) 26%, transparent)",
+          color: "var(--theme-error)",
+        }}
+        aria-hidden
+      >
+        <ShieldOff size={22} />
+      </span>
+      <h2 className="mt-4 text-lg font-bold" style={{ color: "var(--theme-text)" }}>
+        {name} is blocked
+      </h2>
+      <p className="mx-auto mt-2 max-w-xs text-sm" style={{ color: "var(--theme-text-secondary)" }}>
+        Anonymous messages and calls are off between you while the block stands. Your friendship
+        is paused, not ended — unblocking brings it straight back.
+      </p>
+      <motion.button
+        type="button"
+        onClick={onUnblock}
+        disabled={busy}
+        whileTap={reduced ? undefined : { scale: 0.97 }}
+        transition={spring.snappy}
+        className="mt-5 w-full rounded-full p-3.5 font-semibold transition disabled:opacity-60"
+        style={{
+          background: "var(--fill-1)",
+          border: "1px solid var(--hairline)",
+          color: "var(--theme-text)",
+        }}
+      >
+        {busy ? "Unblocking..." : `Unblock ${name}`}
+      </motion.button>
     </div>
   );
 }

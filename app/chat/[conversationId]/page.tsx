@@ -51,7 +51,9 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   Send, X, CornerUpLeft, LockKeyhole, Coins, ImagePlus, Eye, Loader2, Trash2, Pin, PinOff,
   ArrowLeft, Search, ChevronDown, ChevronUp, Smile, Paperclip, Camera, Copy, Handshake, Check, Phone,
+  ShieldOff,
 } from "lucide-react";
+import { unblockUser } from "@/lib/blocks";
 import Button from "@/components/Button";
 /* The call is not this page's any more. `callSession` (a module singleton) owns
    the peer connection so a call survives leaving the thread, and
@@ -604,6 +606,20 @@ export default function ChatPage() {
   const [pendingRequest, setPendingRequest] = useState<{ id: string; direction: "incoming" | "outgoing" } | null>(null);
   const [acceptingRequest, setAcceptingRequest] = useState(false);
   const [decliningRequest, setDecliningRequest] = useState(false);
+  /* A block between the two of you (202609190003). The friendship rows can
+     still be here — a block pauses a relationship, it doesn't delete it —
+     but nothing may be sent or rung while it stands, and the database says
+     so independently of this flag.
+     `byMe` is the only half this screen NAMES: my own block, with its strip
+     and its Unblock button. The other half stays unnamed on purpose —
+     telling someone they are blocked would disclose a block that is not
+     theirs to know about; their half reaches the sender as the server's
+     neutral "This conversation is blocked." on a failed send. */
+  const [blockState, setBlockState] = useState<{ byMe: boolean; either: boolean }>({
+    byMe: false,
+    either: false,
+  });
+  const [unblocking, setUnblocking] = useState(false);
 
   /*
    * Accept-lock takes precedence over the coin lock. Paying 40 coins does not
@@ -620,6 +636,9 @@ export default function ChatPage() {
   const acceptLocked = !loading && pendingRequest?.direction === "incoming" && !isFriendConversation;
   const shouldShowUnlockGate = !loading && !chatUnlocked && !acceptLocked && sentCount >= 100;
   const composerLocked = shouldShowUnlockGate;
+  /* A block outranks every other gate: while it stands the composer is dead
+     in both directions and the call button does not exist. */
+  const blockedEither = blockState.either;
 
   /*
    * The voice call, if this thread is an accepted friendship. `enabled` is
@@ -640,9 +659,14 @@ export default function ChatPage() {
     return call.attachThread({
       conversationId,
       peerId: otherUserId,
-      enabled: Boolean(isFriendConversation) && !loading && Boolean(myId) && Boolean(otherUserId),
+      enabled:
+        Boolean(isFriendConversation) &&
+        !loading &&
+        Boolean(myId) &&
+        Boolean(otherUserId) &&
+        !blockState.either,
     });
-  }, [call, conversationId, otherUserId, isFriendConversation, loading, myId]);
+  }, [call, conversationId, otherUserId, isFriendConversation, loading, myId, blockState.either]);
 
   /** The one place a call is placed from: the header button and the chat
       timeline's "Call back". Both go through the shared engine, so both get the
@@ -933,7 +957,7 @@ export default function ChatPage() {
     const otherId = otherUserIdRef.current;
     if (!uid || !otherId) return;
 
-    const [convRes, friendRes, unlockRes, reqRes] = await Promise.all([
+    const [convRes, friendRes, unlockRes, reqRes, blockRes] = await Promise.all([
       supabase.from("conversations").select("id").eq("id", conversationId).maybeSingle(),
       supabase.from("friends").select("id").eq("user_id", uid).eq("friend_id", otherId).maybeSingle(),
       supabase.from("chat_unlocks").select("id").eq("user_id", uid).eq("conversation_id", conversationId).maybeSingle(),
@@ -943,6 +967,16 @@ export default function ChatPage() {
         .or(`and(sender_id.eq.${otherId},receiver_id.eq.${uid}),and(sender_id.eq.${uid},receiver_id.eq.${otherId})`)
         .eq("status", "pending")
         .maybeSingle(),
+      /* The fifth fact: is a block standing between us, and which of us put
+         it there? Both directions in one filtered read — RLS exposes both
+         parties' rows, and the UI needs the distinction (my block is named,
+         theirs is not). */
+      supabase
+        .from("blocked_users")
+        .select("user_id,blocked_user_id")
+        .or(
+          `and(user_id.eq.${uid},blocked_user_id.eq.${otherId}),and(user_id.eq.${otherId},blocked_user_id.eq.${uid})`
+        ),
     ]);
 
     if (!convRes.data && !convRes.error) {
@@ -953,11 +987,17 @@ export default function ChatPage() {
        over a dropped read would deaden the typing box with no explanation,
        and that is exactly what "blocked by something invisible" feels like.
        The previous flags stand until a read succeeds. */
-    const recheckFailure = convRes.error || friendRes.error || unlockRes.error || reqRes.error;
+    const recheckFailure =
+      convRes.error || friendRes.error || unlockRes.error || reqRes.error || blockRes.error;
     setGateError(recheckFailure ? recheckFailure.message || "Couldn't verify this chat." : null);
     if (recheckFailure) return;
     setIsFriendConversation(Boolean(friendRes.data));
     setChatUnlocked(Boolean(unlockRes.data));
+    const blockRows = (blockRes.data ?? []) as { user_id: string; blocked_user_id: string }[];
+    setBlockState({
+      byMe: blockRows.some((row) => row.user_id === uid),
+      either: blockRows.length > 0,
+    });
     setPendingRequest(
       reqRes.data
         ? {
@@ -991,6 +1031,29 @@ export default function ChatPage() {
     } finally {
       setGateChecking(false);
     }
+  }
+
+  /** Unblock from right here — the strip's button, same RPC as /blocklist.
+      The re-check afterwards is what hands the composer and the call button
+      back; with the pause semantics the friendship needs no repair, because
+      nothing was ever deleted (202609190003). */
+  async function unblockPeer() {
+    const otherId = otherUserIdRef.current;
+    if (!otherId || unblocking) return;
+    setUnblocking(true);
+    const result = await unblockUser(otherId);
+    if (result.ok) {
+      showToast(
+        result.friendshipRestored
+          ? "Unblocked. Your friendship is live again."
+          : "Unblocked.",
+        { variant: "success" }
+      );
+      await checkRelationship();
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+    setUnblocking(false);
   }
 
   /** Accept from inside the thread — the same two writes the Friends page
@@ -1348,6 +1411,11 @@ export default function ChatPage() {
         .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `receiver_id=eq.${session.user.id}` }, () => scheduleRelationshipCheck())
         .on("postgres_changes", { event: "*", schema: "public", table: "friends", filter: `user_id=eq.${session.user.id}` }, () => scheduleRelationshipCheck())
         .on("postgres_changes", { event: "*", schema: "public", table: "friends", filter: `friend_id=eq.${session.user.id}` }, () => scheduleRelationshipCheck())
+        /* A block placed or lifted — from this phone or another device —
+           moves the composer and the call button, so it gets the same
+           coalesced re-check as the friendship rows. */
+        .on("postgres_changes", { event: "*", schema: "public", table: "blocked_users", filter: `user_id=eq.${session.user.id}` }, () => scheduleRelationshipCheck())
+        .on("postgres_changes", { event: "*", schema: "public", table: "blocked_users", filter: `blocked_user_id=eq.${session.user.id}` }, () => scheduleRelationshipCheck())
         .subscribe();
 
       function handleVisibilityChange() {
@@ -2378,7 +2446,11 @@ export default function ChatPage() {
                   can never ring. While a call is live it stays visible and
                   inert: the call surfaces (rendered app-wide) are where the
                   call is managed. */}
-              {!loading && isFriendConversation && (
+              {/* The call button exists only for accepted friendships — and
+                  not while a block stands: start_call_log refuses a blocked
+                  peer server-side, so offering the button would be offering
+                  a failure. */}
+              {!loading && isFriendConversation && !blockState.either && (
                 <button
                   type="button"
                   onClick={startVoiceCall}
@@ -2504,7 +2576,7 @@ export default function ChatPage() {
                       entry={msg.call_entry}
                       viewerId={myId}
                       isFriend={Boolean(isFriendConversation)}
-                      onCallBack={isFriendConversation ? startVoiceCall : undefined}
+                      onCallBack={isFriendConversation && !blockState.either ? startVoiceCall : undefined}
                     />
                   );
                 }
@@ -2668,6 +2740,34 @@ export default function ChatPage() {
                   fingers are: the paywall/accept panels live at the top of a
                   thread nobody scrolls back through, so without this strip a
                   locked input reads as "blocked by something invisible". */}
+              {/* A block, named where the fingers are. My own block gets the
+                  Unblock button; a block I did not place reads neutrally —
+                  "this conversation is blocked" — because naming whose block
+                  it is would disclose the other person's choice. */}
+              {!loading && !gateError && blockState.byMe && (
+                <div className="mb-2 flex items-center gap-3 rounded-2xl border border-red-400/25 bg-red-500/10 px-3 py-2">
+                  <ShieldOff size={14} className="shrink-0 text-red-300" aria-hidden />
+                  <p className="min-w-0 flex-1 truncate text-xs font-semibold text-red-100">
+                    You blocked {otherLabel || "this user"}. Messages and calls are paused.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void unblockPeer()}
+                    disabled={unblocking}
+                    className="shrink-0 rounded-full bg-white/10 px-4 py-1.5 text-xs font-black text-white shadow transition active:scale-95 disabled:opacity-60"
+                  >
+                    {unblocking ? "Unblocking…" : "Unblock"}
+                  </button>
+                </div>
+              )}
+              {!loading && !gateError && blockedEither && !blockState.byMe && (
+                <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+                  <ShieldOff size={14} className="shrink-0 text-white/60" aria-hidden />
+                  <p className="min-w-0 flex-1 truncate text-xs font-semibold text-gray-200">
+                    This conversation is blocked. Messages and calls are off.
+                  </p>
+                </div>
+              )}
               {!loading && !gateError && acceptLocked && (
                 <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-gray-200">
@@ -2728,8 +2828,8 @@ export default function ChatPage() {
                      keyboard to make room for, and WhatsApp Web keeps its
                      panel open while you type. */
                   onFocus={() => { if (!isDesktop) closePicker(); }}
-                  placeholder={pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? `Unlock to continue · ${sentCount}/100 used` : "Message"}
-                  disabled={loading || acceptLocked}
+                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? `Unlock to continue · ${sentCount}/100 used` : "Message"}
+                  disabled={loading || acceptLocked || blockedEither}
                   rows={1}
                   className="max-h-32 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-2.5 leading-6 outline-none placeholder:text-[var(--chat-meta)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
@@ -2742,7 +2842,7 @@ export default function ChatPage() {
               </button>
             </div>
             {!recordingVoice && (input.trim().length > 0 || pendingPhoto) ? (
-              <button ref={sendButtonRef} type="submit" disabled={pendingPhoto ? uploadingPhoto : false} aria-label={pendingPhoto ? `Send photo for ${SEND_IMAGE_COST} coins` : "Send message"} className={`chat-send-circle chat-send-circle-press flex h-[52px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${pendingPhoto ? "gap-1.5 px-4" : "w-[52px]"}`}>
+              <button ref={sendButtonRef} type="submit" disabled={blockedEither || (pendingPhoto ? uploadingPhoto : false)} aria-label={pendingPhoto ? `Send photo for ${SEND_IMAGE_COST} coins` : "Send message"} className={`chat-send-circle chat-send-circle-press flex h-[52px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${pendingPhoto ? "gap-1.5 px-4" : "w-[52px]"}`}>
                 {pendingPhoto ? (
                   uploadingPhoto ? <Loader2 size={18} className="animate-spin" /> : (<><Coins size={17} /><span className="text-sm font-black">{SEND_IMAGE_COST}</span></>)
                 ) : (
@@ -2751,10 +2851,10 @@ export default function ChatPage() {
               </button>
             ) : (
               <VoiceRecorder
-                canRecord={!loading && !composerLocked && !acceptLocked}
+                canRecord={!loading && !composerLocked && !acceptLocked && !blockedEither}
                 cost={SEND_VOICE_COST}
                 busy={uploadingPhoto}
-                onBlocked={() => showToast(gateError ? "Couldn't verify this chat — tap Try again." : acceptLocked ? "Accept the friend request to reply." : loading ? "One moment — still opening this chat." : isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`)}
+                onBlocked={() => showToast(blockedEither ? "This conversation is blocked." : gateError ? "Couldn't verify this chat — tap Try again." : acceptLocked ? "Accept the friend request to reply." : loading ? "One moment — still opening this chat." : isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`)}
                 onSend={handleVoiceNote}
                 onError={showToast}
                 onRecordingChange={setRecordingVoice}

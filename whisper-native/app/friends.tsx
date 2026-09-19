@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
+import { Sheet } from "@/components/Sheet";
+import { fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
@@ -106,13 +108,37 @@ export default function Friends() {
      does NOT exclude friends here: the people online are overwhelmingly the
      ones already added, and filtering them made the tab read empty in a full
      room. The row's action changes instead: Message vs Add Friend. */
-  const activeNow = useMemo(() => [...onlineIds].filter((id) => id !== userId), [onlineIds, userId]);
+  const blockedIds = related?.blockedUserIds ?? new Set<string>();
+  const activeNow = useMemo(
+    () => [...onlineIds].filter((id) => id !== userId && !blockedIds.has(id)),
+    [onlineIds, userId, related]
+  );
+  /* The roster minus paused friendships: the rows survive a block on purpose
+     (202609190003); rendering them here would show a blocked person as a
+     friend you can message, which is the one thing a block must not do. */
+  const liveFriends = useMemo(
+    () => friends.filter((row) => !blockedIds.has(row.friend_id)),
+    [friends, related]
+  );
+  const liveRequests = useMemo(
+    () => [
+      ...incoming.map((row) => ({ kind: "in" as const, row })),
+      ...outgoing.map((row) => ({ kind: "out" as const, row })),
+    ].filter((entry) => !blockedIds.has(entry.kind === "in" ? entry.row.sender_id : entry.row.receiver_id)),
+    [incoming, outgoing, related]
+  );
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
   const pendingIdSet = useMemo(
     () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
     [incoming, outgoing]
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  /* My own blocks, one direction (the rows I placed). The hub hides paused
+     friendships from every tab — they live in the Blocked sheet, which is
+     this screen's /blocklist: the one place with an Unblock button. */
+  const [myBlocked, setMyBlocked] = useState<string[]>([]);
+  const [blockedSheet, setBlockedSheet] = useState(false);
+  const [unblockBusy, setUnblockBusy] = useState<string | null>(null);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null) => {
@@ -144,6 +170,7 @@ export default function Friends() {
       setIncoming(requests.incoming);
       setOutgoing(requests.outgoing);
       setRelated(relatedIds);
+      setMyBlocked([...(await fetchBlockedIds(userId))]);
       await loadPeople(discoverPage, relatedIds);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Could not load friends.", { variant: "error" });
@@ -333,13 +360,49 @@ export default function Friends() {
 
   if (loading) return <LoadingScreen label="Finding people" />;
 
-  const requestCount = incoming.length;
+  const requestCount = liveRequests.filter((entry) => entry.kind === "in").length;
+
+  const doUnblock = async (id: string) => {
+    if (!userId || unblockBusy) return;
+    setUnblockBusy(id);
+    const result = await unblockUser(id);
+    if (result.ok) {
+      showToast(
+        result.friendshipRestored
+          ? "Unblocked — your friendship is live again."
+          : "Unblocked.",
+        { variant: "success" }
+      );
+      await refreshAll();
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+    setUnblockBusy(null);
+  };
 
   return (
     <Screen edges={["top", "left", "right"]}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Discover People</Text>
-        <Text style={styles.subtitle}>Meet registered Whisper users anonymously.</Text>
+      <View style={[styles.header, styles.headerRow]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Discover People</Text>
+          <Text style={styles.subtitle}>Meet registered Whisper users anonymously.</Text>
+        </View>
+        <Pressable
+          onPress={() => {
+            vibrate();
+            setBlockedSheet(true);
+          }}
+          style={styles.blockedButton}
+          accessibilityRole="button"
+          accessibilityLabel="Blocked accounts"
+        >
+          <Ionicons name="shield-off-outline" size={18} color={COLORS.muted} />
+          {myBlocked.length > 0 ? (
+            <View style={styles.tabBadge}>
+              <Text style={styles.tabBadgeText}>{myBlocked.length}</Text>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
       <View style={styles.tabs}>
@@ -368,7 +431,7 @@ export default function Friends() {
 
       {tab === "friends" ? (
         <FlatList
-          data={friends}
+          data={liveFriends}
           keyExtractor={(row) => row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListEmptyComponent={
@@ -415,7 +478,7 @@ export default function Friends() {
 
       {tab === "requests" ? (
         <FlatList<RequestEntry>
-          data={[...incoming.map((r) => ({ kind: "in" as const, row: r })), ...outgoing.map((r) => ({ kind: "out" as const, row: r }))]}
+          data={liveRequests}
           keyExtractor={(entry) => entry.row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListEmptyComponent={
@@ -633,12 +696,53 @@ export default function Friends() {
           }}
         />
       ) : null}
+      <Sheet visible={blockedSheet} onClose={() => setBlockedSheet(false)} title="Blocked accounts">
+        <View style={{ paddingBottom: 12, gap: 12 }}>
+          <Text style={styles.blockedHint}>
+            A block pauses messages and calls — it doesn&apos;t erase the friendship. Unblock and
+            it picks up where it left off.
+          </Text>
+          {myBlocked.length === 0 ? (
+            <Text style={styles.blockedHint}>No blocked accounts.</Text>
+          ) : (
+            myBlocked.map((id) => (
+              <View key={id} style={styles.blockedRow}>
+                <Avatar authorId={id} size={40} />
+                <View style={{ flex: 1 }}>
+                  <AnonName userId={id} style={styles.personName} />
+                  <Text style={styles.personSub}>Friendship paused</Text>
+                </View>
+                <GradientButton
+                  label={unblockBusy === id ? "…" : "Unblock"}
+                  variant="glass"
+                  size="sm"
+                  onPress={() => void doUnblock(id)}
+                  style={{ minWidth: 96 }}
+                />
+              </View>
+            ))
+          )}
+        </View>
+      </Sheet>
     </Screen>
   );
 }
 
 const makeStyles = () => StyleSheet.create({
   header: { gap: 3, marginBottom: 14 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  blockedButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  blockedRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  blockedHint: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18 },
   title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
 

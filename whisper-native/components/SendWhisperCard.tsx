@@ -1,0 +1,615 @@
+import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+
+import { Avatar } from "@/components/Avatar";
+import { Screen } from "@/components/Screen";
+import { apiBase } from "@/lib/feed";
+import { vibrate } from "@/lib/haptics";
+import { useSession } from "@/lib/session";
+import { useToast } from "@/lib/toast";
+import { supabase } from "@/lib/supabase";
+import { CARD_SHADOW, COLORS, GLASS, useStyles } from "@/lib/theme";
+import { uploadImage, type LocalImage } from "@/lib/uploads";
+import { sendWhisper, type SenderContext } from "@/lib/whispers";
+
+const MESSAGE_LIMIT = 2000;
+
+export type SendSubject = {
+  id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+};
+
+/**
+ * The recipient read, shared by the pop-up and the /whisper route so the two
+ * can never drift apart.
+ */
+export function useSendSubject(username?: string, userId?: string) {
+  const [subject, setSubject] = useState<SendSubject | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    (async () => {
+      try {
+        if (userId) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("id,username,display_name,avatar_url,bio")
+            .eq("id", userId)
+            .maybeSingle();
+          if (alive) setSubject((data as SendSubject | null) ?? null);
+        } else if (username) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("id,username,display_name,avatar_url,bio")
+            .eq("username", String(username).toLowerCase().replace(/^@/, ""))
+            .maybeSingle();
+          if (alive) setSubject((data as SendSubject | null) ?? null);
+        }
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [username, userId]);
+
+  return { subject, loading };
+}
+
+/* --------------------------------------------------------------------------
+ * THE TEMPLATE — the same glass container the web pop-up wears (the screenshot
+ * this surface is cut to match): identity first (avatar with the ring, name,
+ * @handle), the bio line, the "Send an anonymous message" label, the write
+ * box, the dashed attach row and the gradient pill — one floating card.
+ * ------------------------------------------------------------------------ */
+export function SendWhisperCard({
+  subject,
+  onDismiss,
+}: {
+  subject: SendSubject;
+  onDismiss?: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const { session, userId: myId } = useSession();
+  const { showToast } = useToast();
+
+  const [message, setMessage] = useState("");
+  const [image, setImage] = useState<LocalImage | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  const contextRef = useRef<Promise<SenderContext> | null>(null);
+  useEffect(() => {
+    contextRef.current = (async (): Promise<SenderContext> => {
+      const device =
+        Platform.OS === "ios" ? "iPhone" : Platform.OS === "android" ? "Android device" : Platform.OS;
+      try {
+        const res = await fetch(`${apiBase()}/api/sender-context`);
+        if (!res.ok) return { country: null, state: null, city: null, device };
+        const data = (await res.json()) as Partial<SenderContext>;
+        return {
+          country: data.country ?? null,
+          state: data.state ?? null,
+          city: data.city ?? null,
+          device,
+        };
+      } catch {
+        return { country: null, state: null, city: null, device };
+      }
+    })();
+    return () => {
+      contextRef.current = null;
+    };
+  }, []);
+
+  const pickImage = useCallback(async () => {
+    if (image) {
+      setImage(null);
+      showToast("Photo removed", { variant: "subtle" });
+      return;
+    }
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      showToast("Photo access is off. Turn it on in your settings.", { variant: "warning" });
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.85,
+      allowsEditing: false,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    setImage({
+      uri: asset.uri,
+      mimeType: asset.mimeType ?? "image/jpeg",
+      fileName: asset.fileName ?? `whisper-${Date.now()}.jpg`,
+    });
+  }, [image, showToast]);
+
+  const send = useCallback(async () => {
+    if (sending || sent) return;
+    if (!message.trim() && !image) {
+      showToast("Write something first — a whisper needs words or a photo.", { variant: "warning" });
+      return;
+    }
+    if (myId && myId === subject.id) {
+      showToast("That's you — whispers are for other people.", { variant: "warning" });
+      return;
+    }
+
+    vibrate();
+    setSending(true);
+    try {
+      const contextPromise = contextRef.current;
+      const context = contextPromise ? await contextPromise : undefined;
+
+      let imageUrl: string | null = null;
+      if (image && session?.access_token) {
+        setUploading(true);
+        try {
+          const uploaded = await uploadImage(image, `whisper/message-images/${subject.id}`, session.access_token);
+          imageUrl = uploaded.url;
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : "Couldn't upload that photo.", {
+            variant: "error",
+          });
+          return;
+        } finally {
+          setUploading(false);
+        }
+      }
+
+      const result = await sendWhisper({ recipientId: subject.id, message, imageUrl, context });
+      if (!result.ok) {
+        showToast(result.error, { variant: "error" });
+        return;
+      }
+      vibrate();
+      setSent(true);
+      showToast("Sent anonymously", { variant: "success" });
+    } finally {
+      setSending(false);
+    }
+  }, [image, message, myId, sent, sending, session?.access_token, showToast, subject]);
+
+  const name = subject.display_name?.trim() || subject.username || "Anonymous user";
+
+  return (
+    <View style={styles.card} pointerEvents="auto">
+      <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
+      <View style={styles.cardInner}>
+        {sent ? (
+          <View style={styles.done}>
+            <View style={styles.doneMark}>
+              <Ionicons name="checkmark" size={30} color={COLORS.cyan} />
+            </View>
+            <Text style={styles.doneTitle}>Sent!</Text>
+            <Text style={styles.doneBody}>
+              Completely anonymous — they&apos;ll never know it was you.
+            </Text>
+            <Pressable
+              style={styles.doneButton}
+              onPress={() => {
+                setSent(false);
+                setMessage("");
+                setImage(null);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Send another"
+            >
+              <Text style={styles.doneButtonText}>Send another</Text>
+            </Pressable>
+            {onDismiss ? (
+              <Pressable style={styles.doneGhost} onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Done">
+                <Text style={styles.doneGhostText}>Done</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            {/* ── IDENTITY ── */}
+            <View style={styles.identity}>
+              <View style={styles.avatarRing}>
+                <Avatar authorId={subject.id} size={52} imageUrl={subject.avatar_url} />
+              </View>
+              <View style={styles.identityText}>
+                <Text style={styles.identityName} numberOfLines={1}>
+                  {name}
+                </Text>
+                <Text style={styles.identityHandle} numberOfLines={1}>
+                  {subject.username ? `@${subject.username}` : "Anonymous user"}
+                </Text>
+              </View>
+              {onDismiss ? (
+                <Pressable onPress={onDismiss} hitSlop={12} style={styles.close} accessibilityLabel="Close">
+                  <Ionicons name="close" size={17} color={COLORS.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            {subject.bio?.trim() ? (
+              <Text style={styles.bio} numberOfLines={3}>
+                {subject.bio.trim()}
+              </Text>
+            ) : null}
+
+            <Text style={styles.label}>Send an anonymous message</Text>
+
+            {/* ── WRITE BOX ── */}
+            <View style={styles.fieldWrap}>
+              <TextInput
+                value={message}
+                onChangeText={setMessage}
+                placeholder="Say the thing. No name attached — they'll only see the words."
+                placeholderTextColor="rgba(168,85,247,0.55)"
+                multiline
+                maxLength={MESSAGE_LIMIT}
+                autoCapitalize="sentences"
+                style={styles.field}
+              />
+            </View>
+
+            {/* ── DASHED ATTACH ROW ── */}
+            {image ? (
+              <View style={styles.imageRow}>
+                <Image source={{ uri: image.uri }} style={styles.imageThumb} contentFit="cover" />
+                <Pressable onPress={() => setImage(null)} style={styles.imageRemove} hitSlop={8} accessibilityLabel="Remove photo">
+                  <Ionicons name="close-circle" size={22} color={COLORS.danger} />
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={styles.attach} onPress={() => void pickImage()} accessibilityRole="button" accessibilityLabel="Attach an image">
+                <Ionicons name="image-outline" size={18} color={COLORS.muted} />
+                <Text style={styles.attachText}>Attach an image (optional)</Text>
+                {uploading ? <ActivityIndicator size="small" color={COLORS.cyan} /> : null}
+              </Pressable>
+            )}
+
+            {/* ── GRADIENT PILL ── */}
+            <LinearGradient
+              colors={["#22d3ee", "#a855f7"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.sendPill}
+            >
+              <Pressable
+                onPress={() => void send()}
+                disabled={sending || uploading || (!message.trim() && !image)}
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                style={styles.sendPress}
+              >
+                {sending || uploading ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.sendText}>Send Message</Text>
+                )}
+              </Pressable>
+            </LinearGradient>
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** The blocked face of the same glass container. */
+export function SendWhisperBlockedPanel({
+  subject,
+  onUnblock,
+  busy,
+  onDismiss,
+}: {
+  subject: SendSubject;
+  onUnblock: () => void;
+  busy?: boolean;
+  onDismiss?: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const name = subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account");
+  return (
+    <View style={styles.card} pointerEvents="auto">
+      <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
+      <View style={[styles.cardInner, { alignItems: "center" }]}>
+        {onDismiss ? (
+          <Pressable onPress={onDismiss} hitSlop={12} style={[styles.close, { position: "absolute", right: 14, top: 14 }]} accessibilityLabel="Close">
+            <Ionicons name="close" size={17} color={COLORS.muted} />
+          </Pressable>
+        ) : null}
+        <View style={styles.blockMark}>
+          <Ionicons name="shield-off-outline" size={24} color={COLORS.danger} />
+        </View>
+        <Text style={styles.blockTitle}>{name} is blocked</Text>
+        <Text style={styles.blockBody}>
+          Anonymous messages and calls are off between you while the block stands. Your friendship
+          is paused, not ended — unblocking brings it straight back.
+        </Text>
+        <Pressable style={styles.unblockButton} onPress={onUnblock} disabled={busy} accessibilityRole="button" accessibilityLabel={`Unblock ${name}`}>
+          <Text style={styles.unblockText}>{busy ? "Unblocking..." : `Unblock ${name}`}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * THE POP-UP — a centred floating glass card over a blurred veil, the native
+ * twin of the web sheet. The profile screen's primary button opens this
+ * instead of pushing a route; the /whisper route keeps working for deep links
+ * by hosting the same card in a screen of its own.
+ */
+export function SendWhisperSheet({
+  visible,
+  onClose,
+  username,
+  userId,
+  blocked = false,
+  onUnblock,
+  unblockBusy = false,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  username?: string;
+  userId?: string;
+  blocked?: boolean;
+  onUnblock?: () => void;
+  unblockBusy?: boolean;
+}) {
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const { subject, loading } = useSendSubject(visible ? username : undefined, visible ? userId : undefined);
+
+  return (
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.centerWrap}
+          pointerEvents="box-none"
+        >
+          <ScrollView
+            contentContainerStyle={styles.centerScroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            {loading ? (
+              <View style={styles.card}>
+                <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
+                <View style={[styles.cardInner, { alignItems: "center", paddingVertical: 34 }]}>
+                  <ActivityIndicator color={COLORS.cyan} />
+                </View>
+              </View>
+            ) : !subject ? (
+              <View style={styles.card}>
+                <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
+                <View style={[styles.cardInner, { alignItems: "center" }]}>
+                  <Ionicons name="person-circle-outline" size={44} color={COLORS.muted} />
+                  <Text style={styles.blockTitle}>No such user</Text>
+                  <Text style={styles.blockBody}>
+                    This Whisper link doesn&apos;t point at anyone. Check the username and try
+                    again.
+                  </Text>
+                </View>
+              </View>
+            ) : blocked && onUnblock ? (
+              <SendWhisperBlockedPanel
+                subject={subject}
+                onUnblock={onUnblock}
+                busy={unblockBusy}
+                onDismiss={onClose}
+              />
+            ) : (
+              <SendWhisperCard subject={subject} onDismiss={onClose} />
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
+/** The /whisper route's body: the same card, hosted in a screen so deep links
+    and share-sheet targets keep working exactly as before. */
+export function SendWhisperScreen({ username, userId }: { username?: string; userId?: string }) {
+  const styles = useStyles(makeStyles);
+  const { subject, loading } = useSendSubject(username, userId);
+
+  if (loading) {
+    return (
+      <Screen>
+        <View style={styles.routeCenter}>
+          <ActivityIndicator color={COLORS.cyan} />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (!subject) {
+    return (
+      <Screen>
+        <View style={styles.routeCenter}>
+          <Ionicons name="person-circle-outline" size={56} color={COLORS.muted} />
+          <Text style={styles.blockTitle}>No such user</Text>
+          <Text style={styles.blockBody}>
+            This Whisper link doesn&apos;t point at anyone. Check the username and try again.
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen edges={["top", "left", "right"]}>
+      <ScrollView contentContainerStyle={styles.routeScroll} keyboardShouldPersistTaps="handled">
+        <SendWhisperCard subject={subject} />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const makeStyles = () =>
+  StyleSheet.create({
+    overlay: { flex: 1 },
+    centerWrap: { flex: 1 },
+    centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },
+
+    card: {
+      borderRadius: 28,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.14)",
+      overflow: "hidden",
+      ...CARD_SHADOW,
+    },
+    cardInner: {
+      padding: 20,
+      gap: 12,
+      backgroundColor: "rgba(18,10,32,0.55)",
+    },
+
+    identity: { flexDirection: "row", alignItems: "center", gap: 12 },
+    avatarRing: {
+      borderRadius: 30,
+      borderWidth: 2,
+      borderColor: "rgba(168,85,247,0.6)",
+      overflow: "hidden",
+    },
+    identityText: { flex: 1, gap: 1 },
+    identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800" },
+    identityHandle: { color: "#c084fc", fontSize: 13, fontWeight: "600" },
+    close: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 15 },
+
+    bio: { color: COLORS.text, fontSize: 14, lineHeight: 20 },
+    label: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
+
+    fieldWrap: {
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: "rgba(255,255,255,0.05)",
+    },
+    field: {
+      minHeight: 132,
+      padding: 14,
+      color: COLORS.text,
+      fontSize: 15,
+      lineHeight: 21,
+      textAlignVertical: "top",
+    },
+
+    imageRow: { alignSelf: "flex-start" },
+    imageThumb: { width: 96, height: 96, borderRadius: 16 },
+    imageRemove: { position: "absolute", top: -8, right: -8 },
+
+    attach: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: "rgba(255,255,255,0.18)",
+      paddingVertical: 14,
+    },
+    attachText: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
+
+    sendPill: {
+      borderRadius: 999,
+      overflow: "hidden",
+      shadowColor: "#a855f7",
+      shadowOpacity: 0.45,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 6,
+    },
+    sendPress: { paddingVertical: 15, alignItems: "center", justifyContent: "center" },
+    sendText: { color: "#ffffff", fontSize: 15.5, fontWeight: "800" },
+
+    done: { alignItems: "center", gap: 10, paddingVertical: 8 },
+    doneMark: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(34,211,238,0.12)",
+      borderWidth: 1,
+      borderColor: "rgba(34,211,238,0.3)",
+    },
+    doneTitle: { color: COLORS.text, fontSize: 18, fontWeight: "800" },
+    doneBody: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center" },
+    doneButton: {
+      marginTop: 4,
+      alignSelf: "stretch",
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.16)",
+      backgroundColor: "rgba(255,255,255,0.07)",
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    doneButtonText: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    doneGhost: { paddingVertical: 8 },
+    doneGhostText: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+
+    blockMark: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(239,68,68,0.12)",
+      borderWidth: 1,
+      borderColor: "rgba(239,68,68,0.3)",
+    },
+    blockTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
+    blockBody: {
+      color: COLORS.muted,
+      fontSize: 13,
+      lineHeight: 19,
+      textAlign: "center",
+      paddingHorizontal: 6,
+    },
+    unblockButton: {
+      marginTop: 6,
+      alignSelf: "stretch",
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.16)",
+      backgroundColor: "rgba(255,255,255,0.07)",
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    unblockText: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+
+    routeCenter: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
+    routeScroll: { flexGrow: 1, justifyContent: "center", padding: 20, paddingBottom: 40 },
+  });

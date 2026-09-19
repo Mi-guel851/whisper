@@ -54,6 +54,10 @@ type ProfileOptionsSheetProps = {
   mode: "own" | "other";
   /** Required for "other". */
   profile?: ProfileRef | null;
+  /** Fired after a block or unblock succeeds, so the page behind the sheet
+      can re-read the pair's relationship (the block now changes what the
+      profile's action row shows without changing the friendship rows). */
+  onRelationChanged?: () => void;
 };
 
 const ACCOUNT_LINKS: Array<{
@@ -101,6 +105,7 @@ export default function ProfileOptionsSheet({
   onClose,
   mode,
   profile,
+  onRelationChanged,
 }: ProfileOptionsSheetProps) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -222,10 +227,13 @@ export default function ProfileOptionsSheet({
       return;
     }
     setBlocked(!blocked);
+    onRelationChanged?.();
     showToast(
       blocked
-        ? `Unblocked @${profile.username}`
-        : `Blocked @${profile.username}. They can no longer send you whispers.`,
+        ? result.friendshipRestored
+          ? `Unblocked @${profile.username} — you're friends again.`
+          : `Unblocked @${profile.username}`
+        : `Blocked @${profile.username}. Messages and calls are paused; your friendship waits for the unblock.`,
       { variant: "success" }
     );
   }
@@ -308,7 +316,11 @@ export default function ProfileOptionsSheet({
                   <SheetRow
                     icon={blocked ? ShieldOff : ShieldCheck}
                     label={blocking ? "Working..." : blocked ? "Unblock" : "Block"}
-                    detail={blocked ? "Let them whisper you again" : "Stop all whispers from them"}
+                    detail={
+                      blocked
+                        ? "Messages, calls and the friendship resume"
+                        : "Pauses messages and calls; the friendship waits"
+                    }
                     danger={Boolean(!blocked)}
                     onClick={() => {
                       void handleToggleBlock();

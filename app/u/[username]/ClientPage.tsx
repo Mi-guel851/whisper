@@ -9,6 +9,7 @@ import {
   Loader2,
   MoreHorizontal,
   Send,
+  ShieldOff,
   UserCheck,
   UserPlus,
 } from "lucide-react";
@@ -44,6 +45,7 @@ import {
 import ProfileContent from "@/components/profile/ProfileContent";
 import ProfileOptionsSheet from "@/components/profile/ProfileOptionsSheet";
 import SendWhisperSheet from "@/components/profile/SendWhisperSheet";
+import { unblockUser } from "@/lib/blocks";
 
 /* --------------------------------------------------------------------------
  * The redesigned public profile (another user's /u/[username]).
@@ -103,6 +105,7 @@ export default function PublicProfile() {
   const [relationRequestId, setRelationRequestId] = useState<string | null>(null);
   const [friendBusy, setFriendBusy] = useState(false);
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
 
   /* Arriving from a public-feed post.
    *
@@ -319,6 +322,38 @@ export default function PublicProfile() {
     }
     setFriendBusy(false);
   }, [profileId, friendBusy, showToast]);
+
+  /* Unblock, from the blocked face of the whisper popup (and from the ⋯ sheet,
+     which reports back through `refreshRelation`). A block is a pause now:
+     the server's unblock answer carries `friendship_restored`, so the toast
+     can say the true sentence — "you're friends again" — instead of the old
+     "friendship is not restored", which stopped being the case the day
+     blocking stopped deleting friendships (202609190003). */
+  const refreshRelation = useCallback(async () => {
+    if (!myId || !profileId) return;
+    const fresh = await fetchRelationship(myId, profileId);
+    setRelation(fresh.relation);
+    setRelationRequestId(fresh.requestId);
+  }, [myId, profileId]);
+
+  const handleUnblock = useCallback(async () => {
+    if (!profileId || blockBusy) return;
+    setBlockBusy(true);
+    const result = await unblockUser(profileId);
+    if (result.ok) {
+      await refreshRelation();
+      const handle = profile?.username ?? username;
+      showToast(
+        result.friendshipRestored
+          ? `Unblocked. You and @${handle} are friends again.`
+          : `Unblocked @${handle}.`,
+        { variant: "success" }
+      );
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+    setBlockBusy(false);
+  }, [profileId, blockBusy, refreshRelation, showToast, username, profile?.username]);
 
   /* ---------------------------------------------------------------------- */
 
@@ -554,25 +589,50 @@ export default function PublicProfile() {
 
           {/* ── ACTION BUTTONS ──────────────────────────────────────── */}
           <motion.div variants={itemVariants} className="flex gap-2" style={{ marginTop: 12 }}>
-            <motion.button
-              type="button"
-              onClick={() => setSendOpen(true)}
-              whileTap={reduced ? undefined : { scale: 0.985 }}
-              transition={spring.snappy}
-              className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold"
-              style={{
-                color: "var(--theme-accent-contrast)",
-                borderRadius: 12,
-                fontSize: 13.5,
-                fontWeight: 600,
-                background:
-                  "linear-gradient(135deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
-                boxShadow:
-                  "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
-              }}
-            >
-              <Send size={14} aria-hidden /> Send anonymous whisper
-            </motion.button>
+            {relation === "blocked" ? (
+              /* THE BLOCKED STATE. A block pauses everything between the two
+                 of you, so the whisper CTA becomes what is true: a Blocked
+                 button. It opens the same glass container as the send form,
+                 wearing the block panel instead of the write box, with the
+                 unblock action one tap inside. */
+              <motion.button
+                type="button"
+                onClick={() => setSendOpen(true)}
+                whileTap={reduced ? undefined : { scale: 0.985 }}
+                transition={spring.snappy}
+                className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold"
+                style={{
+                  borderRadius: 12,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  background: "color-mix(in srgb, var(--theme-error) 12%, transparent)",
+                  border: "1px solid color-mix(in srgb, var(--theme-error) 30%, transparent)",
+                  color: "var(--theme-error)",
+                }}
+              >
+                <ShieldOff size={14} aria-hidden /> Blocked
+              </motion.button>
+            ) : (
+              <motion.button
+                type="button"
+                onClick={() => setSendOpen(true)}
+                whileTap={reduced ? undefined : { scale: 0.985 }}
+                transition={spring.snappy}
+                className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold"
+                style={{
+                  color: "var(--theme-accent-contrast)",
+                  borderRadius: 12,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  background:
+                    "linear-gradient(135deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
+                  boxShadow:
+                    "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                }}
+              >
+                <Send size={14} aria-hidden /> Send anonymous whisper
+              </motion.button>
+            )}
 
             {/* Friend action — real state, real writes. See the state
                 machine above; the follow system this replaces never
@@ -617,11 +677,15 @@ export default function PublicProfile() {
       <SendWhisperSheet
         open={sendOpen}
         onClose={closeSendSheet}
+        blocked={relation === "blocked"}
+        onUnblock={() => void handleUnblock()}
+        unblockBusy={blockBusy}
         receiver={{
           id: profile.id,
           username: profile.username,
           displayName: profile.display_name,
           avatarUrl: profile.avatar_url,
+          bio: profile.bio,
           verified: ownerVerified,
         }}
       />
@@ -630,6 +694,7 @@ export default function PublicProfile() {
         open={optionsOpen}
         onClose={() => setOptionsOpen(false)}
         mode="other"
+        onRelationChanged={() => void refreshRelation()}
         profile={{
           id: profile.id,
           username: profile.username,
