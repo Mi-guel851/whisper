@@ -21,6 +21,7 @@ import { fadeUp, respectMotion, spring } from "@/lib/motion";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { fetchProfileVerified } from "@/lib/verification";
 import { useToast } from "@/components/ToastProvider";
+import { SEND_INTENT_PARAM } from "@/lib/feed";
 import { formatCooldown } from "@/lib/cooldownText";
 import {
   acceptFriendRequest,
@@ -103,10 +104,37 @@ export default function PublicProfile() {
   const [friendBusy, setFriendBusy] = useState(false);
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
 
-  const [sendOpen, setSendOpen] = useState(false);
+  /* Arriving from a public-feed post.
+   *
+   * The feed's "Send me an anonymous Whisper" line is still this page's link —
+   * `/u/<username>` — and it carries `?send=1`, which opens the write box as soon
+   * as the profile row lands (the sheet needs the recipient, so it waits for the
+   * fetch rather than flashing an empty panel). That is what keeps the CTA the
+   * writing experience it has always been while the avatar is what opens the
+   * profile.
+   *
+   * Read once, at first render, from the URL: not in an effect, and not through
+   * `useSearchParams` — one query flag is not worth a Suspense boundary around a
+   * statically rendered shell. Nothing in the loading markup reads it, so the
+   * flag cannot differ between the server's render and the client's. */
+  const [sendOpen, setSendOpen] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get(SEND_INTENT_PARAM) === "1"
+  );
   const [optionsOpen, setOptionsOpen] = useState(false);
 
   const itemVariants = useMemo(() => respectMotion(fadeUp, reduced), [reduced]);
+
+  /* Closing also drops the flag, so the address bar goes back to the person's
+     plain link and a reload doesn't spring the box open again. `replaceState`
+     rather than a router push: the route never changed, only its query. */
+  const closeSendSheet = useCallback(() => {
+    setSendOpen(false);
+    if (typeof window === "undefined") return;
+    const { pathname, search } = window.location;
+    if (search) window.history.replaceState(null, "", pathname);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -588,7 +616,7 @@ export default function PublicProfile() {
       {/* ── Overlays ──────────────────────────────────────────────────── */}
       <SendWhisperSheet
         open={sendOpen}
-        onClose={() => setSendOpen(false)}
+        onClose={closeSendSheet}
         receiver={{
           id: profile.id,
           username: profile.username,

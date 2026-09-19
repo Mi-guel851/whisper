@@ -5,11 +5,13 @@ import Link from "next/link";
 import { Clock3, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
+  authorProfilePath,
   compactCount,
   countDescendants,
   fullPostDate,
   timeAgo,
   topicMeta,
+  whisperSendHref,
   type FeedPostNode,
 } from "@/lib/feed";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
@@ -110,6 +112,25 @@ function FeedPostCardBase({
   // Unloaded branches still expose their server-provided reply count.
   const canToggleThread = replyCount > 0;
 
+  /* Where the profile icon goes.
+   *
+   * The row's own `/u/<username>` (the string the database writes from the
+   * author's profile), so the avatar is the one control that opens a person's
+   * profile. Two exceptions, both because `/u/<name>` would be the wrong
+   * destination: your own posts open your profile page, and an official post
+   * opens the Whisper account. A row with no link at all renders the avatar
+   * unlinked rather than guessing. */
+  const profileHref = official
+    ? "/official"
+    : isMine
+      ? "/profile"
+      : authorProfilePath(node.whisper_link);
+
+  /* The CTA's destination — `/u/<username>`, unchanged, plus the flag that opens
+     the anonymous send box on arrival (`?send=1`). The write path stays the write
+     path; the profile is behind the icon and nowhere else. */
+  const sendHref = node.whisper_link ? whisperSendHref(node.whisper_link) : null;
+
   /* X's reply gesture: open the thread when there is one, and bring the
      composer up with it. Idempotent on both halves, so a tap on an already-open
      post is a no-op rather than a surprise collapse. */
@@ -139,11 +160,30 @@ function FeedPostCardBase({
 
       <div className="flex gap-3">
         <div className="relative flex shrink-0 flex-col items-center">
-          <FeedAvatar
-            authorId={node.author_id}
-            size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
-            official={official}
-          />
+          {profileHref ? (
+            /* The profile icon is the only thing on the card that opens who
+               wrote it. Everything else on this row — the name, the timestamp,
+               the body — stays inert, and the CTA below stays the write path. */
+            <Link
+              href={profileHref}
+              className="feed-avatar-link"
+              aria-label={`Open ${
+                official ? OFFICIAL_IDENTITY.name : nameOf(node.author_id)
+              }'s profile`}
+            >
+              <FeedAvatar
+                authorId={node.author_id}
+                size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
+                official={official}
+              />
+            </Link>
+          ) : (
+            <FeedAvatar
+              authorId={node.author_id}
+              size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
+              official={official}
+            />
+          )}
           {hasRail && <span aria-hidden className="feed-thread-rail" />}
         </div>
 
@@ -266,9 +306,13 @@ function FeedPostCardBase({
           )}
 
           {/* Only root posts carry the author's Whisper link. Repeating it on
-              every reply would turn a thread into a wall of identical CTAs. */}
-          {isRoot && !official && node.whisper_link && (
-            <Link href={node.whisper_link} className="feed-cta mt-2.5 block truncate">
+              every reply would turn a thread into a wall of identical CTAs.
+
+              Same link it has always pointed at — the author's `/u/<username>` —
+              with the flag that opens the send box there. Tapping this line is
+              "write to them"; tapping the avatar above is "look at them". */}
+          {isRoot && !official && sendHref && (
+            <Link href={sendHref} className="feed-cta mt-2.5 block truncate">
               Send me an anonymous Whisper
             </Link>
           )}

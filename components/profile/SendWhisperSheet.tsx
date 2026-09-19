@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import { Dices, ImagePlus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
@@ -32,14 +32,60 @@ import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
  * This is the form that used to fill the whole /u/[username] page — rotating
  * placeholder, dice, image attachment, sender-context capture, the paper-plane
  * flight and the success state — now opened from the redesigned profile's
- * "✉️ Send anonymous whisper" button. The behaviour is the same end to end;
- * only the surface it lives on changed, so a visitor who lands on a profile
- * still reaches every feature the old page had.
+ * "✉️ Send anonymous whisper" button, and by `?send=1` on the feed's CTA. The
+ * behaviour is the same end to end; only the surface it lives on changed, so a
+ * visitor who lands on a profile still reaches every feature the old page had.
+ *
+ * THE SURFACE
+ *
+ * It is a sheet, not a full-screen page, and it is glass, not paper: the send
+ * form gets back the liquid-glass container it used to sit in, now floating over
+ * the profile instead of replacing it. See `LIQUID_GLASS_PANEL` below for the
+ * material and why it is built inline.
  *
  * State lives in the inner form, which mounts only while the sheet is open
  * (keyed by recipient): closing the sheet unmounts it, so a draft left in a
  * closed sheet can never reappear against a different recipient.
  * ------------------------------------------------------------------------ */
+
+/**
+ * The sheet's material — the liquid glass the whole popup is cut from.
+ *
+ * Built from the app's own tokens, and denser than the shared `glass` material
+ * in Modal, because a writing surface has to hold text while the page keeps
+ * moving behind it:
+ *
+ *   - the film is ~three-quarters opaque in both themes — the density the
+ *     `--theme-glass` tokens were tuned to — so the placeholder and the counter
+ *     stay legible over whatever the profile is doing back there;
+ *   - the blur is the widest in the app, with the saturation lift, so the profile
+ *     reads as colour and glow rather than as legible content (which is what
+ *     makes it read as glass instead of a dimmed panel);
+ *   - a specular sheen across the top-left is the light catching the sheet's
+ *     leading edge — the detail that separates "glass" from "translucent box";
+ *   - a violet bloom behind the top edge ties it to the brand the way the cover
+ *     banner does, and the inset hairline is the polished rim.
+ *
+ * Inline rather than a CSS class: the global `[role="dialog"]` rule paints every
+ * dialog with `--theme-surface-solid`, and only an inline style outranks it —
+ * the same constraint documented at `.call-surface` in globals.css. It is passed
+ * to `Modal`'s `panelStyle`, which applies it after the variant's own material.
+ */
+const LIQUID_GLASS_PANEL: CSSProperties = {
+  background: [
+    /* Specular sheen. */
+    "linear-gradient(150deg, color-mix(in srgb, var(--theme-glass-sheen) 90%, transparent) 0%, transparent 42%)",
+    /* Violet bloom behind the top edge. */
+    "radial-gradient(130% 90% at 50% -25%, color-mix(in srgb, var(--theme-accent-purple) 28%, transparent) 0%, transparent 62%)",
+    /* The film itself: dense, violet-tinted, theme-aware. */
+    "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--theme-accent-purple) 18%, var(--theme-elevated)) 76%, transparent) 0%, color-mix(in srgb, var(--theme-bg) 84%, transparent) 100%)",
+  ].join(", "),
+  border: "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
+  boxShadow:
+    "var(--elev-5), 0 0 90px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent)",
+  backdropFilter: "blur(36px) saturate(190%)",
+  WebkitBackdropFilter: "blur(36px) saturate(190%)",
+};
 
 type SendWhisperSheetProps = {
   open: boolean;
@@ -59,7 +105,11 @@ export default function SendWhisperSheet({ open, onClose, receiver }: SendWhispe
       <Modal
         open={open && Boolean(receiver)}
         onClose={onClose}
-        variant="fullscreen"
+        /* A sheet on a phone, a centered floating card from `sm` up — the popup
+           shape the app's other glass dialogs use, and what lets the profile
+           stay visible through the material instead of being covered by it. */
+        variant="sheet"
+        panelStyle={LIQUID_GLASS_PANEL}
         title="Send an anonymous whisper"
         description={
           receiver
@@ -297,8 +347,10 @@ function SendWhisperForm({
 
   return (
     <div className="feed-sheet-body mx-auto w-full max-w-lg">
-      {/* Recipient line */}
-      <div className="mb-4 flex items-center gap-3">
+      {/* Recipient line, on its own inset glass well — the identity card the
+          native send screen opens with, so "who am I writing to" is a thing you
+          look at rather than a line of text that happens to be first. */}
+      <div className="whisper-glass-well mb-4 flex items-center gap-3 rounded-2xl p-3">
         {avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
