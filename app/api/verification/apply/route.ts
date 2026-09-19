@@ -4,18 +4,19 @@ import { consume, rateLimitedResponse } from "@/lib/apiGuard";
 import { sweepExpiredVerificationsSoon } from "@/lib/serverVerificationSweep";
 
 /**
- * Applying for Whisper verification — 40 coins buys a REVIEW, never a badge.
+ * Applying for Whisper verification — 100 coins buys a REVIEW, never a badge.
  *
  * Everything money-flavored happens inside the SECURITY DEFINER RPC
- * `purchase_verification_application` (migration 202609160001): existence
- * check, no-active-verification check, no-pending-application check, the 40
+ * `purchase_verification_application` (migration 202609190005): existence
+ * check, no-active-verification check, no-pending-application check, the 100
  * coin debit, the application row, the ledger row and the "submitted"
  * notification — one atomic transaction. This route only authenticates the
  * session and translates the RPC's structured result into the app's error
  * voice.
  *
- * The client never touches coins here: it sends no amount, no balance, no
- * application fields. There is nothing in the body to trust.
+ * The client never touches coins here: it sends no amount and no balance. The
+ * only body field is `auto_renew` (boolean) — the user's preference for
+ * automatically re-applying (and re-paying) when the badge expires.
  */
 
 const HUMAN_ERRORS: Record<string, { message: string; status: number }> = {
@@ -93,8 +94,17 @@ export async function POST(req: NextRequest) {
        202609170002 because the old name collided with the columns it was
        compared against. PostgREST resolves an RPC by argument NAME, so this
        key has to match the SQL signature exactly. */
+    let autoRenew = false;
+    try {
+      const body = (await req.json().catch(() => ({}))) as { auto_renew?: unknown };
+      autoRenew = body?.auto_renew === true;
+    } catch {
+      autoRenew = false;
+    }
+
     const { data, error } = await asUser.rpc("purchase_verification_application", {
       target_user: user.id,
+      auto_renew: autoRenew,
     });
 
     if (error) {
@@ -129,6 +139,7 @@ export async function POST(req: NextRequest) {
       success: true,
       application_id: result.application_id,
       status: "pending",
+      auto_renew: autoRenew,
       ...(typeof result.balance === "number" ? { balance: result.balance } : {}),
     });
   } catch (err) {

@@ -1,10 +1,14 @@
-export const HINT_UNLOCK_COST = 5;
+export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
 /** Free tier: text messages up to this length are free; the per-conversation
     unlock (UNLOCK_CHAT_COST) removes the cap and enables media/voice. The
     database enforces the same number in the direct_messages insert policy
     (202609170001_chat_free_tier). */
 export const FREE_MESSAGE_LIMIT = 500;
+/** Free tier: a user may send this many messages per conversation for free.
+    From the next one on, the database refuses the insert until they unlock
+    the chat permanently for UNLOCK_CHAT_COST (202609190005). */
+export const FREE_MESSAGE_COUNT = 100;
 export const SEND_IMAGE_COST = 10;
 export const SEND_VOICE_COST = 5;
 

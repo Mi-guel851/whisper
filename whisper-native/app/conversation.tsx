@@ -26,7 +26,7 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
-import { SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
+import { FREE_MESSAGE_COUNT, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
 import {
   areFriends,
   claimAudio,
@@ -127,6 +127,7 @@ export default function Conversation() {
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [locked, setLocked] = useState(false);
+  const [sentCount, setSentCount] = useState(0);
   /* A block between the two of you (202609190003). The friendship rows can
      still exist — a block pauses, it doesn't delete — but nothing may be
      sent or rung while it stands. `byMe` is the half this screen names; the
@@ -184,12 +185,17 @@ export default function Conversation() {
   const load = useCallback(async () => {
     if (!userId || !conversationId) return;
 
-    const [row, transcript, friends, unlocked, wallet, blocks] = await Promise.all([
+    const [row, transcript, friends, unlocked, wallet, sentCountResult, blocks] = await Promise.all([
       fetchConversation(conversationId),
       fetchMessages(conversationId),
       areFriends(userId, otherId),
       isChatUnlocked(conversationId, userId),
       fetchWallet(userId),
+      supabase
+        .from("direct_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", conversationId)
+        .eq("sender_id", userId),
       supabase
         .from("blocked_users")
         .select("user_id")
@@ -200,7 +206,12 @@ export default function Conversation() {
 
     setConversation(row);
     setMessages(transcript);
-    setLocked(!unlocked && !friends);
+    /* Free tier: FREE_MESSAGE_COUNT sent messages per conversation, then the
+       permanent unlock is required. The database enforces the same cap in the
+       insert policy (202609190005), so this only decides what the screen says. */
+    const sent = sentCountResult.count ?? 0;
+    setSentCount(sent);
+    setLocked(!unlocked && (!friends || sent >= FREE_MESSAGE_COUNT));
     setIsFriend(friends);
     const blockRows = (blocks.data ?? []) as { user_id: string }[];
     setBlockState({
@@ -445,6 +456,14 @@ export default function Conversation() {
 
     if (!result.ok) {
       setDraft(body);
+      /* The insert policy refuses message FREE_MESSAGE_COUNT+1 without an
+         unlock; if the local counter was behind, show the paywall now. */
+      if (/row-level security|violates/i.test(result.error)) {
+        setSentCount(FREE_MESSAGE_COUNT);
+        setLocked(true);
+        showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
+        return;
+      }
       showToast(result.error, { variant: "error" });
       return;
     }
@@ -455,6 +474,11 @@ export default function Conversation() {
     setMessages((current) =>
       current.some((message) => message.id === result.message.id) ? current : [...current, result.message]
     );
+    setSentCount((n) => {
+      const next = n + 1;
+      if (next >= FREE_MESSAGE_COUNT) setLocked(true);
+      return next;
+    });
   }, [conversationId, draft, locked, sending, showToast, userId, blockState.either]);
 
   const sendPhoto = useCallback(async () => {
@@ -844,6 +868,7 @@ export default function Conversation() {
                 cost={UNLOCK_CHAT_COST}
                 balance={balance}
                 busy={unlocking}
+                freeUsedUp={isFriend && sentCount >= FREE_MESSAGE_COUNT}
                 onUnlock={() => void unlock()}
               />
             ) : (
@@ -1336,11 +1361,13 @@ function LockedBanner({
   cost,
   balance,
   busy,
+  freeUsedUp = false,
   onUnlock,
 }: {
   cost: number;
   balance: number | null;
   busy: boolean;
+  freeUsedUp?: boolean;
   onUnlock: () => void;
 }) {
   const styles = useStyles(makeStyles);
@@ -1357,10 +1384,13 @@ function LockedBanner({
         <Ionicons name="lock-closed" size={26} color={COLORS.text} />
       </LinearGradient>
 
-      <Text style={styles.lockedTitle}>This conversation is locked</Text>
+      <Text style={styles.lockedTitle}>
+        {freeUsedUp ? `You've used your ${FREE_MESSAGE_COUNT} free messages` : "This conversation is locked"}
+      </Text>
       <Text style={styles.lockedBody}>
-        You&apos;re not friends with this person yet. Unlock the thread once and it stays open — replies
-        cost nothing after that.
+        {freeUsedUp
+          ? "Unlock this chat once and it stays open forever — unlimited messages, photos and voice notes."
+          : "You're not friends with this person yet. Unlock the thread once and it stays open — replies cost nothing after that."}
       </Text>
 
       <Pressable

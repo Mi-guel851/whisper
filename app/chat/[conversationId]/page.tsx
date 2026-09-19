@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
-import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST } from "@/lib/coins";
+import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_COUNT } from "@/lib/coins";
 import { requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
@@ -634,7 +634,7 @@ export default function ChatPage() {
    * when sentCount >= 100 and chat not unlocked.
    */
   const acceptLocked = !loading && pendingRequest?.direction === "incoming" && !isFriendConversation;
-  const shouldShowUnlockGate = !loading && !chatUnlocked && !acceptLocked && sentCount >= 100;
+  const shouldShowUnlockGate = !loading && !chatUnlocked && !acceptLocked && sentCount >= FREE_MESSAGE_COUNT;
   const composerLocked = shouldShowUnlockGate;
   /* A block outranks every other gate: while it stands the composer is dead
      in both directions and the call button does not exist. */
@@ -1897,6 +1897,15 @@ export default function ChatPage() {
       setMessages((prev) =>
         prev.map((m) => (m.id === pending.id ? { ...m, send_state: "failed" as const } : m))
       );
+      /* The insert policy (202609190005) refuses message FREE_MESSAGE_COUNT+1
+         from a sender who hasn't unlocked the chat. If the local counter was
+         behind (another device, a race), snap it to the cap so the paywall
+         appears now instead of a bare "failed" row. */
+      const text = (error.message ?? "").toLowerCase();
+      if (!chatUnlocked && (text.includes("row-level security") || text.includes("violates"))) {
+        setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
+        showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once for ${UNLOCK_CHAT_COST} coins to keep chatting.`);
+      }
       return;
     }
 
@@ -1924,7 +1933,7 @@ export default function ChatPage() {
        device clock reorder the inbox); on an unmigrated database it keeps the
        list ordered the way it always was. */
     stampConversationFallback(pending.sender_id);
-  }, [conversationId, stampConversationFallback]);
+  }, [conversationId, stampConversationFallback, chatUnlocked, showToast]);
 
   /** Re-sends a row whose insert failed. The row itself is reused, so the retry
       replaces it in place rather than appending a second copy. */
@@ -2554,7 +2563,7 @@ export default function ChatPage() {
                 >
                   <Coins size={18} /> {unlocking ? "Unlocking..." : `Unlock for ${UNLOCK_CHAT_COST} Coins`}
                 </button>
-                <p className="mt-3 text-[11px] text-white/40">{sentCount}/100 free messages used</p>
+                <p className="mt-3 text-[11px] text-white/40">{Math.min(sentCount, FREE_MESSAGE_COUNT)}/{FREE_MESSAGE_COUNT} free messages used</p>
               </div>
             )}
 
@@ -2786,7 +2795,7 @@ export default function ChatPage() {
               {!loading && !gateError && !acceptLocked && composerLocked && (
                 <div className="on-dark mb-2 flex items-center gap-3 rounded-2xl border border-[#FFD700]/20 bg-[#0a0814] px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-white/80">
-                    You&apos;ve sent {sentCount}/100 messages — unlock to continue.
+                    You&apos;ve used all {FREE_MESSAGE_COUNT} free messages — unlock once to continue.
                   </p>
                   <button
                     type="button"
@@ -2828,7 +2837,7 @@ export default function ChatPage() {
                      keyboard to make room for, and WhatsApp Web keeps its
                      panel open while you type. */
                   onFocus={() => { if (!isDesktop) closePicker(); }}
-                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? `Unlock to continue · ${sentCount}/100 used` : "Message"}
+                  placeholder={blockedEither ? "This conversation is blocked" : pendingPhoto ? "Add a caption (optional)..." : acceptLocked ? "Accept the request to reply" : composerLocked ? `Unlock to continue · ${FREE_MESSAGE_COUNT}/${FREE_MESSAGE_COUNT} free used` : "Message"}
                   disabled={loading || acceptLocked || blockedEither}
                   rows={1}
                   className="max-h-32 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-1 py-2.5 leading-6 outline-none placeholder:text-[var(--chat-meta)] disabled:cursor-not-allowed disabled:opacity-60"
