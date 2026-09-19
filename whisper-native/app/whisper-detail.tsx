@@ -261,7 +261,7 @@ export default function WhisperDetail() {
             pollCounts={pollCounts[root.id]}
             pollChoice={pollChoices[root.id] ?? null}
             onToggleLike={() => void toggle(root)}
-            onVote={(index) => void vote(root, index)}
+            onVote={(index: number) => void vote(root, index)}
             onOpenGallery={() => void openPhoto(root)}
             onOpenThread={() => router.back()}
             onOpenMenu={() => setMenuPost(root)}
@@ -327,7 +327,7 @@ export default function WhisperDetail() {
               pollCounts={pollCounts[item.id]}
               pollChoice={pollChoices[item.id] ?? null}
               onToggleLike={() => void toggle(item)}
-              onVote={(index) => void vote(item, index)}
+              onVote={(index: number) => void vote(item, index)}
               onOpenGallery={() => void openPhoto(item)}
               onOpenThread={() =>
                 router.push({ pathname: "/whisper-detail", params: { postId: item.id } })

@@ -10,22 +10,6 @@ import { useEffect } from "react";
 
 /**
  * THE AUTH STACK
- *
- * Four screens and one gate:
- *
- *   onboarding     the first-run pitch (fade, no gesture — it is a front door)
- *   login          email + password, then Google
- *   signup         Google-first, the site's own primary CTA — or the Coming Soon
- *                  gate while `EXPO_PUBLIC_SIGNUPS_OPEN` is unset
- *   signup-email   the email + username + password form, behind signup's
- *                  secondary door. Its own route rather than a state on
- *                  `signup`, so the back gesture and the hardware back button
- *                  both return to the Google-first screen instead of clearing a
- *                  form the user was still filling in.
- *
- * A signed-in user never sees any of them: the session check below redirects
- * through the fork on `index`, which decides between the feed and
- * complete-profile.
  */
 export default function AuthLayout() {
   const styles = useStyles(makeStyles);
@@ -39,8 +23,6 @@ export default function AuthLayout() {
   const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: breathe.value }] }));
 
   if (loading) {
-    /* The same shell the screens behind it use, so restoring a session does not
-       flash a different background on the way past. */
     return (
       <View style={styles.root}>
         <AuthBackground />
@@ -72,14 +54,15 @@ export default function AuthLayout() {
       <Stack.Screen name="login" />
       <Stack.Screen name="signup" />
       <Stack.Screen name="signup-email" options={{ animation: "slide_from_right", gestureEnabled: true }} />
+      <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", gestureEnabled: true }} />
     </Stack>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "#0a0814" },
-    content: { backgroundColor: "#0a0814" },
+    root: { flex: 1, backgroundColor: "#000000" },
+    content: { backgroundColor: "#000000" },
     center: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", gap: 14 },
     mark: {
       width: 72,

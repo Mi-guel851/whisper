@@ -160,10 +160,10 @@ async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | 
     const context = Manipulator.ImageManipulator ?? Manipulator;
     if (!context?.manipulate) return null;
 
-    const result = await context.manipulate(
+    const result = await Manipulator.manipulateAsync(
       uri,
       [{ resize: { width: COMPRESS_MAX_DIM } }],
-      { compress: COMPRESS_QUALITY, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" }
+      { compress: COMPRESS_QUALITY, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
     );
     if (!result?.uri) return null;
     const info = await FileSystem.getInfoAsync(result.uri, { size: true }).catch(() => null);
@@ -171,9 +171,9 @@ async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | 
       uri: result.uri,
       mimeType: "image/jpeg",
       fileName: `whisper-${Date.now()}.jpg`,
-      width: result.width,
-      height: result.height,
-      fileSize: info && (info as { size?: number }).size ? (info as { size: number }).size : undefined,
+      width: (result as any).width,
+      height: (result as any).height,
+      fileSize: info && (info as any).size ? (info as any).size : undefined,
     };
   } catch {
     return null;

@@ -208,7 +208,7 @@ export default function Saved() {
             pollChoice={pollChoices[item.id] ?? null}
             pollPending={Boolean(pollPending[item.id])}
             onToggleLike={() => void toggleLike(item)}
-            onVote={(index) => void vote(item, index)}
+            onVote={(index: number) => void vote(item, index)}
             onOpenGallery={() => void openPhoto(item)}
             onOpenThread={() =>
               router.push({ pathname: "/whisper-detail", params: { postId: item.id } })

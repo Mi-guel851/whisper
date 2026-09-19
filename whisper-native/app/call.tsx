@@ -1,42 +1,84 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
-import { useEffect } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { View, StyleSheet, Text, Pressable, Platform } from "react-native";
+import { BlurView } from "expo-blur";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { LoadingScreen } from "@/components/Screen";
-import { stashPendingRing } from "@/lib/calls/pendingRing";
-import { useSession } from "@/lib/session";
+import { callSession } from "@/lib/calls/callSession";
+import { useAnonName } from "@/lib/identity";
+import { COLORS, useStyles, GLASS, GRADIENT_COLORS } from "@/lib/theme";
+import { Avatar } from "@/components/Avatar";
+import InCallSheet from "@/components/calls/InCallSheet";
+import IncomingCallOverlay from "@/components/calls/IncomingCallOverlay";
 
 /**
- * Deterministic native call-intent target for notification taps.
- *
- * The call engine remains the only owner of signaling and authorization. This
- * route only persists the push payload long enough for the root provider to
- * consume it, then opens the conversation that owns the call.
+ * WHISPER NATIVE 3.0 — Dedicated Call Screen
+ * Replaces the intent handler with a full-featured premium call UI.
  */
-export default function CallIntentRoute() {
-  const params = useLocalSearchParams<{
-    conversationId?: string;
-    callerId?: string;
-    callId?: string;
-    callerName?: string;
-    callerAvatar?: string;
-  }>();
-  const { session, loading } = useSession();
 
+export default function CallScreen() {
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot);
+
+  const peerId = call.peerId;
+  const fallbackName = useAnonName(peerId);
+  const name = call.peerName || fallbackName || "Anonymous Friend";
+  const avatarUrl = call.peerAvatar;
+
+  // Auto-exit if call becomes idle
   useEffect(() => {
-    if (loading || !session || !params.conversationId) return;
-
-    if (params.callerId) {
-      void stashPendingRing({
-        conversationId: params.conversationId,
-        callerId: params.callerId,
-        callId: params.callId || null,
-        callerName: params.callerName || null,
-        callerAvatar: params.callerAvatar || null,
-      });
+    if (call.status === "idle") {
+      router.back();
     }
+  }, [call.status]);
 
-    router.replace({ pathname: "/conversation", params: { conversationId: params.conversationId } });
-  }, [loading, params, session]);
+  const onAccept = () => callSession.accept();
+  const onDecline = () => callSession.decline();
+  const onHangUp = () => callSession.hangUp();
+  const onToggleMute = () => callSession.toggleMute();
+  const onToggleSpeaker = () => callSession.toggleSpeaker();
+  const onMinimize = () => {
+      callSession.setMinimized(true);
+      router.back();
+  };
 
-  return <LoadingScreen label="Connecting call" />;
+  if (call.status === "idle") return null;
+
+  return (
+    <View style={styles.root}>
+      {call.status === "incoming" ? (
+        <IncomingCallOverlay
+            name={name}
+            avatarUrl={avatarUrl}
+            onAccept={onAccept}
+            onDecline={onDecline}
+        />
+      ) : (
+        <InCallSheet
+          name={name}
+          avatarUrl={avatarUrl}
+          status={call.status as any}
+          startedAt={call.startedAt}
+          muted={call.muted}
+          speakerSupported={call.speakerSupported}
+          speakerOn={call.speakerOn}
+          remoteStreamUrl={call.remoteStreamUrl}
+          onToggleMute={onToggleMute}
+          onToggleSpeaker={onToggleSpeaker}
+          onHangUp={onHangUp}
+          onMinimize={onMinimize}
+        />
+      )}
+    </View>
+  );
 }
+
+const makeStyles = () => StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: "#000000",
+  },
+});

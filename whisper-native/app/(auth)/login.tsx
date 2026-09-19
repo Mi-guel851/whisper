@@ -1,70 +1,25 @@
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from "react-native";
-import Animated, { Easing, FadeInUp } from "react-native-reanimated";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, KeyboardAvoidingView, Platform, TextInput } from "react-native";
+import { BlurView } from "expo-blur";
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GradientText } from "@/components/GradientText";
-import {
-  AUTH,
-  AuthBackground,
-  AuthBanner,
-  AuthBrand,
-  AuthButton,
-  AuthDivider,
-  AuthHeading,
-  AuthSwap,
-  EdgeGlow,
-  GlassCard,
-  GlowInput,
-} from "@/components/ui";
-import { safeErrorMessage } from "@/lib/errors";
-import { isOnboarded } from "@/lib/firstRun";
-import { SIGNUPS_CLOSED, signInWithGoogle } from "@/lib/googleAuth";
-import { vibrate } from "@/lib/haptics";
-import { hasSupabaseConfig, supabase } from "@/lib/supabase";
+import { AuthBackground, GlowInput } from "@/components/ui";
+import { GhostMark } from "@/components/Logo";
+import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS, GLASS } from "@/lib/theme";
+import { signInWithGoogle } from "@/lib/googleAuth";
+import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { useStyles } from "@/lib/theme";
+import { vibrate } from "@/lib/haptics";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
- * LOGIN — the premium version of the site's `/login`, in the auth kit.
- *
- * Same shell as signup (breathing bokeh, brand trio above the card, rim light
- * around liquid glass), same order of controls as the site: email, password,
- * "Forgot password?", the gradient submit, an "or", then Google — because on
- * this screen email/password is the door that already exists for the test
- * accounts, and Google is the alternative rather than the primary.
- *
- * THE LOGIC IS THE OLD SCREEN'S, UNTOUCHED
- *
- *   - `signInWithPassword`, raced against a 14s timeout so a hung Supabase fetch
- *     cannot leave the button spinning forever;
- *   - `friendlyAuthError` turning Supabase's strings into sentences;
- *   - a `busyRef` guard against double-submit, and the button `disabled` while a
- *     request is in flight;
- *   - navigation left to the `(auth)` layout, which watches the session and
- *     redirects through the fork — pushing to a screen here as well is how the
- *     old shell ended up double-navigating;
- *   - the signup gate on the Google button: while `EXPO_PUBLIC_SIGNUPS_OPEN` is
- *     unset, Google is sign-up as well as sign-in, so this button routes to the
- *     signup screen's Coming Soon gate instead of opening the picker. That is
- *     the web's `signInWithGoogle` behaviour, line for line.
+ * WHISPER NATIVE 3.0 — Login Premium Rebuild
+ * Full functionality with native Google Sign In and Frosted Glass UI.
  */
-
-const CONFIG_ERROR =
-  "This build has no backend configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in whisper-native/.env, then restart with --clear.";
-
-function friendlyAuthError(message: string): string {
-  const lower = message.toLowerCase();
-  if (lower.includes("invalid login credentials")) return "That email and password don't match. Check for typos.";
-  if (lower.includes("email not confirmed")) return "Confirm your email first — check your inbox for the link.";
-  if (lower.includes("already registered") || lower.includes("already been registered")) return "That email already has an account. Log in instead.";
-  if (lower.includes("rate limit") || lower.includes("too many")) return "Too many attempts. Wait a minute and try again.";
-  if (lower.includes("weak password")) return "That password is too easy to guess.";
-  if (lower.includes("failed to fetch") || lower.includes("network")) return "Can't reach Whisper. Check your connection.";
-  return message;
-}
 
 export default function Login() {
   const styles = useStyles(makeStyles);
@@ -73,271 +28,172 @@ export default function Login() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [hidePass, setHidePass] = useState(true);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  /* Guard double-submit and ensure the timeout can't hang forever. */
-  const busyRef = useRef(false);
-  const passwordRef = useRef<TextInput | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void isOnboarded().then((seen) => {
-      if (!cancelled && !seen) router.replace("/(auth)/onboarding");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const submit = useCallback(async () => {
-    if (busyRef.current) return;
+    if (busy || googleBusy) return;
     const trimmedEmail = email.trim().toLowerCase();
-    setError(null);
-
-    if (!hasSupabaseConfig) {
-      setError(CONFIG_ERROR);
-      return;
-    }
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setError("Enter a valid email address.");
+      showToast("Enter a valid email address.", { variant: "warning" });
       return;
     }
     if (!password) {
-      setError("Enter your password.");
+      showToast("Enter your password.", { variant: "warning" });
       return;
     }
 
-    busyRef.current = true;
     setBusy(true);
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
+    vibrate("tap");
     try {
-      const authPromise = supabase.auth.signInWithPassword({ email: trimmedEmail, password });
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error("Request timed out. Check your connection.")), 14000);
-      });
-
-      const { error: signInError } = (await Promise.race([authPromise, timeoutPromise])) as Awaited<typeof authPromise>;
-
-      if (timeoutId) clearTimeout(timeoutId);
-      if (signInError) {
-        setError(friendlyAuthError(signInError.message));
+      const { error } = await supabase.auth.signInWithPassword({ email: trimmedEmail, password });
+      if (error) {
+        showToast(error.message, { variant: "error" });
         vibrate("warning");
-        return;
+      } else {
+        vibrate("success");
+        showToast("Welcome back! 👋", { variant: "success" });
       }
-      vibrate("success");
-      showToast("Welcome back! 👋", { variant: "success" });
-      /* Navigation belongs to the (auth) layout: it sees the session and
-         redirects through the fork. Pushing here too is a double navigation. */
     } catch (cause) {
-      setError(safeErrorMessage(cause, "Something went wrong. Try again."));
-      vibrate("warning");
+      showToast(safeErrorMessage(cause, "Something went wrong."), { variant: "error" });
     } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-      busyRef.current = false;
       setBusy(false);
     }
-  }, [email, password, showToast]);
+  }, [email, password, busy, googleBusy, showToast]);
 
   const onGoogle = useCallback(async () => {
-    if (busyRef.current || googleBusy) return;
-    setError(null);
-
-    /* While signups are closed, Google is a creation path as well as a sign-in
-       path (`signInWithIdToken` creates the account), so this hands over to the
-       signup screen's Coming Soon gate instead of opening the picker — the guard
-       the web keeps in its own `signInWithGoogle`.
-
-       One deliberate difference from the site: the web *hides* the button and
-       its divider while the gate is closed, on the reasoning that a greyed-out
-       button "invites a tap and then explains nothing". Here the button stays
-       and is fully live — the tap is answered by a screen that explains exactly
-       what is happening and offers the way back to login. The brief for this
-       screen asks for the Google door to be part of the layout, and a door that
-       explains itself is not the thing the web's comment was avoiding. */
-    if (SIGNUPS_CLOSED) {
-      vibrate("tap");
-      router.push("/(auth)/signup");
-      return;
-    }
-
-    busyRef.current = true;
+    if (busy || googleBusy) return;
     setGoogleBusy(true);
     try {
       const result = await signInWithGoogle();
       if (result.cancelled) return;
       if ("error" in result && result.error) {
-        setError(result.error);
+        showToast(result.error, { variant: "error" });
         vibrate("warning");
-        return;
+      } else {
+        vibrate("success");
+        showToast("Welcome back! 👋", { variant: "success" });
       }
-      vibrate("success");
-      showToast("Welcome back! 👋", { variant: "success" });
     } catch (cause) {
-      setError(safeErrorMessage(cause, "Google sign-in failed. Try again."));
-      vibrate("warning");
+      showToast("Google sign-in failed.", { variant: "error" });
     } finally {
-      busyRef.current = false;
       setGoogleBusy(false);
     }
-  }, [googleBusy, showToast]);
+  }, [busy, googleBusy, showToast]);
 
-  const inactive = busy || googleBusy;
+  const scale = useSharedValue(1);
+  const gScale = useSharedValue(1);
 
   return (
     <View style={styles.root}>
       <AuthBackground />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
-        <ScrollView
-          contentContainerStyle={[
-            styles.scroll,
-            { paddingTop: insets.top + 34, paddingBottom: Math.max(insets.bottom, 24) + 28 },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-          <AuthBrand tagline="Anonymous. Connected." />
+          <View style={styles.brand}>
+             <View style={styles.logoRing}>
+                <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                <View style={styles.logoInner}><GhostMark size={44} /></View>
+             </View>
+             <Text style={styles.title}>Whisper</Text>
+             <Text style={styles.subtitle}>Welcome back to Whisper</Text>
+          </View>
 
-          {!hasSupabaseConfig ? (
-            <AuthBanner tone="warning" style={styles.configBanner}>
-              {CONFIG_ERROR}
-            </AuthBanner>
-          ) : null}
-
-          <Animated.View entering={FadeInUp.delay(80).duration(440).easing(Easing.out(Easing.cubic))}>
-            <EdgeGlow>
-              <GlassCard paddingVertical={28} paddingHorizontal={22}>
-                <AuthHeading title="Welcome Back" subtitle="Login to your Whisper account" size={AUTH.titleSizeLarge} />
+          <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
+             <BlurView intensity={70} tint="dark" style={styles.card}>
+                <Text style={styles.cardTitle}>Login</Text>
 
                 <View style={styles.fields}>
-                  <GlowInput
-                    label="Email"
-                    icon="mail-outline"
+                   <GlowInput
+                    label="EMAIL"
                     value={email}
-                    onChangeText={(value) => {
-                      setEmail(value);
-                      if (error) setError(null);
-                    }}
+                    onChangeText={setEmail}
                     placeholder="you@example.com"
                     keyboardType="email-address"
-                    autoComplete="email"
                     autoCapitalize="none"
-                    textContentType="emailAddress"
-                    returnKeyType="next"
-                    editable={!inactive}
-                    onSubmitEditing={() => passwordRef.current?.focus()}
+                    editable={!busy && !googleBusy}
                   />
+                   <View>
+                     <GlowInput
+                        label="PASSWORD"
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry={hidePass}
+                        editable={!busy && !googleBusy}
+                     />
+                     <Pressable onPress={() => setHidePass(!hidePass)} style={styles.eye} hitSlop={12}>
+                        <Ionicons name={hidePass ? "eye-off" : "eye"} size={18} color="rgba(255,255,255,0.4)" />
+                     </Pressable>
+                   </View>
+                </View>
 
-                  <GlowInput
-                    inputRef={passwordRef}
-                    label="Password"
-                    icon="lock-closed-outline"
-                    value={password}
-                    onChangeText={(value) => {
-                      setPassword(value);
-                      if (error) setError(null);
-                    }}
-                    placeholder="••••••••"
-                    secureTextEntry
-                    autoComplete="password"
-                    autoCapitalize="none"
-                    textContentType="password"
-                    returnKeyType="done"
-                    editable={!inactive}
-                    onSubmitEditing={() => void submit()}
-                  />
+                <Pressable onPress={() => router.push("/(auth)/forgot-password")} style={styles.forgot}>
+                   <Text style={styles.forgotText}>Forgot password?</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={submit}
+                  disabled={busy || googleBusy}
+                  onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }}
+                  onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
+                  style={[styles.loginButton, { transform: [{ scale: scale.value }] } as any]}
+                >
+                   <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+                   <Text style={styles.loginText}>{busy ? "Logging in..." : "Login"}</Text>
+                </Pressable>
+
+                <View style={styles.divider}>
+                   <View style={styles.line} />
+                   <Text style={styles.dividerText}>OR</Text>
+                   <View style={styles.line} />
                 </View>
 
                 <Pressable
-                  onPress={() => {
-                    vibrate("tap");
-                    router.push("/forgot-password");
-                  }}
-                  hitSlop={8}
-                  style={styles.forgot}
-                  accessibilityRole="link"
-                  accessibilityLabel="Forgot password?"
+                  onPress={onGoogle}
+                  disabled={busy || googleBusy}
+                  onPressIn={() => { gScale.value = withSpring(0.96, SPRINGS.snappy); }}
+                  onPressOut={() => { gScale.value = withSpring(1, SPRINGS.snappy); }}
+                  style={[styles.googleButton, { transform: [{ scale: gScale.value }] } as any]}
                 >
-                  <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.forgotText}>
-                    Forgot password?
-                  </GradientText>
+                   <Ionicons name="logo-google" size={18} color="#000000" />
+                   <Text style={styles.googleText}>{googleBusy ? "Connecting..." : "Continue with Google"}</Text>
                 </Pressable>
 
-                {error ? (
-                  <AuthBanner tone="error" style={styles.banner}>
-                    {error}
-                  </AuthBanner>
-                ) : null}
-
-                <AuthButton
-                  label="Login"
-                  icon="log-in-outline"
-                  loading={busy}
-                  disabled={inactive}
-                  onPress={() => void submit()}
-                  style={styles.cta}
-                />
-
-                <AuthDivider style={styles.divider} />
-
-                <AuthButton
-                  variant="google"
-                  label="Continue with Google"
-                  loading={googleBusy}
-                  disabled={busy}
-                  onPress={() => void onGoogle()}
-                />
-
-                <AuthSwap
-                  text="Don't have an account? "
-                  linkLabel="Sign Up"
-                  onPress={() => router.push("/(auth)/signup")}
-                  style={styles.swap}
-                />
-              </GlassCard>
-            </EdgeGlow>
+                <Pressable onPress={() => router.push("/(auth)/signup")} style={styles.signupLink}>
+                   <Text style={styles.signupLinkText}>Don't have an account? <Text style={styles.link}>Sign Up</Text></Text>
+                </Pressable>
+             </BlurView>
           </Animated.View>
-
-          <Pressable
-            onPress={() => showToast("Anonymous by design — we never ask for your real name.", { variant: "subtle" })}
-            style={styles.footnote}
-            accessibilityRole="button"
-          >
-            <Ionicons name="shield-checkmark-outline" size={14} color={AUTH.purple} />
-            <Text style={styles.footnoteText}>Your email is never shown to anyone.</Text>
-          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-const makeStyles = () =>
-  StyleSheet.create({
-    root: { flex: 1, backgroundColor: AUTH.backgroundTop },
-    flex: { flex: 1 },
-    scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
-
-    configBanner: { marginBottom: 14 },
-
-    fields: { gap: 16, marginTop: 22 },
-    forgot: { alignSelf: "flex-end", marginTop: 12, paddingRight: 2 },
-    forgotText: { fontSize: AUTH.subtitleSize, fontWeight: "700", letterSpacing: -0.1 },
-    banner: { marginTop: 16 },
-    cta: { marginTop: 20 },
-    divider: { marginVertical: 18 },
-    swap: { marginTop: 22 },
-
-    footnote: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      alignSelf: "center",
-      marginTop: 22,
-    },
-    footnoteText: { color: "rgba(255,255,255,0.45)", fontSize: 11.5, fontWeight: "600" },
-  });
+const makeStyles = () => StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#000000" },
+  scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
+  brand: { alignItems: "center", marginBottom: 32, gap: 12 },
+  logoRing: { width: 92, height: 92, borderRadius: 46, padding: 3, alignItems: "center", justifyContent: "center" },
+  logoInner: { width: 86, height: 86, borderRadius: 43, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
+  title: { color: "#FFFFFF", fontSize: 36, fontWeight: "900", letterSpacing: -1 },
+  subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 16, fontWeight: "600" },
+  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },
+  card: { padding: 24, backgroundColor: "rgba(255,255,255,0.07)" },
+  cardTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
+  fields: { gap: 16 },
+  eye: { position: "absolute", right: 12, bottom: 12 },
+  forgot: { alignSelf: "flex-end", marginTop: 12 },
+  forgotText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  loginButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 24 },
+  loginText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 24 },
+  line: { flex: 1, height: 1, backgroundColor: "rgba(255,255,255,0.1)" },
+  dividerText: { color: "rgba(255,255,255,0.3)", fontSize: 12, fontWeight: "800" },
+  googleButton: { height: 56, borderRadius: 16, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  googleText: { color: "#000000", fontSize: 15, fontWeight: "700" },
+  signupLink: { alignItems: "center", marginTop: 24 },
+  signupLinkText: { color: "rgba(255,255,255,0.4)", fontSize: 14 },
+  link: { color: COLORS.cyan, fontWeight: "700" },
+});

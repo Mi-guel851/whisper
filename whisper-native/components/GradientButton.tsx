@@ -129,7 +129,7 @@ export function GradientButton({
         accessibilityState={{ disabled: inactive, busy: loading }}
         disabled={inactive}
         onPressIn={() => {
-          scale.value = withSpring(0.97, { damping: 18, stiffness: 260 });
+          scale.value = withSpring(0.95, { damping: 18, stiffness: 260 });
           pressed.value = withTiming(1, { duration: 120 });
         }}
         onPressOut={() => {
@@ -219,7 +219,7 @@ export function IconButton({
         accessibilityLabel={accessibilityLabel ?? label(icon)}
         disabled={disabled}
         onPressIn={() => {
-          scale.value = withSpring(0.92, { damping: 16, stiffness: 300 });
+          scale.value = withSpring(0.95, { damping: 16, stiffness: 300 });
         }}
         onPressOut={() => {
           scale.value = withSpring(1, { damping: 14, stiffness: 240 });

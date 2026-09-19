@@ -122,6 +122,7 @@ export type Profile = {
   notify_friend_requests?: boolean | null;
   notify_coin_transfers?: boolean | null;
   notify_calls?: boolean | null;
+  find_a_match_enabled?: boolean | null;
   profile_completed?: boolean | null;
   created_at?: string | null;
 };

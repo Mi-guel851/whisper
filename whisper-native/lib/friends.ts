@@ -387,3 +387,34 @@ export async function fetchProfileByUsername(
 
   return (data as FriendProfile | null) ?? null;
 }
+
+export type MatchCandidate = {
+  profile_id: string;
+  match_score: number;
+  is_verified: boolean;
+  shares_country: boolean;
+  is_online: boolean;
+};
+
+/**
+ * Runs the deterministic daily radar scan (migration 202609090001). The RPC
+ * ranks users by a stable-for-the-day score and returns twenty faces.
+ */
+export async function findMatchCandidates(
+  page: number
+): Promise<{ candidates: MatchCandidate[]; error?: string }> {
+  const { data, error } = await supabase.rpc("find_match_candidates", { p_page: page });
+
+  if (error) {
+    return { candidates: [], error: safeErrorMessage(error, "Match scan failed.") };
+  }
+
+  /* The response is an array of objects; malformed rows are skipped rather
+     than crashing the whole list render. */
+  const candidates = (Array.isArray(data) ? data : []).filter(
+    (row): row is MatchCandidate =>
+      Boolean(row) && typeof row === "object" && typeof (row as MatchCandidate).profile_id === "string"
+  );
+
+  return { candidates };
+}

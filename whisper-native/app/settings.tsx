@@ -234,6 +234,18 @@ export default function Settings() {
         </Section>
 
         {/* Feel */}
+        <Section title="Discoverability">
+          <SettingRow
+            icon="radar-outline"
+            label="Appear in Find a Match"
+            detail="Let the radar find you — by your country only, never a location"
+            value={prefs.find_a_match_enabled}
+            disabled={savingKey === "find_a_match_enabled"}
+            onChange={(value) => void flip("find_a_match_enabled", value)}
+          />
+        </Section>
+
+        {/* Feel */}
         <Section title="Feel">
           <SettingRow
             icon="pulse-outline"

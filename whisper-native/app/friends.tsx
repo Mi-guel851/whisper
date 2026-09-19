@@ -1,12 +1,15 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { BlurView } from "expo-blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
+import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import {
   acceptRequest,
   cancelRequest,
@@ -16,6 +19,7 @@ import {
   fetchProfileByUsername,
   fetchRelatedUserIds,
   fetchRequestRows,
+  findMatchCandidates,
   openPendingThread,
   removeFriend,
   sendFriendRequest,
@@ -24,14 +28,17 @@ import {
   type FriendRequestRow,
   type FriendRow,
   type RelatedUserIds,
+  type MatchCandidate,
 } from "@/lib/friends";
+import { blockUser } from "@/lib/blocks";
 import { useAnonName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { CARD_SHADOW, COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import type { Profile } from "@/lib/types";
 
 const PAGE_SIZE = 12;
 
@@ -113,6 +120,17 @@ export default function Friends() {
     [incoming, outgoing]
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  /* Find a Match state */
+  const [matchState, setMatchState] = useState<"idle" | "scanning" | "results">("idle");
+  const [matchCandidates, setMatchCandidates] = useState<MatchCandidate[]>([]);
+  const [matchPage, setMatchPage] = useState(0);
+  const [matchHasMore, setMatchHasMore] = useState(false);
+
+  /* Action Menu state */
+  const [menuTarget, setMenuTarget] = useState<{ kind: "friend" | "incoming" | "outgoing" | "suggested"; id: string; requestId?: string } | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState<string | null>(null);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null) => {
@@ -323,6 +341,55 @@ export default function Friends() {
     await addFriend(profile.id);
   }, [addFriend, handle, showToast, userId]);
 
+  const runMatchScan = async (page: number) => {
+    if (!userId) return;
+    setMatchState("scanning");
+    vibrate();
+
+    try {
+      const { candidates, error } = await findMatchCandidates(page);
+      if (error) {
+        showToast(error, { variant: "error" });
+        setMatchState("idle");
+        return;
+      }
+
+      setMatchCandidates(candidates);
+      setMatchHasMore(candidates.length === 20);
+      setMatchPage(page);
+      setMatchState("results");
+    } catch (err) {
+      showToast("Could not complete the scan.", { variant: "error" });
+      setMatchState("idle");
+    }
+  };
+
+  const blockPerson = async (id: string) => {
+    setBusyId(id);
+    try {
+      const result = await blockUser(id);
+      if (result.ok) {
+        showToast("Blocked. They can't whisper, call or request you.", { variant: "success" });
+        await refreshAll();
+      } else {
+        showToast(result.error, { variant: "error" });
+      }
+    } finally {
+      setBusyId(null);
+      setConfirmBlock(null);
+    }
+  };
+
+  const invite = async () => {
+    try {
+      await RNShare.share({
+        message: "I'm on Whisper — you get an anonymous name, no numbers, no profile photos. Pull up a ghost and message me. https://whisper-anonymous.vercel.app",
+      });
+    } catch (error) {
+      showToast("Could not open share menu.", { variant: "error" });
+    }
+  };
+
   if (!userId) {
     return (
       <Screen>
@@ -338,8 +405,17 @@ export default function Friends() {
   return (
     <Screen edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Discover People</Text>
-        <Text style={styles.subtitle}>Meet registered Whisper users anonymously.</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Discover People</Text>
+          <Text style={styles.subtitle}>Meet registered Whisper users anonymously.</Text>
+        </View>
+        <GradientButton
+          label="Invite"
+          icon="share-outline"
+          variant="glass"
+          size="sm"
+          onPress={() => void invite()}
+        />
       </View>
 
       <View style={styles.tabs}>
@@ -391,6 +467,9 @@ export default function Friends() {
                     {onlineIds.has(item.friend_id) ? "Active now" : "Friend"}
                   </Text>
                 </View>
+                <Pressable onPress={() => setMenuTarget({ kind: "friend", id: item.friend_id })} hitSlop={10}>
+                  <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
+                </Pressable>
               </View>
               <View style={styles.actions}>
                 <GradientButton
@@ -404,7 +483,7 @@ export default function Friends() {
                   label="Unfriend"
                   variant="glass"
                   size="sm"
-                  onPress={() => void unfriend(item.friend_id)}
+                  onPress={() => setConfirmRemove(item.friend_id)}
                   style={styles.actionBtn}
                 />
               </View>
@@ -438,14 +517,26 @@ export default function Friends() {
                   />
                   <View style={styles.personText}>
                     <AnonName
-                      userId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
-                      style={styles.personName}
-                    />
-                    <Text style={styles.personSub} numberOfLines={1}>
-                      {item.kind === "in" ? "Wants to be friends" : "Request pending"}
-                    </Text>
-                  </View>
+                    userId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
+                    style={styles.personName}
+                  />
+                  <Text style={styles.personSub} numberOfLines={1}>
+                    {item.kind === "in" ? "Wants to be friends" : "Request pending"}
+                  </Text>
                 </View>
+                <Pressable
+                  onPress={() =>
+                    setMenuTarget({
+                      kind: item.kind === "in" ? "incoming" : "outgoing",
+                      id: item.kind === "in" ? item.row.sender_id : item.row.receiver_id,
+                      requestId: item.row.id,
+                    })
+                  }
+                  hitSlop={10}
+                >
+                  <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
+                </Pressable>
+              </View>
                 <View style={styles.actions}>
                   {item.kind === "in" ? (
                     <>
@@ -517,6 +608,17 @@ export default function Friends() {
                       Active now
                     </Text>
                   </View>
+                  <Pressable
+                    onPress={() =>
+                      setMenuTarget({
+                        kind: isFriend ? "friend" : isPending ? "outgoing" : "suggested",
+                        id: id,
+                      })
+                    }
+                    hitSlop={10}
+                  >
+                    <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
+                  </Pressable>
                 </View>
                 <View style={styles.actions}>
                   {isFriend ? (
@@ -554,20 +656,37 @@ export default function Friends() {
           keyExtractor={(row) => row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListHeaderComponent={
-            <View style={styles.addRow}>
-              <SearchField
-                value={handle}
-                onChangeText={setHandle}
-                placeholder="Add by @username"
+            <View style={{ gap: 12, marginBottom: 12 }}>
+              {/* Radar Section */}
+              <FindMatchSection
+                state={matchState}
+                candidates={matchCandidates}
+                onScan={() => void runMatchScan(0)}
+                onScanAgain={() => void runMatchScan(matchPage + 1)}
+                onClose={() => {
+                  setMatchState("idle");
+                  setMatchCandidates([]);
+                }}
+                onAddFriend={addFriend}
+                busyId={busyId}
+                onlineIds={onlineIds}
               />
-              <GradientButton
-                label="Add"
-                icon="person-add-outline"
-                size="sm"
-                disabled={!handle.trim()}
-                onPress={() => void addByHandle()}
-                style={styles.addBtn}
-              />
+
+              <View style={styles.addRow}>
+                <SearchField
+                  value={handle}
+                  onChangeText={setHandle}
+                  placeholder="Add by @username"
+                />
+                <GradientButton
+                  label="Add"
+                  icon="person-add-outline"
+                  size="sm"
+                  disabled={!handle.trim()}
+                  onPress={() => void addByHandle()}
+                  style={styles.addBtn}
+                />
+              </View>
             </View>
           }
           ListEmptyComponent={
@@ -607,6 +726,9 @@ export default function Friends() {
                       {onlineIds.has(item.id) ? "Active now" : "Anonymous Whisper user"}
                     </Text>
                   </View>
+                  <Pressable onPress={() => setMenuTarget({ kind: "suggested", id: item.id })} hitSlop={10}>
+                    <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
+                  </Pressable>
                 </View>
                 <View style={styles.actions}>
                   <GradientButton
@@ -633,12 +755,158 @@ export default function Friends() {
           }}
         />
       ) : null}
+
+      {/* Sheets */}
+      <Sheet
+        visible={!!menuTarget}
+        onClose={() => setMenuTarget(null)}
+        title={menuTarget ? useAnonName(menuTarget.id) : "Options"}
+      >
+        {menuTarget?.kind === "friend" && (
+          <>
+            <SheetRow icon="chatbubble-outline" label="Message" onPress={() => { setMenuTarget(null); void message(menuTarget.id); }} />
+            <SheetRow icon="person-remove-outline" label="Remove Friend" danger onPress={() => { setMenuTarget(null); setConfirmRemove(menuTarget.id); }} />
+            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
+          </>
+        )}
+        {menuTarget?.kind === "suggested" && (
+          <>
+            <SheetRow icon="person-add-outline" label="Add Friend" onPress={() => { setMenuTarget(null); void addFriend(menuTarget.id); }} />
+            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
+          </>
+        )}
+        {menuTarget?.kind === "incoming" && (
+          <>
+            <SheetRow icon="checkmark-outline" label="Accept Request" onPress={() => { setMenuTarget(null); menuTarget.requestId && void accept(menuTarget.requestId); }} />
+            <SheetRow icon="close-outline" label="Decline Request" danger onPress={() => { setMenuTarget(null); menuTarget.requestId && void decline(menuTarget.requestId); }} />
+            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
+          </>
+        )}
+        {menuTarget?.kind === "outgoing" && (
+          <>
+            <SheetRow icon="chatbubble-outline" label="Open Chat" onPress={() => { setMenuTarget(null); void openThread(menuTarget.id); }} />
+            <SheetRow icon="close-outline" label="Cancel Request" danger onPress={() => { setMenuTarget(null); menuTarget.requestId && void cancel(menuTarget.requestId); }} />
+            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
+          </>
+        )}
+      </Sheet>
+
+      <ConfirmSheet
+        visible={!!confirmRemove}
+        title="Remove friend?"
+        message="You'll both drop off each other's friends list. Your chat history stays."
+        confirmLabel="Remove"
+        destructive
+        busy={!!busyId}
+        onConfirm={() => confirmRemove && void unfriend(confirmRemove).then(() => setConfirmRemove(null))}
+        onCancel={() => setConfirmRemove(null)}
+      />
+
+      <ConfirmSheet
+        visible={!!confirmBlock}
+        title="Block user?"
+        message="They can't whisper, call or request you. Any friendship between you ends now."
+        confirmLabel="Block"
+        destructive
+        busy={!!busyId}
+        onConfirm={() => confirmBlock && void blockPerson(confirmBlock)}
+        onCancel={() => setConfirmBlock(null)}
+      />
     </Screen>
   );
 }
 
+/* ---------------------------------------------------------------------------
+ * Radar
+ * ------------------------------------------------------------------------ */
+
+function FindMatchSection({
+  state,
+  candidates,
+  onScan,
+  onScanAgain,
+  onClose,
+  onAddFriend,
+  busyId,
+  onlineIds,
+}: {
+  state: "idle" | "scanning" | "results";
+  candidates: MatchCandidate[];
+  onScan: () => void;
+  onScanAgain: () => void;
+  onClose: () => void;
+  onAddFriend: (id: string) => void;
+  busyId: string | null;
+  onlineIds: Set<string>;
+}) {
+  const styles = useStyles(makeStyles);
+
+  if (state === "idle") {
+    return (
+      <Pressable onPress={onScan}>
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.radarCard}>
+          <View style={styles.radarIcon}>
+            <Ionicons name="radar-outline" size={28} color={COLORS.cyan} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.radarTitle}>Find a Match</Text>
+            <Text style={styles.radarSub}>Scan for anonymous users in your region</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={COLORS.muted} />
+        </BlurView>
+      </Pressable>
+    );
+  }
+
+  if (state === "scanning") {
+    return (
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={[styles.radarCard, { height: 120, justifyContent: "center" }]}>
+        <View style={{ alignItems: "center", gap: 12 }}>
+          <ActivityIndicator color={COLORS.cyan} />
+          <Text style={styles.radarTitle}>Scanning radar…</Text>
+        </View>
+      </BlurView>
+    );
+  }
+
+  return (
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.resultsCard}>
+      <View style={styles.resultsHeader}>
+        <Text style={styles.resultsTitle}>Radar Results</Text>
+        <Pressable onPress={onClose} hitSlop={10}>
+          <Ionicons name="close" size={20} color={COLORS.muted} />
+        </Pressable>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.resultsScroll}>
+        {candidates.map((c) => (
+          <View key={c.profile_id} style={styles.resultItem}>
+            <View>
+              <Avatar authorId={c.profile_id} size={50} />
+              {onlineIds.has(c.profile_id) && <View style={styles.onlineDot} />}
+            </View>
+            <AnonName userId={c.profile_id} style={styles.resultName} />
+            <GradientButton
+              label={busyId === c.profile_id ? "…" : "Add"}
+              size="sm"
+              onPress={() => onAddFriend(c.profile_id)}
+            />
+          </View>
+        ))}
+        {candidates.length === 0 && (
+          <Text style={styles.radarSub}>No matches found in this sweep.</Text>
+        )}
+      </ScrollView>
+
+      <Pressable onPress={onScanAgain} style={styles.scanAgain}>
+        <Text style={styles.scanAgainText}>Scan again</Text>
+      </Pressable>
+    </BlurView>
+  );
+}
+
 const makeStyles = () => StyleSheet.create({
-  header: { gap: 3, marginBottom: 14 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 12 },
   title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
 
@@ -704,8 +972,42 @@ const makeStyles = () => StyleSheet.create({
   actions: { flexDirection: "row", gap: 8 },
   actionBtn: { flex: 1 },
 
-  addRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  addRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   addBtn: {},
   moreBtn: { marginTop: 6 },
   discoverLoading: { padding: 30, alignItems: "center" },
+
+  radarCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    gap: 14,
+  },
+  radarIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(34,211,238,0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radarTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
+  radarSub: { color: COLORS.muted, fontSize: 12.5, marginTop: 2 },
+
+  resultsCard: {
+    padding: 16,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+  },
+  resultsHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  resultsTitle: { color: COLORS.cyan, fontSize: 14, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.5 },
+  resultsScroll: { gap: 16, paddingRight: 16 },
+  resultItem: { alignItems: "center", gap: 8, width: 70 },
+  resultName: { color: COLORS.text, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  scanAgain: { alignSelf: "center", marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
+  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
 });

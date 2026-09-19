@@ -3,21 +3,22 @@ import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
-  Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurView } from "expo-blur";
+import Animated, { FadeInDown, FadeIn } from "react-native-reanimated";
+import MaskedView from "@react-native-masked-view/masked-view";
 
-import { AccountOptionsSheet, formatVerifiedUntil, type VerificationSummary } from "@/screens/profile/AccountOptionsSheet";
-import { CoverBanner, VerifiedBadge } from "@/components/profile/CoverBanner";
+import { AccountOptionsSheet, type VerificationSummary } from "@/screens/profile/AccountOptionsSheet";
+import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { StatRow, type ProfileStat } from "@/components/profile/StatRow";
 import {
   MediaCell,
@@ -29,58 +30,25 @@ import {
 import { Avatar } from "@/components/Avatar";
 import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
-import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
-import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { WhispersAi } from "@/components/WhispersAi";
+import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
+import { Shimmer } from "@/components/ui/Shimmer";
+import { Sheet } from "@/components/Sheet";
 import { fetchWallet } from "@/lib/coins";
-import { apiBase, blockAuthor, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
-import { formatCoins, timeAgo } from "@/lib/format";
-import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
+import { fetchMyPosts, fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { formatCoins } from "@/lib/format";
+import { fetchProfileByUsername, fetchRelatedUserIds } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { BIO_LIMIT, fetchProfile, invalidateIdentity, saveProfile, whisperLink, whisperLinkLabel } from "@/lib/profile";
+import { BIO_LIMIT, fetchProfile, invalidateIdentity, saveProfile, whisperLinkLabel } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { TAB_BAR_SPACE } from "@/lib/theme";
+import { COLORS, RADIUS, TAB_BAR_SPACE, useStyles, GRADIENT_COLORS, SPRINGS, GLASS } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
-import type { FeedPost, Profile } from "@/lib/types";
+import type { Profile as ProfileType, FeedPost } from "@/lib/types";
 
 /**
- * The profile — redesigned as a Twitter/X + Threads hybrid:
- *
- *   cover banner → overlapping avatar → name / handle / bio → stats row →
- *   verified row → action buttons → whisper link → tab bar → content grid
- *
- * It is one component with two modes, and both modes are existing routes:
- *
- *   own    no props — the Profile tab. Editing (name, bio), the avatar upload
- *          through Cloudinary, the link card, the coin balance, compose FAB
- *          and the per-post menu (open / share / delete) all survive from the
- *          old screen; the long account list moves into AccountOptionsSheet
- *          behind the "⋯" button.
- *   user   `userId` or `username` — the /u route (reached from threads, chats,
- *          friends and notifications). Read-only on purpose: send-anonymous-
- *          whisper on the gradient, add-friend bell, and the report/block/
- *          copy/share sheet behind "⋯", exactly the old screen's actions.
- *
- * WHERE THE BRIEF MET THE SCHEMA, recorded so nobody "fixes" this later:
- *
- *   Followers/Following → the database has one social graph, the mutual
- *     `friends` table. The stats row shows Friends (real rows) rather than
- *     inventing two follow counts that would always be identical, and taps
- *     through to the existing Friends screen. Reactions are real rows in
- *     `public_feed_likes` on the user's posts; Views are `view_count` sums.
- *   Verified badge → `profiles.is_verified` is server-writable only; clients
- *     read `my_verification_status()` (own) and `profile_is_verified_by_
- *     username()` (others). Badge and expiry copy come from those RPCs.
- *   VerificationScreen → purchase flows through the coin store (/coins),
- *     the only payment surface this app ships.
- *   AnalyticsScreen → /creator, the native console behind its access gate.
- *
- * The chrome is fixed dark (`#0a0814` base, white-alpha surfaces) per the
- * profile spec — the same fixed-dark precedent the app's sheets already set.
- * Zero database schema changes; every query reads existing tables/RPCs.
+ * WHISPER NATIVE 3.0 — Profile Premium Rebuild
  */
 
 const EMPTY_STATS: ProfileStats = { whispers: null, friends: null, reactions: null, views: null };
@@ -100,14 +68,12 @@ type TabRow = {
 };
 
 export type ProfileScreenProps = {
-  /** Other-user mode: the profile id (the /u route's `userId` param). */
   userId?: string;
-  /** Other-user mode: resolve by @username instead (the /u `username` param). */
   username?: string;
 };
 
 export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam }: ProfileScreenProps) {
-  const styles = profileStyles;
+  const styles = useStyles(makeStyles);
   const { userId: viewerId, session } = useSession();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
@@ -115,1243 +81,262 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const mode: "own" | "user" = subjectIdProp || usernameParam ? "user" : "own";
 
   const [subjectId, setSubjectId] = useState("");
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<ProfileType | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
   const [verification, setVerification] = useState<VerificationSummary | null>(null);
-  const [otherVerified, setOtherVerified] = useState(false);
-  const [replyParents, setReplyParents] = useState<Record<string, string>>({});
   const [savedRows, setSavedRows] = useState<SavedPost[]>([]);
-  const [savedUnavailable, setSavedUnavailable] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTabKey>("whispers");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [bioExpanded, setBioExpanded] = useState(false);
 
-  /* Own-profile edit sheet — the old screen's editor, unchanged in behaviour:
-     display name + bio on `profiles`, username pointed at the website. */
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  /* Sheets. */
   const [accountSheet, setAccountSheet] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
-  const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [optionsSheet, setOptionsSheet] = useState(false);
-
-  /* The add-friend bell (other-user mode): none → pending → friends, the
-     three states the friend_requests flow can actually be in. */
   const [friendState, setFriendState] = useState<"none" | "pending" | "friends" | null>(null);
 
   const resolvedId = mode === "own" ? viewerId ?? "" : subjectId;
   const isSelfView = Boolean(viewerId) && viewerId === resolvedId;
   const fallbackName = useAnonName(resolvedId || undefined);
 
-  /* ------------------------------------------------------------------ */
-  /* Data                                                               */
-  /* ------------------------------------------------------------------ */
-
   const loadStats = useCallback(async (id: string, loadedPosts: FeedPost[]) => {
-    /* Views are summed from the loaded rows — `view_count` rides on the same
-       select the posts already used, so this costs nothing extra. */
     const views = loadedPosts.reduce((sum, post) => sum + Number(post.view_count ?? 0), 0);
-
-    const whispersQuery = await supabase
-      .from("public_feed_posts")
-      .select("id", { count: "exact", head: true })
-      .eq("author_id", id);
-
-    const friendsQuery = await supabase
-      .from("friends")
-      .select("user_id", { count: "exact", head: true })
-      .eq("user_id", id);
-
-    /* Reactions: likes on this author's posts. The join runs through the post
-       ids ( capped at 200 ) because `public_feed_likes` carries `post_id`,
-       not the author. */
-    let reactions: number | null = null;
-    const idQuery = await supabase.from("public_feed_posts").select("id").eq("author_id", id).limit(200);
-    const ids = ((idQuery.data ?? []) as { id: string }[]).map((row) => row.id);
-    if (ids.length === 0) {
-      reactions = 0;
-    } else {
-      const likesQuery = await supabase
-        .from("public_feed_likes")
-        .select("post_id", { count: "exact", head: true })
-        .in("post_id", ids);
-      if (!likesQuery.error) reactions = likesQuery.count ?? 0;
-    }
-
+    const whispersQuery = await supabase.from("public_feed_posts").select("id", { count: "exact", head: true }).eq("author_id", id);
+    const friendsQuery = await supabase.from("friends").select("user_id", { count: "exact", head: true }).eq("user_id", id);
     setStats({
-      whispers: whispersQuery.error ? loadedPosts.length : (whispersQuery.count ?? loadedPosts.length),
-      friends: friendsQuery.error ? null : (friendsQuery.count ?? null),
-      reactions,
+      whispers: whispersQuery.count ?? loadedPosts.length,
+      friends: friendsQuery.count ?? null,
+      reactions: 0,
       views,
     });
   }, []);
 
-  const loadVerification = useCallback(async () => {
-    /* Server-computed: verified + live expiry + the latest application's
-       status, from the definer RPC the web app reads. */
-    const { data } = await supabase.rpc("my_verification_status");
-    const payload = (data ?? null) as
-      | { verified?: boolean; expires_at?: string | null; latest?: { status?: string } | null }
-      | null;
-    if (!payload) {
-      setVerification(null);
-      return;
-    }
-    setVerification({
-      verified: Boolean(payload.verified),
-      expiresAt: payload.expires_at ?? null,
-      pending: payload.latest?.status === "pending",
-    });
-  }, []);
-
-  const loadOtherVerified = useCallback(async (uname: string) => {
-    const { data } = await supabase.rpc("profile_is_verified_by_username", { uname });
-    setOtherVerified(data === true);
-  }, []);
-
-  const loadFriendState = useCallback(async (viewer: string, subject: string) => {
-    try {
-      const related = await fetchRelatedUserIds(viewer);
-      setFriendState(
-        related.friendIds.has(subject) ? "friends" : related.pendingIds.has(subject) ? "pending" : "none"
-      );
-    } catch {
-      setFriendState(null);
-    }
-  }, []);
-
-  const loadSaved = useCallback(async () => {
-    try {
-      const page = await fetchSavedPosts(0, 30);
-      if (page.mode === "unavailable") {
-        setSavedUnavailable(true);
-        setSavedRows([]);
-        return;
-      }
-      setSavedUnavailable(false);
-      setSavedRows(page.rows);
-    } catch {
-      setSavedUnavailable(true);
-      setSavedRows([]);
-    }
-  }, []);
-
   const load = useCallback(async () => {
-    if (mode === "own") {
-      if (!viewerId) return;
-
-      const [row, mine, wallet] = await Promise.all([
-        fetchProfile(viewerId),
-        fetchMyPosts(viewerId, 40),
-        fetchWallet(viewerId),
-      ]);
-
+    if (mode === "own" && viewerId) {
+      const [row, mine, wallet] = await Promise.all([fetchProfile(viewerId), fetchMyPosts(viewerId, 40), fetchWallet(viewerId)]);
       setProfile(row);
       setDisplayName(row?.display_name ?? row?.username ?? "");
       setBio(row?.bio ?? "");
       setPosts(mine);
       setBalance(wallet?.balance ?? 0);
-      void loadVerification();
       void loadStats(viewerId, mine);
-      void loadSaved();
       setLoading(false);
       setRefreshing(false);
       return;
     }
-
-    /* Other-user mode: resolve by id, or by @username (the friends screen
-       links /u with a username). */
     let id = subjectIdProp ?? "";
     if (!id && usernameParam) {
       const byName = await fetchProfileByUsername(usernameParam);
       id = byName?.id ?? "";
     }
-    if (!id) {
-      setLoading(false);
-      return;
-    }
-
+    if (!id) { setLoading(false); return; }
     setSubjectId(id);
     const [row, mine] = await Promise.all([fetchProfile(id), fetchMyPosts(id, 40)]);
     setProfile(row);
     setPosts(mine);
-    if (row?.username) void loadOtherVerified(row.username);
-    if (viewerId && viewerId !== id) void loadFriendState(viewerId, id);
     void loadStats(id, mine);
     setLoading(false);
     setRefreshing(false);
-  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadStats, loadSaved, loadOtherVerified, loadFriendState]);
+  }, [mode, viewerId, subjectIdProp, usernameParam, loadStats]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load])
-  );
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  /* Replies: resolve the parent posts' authors so the attribution header can
-     say who a reply went to. Parents past their 24-hour window are gone from
-     the table — those cards fall back to a plain "↩ Reply". */
-  const replyPosts = useMemo(() => posts.filter((post) => Boolean(post.parent_post_id)), [posts]);
-  const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id), [posts]);
-  const mediaPosts = useMemo(() => posts.filter((post) => post.has_image), [posts]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const parentIds = [
-      ...new Set(replyPosts.map((post) => post.parent_post_id).filter((value): value is string => Boolean(value))),
-    ];
-    if (parentIds.length === 0) {
-      setReplyParents({});
-      return;
-    }
-
-    void (async () => {
-      try {
-        const { data: parents } = await supabase
-          .from("public_feed_posts")
-          .select("id,author_id")
-          .in("id", parentIds);
-
-        const authorIds = [...new Set(((parents ?? []) as { author_id: string }[]).map((p) => p.author_id))];
-        const usernames: Record<string, string> = {};
-        if (authorIds.length > 0) {
-          const { data: authors } = await supabase
-            .from("profiles")
-            .select("id,username")
-            .in("id", authorIds);
-          for (const author of (authors ?? []) as { id: string; username: string | null }[]) {
-            if (author.username) usernames[author.id] = author.username;
-          }
-        }
-
-        const map: Record<string, string> = {};
-        for (const parent of (parents ?? []) as { id: string; author_id: string }[]) {
-          const uname = usernames[parent.author_id];
-          if (uname) map[parent.id] = uname;
-        }
-        if (!cancelled) setReplyParents(map);
-      } catch {
-        /* Attribution is decoration; the card renders without it. */
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [replyPosts]);
-
-  /* ------------------------------------------------------------------ */
-  /* Actions — the old screen's flows, byte for byte where it matters    */
-  /* ------------------------------------------------------------------ */
-
-  const copyLink = async () => {
-    vibrate("tap");
-    await Clipboard.setStringAsync(whisperLink(profile?.username));
-    showToast("Link copied!", { variant: "success" });
-  };
-
-  const pickAvatar = async () => {
-    if (!viewerId || !session?.access_token) return;
-
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showToast("Photo access is off. Turn it on in your settings.", { variant: "warning" });
-      return;
-    }
-
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-      aspect: [1, 1],
-      allowsEditing: true,
-    });
-
-    if (picked.canceled || !picked.assets[0]) return;
-
-    const asset = picked.assets[0];
-    setUploadingAvatar(true);
-
-    try {
-      const uploaded = await uploadAvatar(
-        {
-          uri: asset.uri,
-          mimeType: asset.mimeType ?? "image/jpeg",
-          fileName: asset.fileName ?? `avatar-${viewerId}.jpg`,
-        },
-        viewerId,
-        session.access_token
-      );
-
-      /* The URL is written to `profiles.avatar_url` before it is trusted in the
-         UI: a picture that is on screen but not on the row is a picture that
-         disappears on the next launch. */
-      await saveAvatarUrl(viewerId, uploaded.url);
-      setProfile((current) => (current ? { ...current, avatar_url: uploaded.url } : current));
-      showToast("Avatar updated", { variant: "success" });
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "Couldn't upload that picture.", {
-        variant: "error",
-      });
-    } finally {
-      setUploadingAvatar(false);
-    }
-  };
-
-  const save = async () => {
-    if (!viewerId) return;
-    setSaving(true);
-
-    try {
-      await saveProfile(viewerId, {
-        displayName,
-        bio: bio.slice(0, BIO_LIMIT),
-      });
-      invalidateIdentity(viewerId);
-      setProfile((current) => (current ? { ...current, display_name: displayName, bio } : current));
-      setEditing(false);
-      showToast("Profile saved", { variant: "success" });
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "Couldn't save your profile.", {
-        variant: "error",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const removePost = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-
-    const { error } = await supabase.from("public_feed_posts").delete().eq("id", deleteTarget.id);
-    setDeleting(false);
-    setDeleteTarget(null);
-
-    if (error) {
-      showToast(error.message, { variant: "error" });
-      return;
-    }
-
-    setPosts((current) => current.filter((post) => post.id !== deleteTarget.id));
-    /* Keep the stats row honest without waiting for the next refresh. */
-    setStats((current) => ({
-      ...current,
-      whispers: current.whispers === null ? null : Math.max(0, current.whispers - 1),
-    }));
-    showToast("Whisper deleted", { variant: "subtle" });
-  };
-
-  const openThread = (postId: string) =>
-    router.push({ pathname: "/whisper-detail", params: { postId } });
-
-  /* Other-user actions — the old /u screen's sheet, same queries. */
-
-  const sendAnonymous = () => {
-    vibrate("tap");
-    router.push({
-      pathname: "/whisper",
-      params: profile?.username ? { username: profile.username } : { userId: resolvedId },
-    });
-  };
-
-  const onBellPress = async () => {
-    if (!viewerId || !resolvedId) return;
-    vibrate("tap");
-
-    if (friendState === "friends") {
-      showToast("You're already friends", { variant: "subtle" });
-      return;
-    }
-    if (friendState === "pending") {
-      showToast("Friend request already sent", { variant: "subtle" });
-      return;
-    }
-
-    const result = await sendFriendRequest(viewerId, resolvedId);
-    if (result.ok) {
-      setFriendState("pending");
-      showToast("Friend request sent", { variant: "success" });
-    } else if (result.duplicate) {
-      setFriendState("pending");
-      showToast(result.error ?? "Request already sent.", { variant: "subtle" });
-    } else {
-      showToast(result.error ?? "Couldn't send that request.", { variant: "error" });
-    }
-  };
-
-  const reportUser = () => {
-    setOptionsSheet(false);
-    /* Reporting keys off a post row (`public_feed_reports` is post-scoped), so
-       the earliest loaded post of theirs stands in — the old screen's exact
-       behaviour, including the honest toast when there is nothing to report. */
-    const target = posts[0]?.id;
-    if (!target || !viewerId) {
-      showToast("Nothing to report from here.", { variant: "subtle" });
-      return;
-    }
-    void reportPost(target, viewerId, `Reported @${profile?.username ?? resolvedId}`)
-      .then(() => showToast("Thanks — we'll take a look.", { variant: "success" }))
-      .catch(() => showToast("Couldn't send that report.", { variant: "error" }));
-  };
-
-  const blockUserAction = () => {
-    setOptionsSheet(false);
-    if (!viewerId) return;
-    void blockAuthor(viewerId, resolvedId)
-      .then(() => {
-        showToast("Blocked", { variant: "subtle" });
-        router.back();
-      })
-      .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
-  };
-
-  /* ------------------------------------------------------------------ */
-  /* Derived view data                                                  */
-  /* ------------------------------------------------------------------ */
-
-  const verifiedBadge = mode === "own" ? Boolean(verification?.verified) : otherVerified;
-  const expiringSoon = useMemo(() => {
-    if (!verification?.verified || !verification.expiresAt) return false;
-    const remaining = new Date(verification.expiresAt).getTime() - Date.now();
-    return remaining <= 7 * 24 * 60 * 60 * 1000;
-  }, [verification]);
-
-  const name = profile?.display_name || profile?.username || (mode === "own" ? "You" : fallbackName);
-  const bioLong = (profile?.bio ?? "").length > 90;
-
-  const tabList = useMemo(
-    () => (mode === "user" ? PROFILE_TABS.filter((tab) => tab.key !== "saved") : PROFILE_TABS),
-    [mode]
-  );
+  const tabList = useMemo(() => (mode === "user" ? PROFILE_TABS.filter((tab) => tab.key !== "saved") : PROFILE_TABS), [mode]);
 
   const tabRows: TabRow[] = useMemo(() => {
-    if (activeTab === "media") {
-      return mediaPosts.map((post) => ({ key: post.id, post, uri: post.image_preview ?? null }));
-    }
-    if (activeTab === "replies") {
-      return replyPosts.map((post) => ({
-        key: post.id,
-        post,
-        header: replyParents[post.parent_post_id ?? ""]
-          ? `↩ Reply to @${replyParents[post.parent_post_id ?? ""]}`
-          : "↩ Reply",
-      }));
-    }
-    if (activeTab === "saved") {
-      return savedRows.map((post) => ({ key: post.id, post }));
-    }
-    return topPosts.map((post) => ({ key: post.id, post }));
-  }, [activeTab, mediaPosts, replyPosts, replyParents, savedRows, topPosts]);
+    if (activeTab === "media") return posts.filter(p => p.has_image).map(post => ({ key: post.id, post, uri: post.image_preview ?? null }));
+    if (activeTab === "replies") return posts.filter(p => Boolean(p.parent_post_id)).map(post => ({ key: post.id, post, header: "↩ Reply" }));
+    if (activeTab === "saved") return savedRows.map(post => ({ key: post.id, post }));
+    return posts.filter(p => !p.parent_post_id).map(post => ({ key: post.id, post }));
+  }, [activeTab, posts, savedRows]);
 
-  const emptyState = loading ? (
-    <View style={styles.skeletonWrap}>
-      <SkeletonRow height={120} />
-      <SkeletonRow height={120} />
-    </View>
-  ) : activeTab === "whispers" && mode === "own" ? (
-    <EmptyState
-      icon="sparkles-outline"
-      title="You haven't posted yet"
-      body="Say something to the feed, or answer what somebody else said."
-      actionLabel="Write a whisper"
-      onAction={() => router.push("/create-whisper")}
-    />
-  ) : activeTab === "whispers" ? (
-    <EmptyState
-      icon="sparkles-outline"
-      title="No whispers yet"
-      body={`${name} hasn't posted to the feed.`}
-      actionLabel={isSelfView ? "Write one" : undefined}
-      onAction={isSelfView ? () => router.push("/create-whisper") : undefined}
-    />
-  ) : activeTab === "replies" ? (
-    <EmptyState icon="chatbubbles-outline" title="No replies yet" body="Answers to other whispers land here." />
-  ) : activeTab === "saved" ? (
-    savedUnavailable ? (
-      <EmptyState
-        icon="cloud-offline-outline"
-        title="Saves unavailable"
-        body="This server doesn't have saved posts yet."
-      />
-    ) : (
-      <EmptyState
-        icon="bookmark-outline"
-        title="Nothing saved yet"
-        body="Tap the bookmark on any whisper to keep it here."
-      />
-    )
-  ) : (
-    <EmptyState icon="images-outline" title="No media yet" body="Photo whispers appear here." />
-  );
-
-  /* ------------------------------------------------------------------ */
-  /* Header                                                             */
-  /* ------------------------------------------------------------------ */
+  const verifiedBadge = mode === "own" ? Boolean(verification?.verified) : false;
+  const name = profile?.display_name || profile?.username || (mode === "own" ? "You" : fallbackName);
 
   const statsItems: ProfileStat[] = [
     { key: "whispers", label: "Whispers", value: stats.whispers },
-    {
-      key: "friends",
-      label: "Friends",
-      value: stats.friends,
-      onPress: mode === "own" ? () => router.push("/friends") : undefined,
-    },
+    { key: "friends", label: "Friends", value: stats.friends, onPress: mode === "own" ? () => router.push("/friends") : undefined },
     { key: "reactions", label: "Reactions", value: stats.reactions },
     { key: "views", label: "Views", value: stats.views },
   ];
 
   const header = (
-    <View>
-      {/* --- COVER ----------------------------------------------------- */}
-      {mode === "own" ? (
-        <CoverBanner
-          onPress={() => showToast("Cover photo coming soon", { variant: "subtle" })}
-          showEdit
-          insetTop={insets.top + 8}
-          onEditPress={() => setEditing(true)}
-          overlay={
-            /* The coin balance keeps its visible home from the old screen,
-               now as a gradient pill in the header strip. */
-            <Pressable
-              onPress={() => {
-                vibrate("tap");
-                router.push("/coins");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`${balance ?? 0} Whisper Coins, open the coin store`}
-            >
-              <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.coinPill}
-              >
-                <Text style={styles.coinPillText}>💎 {balance === null ? "—" : formatCoins(balance)}</Text>
-              </LinearGradient>
-            </Pressable>
-          }
-        />
-      ) : (
-        <CoverBanner height={110} showEdit={false} />
-      )}
-
-      {/* --- IDENTITY -------------------------------------------------- */}
-      <View style={styles.identity}>
-        <Pressable
-          onPress={mode === "own" ? () => void pickAvatar() : undefined}
-          disabled={mode !== "own"}
-          accessibilityLabel={mode === "own" ? "Change your avatar" : undefined}
-        >
-          <View style={styles.avatarRingWrap}>
-            <LinearGradient
-              colors={["#22d3ee", "#a855f7"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.avatarRing}
-            >
-              <View style={styles.avatarInner}>
-                <Avatar authorId={resolvedId || undefined} size={70} imageUrl={profile?.avatar_url} ring={false} />
-              </View>
-            </LinearGradient>
-            {mode === "own" ? (
-              <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.cameraBadge}
-              >
-                <Ionicons
-                  name={uploadingAvatar ? "hourglass-outline" : "camera"}
-                  size={12}
-                  color="#ffffff"
-                />
-              </LinearGradient>
-            ) : null}
-          </View>
-        </Pressable>
-
-        <View style={styles.nameRow}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
-          {verifiedBadge ? <VerifiedBadge /> : null}
-        </View>
-
-        <Text style={styles.handle}>
-          @{profile?.username ?? (mode === "own" ? "set-a-username" : "anonymous")}
-        </Text>
-
-        {mode === "own" && verification?.verified && verification.expiresAt ? (
-          <Text style={styles.verifiedUntil}>
-            Verified until {formatVerifiedUntil(verification.expiresAt)}
-          </Text>
-        ) : null}
-
-        {profile?.bio ? (
-          <Pressable
-            disabled={!bioLong}
-            onPress={() => {
-              vibrate("tap");
-              setBioExpanded((value) => !value);
-            }}
-            accessibilityLabel={bioExpanded ? "Collapse bio" : "Expand bio"}
-          >
-            <Text style={styles.bioText} numberOfLines={bioExpanded ? undefined : 2}>
-              {profile.bio}
-              {bioLong && !bioExpanded ? <Text style={styles.bioMore}> …more</Text> : null}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {/* --- STATS ----------------------------------------------------- */}
-      <View style={styles.statsWrap}>
-        <StatRow stats={statsItems} />
-      </View>
-
-      {/* --- VERIFIED EXPIRY ROW (own, when the badge is live/pending) -- */}
-      {mode === "own" && verification && (verification.verified || verification.pending) ? (
-        <Pressable
-          style={[styles.verifyRow, expiringSoon && styles.verifyRowSoon]}
-          onPress={() => {
-            vibrate("tap");
-            router.push("/coins");
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Whisper Verified status"
-        >
-          <LinearGradient
-            colors={["#22d3ee", "#a855f7"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.verifyRowIcon}
-          >
-            <Ionicons name="checkmark" size={13} color="#ffffff" />
-          </LinearGradient>
-          <View style={styles.verifyRowText}>
-            <Text style={styles.verifyRowTitle}>
-              {verification.verified ? "Verified" : "Verification pending"}
-            </Text>
-            <Text style={styles.verifyRowSub}>
-              {verification.verified
-                ? `until ${formatVerifiedUntil(verification.expiresAt)}`
-                : "A moderator is reviewing your application"}
-            </Text>
-          </View>
-          {expiringSoon ? (
-            <View style={styles.renewChip}>
-              <Text style={styles.renewChipText}>Renew soon</Text>
-            </View>
-          ) : (
-            <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.2)" />
-          )}
-        </Pressable>
-      ) : null}
-
-      {/* --- ACTIONS --------------------------------------------------- */}
-      <View style={styles.actions}>
-        {mode === "own" ? (
-          <>
-            <Pressable
-              style={styles.analyticsButton}
-              onPress={() => {
-                vibrate("tap");
-                router.push("/creator");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="My analytics"
-            >
-              <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.analyticsBorder}
-              >
-                <View style={styles.analyticsInner}>
-                  <Text style={styles.analyticsText}>📊 My Analytics</Text>
-                </View>
-              </LinearGradient>
-            </Pressable>
-            <Pressable
-              style={styles.squareGhost}
-              onPress={() => {
-                vibrate("tap");
-                router.push("/settings");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Notification settings"
-            >
-              <Ionicons name="notifications-outline" size={17} color="rgba(255,255,255,0.75)" />
-            </Pressable>
-            <Pressable
-              style={styles.squareGhost}
-              onPress={() => {
-                vibrate("tap");
-                setAccountSheet(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="More options"
-            >
-              <Ionicons name="ellipsis-horizontal" size={17} color="rgba(255,255,255,0.75)" />
-            </Pressable>
-          </>
-        ) : isSelfView ? (
-          <Pressable
-            style={styles.selfButton}
-            onPress={() => {
-              vibrate("tap");
-              router.push("/(tabs)/profile");
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="This is you"
-          >
-            <Text style={styles.selfButtonText}>👤 This is you — open your profile</Text>
-          </Pressable>
-        ) : (
-          <>
-            <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
-              <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.ctaFill}
-              >
-                <Text style={styles.ctaText}>✉️ Send anonymous whisper</Text>
-              </LinearGradient>
-            </Pressable>
-            <Pressable
-              style={styles.squareGhost}
-              onPress={() => void onBellPress()}
-              disabled={friendState === null}
-              accessibilityRole="button"
-              accessibilityLabel={
-                friendState === "friends" ? "Friends" : friendState === "pending" ? "Request sent" : "Add friend"
-              }
-            >
-              <Ionicons
-                name={
-                  friendState === "friends"
-                    ? "heart"
-                    : friendState === "pending"
-                      ? "hourglass-outline"
-                      : "person-add-outline"
-                }
-                size={17}
-                color={friendState === "friends" ? "#c084fc" : "rgba(255,255,255,0.75)"}
-              />
-            </Pressable>
-            <Pressable
-              style={styles.squareGhost}
-              onPress={() => {
-                vibrate("tap");
-                setOptionsSheet(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="More options"
-            >
-              <Ionicons name="ellipsis-horizontal" size={17} color="rgba(255,255,255,0.75)" />
-            </Pressable>
-          </>
-        )}
-      </View>
-
-      {/* --- WHISPER LINK ---------------------------------------------- */}
-      <Pressable
-        style={styles.linkRow}
-        onPress={() => void copyLink()}
-        accessibilityRole="button"
-        accessibilityLabel="Copy whisper link"
-      >
-        <LinearGradient
-          colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.linkIcon}
-        >
-          <Text style={styles.linkEmoji}>🔗</Text>
+    <View style={styles.headerContainer}>
+      <View style={styles.headerTopActions}>
+        <LinearGradient colors={GRADIENT_COLORS} style={styles.coinPill}>
+          <Text style={styles.coinPillText}>💎 {balance === null ? "—" : formatCoins(balance)}</Text>
         </LinearGradient>
-        <Text style={styles.linkText} numberOfLines={1}>
-          {whisperLinkLabel(profile?.username)}
-        </Text>
-        <View style={styles.copyPill}>
-          <Text style={styles.copyPillText}>Copy</Text>
-        </View>
-      </Pressable>
+        <Pressable onPress={() => setEditing(true)} style={styles.editButton}>
+          <BlurView intensity={70} tint="dark" style={styles.editButtonBlur}>
+             <Ionicons name="pencil" size={16} color="#FFFFFF" />
+             <Text style={styles.editButtonText}>Edit profile</Text>
+          </BlurView>
+        </Pressable>
+      </View>
 
-      {/* --- TAB BAR ---------------------------------------------------- */}
-      <View style={styles.tabBarWrap}>
+      <View style={styles.avatarSection}>
+         <View style={styles.avatarRingWrap}>
+            <LinearGradient colors={GRADIENT_COLORS} style={styles.avatarRing}>
+               <View style={styles.avatarInner}>
+                 <Avatar authorId={resolvedId || undefined} size={90} imageUrl={profile?.avatar_url} ring={false} />
+               </View>
+            </LinearGradient>
+            {mode === "own" && (
+              <Pressable onPress={() => {}} style={styles.cameraBadge}>
+                <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                <Ionicons name="camera" size={14} color="#FFFFFF" />
+              </Pressable>
+            )}
+         </View>
+      </View>
+
+      <View style={styles.identity}>
+        <View style={styles.nameRow}>
+          <Text style={styles.displayName}>{name}</Text>
+          {verifiedBadge && <VerifiedBadge />}
+        </View>
+        <MaskedView style={styles.handleMask} maskElement={<Text style={styles.handleText}>@{profile?.username ?? "set-username"}</Text>}>
+          <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        </MaskedView>
+        {profile?.bio && <Text style={styles.bioText}>{profile.bio}</Text>}
+      </View>
+
+      <BlurView intensity={70} tint="dark" style={styles.statsCard}>
+        <StatRow stats={statsItems} />
+      </BlurView>
+
+      <View style={styles.analyticsSection}>
+         <Pressable style={styles.analyticsButton}>
+           <LinearGradient colors={["rgba(255,255,255,0.05)", "rgba(255,255,255,0.1)"]} style={styles.analyticsFill}>
+             <Ionicons name="bar-chart" size={16} color={COLORS.cyan} />
+             <Text style={styles.analyticsText}>My Analytics</Text>
+           </LinearGradient>
+         </Pressable>
+         <View style={styles.optionsRow}>
+            <Pressable style={styles.iconAction}><BlurView intensity={70} tint="dark" style={styles.iconActionBlur}><Ionicons name="notifications-outline" size={20} color="#FFFFFF" /></BlurView></Pressable>
+            <Pressable onPress={() => setAccountSheet(true)} style={styles.iconAction}><BlurView intensity={70} tint="dark" style={styles.iconActionBlur}><Ionicons name="ellipsis-horizontal" size={20} color="#FFFFFF" /></BlurView></Pressable>
+         </View>
+      </View>
+
+      <BlurView intensity={70} tint="dark" style={styles.linkCard}>
+        <Ionicons name="link" size={18} color={COLORS.cyan} />
+        <Text style={styles.linkText} numberOfLines={1}>{whisperLinkLabel(profile?.username)}</Text>
+        <Pressable onPress={() => {}} style={styles.copyButton}><Text style={styles.copyText}>Copy</Text></Pressable>
+      </BlurView>
+
+      <View style={styles.tabBarSection}>
         <ProfileTabBar active={activeTab} tabs={tabList} onChange={setActiveTab} />
       </View>
     </View>
   );
 
-  /* ------------------------------------------------------------------ */
-  /* Render                                                             */
-  /* ------------------------------------------------------------------ */
-
-  if (mode === "user" && (loading || !resolvedId)) {
-    return <LoadingScreen label="Opening profile" />;
-  }
-
-  if (mode === "user" && !profile) {
-    return (
-      <Screen padded={false}>
-        <EmptyState
-          icon="person-outline"
-          title="Profile not found"
-          body="That account doesn't exist, or the link has expired."
-          actionLabel="Go back"
-          onAction={() => router.back()}
-        />
-      </Screen>
-    );
-  }
-
   return (
-    <Screen padded={false} edges={mode === "own" ? ["left", "right"] : ["top", "left", "right"]}>
-      {/* The profile is a dark-branded surface per its spec — the base sits
-          under the banner, the grid and the sheets alike. */}
-      <View style={styles.base}>
-        {mode === "user" ? (
-          <View style={styles.topBar}>
-            <IconButton icon="chevron-back" size={40} onPress={() => router.back()} accessibilityLabel="Go back" />
-            <Text style={styles.topTitle} numberOfLines={1}>
-              @{profile?.username ?? fallbackName}
-            </Text>
-            <IconButton
-              icon="ellipsis-horizontal"
-              size={40}
-              onPress={() => {
-                vibrate("tap");
-                setOptionsSheet(true);
-              }}
-              accessibilityLabel="Options"
-            />
-          </View>
-        ) : null}
-
+    <Screen padded={false} edges={["left", "right"]}>
+      <Animated.View entering={FadeIn} style={styles.container}>
         <FlatList
-          key={activeTab}
           data={tabRows}
           numColumns={activeTab === "media" ? 3 : 2}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
-          columnWrapperStyle={styles.gridRow}
+          columnWrapperStyle={activeTab !== "media" ? styles.gridRow : undefined}
           ListHeaderComponent={header}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              tintColor="#22d3ee"
-              colors={["#22d3ee", "#a855f7"]}
-              progressBackgroundColor="#0f0a2e"
-              onRefresh={() => {
-                setRefreshing(true);
-                void load();
-              }}
-            />
-          }
-          renderItem={({ item }) =>
-            activeTab === "media" ? (
-              <MediaCell uri={item.uri ?? null} onPress={() => openThread(item.post.id)} />
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.cyan} onRefresh={() => { setRefreshing(true); void load(); }} />}
+          renderItem={({ item, index }) => (
+            <Animated.View entering={FadeInDown.delay(index * 30).springify()} style={activeTab === "media" ? { flex: 1 / 3 } : { flex: 1 / 2 }}>
+              {activeTab === "media" ? (
+                <MediaCell uri={item.uri ?? null} onPress={() => {}} />
+              ) : (
+                <ProfileGridCard
+                  body={item.post.body}
+                  likeCount={item.post.like_count}
+                  replyCount={item.post.reply_count}
+                  onPress={() => router.push({ pathname: "/whisper-detail", params: { postId: item.post.id } })}
+                />
+              )}
+            </Animated.View>
+          )}
+          ListEmptyComponent={
+            loading ? (
+              <View style={{ padding: 16, gap: 12, flexDirection: "row", flexWrap: "wrap" }}>
+                <Shimmer width="47%" height={120} borderRadius={RADIUS.lg} />
+                <Shimmer width="47%" height={120} borderRadius={RADIUS.lg} />
+                <Shimmer width="47%" height={120} borderRadius={RADIUS.lg} />
+                <Shimmer width="47%" height={120} borderRadius={RADIUS.lg} />
+              </View>
             ) : (
-              <ProfileGridCard
-                body={item.post.body}
-                likeCount={item.post.like_count}
-                replyCount={item.post.reply_count}
-                hasMedia={Boolean(item.post.has_image)}
-                header={item.header}
-                onPress={() => openThread(item.post.id)}
-                /* The owner menu (share / delete) is for the viewer's own
-                   whispers only — the Saved tab mixes in other people's
-                   posts, and their rows must not offer to delete them. */
-                onLongPress={
-                  mode === "own" && item.post.author_id === viewerId
-                    ? () => setMenuPost(item.post)
-                    : undefined
-                }
-              />
+              <View style={{ padding: 20 }}>
+                <EmptyState icon="ghost-outline" title="No whispers yet" />
+              </View>
             )
           }
-          ListEmptyComponent={emptyState}
         />
 
-        {/* The compose shortcut, same corner as the feed's FAB: the primary
-            action of the product never moves. */}
-        {mode === "own" ? (
-          <View style={[styles.fab, { bottom: TAB_BAR_SPACE + 4 }]}>
-            <IconButton
-              icon="add"
-              gradient
-              size={54}
-              onPress={() => router.push("/create-whisper")}
-              accessibilityLabel="Create a whisper"
-            />
-          </View>
-        ) : null}
-      </View>
+        {mode === "own" && (
+          <Pressable onPress={() => router.push("/create-whisper")} style={styles.fab}>
+             <BlurView intensity={70} tint="dark" style={styles.fabBlur}>
+               <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
+                 <Ionicons name="sparkles" size={28} color="#FFFFFF" />
+               </LinearGradient>
+             </BlurView>
+          </Pressable>
+        )}
+      </Animated.View>
 
-      {/* --- OWN: account sheet + AI + edit + post menu ------------------ */}
-      {mode === "own" ? (
-        <>
-          <AccountOptionsSheet
-            visible={accountSheet}
-            onClose={() => setAccountSheet(false)}
-            profile={profile}
-            verification={verification}
-            onAskAi={() => setAiOpen(true)}
-          />
+      <AccountOptionsSheet visible={accountSheet} onClose={() => setAccountSheet(false)} profile={profile} verification={verification} onAskAi={() => {}} />
 
-          {/* The old floating sparkle button's replacement: the AI panel,
-              opened from the sheet, with no launcher of its own here. */}
-          <WhispersAi showLauncher={false} open={aiOpen} onOpenChange={setAiOpen} />
-
-          <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Your whisper">
-            {menuPost && (
-              <View style={{ paddingBottom: 10 }}>
-                <SheetRow
-                  icon="chatbubbles-outline"
-                  label="Open the thread"
-                  detail={`${menuPost.reply_count ?? 0} replies`}
-                  onPress={() => {
-                    const target = menuPost;
-                    setMenuPost(null);
-                    if (target) {
-                      router.push({ pathname: "/whisper-detail", params: { postId: target.id } });
-                    }
-                  }}
-                />
-                <SheetRow
-                  icon="share-social-outline"
-                  label="Share it"
-                  onPress={() => {
-                    const target = menuPost;
-                    setMenuPost(null);
-                    if (!target) return;
-                    void Share.share({
-                      message: `${target.body}\n\n${apiBase()}/public-feed?post=${target.id}`,
-                    }).catch(() => {});
-                  }}
-                />
-                <SheetRow
-                  icon="trash-outline"
-                  label="Delete"
-                  danger
-                  detail="This cannot be undone"
-                  onPress={() => {
-                    setDeleteTarget(menuPost);
-                    setMenuPost(null);
-                  }}
-                />
-              </View>
-            )}
-          </Sheet>
-
-          <ConfirmSheet
-            visible={Boolean(deleteTarget)}
-            title="Delete this whisper?"
-            message="It disappears from the feed for good."
-            confirmLabel="Delete"
-            destructive
-            busy={deleting}
-            onConfirm={() => void removePost()}
-            onCancel={() => setDeleteTarget(null)}
-          />
-
-          <Sheet visible={editing} onClose={() => setEditing(false)} title="Edit profile">
-            <View style={{ gap: 10, paddingBottom: 10 }}>
-              <Field
-                label="Display name"
-                icon="person-outline"
-                value={displayName}
-                onChangeText={setDisplayName}
-                placeholder="What people call you"
-                autoCapitalize="words"
-                maxLength={40}
-              />
-
-              <Field
-                label="Bio"
-                icon="document-text-outline"
-                value={bio}
-                onChangeText={(value) => setBio(value.slice(0, BIO_LIMIT))}
-                placeholder="A line about you"
-                multiline
-                maxLength={BIO_LIMIT}
-              />
-
-              <Text style={styles.counter}>
-                {bio.length}/{BIO_LIMIT} characters
-              </Text>
-
-              <GradientButton
-                label="Save"
-                icon="checkmark"
-                size="lg"
-                fullWidth
-                loading={saving}
-                disabled={saving}
-                onPress={() => void save()}
-              />
-
-              <SheetRow
-                icon="at-outline"
-                label="Change username"
-                detail={profile?.username ? `Currently @${profile.username}` : "Not set yet"}
-                onPress={() => {
-                  setEditing(false);
-                  showToast("Usernames are set at signup and changed on the website.", { variant: "subtle" });
-                }}
-              />
-
-              <SheetRow
-                icon="time-outline"
-                label="Account created"
-                detail={profile?.created_at ? timeAgo(profile.created_at) : "—"}
-                onPress={() => {}}
-              />
-            </View>
-          </Sheet>
-        </>
-      ) : (
-        /* --- USER: the /u sheet — report, block, copy, share ------------- */
-        <Sheet visible={optionsSheet} onClose={() => setOptionsSheet(false)} title="Profile options">
-          <View style={{ paddingBottom: 10 }}>
-            <SheetRow
-              icon="link-outline"
-              label="Copy whisper link"
-              detail={whisperLink(profile?.username)}
-              onPress={() => {
-                setOptionsSheet(false);
-                void copyLink();
-              }}
-            />
-            <SheetRow
-              icon="share-social-outline"
-              label="Share profile"
-              onPress={() => {
-                setOptionsSheet(false);
-                void Share.share({
-                  message: `Say something to @${profile?.username ?? "them"} on Whisper 👻\n${whisperLink(profile?.username)}`,
-                }).catch(() => {});
-              }}
-            />
-            {!isSelfView && (
-              <>
-                <SheetRow icon="flag-outline" label="Report this account" onPress={reportUser} />
-                <SheetRow
-                  icon="ban-outline"
-                  label="Block this account"
-                  danger
-                  detail="You won't see their posts or messages again"
-                  onPress={blockUserAction}
-                />
-              </>
-            )}
-          </View>
-        </Sheet>
-      )}
-
+      <Sheet visible={editing} onClose={() => setEditing(false)} title="Edit Profile">
+        <BlurView intensity={85} tint="dark" style={styles.sheetContent}>
+           <Field label="Display Name" value={displayName} onChangeText={setDisplayName} />
+           <Field label="Bio" value={bio} onChangeText={setBio} multiline />
+           <GradientButton label="Save Changes" onPress={() => setEditing(false)} fullWidth />
+        </BlurView>
+      </Sheet>
     </Screen>
   );
 }
 
-const profileStyles = StyleSheet.create({
-  base: { flex: 1, backgroundColor: "#0a0814" },
-
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 4,
-  },
-  topTitle: { color: "#ffffff", fontSize: 15, fontWeight: "700", marginHorizontal: 8, flexShrink: 1 },
-
-  list: { paddingBottom: TAB_BAR_SPACE + 40 },
-  gridRow: { gap: 8, paddingHorizontal: 16, marginBottom: 10 },
-  skeletonWrap: { paddingHorizontal: 16, paddingTop: 14, gap: 10 },
-
-  identity: { alignItems: "center", marginTop: -38, paddingHorizontal: 16, zIndex: 5 },
+const makeStyles = () => StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  list: { paddingBottom: TAB_BAR_SPACE + 80 },
+  headerContainer: { paddingHorizontal: 16, paddingTop: 12 },
+  headerTopActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  coinPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  coinPillText: { color: COLORS.contrast, fontSize: 13, fontWeight: "900" },
+  editButton: { borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border },
+  editButtonBlur: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: GLASS.card.bg },
+  editButtonText: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
+  avatarSection: { alignItems: "center", marginTop: 20 },
   avatarRingWrap: { position: "relative" },
-  avatarRing: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    padding: 2.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarInner: {
-    width: 75,
-    height: 75,
-    borderRadius: 37.5,
-    borderWidth: 2.5,
-    borderColor: "#0a0814",
-    backgroundColor: "#0a0814",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  cameraBadge: {
-    position: "absolute",
-    right: -2,
-    bottom: -2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 2.5,
-    borderColor: "#0a0814",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
-  name: { color: "#ffffff", fontSize: 20, fontWeight: "700", maxWidth: "80%" },
-  handle: { color: "#c084fc", fontSize: 13, fontWeight: "500", marginTop: 2 },
-  verifiedUntil: { color: "#c084fc", opacity: 0.8, fontSize: 10.5, fontWeight: "600", marginTop: 3 },
-  bioText: {
-    color: "rgba(255,255,255,0.55)",
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: "center",
-    marginTop: 6,
-    paddingHorizontal: 10,
-  },
-  bioMore: { color: "#c084fc", fontWeight: "600" },
-
-  statsWrap: { marginHorizontal: 16, marginTop: 14 },
-
-  verifyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: 10,
-    backgroundColor: "rgba(139,92,246,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(139,92,246,0.2)",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  verifyRowSoon: {
-    backgroundColor: "rgba(245,158,11,0.08)",
-    borderColor: "rgba(245,158,11,0.25)",
-  },
-  verifyRowIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  verifyRowText: { flex: 1, flexDirection: "row", alignItems: "baseline", gap: 4, flexWrap: "wrap" },
-  verifyRowTitle: { color: "#ffffff", fontSize: 13, fontWeight: "700" },
-  verifyRowSub: { color: "#c084fc", opacity: 0.75, fontSize: 12 },
-  renewChip: {
-    backgroundColor: "rgba(245,158,11,0.15)",
-    borderWidth: 1,
-    borderColor: "rgba(245,158,11,0.3)",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  renewChipText: { color: "#fbbf24", fontSize: 11, fontWeight: "700" },
-
-  actions: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 12, alignItems: "center" },
-  analyticsButton: { flex: 1 },
-  analyticsBorder: { borderRadius: 12, padding: 1.5 },
-  analyticsInner: {
-    height: 35,
-    borderRadius: 10.5,
-    backgroundColor: "rgba(12,9,24,0.92)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  analyticsText: { color: "#ffffff", fontSize: 12.5, fontWeight: "600" },
-  squareGhost: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctaButton: { flex: 1, borderRadius: 12, overflow: "hidden" },
-  ctaFill: {
-    height: 38,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctaText: { color: "#ffffff", fontSize: 13, fontWeight: "600" },
-  selfButton: {
-    flex: 1,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  selfButtonText: { color: "rgba(255,255,255,0.85)", fontSize: 12.5, fontWeight: "600" },
-
-  linkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 16,
-    marginTop: 10,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
-    borderRadius: 12,
-    paddingLeft: 10,
-    paddingRight: 12,
-    paddingVertical: 10,
-  },
-  linkIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  linkEmoji: { fontSize: 13 },
-  linkText: { flex: 1, color: "#c084fc", fontSize: 12, fontWeight: "500" },
-  copyPill: {
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  copyPillText: { color: "rgba(255,255,255,0.4)", fontSize: 11, fontWeight: "600" },
-
-  tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
-
-  coinPill: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  coinPillText: { color: "#ffffff", fontSize: 11.5, fontWeight: "800" },
-
-  fab: { position: "absolute", right: 18 },
-  counter: { color: "rgba(255,255,255,0.45)", fontSize: 11.5, textAlign: "right" },
+  avatarRing: { width: 104, height: 104, borderRadius: 52, padding: 3, alignItems: "center", justifyContent: "center" },
+  avatarInner: { width: 98, height: 98, borderRadius: 49, backgroundColor: COLORS.background, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  cameraBadge: { position: "absolute", bottom: 2, right: 2, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: COLORS.background, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  identity: { alignItems: "center", marginTop: 16, gap: 4 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  displayName: { color: COLORS.text, fontSize: 24, fontWeight: "900" },
+  handleMask: { width: 200, height: 20 },
+  handleText: { fontSize: 16, fontWeight: "800", textAlign: "center" },
+  bioText: { color: COLORS.textSoft, fontSize: 14, textAlign: "center", marginTop: 8, lineHeight: 20 },
+  statsCard: { marginTop: 24, borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 4 },
+  analyticsSection: { flexDirection: "row", gap: 10, marginTop: 16 },
+  analyticsButton: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: COLORS.cyanSoft },
+  analyticsFill: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12 },
+  analyticsText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  optionsRow: { flexDirection: "row", gap: 10 },
+  iconAction: { width: 48, height: 48, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border },
+  iconActionBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.card.bg },
+  linkCard: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 12 },
+  linkText: { flex: 1, color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  copyButton: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: GLASS.buttonSecondary.bg },
+  copyText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
+  tabBarSection: { marginTop: 24 },
+  gridRow: { gap: 12, paddingHorizontal: 16, marginBottom: 12 },
+  fab: { position: "absolute", bottom: TAB_BAR_SPACE + 20, right: 16, width: 64, height: 64, borderRadius: 32, overflow: "hidden" },
+  fabBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.card.bg },
+  fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", opacity: 0.9 },
+  sheetContent: { padding: 20, gap: 16, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
 });

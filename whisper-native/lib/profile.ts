@@ -36,6 +36,7 @@ export type NotificationPrefs = {
   notify_friend_requests: boolean;
   notify_coin_transfers: boolean;
   notify_calls: boolean;
+  find_a_match_enabled: boolean;
 };
 
 /** Defaults read as ON: NULL means on, matching `is distinct from false` in SQL. */
@@ -46,13 +47,14 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   notify_friend_requests: true,
   notify_coin_transfers: true,
   notify_calls: true,
+  find_a_match_enabled: true,
 };
 
 export async function fetchNotificationPrefs(userId: string): Promise<NotificationPrefs> {
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "push_notifications,notify_feed_posts,notify_replies,notify_friend_requests,notify_coin_transfers,notify_calls"
+      "push_notifications,notify_feed_posts,notify_replies,notify_friend_requests,notify_coin_transfers,notify_calls,find_a_match_enabled"
     )
     .eq("id", userId)
     .maybeSingle();

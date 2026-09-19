@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { useStyles, SPRINGS } from "@/lib/theme";
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
@@ -96,6 +97,8 @@ export function ProfileGridCard({
   onLongPress?: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
     <Pressable
@@ -104,6 +107,8 @@ export function ProfileGridCard({
         vibrate("tap");
         onPress();
       }}
+      onPressIn={() => { scale.value = withSpring(0.95, SPRINGS.snappy); }}
+      onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
       onLongPress={
         onLongPress
           ? () => {
@@ -115,23 +120,25 @@ export function ProfileGridCard({
       accessibilityRole="button"
       accessibilityLabel={header ? `${header}. ${body}` : body}
     >
-      {header ? <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text> : null}
-      <View style={styles.bodyRow}>
-        <Text style={styles.body} numberOfLines={4}>
-          {body}
-        </Text>
-        {hasMedia ? <Ionicons name="image-outline" size={12} color="rgba(255,255,255,0.35)" /> : null}
-      </View>
-      <View style={styles.footer}>
-        <View style={styles.count}>
-          <Ionicons name="heart" size={11} color="rgba(255,255,255,0.35)" />
-          <Text style={styles.countText}>{formatCount(likeCount)}</Text>
+      <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
+        {header ? <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text> : null}
+        <View style={styles.bodyRow}>
+          <Text style={styles.body} numberOfLines={4}>
+            {body}
+          </Text>
+          {hasMedia ? <Ionicons name="image-outline" size={12} color="rgba(255,255,255,0.35)" /> : null}
         </View>
-        <View style={styles.count}>
-          <Ionicons name="chatbubble-ellipses" size={11} color="rgba(255,255,255,0.35)" />
-          <Text style={styles.countText}>{formatCount(replyCount)}</Text>
+        <View style={styles.footer}>
+          <View style={styles.count}>
+            <Ionicons name="heart" size={11} color="rgba(255,255,255,0.35)" />
+            <Text style={styles.countText}>{formatCount(likeCount)}</Text>
+          </View>
+          <View style={styles.count}>
+            <Ionicons name="chatbubble-ellipses" size={11} color="rgba(255,255,255,0.35)" />
+            <Text style={styles.countText}>{formatCount(replyCount)}</Text>
+          </View>
         </View>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -140,6 +147,8 @@ export function ProfileGridCard({
     view-once claim and unlock flow already live. */
 export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () => void }) {
   const styles = useStyles(makeStyles);
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
     <Pressable
@@ -148,16 +157,20 @@ export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () =>
         vibrate("tap");
         onPress();
       }}
+      onPressIn={() => { scale.value = withSpring(0.95, SPRINGS.snappy); }}
+      onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
       accessibilityRole="button"
       accessibilityLabel="Open whisper"
     >
-      {uri ? (
-        <Image source={{ uri }} style={styles.mediaImage} contentFit="cover" transition={140} />
-      ) : (
-        <View style={styles.mediaFallback}>
-          <Ionicons name="image-outline" size={18} color="rgba(255,255,255,0.3)" />
-        </View>
-      )}
+      <Animated.View style={[{ flex: 1 }, animatedStyle]}>
+        {uri ? (
+          <Image source={{ uri }} style={styles.mediaImage} contentFit="cover" transition={140} />
+        ) : (
+          <View style={styles.mediaFallback}>
+            <Ionicons name="image-outline" size={18} color="rgba(255,255,255,0.3)" />
+          </View>
+        )}
+      </Animated.View>
     </Pressable>
   );
 }
