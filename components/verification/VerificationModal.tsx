@@ -9,6 +9,7 @@ import {
   Coins,
   History,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   XCircle,
@@ -25,6 +26,7 @@ import {
   fetchMyVerificationStatus,
   formatVerifiedUntil,
   isLiveExpiry,
+  setVerificationAutoRenew,
   type VerificationStatus,
 } from "@/lib/verification";
 
@@ -221,6 +223,11 @@ export default function VerificationModal({
   /* The moment of submission, captured locally so the confirmation can say
      "just now" even before the refreshed status arrives. */
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
+  /* Auto-renew: when the badge expires, charge VERIFICATION_COST again and
+     submit a fresh application automatically. Off by default; the user
+     decides at apply time and can flip it later from the active screen. */
+  const [autoRenew, setAutoRenew] = useState(false);
+  const [savingAutoRenew, setSavingAutoRenew] = useState(false);
 
   const refresh = useCallback(
     async (options?: { keepPhase?: boolean }) => {
@@ -245,6 +252,7 @@ export default function VerificationModal({
          effect body. */
       setError(null);
       setStatus(fresh);
+      setAutoRenew(Boolean(fresh?.auto_renew));
       setPhase(phaseFromStatus(fresh));
     })();
 
@@ -257,7 +265,7 @@ export default function VerificationModal({
     setError(null);
     setPhase("applying");
 
-    const result = await applyForVerification();
+    const result = await applyForVerification(autoRenew);
     if (result.ok) {
       /* Pending Review — the honest state after payment. No badge here. */
       setSubmittedAt(new Date().toISOString());
@@ -272,7 +280,61 @@ export default function VerificationModal({
     setError(result.error);
     setPhase(phaseFromStatus(status));
     showToast(result.error, { variant: "error" });
-  }, [refresh, showToast, status]);
+  }, [autoRenew, refresh, showToast, status]);
+
+  /* Flipping the toggle while a badge/application is live persists at once;
+     before applying it is only local state that rides along with the payment. */
+  const toggleAutoRenew = useCallback(async () => {
+    const next = !autoRenew;
+    setAutoRenew(next);
+    if (phase !== "active" && phase !== "pending" && phase !== "submitted") return;
+    setSavingAutoRenew(true);
+    const ok = await setVerificationAutoRenew(next);
+    setSavingAutoRenew(false);
+    if (!ok) {
+      setAutoRenew(!next);
+      showToast("Couldn't update auto-renew. Try again.", { variant: "error" });
+      return;
+    }
+    showToast(next ? "Auto-renew on — your badge will re-apply itself." : "Auto-renew off.", {
+      variant: "success",
+    });
+  }, [autoRenew, phase, showToast]);
+
+  const autoRenewRow = (
+    <div
+      className="verification-note"
+      style={{ alignItems: "center", justifyContent: "space-between", gap: 12 }}
+    >
+      <span className="flex min-w-0 items-start gap-2">
+        <RefreshCw size={14} aria-hidden style={{ marginTop: 2 }} />
+        <span className="min-w-0">
+          <span className="block font-semibold">Auto-renew</span>
+          <span className="block text-[12px]" style={{ color: "var(--bridge-text-secondary)" }}>
+            When your badge expires, pay {VERIFICATION_COST} coins again and re-apply automatically.
+            If your wallet can&apos;t cover it, nothing is charged and we&apos;ll let you know.
+          </span>
+        </span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={autoRenew}
+        aria-label="Auto-renew verification"
+        onClick={() => void toggleAutoRenew()}
+        disabled={savingAutoRenew || phase === "applying"}
+        className={`no-press relative box-border h-6 w-11 shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-50 ${
+          autoRenew ? "bg-purple-500" : "bg-white/15"
+        }`}
+      >
+        <motion.span
+          className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow"
+          animate={{ x: autoRenew ? 20 : 0 }}
+          transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 30 }}
+        />
+      </button>
+    </div>
+  );
 
   const showHistory = useMemo(
     () => (status?.history?.length ?? 0) > 0 && (phase === "rejected" || phase === "expired" || phase === "active" || phase === "pending"),
@@ -373,6 +435,8 @@ export default function VerificationModal({
                   after approval.
                 </span>
               </div>
+
+              {autoRenewRow}
 
               {error && (
                 <div
@@ -490,11 +554,13 @@ export default function VerificationModal({
                       Submitted {new Date(status.latest.submitted_at).toLocaleString()}
                     </span>
                     <span className="verification-receipt-strong">
-                      <Coins size={12} aria-hidden /> {VERIFICATION_COST} paid
+                      <Coins size={12} aria-hidden /> {status.latest.amount_paid ?? VERIFICATION_COST} paid
                     </span>
                   </div>
                 </div>
               )}
+
+              {autoRenewRow}
             </motion.div>
           )}
 
@@ -518,8 +584,9 @@ export default function VerificationModal({
                   </>
                 }
               >
-                After your verification ends, the badge expires automatically.
-                Apply again to stay verified.
+                {autoRenew
+                  ? `When your verification ends, ${VERIFICATION_COST} coins are charged and a new application is submitted for you.`
+                  : "After your verification ends, the badge expires automatically. Apply again to stay verified."}
               </PhaseLead>
 
               <div className="verification-receipt">
@@ -529,7 +596,13 @@ export default function VerificationModal({
                     {formatVerifiedUntil(status?.expires_at ?? status?.latest?.expires_at ?? null)}
                   </span>
                 </div>
+                <div className="verification-receipt-row">
+                  <span>Auto-renew</span>
+                  <span className="verification-receipt-strong">{autoRenew ? "On" : "Off"}</span>
+                </div>
               </div>
+
+              {autoRenewRow}
             </motion.div>
           )}
         </AnimatePresence>

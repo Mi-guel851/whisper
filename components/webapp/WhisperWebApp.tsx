@@ -1003,14 +1003,14 @@ export default function WhisperWebApp() {
                           <button
                             type="button"
                             className="wwa-btn wwa-btn-ghost wwa-btn-coin"
-                            aria-label={isUnlocked ? "Hide the unlocked hint" : "Unlock hint for 5 coins"}
+                            aria-label={isUnlocked ? "Hide the unlocked hint" : "Unlock hint for 40 coins"}
                             onClick={() => {
-                              if (!isUnlocked) showToast("Hint unlocked · −5 coins");
+                              if (!isUnlocked) showToast("Hint unlocked · −40 coins");
                               setUnlocked((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
                             }}
                           >
                             <WwaIcon name="coin" size={13} />
-                            {isUnlocked ? "Hide hint" : "Unlock hint −5 coins"}
+                            {isUnlocked ? "Hide hint" : "Unlock hint −40 coins"}
                           </button>
                           <button
                             type="button"
