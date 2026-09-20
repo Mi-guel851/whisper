@@ -609,14 +609,17 @@ export function WhisperLinkRow({ username }: WhisperLinkRowProps) {
         type="button"
         onClick={handleCopy}
         aria-label="Copy Whisper link"
-        className="flex flex-none items-center gap-1.5 font-semibold transition-colors"
+        className="flex flex-none items-center gap-1.5 font-bold transition-colors"
         style={{
+          /* Cased tile like the screenshot's Copy control — a solid elevated
+             surface with full-ink type, not a transparent stroke. */
           border: "1px solid var(--theme-border)",
-          borderRadius: 9,
-          padding: "5px 12px",
+          borderRadius: 10,
+          padding: "7px 14px",
           fontSize: 12,
-          color: copied ? "var(--theme-success)" : "var(--theme-text-secondary)",
-          background: "transparent",
+          color: copied ? "var(--theme-success)" : "var(--theme-text)",
+          background: "var(--theme-elevated)",
+          boxShadow: "var(--elev-1)",
         }}
       >
         {copied ? <Check size={13} /> : <Copy size={13} />}

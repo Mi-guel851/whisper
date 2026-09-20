@@ -79,7 +79,7 @@ What Whisper actually does:
 - Whisper link: every user gets whisper.app/u/<username>. Copy or share it from the "Your Whisper Link" card on Home.
 - Send anonymously: open someone's Whisper link, type a message, optionally attach one image, send. The recipient never learns who you are.
 - Receive: anonymous whispers land on the Whispers tab. Unread ones are bright with a red dot; opened ones dim.
-- Sender hints: 5 coins to reveal a whisper's metadata (approximate location, time, device, browser). Never a name.
+- Sender hints: 40 coins to reveal a whisper's metadata (approximate location, time, device, browser). Never a name.
 - Whisper Coins: buy in the Coin Store (Coins tab). Spent on hints, chat unlocks, photos, voice notes and public-feed posts.
 - Wallet + transfers: each account has a Whispers wallet address. Coins can be transferred wallet-to-wallet, free, with a receipt.
 - Transaction history: every purchase, spend and transfer, on the Coin Store screen.
@@ -254,12 +254,12 @@ const TOPICS: Record<string, Topic> = {
 
   hints: {
     keywords: ["hint", "unlock", "who sent", "reveal", "identify", "sender", "location", "device"],
-    text: `Sender hints: on the Whispers tab, tap "Hint" under a whisper, then Unlock for 5 coins. It reveals that whisper's approximate location (city, state, country), the time it was sent, the device type and the browser. It does not reveal a name, username, or account — that stays anonymous by design, and there is no feature anywhere in Whisper that reveals it. Paying once keeps that whisper's hint unlocked; each whisper is unlocked separately. If the balance is under 5 coins the unlock fails and nothing is charged.`,
+    text: `Sender hints: on the Whispers tab, tap "Hint" under a whisper, then Unlock for 40 coins. It reveals that whisper's approximate location (city, state, country), the time it was sent, the device type and the browser. It does not reveal a name, username, or account — that stays anonymous by design, and there is no feature anywhere in Whisper that reveals it. Paying once keeps that whisper's hint unlocked; each whisper is unlocked separately. If the balance is under 40 coins the unlock fails and nothing is charged.`,
   },
 
   coins: {
     keywords: ["coin", "coins", "buy", "purchase", "price", "cost", "balance", "store", "paystack", "payment", "top up", "package"],
-    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (5), unlocking a chat (40), sending a photo in chat (10), sending a voice note (5), posting on the Public Feed (2). Buying coins requires being signed in with an email.`,
+    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (5), posting on the Public Feed (2). Buying coins requires being signed in with an email.`,
   },
 
   wallet: {
@@ -273,7 +273,7 @@ Transaction history sits below Buy Coins on the same screen — purchases, spend
   chat: {
     keywords: ["chat", "chats", "conversation", "dm", "direct message", "unlock chat", "voice", "voice note", "view once", "typing", "ticks", "pin", "inbox"],
     text: `Chats: the Inbox tab lists private conversations. Everyone appears under an anonymous name, so a chat doesn't expose identities. Rows show the last message, a timestamp, unread count, a green dot when the other person is online, "typing…" while they type, and delivery/read ticks on your own messages. There's a search box, and a strip of friends across the top to start a new chat.
-Inside a chat: unlocking a conversation costs 40 coins, once, and is permanent — until then you can read but not send. If the other person has a friend request pending to you, you must accept it before you can reply at all: the thread shows a "Someone wants to be your friend" banner with Accept and Decline, and the composer says "Accept the request to reply". Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.
+Inside a chat: your first 100 messages in each conversation are free; after that the chat is paywalled and unlocking it costs 40 coins, once — the unlock is permanent and lets you send unlimited messages, photos and voice notes. If the other person has a friend request pending to you, you must accept it before you can reply at all: the thread shows a "Someone wants to be your friend" banner with Accept and Decline, and the composer says "Accept the request to reply". Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.
 Voice calls: in a chat with an accepted friend, the phone icon in the header starts a voice call. An incoming call takes over the screen with Accept and Decline (and rings with vibration). While in a call you see the time, and can mute, toggle the speaker (where the device supports it) and end. Calls are free — no coins — and the audio goes straight between the two devices: Whisper never records or stores call audio, and only calls between accepted friends exist. A call that goes unanswered shows up for the other person as a "Missed Voice Call" notification. Calls need a connection, and on first use the device asks for microphone permission — allow it, or calls won't work.`,
   },
 

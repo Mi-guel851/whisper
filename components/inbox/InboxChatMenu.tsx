@@ -162,7 +162,7 @@ export default function InboxChatMenu({
 
             {onBlock && (
               <>
-                <div className="my-1 h-px bg-white/10" aria-hidden />
+                <div className="my-1 h-px" style={{ background: "var(--hairline)" }} aria-hidden />
                 <button
                   type="button"
                   role="menuitem"
@@ -173,9 +173,11 @@ export default function InboxChatMenu({
                     onClose();
                     onBlock();
                   }}
-                  className={`chat-menu-item flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-semibold ${
-                    isBlocked ? "" : "text-red-300"
-                  }`}
+                  className="chat-menu-item flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-semibold"
+                  /* The semantic error token, not a fixed Tailwind red-300:
+                     the pastel red vanished on the white sheet in the light
+                     theme, while --theme-error darkens to stay legible. */
+                  style={isBlocked ? undefined : { color: "var(--theme-error)" }}
                 >
                   {isBlocked ? (
                     <ShieldCheck size={16} className="shrink-0 opacity-80" />

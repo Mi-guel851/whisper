@@ -149,7 +149,16 @@ ok(
   "the app only reads blocks it placed itself, so a block is never disclosed",
   /\.eq\("user_id", myId\)/.test(blocks) && /Only the rows this user placed/.test(blocks)
 );
-ok("the menu offers Block, set apart and coloured", /isBlocked \? "Unblock" : "Block"/.test(inboxMenu) && /bg-white\/10" aria-hidden/.test(inboxMenu) && /text-red-300/.test(inboxMenu));
+/* The menu's labels and divider resolve from the semantic theme tokens —
+   a fixed white/pastel palette left Pin, Mark as unread and Block invisible
+   on the white sheet in the light theme. */
+ok(
+  "the menu offers Block, set apart and coloured with theme tokens",
+  /isBlocked \? "Unblock" : "Block"/.test(inboxMenu) &&
+    /background: "var\(--hairline\)" \}\} aria-hidden/.test(inboxMenu) &&
+    /color: "var\(--theme-error\)"/.test(inboxMenu) &&
+    !/text-red-300/.test(inboxMenu)
+);
 ok(
   "blocking asks first instead of acting on the tap that opened the sheet",
   /onClose\(\);\s*onBlock\(\);/.test(inboxMenu) && /onConfirm=\{confirmBlock\}/.test(inboxPage) && /title=\{pendingBlock\.blocked \? `Unblock \$\{pendingBlock\.label\}\?` : `Block \$\{pendingBlock\.label\}\?`\}/.test(inboxPage)

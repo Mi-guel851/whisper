@@ -22,7 +22,7 @@ Implementation of the *Revised Production Specification* on the existing codebas
 | `lib/serverRateLimit.ts` | Service-role rate limiter wrapper around `consume_action_rate_limit` |
 | `lib/cooldownText.ts` | Client-safe "Try again in 1 minute 42 seconds" formatter |
 | `lib/verification.ts` | Client helpers: status/apply APIs, verified lookups, friend states |
-| `app/api/verification/apply/route.ts` | Paid application (40 coins) |
+| `app/api/verification/apply/route.ts` | Paid application (100 coins) |
 | `app/api/verification/status/route.ts` | Own status + history |
 | `app/api/verification/expire/route.ts` | Vercel cron sweep (service-role secret + path token) |
 | `app/api/admin/verifications/route.ts` | Admin queue reader (tabs/pagination) |
@@ -50,7 +50,7 @@ Implementation of the *Revised Production Specification* on the existing codebas
 1. **Apply** — `POST /api/verification/apply`: session validated (`supabase.auth.getUser`), user id taken from the session (never the body), then `purchase_verification_application(auth.uid())` RPC:
    - row-locks the profile (`FOR UPDATE`) to serialize racing taps,
    - rejects if already verified or already pending,
-   - atomically debits 40 coins (`balance >= 40` guard, else `insufficient_coins`), inserts the pending application, ledger row (`coin_transactions`, `spend`, −40) and the "application submitted" notification — all in one transaction. The **partial unique index** `UNIQUE(user_id) WHERE status='pending'` is the final double-submit backstop: a second insert rolls back the entire purchase, coins included.
+   - atomically debits 100 coins (`balance >= 100` guard, else `insufficient_coins`), inserts the pending application, ledger row (`coin_transactions`, `spend`, −100) and the "application submitted" notification — all in one transaction. The **partial unique index** `UNIQUE(user_id) WHERE status='pending'` is the final double-submit backstop: a second insert rolls back the entire purchase, coins included.
    - Success message shown to the user: *"application submitted… under review"* — never "verified".
 2. **Review** — admin opens `/admin/verifications` (Pending tab), sees applicant info, coin balance/payment confirmation, application history; Approve/Reject each require a two-step confirmation dialog; reject reason optional, ≤200 chars, sanitized in the RPC itself.
 3. **Approve** — `approve_verification_application(app_id, admin_id)` (service-role only): locks application + profile, sets `status='approved'`, `activated_at=now()`, `expires_at=now()+7 days`, sets `profiles.is_verified=true` + `verification_expires_at`, sends the 🎉 notification, writes `admin_audit_logs`.
@@ -59,7 +59,7 @@ Implementation of the *Revised Production Specification* on the existing codebas
    - 24-hour "expiring soon" notices (deduplicated by the existing `notifications_user_type_source_uniq` index),
    - everything past expiry: `is_verified=false`, application → `expired`, notification.
    - **Defense in depth:** the UI never trusts the boolean — every badge render re-checks `verification_expires_at > now()`, so a late cron run cannot keep a badge alive.
-6. **Reapply** — rejected/expired/none states all show "Apply & Pay 40 coins" again; expired users re-pay (no manual extension exists anywhere).
+6. **Reapply** — rejected/expired/none states all show "Apply & Pay 100 coins" again; expired users re-pay (no manual extension exists anywhere).
 
 ### UI states (`VerificationModal`)
 
@@ -214,3 +214,9 @@ Executed in this sandbox, all passing:
 **Redesign**: hero now uses a product render of the phone (`public/assets/phone-hero.png`, feathered into the #0a0814 backdrop with radial glow + floating glass proof cards) instead of the CSS-built mockup; dashboard and landing gain a soft gradient + fine fractal-noise grain (`.surface-grain`, `.dashboard-shell .dashboard-ambient` tint). Existing bento/testimonials/steps sections kept; responsiveness unchanged (float cards hidden below `sm`).
 
 **Executed**: tsc clean · full `npm test` all pass · `npm run build` compiles · targeted ESLint 0 errors on touched files. Migration validated by review only (no Postgres in sandbox), as before.
+
+
+## Update 2026-09-19 (202609190005)
+
+- Application price is now **100 coins** (`amount_paid` check accepts 40 for historical rows and 100 going forward).
+- **Auto-renew**: `profiles.verification_auto_renew` + `verification_applications.auto_renew`. Set at apply time via `purchase_verification_application(target_user, auto_renew)` or later via `set_verification_auto_renew(enabled)`. `expire_verifications()` charges 100 coins and opens a fresh pending application for opted-in users when their badge expires; if the wallet is short it notifies instead and charges nothing.

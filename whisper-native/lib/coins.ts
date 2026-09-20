@@ -13,8 +13,10 @@ import type { CoinTransaction, Wallet } from "./types";
  * to be, so these numbers are part of a security check.
  */
 
-export const HINT_UNLOCK_COST = 5;
+export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
+/** Free messages per conversation before the permanent unlock is required. */
+export const FREE_MESSAGE_COUNT = 100;
 export const SEND_IMAGE_COST = 10;
 export const SEND_VOICE_COST = 5;
 export const FEED_POST_COST = 2;

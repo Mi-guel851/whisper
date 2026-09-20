@@ -14,7 +14,7 @@ import { supabase } from "@/lib/supabase/client";
  *    re-checks `expires_at > now` so a stale badge can never render.
  */
 
-export const VERIFICATION_COST = 40;
+export const VERIFICATION_COST = 100;
 export const VERIFICATION_DAYS = 7;
 
 export type VerificationApplication = {
@@ -31,6 +31,8 @@ export type VerificationApplication = {
 export type VerificationStatus = {
   verified: boolean;
   expires_at: string | null;
+  /** Whether the badge will re-apply (and re-pay) itself when it expires. */
+  auto_renew: boolean;
   latest: VerificationApplication | null;
   history: VerificationApplication[];
 };
@@ -64,6 +66,7 @@ export async function fetchMyVerificationStatus(): Promise<VerificationStatus | 
       success?: boolean;
       verified?: boolean;
       expires_at?: string | null;
+      auto_renew?: boolean;
       latest?: VerificationApplication | null;
       history?: VerificationApplication[];
     };
@@ -73,6 +76,7 @@ export async function fetchMyVerificationStatus(): Promise<VerificationStatus | 
     return {
       verified,
       expires_at: payload.expires_at ?? null,
+      auto_renew: Boolean(payload.auto_renew),
       latest: payload.latest ?? null,
       history: Array.isArray(payload.history) ? payload.history : [],
     };
@@ -90,6 +94,7 @@ export async function fetchMyVerificationStatusRpc(): Promise<VerificationStatus
     success?: boolean;
     verified?: boolean;
     expires_at?: string | null;
+    auto_renew?: boolean;
     latest?: VerificationApplication | null;
     history?: VerificationApplication[];
   };
@@ -97,16 +102,18 @@ export async function fetchMyVerificationStatusRpc(): Promise<VerificationStatus
   return {
     verified: Boolean(payload.verified) && isLiveExpiry(payload.expires_at),
     expires_at: payload.expires_at ?? null,
+    auto_renew: Boolean(payload.auto_renew),
     latest: payload.latest ?? null,
     history: Array.isArray(payload.history) ? payload.history : [],
   };
 }
 
 /**
- * Apply & pay 40 coins. The debit, the application row and the notification
- * happen atomically server-side; this only reports the outcome.
+ * Apply & pay 100 coins. The debit, the application row and the notification
+ * happen atomically server-side; this only reports the outcome. `autoRenew`
+ * records whether the badge should re-apply (and re-pay) itself on expiry.
  */
-export async function applyForVerification(): Promise<ApplyResult> {
+export async function applyForVerification(autoRenew = false): Promise<ApplyResult> {
   try {
     const {
       data: { session },
@@ -121,7 +128,7 @@ export async function applyForVerification(): Promise<ApplyResult> {
         "Content-Type": "application/json",
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: "{}",
+      body: JSON.stringify({ auto_renew: autoRenew }),
     });
 
     const payload = (await response.json().catch(() => ({}))) as {
@@ -141,6 +148,17 @@ export async function applyForVerification(): Promise<ApplyResult> {
     };
   } catch {
     return { ok: false, error: "Network error. Please try again." };
+  }
+}
+
+/** Flip the auto-renew preference for the current (or next) badge. */
+export async function setVerificationAutoRenew(enabled: boolean): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("set_verification_auto_renew", { enabled });
+    if (error) return false;
+    return (data as { success?: boolean } | null)?.success === true;
+  } catch {
+    return false;
   }
 }
 
