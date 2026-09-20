@@ -143,7 +143,12 @@ check("iOS Info.plist declares microphone usage", infoPlist.includes("NSMicropho
 check("TURN credentials minted server-side from env", turnRoute.includes("process.env.TURN_REST_API_URL") && turnRoute.includes("process.env.TURN_CREDENTIALS"));
 check("no TURN secret embedded in the client", !/openrelayproject|turn:[a-z]+:[a-z@!]/i.test(iceServers) && !/credential:\s*"/i.test(iceServers));
 check("signaling is realtime broadcast, no polling", read("lib/calls/signaling.ts").includes('type: "broadcast"') && !/setInterval\([\s\S]{0,40}fetch/i.test(read("lib/calls/callSession.ts")));
-check("call button gated to accepted friendships in the UI", /enabled: Boolean\(isFriendConversation\)/.test(chatPage));
+/* Flattened: the enabled flag is now a multi-line conjunction (friendship AND
+   not-loading AND ids AND no block standing), so match it whitespace-free. */
+check(
+  "call button gated to accepted friendships in the UI",
+  /enabled: Boolean\(isFriendConversation\) &&/.test(chatPage.replace(/\s+/g, " "))
+);
 
 console.log("knowledge base honesty");
 check("chat unlock price matches lib/coins.ts (40)", knowledge.includes("unlocking a chat (40)") && knowledge.includes("costs 40 coins, once"));

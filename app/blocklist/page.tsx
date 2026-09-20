@@ -22,6 +22,11 @@ import { useToast } from "@/components/ToastProvider";
  */
 export default function BlocklistPage() {
   const [ids, setIds] = useState<string[]>([]);
+  /* Which of the blocked accounts are still friends with me, underneath the
+     pause. A block no longer deletes friendship rows (202609190003), so this
+     list is not a graveyard — it is a shelf of paused friendships, and the
+     chip is what tells the reader that before they ever tap Unblock. */
+  const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,6 +48,15 @@ export default function BlocklistPage() {
       }
       const blocked = await fetchBlockedIds(user.id);
       setIds([...blocked]);
+
+      /* One filtered read of my own friendship rows — RLS shows me only the
+         pairs I am a party to — intersected with the blocklist client-side. */
+      const { data } = await supabase
+        .from("friends")
+        .select("friend_id")
+        .eq("user_id", user.id)
+        .in("friend_id", blocked.size ? [...blocked] : ["00000000-0000-0000-0000-000000000000"]);
+      setFriendIds(new Set((data ?? []).map((row) => (row as { friend_id: string }).friend_id)));
     } catch {
       /* Never expose SQL/RLS/framework text in a user-facing privacy screen. */
       setError("Could not load blocked accounts. Check your connection and try again.");
@@ -69,9 +83,17 @@ export default function BlocklistPage() {
          disappears and snaps back if RLS/network rejects the mutation. */
       setIds((current) => current.filter((value) => value !== id));
       setPendingUnblock(null);
-      showToast("Account unblocked. Friendship is not automatically restored.", {
-        variant: "success",
-      });
+      /* The server answers whether a friendship came back with the unblock.
+         With the pause semantics it does, immediately — which is the whole
+         point of /blocklist being a shelf and not a graveyard. */
+      showToast(
+        result.friendshipRestored
+          ? "Unblocked. Your friendship is live again — they're back in your Friends list."
+          : result.pendingRequest
+            ? "Unblocked. Their friend request is waiting for you again."
+            : "Account unblocked.",
+        { variant: "success" }
+      );
     } else {
       showToast(result.error, { variant: "error" });
     }
@@ -97,7 +119,9 @@ export default function BlocklistPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Blocked accounts</h1>
             <p className="mt-1 text-sm" style={{ color: "var(--theme-text-muted)" }}>
-              You control who can reach you. Unblock an account whenever you’re ready.
+              You control who can reach you. A block pauses messages and calls — it doesn’t
+              erase the friendship. Unblock whenever you’re ready and it picks up where it left
+              off.
             </p>
           </div>
         </div>
@@ -143,6 +167,23 @@ export default function BlocklistPage() {
                   style={{ border: "2px solid var(--theme-card)" }}
                 />
                 <span className="min-w-0 flex-1 truncate font-semibold">{nameOf(id)}</span>
+                {friendIds.has(id) && (
+                  /* The pause, named. Without this chip the row reads as a
+                     stranger; with it, the Unblock button's promise — "your
+                     friendship is live again" — is something the reader can
+                     see is true before they tap. */
+                  <span
+                    className="flex-none rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                    style={{
+                      background: "color-mix(in srgb, var(--theme-accent-purple) 12%, transparent)",
+                      border:
+                        "1px solid color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                      color: "var(--theme-accent-purple)",
+                    }}
+                  >
+                    Friendship paused
+                  </span>
+                )}
                 <button
                   disabled={busy !== null}
                   onClick={() => setPendingUnblock(id)}
@@ -165,7 +206,11 @@ export default function BlocklistPage() {
       {pendingUnblock && (
         <ConfirmDialog
           title={`Unblock ${nameOf(pendingUnblock)}?`}
-          description="They will be able to message you and send a new friend request. Your previous friendship is not restored automatically."
+          description={
+            friendIds.has(pendingUnblock)
+              ? "They'll be able to message and call you again, and your friendship is live again the moment you unblock — no new request needed."
+              : "They will be able to message you and send a new friend request."
+          }
           confirmLabel="Unblock"
           onConfirm={() => void confirmUnblock()}
           onCancel={() => setPendingUnblock(null)}

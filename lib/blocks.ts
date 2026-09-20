@@ -18,15 +18,33 @@ import { supabase } from "@/lib/supabase/client";
  */
 
 export type BlockResult =
-  | { ok: true; status: "blocked" | "already_blocked" | "unblocked" | "not_blocked" }
+  | {
+      ok: true;
+      status: "blocked" | "already_blocked" | "unblocked" | "not_blocked";
+      /** Set on unblock: the friendship the pause was holding is live again.
+          A block no longer deletes friendship rows (202609190003), so this is
+          true immediately for a pair that was friends — which is exactly the
+          sentence the unblock confirmation gets to say. */
+      friendshipRestored?: boolean;
+      /** Set on unblock: a pending request froze with the block and is
+          actionable again now that it is lifted. */
+      pendingRequest?: boolean;
+      /** Set on block: how many friendship rows the pause is holding. */
+      suspendedFriendships?: number;
+    }
   | { ok: false; error: string };
 
 /**
  * Block someone.
  *
- * Side effects, all of them intentional and all of them server-side: the block
- * row, the friendship in both directions, any pending friend request between
- * the two, and any call still ringing between them (a live call is left alone).
+ * A block is a PAUSE, not an ending (202609190003): the server writes the
+ * block row and cancels any call still ringing between the pair (a live call
+ * is left alone), and leaves the friendship and any pending request exactly
+ * where they are — suspended, invisible in the Friends hub, non-actionable —
+ * so that unblocking hands the relationship straight back. What actually
+ * stops contact (no messages, no calls) is enforced by the database guards on
+ * `messages` and `start_call_log`, which read `blocked_users` directly and
+ * never needed the friendship rows to be deleted.
  */
 export async function blockUser(userId: string): Promise<BlockResult> {
   if (!userId) return { ok: false, error: "No user to block." };
@@ -46,14 +64,20 @@ export async function blockUser(userId: string): Promise<BlockResult> {
     return {
       ok: true,
       status: payload.status === "already_blocked" ? "already_blocked" : "blocked",
+      suspendedFriendships:
+        typeof (payload as { suspended_friendships?: unknown }).suspended_friendships === "number"
+          ? (payload as { suspended_friendships: number }).suspended_friendships
+          : undefined,
     };
   } catch {
     return { ok: false, error: "Couldn't block them. Check your connection and try again." };
   }
 }
 
-/** Lift a block this user placed. The friendship is not restored — that is a
-    fresh request, deliberately. */
+/** Lift a block this user placed. With the pause semantics the friendship
+    (and any frozen pending request) is live again the moment this succeeds —
+    `friendshipRestored` on the result is the server saying so, which is what
+    lets the confirmation read "you're friends again" instead of a guess. */
 export async function unblockUser(userId: string): Promise<BlockResult> {
   if (!userId) return { ok: false, error: "No user to unblock." };
   try {
@@ -66,10 +90,16 @@ export async function unblockUser(userId: string): Promise<BlockResult> {
         error: missing ? "Unblocking isn't available on this server yet." : error.message || "Couldn't unblock them.",
       };
     }
-    const payload = (data ?? {}) as { status?: string };
+    const payload = (data ?? {}) as {
+      status?: string;
+      friendship_restored?: boolean;
+      pending_request?: boolean;
+    };
     return {
       ok: true,
       status: payload.status === "not_blocked" ? "not_blocked" : "unblocked",
+      friendshipRestored: payload.friendship_restored === true,
+      pendingRequest: payload.pending_request === true,
     };
   } catch {
     return { ok: false, error: "Couldn't unblock them. Check your connection and try again." };
