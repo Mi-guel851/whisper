@@ -21,7 +21,7 @@ import { GhostMark } from "@/components/Logo";
 import { EdgeGlow, GlassCard } from "@/components/ui";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, HAIRLINE, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * Onboarding — the native port of the web landing page (`app/page.tsx` +
@@ -466,7 +466,7 @@ const makeStyles = () =>
       justifyContent: "center",
       backgroundColor: "rgba(255,255,255,0.05)",
       borderWidth: 1,
-      borderColor: HAIRLINE,
+      borderColor: COLORS.hairlineStrong,
     },
     navMark: { fontSize: 19, fontWeight: "900", letterSpacing: -0.5 },
     navActions: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -492,7 +492,7 @@ const makeStyles = () =>
       paddingVertical: 7,
       borderRadius: RADIUS.pill,
       borderWidth: 1,
-      borderColor: HAIRLINE,
+      borderColor: COLORS.hairlineStrong,
       backgroundColor: FILLS[1],
     },
     pillText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },

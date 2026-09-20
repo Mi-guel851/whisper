@@ -236,7 +236,7 @@ export default function Settings() {
         {/* Feel */}
         <Section title="Discoverability">
           <SettingRow
-            icon="radar-outline"
+            icon="scan-outline"
             label="Appear in Find a Match"
             detail="Let the radar find you — by your country only, never a location"
             value={prefs.find_a_match_enabled}
@@ -310,6 +310,12 @@ export default function Settings() {
             label="Activity log"
             detail="Recent sign-ins on this device"
             onPress={() => router.push("/activity-log")}
+          />
+          <SheetRow
+            icon="ban-outline"
+            label="Blocked accounts"
+            detail="A block pauses messages and calls — unblock whenever you like"
+            onPress={() => router.push("/blocklist")}
           />
           <SheetRow
             icon="at-outline"

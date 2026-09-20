@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
+import { BlurView } from "expo-blur";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Screen } from "@/components/Screen";
@@ -52,6 +53,7 @@ export default function Legal() {
             const open = openIdx === idx;
             return (
               <View key={section.title} style={styles.section}>
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setOpenIdx(open ? null : idx)}

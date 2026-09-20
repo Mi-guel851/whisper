@@ -888,7 +888,7 @@ export default function Conversation() {
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composerInner}>
               <View style={styles.blockStrip}>
                 <Ionicons
-                  name="shield-off-outline"
+                  name="ban-outline"
                   size={16}
                   color={blockState.byMe ? COLORS.danger : COLORS.muted}
                 />

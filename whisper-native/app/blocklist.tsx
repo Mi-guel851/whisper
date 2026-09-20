@@ -1,0 +1,363 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { router, useFocusEffect } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import { useCallback, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
+
+import { Avatar } from "@/components/Avatar";
+import { GlassCard } from "@/components/GlassCard";
+import { GradientButton } from "@/components/GradientButton";
+import { EmptyState, Screen } from "@/components/Screen";
+import { ConfirmSheet } from "@/components/Sheet";
+import { Shimmer } from "@/components/ui/Shimmer";
+import { fetchBlockedIds, unblockUser } from "@/lib/blocks";
+import { useAnonName } from "@/lib/identity";
+import { useSession } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
+import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { useToast } from "@/lib/toast";
+
+/**
+ * Blocked accounts — the native twin of the web app's `/blocklist`.
+ *
+ * A block is a PAUSE, not an ending (202609190003): the friendship rows stay
+ * where they are, messages and calls stop in both directions while it stands,
+ * and an unblock hands the friendship straight back. That is why this screen is
+ * a shelf and not a graveyard — and why the "Friendship paused" chip matters.
+ * It names what the Unblock button is about to restore, before the reader taps.
+ *
+ * Reads only the rows this user placed (`fetchBlockedIds` re-asserts
+ * `user_id` even though RLS also guards the table) and lifts blocks through the
+ * `unblock_user` RPC, which derives the owner from `auth.uid()`. There is no
+ * client DELETE here or anywhere else.
+ */
+
+const NO_FRIENDS = ["00000000-0000-0000-0000-000000000000"];
+
+export default function Blocklist() {
+  const styles = useStyles(makeStyles);
+  const { userId } = useSession();
+  const { showToast } = useToast();
+
+  const [ids, setIds] = useState<string[]>([]);
+  /** Which blocked accounts are still friends underneath the pause. */
+  const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [pendingUnblock, setPendingUnblock] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    setLoading(true);
+    setError("");
+    try {
+      const blocked = await fetchBlockedIds(userId);
+      setIds([...blocked]);
+
+      /* One filtered read of my own friendship rows — RLS shows me only the
+         pairs I am a party to — intersected with the blocklist client-side.
+         `.in([])` is a syntax error, hence the sentinel id. */
+      const { data } = await supabase
+        .from("friends")
+        .select("friend_id")
+        .eq("user_id", userId)
+        .in("friend_id", blocked.size ? [...blocked] : NO_FRIENDS);
+
+      setFriendIds(new Set((data ?? []).map((row) => (row as { friend_id: string }).friend_id)));
+    } catch {
+      /* Never surface SQL/RLS/framework text on a privacy screen. */
+      setError("Could not load blocked accounts. Check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  /* Reloaded on focus: unblocking from a profile or the chat's block strip
+     changes this list underneath us. */
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  const confirmUnblock = useCallback(async () => {
+    if (!pendingUnblock || busy) return;
+    const id = pendingUnblock;
+    setBusy(id);
+
+    const result = await unblockUser(id);
+
+    if (result.ok) {
+      /* Update only after the authorized RPC succeeds: no optimistic row that
+         disappears and snaps back when the server refuses. */
+      setIds((current) => current.filter((value) => value !== id));
+      setPendingUnblock(null);
+      showToast(
+        result.friendshipRestored
+          ? "Unblocked. Your friendship is live again — they're back in your Friends list."
+          : result.pendingRequest
+            ? "Unblocked. Their friend request is waiting for you again."
+            : "Account unblocked.",
+        { variant: "success" }
+      );
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+
+    setBusy(null);
+  }, [busy, pendingUnblock, showToast]);
+
+  const header = (
+    <View style={styles.intro}>
+      <LinearGradient
+        colors={["rgba(239,68,68,0.16)", "rgba(236,72,153,0.12)"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.medallion}
+      >
+        <Ionicons name="shield-outline" size={20} color={COLORS.danger} />
+      </LinearGradient>
+      <View style={styles.introText}>
+        <Text style={styles.title}>Blocked accounts</Text>
+        <Text style={styles.subtitle}>
+          You control who can reach you. A block pauses messages and calls — it doesn&apos;t erase
+          the friendship. Unblock whenever you&apos;re ready and it picks up where it left off.
+        </Text>
+      </View>
+    </View>
+  );
+
+  return (
+    <Screen padded={false} edges={["top", "left", "right"]}>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => router.back()}
+          style={styles.back}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={24} color={COLORS.text} />
+        </Pressable>
+        <Text style={styles.topTitle} numberOfLines={1}>
+          Privacy
+        </Text>
+        <View style={styles.back} />
+      </View>
+
+      {loading ? (
+        <View
+          style={styles.list}
+          accessibilityRole="progressbar"
+          accessibilityLabel="Loading blocked accounts"
+        >
+          {[0, 1, 2].map((row) => (
+            <GlassCard key={row} level="medium" radius={RADIUS.xl} padded={false} noShadow>
+              <View style={styles.rowInner}>
+                <Shimmer width={46} height={46} borderRadius={23} />
+                <View style={styles.rowText}>
+                  <Shimmer width="64%" height={13} borderRadius={6} />
+                  <Shimmer width="40%" height={10} borderRadius={5} />
+                </View>
+                <Shimmer width={96} height={38} borderRadius={RADIUS.md} />
+              </View>
+            </GlassCard>
+          ))}
+        </View>
+      ) : error ? (
+        <View style={styles.list}>
+          <GlassCard level="medium" radius={RADIUS.xxl}>
+            <Text style={styles.errorText} accessibilityRole="alert">
+              {error}
+            </Text>
+            <GradientButton
+              label="Try again"
+              icon="refresh"
+              variant="glass"
+              size="sm"
+              fullWidth
+              onPress={() => void load()}
+              style={styles.errorCta}
+            />
+          </GlassCard>
+        </View>
+      ) : (
+        <FlatList
+          data={ids}
+          keyExtractor={(id) => id}
+          contentContainerStyle={styles.list}
+          ListHeaderComponent={header}
+          ListEmptyComponent={
+            <EmptyState
+              icon="shield-checkmark-outline"
+              title="No blocked accounts"
+              body="Accounts you block will appear here, with the pause they are holding."
+            />
+          }
+          renderItem={({ item, index }) => (
+            <BlockedRow
+              id={item}
+              index={index}
+              paused={friendIds.has(item)}
+              busy={busy === item}
+              disabled={busy !== null}
+              onUnblock={() => setPendingUnblock(item)}
+            />
+          )}
+        />
+      )}
+
+      <ConfirmSheet
+        visible={pendingUnblock !== null}
+        title="Unblock this account?"
+        message="Messages and calls between you open again, and a paused friendship comes straight back."
+        confirmLabel="Unblock"
+        busy={busy !== null}
+        onConfirm={() => void confirmUnblock()}
+        onCancel={() => setPendingUnblock(null)}
+      />
+    </Screen>
+  );
+}
+
+/**
+ * One blocked account. The name resolves to the same anonymous handle the
+ * Friends hub shows — blocking must never reveal a personal profile.
+ */
+function BlockedRow({
+  id,
+  index,
+  paused,
+  busy,
+  disabled,
+  onUnblock,
+}: {
+  id: string;
+  index: number;
+  paused: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onUnblock: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const name = useAnonName(id);
+
+  return (
+    <Animated.View entering={FadeInDown.delay(index * 50).springify()}>
+      <GlassCard level="medium" radius={RADIUS.xl} padded={false}>
+        <View style={styles.rowInner}>
+          <Avatar authorId={id} size={46} />
+
+          <View style={styles.rowText}>
+            <Text style={styles.rowName} numberOfLines={1}>
+              {name}
+            </Text>
+            {paused ? (
+              <View style={styles.pausedChip}>
+                <Ionicons name="pause" size={10} color={COLORS.purple} />
+                <Text style={styles.pausedChipText} numberOfLines={1}>
+                  Friendship paused
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.rowMeta} numberOfLines={1}>
+                Blocked — not reachable
+              </Text>
+            )}
+          </View>
+
+          <Pressable
+            onPress={onUnblock}
+            disabled={disabled}
+            style={[styles.unblock, disabled && styles.unblockDisabled]}
+            accessibilityRole="button"
+            accessibilityLabel={`Unblock ${name}`}
+            android_ripple={{ color: "rgba(255,255,255,0.08)" }}
+          >
+            {busy ? (
+              <Shimmer width={15} height={15} borderRadius={8} />
+            ) : (
+              <Ionicons name="person-add-outline" size={15} color={COLORS.text} />
+            )}
+            <Text style={styles.unblockText}>{busy ? "Working…" : "Unblock"}</Text>
+          </Pressable>
+        </View>
+      </GlassCard>
+    </Animated.View>
+  );
+}
+
+const makeStyles = () =>
+  StyleSheet.create({
+    topBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingTop: 6,
+      paddingBottom: 4,
+    },
+    back: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 20 },
+    topTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800", flex: 1, textAlign: "center" },
+
+    list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 12 },
+
+    intro: { flexDirection: "row", gap: 12, alignItems: "flex-start", paddingBottom: 6 },
+    medallion: {
+      width: 44,
+      height: 44,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: "rgba(239,68,68,0.24)",
+    },
+    introText: { flex: 1, gap: 3 },
+    title: { color: COLORS.text, fontSize: 26, fontWeight: "900", letterSpacing: -0.6 },
+    subtitle: { color: COLORS.muted, fontSize: 13, lineHeight: 19 },
+
+    rowInner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+      minHeight: 74,
+    },
+    rowText: { flex: 1, gap: 5, minWidth: 0 },
+    rowName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+    rowMeta: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "600" },
+    pausedChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      alignSelf: "flex-start",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: RADIUS.pill,
+      backgroundColor: "rgba(139,92,246,0.14)",
+      borderWidth: 1,
+      borderColor: "rgba(139,92,246,0.3)",
+    },
+    pausedChipText: { color: COLORS.purple, fontSize: 10.5, fontWeight: "800" },
+
+    unblock: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      minHeight: 44,
+      paddingHorizontal: 14,
+      borderRadius: RADIUS.md,
+      backgroundColor: "rgba(255,255,255,0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.16)",
+    },
+    unblockDisabled: { opacity: 0.5 },
+    unblockText: { color: COLORS.text, fontSize: 13.5, fontWeight: "800" },
+
+    errorText: { color: COLORS.text, fontSize: 14, lineHeight: 20 },
+    errorCta: { marginTop: 14 },
+  });

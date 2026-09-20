@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import { BlurView } from "expo-blur";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -99,6 +100,7 @@ export default function Discover() {
                 onPress={() => open(card.href)}
                 style={({ pressed }) => [styles.featureCard, pressed && styles.pressed]}
               >
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <LinearGradient
                   colors={["rgba(34,211,238,0.16)", "rgba(168,85,247,0.16)"]}
                   start={{ x: 0, y: 0 }}
@@ -118,6 +120,7 @@ export default function Discover() {
         </View>
 
         <View style={styles.utility}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
           {UTILITY_CARDS.map((card) => (
             <Animated.View key={card.label} entering={FadeInDown.delay(card.delay).springify().damping(16)}>
               <Pressable
@@ -157,6 +160,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: GLASS.background,
     borderWidth: 1,
     borderColor: GLASS.border,
+    overflow: "hidden",
     ...CARD_SHADOW,
   },
   featureIcon: {

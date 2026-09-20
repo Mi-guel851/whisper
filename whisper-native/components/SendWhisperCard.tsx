@@ -342,7 +342,7 @@ export function SendWhisperBlockedPanel({
           </Pressable>
         ) : null}
         <View style={styles.blockMark}>
-          <Ionicons name="shield-off-outline" size={24} color={COLORS.danger} />
+          <Ionicons name="ban-outline" size={24} color={COLORS.danger} />
         </View>
         <Text style={styles.blockTitle}>{name} is blocked</Text>
         <Text style={styles.blockBody}>

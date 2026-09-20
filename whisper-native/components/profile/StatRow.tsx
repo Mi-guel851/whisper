@@ -1,8 +1,9 @@
+import { BlurView } from "expo-blur";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { GLASS, useStyles } from "@/lib/theme";
 
 /**
  * The profile stats strip.
@@ -40,6 +41,7 @@ export function StatRow({ stats }: { stats: ProfileStat[] }) {
 
   return (
     <View style={styles.wrap}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
       {stats.map((stat, index) => {
         const column = (
           <View style={styles.column} key={stat.key}>
@@ -84,6 +86,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.07)",
       borderRadius: 16,
+      overflow: "hidden",
       paddingVertical: 12,
     },
     slot: {

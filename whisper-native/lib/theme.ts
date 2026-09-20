@@ -42,6 +42,54 @@ export interface ThemeColors {
   rose: string;
   hoverPink: string;
   contrast: string;
+  green400: string;
+  emerald500: string;
+  teal300: string;
+  amber400: string;
+  sky500: string;
+  indigo500: string;
+}
+
+/** Chat surfaces — the conversation screen's own palette, theme-aware. */
+export interface ChatColors {
+  canvas: string;
+  bubbleIn: string;
+  bubbleInBorder: string;
+  bubbleOut: string;
+  bubbleOutBorder: string;
+  bubbleText: string;
+  meta: string;
+  chrome: string;
+  chromeBorder: string;
+  field: string;
+  recordingBg: string;
+  ctrl: string;
+  ctrlText: string;
+  danger: string;
+  dangerSoft: string;
+  icon: string;
+  iconHover: string;
+  chip: string;
+  chipText: string;
+  quoteBg: string;
+  quoteText: string;
+}
+
+/** Ambient background blobs, indexed 1-3, plus the grid tuning. */
+export interface BlobColors {
+  1: string;
+  2: string;
+  3: string;
+  gridLine: string;
+  alpha: number;
+}
+
+/** The chat canvas doodle layer. */
+export interface DoodleColors {
+  color: string;
+  opacity: number;
+  glowA: string;
+  glowB: string;
 }
 
 export interface Palette {
@@ -55,6 +103,9 @@ export interface Palette {
     sheet: { intensity: number; bg: string; radius: number };
     buttonSecondary: { intensity: number; bg: string; border: string };
   };
+  chat: ChatColors;
+  blobs: BlobColors;
+  doodles: DoodleColors;
   gradient: [string, string];
   gradientPrimary: [string, string];
   gradientText: [string, string, string];
@@ -98,6 +149,48 @@ export const DARK: Palette = {
     rose: "#EC4899",
     hoverPink: "#F472B6",
     contrast: "#05050A",
+    green400: "#4ADE80",
+    emerald500: "#10B981",
+    teal300: "#6EE7B7",
+    amber400: "#FBBF24",
+    sky500: "#0EA5E9",
+    indigo500: "#6366F1",
+  },
+  chat: {
+    canvas: "#06060E",
+    bubbleIn: "#16161F",
+    bubbleInBorder: "rgba(255,255,255,0.06)",
+    bubbleOut: "#221B3A",
+    bubbleOutBorder: "rgba(168,85,247,0.18)",
+    bubbleText: "#F1F1F6",
+    meta: "#8B8B9C",
+    chrome: "rgba(11,11,16,0.82)",
+    chromeBorder: "rgba(255,255,255,0.07)",
+    field: "rgba(255,255,255,0.04)",
+    recordingBg: "#15151F",
+    ctrl: "rgba(255,255,255,0.06)",
+    ctrlText: "#D8D8E4",
+    danger: "#F4566D",
+    dangerSoft: "rgba(244,63,94,0.14)",
+    icon: "#9090A6",
+    iconHover: "rgba(255,255,255,0.08)",
+    chip: "rgba(16,16,22,0.86)",
+    chipText: "#B6B6C6",
+    quoteBg: "rgba(255,255,255,0.05)",
+    quoteText: "#A1A1B5",
+  },
+  blobs: {
+    1: "rgba(139,92,246,0.22)",
+    2: "rgba(34,211,238,0.14)",
+    3: "rgba(236,72,153,0.12)",
+    gridLine: "rgba(255,255,255,0.04)",
+    alpha: 0.4,
+  },
+  doodles: {
+    color: "#ffffff",
+    opacity: 0.06,
+    glowA: "rgba(255,255,255,0.03)",
+    glowB: "rgba(34,211,238,0.04)",
   },
   glass: {
     card: { intensity: 70, bg: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.13)", radius: 20 },
@@ -150,6 +243,48 @@ export const LIGHT: Palette = {
     rose: "#D33D92",
     hoverPink: "#BD2F7F",
     contrast: "#FFFFFF",
+    green400: "#12A150",
+    emerald500: "#12A150",
+    teal300: "#0D74D4",
+    amber400: "#C2620A",
+    sky500: "#0D74D4",
+    indigo500: "#6D3FE0",
+  },
+  chat: {
+    canvas: "#EDE7F6",
+    bubbleIn: "#FFFFFF",
+    bubbleInBorder: "rgba(22,23,44,0.05)",
+    bubbleOut: "#E8E0FD",
+    bubbleOutBorder: "rgba(109,63,224,0.13)",
+    bubbleText: "#16172C",
+    meta: "#767D9D",
+    chrome: "rgba(255,255,255,0.92)",
+    chromeBorder: "rgba(22,23,44,0.06)",
+    field: "#FFFFFF",
+    recordingBg: "#FFFFFF",
+    ctrl: "rgba(22,23,44,0.05)",
+    ctrlText: "#3C4262",
+    danger: "#E11D48",
+    dangerSoft: "rgba(225,29,72,0.08)",
+    icon: "#5F6684",
+    iconHover: "rgba(22,23,44,0.05)",
+    chip: "rgba(255,255,255,0.92)",
+    chipText: "#5F6684",
+    quoteBg: "rgba(109,63,224,0.06)",
+    quoteText: "#4B5273",
+  },
+  blobs: {
+    1: "rgba(109,63,224,0.16)",
+    2: "rgba(37,99,235,0.12)",
+    3: "rgba(211,61,146,0.10)",
+    gridLine: "rgba(22,23,44,0.04)",
+    alpha: 0.4,
+  },
+  doodles: {
+    color: "#16172C",
+    opacity: 0.05,
+    glowA: "rgba(109,63,224,0.03)",
+    glowB: "rgba(37,99,235,0.04)",
   },
   glass: {
     card: { intensity: 70, bg: "rgba(255,255,255,0.72)", border: "rgba(22,23,44,0.09)", radius: 20 },
@@ -182,6 +317,10 @@ export let GRADIENT_TEXT: [string, string, string] = DARK.gradientText;
 export const GRADIENT_START = { x: 0, y: 0 };
 export const GRADIENT_END = { x: 1, y: 0 };
 
+export let CHAT: ChatColors = DARK.chat;
+export let BLOBS: BlobColors = DARK.blobs;
+export let DOODLES: DoodleColors = DARK.doodles;
+
 /* ------------------------------------------------------------------ */
 /* Hooks                                                              */
 /* ------------------------------------------------------------------ */
@@ -211,6 +350,9 @@ export function applyPalette(palette: Palette): void {
     border: palette.glass.card.border,
     borderStrong: palette.colors.borderStrong,
   };
+  CHAT = palette.chat;
+  BLOBS = palette.blobs;
+  DOODLES = palette.doodles;
   GRADIENT_COLORS = palette.gradientPrimary;
   GRADIENT_TEXT = palette.gradientText;
   paletteVersion += 1;
@@ -291,3 +433,70 @@ export function glow(color: string, radius: number = 20, opacity: number = 0.5) 
     },
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* Glass Levels — Spec §5 (three intentional levels)                  */
+/* ------------------------------------------------------------------ */
+
+export const GLASS_LEVELS = {
+  subtle: {
+    // Headers, navigation, small controls, inputs
+    blurIntensity: 24,
+    backgroundDark: "rgba(18,18,26,0.42)",
+    backgroundLight: "rgba(255,255,255,0.52)",
+    borderDark: "rgba(255,255,255,0.08)",
+    borderLight: "rgba(22,23,44,0.07)",
+    shadowOpacity: 0.12,
+  },
+  medium: {
+    // Cards, hero containers, feed posts, profile panels
+    blurIntensity: 36,
+    backgroundDark: "rgba(18,18,26,0.64)",
+    backgroundLight: "rgba(255,255,255,0.72)",
+    borderDark: "rgba(255,255,255,0.10)",
+    borderLight: "rgba(22,23,44,0.09)",
+    shadowOpacity: 0.18,
+  },
+  strong: {
+    // Modals, bottom sheets, menus, call overlays
+    blurIntensity: 52,
+    backgroundDark: "rgba(16,16,24,0.86)",
+    backgroundLight: "rgba(255,255,255,0.92)",
+    borderDark: "rgba(255,255,255,0.14)",
+    borderLight: "rgba(22,23,44,0.12)",
+    shadowOpacity: 0.26,
+  },
+} as const;
+
+export const SHADOWS = {
+  soft: Platform.select({
+    ios: { shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    android: { elevation: 2 },
+    default: {},
+  }),
+  medium: Platform.select({
+    ios: { shadowColor: "#000000", shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
+    android: { elevation: 4 },
+    default: {},
+  }),
+  strong: Platform.select({
+    ios: { shadowColor: "#000000", shadowOpacity: 0.34, shadowRadius: 26, shadowOffset: { width: 0, height: 16 } },
+    android: { elevation: 8 },
+    default: {},
+  }),
+  glowCyan: Platform.select({
+    ios: { shadowColor: "#22D3EE", shadowOpacity: 0.32, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
+    android: { elevation: 6 },
+    default: {},
+  }),
+} as const;
+
+export const MOTION = {
+  instant: 110,
+  fast: 170,
+  base: 260,
+  slow: 420,
+  slower: 640,
+  stagger: 55,
+  staggerHero: 75,
+} as const;

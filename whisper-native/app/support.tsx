@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
+import { BlurView } from "expo-blur";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Field } from "@/components/Input";
@@ -78,6 +79,7 @@ export default function ContactSupport() {
 
         {submitted ? (
           <View style={[styles.card, styles.doneCard]}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
             <Ionicons name="checkmark-circle" size={46} color={COLORS.green400} />
             <Text style={styles.doneTitle}>Message ready to send</Text>
             <Text style={styles.doneBody}>
@@ -87,6 +89,7 @@ export default function ContactSupport() {
           </View>
         ) : (
           <View style={styles.card}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
             <Text style={styles.label}>What&apos;s it about?</Text>
             <View style={styles.chips}>
               {CATEGORIES.map((c) => {
@@ -184,6 +187,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: GLASS.background,
     borderWidth: 1,
     borderColor: GLASS.border,
+    overflow: "hidden",
     ...CARD_SHADOW,
   },
 

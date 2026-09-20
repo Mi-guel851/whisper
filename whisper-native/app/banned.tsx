@@ -1,5 +1,6 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -12,7 +13,7 @@ import { formatBanExpiry, useBanStatus } from "@/lib/bans";
 import { apiBase } from "@/lib/feed";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The banned screen — the native port of the web app's `app/banned/page.tsx`.
@@ -59,6 +60,7 @@ export default function Banned() {
           <Text style={styles.checking}>Checking your account…</Text>
         ) : !banned ? (
           <View style={styles.card}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
             <View style={styles.markWrap}>
               <GhostMark size={40} />
             </View>
@@ -77,6 +79,7 @@ export default function Banned() {
           </View>
         ) : (
           <Animated.View entering={FadeInDown.duration(420)} style={styles.card}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
             <View style={[styles.markWrap, styles.bannedMark]}>
               <Ionicons name="shield" size={34} color={COLORS.danger} />
             </View>
@@ -133,6 +136,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: COLORS.card,
+      overflow: "hidden",
       padding: 26,
     },
     markWrap: {

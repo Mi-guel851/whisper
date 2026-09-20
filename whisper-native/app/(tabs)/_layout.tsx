@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import TermsModal from "@/components/TermsModal";
+import { GhostMark } from "@/components/Logo";
 import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS, GLASS } from "@/lib/theme";
 
 /**
@@ -38,13 +39,24 @@ export default function TabsLayout() {
   );
 }
 
-const ITEMS = [
+/* `iconOn`/`iconOff` are typed as real glyph names, so a typo is a compile
+   error rather than a blank square on the device. The Whispers tab is the one
+   exception: its resting state is the app's own ghost mark (the same rule
+   `components/TabIcon.tsx` documents), so it carries an Ionicon only for the
+   focused, gradient-masked state. */
+const ITEMS: {
+  name: string;
+  label: string;
+  iconOn: keyof typeof Ionicons.glyphMap;
+  iconOff: keyof typeof Ionicons.glyphMap;
+  ghostWhenIdle?: boolean;
+}[] = [
   { name: "feed", label: "Home", iconOn: "home", iconOff: "home-outline" },
   { name: "discover", label: "Discover", iconOn: "compass", iconOff: "compass-outline" },
   { name: "dms", label: "Inbox", iconOn: "chatbubble-ellipses", iconOff: "chatbubble-ellipses-outline" },
-  { name: "notifications", label: "Whispers", iconOn: "ghost", iconOff: "ghost-outline" },
+  { name: "notifications", label: "Whispers", iconOn: "notifications", iconOff: "notifications-outline", ghostWhenIdle: true },
   { name: "profile", label: "Profile", iconOn: "person", iconOff: "person-outline" },
-] as const;
+];
 
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const styles = useStyles(makeStyles);
@@ -121,7 +133,7 @@ function TabButton({
           {focused ? (
             <MaskedView
               style={styles.iconMask}
-              maskElement={<Ionicons name={item.iconOn as any} size={22} color="black" />}
+              maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
             >
               <LinearGradient
                 colors={GRADIENT_COLORS}
@@ -130,8 +142,12 @@ function TabButton({
                 style={StyleSheet.absoluteFill}
               />
             </MaskedView>
+          ) : item.ghostWhenIdle ? (
+            <View style={styles.iconMask}>
+              <GhostMark size={22} />
+            </View>
           ) : (
-            <Ionicons name={item.iconOff as any} size={22} color="rgba(255,255,255,0.5)" />
+            <Ionicons name={item.iconOff} size={22} color="rgba(255,255,255,0.5)" />
           )}
         </Animated.View>
 

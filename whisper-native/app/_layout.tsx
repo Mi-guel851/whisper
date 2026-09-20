@@ -325,6 +325,7 @@ function RootShell() {
       <Stack.Screen name="feedback" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="analytics" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="activity-log" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="blocklist" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="call" options={{ animation: "fade" }} />
       <Stack.Screen name="favorites" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="admin" options={{ animation: "slide_from_right" }} />

@@ -30,14 +30,14 @@ import {
   type RelatedUserIds,
   type MatchCandidate,
 } from "@/lib/friends";
-import { blockUser } from "@/lib/blocks";
+import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { useAnonName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { CARD_SHADOW, COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 const PAGE_SIZE = 12;
@@ -113,7 +113,28 @@ export default function Friends() {
      does NOT exclude friends here: the people online are overwhelmingly the
      ones already added, and filtering them made the tab read empty in a full
      room. The row's action changes instead: Message vs Add Friend. */
-  const activeNow = useMemo(() => [...onlineIds].filter((id) => id !== userId), [onlineIds, userId]);
+  /* The roster minus paused friendships: the rows survive a block on purpose
+     (202609190003), but rendering one here would show a blocked person as a
+     friend you can message — the one thing a block must not do. */
+  const blockedIds = related?.blockedUserIds ?? new Set<string>();
+  const activeNow = useMemo(
+    () => [...onlineIds].filter((id) => id !== userId && !blockedIds.has(id)),
+    [onlineIds, userId, blockedIds]
+  );
+  const liveFriends = useMemo(
+    () => friends.filter((row) => !blockedIds.has(row.friend_id)),
+    [friends, blockedIds]
+  );
+  const liveRequests = useMemo(
+    () =>
+      [
+        ...incoming.map((row) => ({ kind: "in" as const, row })),
+        ...outgoing.map((row) => ({ kind: "out" as const, row })),
+      ].filter((entry) =>
+        !blockedIds.has(entry.kind === "in" ? entry.row.sender_id : entry.row.receiver_id)
+      ),
+    [incoming, outgoing, blockedIds]
+  );
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
   const pendingIdSet = useMemo(
     () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
@@ -131,6 +152,12 @@ export default function Friends() {
   const [menuTarget, setMenuTarget] = useState<{ kind: "friend" | "incoming" | "outgoing" | "suggested"; id: string; requestId?: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [confirmBlock, setConfirmBlock] = useState<string | null>(null);
+
+  /* Blocked accounts — the hub keeps its own list, so a pause can be lifted
+     without leaving the screen that just showed the friendship disappear. */
+  const [myBlocked, setMyBlocked] = useState<string[]>([]);
+  const [blockedSheet, setBlockedSheet] = useState(false);
+  const [unblockBusy, setUnblockBusy] = useState<string | null>(null);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null) => {
@@ -162,6 +189,7 @@ export default function Friends() {
       setIncoming(requests.incoming);
       setOutgoing(requests.outgoing);
       setRelated(relatedIds);
+      setMyBlocked([...(await fetchBlockedIds(userId))]);
       await loadPeople(discoverPage, relatedIds);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Could not load friends.", { variant: "error" });
@@ -400,7 +428,25 @@ export default function Friends() {
 
   if (loading) return <LoadingScreen label="Finding people" />;
 
-  const requestCount = incoming.length;
+  const requestCount = liveRequests.filter((entry) => entry.kind === "in").length;
+
+  /* Lifting a pause from the hub itself — the friendship the block was holding
+     comes back the moment the RPC answers, which the toast names. */
+  const doUnblock = async (id: string) => {
+    if (!userId || unblockBusy) return;
+    setUnblockBusy(id);
+    const result = await unblockUser(id);
+    if (result.ok) {
+      showToast(
+        result.friendshipRestored ? "Unblocked — your friendship is live again." : "Unblocked.",
+        { variant: "success" }
+      );
+      await refreshAll();
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+    setUnblockBusy(null);
+  };
 
   return (
     <Screen edges={["top", "left", "right"]}>
@@ -416,6 +462,22 @@ export default function Friends() {
           size="sm"
           onPress={() => void invite()}
         />
+        <Pressable
+          onPress={() => {
+            vibrate();
+            setBlockedSheet(true);
+          }}
+          style={styles.blockedButton}
+          accessibilityRole="button"
+          accessibilityLabel="Blocked accounts"
+        >
+          <Ionicons name="ban-outline" size={18} color={COLORS.muted} />
+          {myBlocked.length > 0 ? (
+            <View style={styles.blockedBadge}>
+              <Text style={styles.blockedBadgeText}>{myBlocked.length}</Text>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
       <View style={styles.tabs}>
@@ -444,7 +506,7 @@ export default function Friends() {
 
       {tab === "friends" ? (
         <FlatList
-          data={friends}
+          data={liveFriends}
           keyExtractor={(row) => row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListEmptyComponent={
@@ -456,6 +518,7 @@ export default function Friends() {
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
+              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
               <View style={styles.personRow}>
                 <View>
                   <Avatar authorId={item.friend_id} size={44} imageUrl={item.friend?.avatar_url} />
@@ -494,7 +557,7 @@ export default function Friends() {
 
       {tab === "requests" ? (
         <FlatList<RequestEntry>
-          data={[...incoming.map((r) => ({ kind: "in" as const, row: r })), ...outgoing.map((r) => ({ kind: "out" as const, row: r }))]}
+          data={liveRequests}
           keyExtractor={(entry) => entry.row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListEmptyComponent={
@@ -509,6 +572,7 @@ export default function Friends() {
             const busy = busyId === item.row.id;
             return (
               <View style={styles.card}>
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <Avatar
                     authorId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
@@ -597,6 +661,7 @@ export default function Friends() {
             const isPending = pendingIdSet.has(id);
             return (
               <View style={styles.card}>
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <View>
                     <Avatar authorId={id} size={44} />
@@ -718,6 +783,7 @@ export default function Friends() {
           renderItem={({ item }) => {
             return (
               <View style={styles.card}>
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <Avatar authorId={item.id} size={44} imageUrl={item.avatar_url} />
                   <View style={styles.personText}>
@@ -805,13 +871,42 @@ export default function Friends() {
       <ConfirmSheet
         visible={!!confirmBlock}
         title="Block user?"
-        message="They can't whisper, call or request you. Any friendship between you ends now."
+        message="They can't whisper, call or request you while it stands. Your friendship is paused, not deleted — unblocking brings it straight back."
         confirmLabel="Block"
         destructive
         busy={!!busyId}
         onConfirm={() => confirmBlock && void blockPerson(confirmBlock)}
         onCancel={() => setConfirmBlock(null)}
       />
+
+      <Sheet visible={blockedSheet} onClose={() => setBlockedSheet(false)} title="Blocked accounts">
+        <View style={{ paddingBottom: 12, gap: 12 }}>
+          <Text style={styles.blockedHint}>
+            A block pauses messages and calls — it doesn&apos;t erase the friendship. Unblock and it
+            picks up where it left off.
+          </Text>
+          {myBlocked.length === 0 ? (
+            <Text style={styles.blockedHint}>No blocked accounts.</Text>
+          ) : (
+            myBlocked.map((id) => (
+              <View key={id} style={styles.blockedRow}>
+                <Avatar authorId={id} size={40} />
+                <View style={{ flex: 1 }}>
+                  <AnonName userId={id} style={styles.personName} />
+                  <Text style={styles.personSub}>Friendship paused</Text>
+                </View>
+                <GradientButton
+                  label={unblockBusy === id ? "…" : "Unblock"}
+                  variant="glass"
+                  size="sm"
+                  onPress={() => void doUnblock(id)}
+                  style={{ minWidth: 96 }}
+                />
+              </View>
+            ))
+          )}
+        </View>
+      </Sheet>
     </Screen>
   );
 }
@@ -846,7 +941,7 @@ function FindMatchSection({
       <Pressable onPress={onScan}>
         <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.radarCard}>
           <View style={styles.radarIcon}>
-            <Ionicons name="radar-outline" size={28} color={COLORS.cyan} />
+            <Ionicons name="scan-outline" size={28} color={COLORS.cyan} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.radarTitle}>Find a Match</Text>
@@ -951,7 +1046,40 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: GLASS.background,
     borderWidth: 1,
     borderColor: GLASS.border,
+    overflow: "hidden",
     ...CARD_SHADOW,
+  },
+
+  blockedButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: GLASS.background,
+  },
+  blockedBadge: {
+    position: "absolute",
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.danger,
+  },
+  blockedBadgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "900" },
+  blockedHint: { color: COLORS.muted, fontSize: 13, lineHeight: 19 },
+  blockedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
   },
   onlineDot: {
     position: "absolute",

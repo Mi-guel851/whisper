@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
+import { BlurView } from "expo-blur";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Screen } from "@/components/Screen";
@@ -25,6 +26,7 @@ export default function Favorites() {
         </Pressable>
 
         <View style={styles.card}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
           <View style={styles.mark}>
             <Ionicons name="heart-outline" size={30} color={COLORS.pink} />
           </View>
@@ -64,6 +66,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: GLASS.background,
     borderWidth: 1,
     borderColor: GLASS.border,
+    overflow: "hidden",
     ...CARD_SHADOW,
   },
   mark: {

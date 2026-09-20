@@ -1,5 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
+import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,7 +35,7 @@ import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 /**
@@ -228,6 +229,7 @@ export default function CreatorConsole() {
             <Animated.View entering={FadeInUp.duration(360)}>
               {/* The composer */}
               <View style={styles.card}>
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <View style={styles.identityRow}>
                   <Avatar authorId={userId ?? ""} size={40} official />
                   <View style={styles.identityText}>
@@ -402,6 +404,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: COLORS.card,
+      overflow: "hidden",
       padding: 14,
       gap: 12,
     },

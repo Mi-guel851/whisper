@@ -1,26 +1,30 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, router } from "expo-router";
-import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { View, StyleSheet, Text, Pressable, Platform } from "react-native";
+import { router } from "expo-router";
+import { useEffect, useSyncExternalStore } from "react";
+import { StyleSheet, View } from "react-native";
 import { BlurView } from "expo-blur";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { callSession } from "@/lib/calls/callSession";
 import { useAnonName } from "@/lib/identity";
-import { COLORS, useStyles, GLASS, GRADIENT_COLORS } from "@/lib/theme";
-import { Avatar } from "@/components/Avatar";
+import { GLASS, useStyles } from "@/lib/theme";
 import InCallSheet from "@/components/calls/InCallSheet";
 import IncomingCallOverlay from "@/components/calls/IncomingCallOverlay";
 
 /**
  * WHISPER NATIVE 3.0 — Dedicated Call Screen
- * Replaces the intent handler with a full-featured premium call UI.
+ *
+ * The route is deliberately thin: it resolves the peer's anonymous name and
+ * hands the state to one of the two call surfaces. `InCallSheet` owns the
+ * active/ringing UI (timer, mute, speaker, hang up) and `IncomingCallOverlay`
+ * owns the accept/decline ring, so this screen has no call state of its own to
+ * drift out of step with the session.
+ *
+ * The frosted veil is what makes a call read as a surface over the app rather
+ * than a black page: full-bleed blur plus a dark wash, with the sheet's own
+ * glass stacked on top.
  */
 
 export default function CallScreen() {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot);
 
   const peerId = call.peerId;
@@ -28,57 +32,54 @@ export default function CallScreen() {
   const name = call.peerName || fallbackName || "Anonymous Friend";
   const avatarUrl = call.peerAvatar;
 
-  // Auto-exit if call becomes idle
+  const status = call.status;
+
+  /* The session ends the call for both sides; the screen follows it out rather
+     than stranding the user on a dead surface. */
   useEffect(() => {
-    if (call.status === "idle") {
-      router.back();
-    }
-  }, [call.status]);
+    if (status === "idle") router.back();
+  }, [status]);
 
-  const onAccept = () => callSession.accept();
-  const onDecline = () => callSession.decline();
-  const onHangUp = () => callSession.hangUp();
-  const onToggleMute = () => callSession.toggleMute();
-  const onToggleSpeaker = () => callSession.toggleSpeaker();
-  const onMinimize = () => {
-      callSession.setMinimized(true);
-      router.back();
-  };
-
-  if (call.status === "idle") return null;
+  if (status === "idle") return null;
 
   return (
     <View style={styles.root}>
-      {call.status === "incoming" ? (
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, styles.veil]} pointerEvents="none" />
+
+      {status === "incoming" ? (
         <IncomingCallOverlay
-            name={name}
-            avatarUrl={avatarUrl}
-            onAccept={onAccept}
-            onDecline={onDecline}
+          name={name}
+          avatarUrl={avatarUrl}
+          onAccept={() => callSession.accept()}
+          onDecline={() => callSession.decline()}
         />
       ) : (
         <InCallSheet
           name={name}
           avatarUrl={avatarUrl}
-          status={call.status as any}
+          /* Narrowed by the branch above: everything left is a live call. */
+          status={status}
           startedAt={call.startedAt}
           muted={call.muted}
           speakerSupported={call.speakerSupported}
           speakerOn={call.speakerOn}
           remoteStreamUrl={call.remoteStreamUrl}
-          onToggleMute={onToggleMute}
-          onToggleSpeaker={onToggleSpeaker}
-          onHangUp={onHangUp}
-          onMinimize={onMinimize}
+          onToggleMute={() => callSession.toggleMute()}
+          onToggleSpeaker={() => callSession.toggleSpeaker()}
+          onHangUp={() => callSession.hangUp()}
+          onMinimize={() => {
+            callSession.setMinimized(true);
+            router.back();
+          }}
         />
       )}
     </View>
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: "#000000",
-  },
-});
+const makeStyles = () =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: "#000000" },
+    veil: { backgroundColor: "rgba(4,4,10,0.62)" },
+  });

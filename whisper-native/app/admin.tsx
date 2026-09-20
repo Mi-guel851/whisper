@@ -2,6 +2,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useState } from "react";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -25,7 +26,7 @@ import {
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The admin console — the native door to the web panel's announcements admin
@@ -192,6 +193,7 @@ export default function AdminConsole() {
             />
           ) : !unlocked ? (
             <Animated.View entering={FadeInDown.duration(300)} style={styles.card}>
+              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
               <Text style={styles.cardTitle}>Admin PIN</Text>
               <Text style={styles.cardSub}>The second factor. Verified against the server, kept in memory only.</Text>
               <TextInput
@@ -219,6 +221,7 @@ export default function AdminConsole() {
             <>
               {/* Composer */}
               <View style={styles.card}>
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                 <Text style={styles.cardTitle}>New announcement</Text>
 
                 <View style={styles.chipRow}>
@@ -344,6 +347,7 @@ export default function AdminConsole() {
                 ) : (
                   announcements.map((row) => (
                     <View key={row.id} style={styles.announcement}>
+                      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
                       <View style={styles.announcementHead}>
                         <Text style={styles.announcementKind}>{row.kind}</Text>
                         <Text style={styles.announcementState}>{row.state}</Text>
@@ -424,6 +428,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: COLORS.card,
+      overflow: "hidden",
       padding: 14,
       gap: 12,
     },
@@ -474,6 +479,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: COLORS.card,
+      overflow: "hidden",
       padding: 12,
       gap: 5,
     },
