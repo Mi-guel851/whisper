@@ -227,40 +227,39 @@ export default function ProfilePage() {
 
       {/* ── ACTION BUTTONS ──────────────────────────────────────── */}
       <motion.div variants={staggerItem} className="flex gap-2" style={{ marginTop: 12 }}>
+        {/* Profile action buttons: COLOURED and CASED, never a stroke. The
+            primary CTA is a filled brand gradient with white type — the same
+            treatment as the Edit-profile Save button — and the icon buttons
+            are solid elevated tiles with full-ink icons, visible in both
+            themes. */}
         <Link
           href="/analytics"
-          className="flex h-10 flex-1 items-center justify-center gap-1.5 font-semibold transition-opacity hover:opacity-90"
+          className="flex h-11 flex-1 items-center justify-center gap-1.5 font-bold transition-opacity hover:opacity-90"
           style={{
-            borderRadius: 12,
-            border: "1px solid transparent",
+            borderRadius: 14,
             background:
-              "linear-gradient(var(--theme-card), var(--theme-card)) padding-box, linear-gradient(to right, var(--theme-accent-from), var(--theme-accent-purple)) border-box",
+              "linear-gradient(100deg, var(--theme-accent-purple) 0%, var(--theme-accent-to) 45%, var(--theme-accent-from) 100%)",
+            color: "#ffffff",
             fontSize: 13.5,
+            textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
+            boxShadow:
+              "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
           }}
         >
-          <BarChart3 size={15} style={{ color: "var(--theme-accent-purple)" }} aria-hidden />
-          <span
-            style={{
-              background:
-                "linear-gradient(to right, var(--theme-accent-from), var(--theme-accent-purple))",
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              color: "transparent",
-            }}
-          >
-            My Analytics
-          </span>
+          <BarChart3 size={15} aria-hidden />
+          My Analytics
         </Link>
 
         <Link
           href="/settings"
           aria-label="Notification settings"
-          className="grid h-10 w-10 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
+          className="grid h-11 w-11 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
           style={{
-            borderRadius: 12,
-            background: "var(--fill-1)",
-            border: "1px solid var(--hairline)",
-            color: "var(--theme-text-secondary)",
+            borderRadius: 14,
+            background: "var(--theme-elevated)",
+            border: "1px solid var(--theme-border)",
+            color: "var(--theme-text)",
+            boxShadow: "var(--elev-1)",
           }}
         >
           <Bell size={16} aria-hidden />
@@ -272,12 +271,13 @@ export default function ProfilePage() {
           onClick={() => setOptionsOpen(true)}
           whileTap={reduced ? undefined : { scale: 0.96 }}
           transition={spring.snappy}
-          className="grid h-10 w-10 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
+          className="grid h-11 w-11 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
           style={{
-            borderRadius: 12,
-            background: "var(--fill-1)",
-            border: "1px solid var(--hairline)",
-            color: "var(--theme-text-secondary)",
+            borderRadius: 14,
+            background: "var(--theme-elevated)",
+            border: "1px solid var(--theme-border)",
+            color: "var(--theme-text)",
+            boxShadow: "var(--elev-1)",
           }}
         >
           <MoreHorizontal size={17} aria-hidden />

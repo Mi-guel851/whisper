@@ -270,7 +270,15 @@ console.log("verification routes");
 const applyRoute = await read("app/api/verification/apply/route.ts");
 assert.ok(applyRoute.includes("auth.getUser(accessToken)"), "session verified server-side");
 assert.ok(applyRoute.includes("purchase_verification_application"), "atomic RPC, not client coins");
-assert.ok(!applyRoute.includes("req.json()"), "no client-controlled body");
+/* The auto-renew feature (202609190005) legitimately reads ONE boolean
+   preference from the body. The security property is not "no body" but
+   "nothing money- or identity-flavoured arrives from the client": the debit
+   is fixed inside the RPC and the user is bound to the JWT. */
+assert.ok(
+  /body\?\.auto_renew === true/.test(applyRoute) &&
+    !/body\?\.(amount|price|coins?|balance|user_id|target_user)\b/.test(applyRoute),
+  "body carries only the auto_renew preference, never price or identity"
+);
 assert.ok(applyRoute.includes("You don't have enough coins"), "insufficient-coin voice");
 assert.ok(applyRoute.includes("already have a verification application under review"));
 console.log("  ok   /api/verification/apply: session check, atomic RPC, human errors");

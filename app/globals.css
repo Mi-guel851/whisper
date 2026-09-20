@@ -2525,8 +2525,12 @@ html.viewport-locked body {
   padding: 0;
 }
 
+/* The label colour is the shared semantic ink token — an earlier rule read an
+   undefined custom property with a #fff fallback, which left Pin / Mark as
+   unread white-on-white in the light theme. --theme-text is defined for both
+   themes, so the menu is legible everywhere. */
 .chat-menu-item {
-  color: var(--theme-text-primary, #fff);
+  color: var(--theme-text);
   transition: background-color var(--dur-instant) var(--ease-out-quint);
   -webkit-tap-highlight-color: transparent;
 }
@@ -5192,7 +5196,6 @@ html.is-native-app [data-download-app] {
   color: var(--theme-text);
   background: var(--theme-surface-solid);
   border: 1px solid var(--theme-border-strong);
-  border-bottom: 0;
   box-shadow: var(--elev-5), var(--elev-rim);
 }
 

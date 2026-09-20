@@ -323,12 +323,18 @@ export default function VerificationModal({
         aria-label="Auto-renew verification"
         onClick={() => void toggleAutoRenew()}
         disabled={savingAutoRenew || phase === "applying"}
-        className={`no-press relative box-border h-6 w-11 shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-50 ${
-          autoRenew ? "bg-purple-500" : "bg-white/15"
-        }`}
+        /* Theme tokens, not literal whites: a white track and knob vanished
+           on the light panel. The off track is the shared fill, the on track
+           the brand purple, and the knob the theme ink — visible in both
+           themes. */
+        className="no-press relative box-border h-6 w-11 shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-50"
+        style={{
+          background: autoRenew ? "var(--theme-accent-purple)" : "var(--fill-4)",
+        }}
       >
         <motion.span
-          className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow"
+          className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full shadow"
+          style={{ background: "var(--theme-text)" }}
           animate={{ x: autoRenew ? 20 : 0 }}
           transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 30 }}
         />

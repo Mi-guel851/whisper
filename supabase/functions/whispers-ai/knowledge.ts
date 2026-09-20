@@ -136,7 +136,7 @@ Transaction history sits below Buy Coins on the same screen — purchases, spend
   chat: {
     keywords: ["chat", "chats", "conversation", "dm", "direct message", "unlock chat", "voice", "voice note", "view once", "typing", "ticks", "pin", "inbox"],
     text: `Chats: the Inbox tab lists private conversations. Everyone appears under an anonymous name, so a chat doesn't expose identities. Rows show the last message, a timestamp, unread count, a green dot when the other person is online, "typing…" while they type, and delivery/read ticks on your own messages. There's a search box, and a strip of friends across the top to start a new chat.
-Inside a chat: your first 100 messages in each conversation are free; after that the chat is paywalled and you must unlock it once for 40 coins, which is permanent and lets you send unlimited messages, photos and voice notes. Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.`,
+Inside a chat: your first 100 messages in each conversation are free; after that the chat is paywalled and unlocking it costs 40 coins, once — the unlock is permanent and lets you send unlimited messages, photos and voice notes. Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.`,
   },
 
   friends: {
