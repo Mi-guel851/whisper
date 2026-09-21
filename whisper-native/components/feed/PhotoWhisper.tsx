@@ -36,7 +36,7 @@ export function PhotoWhisper({
   preview: string | null;
   state: FeedImageState;
   isAuthor: boolean;
-  onOpen: () => void;
+  onOpen?: () => void;
   /** The claimed photo, once the route has answered. */
   openUri?: string | null;
 }) {
@@ -54,14 +54,16 @@ export function PhotoWhisper({
   return (
     <Pressable
       onPress={state === "locked" ? onOpen : undefined}
-      disabled={state !== "locked"}
+      disabled={state !== "locked" || !onOpen}
       style={styles.wrap}
-      accessibilityRole={state === "locked" ? "button" : "image"}
+      accessibilityRole={state === "locked" && onOpen ? "button" : "image"}
       accessibilityLabel={
         state === "locked"
           ? isAuthor
             ? "Your photo whisper"
-            : "Photo whisper — tap to view once"
+            : onOpen
+              ? "Photo whisper — tap to view once"
+              : "Photo whisper"
           : state === "spent"
             ? "Viewed photo whisper"
             : "Photo unavailable"

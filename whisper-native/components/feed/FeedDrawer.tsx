@@ -133,6 +133,8 @@ export function FeedDrawer({
       requestAnimationFrame(() =>
         router.push({ pathname: "/whisper-detail", params: { postId: pick.id } })
       );
+    } catch {
+      showToast("Couldn't find a whisper right now.", { variant: "error" });
     } finally {
       setSurprising(false);
     }

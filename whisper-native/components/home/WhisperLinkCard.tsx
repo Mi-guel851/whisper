@@ -34,7 +34,10 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (usernameProp) return;
+      if (usernameProp) {
+        setUsername(usernameProp);
+        return;
+      }
       if (!userId) return;
       const { data } = await supabase.from("profiles").select("username").eq("id", userId).maybeSingle();
       if (!cancelled && data?.username) setUsername(data.username as string);

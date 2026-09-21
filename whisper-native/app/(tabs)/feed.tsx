@@ -280,6 +280,22 @@ export default function Feed() {
     showToast("Link copied", { variant: "subtle" });
   }, [showToast]);
 
+  const openAuthor = useCallback((post: FeedPost) => {
+    router.push(
+      post.author_id === userId
+        ? "/profile"
+        : { pathname: "/u", params: { userId: post.author_id } }
+    );
+  }, [userId]);
+
+  const openAnalytics = useCallback(() => {
+    router.push("/analytics");
+  }, []);
+
+  const openQuote = useCallback((post: FeedPost) => {
+    router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+  }, []);
+
   const openThread = useCallback(async (post: FeedPost) => {
     if (threads[post.id]) {
       setThreads((v) => { const n = { ...v }; delete n[post.id]; return n; });
@@ -302,19 +318,24 @@ export default function Feed() {
     const token = session?.access_token;
     if (!body || !token || replyBusy) return;
     setReplyBusy(true);
-    const result = await createFeedPost({ body, parentPostId: parent.id }, token);
-    setReplyBusy(false);
-    if ("error" in result) {
-      showToast(result.error, { variant: "error" });
-      return;
+    try {
+      const result = await createFeedPost({ body, parentPostId: parent.id }, token);
+      if ("error" in result) {
+        showToast(result.error, { variant: "error" });
+        return;
+      }
+      setThreads((v) => ({ ...v, [parent.id]: [...(v[parent.id] ?? []), result.post] }));
+      seed([result.post], userId ?? "");
+      noteReply(parent.id);
+      setReplyDraft("");
+      setReplyTo(null);
+      vibrate("success");
+      showToast("Reply sent", { variant: "success" });
+    } catch {
+      showToast("Couldn't send that reply. Check your connection and try again.", { variant: "error" });
+    } finally {
+      setReplyBusy(false);
     }
-    setThreads((v) => ({ ...v, [parent.id]: [...(v[parent.id] ?? []), result.post] }));
-    seed([result.post], userId ?? "");
-    noteReply(parent.id);
-    setReplyDraft("");
-    setReplyTo(null);
-    vibrate("success");
-    showToast("Reply sent", { variant: "success" });
   }, [noteReply, replyBusy, replyDraft, seed, session?.access_token, showToast, userId]);
 
   const header = (
@@ -463,6 +484,12 @@ export default function Feed() {
               onToggleRepost={() => void toggleRepost(item)}
               onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })}
               onShare={() => void sharePostLink(item)}
+              onOpenAuthor={() => openAuthor(item)}
+              onOpenAnalytics={openAnalytics}
+              onOpenQuote={() => {
+                const quoted = quotes[item.id];
+                if (quoted) openQuote(quoted);
+              }}
               isRoot={index > 0 || Boolean(dailyQuestion) === false}
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
@@ -489,14 +516,25 @@ export default function Feed() {
                   liked={Boolean(liked[reply.id])}
                   likeCount={likeCounts[reply.id] ?? 0}
                   replyCount={replyCounts[reply.id] ?? 0}
+                  reposted={Boolean(reposted[reply.id])}
+                  repostCount={repostCounts[reply.id] ?? 0}
                   imageState={imageStates[reply.id] ?? "locked"}
+                  openImageUri={imageUris[reply.id] ?? null}
                   pollCounts={pollCounts[reply.id]}
                   pollChoice={pollChoices[reply.id] ?? null}
                   pollPending={Boolean(pollPending[reply.id])}
                   onToggleLike={() => void toggleLike(reply)}
+                  onToggleRepost={() => void toggleRepost(reply)}
                   onVote={(idx: number) => void vote(reply, idx)}
+                  onOpenGallery={() => void openPhoto(reply)}
                   onOpenThread={() => router.push({ pathname: "/whisper-detail", params: { postId: reply.id } })}
+                  onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: reply.id } })}
+                  onOpenAuthor={() => openAuthor(reply)}
+                  onOpenAnalytics={openAnalytics}
+                  onShare={() => void sharePostLink(reply)}
                   onOpenMenu={() => setMenuPost(reply)}
+                  saved={savesAvailable ? Boolean(savedIds[reply.id]) : null}
+                  onToggleSave={() => void toggleSaved(reply)}
                   onTip={() => setTipPost(reply)}
                 />
               </View>
