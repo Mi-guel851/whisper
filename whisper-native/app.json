@@ -42,7 +42,8 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.INTERNET"
+        "android.permission.INTERNET",
+        "android.permission.READ_MEDIA_IMAGES"
       ],
       "softwareKeyboardLayoutMode": "resize",
       "edgeToEdgeEnabled": true,
@@ -77,6 +78,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Whisper needs access to your photos so you can attach one to a chat message."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Whisper needs access to your photos so you can save share cards and received photos.",
+          "savePhotosPermission": "Whisper needs access to your photos so you can save share cards and received photos."
         }
       ],
       [

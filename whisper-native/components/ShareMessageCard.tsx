@@ -1,0 +1,433 @@
+import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import { Image } from "expo-image";
+import * as FileSystem from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
+import * as Sharing from "expo-sharing";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { captureRef } from "react-native-view-shot";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { BLUR_METHOD } from "@/lib/blur";
+import { fetchProfile, whisperLink } from "@/lib/profile";
+import { useSession } from "@/lib/session";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { useToast } from "@/lib/toast";
+
+/**
+ * Native counterpart of the web `ShareMessageCard`.
+ *
+ * It is shared by received whispers, Whisper Games, and the Daily Whisper
+ * prompt. The two parts of the web card remain the same here: an accent-tinted
+ * prompt band and a theme-aware message/photo half. The share/export frame is
+ * also rendered off-screen so the native Save share card action captures the
+ * same 9:16 story composition rather than a screenshot of the modal chrome.
+ */
+
+const DEFAULT_PROMPT = "send me anonymous messages!";
+const DEFAULT_ACCENT = ["#22d3ee", "#8b5cf6", "#ec4899"] as const;
+const STORY_WIDTH = 1080;
+const STORY_HEIGHT = 1920;
+const STORY_PREVIEW_WIDTH = 280;
+
+type Platform = "instagram" | "snapchat" | "whatsapp" | "x" | "tiktok";
+
+const PLATFORMS: { id: Platform; label: string; icon: keyof typeof Ionicons.glyphMap; background: string }[] = [
+  { id: "instagram", label: "Instagram", icon: "logo-instagram", background: "#d9468b" },
+  { id: "snapchat", label: "Snapchat", icon: "logo-snapchat", background: "#f4d21f" },
+  { id: "whatsapp", label: "WhatsApp", icon: "logo-whatsapp", background: "#25d366" },
+  { id: "x", label: "X", icon: "logo-twitter", background: "#111111" },
+  { id: "tiktok", label: "TikTok", icon: "logo-tiktok", background: "#111111" },
+];
+
+export type ShareMessageCardProps = {
+  message: string;
+  imageUrl?: string | null;
+  onClose: () => void;
+  /** The invitation across the colour band. */
+  prompt?: string;
+  /** Two or three colour stops. Games pass the tapped game's gradient. */
+  accent?: readonly string[];
+  /** The recipient's public Whisper link. If omitted, it is resolved from the signed-in profile. */
+  shareUrl?: string;
+  /** Overrides the share caption headline, matching the web card's shareText prop. */
+  shareText?: string;
+};
+
+export default function ShareMessageCard({
+  message,
+  imageUrl,
+  onClose,
+  prompt = DEFAULT_PROMPT,
+  accent = DEFAULT_ACCENT,
+  shareUrl,
+  shareText,
+}: ShareMessageCardProps) {
+  const styles = useStyles(makeStyles);
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { userId } = useSession();
+  const { showToast } = useToast();
+  const captureTarget = useRef<View>(null);
+  const [resolvedUrl, setResolvedUrl] = useState(shareUrl ?? "");
+  const [busy, setBusy] = useState<"card" | "photo" | "share" | null>(null);
+  const [status, setStatus] = useState("");
+  const [mountedImage, setMountedImage] = useState(!imageUrl);
+
+  const colors = useMemo<[string, string, string]>(() => {
+    const stops = accent.length > 0 ? [...accent] : [...DEFAULT_ACCENT];
+    return [stops[0] ?? DEFAULT_ACCENT[0], stops[Math.floor(stops.length / 2)] ?? DEFAULT_ACCENT[1], stops[stops.length - 1] ?? DEFAULT_ACCENT[2]];
+  }, [accent]);
+
+  const dark = GLASS.tint === "dark";
+  const frameWidth = Math.min(Math.max(width - 76, 220), 340);
+  const frameHeight = Math.round((frameWidth * STORY_HEIGHT) / STORY_WIDTH);
+  const shareHeadline = shareText || prompt;
+  const destination = shareUrl || resolvedUrl;
+  const caption = destination ? `${shareHeadline}\n\n${destination}` : shareHeadline;
+
+  useEffect(() => {
+    let alive = true;
+    if (shareUrl) {
+      setResolvedUrl(shareUrl);
+      return () => {
+        alive = false;
+      };
+    }
+    if (!userId) return undefined;
+
+    void fetchProfile(userId).then((profile) => {
+      if (alive && profile?.username) setResolvedUrl(whisperLink(profile.username));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [shareUrl, userId]);
+
+  useEffect(() => {
+    if (!imageUrl) {
+      setMountedImage(true);
+      return;
+    }
+    setMountedImage(false);
+    void Image.prefetch(imageUrl).catch(() => false).finally(() => setMountedImage(true));
+  }, [imageUrl]);
+
+  const cardFrame = useCallback(async () => {
+    if (!captureTarget.current) throw new Error("The share card is not ready yet.");
+    if (imageUrl) {
+      await Image.prefetch(imageUrl);
+    }
+    /* Give expo-image one layout frame after prefetch, so the captured card never
+       contains an empty photo rectangle. */
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    return captureRef(captureTarget, {
+      format: "jpg",
+      quality: 0.9,
+      result: "tmpfile",
+      width: STORY_WIDTH,
+      height: STORY_HEIGHT,
+    });
+  }, [imageUrl]);
+
+  const saveToPhotos = useCallback(
+    async (uri: string, successMessage: string) => {
+      const permission = await MediaLibrary.requestPermissionsAsync(true);
+      if (!permission.granted) {
+        throw new Error("Photo access is off. Turn it on in your settings to save this image.");
+      }
+      await MediaLibrary.createAssetAsync(uri);
+      setStatus(successMessage);
+      showToast(successMessage, { variant: "success" });
+    },
+    [showToast]
+  );
+
+  const handleDownloadCard = async () => {
+    if (busy) return;
+    setBusy("card");
+    setStatus("");
+    try {
+      const uri = await cardFrame();
+      await saveToPhotos(uri, "Share card saved to your photos.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Couldn't save the share card.";
+      setStatus(message);
+      showToast(message, { variant: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDownloadPhoto = async () => {
+    if (!imageUrl || busy) return;
+    setBusy("photo");
+    setStatus("");
+    try {
+      if (!FileSystem.cacheDirectory) throw new Error("Local photo storage is unavailable.");
+      const target = `${FileSystem.cacheDirectory}whisper-photo-${Date.now()}.jpg`;
+      const result = await FileSystem.downloadAsync(imageUrl, target);
+      await saveToPhotos(result.uri, "Original photo saved to your photos.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Couldn't save the original photo.";
+      setStatus(message);
+      showToast(message, { variant: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handlePlatformShare = async (_platform: Platform) => {
+    if (busy) return;
+    setBusy("share");
+    setStatus("");
+    try {
+      const uri = await cardFrame();
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, {
+          dialogTitle: "Share Whisper",
+          mimeType: "image/jpeg",
+          UTI: "public.jpeg",
+        });
+      } else {
+        await Share.share({ title: "Whisper", message: caption, url: uri });
+      }
+    } catch (error) {
+      /* A dismissed native share sheet is not an error to the person using it. */
+      if (error instanceof Error && !/cancel|dismiss/i.test(error.message)) {
+        setStatus("Couldn't open the share sheet. Try saving the card instead.");
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View pointerEvents="none" style={styles.scrimGlow} />
+        <View style={styles.modalColumn}>
+          <View style={styles.closeRow}>
+            <Pressable onPress={onClose} hitSlop={12} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close share message card">
+              <Ionicons name="close" size={19} color={COLORS.text} />
+            </Pressable>
+          </View>
+
+          <View style={styles.glassShell}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(255,255,255,0.13)", "rgba(255,255,255,0.04)", "rgba(168,85,247,0.08)"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+
+            <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
+              <View style={[styles.previewFrame, { width: frameWidth, height: frameHeight }]}>
+                <ShareFrame
+                  message={message}
+                  imageUrl={imageUrl}
+                  prompt={prompt}
+                  colors={colors}
+                  dark={dark}
+                  exportMode={false}
+                  onImageLoad={() => setMountedImage(true)}
+                />
+              </View>
+
+              <View style={styles.platformRow}>
+                {PLATFORMS.map((platform) => (
+                  <Pressable
+                    key={platform.id}
+                    onPress={() => void handlePlatformShare(platform.id)}
+                    disabled={Boolean(busy) || !mountedImage}
+                    style={({ pressed }) => [styles.platformButton, pressed && styles.platformPressed, Boolean(busy) && styles.disabled]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share to ${platform.label}`}
+                  >
+                    <View style={[styles.platformIcon, { backgroundColor: platform.background }]}>
+                      {platform.id === "x" ? (
+                        <Text style={styles.xIcon}>𝕏</Text>
+                      ) : (
+                        <Ionicons name={platform.icon} size={21} color={platform.id === "snapchat" ? "#111111" : "#ffffff"} />
+                      )}
+                    </View>
+                    <Text style={styles.platformLabel} numberOfLines={1}>{platform.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
+                {busy === "card" ? <ActivityIndicator color="#ffffff" /> : <Ionicons name="download-outline" size={18} color="#ffffff" />}
+                <Text style={styles.downloadText}>{busy === "card" ? "Generating..." : "Save share card"}</Text>
+              </Pressable>
+
+              {imageUrl ? (
+                <Pressable onPress={() => void handleDownloadPhoto()} disabled={Boolean(busy) || !mountedImage} style={[styles.photoButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
+                  {busy === "photo" ? <ActivityIndicator color={COLORS.cyan} /> : <Ionicons name="image-outline" size={18} color={COLORS.cyan} />}
+                  <Text style={styles.photoText}>{busy === "photo" ? "Processing..." : "Save original photo"}</Text>
+                </Pressable>
+              ) : null}
+
+              {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
+            </ScrollView>
+          </View>
+        </View>
+
+        {/* This is the story file the web card downloads: glossy black canvas,
+            accent ambient wash, the prompt/message card, and the Whisper mark. It
+            stays mounted outside the modal viewport so captureRef receives the
+            same 1080 by 1920 composition every time. */}
+        <View pointerEvents="none" style={styles.captureHost}>
+          <View ref={captureTarget} collapsable={false} style={styles.captureFrame}>
+            <ShareFrame
+              message={message}
+              imageUrl={imageUrl}
+              prompt={prompt}
+              colors={colors}
+              dark={dark}
+              exportMode
+              onImageLoad={() => setMountedImage(true)}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function ShareFrame({
+  message,
+  imageUrl,
+  prompt,
+  colors,
+  dark,
+  exportMode,
+  onImageLoad,
+}: {
+  message: string;
+  imageUrl?: string | null;
+  prompt: string;
+  colors: [string, string, string];
+  dark: boolean;
+  exportMode: boolean;
+  onImageLoad: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const bodyBackground: [string, string, string] = dark
+    ? ["rgba(255,255,255,0.16)", "rgba(255,255,255,0.085)", "rgba(255,255,255,0.055)"]
+    : ["#ffffff", "#f8f9fd", "#f1f3fa"];
+
+  return (
+    <View style={[styles.storyFrame, exportMode ? styles.storyExport : styles.storyPreview]}>
+      {exportMode ? (
+        <>
+          <LinearGradient colors={["#15161b", "#050507"]} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={[`${colors[0]}24`, "transparent", `${colors[2]}20`]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </>
+      ) : null}
+
+      <View style={[styles.storyContent, exportMode && styles.storyContentExport]}>
+        {exportMode ? <View style={styles.exportSpacerTop} /> : null}
+        <View style={styles.messageCard}>
+          <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promptBand}>
+                <Text style={[styles.promptText, { fontSize: prompt.length > 64 ? 9.5 : prompt.length > 42 ? 10.5 : 12 }]}>{prompt}</Text>
+          </LinearGradient>
+          <LinearGradient colors={bodyBackground} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.messageHalf}>
+            {message ? (
+              <Text
+                style={[
+                  styles.messageText,
+                  { color: dark ? "#ffffff" : "#0b0c14", fontSize: message.length > 220 ? 8 : message.length > 140 ? 10 : message.length > 80 ? 14 : 18 },
+                ]}
+              >
+                {message}
+              </Text>
+            ) : null}
+            {!message && !imageUrl ? <Text style={[styles.emptyMessage, { color: dark ? "rgba(255,255,255,0.55)" : "rgba(11,12,20,0.42)" }]}>No message text</Text> : null}
+            {imageUrl ? (
+              <Image
+                source={{ uri: imageUrl }}
+                style={[styles.receivedImage, { height: message ? 160 : 230 }]}
+                contentFit="contain"
+                onLoad={onImageLoad}
+                accessibilityLabel="Anonymous attachment"
+              />
+            ) : null}
+          </LinearGradient>
+        </View>
+        {exportMode ? (
+          <View style={styles.watermarkBlock}>
+            <View style={styles.watermark}>
+              <Image source={require("../assets/share-card-ghost.png")} style={styles.watermarkGhost} contentFit="cover" />
+              <Image source={require("../assets/share-card-wordmark.png")} style={styles.watermarkWordmark} contentFit="contain" />
+            </View>
+            <Text style={styles.watermarkSub}>anonymous q&a</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = () =>
+  StyleSheet.create({
+    modalRoot: { flex: 1, backgroundColor: "rgba(6,8,24,0.92)" },
+    scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: "rgba(139,92,246,0.26)" },
+    modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
+    closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
+    closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+    glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.06)", shadowColor: "#000000", shadowOpacity: 0.6, shadowRadius: 30, shadowOffset: { width: 0, height: 20 }, elevation: 12 },
+    modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
+    previewFrame: { overflow: "hidden", borderRadius: 25 },
+    platformRow: { width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 4, marginTop: 15 },
+    platformButton: { width: 57, alignItems: "center", gap: 5 },
+    platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
+    platformIcon: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
+    xIcon: { color: "#ffffff", fontSize: 22, fontWeight: "900" },
+    platformLabel: { color: "rgba(255,255,255,0.64)", fontSize: 9.5, fontWeight: "800" },
+    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    downloadText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
+    photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: "rgba(34,211,238,0.08)", borderWidth: 1, borderColor: "rgba(34,211,238,0.25)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    photoText: { color: COLORS.cyan, fontSize: 14, fontWeight: "900" },
+    status: { color: "rgba(255,255,255,0.78)", fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
+    disabled: { opacity: 0.55 },
+    captureHost: { position: "absolute", left: -10000, top: 0, width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
+    captureFrame: { width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
+    storyFrame: { width: "100%", height: "100%", overflow: "hidden" },
+    storyPreview: { backgroundColor: "transparent" },
+    storyExport: { backgroundColor: "#050507" },
+    storyContent: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 28 },
+    storyContentExport: { justifyContent: "flex-start", paddingTop: 18, paddingBottom: 18 },
+    exportSpacerTop: { flex: 1, minHeight: 6 },
+    messageCard: { width: "100%", overflow: "hidden", borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+    promptBand: { minHeight: 64, paddingHorizontal: 15, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
+    promptText: { color: "#ffffff", lineHeight: 14, fontWeight: "900", textAlign: "center" },
+    messageHalf: { minHeight: 86, paddingHorizontal: 15, paddingVertical: 16, alignItems: "center", justifyContent: "center", gap: 10 },
+    messageText: { fontSize: 18, lineHeight: 24, fontWeight: "800", textAlign: "center" },
+    emptyMessage: { fontSize: 10, fontStyle: "italic", fontWeight: "700", textAlign: "center" },
+    receivedImage: { width: "100%", borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
+    watermarkBlock: { alignItems: "center", paddingTop: 12 },
+    watermark: { flexDirection: "row", alignItems: "center", gap: 2 },
+    watermarkGhost: { width: 25, height: 25, borderRadius: 7, borderWidth: 0.5, borderColor: "rgba(255,255,255,0.16)" },
+    watermarkWordmark: { width: 82, height: 28, marginLeft: -4, marginRight: -10 },
+    watermarkSub: { color: "rgba(255,255,255,0.52)", fontSize: 5.5, fontWeight: "700", letterSpacing: 1.3, textTransform: "uppercase", textAlign: "center", marginTop: 4 },
+  });

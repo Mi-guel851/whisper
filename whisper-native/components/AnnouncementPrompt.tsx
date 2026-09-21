@@ -1,12 +1,14 @@
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState } from "react";
-import Animated, { FadeIn, FadeInDown, FadeOutDown, Layout } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The announcement prompt — the native port of the web app's
@@ -61,7 +63,13 @@ export default function AnnouncementPrompt() {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => dismiss(current.id)}>
       <View style={styles.scrim}>
-        <Animated.View entering={FadeInDown.duration(280)} exiting={FadeOutDown.duration(200)} layout={Layout.springify().damping(18)} style={styles.card}>
+        <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} layout={Layout.springify().damping(18)} style={styles.card}>
+          <BlurView
+            intensity={GLASS_LEVELS.strong.blurIntensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={styles.glass}
+          />
           <View style={styles.accentHead}>
             <View style={[styles.accentMark, { backgroundColor: `${meta.color}22` }]}>
               <Ionicons name={meta.icon} size={20} color={meta.color} />
@@ -179,9 +187,14 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: "rgba(18,14,32,0.72)",
       padding: 18,
       gap: 12,
+      overflow: "hidden",
+    },
+    glass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: RADIUS.xl,
     },
     accentHead: { flexDirection: "row", alignItems: "center", gap: 9 },
     accentMark: {

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
+import { CoinReceiptSheet, type CoinReceipt } from "@/components/CoinReceiptSheet";
 import { ConfirmSheet } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { Screen } from "@/components/Screen";
@@ -48,6 +49,7 @@ export default function CoinsScreen() {
   const [buying, setBuying] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
   const [cancelNotice, setCancelNotice] = useState(false);
+  const [receipt, setReceipt] = useState<CoinReceipt | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -119,13 +121,27 @@ export default function CoinsScreen() {
           {transactions.length === 0 ? (
             <View style={styles.emptyHistory}><Text style={styles.emptyText}>No activity yet</Text></View>
           ) : (
-            transactions.map((row) => <TransactionRowItem key={row.id} row={row} />)
+            transactions.map((row) => (
+              <TransactionRowItem
+                key={row.id}
+                row={row}
+                onPress={() => setReceipt({
+                  status: "completed",
+                  amount: row.amount,
+                  typeLabel: transactionTypeLabel(row.transaction_type, row.amount),
+                  detail: row.description || "Wallet activity",
+                  createdAt: row.created_at,
+                  reference: row.reference || row.id,
+                })}
+              />
+            ))
           )}
         </BlurView>
       </ScrollView>
 
       <CoinTipSheet visible={tipOpen} onClose={() => setTipOpen(false)} balance={wallet?.balance ?? null} />
       <ConfirmSheet visible={cancelNotice} title="Cancelled" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
+      <CoinReceiptSheet receipt={receipt} onClose={() => setReceipt(null)} />
     </Screen>
   );
 }
@@ -160,11 +176,18 @@ function PackageCardItem({ pkg, busy, onBuy, index }: any) {
   );
 }
 
-function TransactionRowItem({ row }: any) {
+function transactionTypeLabel(type: string, amount: number) {
+  const normalized = type.toLowerCase();
+  if (normalized.includes("feed") || normalized.includes("post") || amount < 0) return "Coin Spend";
+  if (normalized.includes("purchase") || normalized.includes("topup") || normalized.includes("credit")) return "Coin Purchase";
+  return "Coin Transfer";
+}
+
+function TransactionRowItem({ row, onPress }: { row: any; onPress: () => void }) {
   const styles = useStyles(makeStyles);
   const incoming = row.amount > 0;
   return (
-    <View style={styles.transaction}>
+    <Pressable onPress={onPress} style={styles.transaction} accessibilityRole="button" accessibilityLabel="Open transaction receipt">
        <View style={[styles.transIcon, { backgroundColor: incoming ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.1)" }]}>
           <Ionicons name={incoming ? "arrow-down" : "arrow-up"} size={14} color={incoming ? "#22C55E" : "#EF4444"} />
        </View>
@@ -173,7 +196,7 @@ function TransactionRowItem({ row }: any) {
           <Text style={styles.transTime}>{timeAgo(row.created_at)}</Text>
        </View>
        <Text style={[styles.transAmount, { color: incoming ? "#22C55E" : "rgba(255,255,255,0.6)" }]}>{incoming ? "+" : "-"}{formatCoins(Math.abs(row.amount))}</Text>
-    </View>
+    </Pressable>
   );
 }
 

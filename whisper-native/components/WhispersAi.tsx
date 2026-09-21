@@ -53,11 +53,14 @@ const nextId = () => `ai-${++bubbleSeq}`;
  */
 export function WhispersAi({
   bottomOffset = 0,
+  centered = false,
   showLauncher = true,
   open: openProp,
   onOpenChange,
 }: {
   bottomOffset?: number;
+  /** Center the launcher over the native dock (used by Activity). */
+  centered?: boolean;
   /** Render the floating sparkle launcher (default true — the feed's corner button). */
   showLauncher?: boolean;
   /** Controlled open state. When omitted the panel manages itself, exactly as before. */
@@ -89,7 +92,7 @@ export function WhispersAi({
     bubblesRef.current = bubbles;
   }, [bubbles]);
 
-  /* The panel slides in from the edge its button sits on. */
+  /* The assistant is a centered native glass dialog, not a bottom sheet. */
   const progress = useSharedValue(0);
   const [mounted, setMounted] = useState(false);
 
@@ -106,7 +109,7 @@ export function WhispersAi({
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.9 }));
   const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * 90 }],
+    transform: [{ scale: 0.94 + progress.value * 0.06 }],
     opacity: progress.value,
   }));
 
@@ -185,7 +188,11 @@ export function WhispersAi({
             vibrate("tap");
             setOpen(true);
           }}
-          style={[styles.fabWrap, { bottom: bottomOffset }]}
+          style={[
+            styles.fabWrap,
+            centered ? styles.fabCentered : styles.fabRight,
+            { bottom: bottomOffset },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Ask Whispers AI"
         >
@@ -200,7 +207,7 @@ export function WhispersAi({
         </Pressable>
       )}
 
-      <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)}>
+      <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={styles.root}>
           <Animated.View style={[styles.backdrop, backdropStyle]}>
             <BlurView intensity={24} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
@@ -345,17 +352,20 @@ export function WhispersAi({
 }
 
 const makeStyles = () => StyleSheet.create({
-  fabWrap: { position: "absolute", right: 18 },
+  fabWrap: { position: "absolute" },
+  fabRight: { right: 18 },
+  fabCentered: { left: 0, right: 0, alignItems: "center" },
   fab: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
 
-  root: { flex: 1, justifyContent: "flex-end" },
+  root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4,4,10,0.55)" },
-  avoider: { justifyContent: "flex-end" },
+  avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },
   panel: {
+    width: "90%",
+    maxWidth: 420,
     maxHeight: "82%",
     minHeight: 380,
-    borderTopLeftRadius: RADIUS.xxl,
-    borderTopRightRadius: RADIUS.xxl,
+    borderRadius: RADIUS.xxl,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.09)",
     overflow: "hidden",

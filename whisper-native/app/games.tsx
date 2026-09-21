@@ -8,6 +8,7 @@ import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-nati
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GradientButton } from "@/components/GradientButton";
+import ShareMessageCard from "@/components/ShareMessageCard";
 import { Screen } from "@/components/Screen";
 import { supabase } from "@/lib/supabase";
 import { WHISPER_GAMES, type WhisperGame } from "@/lib/games";
@@ -27,11 +28,10 @@ import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
  * exactly where this kind of feature loses people.
  *
  * The web's share flow opens its own story-card sheet and then the browser's
- * share sheet; on a phone those collapse into one step — the OS share sheet
- * *is* the visual card, so `Share.share` carries the prompt and the link
- * together, in the web's exact message shape (prompt, a nudge, then the link
- * on its own line, because WhatsApp, Instagram and X all linkify a trailing
- * URL and leave the text before it alone).
+ * share sheet. Native uses the same story-card sheet through
+ * `components/ShareMessageCard`; the OS share sheet remains the honest fallback
+ * when a profile has no public link yet. Both paths keep the web's message shape:
+ * prompt, a nudge, then the link on its own line.
  */
 export default function Games() {
   const styles = useStyles(makeStyles);
@@ -44,6 +44,7 @@ export default function Games() {
   /* Which card just confirmed a copy. Held per-id rather than as a boolean so
      two quick copies on different cards don't tick the wrong one. */
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [shareGame, setShareGame] = useState<WhisperGame | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,20 +83,23 @@ export default function Games() {
   const handleShare = useCallback(
     async (game: WhisperGame) => {
       vibrate();
+      /* This is the native equivalent of the web game's ShareMessageCard. With
+         a real profile link, open the visual card first so its prompt band uses
+         the exact gradient of the tile that was tapped. Without a link, retain
+         the existing honest fallback and send the prompt through the OS sheet. */
+      if (link) {
+        setShareGame(game);
+        return;
+      }
+
       const message = composeMessage(game.prompt);
       try {
-        const result = await Share.share({ title: "Whisper", message });
-        if (result.action === Share.sharedAction) {
-          vibrate();
-          return;
-        }
-        /* A dismissed sheet is the user declining — silently copying instead
-           would be doing something they just said no to. */
+        await Share.share({ title: "Whisper", message });
       } catch {
         // dismissed; nothing to recover
       }
     },
-    [composeMessage]
+    [composeMessage, link]
   );
 
   const handleCopy = useCallback(
@@ -195,6 +199,17 @@ export default function Games() {
           </Animated.View>
         ))}
       </ScrollView>
+
+      {shareGame ? (
+        <ShareMessageCard
+          prompt={shareGame.prompt}
+          accent={shareGame.gradient}
+          message={username ? `@${username}` : ""}
+          shareUrl={link ?? undefined}
+          shareText={`${shareGame.prompt}\n\nTell me anonymously 👇`}
+          onClose={() => setShareGame(null)}
+        />
+      ) : null}
     </Screen>
   );
 }

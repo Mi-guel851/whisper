@@ -1,14 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GlassCard } from "@/components/GlassCard";
-import { ErrorState, EmptyState, Screen, SkeletonRow } from "@/components/Screen";
+import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 type Stats = {
   totalMessages: number;
@@ -27,9 +28,22 @@ type Day = {
   postLikes: number;
 };
 
-type RecentMessage = { id: string; message: string | null; created_at: string; is_read: boolean };
+type RecentMessage = {
+  id: string;
+  message: string | null;
+  image_url?: string | null;
+  created_at: string;
+  is_read: boolean;
+};
 
-const EMPTY_STATS: Stats = { totalMessages: 0, messagesThisWeek: 0, totalViews: 0, viewsToday: 0, postViews: 0, livePosts: 0 };
+const EMPTY_STATS: Stats = {
+  totalMessages: 0,
+  messagesThisWeek: 0,
+  totalViews: 0,
+  viewsToday: 0,
+  postViews: 0,
+  livePosts: 0,
+};
 
 function numberValue(value: number | string | null | undefined) {
   const parsed = Number(value ?? 0);
@@ -57,6 +71,11 @@ function relativeTime(value: string) {
   return `${Math.floor(hours / 24)}d`;
 }
 
+function formatUpdated(value: Date | null) {
+  if (!value) return "Updated just now";
+  return `Updated ${value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+}
+
 export default function AnalyticsScreen() {
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
@@ -65,9 +84,13 @@ export default function AnalyticsScreen() {
   const [recent, setRecent] = useState<RecentMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
-    if (!userId) return;
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
     setError(null);
     try {
       const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -79,7 +102,7 @@ export default function AnalyticsScreen() {
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId).gte("created_at", today.toISOString()),
         supabase.from("public_feed_posts").select("id,view_count,expires_at").eq("author_id", userId),
-        supabase.from("messages").select("id,message,created_at,is_read").eq("recipient_id", userId).order("created_at", { ascending: false }).limit(3),
+        supabase.from("messages").select("id,message,image_url,created_at,is_read").eq("recipient_id", userId).order("created_at", { ascending: false }).limit(3),
       ]);
 
       if (totalMessages.error || weekMessages.error || totalViews.error || todayViews.error || posts.error || messages.error) {
@@ -111,6 +134,7 @@ export default function AnalyticsScreen() {
         }
       }
       setDays(nextDays);
+      setUpdatedAt(new Date());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Analytics could not be loaded. Try again.");
     } finally {
@@ -122,64 +146,88 @@ export default function AnalyticsScreen() {
     void load();
   }, [load]);
 
-  const maxDay = Math.max(1, ...days.map((day) => day.whispers + day.profileViews + day.postViews + day.postLikes));
+  const totals = useMemo(() => days.reduce(
+    (sum, day) => ({
+      views: sum.views + day.profileViews + day.postViews,
+      likes: sum.likes + day.postLikes,
+      whispers: sum.whispers + day.whispers,
+    }),
+    { views: 0, likes: 0, whispers: 0 }
+  ), [days]);
+
+  const trend = useMemo(() => {
+    const half = Math.floor(days.length / 2);
+    const before = days.slice(0, half).reduce((sum, day) => sum + day.whispers + day.profileViews + day.postViews + day.postLikes, 0);
+    const after = days.slice(-half).reduce((sum, day) => sum + day.whispers + day.profileViews + day.postViews + day.postLikes, 0);
+    return before === 0 ? (after > 0 ? 100 : 0) : Math.round(((after - before) / before) * 100);
+  }, [days]);
+
+  const headline = totals.views + totals.likes + totals.whispers === 0
+    ? "No activity yet"
+    : trend < -8
+      ? "Engagement is cooling off"
+      : trend > 8
+        ? "Engagement is climbing"
+        : "Engagement is steady";
 
   return (
     <Screen padded={false}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={24} color={COLORS.text} />
+        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backButton} accessibilityLabel="Go back">
+          <Ionicons name="chevron-back" size={22} color={COLORS.text} />
         </Pressable>
         <View style={styles.headerCopy}>
           <Text style={styles.title}>Analytics</Text>
-          <Text style={styles.subtitle}>Your activity and engagement</Text>
+          <Text style={styles.subtitle}>Your activity and engagement overview</Text>
         </View>
         <Pressable onPress={() => void load()} hitSlop={10} accessibilityLabel="Refresh analytics">
-          <Ionicons name="refresh-outline" size={21} color={COLORS.cyan} />
+          <Ionicons name="refresh-outline" size={20} color={COLORS.cyan} />
         </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {loading ? (
-          <View style={styles.loading}><SkeletonRow height={88} /><SkeletonRow height={190} /><SkeletonRow height={150} /></View>
+          <View style={styles.loading}><SkeletonRow height={116} /><SkeletonRow height={260} /><SkeletonRow height={180} /></View>
         ) : error ? (
           <ErrorState body={error} onRetry={() => void load()} />
         ) : (
           <>
-            <View style={styles.statGrid}>
-              {[
-                ["Whispers", stats.totalMessages, "mail-outline"],
-                ["This week", stats.messagesThisWeek, "calendar-outline"],
-                ["Profile views", stats.totalViews, "eye-outline"],
-                ["Post views", stats.postViews, "sparkles-outline"],
-              ].map(([label, value, icon], index) => (
-                <Animated.View key={String(label)} entering={FadeInDown.delay(index * 35).duration(220)} style={styles.statCell}>
-                  <GlassCard level="subtle" padding={13} edgeLight={false}>
-                    <Ionicons name={icon as keyof typeof Ionicons.glyphMap} size={17} color={COLORS.cyan} />
-                    <Text style={styles.statValue}>{String(value)}</Text>
-                    <Text style={styles.statLabel}>{String(label)}</Text>
-                  </GlassCard>
-                </Animated.View>
-              ))}
+            <View style={styles.statRow}>
+              <MetricTile index={0} icon="chatbox-ellipses-outline" label="WHISPERS" value={stats.totalMessages} delta={`+${stats.messagesThisWeek} this week`} />
+              <MetricTile index={1} icon="eye-outline" label="LINK VIEWS" value={stats.totalViews} delta={`+${stats.viewsToday} today`} />
+              <MetricTile index={2} icon="stats-chart-outline" label="POST VIEWS" value={stats.postViews} delta={`+${stats.livePosts} post${stats.livePosts === 1 ? "" : "s"} live now`} />
             </View>
 
-            <GlassCard style={styles.chartCard}>
-              <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Last 7 days</Text><Text style={styles.sectionMeta}>{stats.livePosts} live posts</Text></View>
-              <View style={styles.chart}>
-                {days.map((day, index) => (
-                  <Bar key={day.date} index={index} value={day.whispers + day.profileViews + day.postViews + day.postLikes} max={maxDay} label={day.date.slice(8)} />
-                ))}
+            <GlassCard style={styles.chartCard} radius={RADIUS.xxl}>
+              <View style={styles.chartTop}>
+                <View>
+                  <Text style={styles.eyebrow}>LAST 7 DAYS</Text>
+                  <View style={styles.chartTitleRow}>
+                    <Text style={styles.chartTitle}>{headline}</Text>
+                    {stats.livePosts > 0 ? <View style={styles.live}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View> : null}
+                  </View>
+                  <Text style={styles.updated}>{formatUpdated(updatedAt)}</Text>
+                </View>
+                <View style={[styles.trendBadge, trend < 0 ? styles.trendDown : styles.trendUp]}>
+                  <Ionicons name={trend < 0 ? "trending-down" : "trending-up"} size={14} color={trend < 0 ? COLORS.pink : COLORS.success} />
+                  <Text style={[styles.trendText, { color: trend < 0 ? COLORS.pink : COLORS.success }]}>{trend > 0 ? "+" : ""}{trend}%</Text>
+                </View>
               </View>
-              <View style={styles.legend}><Text style={styles.legendText}>Whispers, profile views, post views and likes</Text><Text style={styles.legendText}>Today: {stats.viewsToday} views</Text></View>
+
+              <View style={styles.chartTotals}>
+                <View style={styles.chartMetric}><Ionicons name="eye-outline" size={15} color={COLORS.cyan} /><Text style={styles.chartMetricValue}>{totals.views}</Text><Text style={styles.chartMetricLabel}>views</Text></View>
+                <View style={styles.chartMetric}><Ionicons name="heart-outline" size={15} color={COLORS.pink} /><Text style={styles.chartMetricValue}>{totals.likes}</Text><Text style={styles.chartMetricLabel}>likes</Text></View>
+                <View style={styles.chartMetric}><Ionicons name="chatbubble-outline" size={15} color={COLORS.purple} /><Text style={styles.chartMetricValue}>{totals.whispers}</Text><Text style={styles.chartMetricLabel}>whispers</Text></View>
+              </View>
+              <ActivityLineChart days={days} />
             </GlassCard>
 
-            <GlassCard style={styles.recentCard}>
-              <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Recent whispers</Text><Pressable onPress={() => router.push("/(tabs)/notifications")}><Text style={styles.link}>View all</Text></Pressable></View>
+            <GlassCard style={styles.recentCard} radius={RADIUS.xxl}>
+              <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Latest whispers</Text><Pressable onPress={() => router.push("/(tabs)/notifications")}><Text style={styles.link}>View all ↗</Text></Pressable></View>
               {recent.length === 0 ? <EmptyState icon="mail-open-outline" title="No whispers yet" body="Your latest anonymous messages will appear here." /> : recent.map((message) => (
-                <View key={message.id} style={styles.messageRow}>
-                  <View style={styles.messageIcon}><Ionicons name="chatbubble-ellipses-outline" size={17} color={COLORS.cyan} /></View>
-                  <View style={styles.messageCopy}><Text style={styles.messageText} numberOfLines={2}>{message.message || "Photo whisper"}</Text><Text style={styles.messageMeta}>Anonymous · {relativeTime(message.created_at)}{message.is_read ? "" : " · New"}</Text></View>
-                </View>
+                <Pressable key={message.id} style={styles.messageRow} onPress={() => router.push({ pathname: "/(tabs)/notifications", params: { messageId: message.id } })}>
+                  <View style={styles.messageCopy}><Text style={styles.messageText} numberOfLines={2}>{message.message ? `“${message.message}”` : "Photo whisper"}</Text><Text style={styles.messageMeta}><Ionicons name="chatbox-ellipses-outline" size={12} color={COLORS.muted} />  Anonymous</Text></View><Text style={styles.messageTime}>{relativeTime(message.created_at)}</Text>
+                </Pressable>
               ))}
             </GlassCard>
           </>
@@ -189,17 +237,91 @@ export default function AnalyticsScreen() {
   );
 }
 
-function Bar({ index, value, max, label }: { index: number; value: number; max: number; label: string }) {
+function MetricTile({ index, icon, label, value, delta }: { index: number; icon: keyof typeof Ionicons.glyphMap; label: string; value: number; delta: string }) {
   const styles = useStyles(makeStyles);
-  const progress = useSharedValue(0);
-  useEffect(() => { progress.value = withTiming(value / max, { duration: 240 + index * 20 }); }, [index, max, progress, value]);
-  const animated = useAnimatedStyle(() => ({ height: Math.max(5, progress.value * 118) }));
-  return <View style={styles.barSlot}><View style={styles.barTrack}><Animated.View style={[styles.bar, animated]} /></View><Text style={styles.barLabel}>{label}</Text></View>;
+  return (
+    <Animated.View entering={FadeInDown.delay(index * 35).duration(220)} style={styles.metricTile}>
+      <GlassCard level="subtle" padding={12} edgeLight>
+        <View style={styles.metricHead}><Ionicons name={icon} size={15} color={COLORS.muted} /><Text style={styles.metricEyebrow}>{label}</Text></View>
+        <Text style={styles.metricValue}>{value}</Text>
+        <Text style={styles.metricDelta}>{delta}</Text>
+      </GlassCard>
+    </Animated.View>
+  );
+}
+
+function ActivityLineChart({ days }: { days: Day[] }) {
+  const styles = useStyles(makeStyles);
+  const values = days.map((day) => day.whispers + day.profileViews + day.postViews + day.postLikes);
+  const max = Math.max(1, ...values);
+  const width = 320;
+  const height = 156;
+  const baseline = 136;
+  const points = values.map((value, index) => ({
+    x: values.length <= 1 ? 0 : (index / (values.length - 1)) * width,
+    y: baseline - (value / max) * 112,
+  }));
+  const line = points.length > 0 ? `M ${points.map((point) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" L ")}` : "M 0 136";
+  const area = `${line} L ${width} ${baseline} L 0 ${baseline} Z`;
+
+  return (
+    <View style={styles.chartWrap}>
+      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+        <Defs>
+          <SvgGradient id="analyticsArea" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={COLORS.cyan} stopOpacity="0.38" />
+            <Stop offset="1" stopColor={COLORS.purple} stopOpacity="0" />
+          </SvgGradient>
+        </Defs>
+        <Path d={area} fill="url(#analyticsArea)" />
+        <Path d={line} fill="none" stroke={COLORS.cyan} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+      <View style={styles.dayLabels}>{days.map((day) => <Text key={day.date} style={styles.dayLabel}>{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" }).slice(0, 3)}</Text>)}</View>
+    </View>
+  );
 }
 
 const makeStyles = () => StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
-  headerCopy: { flex: 1 }, title: { color: COLORS.text, fontSize: 19, fontWeight: "900" }, subtitle: { color: COLORS.subtle, fontSize: 12.5, marginTop: 2 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 36, gap: 14 }, loading: { gap: 12 }, statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, statCell: { width: "48%" }, statValue: { color: COLORS.text, fontSize: 22, fontWeight: "900", marginTop: 8 }, statLabel: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", marginTop: 2 },
-  chartCard: { padding: 16 }, sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }, sectionTitle: { color: COLORS.text, fontSize: 15.5, fontWeight: "900" }, sectionMeta: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700" }, chart: { height: 150, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-around", gap: 8 }, barSlot: { flex: 1, alignItems: "center", justifyContent: "flex-end", height: 150, gap: 7 }, barTrack: { width: "100%", maxWidth: 28, height: 120, justifyContent: "flex-end", borderRadius: 10, backgroundColor: "rgba(255,255,255,0.04)", overflow: "hidden" }, bar: { width: "100%", borderRadius: 10, backgroundColor: COLORS.cyan }, barLabel: { color: COLORS.subtle, fontSize: 10 }, legend: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginTop: 12 }, legendText: { color: COLORS.subtle, fontSize: 10.5, flexShrink: 1 }, recentCard: { padding: 16 }, link: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" }, messageRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border }, messageIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(34,211,238,0.10)" }, messageCopy: { flex: 1 }, messageText: { color: COLORS.text, fontSize: 13.5, lineHeight: 18 }, messageMeta: { color: COLORS.subtle, fontSize: 11, marginTop: 3 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14 },
+  backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border, backgroundColor: "rgba(255,255,255,0.07)" },
+  headerCopy: { flex: 1 },
+  title: { color: COLORS.text, fontSize: 20, fontWeight: "900" },
+  subtitle: { color: COLORS.muted, fontSize: 12.5, marginTop: 3 },
+  scroll: { paddingHorizontal: 16, paddingBottom: 40, gap: 14 },
+  loading: { gap: 12 },
+  statRow: { flexDirection: "row", gap: 9 },
+  metricTile: { flex: 1, minWidth: 0 },
+  metricHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  metricEyebrow: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800", letterSpacing: 0.9 },
+  metricValue: { color: COLORS.text, fontSize: 22, fontWeight: "900", marginTop: 8, fontVariant: ["tabular-nums"] },
+  metricDelta: { color: COLORS.purple, fontSize: 10.5, fontWeight: "700", marginTop: 3 },
+  chartCard: { padding: 16 },
+  chartTop: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
+  eyebrow: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.3 },
+  chartTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 7 },
+  chartTitle: { color: COLORS.text, fontSize: 17, fontWeight: "900" },
+  live: { flexDirection: "row", alignItems: "center", gap: 4 },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
+  liveText: { color: COLORS.success, fontSize: 10, fontWeight: "900" },
+  updated: { color: COLORS.subtle, fontSize: 11, marginTop: 9 },
+  trendBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 8, borderRadius: RADIUS.pill },
+  trendDown: { backgroundColor: "rgba(236,72,153,0.14)" },
+  trendUp: { backgroundColor: "rgba(34,197,94,0.12)" },
+  trendText: { fontSize: 12, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  chartTotals: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 26 },
+  chartMetric: { flexDirection: "row", alignItems: "center", gap: 5 },
+  chartMetricValue: { color: COLORS.text, fontSize: 13, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  chartMetricLabel: { color: COLORS.muted, fontSize: 12 },
+  chartWrap: { height: 184, marginTop: 4, marginHorizontal: -2 },
+  dayLabels: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 },
+  dayLabel: { color: COLORS.subtle, fontSize: 9 },
+  recentCard: { padding: 16 },
+  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  sectionTitle: { color: COLORS.text, fontSize: 17, fontWeight: "900" },
+  link: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
+  messageRow: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, marginTop: 10, borderRadius: RADIUS.xl, backgroundColor: "rgba(255,255,255,0.055)" },
+  messageCopy: { flex: 1 },
+  messageText: { color: COLORS.text, fontSize: 13.5, lineHeight: 19 },
+  messageMeta: { color: COLORS.muted, fontSize: 11.5, marginTop: 7 },
+  messageTime: { color: COLORS.muted, fontSize: 11.5, alignSelf: "flex-end" },
 });

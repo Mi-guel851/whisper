@@ -30,16 +30,16 @@ import {
   type ProfileTabKey,
 } from "@/components/profile/ProfileTabBar";
 import { Avatar } from "@/components/Avatar";
+import { GhostMark } from "@/components/Logo";
 import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { WhispersAi } from "@/components/WhispersAi";
-import { fetchWallet } from "@/lib/coins";
+import { VerificationStatusSheet } from "@/screens/profile/VerificationStatusSheet";
 import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
-import { formatCoins } from "@/lib/format";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
@@ -60,8 +60,8 @@ import type { FeedPost, Profile } from "@/lib/types";
  * It is one component with two modes, and both modes are existing routes:
  *
  *   own    no props — the Profile tab. Editing (name, bio), the avatar upload
- *          through Cloudinary, the link card, the coin balance, compose FAB
- *          and the per-post menu (open / share / delete) all survive from the
+ *          through Cloudinary, the link card, the coin-store destination, the
+ *          profile AI shortcut and the per-post menu (open / share / delete) all survive from the
  *          old screen; the long account list moves into AccountOptionsSheet
  *          behind the "⋯" button.
  *   user   `userId` or `username` — the /u route (reached from threads, chats,
@@ -81,10 +81,10 @@ import type { FeedPost, Profile } from "@/lib/types";
  *     username()` (others). Badge and expiry copy come from those RPCs.
  *   VerificationScreen → purchase flows through the coin store (/coins),
  *     the only payment surface this app ships.
- *   AnalyticsScreen → /creator, the native console behind its access gate.
+ *   AnalyticsScreen → /analytics, the native engagement dashboard.
  *
- * The chrome is fixed dark (`#0a0814` base, white-alpha surfaces) per the
- * profile spec — the same fixed-dark precedent the app's sheets already set.
+ * The profile uses the shared app canvas rather than a separate opaque backdrop,
+ * so its web-parity ambient gradient remains visible behind the glass surfaces.
  * Zero database schema changes; every query reads existing tables/RPCs.
  */
 
@@ -122,7 +122,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [subjectId, setSubjectId] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [balance, setBalance] = useState<number | null>(null);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
   const [verification, setVerification] = useState<VerificationSummary | null>(null);
   const [otherVerified, setOtherVerified] = useState(false);
@@ -144,6 +143,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   /* Sheets. */
   const [accountSheet, setAccountSheet] = useState(false);
+  const [verificationSheet, setVerificationSheet] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
@@ -213,7 +213,17 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
        status, from the definer RPC the web app reads. */
     const { data } = await supabase.rpc("my_verification_status");
     const payload = (data ?? null) as
-      | { verified?: boolean; expires_at?: string | null; latest?: { status?: string } | null }
+      | {
+          verified?: boolean;
+          expires_at?: string | null;
+          auto_renew?: boolean | null;
+          latest?: {
+            status?: string;
+            submitted_at?: string | null;
+            amount_paid?: number | null;
+            expires_at?: string | null;
+          } | null;
+        }
       | null;
     if (!payload) {
       setVerification(null);
@@ -221,8 +231,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
     setVerification({
       verified: Boolean(payload.verified),
-      expiresAt: payload.expires_at ?? null,
+      expiresAt: payload.expires_at ?? payload.latest?.expires_at ?? null,
       pending: payload.latest?.status === "pending",
+      autoRenew: payload.auto_renew ?? null,
+      latest: payload.latest
+        ? {
+            submittedAt: payload.latest.submitted_at ?? null,
+            amountPaid: payload.latest.amount_paid ?? null,
+          }
+        : null,
     });
   }, []);
 
@@ -267,17 +284,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (mode === "own") {
       if (!viewerId) return;
 
-      const [row, mine, wallet] = await Promise.all([
+      const [row, mine] = await Promise.all([
         fetchProfile(viewerId),
         fetchMyPosts(viewerId, 40),
-        fetchWallet(viewerId),
       ]);
 
       setProfile(row);
       setDisplayName(row?.display_name ?? row?.username ?? "");
       setBio(row?.bio ?? "");
       setPosts(mine);
-      setBalance(wallet?.balance ?? 0);
       void loadVerification();
       void loadStats(viewerId, mine);
       void loadSaved();
@@ -595,19 +610,31 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return topPosts.map((post) => ({ key: post.id, post }));
   }, [activeTab, mediaPosts, replyPosts, replyParents, savedRows, topPosts]);
 
+  const ownEmptyState = (
+    <View style={styles.profileEmptyWrap}>
+      <View style={styles.profileEmptyCard}>
+        <BlurView
+          intensity={GLASS.blurIntensity}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.profileEmptyIcon}>
+          <GhostMark size={38} />
+        </View>
+        <Text style={styles.profileEmptyTitle}>No whispers yet</Text>
+        <Text style={styles.profileEmptyBody}>Whispers posted to the public feed will appear here.</Text>
+      </View>
+    </View>
+  );
+
   const emptyState = loading ? (
     <View style={styles.skeletonWrap}>
       <SkeletonRow height={120} />
       <SkeletonRow height={120} />
     </View>
   ) : activeTab === "whispers" && mode === "own" ? (
-    <EmptyState
-      icon="sparkles-outline"
-      title="You haven't posted yet"
-      body="Say something to the feed, or answer what somebody else said."
-      actionLabel="Write a whisper"
-      onAction={() => router.push("/create-whisper")}
-    />
+    ownEmptyState
   ) : activeTab === "whispers" ? (
     <EmptyState
       icon="sparkles-outline"
@@ -646,10 +673,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       key: "friends",
       label: "Friends",
       value: stats.friends,
-      onPress: mode === "own" ? () => router.push("/friends") : undefined,
+      onPress:
+        mode === "own"
+          ? () => router.push({ pathname: "/friends", params: { tab: "friends" } })
+          : undefined,
     },
     { key: "reactions", label: "Reactions", value: stats.reactions },
-    { key: "views", label: "Views", value: stats.views },
   ];
 
   const header = (
@@ -657,34 +686,25 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {/* --- COVER ----------------------------------------------------- */}
       {mode === "own" ? (
         <CoverBanner
+          height={140}
           onPress={() => showToast("Cover photo coming soon", { variant: "subtle" })}
           showEdit
           insetTop={insets.top + 8}
           onEditPress={() => setEditing(true)}
           overlay={
-            /* The coin balance keeps its visible home from the old screen,
-               now as a gradient pill in the header strip. */
-            <Pressable
+            <IconButton
+              icon="chevron-back"
+              size={40}
               onPress={() => {
-                vibrate("tap");
-                router.push("/coins");
+                if (router.canGoBack()) router.back();
+                else router.replace("/(tabs)/feed");
               }}
-              accessibilityRole="button"
-              accessibilityLabel={`${balance ?? 0} Whisper Coins, open the coin store`}
-            >
-              <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.coinPill}
-              >
-                <Text style={styles.coinPillText}>💎 {balance === null ? "—" : formatCoins(balance)}</Text>
-              </LinearGradient>
-            </Pressable>
+              accessibilityLabel="Go back"
+            />
           }
         />
       ) : (
-        <CoverBanner height={110} showEdit={false} />
+        <CoverBanner height={140} showEdit={false} />
       )}
 
       {/* --- IDENTITY -------------------------------------------------- */}
@@ -702,7 +722,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.avatarRing}
             >
               <View style={styles.avatarInner}>
-                <Avatar authorId={resolvedId || undefined} size={70} imageUrl={profile?.avatar_url} ring={false} />
+                <Avatar authorId={resolvedId || undefined} size={78} imageUrl={profile?.avatar_url} ring={false} />
               </View>
             </LinearGradient>
             {mode === "own" ? (
@@ -726,18 +746,17 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <Text style={styles.name} numberOfLines={1}>
             {name}
           </Text>
-          {verifiedBadge ? <VerifiedBadge /> : null}
+          {verifiedBadge ? (
+            <>
+              <VerifiedBadge />
+              <Text style={styles.verifiedLabel}>Verified</Text>
+            </>
+          ) : null}
         </View>
 
         <Text style={styles.handle}>
           @{profile?.username ?? (mode === "own" ? "set-a-username" : "anonymous")}
         </Text>
-
-        {mode === "own" && verification?.verified && verification.expiresAt ? (
-          <Text style={styles.verifiedUntil}>
-            Verified until {formatVerifiedUntil(verification.expiresAt)}
-          </Text>
-        ) : null}
 
         {profile?.bio ? (
           <Pressable
@@ -767,10 +786,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           style={[styles.verifyRow, expiringSoon && styles.verifyRowSoon]}
           onPress={() => {
             vibrate("tap");
-            router.push("/coins");
+            setVerificationSheet(true);
           }}
           accessibilityRole="button"
-          accessibilityLabel="Whisper Verified status"
+          accessibilityLabel="View Whisper Verified status"
         >
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <LinearGradient
@@ -779,25 +798,29 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             end={{ x: 1, y: 1 }}
             style={styles.verifyRowIcon}
           >
-            <Ionicons name="checkmark" size={13} color="#ffffff" />
+            <Ionicons name="checkmark-circle" size={16} color="#ffffff" />
           </LinearGradient>
           <View style={styles.verifyRowText}>
-            <Text style={styles.verifyRowTitle}>
-              {verification.verified ? "Verified" : "Verification pending"}
-            </Text>
+            <View style={styles.verifyTitleLine}>
+              <Text style={styles.verifyRowTitle}>
+                {verification.verified
+                  ? `Verified until ${formatVerifiedUntil(verification.expiresAt)}`
+                  : "Verification pending"}
+              </Text>
+              {expiringSoon ? (
+                <View style={styles.renewInline}>
+                  <Ionicons name="warning-outline" size={12} color={COLORS.warning} />
+                  <Text style={styles.renewChipText}>Renew soon</Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={styles.verifyRowSub}>
               {verification.verified
-                ? `until ${formatVerifiedUntil(verification.expiresAt)}`
+                ? "Whisper Officials–approved badge"
                 : "A moderator is reviewing your application"}
             </Text>
           </View>
-          {expiringSoon ? (
-            <View style={styles.renewChip}>
-              <Text style={styles.renewChipText}>Renew soon</Text>
-            </View>
-          ) : (
-            <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.2)" />
-          )}
+          <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.2)" />
         </Pressable>
       ) : null}
 
@@ -809,7 +832,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.analyticsButton}
               onPress={() => {
                 vibrate("tap");
-                router.push("/creator");
+                router.push("/analytics");
               }}
               accessibilityRole="button"
               accessibilityLabel="My analytics"
@@ -937,7 +960,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           end={{ x: 1, y: 1 }}
           style={styles.linkIcon}
         >
-          <Text style={styles.linkEmoji}>🔗</Text>
+          <Ionicons name="link-outline" size={16} color="#c084fc" />
         </LinearGradient>
         <Text style={styles.linkText} numberOfLines={1}>
           {whisperLinkLabel(profile?.username)}
@@ -1044,16 +1067,17 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ListEmptyComponent={emptyState}
         />
 
-        {/* The compose shortcut, same corner as the feed's FAB: the primary
-            action of the product never moves. */}
+        {/* The profile's floating sparkle shortcut opens Whispers AI, matching
+            the authenticated profile artwork while compose remains available
+            from the account actions and feed. */}
         {mode === "own" ? (
           <View style={[styles.fab, { bottom: TAB_BAR_SPACE + 4 }]}>
             <IconButton
-              icon="add"
+              icon="sparkles"
               gradient
               size={54}
-              onPress={() => router.push("/create-whisper")}
-              accessibilityLabel="Create a whisper"
+              onPress={() => setAiOpen(true)}
+              accessibilityLabel="Open Whispers AI"
             />
           </View>
         ) : null}
@@ -1068,6 +1092,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             profile={profile}
             verification={verification}
             onAskAi={() => setAiOpen(true)}
+            onOpenVerification={() => setVerificationSheet(true)}
+          />
+
+          <VerificationStatusSheet
+            visible={verificationSheet}
+            onClose={() => setVerificationSheet(false)}
+            verification={verification}
+            onOpenCoins={() => router.push("/coins")}
           />
 
           {/* The old floating sparkle button's replacement: the AI panel,
@@ -1273,7 +1305,8 @@ const profileStyles = StyleSheet.create({
     backgroundColor: "rgba(239,68,68,0.12)",
   },
   ctaBlockedText: { color: COLORS.danger, fontSize: 14.5, fontWeight: "800" },
-  base: { flex: 1, backgroundColor: "#0a0814" },
+  /* Let Screen's shared web-parity canvas show through the profile content. */
+  base: { flex: 1, backgroundColor: "transparent" },
 
   topBar: {
     flexDirection: "row",
@@ -1288,21 +1321,54 @@ const profileStyles = StyleSheet.create({
   list: { paddingBottom: TAB_BAR_SPACE + 40 },
   gridRow: { gap: 8, paddingHorizontal: 16, marginBottom: 10 },
   skeletonWrap: { paddingHorizontal: 16, paddingTop: 14, gap: 10 },
+  profileEmptyWrap: { width: "100%", paddingHorizontal: 16, paddingTop: 28 },
+  profileEmptyCard: {
+    minHeight: 226,
+    borderRadius: 18,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+    backgroundColor: "rgba(255,255,255,0.035)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.075)",
+  },
+  profileEmptyIcon: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(139,92,246,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(168,85,247,0.18)",
+    marginBottom: 12,
+  },
+  profileEmptyTitle: { color: "#ffffff", fontSize: 17, fontWeight: "800", textAlign: "center" },
+  profileEmptyBody: {
+    color: "rgba(255,255,255,0.52)",
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: "center",
+    marginTop: 7,
+    maxWidth: 280,
+  },
 
-  identity: { alignItems: "center", marginTop: -38, paddingHorizontal: 16, zIndex: 5 },
+  identity: { alignItems: "center", marginTop: -44, paddingHorizontal: 16, zIndex: 5 },
   avatarRingWrap: { position: "relative" },
   avatarRing: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     padding: 2.5,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarInner: {
-    width: 75,
-    height: 75,
-    borderRadius: 37.5,
+    width: 83,
+    height: 83,
+    borderRadius: 41.5,
     borderWidth: 2.5,
     borderColor: "#0a0814",
     backgroundColor: "#0a0814",
@@ -1314,9 +1380,9 @@ const profileStyles = StyleSheet.create({
     position: "absolute",
     right: -2,
     bottom: -2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     borderWidth: 2.5,
     borderColor: "#0a0814",
     alignItems: "center",
@@ -1324,9 +1390,9 @@ const profileStyles = StyleSheet.create({
   },
 
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
-  name: { color: "#ffffff", fontSize: 20, fontWeight: "700", maxWidth: "80%" },
+  name: { color: "#ffffff", fontSize: 20, fontWeight: "700", maxWidth: "72%" },
+  verifiedLabel: { color: "#22d3ee", fontSize: 12, fontWeight: "700", marginLeft: -2 },
   handle: { color: "#c084fc", fontSize: 13, fontWeight: "500", marginTop: 2 },
-  verifiedUntil: { color: "#c084fc", opacity: 0.8, fontSize: 10.5, fontWeight: "600", marginTop: 3 },
   bioText: {
     color: "rgba(255,255,255,0.55)",
     fontSize: 13,
@@ -1337,18 +1403,18 @@ const profileStyles = StyleSheet.create({
   },
   bioMore: { color: "#c084fc", fontWeight: "600" },
 
-  statsWrap: { marginHorizontal: 16, marginTop: 14 },
+  statsWrap: { marginHorizontal: 16, marginTop: 16 },
 
   verifyRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     marginHorizontal: 16,
-    marginTop: 10,
+    marginTop: 12,
     backgroundColor: "rgba(139,92,246,0.08)",
     borderWidth: 1,
     borderColor: "rgba(139,92,246,0.2)",
-    borderRadius: 12,
+    borderRadius: 14,
     overflow: "hidden",
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1358,38 +1424,32 @@ const profileStyles = StyleSheet.create({
     borderColor: "rgba(245,158,11,0.25)",
   },
   verifyRowIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  verifyRowText: { flex: 1, flexDirection: "row", alignItems: "baseline", gap: 4, flexWrap: "wrap" },
-  verifyRowTitle: { color: "#ffffff", fontSize: 13, fontWeight: "700" },
-  verifyRowSub: { color: "#c084fc", opacity: 0.75, fontSize: 12 },
-  renewChip: {
-    backgroundColor: "rgba(245,158,11,0.15)",
-    borderWidth: 1,
-    borderColor: "rgba(245,158,11,0.3)",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
+  verifyRowText: { flex: 1, minWidth: 0 },
+  verifyTitleLine: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  verifyRowTitle: { color: "#ffffff", fontSize: 13, fontWeight: "700", flexShrink: 1 },
+  verifyRowSub: { color: "#c084fc", opacity: 0.75, fontSize: 11.5, marginTop: 2 },
+  renewInline: { flexDirection: "row", alignItems: "center", gap: 3 },
   renewChipText: { color: "#fbbf24", fontSize: 11, fontWeight: "700" },
 
   actions: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 12, alignItems: "center" },
   analyticsButton: { flex: 1 },
-  analyticsBorder: { borderRadius: 12, padding: 1.5 },
+  analyticsBorder: { borderRadius: 12, padding: 0 },
   analyticsInner: {
-    height: 35,
+    height: 38,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    borderRadius: 10.5,
-    backgroundColor: "rgba(12,9,24,0.92)",
+    borderRadius: 12,
+    backgroundColor: "transparent",
   },
-  analyticsText: { color: "#ffffff", fontSize: 12.5, fontWeight: "600" },
+  analyticsText: { color: "#ffffff", fontSize: 12.5, fontWeight: "700" },
   squareGhost: {
     width: 38,
     height: 38,
@@ -1444,26 +1504,18 @@ const profileStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  linkEmoji: { fontSize: 13 },
-  linkText: { flex: 1, color: "#c084fc", fontSize: 12, fontWeight: "500" },
+  linkText: { flex: 1, color: "#c084fc", fontSize: 12, fontWeight: "600" },
   copyPill: {
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: "rgba(255,255,255,0.07)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  copyPillText: { color: "rgba(255,255,255,0.4)", fontSize: 11, fontWeight: "600" },
-
-  tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
-
-  coinPill: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
+    borderColor: "rgba(255,255,255,0.1)",
+    borderRadius: 9,
+    paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  coinPillText: { color: "#ffffff", fontSize: 11.5, fontWeight: "800" },
+  copyPillText: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "700" },
+
+  tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
 
   fab: { position: "absolute", right: 18 },
   counter: { color: "rgba(255,255,255,0.45)", fontSize: 11.5, textAlign: "right" },

@@ -1,11 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { useStyles, SPRINGS } from "@/lib/theme";
+import { GLASS, useStyles, SPRINGS } from "@/lib/theme";
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
@@ -48,6 +50,12 @@ export function ProfileTabBar({
 
   return (
     <View style={styles.wrap}>
+      <BlurView
+        intensity={GLASS.blurIntensity}
+        tint={GLASS.tint}
+        experimentalBlurMethod={BLUR_METHOD}
+        style={StyleSheet.absoluteFill}
+      />
       {tabs.map((tab) => {
         const isActive = tab.key === active;
         return (
@@ -120,6 +128,12 @@ export function ProfileGridCard({
       accessibilityRole="button"
       accessibilityLabel={header ? `${header}. ${body}` : body}
     >
+      <BlurView
+        intensity={GLASS.blurIntensity}
+        tint={GLASS.tint}
+        experimentalBlurMethod={BLUR_METHOD}
+        style={StyleSheet.absoluteFill}
+      />
       <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
         {header ? <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text> : null}
         <View style={styles.bodyRow}>
@@ -162,6 +176,12 @@ export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () =>
       accessibilityRole="button"
       accessibilityLabel="Open whisper"
     >
+      <BlurView
+        intensity={GLASS.blurIntensity}
+        tint={GLASS.tint}
+        experimentalBlurMethod={BLUR_METHOD}
+        style={StyleSheet.absoluteFill}
+      />
       <Animated.View style={[{ flex: 1 }, animatedStyle]}>
         {uri ? (
           <Image source={{ uri }} style={styles.mediaImage} contentFit="cover" transition={140} />
@@ -180,7 +200,10 @@ const makeStyles = () =>
     wrap: {
       flexDirection: "row",
       backgroundColor: "rgba(255,255,255,0.04)",
-      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.07)",
+      borderRadius: 14,
+      overflow: "hidden",
       padding: 4,
     },
     tab: {

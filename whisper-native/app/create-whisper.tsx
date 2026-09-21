@@ -24,6 +24,7 @@ import { GradientButton, IconButton } from "@/components/GradientButton";
 import { TopicChip } from "@/components/feed/FeedCard";
 import { Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
+import { WhispersAi } from "@/components/WhispersAi";
 import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { FEED_TOPICS, createFeedPost } from "@/lib/feed";
 import { formatCoins } from "@/lib/format";
@@ -73,11 +74,14 @@ export default function CreateWhisper() {
   const parentPostIdString = typeof params.parentPostId === "string" ? params.parentPostId : undefined;
   const quotePostId = typeof params.quotePostId === "string" ? params.quotePostId : undefined;
   const quoteBody = typeof params.quoteBody === "string" ? params.quoteBody : undefined;
+  const prompt = typeof params.prompt === "string" ? params.prompt : "";
+  const topicParam = typeof params.topic === "string" ? params.topic : null;
+  const pollParam = typeof params.poll === "string" && params.poll === "1";
   const isReply = Boolean(parentPostIdString);
   const isQuote = Boolean(quotePostId) && !isReply;
 
-  const [body, setBody] = useState("");
-  const [topic, setTopic] = useState<string | null>(null);
+  const [body, setBody] = useState(() => (prompt ? `${prompt}\n\n` : ""));
+  const [topic, setTopic] = useState<string | null>(topicParam);
   const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string } | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -85,9 +89,10 @@ export default function CreateWhisper() {
   const [balance, setBalance] = useState<number | null>(null);
   const [anonymous] = useState(true);
   const [topicsOpen, setTopicsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   /* `null` means "no poll", an array means the builder is open. A photo and a
      poll cannot ride together — see `togglePoll` and `pickImage`. */
-  const [pollOptions, setPollOptions] = useState<string[] | null>(null);
+  const [pollOptions, setPollOptions] = useState<string[] | null>(() => (pollParam ? ["", ""] : null));
 
   useEffect(() => {
     if (!userId) return;
@@ -287,7 +292,7 @@ export default function CreateWhisper() {
           </View>
 
           <GradientButton
-            label={submitting ? "Posting…" : "Post"}
+            label={submitting ? "Posting…" : isReply ? "Post" : `Post · ${cost}`}
             icon="paper-plane"
             size="sm"
             loading={submitting || uploading}
@@ -330,6 +335,21 @@ export default function CreateWhisper() {
               <Animated.View style={[styles.counterFill, counterStyle]} />
             </View>
           </BlurView>
+
+          {!isReply ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open AI Write"
+              onPress={() => {
+                vibrate("tap");
+                setAiOpen(true);
+              }}
+              style={({ pressed }) => [styles.aiWrite, pressed && styles.pressed]}
+            >
+              <Ionicons name="sparkles-outline" size={16} color={COLORS.cyan} />
+              <Text style={styles.aiWriteText}>AI Write</Text>
+            </Pressable>
+          ) : null}
 
           {image && (
             <GlassCard style={styles.attachment} radius={RADIUS.lg}>
@@ -504,6 +524,8 @@ export default function CreateWhisper() {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      <WhispersAi showLauncher={false} open={aiOpen} onOpenChange={setAiOpen} />
+
       <Sheet visible={topicsOpen} onClose={() => setTopicsOpen(false)} title="Post options">
         <View style={{ paddingBottom: 10 }}>
           <SheetRow
@@ -581,6 +603,20 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
   counterFill: { height: 3, borderRadius: 2 },
+  aiWrite: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+    backgroundColor: "rgba(255,255,255,0.055)",
+  },
+  aiWriteText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "800" },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
 
   attachment: {},
   attachmentInner: { flexDirection: "row", alignItems: "center", gap: 12 },

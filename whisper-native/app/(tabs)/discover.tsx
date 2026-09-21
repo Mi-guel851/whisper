@@ -176,9 +176,11 @@ const LEGAL_ROWS: LegalRow[] = [
 ];
 
 /* The primary action gradient: the EXPLORE pill and every "+ Add" button ride
-   indigo → violet, glowing — `linear-gradient(135deg, --theme-accent-from,
-   --theme-accent-purple)` at the values the reference phone shows. */
-const CTA_GRADIENT = ["#4F46E5", "#8B5CF6"] as const;
+   cyan → violet, glowing — the accent ramp visible in the reference phone. */
+/* The reference CTA reads cyan at the leading edge and resolves into Whisper
+   violet. Keeping this shared makes the Explore badge and every Add action
+   feel like part of the same navigation language. */
+const CTA_GRADIENT = ["#22D3EE", "#8B5CF6"] as const;
 
 /**
  * THE PAGE'S THREE MATERIALS, resolved from the active theme.
@@ -411,6 +413,13 @@ export default function Discover() {
                         leading edge of the pane. */}
                     <LinearGradient
                       pointerEvents="none"
+                      colors={[withAlpha(tile.accent, 0.12), "transparent"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 0.9, y: 0.9 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <LinearGradient
+                      pointerEvents="none"
                       colors={material.tileGloss}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 0.85, y: 0.85 }}
@@ -466,7 +475,9 @@ export default function Discover() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="people-outline" size={15} color={COLORS.muted} />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
+                <Ionicons name="people-outline" size={14} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.sectionTitle}>PEOPLE YOU MAY KNOW</Text>
             </View>
             <Pressable
@@ -476,6 +487,12 @@ export default function Discover() {
               onPress={() => open("/friends?tab=discover")}
               style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}
             >
+              <BlurView
+                intensity={GLASS_LEVELS.subtle.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                style={styles.seeAllGlass}
+              />
               <Text style={styles.seeAllText}>See all</Text>
               <Ionicons name="arrow-forward" size={13} color={COLORS.purple} />
             </Pressable>
@@ -498,7 +515,15 @@ export default function Discover() {
             </ScrollView>
           ) : people.length === 0 ? (
             <View style={styles.railEmpty}>
-              <Ionicons name="people-outline" size={22} color={COLORS.muted} />
+              <BlurView
+                intensity={GLASS_LEVELS.subtle.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                style={styles.railEmptyGlass}
+              />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.railEmptyIconCase}>
+                <Ionicons name="people-outline" size={20} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.railEmptyTitle}>
                 {railError ? "People could not be loaded" : "Your next friend is out there"}
               </Text>
@@ -551,6 +576,9 @@ export default function Discover() {
                           end={{ x: 0.9, y: 0.9 }}
                           style={StyleSheet.absoluteFill}
                         />
+                        {/* Profile content is its own target. Keeping the Add
+                            control outside this Pressable prevents a friend
+                            request tap from also opening the profile. */}
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Open ${names[idx] ?? "profile"}`}
@@ -559,60 +587,58 @@ export default function Discover() {
                             router.push({ pathname: "/u", params: { userId: person.profile_id } })
                           }
                         >
-                      {/* The face: the web's gradient ring (cyan → violet →
-                          pink) around a 64pt rendered avatar, with a 2pt gap in
-                          the page colour between ring and picture. */}
-                      <View style={styles.personAvatarWrap}>
-                        <LinearGradient
-                          colors={ringColors}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={styles.personRing}
-                        >
-                          <Avatar authorId={person.profile_id} size={64} ring={false} />
-                        </LinearGradient>
-                        {person.is_online ? <View style={styles.personOnline} /> : null}
-                      </View>
-                      <Text style={styles.personName} numberOfLines={1}>
-                        {names[idx] ?? "Someone"}
-                      </Text>
-                      <Text style={styles.personMeta} numberOfLines={1}>
-                        Suggested for you
-                      </Text>
+                          {/* The face: the web's gradient ring (cyan → violet →
+                              pink) around a 64pt rendered avatar, with a 2pt gap in
+                              the page colour between ring and picture. */}
+                          <View style={styles.personAvatarWrap}>
+                            <LinearGradient
+                              colors={ringColors}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={styles.personRing}
+                            >
+                              <Avatar authorId={person.profile_id} size={64} ring={false} />
+                            </LinearGradient>
+                            {person.is_online ? <View style={styles.personOnline} /> : null}
+                          </View>
+                          <Text style={styles.personName} numberOfLines={1}>
+                            {names[idx] ?? "Someone"}
+                          </Text>
+                          <Text style={styles.personMeta} numberOfLines={1}>
+                            Suggested for you
+                          </Text>
+                        </Pressable>
 
-                      {/* The gradient CTA, exactly the web's: indigo →
-                          violet with a violet cast, white label, and a
-                          contained 36pt target that never bleeds outside the
-                          card. */}
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          sent ? "Request sent" : `Add ${names[idx] ?? "them"} as a friend`
-                        }
-                        disabled={sent || busy}
-                        hitSlop={6}
-                        onPress={() => void addPerson(person.profile_id)}
-                        style={[styles.addBtn, sent && styles.addBtnSent]}
-                      >
-                        {!sent && !busy ? (
-                          <LinearGradient
-                            colors={CTA_GRADIENT}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 0 }}
-                            style={StyleSheet.absoluteFill}
-                          />
-                        ) : null}
-                        {busy ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : sent ? (
-                          <Ionicons name="checkmark" size={13} color={COLORS.success} />
-                        ) : (
-                          <Ionicons name="person-add-outline" size={13} color="#FFFFFF" />
-                        )}
-                        <Text style={[styles.addBtnText, sent && styles.addBtnTextSent]}>
-                          {sent ? "Requested" : busy ? "Sending" : "Add"}
-                        </Text>
-                      </Pressable>
+                        {/* The gradient CTA is a complete, contained target —
+                            never a naked label on the card surface. */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            sent ? "Request sent" : `Add ${names[idx] ?? "them"} as a friend`
+                          }
+                          disabled={sent || busy}
+                          hitSlop={6}
+                          onPress={() => void addPerson(person.profile_id)}
+                          style={[styles.addBtn, sent && styles.addBtnSent]}
+                        >
+                          {!sent && !busy ? (
+                            <LinearGradient
+                              colors={CTA_GRADIENT}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 0 }}
+                              style={StyleSheet.absoluteFill}
+                            />
+                          ) : null}
+                          {busy ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : sent ? (
+                            <Ionicons name="checkmark" size={13} color={COLORS.success} />
+                          ) : (
+                            <Ionicons name="person-add-outline" size={13} color="#FFFFFF" />
+                          )}
+                          <Text style={[styles.addBtnText, sent && styles.addBtnTextSent]}>
+                            {sent ? "Requested" : busy ? "Sending" : "+ Add"}
+                          </Text>
                         </Pressable>
                       </BlurView>
                     </View>
@@ -627,7 +653,9 @@ export default function Discover() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="headset-outline" size={15} color={COLORS.muted} />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
+                <Ionicons name="headset-outline" size={14} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.sectionTitle}>SUPPORT</Text>
             </View>
           </View>
@@ -644,6 +672,15 @@ export default function Discover() {
                   onPress={() => open(card.href)}
                   style={({ pressed }) => [styles.supportCard, pressed && styles.pressed]}
                 >
+                  <BlurView
+                    intensity={GLASS_LEVELS.subtle.blurIntensity}
+                    tint={GLASS.tint}
+                    experimentalBlurMethod={BLUR_METHOD}
+                    style={[
+                      styles.supportGlass,
+                      { backgroundColor: material.cardFill, borderColor: material.cardBorder },
+                    ]}
+                  />
                   <LinearGradient
                     pointerEvents="none"
                     colors={material.cardGloss}
@@ -681,7 +718,9 @@ export default function Discover() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="lock-closed-outline" size={15} color={COLORS.muted} />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
+                <Ionicons name="lock-closed-outline" size={14} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.sectionTitle}>LEGAL</Text>
             </View>
           </View>
@@ -850,7 +889,10 @@ const makeStyles = () => {
     /* `flexGrow: 0` keeps the rail from claiming a share of the page column's
        height: it takes exactly the height of its tiles. */
     featureRailClip: { flexGrow: 0 },
-    featureRail: { gap: RAIL_GAP, paddingHorizontal: PAGE_INSET, paddingVertical: 8 },
+    /* The web rail is `-mx-4 px-4`: it starts at the viewport edge while the
+       rest of the page keeps its 18pt reading inset. This edge-to-edge start is
+       part of the screenshot's rhythm and leaves the next pane peeking in. */
+    featureRail: { gap: RAIL_GAP, paddingHorizontal: 0, paddingVertical: 8 },
     featureCard: {
       width: TILE_WIDTH,
       borderRadius: 20,
@@ -935,9 +977,38 @@ const makeStyles = () => {
       minHeight: 20,
     },
     sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1 },
+    sectionIconCase: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.06)",
+      borderWidth: 1,
+      borderColor: material.cardBorder,
+    },
     sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 },
-    seeAll: { flexDirection: "row", alignItems: "center", gap: 5 },
+    /* A compact glass case keeps the section's secondary action intentional
+       without competing with the large feature cards. */
+    seeAll: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: "rgba(139,92,246,0.22)",
+      backgroundColor: "rgba(139,92,246,0.08)",
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      overflow: "hidden",
+    },
+    seeAllGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 999,
+      backgroundColor: "rgba(139,92,246,0.08)",
+    },
     seeAllText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
+
 
     /* ── people you may know ────────────────────────────────────── */
     personRail: { gap: RAIL_GAP, paddingHorizontal: PAGE_INSET, paddingVertical: 2 },
@@ -952,6 +1023,18 @@ const makeStyles = () => {
       padding: 14,
       overflow: "hidden",
       ...glow("#000000", 12, 0.32),
+    },
+    /* The blur is clipped to the same rounded case as the card and placed
+       behind the interactive content. */
+    personGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 18,
+      overflow: "hidden",
+    },
+    personPress: {
+      width: "100%",
+      alignItems: "center",
+      gap: 8,
     },
     personAvatarWrap: { position: "relative" },
     /* `rounded-full p-[2px]` around a 64pt face. */
@@ -1015,6 +1098,22 @@ const makeStyles = () => {
       backgroundColor: material.cardFill,
       paddingHorizontal: 24,
       paddingVertical: 28,
+      overflow: "hidden",
+    },
+    railEmptyGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 18,
+      backgroundColor: material.cardFill,
+    },
+    railEmptyIconCase: {
+      width: 42,
+      height: 42,
+      borderRadius: 13,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.06)",
+      borderWidth: 1,
+      borderColor: material.cardBorder,
     },
     railEmptyTitle: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
     railEmptyBody: {
@@ -1061,6 +1160,12 @@ const makeStyles = () => {
       minHeight: SUPPORT_MIN_HEIGHT,
       overflow: "hidden",
       ...glow("#000000", 12, 0.28),
+    },
+    supportGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 18,
+      borderWidth: 1,
+      overflow: "hidden",
     },
     supportIcon: {
       width: 44,

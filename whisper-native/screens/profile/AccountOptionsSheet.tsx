@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
@@ -15,12 +16,14 @@ import {
   View,
 } from "react-native";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { resetBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
 import { whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { useTheme, type ThemePreference } from "@/lib/ThemeProvider";
+import { GLASS } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
@@ -38,9 +41,9 @@ import type { Profile } from "@/lib/types";
  *   Appearance      the theme chips live in-row (the same ThemeProvider the
  *                    settings screen's Appearance section uses — Dark/Light/
  *                    System applied instantly)
- *   Analytics       /creator, the native console with its access gate
- *   Verified status /coins — verification is paid in Whisper Coins and the
- *                    purchase flow runs through the coin store
+ *   Analytics       /analytics, the native engagement dashboard
+ *   Whisper Verified  centered status dialog; its explicit Manage action opens
+ *                    /coins when payment or renewal is needed
  *   Privacy/Notifs  /settings, which hosts the notification switches and the
  *                    privacy rows natively
  *   Legal trio      /legal?slug=…, one renderer for all three documents
@@ -53,6 +56,11 @@ export type VerificationSummary = {
   verified: boolean;
   expiresAt: string | null;
   pending: boolean;
+  autoRenew?: boolean | null;
+  latest?: {
+    submittedAt?: string | null;
+    amountPaid?: number | null;
+  } | null;
 };
 
 /** "Sep 24, 2026" — the exact shape the verification copy uses everywhere. */
@@ -69,6 +77,7 @@ export function AccountOptionsSheet({
   profile,
   verification,
   onAskAi,
+  onOpenVerification,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -76,6 +85,8 @@ export function AccountOptionsSheet({
   verification: VerificationSummary | null;
   /** Opens the Whispers AI panel (the old sparkle button, now in here). */
   onAskAi: () => void;
+  /** Opens the centered verification status dialog, not the coin store. */
+  onOpenVerification: () => void;
 }) {
   const styles = sheetStyles;
   const { signOut } = useSession();
@@ -163,6 +174,12 @@ export function AccountOptionsSheet({
         </Animated.View>
 
         <Animated.View style={[styles.sheet, { transform: [{ scale: pop }], opacity: pop }]}>
+          <BlurView
+            intensity={GLASS.sheet.intensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={StyleSheet.absoluteFill}
+          />
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
             {/* --- PROFILE ------------------------------------------------ */}
             <SectionLabel label="Profile" />
@@ -175,6 +192,12 @@ export function AccountOptionsSheet({
                 onClose();
                 onAskAi();
               }}
+            />
+            <SheetOptionRow
+              icon="create-outline"
+              title="Write a whisper"
+              subtitle="Share something with the feed"
+              onPress={() => go("/create-whisper")}
             />
             <SheetOptionRow
               icon="color-palette-outline"
@@ -214,7 +237,7 @@ export function AccountOptionsSheet({
               </View>
             ) : null}
             <SheetOptionRow icon="settings-outline" title="Settings" subtitle="Notifications, wallet, haptics" onPress={() => go("/settings")} />
-            <SheetOptionRow icon="stats-chart-outline" title="Analytics" subtitle="Reach and reactions" onPress={() => go("/creator")} />
+            <SheetOptionRow icon="stats-chart-outline" title="Analytics" subtitle="Reach and reactions" onPress={() => go("/analytics")} />
             <SheetOptionRow icon="share-social-outline" title="Share profile" subtitle={whisperLink(profile?.username)} onPress={shareProfile} />
 
             {/* --- ACCOUNT ------------------------------------------------ */}
@@ -224,7 +247,11 @@ export function AccountOptionsSheet({
               title="Whisper Verified"
               subtitle={verifiedCopy}
               verified={verified}
-              onPress={() => go("/coins")}
+              onPress={() => {
+                vibrate("tap");
+                onClose();
+                requestAnimationFrame(onOpenVerification);
+              }}
             />
             <SheetOptionRow icon="shield-checkmark-outline" title="Privacy & Security" subtitle="Anonymous by design" onPress={() => go("/settings")} />
             <SheetOptionRow icon="notifications-outline" title="Notifications" subtitle="What reaches your phone" onPress={() => go("/settings")} />
@@ -344,7 +371,7 @@ const sheetStyles = StyleSheet.create({
     alignSelf: "center",
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "rgba(15,10,30,0.97)",
+    backgroundColor: "rgba(15,10,30,0.78)",
     borderRadius: 24,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",

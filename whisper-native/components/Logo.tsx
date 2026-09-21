@@ -59,11 +59,11 @@ export function Logo({
 }
 
 /** The mark on its own — used in the tab bar and by the official avatar. */
-export function GhostMark({ size = 26 }: { size?: number }) {
+export function GhostMark({ size = 26, tintColor }: { size?: number; tintColor?: string }) {
   return (
     <Image
       source={require("../assets/ghost-mark.png")}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, tintColor }}
       contentFit="contain"
     />
   );
