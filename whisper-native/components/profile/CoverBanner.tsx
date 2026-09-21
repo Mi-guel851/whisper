@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,8 +14,9 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { GLASS, useStyles } from "@/lib/theme";
 
 /**
  * The profile's cover banner.
@@ -25,7 +27,7 @@ import { useStyles } from "@/lib/theme";
  * (1.0 → 1.12 → 1.0), phase-offset so they never pulse in lockstep —
  * two blobs in unison read as a bug, two blobs breathing apart read as light.
  *
- * The top-right "✏️ Edit profile" pill opens the profile editor. The banner
+ * The top-right glass "Edit profile" pill opens the profile editor. The banner
  * body itself is tappable: cover photos are on the roadmap, and a placeholder
  * that says so beats a surface that looks broken because it does nothing.
  *
@@ -46,11 +48,11 @@ function breathe(clock: SharedValue<number>, delayMs = 0) {
 }
 
 export function CoverBanner({
-  height = 120,
+  height = 140,
   onPress,
   overlay,
   showEdit = true,
-  editLabel = "✏️ Edit profile",
+  editLabel = "Edit profile",
   onEditPress,
   insetTop = 8,
 }: {
@@ -130,6 +132,13 @@ export function CoverBanner({
           accessibilityRole="button"
           accessibilityLabel="Edit profile"
         >
+          <BlurView
+            intensity={GLASS.blurIntensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={StyleSheet.absoluteFill}
+          />
+          <Ionicons name="pencil-outline" size={13} color="rgba(255,255,255,0.92)" />
           <Text style={styles.editText}>{editLabel}</Text>
         </Pressable>
       ) : null}
@@ -218,12 +227,16 @@ const makeStyles = () =>
     },
     editPill: {
       position: "absolute",
-      backgroundColor: "rgba(255,255,255,0.1)",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      overflow: "hidden",
+      backgroundColor: "rgba(10,8,20,0.38)",
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.15)",
+      borderColor: "rgba(255,255,255,0.18)",
       borderRadius: 20,
       paddingHorizontal: 14,
-      paddingVertical: 6,
+      paddingVertical: 7,
       zIndex: 3,
     },
     editText: {

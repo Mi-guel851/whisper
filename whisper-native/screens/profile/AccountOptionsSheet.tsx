@@ -177,6 +177,12 @@ export function AccountOptionsSheet({
               }}
             />
             <SheetOptionRow
+              icon="create-outline"
+              title="Write a whisper"
+              subtitle="Share something with the feed"
+              onPress={() => go("/create-whisper")}
+            />
+            <SheetOptionRow
               icon="color-palette-outline"
               title="Appearance"
               subtitle={themeId === "system" ? "System · follows your phone" : themeId === "light" ? "Light" : "Dark"}
