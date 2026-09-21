@@ -11,6 +11,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "../Avatar";
@@ -35,6 +36,10 @@ export function FeedCard({
   liked,
   likeCount,
   replyCount,
+  reposted,
+  repostCount,
+  quotedPost,
+  onQuote,
   onToggleRepost,
   imageState,
   openImageUri,
@@ -43,6 +48,7 @@ export function FeedCard({
   onOpenThreadScreen,
   onOpenMenu,
   onTip,
+  onShare,
   saved = null,
   onToggleSave,
   onVote,
@@ -53,6 +59,7 @@ export function FeedCard({
   onOpenGallery,
   readOnlyActions = false,
   highlight = false,
+  isRoot = false,
 }: any) {
   const styles = useStyles(makeStyles);
   const name = useAnonName(post.author_id);
@@ -62,6 +69,7 @@ export function FeedCard({
 
   const scale = useSharedValue(1);
   const heartScale = useSharedValue(1);
+  const viewCount = post.view_count ?? 0;
 
   React.useEffect(() => {
     if (liked) {
@@ -74,7 +82,15 @@ export function FeedCard({
 
   return (
     <Animated.View entering={enteringIndex !== undefined ? FadeInDown.delay(enteringIndex * 50).springify() : undefined} style={[styles.container, animatedStyle]}>
-      <BlurView intensity={70} tint="dark" style={[styles.card, highlight && styles.highlighted]}>
+      {/* X's context line: a post that reached the feed through your repost says
+          so above the card; the card below still shows the actual author. */}
+      {isRoot && reposted ? (
+        <View style={styles.repostContext}>
+          <Ionicons name="repeat-outline" size={13} color={COLORS.cyan} />
+          <Text style={styles.repostContextText}>You reposted</Text>
+        </View>
+      ) : null}
+      <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={[styles.card, highlight && styles.highlighted]}>
         <View style={styles.cardOverlay} />
 
         <View style={styles.head}>
@@ -89,7 +105,7 @@ export function FeedCard({
               <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
             </View>
             <View style={styles.metaRow}>
-              {topic && <View style={styles.topicChip}><Text style={styles.topicText}>{topic.emoji} {topic.label}</Text></View>}
+              {topic && <View style={styles.topicChip}><Text style={styles.topicText}>{topic.label}</Text></View>}
             </View>
           </View>
           <Pressable onPress={onOpenMenu} style={styles.menuBtn} hitSlop={12}><Ionicons name="ellipsis-horizontal" size={20} color="rgba(255,255,255,0.4)" /></Pressable>
@@ -110,12 +126,21 @@ export function FeedCard({
         {!readOnlyActions && (
           <View style={styles.actions}>
             <ActionButton icon="chatbubble-outline" label={replyCount > 0 ? formatCount(replyCount) : undefined} onPress={onOpenThread} />
+            <Pressable onPress={onToggleRepost} style={styles.action}>
+               <Ionicons name="repeat-outline" size={18} color={reposted ? COLORS.cyan : "rgba(255,255,255,0.5)"} />
+               {repostCount > 0 && <Text style={[styles.actionLabel, reposted && { color: COLORS.cyan }]}>{formatCount(repostCount)}</Text>}
+            </Pressable>
             <Pressable onPress={onToggleLike} style={styles.action}>
                <Animated.View style={heartStyle}><Ionicons name={liked ? "heart" : "heart-outline"} size={18} color={liked ? "#EF4444" : "rgba(255,255,255,0.5)"} /></Animated.View>
                {likeCount > 0 && <Text style={[styles.actionLabel, liked && { color: "#EF4444" }]}>{formatCount(likeCount)}</Text>}
             </Pressable>
-            <ActionButton icon="repeat-outline" onPress={onToggleRepost} />
-            <ActionButton icon="share-social-outline" onPress={() => {}} />
+            <ActionButton icon="stats-chart-outline" label={viewCount > 0 ? formatCount(viewCount) : undefined} onPress={onOpenThreadScreen} />
+            {saved !== null && (
+              <Pressable onPress={onToggleSave} style={styles.action}>
+                <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={17} color={saved ? COLORS.cyan : "rgba(255,255,255,0.5)"} />
+              </Pressable>
+            )}
+            <ActionButton icon="share-social-outline" onPress={onShare} />
             <Pressable onPress={onTip} style={styles.tipBtn}>
                <LinearGradient colors={GRADIENT_COLORS} style={styles.tipGradient}>
                   <Ionicons name="diamond" size={12} color="#FFFFFF" />
@@ -139,7 +164,7 @@ function ActionButton({ icon, label, onPress }: any) {
   );
 }
 
-export function TopicChip({ emoji, label, active }: { emoji: string; label: string; active: boolean }) {
+export function TopicChip({ label, active }: { label: string; active: boolean }) {
   const styles = useStyles(makeStyles);
   return (
     <LinearGradient
@@ -149,7 +174,7 @@ export function TopicChip({ emoji, label, active }: { emoji: string; label: stri
       style={styles.topicChipLarge}
     >
       <Text style={[styles.topicChipText, active && { color: "#FFFFFF" }]}>
-        {emoji} {label}
+        {label}
       </Text>
     </LinearGradient>
   );
@@ -174,6 +199,8 @@ const makeStyles = () => StyleSheet.create({
   menuBtn: { padding: 4 },
   body: { color: "#FFFFFF", fontSize: 15, lineHeight: 22, paddingHorizontal: 16, paddingBottom: 16 },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 12, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.05)" },
+  repostContext: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 16, paddingBottom: 2 },
+  repostContextText: { color: COLORS.cyan, fontSize: 12, fontWeight: "700" },
   action: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 4 },
   actionLabel: { color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: "700" },
   tipBtn: { borderRadius: 999, overflow: "hidden" },

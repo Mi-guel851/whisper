@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
@@ -743,7 +744,7 @@ export default function Conversation() {
 
   return (
     <View style={styles.root}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.header}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
           <IconButton
             icon="chevron-back"
@@ -885,7 +886,7 @@ export default function Conversation() {
 
         {blockState.either ? (
           <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composerInner}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
               <View style={styles.blockStrip}>
                 <Ionicons
                   name="ban-outline"
@@ -916,7 +917,7 @@ export default function Conversation() {
 
         {!locked && !blockState.either && (
           <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composerInner}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
                   recorder={recorder}
@@ -1168,7 +1169,7 @@ function MessageBubble({
           {body}
         </LinearGradient>
       ) : (
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={[styles.bubble, styles.bubbleTheirs]}>
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.bubble, styles.bubbleTheirs]}>
           {body}
         </BlurView>
       )}

@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -66,7 +67,7 @@ export default function Help() {
               style={styles.guideWrap}
             >
               <View style={styles.guideCard}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <Ionicons name={guide.icon} size={20} color={COLORS.purple} />
                 <Text style={styles.guideTitle}>{guide.title}</Text>
                 <Text style={styles.guideDesc}>{guide.desc}</Text>
@@ -81,7 +82,7 @@ export default function Help() {
             const open = openIdx === idx;
             return (
               <View key={faq.q} style={styles.faqCard}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setOpenIdx(open ? null : idx)}

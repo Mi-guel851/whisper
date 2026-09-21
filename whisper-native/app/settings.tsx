@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -343,6 +344,12 @@ export default function Settings() {
             }}
           />
           <SheetRow
+            icon="newspaper-outline"
+            label="Public Feed"
+            detail="Whispers from across Whisper"
+            onPress={() => router.push("/(tabs)/feed")}
+          />
+          <SheetRow
             icon="shield-checkmark-outline"
             label="Privacy policy"
             detail="Anonymous by design — we never ask for your real name"
@@ -445,7 +452,7 @@ function Section({
         {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
       </View>
 
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.sectionCard}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionCard}>
         <View style={styles.sectionInner}>{children}</View>
       </BlurView>
     </View>

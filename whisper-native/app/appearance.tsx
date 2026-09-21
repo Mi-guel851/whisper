@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -31,7 +32,7 @@ export default function Appearance() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-            <BlurView intensity={40} tint="dark" style={styles.backBlur}>
+            <BlurView intensity={40} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
               <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
             </BlurView>
           </Pressable>
@@ -46,7 +47,7 @@ export default function Appearance() {
             return (
               <Animated.View key={t.id} entering={FadeInDown.delay(idx * 100).springify()}>
                 <Pressable onPress={() => setThemeId(t.id as any)} style={styles.themeItemWrap}>
-                  <BlurView intensity={70} tint="dark" style={[styles.themeItem, active && styles.themeItemActive]}>
+                  <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={[styles.themeItem, active && styles.themeItemActive]}>
                     <View style={styles.swatch}>
                       {t.swatch.map((c, i) => (
                         <View key={i} style={[styles.swatchPart, { backgroundColor: c }]} />

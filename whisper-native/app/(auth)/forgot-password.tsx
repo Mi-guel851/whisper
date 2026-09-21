@@ -4,11 +4,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, KeyboardAvoidingView, Platform } from "react-native";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthBackground, GlowInput } from "@/components/ui";
-import { GhostMark } from "@/components/Logo";
+import { GhostGlow } from "@/components/Logo";
 import { COLORS, RADIUS, useStyles, GRADIENT_COLORS } from "@/lib/theme";
 
 /**
@@ -34,16 +35,13 @@ export default function ForgotPassword() {
           </Pressable>
 
           <View style={styles.brand}>
-             <View style={styles.logoRing}>
-                <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-                <View style={styles.logoInner}><GhostMark size={40} /></View>
-             </View>
+             <GhostGlow size={44} />
              <Text style={styles.title}>Whisper</Text>
              <Text style={styles.subtitle}>Recover it with your phrase</Text>
           </View>
 
           <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
-             <BlurView intensity={70} tint="dark" style={styles.card}>
+             <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                 <Text style={styles.cardTitle}>Reset password</Text>
                 <Text style={styles.cardDesc}>Enter your username and the recovery phrase you saved when you created your account.</Text>
 
@@ -77,8 +75,6 @@ const makeStyles = () => StyleSheet.create({
   backButton: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 32 },
   backText: { color: "rgba(255,255,255,0.6)", fontSize: 15, fontWeight: "600" },
   brand: { alignItems: "center", marginBottom: 32, gap: 12 },
-  logoRing: { width: 84, height: 84, borderRadius: 42, padding: 3, alignItems: "center", justifyContent: "center" },
-  logoInner: { width: 78, height: 78, borderRadius: 39, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
   title: { color: "#FFFFFF", fontSize: 32, fontWeight: "900", letterSpacing: -1 },
   subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 15, fontWeight: "600" },
   cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },

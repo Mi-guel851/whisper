@@ -1,4 +1,5 @@
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
@@ -41,7 +42,7 @@ export function StatRow({ stats }: { stats: ProfileStat[] }) {
 
   return (
     <View style={styles.wrap}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       {stats.map((stat, index) => {
         const column = (
           <View style={styles.column} key={stat.key}>

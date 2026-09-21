@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 
 import { callSession } from "@/lib/calls/callSession";
 import { useAnonName } from "@/lib/identity";
@@ -44,7 +45,7 @@ export default function CallScreen() {
 
   return (
     <View style={styles.root}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, styles.veil]} pointerEvents="none" />
 
       {status === "incoming" ? (

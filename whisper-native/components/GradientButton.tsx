@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   ActivityIndicator,
@@ -152,7 +153,7 @@ export function GradientButton({
             {content}
           </LinearGradient>
         ) : variant === "glass" ? (
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.glass}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.glass}>
             <Animated.View style={[styles.overlay, overlayStyle]} />
             {content}
           </BlurView>
@@ -240,7 +241,7 @@ export function IconButton({
             {inner}
           </LinearGradient>
         ) : (
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={{ borderRadius: size / 2 }}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={{ borderRadius: size / 2 }}>
             {inner}
           </BlurView>
         )}

@@ -1,6 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -229,7 +230,7 @@ export default function CreatorConsole() {
             <Animated.View entering={FadeInUp.duration(360)}>
               {/* The composer */}
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.identityRow}>
                   <Avatar authorId={userId ?? ""} size={40} official />
                   <View style={styles.identityText}>

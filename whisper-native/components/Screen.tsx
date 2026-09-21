@@ -17,15 +17,24 @@ export function Screen({
   children,
   edges = ["top", "left", "right"],
   padded = true,
+  ambient,
 }: {
   children: React.ReactNode;
   edges?: Edge[];
   padded?: boolean;
+  /* A page's own ambient light, drawn between the shared canvas and the safe
+     area so it covers the whole window — status bar included — instead of only
+     the area inside the insets. It sits *behind* the screen, so a scroll view
+     passes over it and the light stays put: exactly the job the web gives
+     `position: fixed` decorative layers (`/discover`'s `.discover-ambient`).
+     Omitted, nothing changes for a screen that does not want one. */
+  ambient?: React.ReactNode;
 }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.root}>
       <Background />
+      {ambient}
       <SafeAreaView style={styles.flex} edges={edges}>
         <FadeIn style={[styles.flex, padded && styles.padded]}>{children}</FadeIn>
       </SafeAreaView>

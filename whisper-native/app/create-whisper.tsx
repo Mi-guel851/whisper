@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -313,7 +314,7 @@ export default function CreateWhisper() {
               </Text>
             </GlassCard>
           )}
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composer}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composer}>
             <TextInput
               value={body}
               onChangeText={(value) => setBody(value.slice(0, BODY_LIMIT))}
@@ -359,7 +360,7 @@ export default function CreateWhisper() {
                       setTopic(topic === entry.key ? null : entry.key);
                     }}
                   >
-                    <TopicChip emoji={entry.emoji} label={entry.label} active={topic === entry.key} />
+                    <TopicChip label={entry.label} active={topic === entry.key} />
                   </Pressable>
                 ))}
               </ScrollView>
@@ -554,8 +555,9 @@ const makeStyles = () => StyleSheet.create({
   headerTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
   headerSub: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
 
-  scroll: { padding: 16, gap: 14 },
+  scroll: { padding: 16, gap: 14, flexGrow: 1 },
   composer: {
+    flexGrow: 1,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
@@ -567,6 +569,7 @@ const makeStyles = () => StyleSheet.create({
     color: COLORS.text,
     fontSize: 17,
     lineHeight: 24,
+    flex: 1,
     minHeight: 130,
     textAlignVertical: "top",
   },

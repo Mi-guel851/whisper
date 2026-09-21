@@ -2,11 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Alert,
   Animated,
-  Dimensions,
   Easing,
   Modal,
   Pressable,
@@ -47,8 +45,8 @@ import type { Profile } from "@/lib/types";
  *                    privacy rows natively
  *   Legal trio      /legal?slug=…, one renderer for all three documents
  *
- * Animation: slides up on `Animated.spring` with friction 8 / tension 65 —
- * the same ease every bottom sheet in the profile uses.
+ * Animation: pops in place on `Animated.spring` (scale + fade) — the same
+ * centered-dialog entrance every popup in the app uses.
  */
 
 export type VerificationSummary = {
@@ -80,24 +78,22 @@ export function AccountOptionsSheet({
   onAskAi: () => void;
 }) {
   const styles = sheetStyles;
-  const insets = useSafeAreaInsets();
   const { signOut } = useSession();
   const { themeId, setThemeId } = useTheme();
 
   const [mounted, setMounted] = useState(visible);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const slide = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(0)).current;
   const backdrop = useRef(new Animated.Value(0)).current;
-  const height = Dimensions.get("window").height;
 
   useEffect(() => {
     if (visible) {
       setMounted(true);
       setAppearanceOpen(false);
-      slide.setValue(height);
+      pop.setValue(0);
       backdrop.setValue(0);
       Animated.parallel([
-        Animated.spring(slide, { toValue: 0, friction: 8, tension: 65, useNativeDriver: true }),
+        Animated.spring(pop, { toValue: 1, friction: 8, tension: 65, useNativeDriver: true }),
         Animated.timing(backdrop, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
       ]).start();
       return;
@@ -105,7 +101,7 @@ export function AccountOptionsSheet({
     if (!mounted) return;
 
     Animated.parallel([
-      Animated.timing(slide, { toValue: height, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(pop, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(backdrop, { toValue: 0, duration: 170, easing: Easing.in(Easing.quad), useNativeDriver: true }),
     ]).start(({ finished }) => {
       if (finished) setMounted(false);
@@ -166,12 +162,7 @@ export function AccountOptionsSheet({
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close menu" />
         </Animated.View>
 
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: slide }] }]}>
-          {/* Drag handle — also a tap target to dismiss. */}
-          <Pressable onPress={onClose} style={styles.handleHit} accessibilityLabel="Dismiss">
-            <View style={styles.handle} />
-          </Pressable>
-
+        <Animated.View style={[styles.sheet, { transform: [{ scale: pop }], opacity: pop }]}>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
             {/* --- PROFILE ------------------------------------------------ */}
             <SectionLabel label="Profile" />
@@ -248,7 +239,7 @@ export function AccountOptionsSheet({
           </ScrollView>
 
           {/* --- Bottom actions ------------------------------------------ */}
-          <View style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+          <View style={styles.bottomActions}>
             <Pressable
               onPress={() => go("/coins")}
               style={styles.coinButton}
@@ -345,21 +336,23 @@ function SheetOptionRow({
 }
 
 const sheetStyles = StyleSheet.create({
-  root: { flex: 1, justifyContent: "flex-end" },
+  root: { flex: 1, justifyContent: "center", paddingHorizontal: 18 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(2,2,10,0.55)" },
+  /* Centered modal dialog — pops in the middle of the screen like every other
+     Whisper popup, not a slider from the bottom edge. */
   sheet: {
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 420,
     backgroundColor: "rgba(15,10,30,0.97)",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 24,
     borderWidth: 1,
-    borderBottomWidth: 0,
     borderColor: "rgba(255,255,255,0.08)",
     maxHeight: "82%",
+    overflow: "hidden",
   },
-  handleHit: { alignItems: "center", paddingTop: 10, paddingBottom: 6 },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.15)" },
   scroll: { maxHeight: 480 },
-  content: { paddingHorizontal: 16, paddingBottom: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
   sectionLabel: {
     color: "rgba(255,255,255,0.35)",
     fontSize: 10.5,

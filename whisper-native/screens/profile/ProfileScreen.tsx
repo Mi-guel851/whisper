@@ -3,9 +3,11 @@ import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -37,7 +39,7 @@ import { fetchWallet } from "@/lib/coins";
 import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
-import { formatCoins, timeAgo } from "@/lib/format";
+import { formatCoins } from "@/lib/format";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
@@ -770,7 +772,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           accessibilityRole="button"
           accessibilityLabel="Whisper Verified status"
         >
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <LinearGradient
             colors={["#22d3ee", "#a855f7"]}
             start={{ x: 0, y: 0 }}
@@ -819,7 +821,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 style={styles.analyticsBorder}
               >
                 <View style={styles.analyticsInner}>
-                  <Text style={styles.analyticsText}>📊 My Analytics</Text>
+                  <Ionicons name="bar-chart-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.analyticsText}>My Analytics</Text>
                 </View>
               </LinearGradient>
             </Pressable>
@@ -832,7 +835,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="Notification settings"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="notifications-outline" size={17} color="rgba(255,255,255,0.75)" />
             </Pressable>
             <Pressable
@@ -844,7 +847,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="More options"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="ellipsis-horizontal" size={17} color="rgba(255,255,255,0.75)" />
             </Pressable>
           </>
@@ -858,7 +861,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             accessibilityRole="button"
             accessibilityLabel="This is you"
           >
-            <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <Text style={styles.selfButtonText}>👤 This is you — open your profile</Text>
           </Pressable>
         ) : (
@@ -891,7 +894,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 friendState === "friends" ? "Friends" : friendState === "pending" ? "Request sent" : "Add friend"
               }
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons
                 name={
                   friendState === "friends"
@@ -913,7 +916,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="More options"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="ellipsis-horizontal" size={17} color="rgba(255,255,255,0.75)" />
             </Pressable>
           </>
@@ -927,7 +930,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
       >
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <LinearGradient
           colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
           start={{ x: 0, y: 0 }}
@@ -1123,11 +1126,35 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             onCancel={() => setDeleteTarget(null)}
           />
 
-          <Sheet visible={editing} onClose={() => setEditing(false)} title="Edit profile">
-            <View style={{ gap: 10, paddingBottom: 10 }}>
+          <Sheet
+            visible={editing}
+            onClose={() => setEditing(false)}
+            title="Edit profile"
+            subtitle="Changes save to your Whisper profile instantly."
+          >
+            <View style={{ gap: 12, paddingBottom: 18 }}>
+              {/* Avatar — tap the purple badge to pick a new picture (the same
+                  Cloudinary upload the profile avatar uses). */}
+              <View style={styles.editAvatarRow}>
+                <View style={styles.editAvatarWrap}>
+                  <Avatar authorId={resolvedId || undefined} size={96} imageUrl={profile?.avatar_url} ring={false} />
+                  <Pressable
+                    onPress={() => void pickAvatar()}
+                    style={styles.editAvatarBadge}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change profile picture"
+                  >
+                    {uploadingAvatar ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="image-outline" size={15} color="#FFFFFF" />
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+
               <Field
-                label="Display name"
-                icon="person-outline"
+                label="DISPLAY NAME"
                 value={displayName}
                 onChangeText={setDisplayName}
                 placeholder="What people call you"
@@ -1135,45 +1162,41 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 maxLength={40}
               />
 
+              {/* USERNAME — display-only on native (usernames are set at signup
+                  and changed on the website); tapping it says so, exactly like
+                  the row this field replaces. */}
+              <Pressable
+                onPress={() => showToast("Usernames are set at signup and changed on the website.", { variant: "subtle" })}
+                accessibilityRole="button"
+                accessibilityLabel={`Username ${profile?.username ?? "not set"}`}
+              >
+                <Text style={styles.editFieldLabel}>USERNAME</Text>
+                <View style={styles.editUserField}>
+                  <Text style={styles.editUserText} numberOfLines={1}>
+                    {whisperLinkLabel(profile?.username)}
+                  </Text>
+                </View>
+              </Pressable>
+
               <Field
-                label="Bio"
-                icon="document-text-outline"
+                label="BIO"
                 value={bio}
                 onChangeText={(value) => setBio(value.slice(0, BIO_LIMIT))}
                 placeholder="A line about you"
                 multiline
                 maxLength={BIO_LIMIT}
               />
-
               <Text style={styles.counter}>
-                {bio.length}/{BIO_LIMIT} characters
+                {bio.length}/{BIO_LIMIT}
               </Text>
 
               <GradientButton
-                label="Save"
-                icon="checkmark"
+                label="Save changes"
                 size="lg"
                 fullWidth
                 loading={saving}
                 disabled={saving}
                 onPress={() => void save()}
-              />
-
-              <SheetRow
-                icon="at-outline"
-                label="Change username"
-                detail={profile?.username ? `Currently @${profile.username}` : "Not set yet"}
-                onPress={() => {
-                  setEditing(false);
-                  showToast("Usernames are set at signup and changed on the website.", { variant: "subtle" });
-                }}
-              />
-
-              <SheetRow
-                icon="time-outline"
-                label="Account created"
-                detail={profile?.created_at ? timeAgo(profile.created_at) : "—"}
-                onPress={() => {}}
               />
             </View>
           </Sheet>
@@ -1359,10 +1382,12 @@ const profileStyles = StyleSheet.create({
   analyticsBorder: { borderRadius: 12, padding: 1.5 },
   analyticsInner: {
     height: 35,
-    borderRadius: 10.5,
-    backgroundColor: "rgba(12,9,24,0.92)",
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 7,
+    borderRadius: 10.5,
+    backgroundColor: "rgba(12,9,24,0.92)",
   },
   analyticsText: { color: "#ffffff", fontSize: 12.5, fontWeight: "600" },
   squareGhost: {
@@ -1442,4 +1467,42 @@ const profileStyles = StyleSheet.create({
 
   fab: { position: "absolute", right: 18 },
   counter: { color: "rgba(255,255,255,0.45)", fontSize: 11.5, textAlign: "right" },
+
+  /* --- Edit profile dialog (centered, per the web modal) -------------- */
+  editAvatarRow: { alignItems: "center", paddingVertical: 6 },
+  editAvatarWrap: { position: "relative" },
+  /* The purple image-picker badge at the avatar's bottom-right, rimmed in the
+     dialog surface so it reads as punched through it. */
+  editAvatarBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#8B5CF6",
+    borderWidth: 3,
+    borderColor: "#0F0A1E",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  editFieldLabel: {
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 1.4,
+    marginBottom: 6,
+  },
+  /* The username well — matches the Field geometry (18px radius) but is a
+     display-only control on native. */
+  editUserField: {
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    paddingHorizontal: 16,
+    minHeight: 52,
+    justifyContent: "center",
+  },
+  editUserText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
 });

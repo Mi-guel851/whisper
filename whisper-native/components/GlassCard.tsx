@@ -1,4 +1,5 @@
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import React from "react";
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -63,6 +64,7 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
     <View style={[!noShadow && shadow, { borderRadius: radius }, style]}>
       <BlurView
         intensity={blurSupported ? glass.intensity : 0}
+        experimentalBlurMethod={BLUR_METHOD}
         tint={GLASS.tint}
         style={[
           styles.blur,
@@ -100,7 +102,8 @@ export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle"
   return (
     <BlurView
       intensity={glass.intensity}
-      tint={GLASS.tint}
+      experimentalBlurMethod={BLUR_METHOD}
+        tint={GLASS.tint}
       style={[
         styles.blur,
         {

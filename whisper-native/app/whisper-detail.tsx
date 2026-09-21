@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -346,7 +347,7 @@ export default function WhisperDetail() {
         />
 
         <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.composerInner}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
             <TextInput
               value={draft}
               onChangeText={setDraft}

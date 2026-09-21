@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Field } from "@/components/Input";
@@ -65,7 +66,7 @@ export default function Feedback() {
 
         {submitted ? (
           <View style={[styles.card, styles.doneCard]}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <Ionicons name="checkmark-circle" size={46} color={COLORS.green400} />
             <Text style={styles.doneTitle}>Thanks for the feedback!</Text>
             <Text style={styles.doneBody}>
@@ -75,7 +76,7 @@ export default function Feedback() {
           </View>
         ) : (
           <View style={styles.card}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <Text style={styles.label}>How&apos;s Whisper so far?</Text>
             <View style={styles.stars}>
               {[1, 2, 3, 4, 5].map((star) => (

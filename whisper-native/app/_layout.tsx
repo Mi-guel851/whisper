@@ -328,7 +328,6 @@ function RootShell() {
       <Stack.Screen name="blocklist" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="call" options={{ animation: "fade" }} />
       <Stack.Screen name="favorites" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="admin" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade" }} />
     </Stack>
   );

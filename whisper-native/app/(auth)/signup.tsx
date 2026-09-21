@@ -4,11 +4,12 @@ import { router } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, KeyboardAvoidingView, Platform } from "react-native";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthBackground, GlowInput } from "@/components/ui";
-import { GhostMark } from "@/components/Logo";
+import { GhostGlow } from "@/components/Logo";
 import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
 import { signInWithGoogle, SIGNUPS_CLOSED, SIGNUP_GATE_COPY } from "@/lib/googleAuth";
 import { supabase } from "@/lib/supabase";
@@ -105,12 +106,15 @@ export default function Signup() {
   const scale = useSharedValue(1);
   const gScale = useSharedValue(1);
 
+  const submitStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const googleStyle = useAnimatedStyle(() => ({ transform: [{ scale: gScale.value }] }));
+
   if (SIGNUPS_CLOSED) {
       return (
         <View style={styles.root}>
             <AuthBackground />
             <View style={styles.gateContainer}>
-                <BlurView intensity={70} tint="dark" style={styles.card}>
+                <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                     <Text style={styles.cardTitle}>{SIGNUP_GATE_COPY.title}</Text>
                     <Text style={styles.gateBody}>{SIGNUP_GATE_COPY.body}</Text>
                     <Text style={styles.gateNote}>{SIGNUP_GATE_COPY.note}</Text>
@@ -131,16 +135,13 @@ export default function Signup() {
         <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <View style={styles.brand}>
-             <View style={styles.logoRing}>
-                <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-                <View style={styles.logoInner}><GhostMark size={44} /></View>
-             </View>
+             <GhostGlow size={48} />
              <Text style={styles.title}>Whisper</Text>
              <Text style={styles.subtitle}>Get your own Whisper link in seconds</Text>
           </View>
 
           <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
-             <BlurView intensity={70} tint="dark" style={styles.card}>
+             <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                 <Text style={styles.cardTitle}>Create Account</Text>
 
                 <View style={styles.fields}>
@@ -180,7 +181,7 @@ export default function Signup() {
                     disabled={busy || googleBusy}
                     onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }}
                     onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
-                    style={[styles.signUpButton, { transform: [{ scale: scale.value }] } as any]}
+                    style={[styles.signUpButton, submitStyle] as any}
                 >
                    <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
                    <Text style={styles.signUpText}>{busy ? "Creating account..." : "Sign Up"}</Text>
@@ -197,7 +198,7 @@ export default function Signup() {
                     disabled={busy || googleBusy}
                     onPressIn={() => { gScale.value = withSpring(0.96, SPRINGS.snappy); }}
                     onPressOut={() => { gScale.value = withSpring(1, SPRINGS.snappy); }}
-                    style={[styles.googleButton, { transform: [{ scale: gScale.value }] } as any]}
+                    style={[styles.googleButton, googleStyle] as any}
                 >
                    <Ionicons name="logo-google" size={18} color="#000000" />
                    <Text style={styles.googleText}>{googleBusy ? "Connecting..." : "Continue with Google"}</Text>
@@ -220,8 +221,6 @@ const makeStyles = () => StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000000" },
   scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
   brand: { alignItems: "center", marginBottom: 32, gap: 12 },
-  logoRing: { width: 92, height: 92, borderRadius: 46, padding: 3, alignItems: "center", justifyContent: "center" },
-  logoInner: { width: 86, height: 86, borderRadius: 43, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
   title: { color: "#FFFFFF", fontSize: 36, fontWeight: "900", letterSpacing: -1 },
   subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 16, fontWeight: "600", textAlign: "center" },
   cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },

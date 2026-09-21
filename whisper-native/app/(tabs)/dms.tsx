@@ -1,35 +1,108 @@
-import { Ionicons } from "@expo/vector-icons";
-import { router, useFocusEffect } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withSpring } from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
+import { BLUR_METHOD } from "@/lib/blur";
 import { UNLOCK_CHAT_COST } from "@/lib/coins";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
 import { chatListTime } from "@/lib/format";
+import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { useSession } from "@/lib/session";
-import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS, TAB_BAR_SPACE, useStyles, GRADIENT_COLORS, GLASS } from "@/lib/theme";
-import { supabase } from "@/lib/supabase";
 import { presenceManager } from "@/lib/presence";
+import { useSession } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/lib/toast";
+import {
+  COLORS,
+  GLASS,
+  GRADIENT_COLORS,
+  TAB_BAR_SPACE,
+  glow,
+  useStyles,
+} from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 /**
- * WHISPER NATIVE 3.0 — Inbox Premium Rebuild
+ * INBOX — the native port of the web app's `/inbox` (`app/inbox/page.tsx`,
+ * `components/inbox/ChatRow.tsx`, `components/FriendsHeader.tsx`).
+ *
+ * WHAT THE WEB PAGE IS, TOP TO BOTTOM
+ *
+ *   1. Heading — `.inbox-page-heading`: a 44pt rounded-square well holding a
+ *      message glyph, tinted with the accent purple at 13% and bordered at 24%,
+ *      then the page title and "Your anonymous conversations" under it.
+ *   2. Search — a `.glass-subtle` well, rounded-2xl, leading search glyph, and
+ *      a clear button once there is something to clear.
+ *   3. Friends — `.friends-strip`: a gradient panel
+ *      (`linear-gradient(135deg, #4a3fa8, #2f5fc0)`, 1px `rgba(139,145,255,.35)`
+ *      border, radius 24) headed "Friends" with an "N friends" count, then a
+ *      rail of 56pt faces with 16pt presence rings and truncated names. Tapping
+ *      a face finds-or-creates that 1:1 chat.
+ *   4. The list — WhatsApp's chat list, and deliberately *not* a stack of cards:
+ *      a 48pt face with a presence ring, then the name with the timestamp on the
+ *      line opposite it, then a second line carrying the delivery ticks and the
+ *      preview, ending in the unread pill. No panel, no dividers — the row's own
+ *      press fill is the only thing that moves.
+ *
+ * WHAT THIS PASS CHANGES
+ *
+ * The screen used to be one frosted *card* per conversation, "Inbox" in the
+ * chrome, and a gradient "Whispers" pill in the header. It now follows the
+ * reference: the heading is the accent well + title the web draws, the friends
+ * strip is here at all (it was missing), and the list is flat rows at the
+ * reference's measures — 48pt faces, 15pt names, 11pt stamps, 13pt previews —
+ * instead of 54pt faces inside 20px-radius glass boxes.
+ *
+ * THE FROSTED GLASS IS KEPT, WHERE IT BELONGS
+ *
+ * `Screen`'s ambient canvas and the pinned header (`BlurView`, 80) are unchanged
+ * in kind, and the search is the app's own `SearchField` — the same
+ * `GLASS_LEVELS.subtle` blur frame every field in the app wears. The rows are
+ * the one place the blur is deliberately *not* used: `globals.css` spells out
+ * why ("a long feed of `.glass-elevated` rows would pay a full-strength backdrop
+ * readback per row per frame — lists keep using … plain fills"), and the web's
+ * own chat rows carry no backdrop filter either. A row keeps a translucent press
+ * fill and the glass unread pill; the frosted material stays in the chrome above
+ * the list.
+ *
+ * The coin gate is untouched: a conversation with a non-friend that has not been
+ * unlocked still says so on the preview line. (The reference shows "Tap to open
+ * the conversation" on those three rows; the native app has a real
+ * `chat_unlocks` gate behind the same rows, so its copy — and the purple lock —
+ * is kept rather than replaced with a lie.)
  */
 
+/** The reference's measures, one place: `--radius-2xl` is 24, `.chat-row` is
+    `px-4 py-3` with a 48pt face, the strip's faces are 56 with 16pt rings. */
+const PAGE_INSET = 18;
+const ROW_AVATAR = 48;
+const STRIP_AVATAR = 56;
+const STRIP_ITEM = 80;
+
+/** `#4a3fa8 → #2f5fc0` straight off `.friends-strip`. */
+const STRIP_GRADIENT = ["#4A3FA8", "#2F5FC0"] as const;
+
 export default function Dms() {
-  const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId } = useSession();
@@ -39,9 +112,12 @@ export default function Dms() {
   const [previews, setPreviews] = useState<Record<string, DirectMessage>>({});
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [locked, setLocked] = useState<Set<string>>(new Set());
+  const [friendIds, setFriendIds] = useState<string[]>([]);
+  const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -49,24 +125,33 @@ export default function Dms() {
       const conversations = await fetchConversations(userId);
       setRows(conversations);
       const ids = conversations.map((row) => row.id);
-      const [previewMap, unreadMap] = await Promise.all([fetchPreviews(ids), fetchUnreadCounts(ids, userId)]);
+      const [previewMap, unreadMap] = await Promise.all([
+        fetchPreviews(ids),
+        fetchUnreadCounts(ids, userId),
+      ]);
       setPreviews(previewMap);
       setUnread(unreadMap);
 
+      /* One read of `friends` answers both questions the screen has: which faces
+         belong in the strip, and which conversations are still behind the coin
+         gate (a non-friend thread nobody has unlocked). */
       const [{ data: unlocks }, { data: friendships }] = await Promise.all([
         supabase.from("chat_unlocks").select("conversation_id").eq("user_id", userId),
         supabase.from("friends").select("friend_id").eq("user_id", userId),
       ]);
       const unlockedIds = new Set((unlocks ?? []).map((row) => (row as any).conversation_id));
-      const friendIds = new Set((friendships ?? []).map((row) => (row as any).friend_id));
+      const roster = (friendships ?? []).map((row) => (row as any).friend_id as string);
+      const friendSet = new Set(roster);
+      setFriendIds(roster);
+
       const gated = new Set<string>();
       for (const conversation of conversations) {
         const other = otherParticipant(conversation, userId);
-        if (!other || unlockedIds.has(conversation.id) || friendIds.has(other)) continue;
+        if (!other || unlockedIds.has(conversation.id) || friendSet.has(other)) continue;
         gated.add(conversation.id);
       }
       setLocked(gated);
-    } catch (error) {
+    } catch {
       showToast("Couldn't load conversations.", { variant: "error" });
     } finally {
       setLoading(false);
@@ -74,16 +159,30 @@ export default function Dms() {
     }
   }, [showToast, userId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   useEffect(() => {
-    if (!userId) { setOnlineIds(new Set()); return; }
-    const unsubscribe = presenceManager.subscribe((users) => { setOnlineIds(new Set(users.map((user) => user.id))); });
+    if (!userId) {
+      setOnlineIds(new Set());
+      return;
+    }
+    const unsubscribe = presenceManager.subscribe((users) => {
+      setOnlineIds(new Set(users.map((user) => user.id)));
+    });
     void presenceManager.connect(userId);
     return unsubscribe;
   }, [userId]);
 
-  useFocusEffect(useCallback(() => { if (userId) { void load(); void refreshBadges(userId); } }, [userId]));
+  useFocusEffect(
+    useCallback(() => {
+      if (userId) {
+        void load();
+        void refreshBadges(userId);
+      }
+    }, [userId])
+  );
 
   const filtered = search.trim()
     ? rows.filter((row) => {
@@ -94,23 +193,98 @@ export default function Dms() {
       })
     : rows;
 
+  /* The strip's order is the web's: whoever is online first, everyone else in
+     roster order (deduped, since `friends` stores both directions of a pair). */
+  const stripFriends = useMemo(() => {
+    const unique = Array.from(new Set(friendIds));
+    return unique.sort((a, b) => Number(onlineIds.has(b)) - Number(onlineIds.has(a)));
+  }, [friendIds, onlineIds]);
+
+  /** Web `openFriend` — find-or-create the 1:1 conversation, then open it. */
+  const openFriend = useCallback(
+    async (friendId: string) => {
+      if (!userId || openingId) return;
+      vibrate("tap");
+      setOpeningId(friendId);
+      try {
+        const result = await startChatWithFriend(userId, friendId);
+        if (!result.ok || !result.conversationId) {
+          showToast(result.error ?? "Couldn't open that chat.", { variant: "error" });
+          return;
+        }
+        router.push({
+          pathname: "/conversation",
+          params: { conversationId: result.conversationId },
+        });
+      } finally {
+        setOpeningId(null);
+      }
+    },
+    [openingId, showToast, userId]
+  );
+
+  const openConversation = useCallback(
+    (conversation: ConversationRow) => {
+      vibrate("tap");
+      const other = userId ? otherParticipant(conversation, userId) : null;
+      router.push({
+        pathname: "/conversation",
+        params: { conversationId: conversation.id, ...(other ? { otherId: other } : {}) },
+      });
+    },
+    [userId]
+  );
+
   return (
     <Screen padded={false} edges={["left", "right"]}>
-      <BlurView intensity={80} tint="dark" style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <View style={styles.headerTop}>
-          <Text style={styles.title}>Inbox</Text>
-          <Pressable onPress={() => router.push("/(tabs)/notifications")} style={({ pressed }) => [styles.whispersButton, pressed && { opacity: 0.8 }]}>
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-            <Ionicons name="mail" size={14} color="#FFFFFF" />
-            <Text style={styles.whispersText}>Whispers</Text>
-          </Pressable>
+      {/* The pinned frosted chrome: the page's heading and its search well never
+          scroll away, which is what the web pins with `sticky` on the phone. */}
+      <BlurView
+        intensity={80}
+        tint={GLASS.tint}
+        experimentalBlurMethod={BLUR_METHOD}
+        style={[styles.header, { paddingTop: insets.top + 8 }]}
+      >
+        {/* `.inbox-page-heading` — the accent well, then the title block. The
+            gradient "Whispers" pill that used to sit on this row is gone: the
+            reference has no header action, and the destination it reached is the
+            Whispers tab in the bar below, badge and all. */}
+        <View style={styles.heading}>
+          <View style={styles.headingWell}>
+            <View pointerEvents="none" style={styles.wellSheen} />
+            <Ionicons name="chatbubbles-outline" size={20} color={COLORS.purple} />
+          </View>
+          <View style={styles.headingText}>
+            <Text style={styles.title} numberOfLines={1}>
+              Chats
+            </Text>
+            <Text style={styles.subtitle} numberOfLines={1}>
+              Your anonymous conversations
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.searchContainer}>
-          <BlurView intensity={50} tint="dark" style={styles.searchBlur}>
-            <Ionicons name="search" size={18} color="rgba(255,255,255,0.4)" style={styles.searchIcon} />
-            <SearchField value={search} onChangeText={setSearch} placeholder="Search chats..." style={styles.searchInput} />
-          </BlurView>
+        <View style={styles.searchWrap}>
+          <SearchField
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search chats..."
+            /* `.glass-subtle … rounded-2xl`: the app's own search field, asked
+               for the reference's 16pt radius instead of its pill. */
+            radius={16}
+            rightAccessory={
+              search ? (
+                <Pressable
+                  onPress={() => setSearch("")}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                >
+                  <Ionicons name="close" size={15} color={COLORS.muted} />
+                </Pressable>
+              ) : null
+            }
+          />
         </View>
       </BlurView>
 
@@ -118,34 +292,64 @@ export default function Dms() {
         data={filtered}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 40 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={COLORS.cyan} onRefresh={() => { setRefreshing(true); void load(); }} />}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={COLORS.cyan}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load();
+            }}
+          />
+        }
+        ListHeaderComponent={
+          <FriendsStrip
+            friends={stripFriends}
+            onlineIds={onlineIds}
+            busyId={openingId}
+            onSelect={(id) => void openFriend(id)}
+          />
+        }
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(index * 40).springify()}>
-            <ConversationRowItem
-              conversation={item}
-              myId={userId ?? ""}
-              preview={previews[item.id]}
-              unreadCount={unread[item.id] ?? 0}
-              locked={locked.has(item.id)}
-              online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
-              onPress={() => {
-                vibrate("tap");
-                const other = userId ? otherParticipant(item, userId) : null;
-                router.push({ pathname: "/conversation", params: { conversationId: item.id, ...(other ? { otherId: other } : {}) } });
-              }}
-            />
-          </Animated.View>
+          <ConversationRow
+            conversation={item}
+            myId={userId ?? ""}
+            preview={previews[item.id]}
+            unreadCount={unread[item.id] ?? 0}
+            locked={locked.has(item.id)}
+            online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
+            index={index}
+            onPress={() => openConversation(item)}
+          />
         )}
         ListEmptyComponent={
           loading ? (
-            <View style={{ padding: 16, gap: 12 }}>
-              <Shimmer height={78} borderRadius={20} />
-              <Shimmer height={78} borderRadius={20} />
-              <Shimmer height={78} borderRadius={20} />
-              <Shimmer height={78} borderRadius={20} />
+            <View style={styles.skeletonWrap}>
+              {[0, 1, 2, 3, 4].map((row) => (
+                <View key={row} style={styles.skeletonRow}>
+                  <Shimmer width={ROW_AVATAR} height={ROW_AVATAR} borderRadius={ROW_AVATAR / 2} />
+                  <View style={styles.skeletonText}>
+                    <Shimmer width="54%" height={11} borderRadius={6} />
+                    <Shimmer width="80%" height={10} borderRadius={6} />
+                  </View>
+                </View>
+              ))}
             </View>
           ) : (
-            <EmptyState icon="chatbubbles-outline" title="No conversations yet" />
+            <View style={styles.emptyWrap}>
+              <EmptyState
+                icon={search.trim() ? "search-outline" : "chatbubbles-outline"}
+                title={search.trim() ? "No matches" : "No conversations yet"}
+                body={
+                  search.trim()
+                    ? `Nothing here matches “${search.trim()}”.`
+                    : "Anyone who whispers you shows up here. Find someone active in Friends and start the first one."
+                }
+                actionLabel={search.trim() ? undefined : "Find people"}
+                onAction={search.trim() ? undefined : () => router.push("/friends")}
+              />
+            </View>
           )
         }
       />
@@ -153,89 +357,393 @@ export default function Dms() {
   );
 }
 
-function ConversationRowItem({ conversation, myId, preview, unreadCount, locked, online, onPress }: any) {
+/**
+ * THE FRIENDS STRIP — `.friends-strip`, the one block on the page that carries
+ * colour.
+ *
+ * The web paints it as a fixed brand gradient rather than a theme surface
+ * (`linear-gradient(135deg, #4a3fa8 0%, #2f5fc0 100%)`) with a
+ * `rgba(139,145,255,.35)` hairline, a radius-2xl corner and `--elev-3` under it,
+ * and freezes the type inside it white with a soft text shadow — because white
+ * on that gradient is the only legible answer in either theme. The same panel in
+ * native parts: the gradient as its own layer, the heading, the count, then the
+ * rail.
+ *
+ * It sits above the list as the list's header, so it scrolls away exactly as the
+ * web's does once the chat list is longer than the screen.
+ */
+function FriendsStrip({
+  friends,
+  onlineIds,
+  busyId,
+  onSelect,
+}: {
+  friends: string[];
+  onlineIds: Set<string>;
+  busyId: string | null;
+  onSelect: (friendId: string) => void;
+}) {
   const styles = useStyles(makeStyles);
-  const other = otherParticipant(conversation, myId) ?? "";
-  const name = useAnonName(other);
-  const body = preview?.content?.trim() ? preview.content : preview?.audio_path ? "Voice note" : preview?.image_path ? "Photo" : "No messages yet";
-  const mine = preview?.sender_id === myId;
-  const when = conversation.last_message_at ?? conversation.latest_message_at ?? null;
 
-  const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <View style={styles.strip}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={STRIP_GRADIENT}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <View style={styles.stripHead}>
+        <Text style={styles.stripTitle}>Friends</Text>
+        {friends.length > 0 ? (
+          <Text style={styles.stripCount}>{friends.length} friends</Text>
+        ) : null}
+      </View>
+
+      {friends.length === 0 ? (
+        /* The web's own empty well: `rounded-3xl border border-white/10
+           bg-white/[0.04]` with "No friends yet" in it. */
+        <View style={styles.stripEmpty}>
+          <Text style={styles.stripEmptyText}>No friends yet</Text>
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.stripRail}
+        >
+          {friends.map((id) => (
+            <FriendChip
+              key={id}
+              friendId={id}
+              online={onlineIds.has(id)}
+              busy={busyId === id}
+              onSelect={onSelect}
+            />
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+/** One face in the strip: 56pt, ringed, named, with its 16pt presence ring. */
+function FriendChip({
+  friendId,
+  online,
+  busy,
+  onSelect,
+}: {
+  friendId: string;
+  online: boolean;
+  busy: boolean;
+  onSelect: (friendId: string) => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const name = useAnonName(friendId);
 
   return (
     <Pressable
-      onPress={onPress}
-      style={styles.rowPressable}
-      onPressIn={() => { scale.value = withSpring(0.95, { damping: 15, stiffness: 200 }); }}
-      onPressOut={() => { scale.value = withSpring(1, { damping: 15, stiffness: 200 }); }}
+      accessibilityRole="button"
+      accessibilityLabel={`Open chat with ${name}`}
+      disabled={busy}
+      onPress={() => onSelect(friendId)}
+      style={({ pressed }) => [styles.friendChip, pressed && styles.friendChipPressed]}
     >
-      <Animated.View style={animatedStyle}>
-        <BlurView intensity={70} tint="dark" style={[styles.row, unreadCount > 0 && styles.rowUnread]}>
-          <View style={styles.rowInner}>
-          <View>
-            <Avatar authorId={other} size={54} />
-            {online && <View style={styles.onlineDot} />}
-          </View>
-
-          <View style={styles.rowText}>
-            <View style={styles.rowTop}>
-              <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-              {when && <Text style={styles.rowWhen}>{chatListTime(when)}</Text>}
-            </View>
-
-            {locked ? (
-              <View style={styles.lockedRow}>
-                <Ionicons name="lock-closed" size={14} color={COLORS.purple} />
-                <Text style={styles.lockedText}>Unlock for {UNLOCK_CHAT_COST} coins</Text>
-              </View>
-            ) : (
-              <View style={styles.previewRow}>
-                {mine && <Text style={styles.minePrefix}>You: </Text>}
-                <Text style={[styles.rowPreview, unreadCount > 0 && styles.rowPreviewUnread]} numberOfLines={1}>{body}</Text>
-              </View>
-            )}
-          </View>
-
-          {unreadCount > 0 && (
-            <LinearGradient colors={GRADIENT_COLORS} style={styles.unreadPill}>
-              <Text style={styles.unreadText}>{unreadCount > 99 ? "99+" : unreadCount}</Text>
-            </LinearGradient>
-          )}
-        </View>
-      </BlurView>
-    </Animated.View>
-  </Pressable>
-);
+      <View style={styles.friendAvatar}>
+        <Avatar authorId={friendId} size={STRIP_AVATAR} ring={false} />
+        <View style={[styles.friendDot, online ? styles.dotOnline : styles.dotOffline]} />
+      </View>
+      <Text style={styles.friendName} numberOfLines={1}>
+        {name}
+      </Text>
+    </Pressable>
+  );
 }
 
-const makeStyles = () => StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  headerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { color: COLORS.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.5 },
-  whispersButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, overflow: "hidden" },
-  whispersText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
-  searchContainer: { marginTop: 16 },
-  searchBlur: { flexDirection: "row", alignItems: "center", borderRadius: 16, overflow: "hidden", backgroundColor: GLASS.input.bg, paddingLeft: 12 },
-  searchIcon: { marginRight: -4 },
-  searchInput: { flex: 1, backgroundColor: "transparent" },
-  list: { padding: 16 },
-  rowPressable: { marginBottom: 12 },
-  row: { borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg },
-  rowUnread: { borderColor: COLORS.cyan },
-  rowInner: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
-  rowText: { flex: 1, gap: 4 },
-  rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  rowName: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-  rowWhen: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
-  previewRow: { flexDirection: "row", alignItems: "center" },
-  minePrefix: { color: COLORS.subtle, fontSize: 14 },
-  rowPreview: { color: COLORS.muted, fontSize: 14 },
-  rowPreviewUnread: { color: COLORS.text, fontWeight: "700" },
-  lockedRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  lockedText: { color: COLORS.purple, fontSize: 13, fontWeight: "700" },
-  onlineDot: { position: "absolute", right: 2, bottom: 2, width: 14, height: 14, borderRadius: 7, backgroundColor: COLORS.success, borderWidth: 3, borderColor: COLORS.background },
-  unreadPill: { minWidth: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  unreadText: { color: COLORS.contrast, fontSize: 11, fontWeight: "900" },
-});
+/**
+ * ONE CHAT ROW — the web's `ChatRow`, row for row.
+ *
+ *   face 48 (a 1px white/15 hairline over a white/10 fill, the reference's own
+ *   avatar frame) with a 14pt presence ring punched out in the row's own colour
+ * → name 15 (bold white when there is something unread, 0.9-white semibold when
+ *   there is not) with the stamp 11 on the line opposite it, green and bold when
+ *   unread, and
+ * → a second line carrying the delivery ticks, the preview at 13, and the unread
+ *   pill at the end.
+ *
+ * No background, no border, no radius at rest: the reference row is a list item,
+ * not a card, and the press fill is the only state it has. See the file header
+ * for why the list and not the chrome is where the blur stops.
+ *
+ * When the conversation is one of the coin-gated ones (`chat_unlocks`), the locks
+ * row replaces the preview line — the ticks move aside, because a thread nobody
+ * can read has nothing to report about delivery.
+ */
+function ConversationRow({
+  conversation,
+  myId,
+  preview,
+  unreadCount,
+  locked,
+  online,
+  index,
+  onPress,
+}: RowProps) {
+  const styles = useStyles(makeStyles);
+  const other = otherParticipant(conversation, myId) ?? "";
+  const name = useAnonName(other);
+  const body = preview?.content?.trim()
+    ? preview.content
+    : preview?.audio_path
+      ? "Voice note"
+      : preview?.image_path
+        ? "Photo"
+        : "No messages yet";
+  const mine = preview?.sender_id === myId;
+  const when = conversation.last_message_at ?? conversation.latest_message_at ?? null;
+  const unread = unreadCount > 0;
+
+  return (
+    <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 30).springify().damping(18)}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      >
+        <View style={styles.rowAvatar}>
+          <Avatar authorId={other} size={ROW_AVATAR} ring={false} />
+          <View style={[styles.rowDot, online ? styles.dotOnlineSmall : styles.dotOfflineSmall]} />
+        </View>
+
+        <View style={styles.rowText}>
+          <View style={styles.rowTop}>
+            <Text style={[styles.rowName, !unread && styles.rowNameRead]} numberOfLines={1}>
+              {name}
+            </Text>
+            {when ? (
+              <Text style={[styles.rowWhen, unread && styles.rowWhenUnread]}>{chatListTime(when)}</Text>
+            ) : null}
+          </View>
+
+          <View style={styles.rowBottom}>
+            {mine && !locked ? (
+              <DeliveryTicks
+                deliveredAt={preview?.delivered_at ?? null}
+                readAt={preview?.read_at ?? null}
+              />
+            ) : null}
+            {locked ? <Ionicons name="lock-closed" size={13} color={COLORS.purple} /> : null}
+            <Text
+              style={[
+                styles.rowPreview,
+                unread && styles.rowPreviewUnread,
+                locked && styles.rowPreviewLocked,
+              ]}
+              numberOfLines={1}
+            >
+              {locked ? `Unlock for ${UNLOCK_CHAT_COST} coins` : body}
+            </Text>
+            {unread ? (
+              <LinearGradient colors={GRADIENT_COLORS} style={styles.unreadPill}>
+                <Text style={styles.unreadText}>{unreadCount > 99 ? "99+" : unreadCount}</Text>
+              </LinearGradient>
+            ) : null}
+          </View>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/**
+ * WhatsApp's ticks, the web's `MessageTicks` in Ionicons: one stroke while a
+ * message is only sent, the double check once it landed, and the accent purple
+ * once it has been read. Only ever drawn on your own latest message.
+ */
+function DeliveryTicks({ deliveredAt, readAt }: { deliveredAt: string | null; readAt: string | null }) {
+  if (readAt) return <Ionicons name="checkmark-done" size={15} color={COLORS.purple} />;
+  if (deliveredAt) return <Ionicons name="checkmark-done" size={15} color={COLORS.subtle} />;
+  return <Ionicons name="checkmark" size={15} color={COLORS.subtle} />;
+}
+
+/** One row's data, threaded through from the screen's lists. */
+type RowProps = {
+  conversation: ConversationRow;
+  myId: string;
+  preview?: DirectMessage;
+  unreadCount: number;
+  locked: boolean;
+  online: boolean;
+  index: number;
+  onPress: () => void;
+};
+
+/* One set of measures for the page, straight off the reference:
+   `.chat-row` is `px-4 py-3`, its face 48, the strip's faces 56 in 80pt
+   items, the strip panel itself `--radius-2xl` (24). */
+const makeStyles = () =>
+  StyleSheet.create({
+    /* ── pinned chrome ──────────────────────────────────────────── */
+    header: {
+      paddingHorizontal: PAGE_INSET,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: GLASS.border,
+      backgroundColor: GLASS.header.bg,
+      overflow: "hidden",
+    },
+    heading: { flexDirection: "row", alignItems: "center", gap: 12 },
+    /* The web's 44pt rounded-square well: accent purple at 13% fill, 24%
+       hairline, radius 14. */
+    headingWell: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(139,92,246,0.13)",
+      borderWidth: 1,
+      borderColor: "rgba(139,92,246,0.24)",
+      overflow: "hidden",
+    },
+    wellSheen: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: "rgba(255,255,255,0.06)",
+    },
+    headingText: { flex: 1, gap: 1 },
+    title: { color: COLORS.text, fontSize: 22, fontWeight: "900", letterSpacing: -0.3 },
+    subtitle: { color: COLORS.muted, fontSize: 12.5, fontWeight: "600" },
+    searchWrap: { marginTop: 12 },
+
+    /* ── the list ───────────────────────────────────────────────── */
+    list: { paddingTop: 12, paddingHorizontal: PAGE_INSET },
+    skeletonWrap: { gap: 18, paddingTop: 6 },
+    skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    skeletonText: { flex: 1, gap: 8 },
+    emptyWrap: { paddingTop: 8 },
+
+    /* ── friends strip (`#4a3fa8 → #2f5fc0` panel) ──────────────── */
+    strip: {
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: "rgba(139,145,255,0.35)",
+      overflow: "hidden",
+      backgroundColor: "#4A3FA8",
+      paddingVertical: 14,
+      marginBottom: 14,
+    },
+    stripHead: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      marginBottom: 12,
+    },
+    stripTitle: {
+      color: "#FFFFFF",
+      fontSize: 15,
+      fontWeight: "800",
+      textShadowColor: "rgba(0,0,0,0.25)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+    stripCount: {
+      color: "rgba(255,255,255,0.75)",
+      fontSize: 11.5,
+      fontWeight: "700",
+      textShadowColor: "rgba(0,0,0,0.25)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+    stripRail: { gap: 14, paddingHorizontal: 16, paddingVertical: 2 },
+    stripEmpty: {
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.1)",
+      backgroundColor: "rgba(255,255,255,0.04)",
+      marginHorizontal: 16,
+      paddingVertical: 18,
+      alignItems: "center",
+    },
+    stripEmptyText: { color: "rgba(255,255,255,0.65)", fontSize: 12.5, fontWeight: "600" },
+
+    /* one face in the rail */
+    friendChip: { width: STRIP_ITEM, alignItems: "center", gap: 6 },
+    friendChipPressed: { opacity: 0.7, transform: [{ scale: 0.96 }] },
+    friendAvatar: { position: "relative" },
+    /* 16pt presence ring at the face's bottom-right, border punched in the
+       panel gradient's own colour. */
+    friendDot: {
+      position: "absolute",
+      right: 1,
+      bottom: 2,
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      borderWidth: 2.5,
+      borderColor: "#3F52B4",
+    },
+    dotOnline: { backgroundColor: COLORS.success },
+    dotOffline: { backgroundColor: "rgba(255,255,255,0.35)" },
+    friendName: {
+      color: "#FFFFFF",
+      fontSize: 11,
+      fontWeight: "700",
+      textShadowColor: "rgba(0,0,0,0.25)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+
+    /* ── chat rows (the web's `.chat-row`, no card) ─────────────── */
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 4,
+      paddingVertical: 12,
+      borderRadius: 14,
+    },
+    rowPressed: { backgroundColor: "rgba(255,255,255,0.06)" },
+    rowAvatar: { position: "relative" },
+    /* 14pt presence ring, border punched in the page background. */
+    rowDot: {
+      position: "absolute",
+      right: 0,
+      bottom: 1,
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      borderWidth: 2,
+      borderColor: COLORS.background,
+    },
+    dotOnlineSmall: { backgroundColor: COLORS.success },
+    dotOfflineSmall: { backgroundColor: COLORS.subtle },
+    rowText: { flex: 1, gap: 3 },
+    rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    rowName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
+    rowNameRead: { color: COLORS.textSoft, fontWeight: "600" },
+    rowWhen: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },
+    rowWhenUnread: { color: COLORS.success, fontWeight: "800" },
+    rowBottom: { flexDirection: "row", alignItems: "center", gap: 6 },
+    rowPreview: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flex: 1 },
+    rowPreviewUnread: { color: COLORS.textSoft, fontWeight: "600" },
+    rowPreviewLocked: { color: COLORS.purple, fontWeight: "700" },
+    /* The glass unread pill — the one piece of chrome a row keeps. */
+    unreadPill: {
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 6,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    unreadText: { color: COLORS.contrast, fontSize: 10.5, fontWeight: "900" },
+  });
+
+
+
+

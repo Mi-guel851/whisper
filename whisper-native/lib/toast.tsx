@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -123,7 +124,7 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
   return (
     <View pointerEvents="none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
       <Animated.View style={style}>
-        <BlurView intensity={GLASS.blurIntensity} tint="dark" style={[styles.toast, { borderColor: `${visual.accent}55` }]}>
+        <BlurView intensity={GLASS.blurIntensity} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={[styles.toast, { borderColor: `${visual.accent}55` }]}>
           <View style={[styles.iconWrap, { backgroundColor: `${visual.accent}22` }]}>
             <Ionicons name={visual.icon} size={16} color={visual.accent} />
           </View>

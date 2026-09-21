@@ -80,6 +80,11 @@ class PresenceManager {
     }
   }
 
+  /** Snapshot of the current online ids, without subscribing. */
+  currentIds(): string[] {
+    return this.users.map((user) => user.id);
+  }
+
   subscribe(listener: (users: PresenceUser[]) => void): () => void {
     this.listeners.add(listener);
     listener(this.users);

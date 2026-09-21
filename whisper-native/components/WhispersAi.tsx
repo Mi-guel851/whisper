@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -202,7 +203,7 @@ export function WhispersAi({
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)}>
         <View style={styles.root}>
           <Animated.View style={[styles.backdrop, backdropStyle]}>
-            <BlurView intensity={24} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={24} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
 
@@ -211,7 +212,7 @@ export function WhispersAi({
             style={styles.avoider}
           >
             <Animated.View style={[styles.panel, panelStyle, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
 
               <View style={styles.header}>
                 <LinearGradient

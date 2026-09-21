@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import type { ReactNode } from "react";
 import type { KeyboardTypeOptions, StyleProp, ViewStyle } from "react-native";
 
 import { GlowInput } from "@/components/ui/GlowInput";
@@ -97,11 +98,17 @@ export function SearchField({
   onChangeText,
   placeholder = "Search",
   style,
+  radius,
+  rightAccessory,
 }: {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
   style?: StyleProp<ViewStyle>;
+  /** Corner radius override — the web's search wells are rounded-2xl (16). */
+  radius?: number;
+  /** Trailing content inside the field (e.g. a clear button). */
+  rightAccessory?: ReactNode;
 }) {
   return (
     <GlowInput
@@ -114,6 +121,8 @@ export function SearchField({
       autoCorrect={false}
       autoCapitalize="none"
       style={style}
+      radius={radius}
+      rightAccessory={rightAccessory}
       /* Search inputs are sparkable on the web too; keep the native field in
         sync with the site's global typing emitter. */
       caretGlow

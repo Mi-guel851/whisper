@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
@@ -62,6 +63,10 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const badges = useBadges();
+  /* The bar is frosted glass in both themes: dark ink over a light wash, the
+     way the web's bottom navigation reads in light mode. */
+  const tint = GLASS.tint;
+  const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
 
   const countFor = (name: string) => {
     if (name === "dms") return badges.unreadMessages;
@@ -71,7 +76,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
-      <BlurView intensity={GLASS.tabBar.intensity} tint="dark" style={styles.bar}>
+      <BlurView intensity={GLASS.tabBar.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.bar}>
         <View style={[styles.overlay, { backgroundColor: GLASS.tabBar.bg }]} />
         {state.routes.map((route, index) => {
           const item = ITEMS.find((c) => c.name === route.name);
@@ -83,6 +88,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               item={item}
               focused={focused}
               badge={countFor(item.name)}
+              idleColor={idleColor}
               onPress={() => {
                 vibrate("tap");
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
@@ -102,11 +108,13 @@ function TabButton({
   item,
   focused,
   badge,
+  idleColor,
   onPress,
 }: {
   item: typeof ITEMS[number];
   focused: boolean;
   badge: number;
+  idleColor: string;
   onPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
@@ -115,6 +123,8 @@ function TabButton({
   const iconStyle = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(focused ? 1.15 : 1, SPRINGS.bouncy) }],
   }));
+
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const indicatorStyle = useAnimatedStyle(() => ({
     opacity: withTiming(focused ? 1 : 0, { duration: 200 }),
@@ -128,7 +138,7 @@ function TabButton({
       onPress={onPress}
       style={styles.tab}
     >
-      <Animated.View style={[styles.tabInner, { transform: [{ scale: scale.value }] }]}>
+      <Animated.View style={[styles.tabInner, pressStyle]}>
         <Animated.View style={iconStyle}>
           {focused ? (
             <MaskedView
@@ -147,11 +157,11 @@ function TabButton({
               <GhostMark size={22} />
             </View>
           ) : (
-            <Ionicons name={item.iconOff} size={22} color="rgba(255,255,255,0.5)" />
+            <Ionicons name={item.iconOff} size={22} color={idleColor} />
           )}
         </Animated.View>
 
-        <Text style={[styles.label, { color: focused ? "#FFFFFF" : "rgba(255,255,255,0.5)" }]}>
+        <Text style={[styles.label, { color: focused ? COLORS.text : idleColor }]}>
           {item.label}
         </Text>
 
@@ -192,7 +202,7 @@ const makeStyles = () =>
       justifyContent: "space-around",
       borderRadius: 28,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.13)",
+      borderColor: GLASS.tabBar.bg === GLASS.border ? GLASS.border : "rgba(255,255,255,0.13)",
       overflow: "hidden",
     },
     overlay: {
@@ -219,7 +229,7 @@ const makeStyles = () =>
       borderRadius: 8,
       overflow: "hidden",
       borderWidth: 1.5,
-      borderColor: "#000000",
+      borderColor: GLASS.tint === "dark" ? "#000000" : "rgba(255,255,255,0.9)",
     },
     badgeGradient: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
     badgeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },

@@ -4,13 +4,14 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
-import { GradientButton } from "@/components/GradientButton";
-import { Screen } from "@/components/Screen";
 import { ConfirmSheet } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { Screen } from "@/components/Screen";
+import { BLUR_METHOD } from "@/lib/blur";
 import {
   COIN_PACKAGES,
   FEED_POST_COST,
@@ -27,14 +28,13 @@ import { vibrate } from "@/lib/haptics";
 import { describeOutcome, useCoinPurchase } from "@/lib/paystack";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, TAB_BAR_SPACE, SPRINGS } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * WHISPER NATIVE 3.0 — Coin Store Premium Rebuild
+ * Root modal route: pushed via /coins from the feed badge and settings.
  */
-
 export default function CoinsScreen() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -75,15 +75,15 @@ export default function CoinsScreen() {
 
   return (
     <Screen padded={false} edges={["top", "left", "right"]}>
-      <BlurView intensity={80} tint="dark" style={styles.header}>
+      <BlurView intensity={80} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={24} color="#FFFFFF" /></Pressable>
         <Text style={styles.headerTitle}>Coin Store</Text>
         <CoinBadge balance={wallet?.balance ?? null} />
       </BlurView>
 
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: TAB_BAR_SPACE + 40 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
         <Animated.View entering={FadeInDown.springify()}>
-          <BlurView intensity={70} tint="dark" style={styles.infoCard}>
+          <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.infoCard}>
              <View style={styles.infoHead}>
                 <Ionicons name="diamond" size={20} color={COLORS.cyan} />
                 <Text style={styles.infoTitle}>Whisper Coins</Text>
@@ -115,7 +115,7 @@ export default function CoinsScreen() {
         </View>
 
         <Text style={styles.sectionLabel}>RECENT ACTIVITY</Text>
-        <BlurView intensity={70} tint="dark" style={styles.activityCard}>
+        <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.activityCard}>
           {transactions.length === 0 ? (
             <View style={styles.emptyHistory}><Text style={styles.emptyText}>No activity yet</Text></View>
           ) : (
@@ -138,7 +138,7 @@ function PackageCardItem({ pkg, busy, onBuy, index }: any) {
   return (
     <Animated.View entering={FadeInDown.delay(index * 100).springify()} style={animatedStyle}>
       <Pressable onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }} onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }} onPress={onBuy}>
-        <BlurView intensity={70} tint="dark" style={styles.packageCard}>
+        <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.packageCard}>
            <View style={styles.packageHead}>
              <View style={styles.packageCoins}>
                 <Ionicons name="diamond" size={24} color={COLORS.cyan} />

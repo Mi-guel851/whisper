@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useMemo, useRef, useState } from "react";
 import {
@@ -254,6 +255,7 @@ export function GlowInput({
 
         <BlurView
           intensity={GLASS_LEVELS.subtle.blurIntensity}
+          experimentalBlurMethod={BLUR_METHOD}
           tint={GLASS.tint}
           style={[
             styles.frame,

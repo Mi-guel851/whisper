@@ -78,7 +78,11 @@ export function Avatar({
   );
 
   if (!ring) {
-    return <View style={{ width: size, height: size }}>{inner}</View>;
+    /* Centred, not pinned to the top-left: `inner` is `size - 4` wide inside a
+       `size` box, and the web's own face (`h-16 w-16` inside a 2px-ringed
+       `p-[2px]` wrapper) is centred in it. Callers that draw their own ring —
+       `/discover`'s three-stop avatar ring — rely on that gap being even. */
+    return <View style={[styles.plain, { width: size, height: size }]}>{inner}</View>;
   }
 
   return (
@@ -151,6 +155,11 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 2,
+  },
+  /* The ring-less frame: a plain box holding a face four points smaller. */
+  plain: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   officialInner: {
     alignItems: "center",

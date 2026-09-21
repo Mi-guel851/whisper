@@ -1,6 +1,7 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -60,7 +61,7 @@ export default function Banned() {
           <Text style={styles.checking}>Checking your account…</Text>
         ) : !banned ? (
           <View style={styles.card}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={styles.markWrap}>
               <GhostMark size={40} />
             </View>
@@ -79,7 +80,7 @@ export default function Banned() {
           </View>
         ) : (
           <Animated.View entering={FadeInDown.duration(420)} style={styles.card}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={[styles.markWrap, styles.bannedMark]}>
               <Ionicons name="shield" size={34} color={COLORS.danger} />
             </View>

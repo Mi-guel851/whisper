@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
@@ -518,7 +519,7 @@ export default function Friends() {
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
-              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <View style={styles.personRow}>
                 <View>
                   <Avatar authorId={item.friend_id} size={44} imageUrl={item.friend?.avatar_url} />
@@ -572,7 +573,7 @@ export default function Friends() {
             const busy = busyId === item.row.id;
             return (
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <Avatar
                     authorId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
@@ -661,7 +662,7 @@ export default function Friends() {
             const isPending = pendingIdSet.has(id);
             return (
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <View>
                     <Avatar authorId={id} size={44} />
@@ -783,7 +784,7 @@ export default function Friends() {
           renderItem={({ item }) => {
             return (
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <Avatar authorId={item.id} size={44} imageUrl={item.avatar_url} />
                   <View style={styles.personText}>
@@ -939,7 +940,7 @@ function FindMatchSection({
   if (state === "idle") {
     return (
       <Pressable onPress={onScan}>
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.radarCard}>
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.radarCard}>
           <View style={styles.radarIcon}>
             <Ionicons name="scan-outline" size={28} color={COLORS.cyan} />
           </View>
@@ -955,7 +956,7 @@ function FindMatchSection({
 
   if (state === "scanning") {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={[styles.radarCard, { height: 120, justifyContent: "center" }]}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.radarCard, { height: 120, justifyContent: "center" }]}>
         <View style={{ alignItems: "center", gap: 12 }}>
           <ActivityIndicator color={COLORS.cyan} />
           <Text style={styles.radarTitle}>Scanning radar…</Text>
@@ -965,7 +966,7 @@ function FindMatchSection({
   }
 
   return (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.resultsCard}>
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.resultsCard}>
       <View style={styles.resultsHeader}>
         <Text style={styles.resultsTitle}>Radar Results</Text>
         <Pressable onPress={onClose} hitSlop={10}>

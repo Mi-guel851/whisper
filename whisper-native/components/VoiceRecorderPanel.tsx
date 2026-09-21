@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -47,7 +48,7 @@ export function VoiceRecorderPanel({
   const styles = useStyles(makeStyles);
   if (pending) {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.panel}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.panel}>
         <View style={styles.reviewRow}>
           <VoiceNotePlayer
             uri={pending.uri}
@@ -98,7 +99,7 @@ export function VoiceRecorderPanel({
   }
 
   return (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} style={styles.panel}>
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.panel}>
       <View style={styles.liveRow}>
         <RecordingPulse active={recorder.status === "recording"} />
 
