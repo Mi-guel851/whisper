@@ -4,7 +4,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,8 +27,6 @@ import { fetchWallet } from "@/lib/coins";
  * actions. The drawer owns its data refresh because the wallet and creator role
  * can change while the feed is open.
  */
-
-const DRAWER_WIDTH = Math.min(Dimensions.get("window").width * 0.82, 340);
 
 type NavRow = {
   label: string;
@@ -64,6 +62,8 @@ export function FeedDrawer({
   spotlight: FeedPost | null;
 }) {
   const styles = useStyles(makeStyles);
+  const { width: windowWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(Math.max(windowWidth - 12, 0), 352);
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const progress = useSharedValue(0);
@@ -142,8 +142,8 @@ export function FeedDrawer({
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
   const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: (1 - progress.value) * -DRAWER_WIDTH }],
-  }));
+    transform: [{ translateX: (1 - progress.value) * -drawerWidth }],
+  }), [drawerWidth]);
 
   if (!mounted) return null;
 
@@ -170,6 +170,7 @@ export function FeedDrawer({
             styles.panel,
             panelStyle,
             {
+              width: drawerWidth,
               paddingTop: insets.top + 12,
               paddingBottom: Math.max(insets.bottom, 14),
               backgroundColor: isDark ? strong.backgroundDark : strong.backgroundLight,
@@ -208,10 +209,15 @@ export function FeedDrawer({
                     {anonymousName}
                   </Text>
                   {creator ? (
-                    <View style={styles.creatorBadge}>
-                      <Ionicons name="checkmark" size={10} color={COLORS.contrast} />
-                      <Text style={styles.creatorText}>Creator</Text>
-                    </View>
+                    <LinearGradient
+                      colors={[COLORS.cyan, COLORS.purple]}
+                      start={{ x: 0, y: 0.5 }}
+                      end={{ x: 1, y: 0.5 }}
+                      style={styles.creatorBadge}
+                    >
+                      <Ionicons name="checkmark-circle-outline" size={13} color={COLORS.contrast} />
+                      <Text style={styles.creatorText}>CREATOR</Text>
+                    </LinearGradient>
                   ) : null}
                 </View>
                 <Text style={styles.identityHandle} numberOfLines={1}>
@@ -244,13 +250,13 @@ export function FeedDrawer({
               style={styles.discoveryCard}
             >
               <View pointerEvents="none" style={styles.sparkOne}>
-                <Ionicons name="sparkles" size={22} color="rgba(236,72,153,0.75)" />
+                <Ionicons name="flash-outline" size={22} color="rgba(168,85,247,0.9)" />
               </View>
               <View pointerEvents="none" style={styles.sparkTwo}>
-                <Ionicons name="star-outline" size={14} color="rgba(168,85,247,0.85)" />
+                <Ionicons name="sparkles-outline" size={14} color="rgba(236,72,153,0.8)" />
               </View>
               <View pointerEvents="none" style={styles.sparkThree}>
-                <Ionicons name="heart-outline" size={15} color="rgba(34,211,238,0.8)" />
+                <Ionicons name="moon-outline" size={15} color="rgba(34,211,238,0.9)" />
               </View>
 
               <View style={styles.discoveryHead}>
@@ -307,13 +313,12 @@ export function FeedDrawer({
               style={({ pressed }) => [styles.actionRow, pressed && styles.pressedCard]}
             >
               <View style={[styles.actionIcon, styles.pollIcon]}>
-                <Ionicons name="bar-chart-outline" size={21} color={COLORS.cyan} />
+                <Ionicons name="bar-chart-outline" size={21} color={COLORS.purple} />
               </View>
               <View style={styles.actionText}>
                 <Text style={styles.actionTitle}>Start a poll</Text>
                 <Text style={styles.actionSubtitle}>Ask the feed to pick a side</Text>
               </View>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
             </Pressable>
 
             {creator ? (
@@ -324,13 +329,12 @@ export function FeedDrawer({
                 style={({ pressed }) => [styles.actionRow, pressed && styles.pressedCard]}
               >
                 <View style={[styles.actionIcon, styles.officialIcon]}>
-                  <Ionicons name="megaphone-outline" size={20} color={COLORS.purple} />
+                  <Ionicons name="megaphone-outline" size={20} color={COLORS.cyan} />
                 </View>
                 <View style={styles.actionText}>
                   <Text style={styles.actionTitle}>Create official post</Text>
                   <Text style={styles.actionSubtitle}>Publish an announcement as Whisper</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
               </Pressable>
             ) : null}
 
@@ -378,7 +382,6 @@ const makeStyles = () => StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    width: DRAWER_WIDTH,
     borderRightWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     shadowColor: "#000000",
@@ -406,9 +409,14 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.cyan,
+    overflow: "hidden",
+    shadowColor: COLORS.purple,
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
-  creatorText: { color: COLORS.contrast, fontSize: 10, fontWeight: "900" },
+  creatorText: { color: COLORS.contrast, fontSize: 9, fontWeight: "900", letterSpacing: 0.3 },
   identityHandle: { color: COLORS.muted, fontSize: 13, fontWeight: "600", marginTop: 4 },
   coinRow: {
     alignSelf: "flex-start",
@@ -488,9 +496,9 @@ const makeStyles = () => StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
   },
-  actionIcon: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 1 },
-  pollIcon: { backgroundColor: "rgba(34,211,238,0.13)", borderColor: "rgba(34,211,238,0.26)" },
-  officialIcon: { backgroundColor: "rgba(168,85,247,0.14)", borderColor: "rgba(168,85,247,0.28)" },
+  actionIcon: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
+  pollIcon: {},
+  officialIcon: {},
   actionText: { flex: 1, minWidth: 0 },
   actionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
   actionSubtitle: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
