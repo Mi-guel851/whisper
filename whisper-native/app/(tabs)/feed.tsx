@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Share,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -292,6 +293,7 @@ export default function Feed() {
     const replies = rows.filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
     setLoadingThread((v) => ({ ...v, [post.id]: false }));
     setThreads((v) => ({ ...v, [post.id]: replies }));
+    setReplyTo(post.id);
     seed(replies, userId ?? "");
   }, [seed, threads, userId]);
 
@@ -481,9 +483,47 @@ export default function Feed() {
             {loadingThread[item.id] && <View style={styles.threadLoading}><ActivityIndicator color={COLORS.cyan} size="small" /></View>}
             {(threads[item.id] ?? []).map((reply) => (
               <View key={reply.id} style={styles.threadReply}>
-                <FeedCard post={reply} myId={userId ?? ""} liked={Boolean(liked[reply.id])} likeCount={likeCounts[reply.id] ?? 0} replyCount={replyCounts[reply.id] ?? 0} imageState={imageStates[reply.id] ?? "locked"} onToggleLike={() => void toggleLike(reply)} onOpenThread={() => router.push({ pathname: "/whisper-detail", params: { postId: reply.id } })} onOpenMenu={() => setMenuPost(reply)} onTip={() => setTipPost(reply)} />
+                <FeedCard
+                  post={reply}
+                  myId={userId ?? ""}
+                  liked={Boolean(liked[reply.id])}
+                  likeCount={likeCounts[reply.id] ?? 0}
+                  replyCount={replyCounts[reply.id] ?? 0}
+                  imageState={imageStates[reply.id] ?? "locked"}
+                  pollCounts={pollCounts[reply.id]}
+                  pollChoice={pollChoices[reply.id] ?? null}
+                  pollPending={Boolean(pollPending[reply.id])}
+                  onToggleLike={() => void toggleLike(reply)}
+                  onVote={(idx: number) => void vote(reply, idx)}
+                  onOpenThread={() => router.push({ pathname: "/whisper-detail", params: { postId: reply.id } })}
+                  onOpenMenu={() => setMenuPost(reply)}
+                  onTip={() => setTipPost(reply)}
+                />
               </View>
             ))}
+            {replyTo === item.id && (
+              <View style={styles.replyComposer}>
+                <TextInput
+                  value={replyDraft}
+                  onChangeText={setReplyDraft}
+                  placeholder="Reply anonymously…"
+                  placeholderTextColor={COLORS.subtle}
+                  multiline
+                  maxLength={500}
+                  style={styles.replyInput}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Post reply"
+                  disabled={replyBusy || !replyDraft.trim()}
+                  onPress={() => void sendReply(item)}
+                  style={[styles.replySend, (replyBusy || !replyDraft.trim()) && styles.replySendDisabled]}
+                >
+                  <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                  <Ionicons name={replyBusy ? "ellipsis-horizontal" : "arrow-up"} size={18} color={COLORS.contrast} />
+                </Pressable>
+              </View>
+            )}
           </Animated.View>
         )}
         ListEmptyComponent={
@@ -554,10 +594,103 @@ export default function Feed() {
       <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Post options">
         {menuPost && (
           <View style={{ paddingBottom: 10 }}>
-            <SheetRow icon="link-outline" label="Copy link" onPress={() => { void copyPostLink(menuPost); setMenuPost(null); }} />
-            <SheetRow icon="share-social-outline" label="Share" onPress={() => { void sharePostLink(menuPost); setMenuPost(null); }} />
+            <SheetRow
+              icon="link-outline"
+              label="Copy link"
+              onPress={() => {
+                void copyPostLink(menuPost);
+                setMenuPost(null);
+              }}
+            />
+            <SheetRow
+              icon="share-social-outline"
+              label="Share"
+              onPress={() => {
+                void sharePostLink(menuPost);
+                setMenuPost(null);
+              }}
+            />
+            <SheetRow
+              icon="chatbox-ellipses-outline"
+              label="Quote"
+              onPress={() => {
+                const target = menuPost;
+                setMenuPost(null);
+                router.push({ pathname: "/create-whisper", params: { quotePostId: target.id, quoteBody: target.body.slice(0, 120) } });
+              }}
+            />
+            {savesAvailable && (
+              <SheetRow
+                icon="bookmark-outline"
+                label={savedIds[menuPost.id] ? "Remove from saved" : "Save post"}
+                onPress={() => {
+                  void toggleSaved(menuPost);
+                  setMenuPost(null);
+                }}
+              />
+            )}
+            <SheetRow
+              icon="repeat-outline"
+              label={reposted[menuPost.id] ? "Undo repost" : "Repost"}
+              onPress={() => {
+                void toggleRepost(menuPost);
+                setMenuPost(null);
+              }}
+            />
+            <SheetRow
+              icon="flag-outline"
+              label="Report"
+              onPress={() => {
+                const target = menuPost;
+                setMenuPost(null);
+                if (!userId) return;
+                void reportPost(target.id, userId, "Reported from the feed")
+                  .then(() => showToast("Thanks — we'll take a look.", { variant: "success" }))
+                  .catch(() => showToast("Couldn't send that report.", { variant: "error" }));
+              }}
+            />
+            {menuPost.author_id !== userId && (
+              <SheetRow
+                icon="ban-outline"
+                label="Block author"
+                onPress={() => {
+                  const target = menuPost;
+                  setMenuPost(null);
+                  if (!userId) return;
+                  void blockAuthor(userId, target.author_id)
+                    .then(() => {
+                      setPosts((current) => current.filter((post) => post.author_id !== target.author_id));
+                      postsRef.current = postsRef.current.filter((post) => post.author_id !== target.author_id);
+                      showToast("Blocked — you won't see their whispers again.", { variant: "subtle" });
+                    })
+                    .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
+                }}
+              />
+            )}
             {menuPost.author_id === userId && (
-              <SheetRow icon="repeat-outline" label={reposted[menuPost.id] ? "Undo repost" : "Repost"} onPress={() => { void toggleRepost(menuPost); setMenuPost(null); }} />
+              <SheetRow
+                icon="trash-outline"
+                label="Delete post"
+                danger
+                onPress={() => {
+                  const target = menuPost;
+                  setMenuPost(null);
+                  void supabase
+                    .from("public_feed_posts")
+                    .delete()
+                    .eq("id", target.id)
+                    .eq("author_id", userId)
+                    .then(({ error }) => {
+                      if (error) {
+                        showToast("Couldn't delete that post.", { variant: "error" });
+                        return;
+                      }
+                      setPosts((current) => current.filter((post) => post.id !== target.id));
+                      postsRef.current = postsRef.current.filter((post) => post.id !== target.id);
+                      showToast("Post deleted.", { variant: "subtle" });
+                    });
+                }}
+              />
             )}
           </View>
         )}
@@ -729,6 +862,37 @@ const makeStyles = () => StyleSheet.create({
   dayPostBody: { color: COLORS.muted, fontSize: 14, fontStyle: "italic" },
   threadLoading: { paddingVertical: 20, alignItems: "center" },
   threadReply: { paddingLeft: 24, borderLeftWidth: 1, borderLeftColor: COLORS.border, marginLeft: 16, marginBottom: 12 },
+  replyComposer: {
+    marginLeft: 24,
+    marginBottom: 14,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+    padding: 8,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: "rgba(255,255,255,0.045)",
+  },
+  replyInput: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 100,
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  replySend: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  replySendDisabled: { opacity: 0.45 },
   fabContainer: {
     position: "absolute",
     bottom: TAB_BAR_SPACE - 4,

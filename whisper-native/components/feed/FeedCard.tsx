@@ -128,6 +128,16 @@ export function FeedCard({
           />
         )}
 
+        {Array.isArray(post.poll_options) && post.poll_options.length >= 2 && onVote && (
+          <Poll
+            options={post.poll_options}
+            counts={pollCounts ?? post.poll_counts ?? []}
+            choice={pollChoice ?? post.viewer_vote ?? null}
+            pending={Boolean(pollPending)}
+            onVote={onVote}
+          />
+        )}
+
         {!readOnlyActions && (
           <View style={styles.actions}>
             <ActionButton icon="chatbubble-outline" label={replyCount > 0 ? formatCount(replyCount) : undefined} onPress={onOpenThread} />
