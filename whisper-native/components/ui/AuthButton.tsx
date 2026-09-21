@@ -14,7 +14,7 @@ import {
 } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH, CONTROL_SHADOW, CTA_SHADOW } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -106,7 +106,7 @@ export function AuthButton({
   };
 
   const isGoogle = variant === "google";
-  const textColor = isGoogle ? AUTH.googleText : variant === "ghost" ? "rgba(255,255,255,0.8)" : "#FFFFFF";
+  const textColor = isGoogle ? AUTH.googleText : variant === "ghost" ? COLORS.textSoft : "#FFFFFF";
   const spinnerColor = isGoogle ? AUTH.googleText : "#FFFFFF";
 
   const fill =
@@ -204,8 +204,8 @@ const makeStyles = () =>
     },
     ghost: {
       borderWidth: 1,
-      borderColor: AUTH.ghostBorder,
-      backgroundColor: "rgba(255,255,255,0.03)",
+      borderColor: GLASS.borderStrong,
+      backgroundColor: GLASS.buttonSecondary.bg,
     },
     label: {
       fontSize: AUTH.bodySize,

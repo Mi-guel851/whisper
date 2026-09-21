@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 
 import { Waveform } from "./Waveform";
 import { formatDuration } from "@/lib/format";
-import { COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**
  * Plays a voice note.
@@ -158,7 +158,7 @@ export function VoiceNotePlayer({
           bars={30}
           height={24}
           color={tone === "outgoing" ? COLORS.contrast : COLORS.cyan}
-          inactiveColor={tone === "outgoing" ? "rgba(10,8,20,0.35)" : "rgba(255,255,255,0.2)"}
+          inactiveColor={tone === "outgoing" ? (GLASS.tint === "dark" ? "rgba(10,8,20,0.35)" : "rgba(255,255,255,0.42)") : COLORS.subtle}
         />
         <Text style={[styles.time, tone === "outgoing" && { color: "rgba(10,8,20,0.75)" }]}>
           {status === "playing" || status === "paused"
@@ -181,7 +181,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: GLASS.buttonSecondary.bg,
   },
   buttonOutgoing: { backgroundColor: "rgba(10,8,20,0.16)" },
   body: { flex: 1, gap: 4 },

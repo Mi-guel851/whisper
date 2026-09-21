@@ -7,7 +7,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { BLUR_METHOD } from "@/lib/blur";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { GLASS, useStyles, SPRINGS } from "@/lib/theme";
+import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
@@ -140,15 +140,15 @@ export function ProfileGridCard({
           <Text style={styles.body} numberOfLines={4}>
             {body}
           </Text>
-          {hasMedia ? <Ionicons name="image-outline" size={12} color="rgba(255,255,255,0.35)" /> : null}
+          {hasMedia ? <Ionicons name="image-outline" size={12} color={COLORS.subtle} /> : null}
         </View>
         <View style={styles.footer}>
           <View style={styles.count}>
-            <Ionicons name="heart" size={11} color="rgba(255,255,255,0.35)" />
+            <Ionicons name="heart" size={11} color={COLORS.subtle} />
             <Text style={styles.countText}>{formatCount(likeCount)}</Text>
           </View>
           <View style={styles.count}>
-            <Ionicons name="chatbubble-ellipses" size={11} color="rgba(255,255,255,0.35)" />
+            <Ionicons name="chatbubble-ellipses" size={11} color={COLORS.subtle} />
             <Text style={styles.countText}>{formatCount(replyCount)}</Text>
           </View>
         </View>
@@ -187,7 +187,7 @@ export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () =>
           <Image source={{ uri }} style={styles.mediaImage} contentFit="cover" transition={140} />
         ) : (
           <View style={styles.mediaFallback}>
-            <Ionicons name="image-outline" size={18} color="rgba(255,255,255,0.3)" />
+            <Ionicons name="image-outline" size={18} color={COLORS.subtle} />
           </View>
         )}
       </Animated.View>
@@ -199,9 +199,9 @@ const makeStyles = () =>
   StyleSheet.create({
     wrap: {
       flexDirection: "row",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: GLASS.card.bg,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.card.border,
       borderRadius: 14,
       overflow: "hidden",
       padding: 4,
@@ -217,29 +217,29 @@ const makeStyles = () =>
       borderColor: "transparent",
     },
     tabActive: {
-      backgroundColor: "rgba(139,92,246,0.2)",
-      borderColor: "rgba(139,92,246,0.25)",
+      backgroundColor: COLORS.cyanSoft,
+      borderColor: GLASS.borderStrong,
     },
     tabText: {
-      color: "rgba(255,255,255,0.35)",
+      color: COLORS.subtle,
       fontSize: 11,
       fontWeight: "600",
     },
     tabTextActive: {
-      color: "#c084fc",
+      color: COLORS.violet,
     },
 
     card: {
       flex: 1,
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: GLASS.card.bg,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.card.border,
       borderRadius: 14,
       padding: 14,
       gap: 8,
     },
     replyHeader: {
-      color: "#c084fc",
+      color: COLORS.violet,
       opacity: 0.75,
       fontSize: 10.5,
       fontWeight: "600",
@@ -251,7 +251,7 @@ const makeStyles = () =>
     },
     body: {
       flex: 1,
-      color: "rgba(255,255,255,0.7)",
+      color: COLORS.textSoft,
       fontSize: 11,
       lineHeight: 16.5,
     },
@@ -266,7 +266,7 @@ const makeStyles = () =>
       gap: 4,
     },
     countText: {
-      color: "rgba(255,255,255,0.35)",
+      color: COLORS.subtle,
       fontSize: 10,
       fontWeight: "600",
       fontVariant: ["tabular-nums"],
@@ -277,9 +277,9 @@ const makeStyles = () =>
       aspectRatio: 1,
       borderRadius: 12,
       overflow: "hidden",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: GLASS.card.bg,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.card.border,
     },
     mediaImage: {
       ...StyleSheet.absoluteFillObject,

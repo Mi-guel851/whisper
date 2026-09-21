@@ -31,7 +31,7 @@ import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
@@ -306,7 +306,7 @@ export default function CreateWhisper() {
           keyboardShouldPersistTaps="handled"
         >
           {isQuote && quoteBody && (
-            <GlassCard style={{ borderRadius: RADIUS.lg, padding: 12, borderColor: "rgba(34,211,238,0.18)", backgroundColor: "rgba(34,211,238,0.06)" } as object} radius={RADIUS.lg}>
+            <GlassCard style={{ borderRadius: RADIUS.lg, padding: 12, borderColor: COLORS.borderStrong, backgroundColor: COLORS.cyanSoft } as object} radius={RADIUS.lg}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <Ionicons name="repeat-outline" size={14} color={COLORS.cyan} />
                 <Text style={{ color: COLORS.cyan, fontSize: 11.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6 }}>Quoting</Text>
@@ -494,7 +494,7 @@ export default function CreateWhisper() {
                   vibrate("warning");
                   showToast("Anonymous is the only option here — that's the point.", { variant: "subtle" });
                 }}
-                trackColor={{ false: "rgba(255,255,255,0.12)", true: COLORS.cyan }}
+                trackColor={{ false: FILLS[2], true: COLORS.cyan }}
                 thumbColor={COLORS.text}
                 disabled
               />
@@ -583,7 +583,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.55)",
+    backgroundColor: GLASS.card.bg,
     padding: 14,
     overflow: "hidden",
   },
@@ -598,7 +598,7 @@ const makeStyles = () => StyleSheet.create({
   counterTrack: {
     height: 3,
     borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: FILLS[2],
     marginTop: 12,
     overflow: "hidden",
   },
@@ -612,8 +612,8 @@ const makeStyles = () => StyleSheet.create({
     paddingVertical: 10,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-    backgroundColor: "rgba(255,255,255,0.055)",
+    borderColor: GLASS.buttonSecondary.border,
+    backgroundColor: GLASS.buttonSecondary.bg,
   },
   aiWriteText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "800" },
   pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
@@ -636,7 +636,7 @@ const makeStyles = () => StyleSheet.create({
   topicRow: { gap: 8, paddingVertical: 4 },
 
   optionRow: { flexDirection: "row", gap: 10 },
-  optionActive: { borderColor: "rgba(34,211,238,0.5)", backgroundColor: "rgba(34,211,238,0.08)" },
+  optionActive: { borderColor: COLORS.cyan, backgroundColor: COLORS.cyanSoft },
   pollCard: { marginTop: 14 },
   pollInner: { padding: 14 },
   pollHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
@@ -651,7 +651,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.md,
     paddingHorizontal: 12,
     marginBottom: 8,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: FILLS[0],
   },
   pollIndex: { color: COLORS.subtle, fontSize: 12, fontWeight: "800", width: 12, textAlign: "center" },
   pollInput: { flex: 1, color: COLORS.text, fontSize: 14, paddingVertical: 11 },
@@ -665,7 +665,7 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: RADIUS.pill,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: FILLS[1],
     borderWidth: 1,
     borderColor: GLASS.border,
   },
@@ -677,7 +677,7 @@ const makeStyles = () => StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 13,
-    backgroundColor: "rgba(168,85,247,0.18)",
+    backgroundColor: COLORS.cyanSoft,
     alignItems: "center",
     justifyContent: "center",
   },

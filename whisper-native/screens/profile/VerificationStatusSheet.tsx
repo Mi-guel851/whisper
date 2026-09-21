@@ -182,7 +182,7 @@ const makeStyles = () =>
       gap: 2,
     },
     detailRow: { minHeight: 38, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 5 },
-    detailIcon: { width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(139,92,246,0.12)" },
+    detailIcon: { width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft },
     detailLabel: { flex: 1, color: COLORS.muted, fontSize: 12.5, fontWeight: "600" },
     detailValue: { maxWidth: "52%", color: COLORS.text, fontSize: 12.5, fontWeight: "800", textAlign: "right" },
     note: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginTop: 14, padding: 11, borderRadius: RADIUS.md, backgroundColor: "rgba(34,211,238,0.08)", borderWidth: 1, borderColor: "rgba(34,211,238,0.14)" },
@@ -190,7 +190,7 @@ const makeStyles = () =>
     actions: { flexDirection: "row", gap: 10, marginTop: 18 },
     action: { flex: 1, height: 44, borderRadius: RADIUS.md, overflow: "hidden", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, borderWidth: 1 },
     secondaryAction: { backgroundColor: GLASS.buttonSecondary.bg, borderColor: GLASS.buttonSecondary.border },
-    primaryAction: { borderColor: "rgba(255,255,255,0.18)" },
+    primaryAction: { borderColor: GLASS.borderStrong },
     secondaryText: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
     primaryText: { color: "#ffffff", fontSize: 13.5, fontWeight: "800" },
   });

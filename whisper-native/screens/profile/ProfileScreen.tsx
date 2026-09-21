@@ -46,7 +46,7 @@ import { useAnonName } from "@/lib/identity";
 import { BIO_LIMIT, fetchProfile, invalidateIdentity, saveProfile, whisperLink, whisperLinkLabel } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { COLORS, GLASS, TAB_BAR_SPACE } from "@/lib/theme";
+import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
@@ -112,7 +112,7 @@ export type ProfileScreenProps = {
 };
 
 export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam }: ProfileScreenProps) {
-  const styles = profileStyles;
+  const styles = useStyles(makeProfileStyles);
   const { userId: viewerId, session } = useSession();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
@@ -735,7 +735,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 <Ionicons
                   name={uploadingAvatar ? "hourglass-outline" : "camera"}
                   size={12}
-                  color="#ffffff"
+                  color={COLORS.contrast}
                 />
               </LinearGradient>
             ) : null}
@@ -798,7 +798,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             end={{ x: 1, y: 1 }}
             style={styles.verifyRowIcon}
           >
-            <Ionicons name="checkmark-circle" size={16} color="#ffffff" />
+            <Ionicons name="checkmark-circle" size={16} color={COLORS.contrast} />
           </LinearGradient>
           <View style={styles.verifyRowText}>
             <View style={styles.verifyTitleLine}>
@@ -820,7 +820,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 : "A moderator is reviewing your application"}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.2)" />
+          <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
         </Pressable>
       ) : null}
 
@@ -844,7 +844,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 style={styles.analyticsBorder}
               >
                 <View style={styles.analyticsInner}>
-                  <Ionicons name="bar-chart-outline" size={15} color="#FFFFFF" />
+                  <Ionicons name="bar-chart-outline" size={15} color={COLORS.contrast} />
                   <Text style={styles.analyticsText}>My Analytics</Text>
                 </View>
               </LinearGradient>
@@ -859,7 +859,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityLabel="Notification settings"
             >
               <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-              <Ionicons name="notifications-outline" size={17} color="rgba(255,255,255,0.75)" />
+              <Ionicons name="notifications-outline" size={17} color={COLORS.muted} />
             </Pressable>
             <Pressable
               style={styles.squareGhost}
@@ -871,7 +871,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityLabel="More options"
             >
               <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-              <Ionicons name="ellipsis-horizontal" size={17} color="rgba(255,255,255,0.75)" />
+              <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
           </>
         ) : isSelfView ? (
@@ -927,7 +927,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                       : "person-add-outline"
                 }
                 size={17}
-                color={friendState === "friends" ? "#c084fc" : "rgba(255,255,255,0.75)"}
+                color={friendState === "friends" ? COLORS.violet : COLORS.muted}
               />
             </Pressable>
             <Pressable
@@ -940,7 +940,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityLabel="More options"
             >
               <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-              <Ionicons name="ellipsis-horizontal" size={17} color="rgba(255,255,255,0.75)" />
+              <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
           </>
         )}
@@ -1177,9 +1177,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                     accessibilityLabel="Change profile picture"
                   >
                     {uploadingAvatar ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <ActivityIndicator size="small" color={COLORS.contrast} />
                     ) : (
-                      <Ionicons name="image-outline" size={15} color="#FFFFFF" />
+                      <Ionicons name="image-outline" size={15} color={COLORS.contrast} />
                     )}
                   </Pressable>
                 </View>
@@ -1292,7 +1292,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   );
 }
 
-const profileStyles = StyleSheet.create({
+const makeProfileStyles = () => StyleSheet.create({
   ctaBlockedFill: {
     flexDirection: "row",
     alignItems: "center",
@@ -1301,8 +1301,8 @@ const profileStyles = StyleSheet.create({
     height: "100%",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(239,68,68,0.35)",
-    backgroundColor: "rgba(239,68,68,0.12)",
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerSoft,
   },
   ctaBlockedText: { color: COLORS.danger, fontSize: 14.5, fontWeight: "800" },
   /* Let Screen's shared web-parity canvas show through the profile content. */
@@ -1316,7 +1316,7 @@ const profileStyles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 4,
   },
-  topTitle: { color: "#ffffff", fontSize: 15, fontWeight: "700", marginHorizontal: 8, flexShrink: 1 },
+  topTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700", marginHorizontal: 8, flexShrink: 1 },
 
   list: { paddingBottom: TAB_BAR_SPACE + 40 },
   gridRow: { gap: 8, paddingHorizontal: 16, marginBottom: 10 },
@@ -1330,9 +1330,9 @@ const profileStyles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
     paddingVertical: 28,
-    backgroundColor: "rgba(255,255,255,0.035)",
+    backgroundColor: GLASS.card.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.075)",
+    borderColor: GLASS.card.border,
   },
   profileEmptyIcon: {
     width: 66,
@@ -1340,14 +1340,14 @@ const profileStyles = StyleSheet.create({
     borderRadius: 33,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(139,92,246,0.12)",
+    backgroundColor: COLORS.cyanSoft,
     borderWidth: 1,
-    borderColor: "rgba(168,85,247,0.18)",
+    borderColor: GLASS.borderStrong,
     marginBottom: 12,
   },
-  profileEmptyTitle: { color: "#ffffff", fontSize: 17, fontWeight: "800", textAlign: "center" },
+  profileEmptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
   profileEmptyBody: {
-    color: "rgba(255,255,255,0.52)",
+    color: COLORS.muted,
     fontSize: 13,
     lineHeight: 20,
     textAlign: "center",
@@ -1370,8 +1370,8 @@ const profileStyles = StyleSheet.create({
     height: 83,
     borderRadius: 41.5,
     borderWidth: 2.5,
-    borderColor: "#0a0814",
-    backgroundColor: "#0a0814",
+    borderColor: COLORS.background,
+    backgroundColor: COLORS.background,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -1384,24 +1384,24 @@ const profileStyles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 2.5,
-    borderColor: "#0a0814",
+    borderColor: COLORS.background,
     alignItems: "center",
     justifyContent: "center",
   },
 
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
-  name: { color: "#ffffff", fontSize: 20, fontWeight: "700", maxWidth: "72%" },
-  verifiedLabel: { color: "#22d3ee", fontSize: 12, fontWeight: "700", marginLeft: -2 },
-  handle: { color: "#c084fc", fontSize: 13, fontWeight: "500", marginTop: 2 },
+  name: { color: COLORS.text, fontSize: 20, fontWeight: "700", maxWidth: "72%" },
+  verifiedLabel: { color: COLORS.cyan, fontSize: 12, fontWeight: "700", marginLeft: -2 },
+  handle: { color: COLORS.violet, fontSize: 13, fontWeight: "500", marginTop: 2 },
   bioText: {
-    color: "rgba(255,255,255,0.55)",
+    color: COLORS.muted,
     fontSize: 13,
     lineHeight: 18,
     textAlign: "center",
     marginTop: 6,
     paddingHorizontal: 10,
   },
-  bioMore: { color: "#c084fc", fontWeight: "600" },
+  bioMore: { color: COLORS.violet, fontWeight: "600" },
 
   statsWrap: { marginHorizontal: 16, marginTop: 16 },
 
@@ -1411,17 +1411,17 @@ const profileStyles = StyleSheet.create({
     gap: 10,
     marginHorizontal: 16,
     marginTop: 12,
-    backgroundColor: "rgba(139,92,246,0.08)",
+    backgroundColor: COLORS.cyanSoft,
     borderWidth: 1,
-    borderColor: "rgba(139,92,246,0.2)",
+    borderColor: GLASS.borderStrong,
     borderRadius: 14,
     overflow: "hidden",
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   verifyRowSoon: {
-    backgroundColor: "rgba(245,158,11,0.08)",
-    borderColor: "rgba(245,158,11,0.25)",
+    backgroundColor: COLORS.warningSoft,
+    borderColor: GLASS.borderStrong,
   },
   verifyRowIcon: {
     width: 28,
@@ -1432,8 +1432,8 @@ const profileStyles = StyleSheet.create({
   },
   verifyRowText: { flex: 1, minWidth: 0 },
   verifyTitleLine: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  verifyRowTitle: { color: "#ffffff", fontSize: 13, fontWeight: "700", flexShrink: 1 },
-  verifyRowSub: { color: "#c084fc", opacity: 0.75, fontSize: 11.5, marginTop: 2 },
+  verifyRowTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
+  verifyRowSub: { color: COLORS.violet, opacity: 0.75, fontSize: 11.5, marginTop: 2 },
   renewInline: { flexDirection: "row", alignItems: "center", gap: 3 },
   renewChipText: { color: "#fbbf24", fontSize: 11, fontWeight: "700" },
 
@@ -1449,15 +1449,15 @@ const profileStyles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "transparent",
   },
-  analyticsText: { color: "#ffffff", fontSize: 12.5, fontWeight: "700" },
+  analyticsText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "700" },
   squareGhost: {
     width: 38,
     height: 38,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1468,19 +1468,19 @@ const profileStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  ctaText: { color: "#ffffff", fontSize: 13, fontWeight: "600" },
+  ctaText: { color: COLORS.contrast, fontSize: 13, fontWeight: "600" },
   selfButton: {
     flex: 1,
     height: 38,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  selfButtonText: { color: "rgba(255,255,255,0.85)", fontSize: 12.5, fontWeight: "600" },
+  selfButtonText: { color: COLORS.textSoft, fontSize: 12.5, fontWeight: "600" },
 
   linkRow: {
     flexDirection: "row",
@@ -1488,9 +1488,9 @@ const profileStyles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginTop: 10,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    borderColor: GLASS.buttonSecondary.border,
     borderRadius: 12,
     overflow: "hidden",
     paddingLeft: 10,
@@ -1504,21 +1504,21 @@ const profileStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  linkText: { flex: 1, color: "#c084fc", fontSize: 12, fontWeight: "600" },
+  linkText: { flex: 1, color: COLORS.violet, fontSize: 12, fontWeight: "600" },
   copyPill: {
-    backgroundColor: "rgba(255,255,255,0.07)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: GLASS.border,
     borderRadius: 9,
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  copyPillText: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "700" },
+  copyPillText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "700" },
 
   tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
 
   fab: { position: "absolute", right: 18 },
-  counter: { color: "rgba(255,255,255,0.45)", fontSize: 11.5, textAlign: "right" },
+  counter: { color: COLORS.subtle, fontSize: 11.5, textAlign: "right" },
 
   /* --- Edit profile dialog (centered, per the web modal) -------------- */
   editAvatarRow: { alignItems: "center", paddingVertical: 6 },
@@ -1532,14 +1532,14 @@ const profileStyles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#8B5CF6",
+    backgroundColor: COLORS.violet,
     borderWidth: 3,
-    borderColor: "#0F0A1E",
+    borderColor: COLORS.background,
     alignItems: "center",
     justifyContent: "center",
   },
   editFieldLabel: {
-    color: "rgba(255,255,255,0.5)",
+    color: COLORS.muted,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1.4,
@@ -1549,12 +1549,12 @@ const profileStyles = StyleSheet.create({
      display-only control on native. */
   editUserField: {
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: GLASS.border,
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     paddingHorizontal: 16,
     minHeight: 52,
     justifyContent: "center",
   },
-  editUserText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  editUserText: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
 });

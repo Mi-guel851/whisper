@@ -84,7 +84,7 @@ export default function InCallPill({
             </Text>
             <Text style={styles.status}>{label}</Text>
           </View>
-          <Ionicons name="chevron-up" size={16} color={COLORS.muted} />
+          <Ionicons name="chevron-up" size={16} color="rgba(255,255,255,0.76)" />
         </Pressable>
 
         <View style={styles.divider} />
@@ -98,7 +98,7 @@ export default function InCallPill({
           }}
           style={({ pressed }) => [styles.pillAction, muted && styles.pillActionOn, pressed && { transform: [{ scale: 0.9 }] }]}
         >
-          <Ionicons name={muted ? "mic-off" : "mic"} size={16} color={muted ? CALL_COLORS.onAccept : COLORS.text} />
+          <Ionicons name={muted ? "mic-off" : "mic"} size={16} color={muted ? CALL_COLORS.onAccept : "#FFFFFF"} />
         </Pressable>
 
         <Pressable
@@ -110,7 +110,7 @@ export default function InCallPill({
           }}
           style={({ pressed }) => [styles.pillAction, styles.pillActionEnd, pressed && { transform: [{ scale: 0.9 }] }]}
         >
-          <Ionicons name="call" size={16} color={COLORS.text} style={{ transform: [{ rotate: "135deg" }] }} />
+          <Ionicons name="call" size={16} color="#FFFFFF" style={{ transform: [{ rotate: "135deg" }] }} />
         </Pressable>
       </View>
     </Animated.View>
@@ -153,8 +153,8 @@ const makeStyles = () => StyleSheet.create({
   avatarFallback: {},
   avatar: { width: "100%", height: "100%" },
   text: { flex: 1, gap: 1 },
-  name: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
-  status: { color: "rgba(255,255,255,0.72)", fontSize: 11.5, fontWeight: "700" },
+  name: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  status: { color: "rgba(255,255,255,0.78)", fontSize: 11.5, fontWeight: "700" },
   divider: { width: StyleSheet.hairlineWidth, height: 22, backgroundColor: "rgba(255,255,255,0.16)" },
   pillAction: {
     width: 36,

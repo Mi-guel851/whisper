@@ -202,7 +202,7 @@ export function SendWhisperCard({
 
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={styles.cardInner}>
         {sent ? (
           <View style={styles.done}>
@@ -267,7 +267,7 @@ export function SendWhisperCard({
                 value={message}
                 onChangeText={setMessage}
                 placeholder="Say the thing. No name attached — they'll only see the words."
-                placeholderTextColor="rgba(168,85,247,0.55)"
+                placeholderTextColor={COLORS.placeholder}
                 multiline
                 maxLength={MESSAGE_LIMIT}
                 autoCapitalize="sentences"
@@ -306,7 +306,7 @@ export function SendWhisperCard({
                 style={styles.sendPress}
               >
                 {sending || uploading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={COLORS.contrast} />
                 ) : (
                   <Text style={styles.sendText}>Send Message</Text>
                 )}
@@ -335,7 +335,7 @@ export function SendWhisperBlockedPanel({
   const name = subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account");
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={[styles.cardInner, { alignItems: "center" }]}>
         {onDismiss ? (
           <Pressable onPress={onDismiss} hitSlop={12} style={[styles.close, { position: "absolute", right: 14, top: 14 }]} accessibilityLabel="Close">
@@ -388,7 +388,7 @@ export function SendWhisperSheet({
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <BlurView intensity={20} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+        <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -403,14 +403,14 @@ export function SendWhisperSheet({
           >
             {loading ? (
               <View style={styles.card}>
-                <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center", paddingVertical: 34 }]}>
                   <ActivityIndicator color={COLORS.cyan} />
                 </View>
               </View>
             ) : !subject ? (
               <View style={styles.card}>
-                <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center" }]}>
                   <Ionicons name="person-circle-outline" size={44} color={COLORS.muted} />
                   <Text style={styles.blockTitle}>No such user</Text>
@@ -478,33 +478,33 @@ export function SendWhisperScreen({ username, userId }: { username?: string; use
 
 const makeStyles = () =>
   StyleSheet.create({
-    overlay: { flex: 1 },
+    overlay: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.44)" : "rgba(22,23,44,0.18)" },
     centerWrap: { flex: 1 },
     centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },
 
     card: {
       borderRadius: 28,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.14)",
+      borderColor: GLASS.card.border,
       overflow: "hidden",
       ...CARD_SHADOW,
     },
     cardInner: {
       padding: 20,
       gap: 12,
-      backgroundColor: "rgba(18,10,32,0.55)",
+      backgroundColor: GLASS.card.bg,
     },
 
     identity: { flexDirection: "row", alignItems: "center", gap: 12 },
     avatarRing: {
       borderRadius: 30,
       borderWidth: 2,
-      borderColor: "rgba(168,85,247,0.6)",
+      borderColor: COLORS.violet,
       overflow: "hidden",
     },
     identityText: { flex: 1, gap: 1 },
     identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800" },
-    identityHandle: { color: "#c084fc", fontSize: 13, fontWeight: "600" },
+    identityHandle: { color: COLORS.violet, fontSize: 13, fontWeight: "600" },
     close: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 15 },
 
     bio: { color: COLORS.text, fontSize: 14, lineHeight: 20 },
@@ -514,7 +514,7 @@ const makeStyles = () =>
       borderRadius: 18,
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: "rgba(255,255,255,0.05)",
+      backgroundColor: GLASS.buttonSecondary.bg,
     },
     field: {
       minHeight: 132,
@@ -537,7 +537,7 @@ const makeStyles = () =>
       borderRadius: 18,
       borderWidth: 1,
       borderStyle: "dashed",
-      borderColor: "rgba(255,255,255,0.18)",
+      borderColor: GLASS.borderStrong,
       paddingVertical: 14,
     },
     attachText: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
@@ -552,7 +552,7 @@ const makeStyles = () =>
       elevation: 6,
     },
     sendPress: { paddingVertical: 15, alignItems: "center", justifyContent: "center" },
-    sendText: { color: "#ffffff", fontSize: 15.5, fontWeight: "800" },
+    sendText: { color: COLORS.contrast, fontSize: 15.5, fontWeight: "800" },
 
     done: { alignItems: "center", gap: 10, paddingVertical: 8 },
     doneMark: {
@@ -561,9 +561,9 @@ const makeStyles = () =>
       borderRadius: 32,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(34,211,238,0.12)",
+      backgroundColor: COLORS.cyanSoft,
       borderWidth: 1,
-      borderColor: "rgba(34,211,238,0.3)",
+      borderColor: COLORS.borderStrong,
     },
     doneTitle: { color: COLORS.text, fontSize: 18, fontWeight: "800" },
     doneBody: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center" },
@@ -572,8 +572,8 @@ const makeStyles = () =>
       alignSelf: "stretch",
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.16)",
-      backgroundColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.buttonSecondary.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
       paddingVertical: 12,
       alignItems: "center",
     },
@@ -587,9 +587,9 @@ const makeStyles = () =>
       borderRadius: 28,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(239,68,68,0.12)",
+      backgroundColor: COLORS.dangerSoft,
       borderWidth: 1,
-      borderColor: "rgba(239,68,68,0.3)",
+      borderColor: COLORS.borderStrong,
     },
     blockTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
     blockBody: {
@@ -604,8 +604,8 @@ const makeStyles = () =>
       alignSelf: "stretch",
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.16)",
-      backgroundColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.buttonSecondary.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
       paddingVertical: 12,
       alignItems: "center",
     },

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Sheet } from "@/components/Sheet";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 export type FeedPostMenuItem = {
   key: string;
@@ -84,7 +84,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(255,255,255,0.055)",
+    backgroundColor: FILLS[1],
   },
   icon: {
     width: 38,
@@ -92,11 +92,11 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: FILLS[2],
   },
   label: { color: COLORS.textSoft, fontSize: 11, lineHeight: 14, fontWeight: "700", textAlign: "center" },
-  dangerItem: { borderColor: "rgba(239,68,68,0.34)", backgroundColor: "rgba(86,19,29,0.18)" },
-  dangerIcon: { backgroundColor: "rgba(239,68,68,0.16)" },
+  dangerItem: { borderColor: COLORS.danger, backgroundColor: COLORS.dangerSoft },
+  dangerIcon: { backgroundColor: COLORS.dangerSoft },
   dangerLabel: { color: COLORS.danger },
   cancel: {
     height: 48,
@@ -104,7 +104,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: FILLS[2],
     borderWidth: 1,
     borderColor: GLASS.border,
   },

@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import { AuthBackground } from "@/components/ui";
 import { useSession } from "@/lib/session";
-import { useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { useEffect } from "react";
 
@@ -61,8 +61,8 @@ export default function AuthLayout() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: "#000000" },
-    content: { backgroundColor: "#000000" },
+    root: { flex: 1, backgroundColor: COLORS.background },
+    content: { backgroundColor: COLORS.background },
     center: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", gap: 14 },
     mark: {
       width: 72,
@@ -70,11 +70,11 @@ const makeStyles = () =>
       borderRadius: 36,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.10)",
+      borderColor: GLASS.border,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(18,18,26,0.64)",
+      backgroundColor: GLASS.card.bg,
     },
-    markText: { color: "#22D3EE", fontSize: 30, fontWeight: "900", letterSpacing: -1 },
-    loadingLabel: { color: "rgba(255,255,255,0.55)", fontSize: 13, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase" },
+    markText: { color: COLORS.cyan, fontSize: 30, fontWeight: "900", letterSpacing: -1 },
+    loadingLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase" },
   });

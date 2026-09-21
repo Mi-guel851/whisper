@@ -23,7 +23,7 @@ import { detachNotifications } from "@/lib/push";
 import { whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { useTheme, type ThemePreference } from "@/lib/ThemeProvider";
-import { GLASS } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
@@ -88,7 +88,7 @@ export function AccountOptionsSheet({
   /** Opens the centered verification status dialog, not the coin store. */
   onOpenVerification: () => void;
 }) {
-  const styles = sheetStyles;
+  const styles = useStyles(makeStyles);
   const { signOut } = useSession();
   const { themeId, setThemeId } = useTheme();
 
@@ -280,7 +280,7 @@ export function AccountOptionsSheet({
                 style={styles.coinButtonFill}
               >
                 <Text style={styles.coinButtonText}>💰 Coin Store</Text>
-                <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.85)" />
+                <Ionicons name="chevron-forward" size={14} color={COLORS.contrast} />
               </LinearGradient>
             </Pressable>
 
@@ -300,7 +300,7 @@ export function AccountOptionsSheet({
 }
 
 function SectionLabel({ label }: { label: string }) {
-  const styles = sheetStyles;
+  const styles = useStyles(makeStyles);
   return <Text style={styles.sectionLabel}>{label}</Text>;
 }
 
@@ -318,14 +318,14 @@ function SheetOptionRow({
   /** Draws the icon in the gradient verified style instead of plain glass. */
   verified?: boolean;
 }) {
-  const styles = sheetStyles;
+  const styles = useStyles(makeStyles);
 
   const iconBox = (
     <View style={[styles.rowIcon, verified && styles.rowIconVerified]}>
       {verified ? (
-        <Ionicons name="checkmark" size={16} color="#ffffff" />
+        <Ionicons name="checkmark" size={16} color={COLORS.contrast} />
       ) : (
-        <Ionicons name={icon} size={16} color="#e6e1ff" />
+        <Ionicons name={icon} size={16} color={COLORS.textSoft} />
       )}
     </View>
   );
@@ -357,31 +357,31 @@ function SheetOptionRow({
           </Text>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.2)" />
+      <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
     </Pressable>
   );
 }
 
-const sheetStyles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   root: { flex: 1, justifyContent: "center", paddingHorizontal: 18 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(2,2,10,0.55)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tint === "dark" ? "rgba(0,0,0,0.62)" : "rgba(22,23,44,0.28)" },
   /* Centered modal dialog — pops in the middle of the screen like every other
      Whisper popup, not a slider from the bottom edge. */
   sheet: {
     alignSelf: "center",
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "rgba(15,10,30,0.78)",
+    backgroundColor: GLASS.sheet.bg,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: GLASS.border,
     maxHeight: "82%",
     overflow: "hidden",
   },
   scroll: { maxHeight: 480 },
   content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
   sectionLabel: {
-    color: "rgba(255,255,255,0.35)",
+    color: COLORS.subtle,
     fontSize: 10.5,
     fontWeight: "800",
     letterSpacing: 1.2,
@@ -396,21 +396,21 @@ const sheetStyles = StyleSheet.create({
     paddingVertical: 9,
     minHeight: 54,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.05)",
+    borderBottomColor: GLASS.card.border,
   },
   rowIconGradient: { borderRadius: 10 },
   rowIcon: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     alignItems: "center",
     justifyContent: "center",
   },
   rowIconVerified: { backgroundColor: "transparent" },
   rowText: { flex: 1, gap: 1 },
-  rowTitle: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
-  rowSubtitle: { color: "rgba(255,255,255,0.4)", fontSize: 12 },
+  rowTitle: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
+  rowSubtitle: { color: COLORS.muted, fontSize: 12 },
   themeRow: {
     flexDirection: "row",
     gap: 8,
@@ -425,16 +425,16 @@ const sheetStyles = StyleSheet.create({
     gap: 4,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: GLASS.border,
   },
   themeChipActive: {
-    backgroundColor: "rgba(139,92,246,0.16)",
-    borderColor: "rgba(139,92,246,0.3)",
+    backgroundColor: COLORS.cyanSoft,
+    borderColor: GLASS.borderStrong,
   },
-  themeChipText: { color: "rgba(255,255,255,0.55)", fontSize: 11.5, fontWeight: "600" },
-  themeChipTextActive: { color: "#c084fc" },
+  themeChipText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
+  themeChipTextActive: { color: COLORS.violet },
   bottomActions: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, gap: 8 },
   coinButton: { borderRadius: 12, overflow: "hidden" },
   coinButtonFill: {
@@ -445,14 +445,14 @@ const sheetStyles = StyleSheet.create({
     flexDirection: "row",
     gap: 4,
   },
-  coinButtonText: { color: "#ffffff", fontSize: 14, fontWeight: "700" },
+  coinButtonText: { color: COLORS.contrast, fontSize: 14, fontWeight: "700" },
   logoutButton: {
     height: 44,
     borderRadius: 14,
-    backgroundColor: "#dc2626",
+    backgroundColor: COLORS.danger,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 8,
   },
-  logoutText: { color: "#ffffff", fontSize: 14, fontWeight: "700" },
+  logoutText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
 });

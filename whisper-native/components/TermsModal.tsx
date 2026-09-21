@@ -110,7 +110,7 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.85)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.62)" : "rgba(22,23,44,0.24)",
       alignItems: "center",
       justifyContent: "center",
       padding: 20,
@@ -121,7 +121,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.xxxl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: "rgba(18,14,32,0.72)",
+      backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
       padding: 28,
       overflow: "hidden",
     },

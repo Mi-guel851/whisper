@@ -270,7 +270,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(23,18,42,0.55)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
     borderColor: GLASS.border,
   },

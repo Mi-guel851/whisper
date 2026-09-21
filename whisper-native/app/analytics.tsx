@@ -283,7 +283,7 @@ function ActivityLineChart({ days }: { days: Day[] }) {
 
 const makeStyles = () => StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14 },
-  backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border, backgroundColor: "rgba(255,255,255,0.07)" },
+  backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.buttonSecondary.bg },
   headerCopy: { flex: 1 },
   title: { color: COLORS.text, fontSize: 20, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 12.5, marginTop: 3 },
@@ -305,8 +305,8 @@ const makeStyles = () => StyleSheet.create({
   liveText: { color: COLORS.success, fontSize: 10, fontWeight: "900" },
   updated: { color: COLORS.subtle, fontSize: 11, marginTop: 9 },
   trendBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 8, borderRadius: RADIUS.pill },
-  trendDown: { backgroundColor: "rgba(236,72,153,0.14)" },
-  trendUp: { backgroundColor: "rgba(34,197,94,0.12)" },
+  trendDown: { backgroundColor: COLORS.dangerSoft },
+  trendUp: { backgroundColor: COLORS.successSoft },
   trendText: { fontSize: 12, fontWeight: "900", fontVariant: ["tabular-nums"] },
   chartTotals: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 26 },
   chartMetric: { flexDirection: "row", alignItems: "center", gap: 5 },
@@ -319,7 +319,7 @@ const makeStyles = () => StyleSheet.create({
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   sectionTitle: { color: COLORS.text, fontSize: 17, fontWeight: "900" },
   link: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
-  messageRow: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, marginTop: 10, borderRadius: RADIUS.xl, backgroundColor: "rgba(255,255,255,0.055)" },
+  messageRow: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, marginTop: 10, borderRadius: RADIUS.xl, backgroundColor: GLASS.buttonSecondary.bg },
   messageCopy: { flex: 1 },
   messageText: { color: COLORS.text, fontSize: 13.5, lineHeight: 19 },
   messageMeta: { color: COLORS.muted, fontSize: 11.5, marginTop: 7 },

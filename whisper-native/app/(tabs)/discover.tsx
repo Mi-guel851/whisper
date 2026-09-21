@@ -32,7 +32,7 @@ import {
 import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
 
 /**
  * DISCOVER — the native port of the web app's `/discover` hub
@@ -439,7 +439,7 @@ export default function Discover() {
                         ]}
                       >
                         <View pointerEvents="none" style={styles.iconSheen} />
-                        <Ionicons name={tile.icon} size={21} color="#FFFFFF" />
+                        <Ionicons name={tile.icon} size={21} color={material.isDark ? "#FFFFFF" : COLORS.text} />
                       </View>
                       <View style={styles.featureText}>
                         <View style={styles.featureTitleRow}>
@@ -542,7 +542,7 @@ export default function Discover() {
                   style={StyleSheet.absoluteFill}
                 />
                 <Text style={styles.railEmptyBtnText}>Find a match</Text>
-                <Ionicons name="arrow-forward" size={13} color="#FFFFFF" />
+                <Ionicons name="arrow-forward" size={13} color={COLORS.contrast} />
               </Pressable>
             </View>
           ) : (
@@ -630,11 +630,11 @@ export default function Discover() {
                             />
                           ) : null}
                           {busy ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
+                            <ActivityIndicator size="small" color={COLORS.contrast} />
                           ) : sent ? (
                             <Ionicons name="checkmark" size={13} color={COLORS.success} />
                           ) : (
-                            <Ionicons name="person-add-outline" size={13} color="#FFFFFF" />
+                            <Ionicons name="person-add-outline" size={13} color={COLORS.contrast} />
                           )}
                           <Text style={[styles.addBtnText, sent && styles.addBtnTextSent]}>
                             {sent ? "Requested" : busy ? "Sending" : "+ Add"}
@@ -859,9 +859,9 @@ const makeStyles = () => {
       left: 0,
       right: 0,
       height: 1,
-      backgroundColor: "rgba(255,255,255,0.26)",
+      backgroundColor: GLASS.buttonSecondary.bg,
     },
-    exploreText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
+    exploreText: { color: COLORS.text, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
     subtitle: {
       color: COLORS.muted,
       fontSize: 15,
@@ -935,7 +935,7 @@ const makeStyles = () => {
       left: 0,
       right: 0,
       height: 1,
-      backgroundColor: "rgba(255,255,255,0.16)",
+      backgroundColor: material.isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.08)",
     },
     featureText: { flex: 1, minWidth: 0, gap: 4, paddingTop: 1 },
     featureTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
@@ -946,7 +946,7 @@ const makeStyles = () => {
       alignItems: "center",
       gap: 4,
       borderRadius: 999,
-      backgroundColor: "rgba(255,255,255,0.07)",
+      backgroundColor: FILLS[1],
       paddingHorizontal: 7,
       paddingVertical: 2,
     },
@@ -962,7 +962,7 @@ const makeStyles = () => {
       borderRadius: 16,
       borderWidth: 1,
       borderColor: material.cardBorder,
-      backgroundColor: "rgba(255,255,255,0.07)",
+      backgroundColor: FILLS[1],
       alignItems: "center",
       justifyContent: "center",
     },
@@ -983,7 +983,7 @@ const makeStyles = () => {
       borderRadius: 9,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.06)",
+      backgroundColor: FILLS[1],
       borderWidth: 1,
       borderColor: material.cardBorder,
     },
@@ -996,8 +996,8 @@ const makeStyles = () => {
       gap: 5,
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(139,92,246,0.22)",
-      backgroundColor: "rgba(139,92,246,0.08)",
+      borderColor: GLASS.border,
+      backgroundColor: COLORS.cyanSoft,
       paddingHorizontal: 9,
       paddingVertical: 5,
       overflow: "hidden",
@@ -1005,7 +1005,7 @@ const makeStyles = () => {
     seeAllGlass: {
       ...StyleSheet.absoluteFillObject,
       borderRadius: 999,
-      backgroundColor: "rgba(139,92,246,0.08)",
+      backgroundColor: COLORS.cyanSoft,
     },
     seeAllText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
 
@@ -1084,7 +1084,7 @@ const makeStyles = () => {
       borderWidth: 1,
       borderColor: "rgba(34,197,94,0.3)",
     },
-    addBtnText: { color: "#FFFFFF", fontSize: 12.5, fontWeight: "800" },
+    addBtnText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "800" },
     addBtnTextSent: { color: COLORS.success },
 
     railEmpty: {
@@ -1111,7 +1111,7 @@ const makeStyles = () => {
       borderRadius: 13,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.06)",
+      backgroundColor: FILLS[1],
       borderWidth: 1,
       borderColor: material.cardBorder,
     },
@@ -1134,10 +1134,10 @@ const makeStyles = () => {
       height: 38,
       ...glow(COLORS.purple, 14, 0.35),
     },
-    railEmptyBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+    railEmptyBtnText: { color: COLORS.contrast, fontSize: 12, fontWeight: "800" },
 
     /* The skeleton is the card: same box, same measure, faded bars inside. */
-    skeleton: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 8 },
+    skeleton: { backgroundColor: FILLS[1], borderRadius: 8 },
     skeletonAvatar: { width: 64, height: 64, borderRadius: 32 },
     skeletonName: { width: 96, height: 10 },
     skeletonMeta: { width: 56, height: 8 },

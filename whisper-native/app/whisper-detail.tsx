@@ -573,7 +573,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.6)",
+    backgroundColor: GLASS.input.bg,
     padding: 8,
     overflow: "hidden",
   },

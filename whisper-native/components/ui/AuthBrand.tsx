@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { AUTH } from "./tokens";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -47,6 +48,7 @@ export function AuthBrand({
   animate = true,
   style,
 }: AuthBrandProps) {
+  const styles = useStyles(makeStyles);
   const reduced = useReducedMotion();
   const enter = useRef(new Animated.Value(animate && !reduced ? 0 : 1)).current;
 
@@ -100,7 +102,7 @@ export function AuthBrand({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   host: {
     alignItems: "center",
     marginBottom: 24,
@@ -115,9 +117,9 @@ const styles = StyleSheet.create({
   mark: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
+    borderColor: GLASS.border,
     overflow: "hidden",
     shadowColor: AUTH.cyan,
     shadowOffset: { width: 0, height: 6 },
@@ -131,7 +133,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   tagline: {
-    color: AUTH.textOnAuth,
+    color: COLORS.textSoft,
     opacity: 0.6,
     fontSize: AUTH.taglineSize,
     fontWeight: "600",

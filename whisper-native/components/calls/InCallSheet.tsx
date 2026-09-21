@@ -109,7 +109,7 @@ function ControlButton({
           pressed && { transform: [{ scale: 0.92 }] },
         ]}
       >
-        <Ionicons name={icon} size={24} color={active ? CALL_COLORS.onAccept : COLORS.text} />
+        <Ionicons name={icon} size={24} color={active ? CALL_COLORS.onAccept : "#FFFFFF"} />
       </Pressable>
       <Text style={styles.controlLabel}>{label}</Text>
     </View>
@@ -170,7 +170,7 @@ export default function InCallSheet({
           }}
           style={({ pressed }) => [styles.minimize, pressed && { transform: [{ scale: 0.9 }] }]}
         >
-          <Ionicons name="chevron-down" size={20} color={COLORS.text} />
+          <Ionicons name="chevron-down" size={20} color="#FFFFFF" />
         </Pressable>
       ) : null}
 
@@ -195,7 +195,7 @@ export default function InCallSheet({
                 {avatarUrl ? (
                   <Image source={{ uri: avatarUrl }} style={styles.avatar} />
                 ) : (
-                  <Ionicons name="person" size={64} color={COLORS.muted} />
+                  <Ionicons name="person" size={64} color="rgba(255,255,255,0.72)" />
                 )}
               </View>
             )}
@@ -233,7 +233,7 @@ export default function InCallSheet({
               }}
               style={({ pressed }) => [styles.endBtn, pressed && { transform: [{ scale: 0.92 }] }]}
             >
-              <Ionicons name="close" size={30} color={COLORS.text} />
+              <Ionicons name="close" size={30} color="#FFFFFF" />
             </Pressable>
             <Text style={styles.controlLabel}>End</Text>
           </View>
@@ -258,7 +258,7 @@ const makeStyles = () => StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: CALL_COLORS.island,
   },
-  comingSoon: { color: COLORS.text, fontSize: 16, textAlign: "center" },
+  comingSoon: { color: "#FFFFFF", fontSize: 16, textAlign: "center" },
   bgBase: { ...StyleSheet.absoluteFillObject, backgroundColor: CALL_COLORS.island },
   glowGreen: { ...StyleSheet.absoluteFillObject, backgroundColor: CALL_COLORS.glow, opacity: 0.9 },
   glowCyan: { ...StyleSheet.absoluteFillObject, backgroundColor: CALL_COLORS.glowCyan },
@@ -293,7 +293,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.12)",
   },
   badgeText: {
-    color: "rgba(255,255,255,0.85)",
+    color: "rgba(255,255,255,0.86)",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 3,
@@ -335,8 +335,8 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 8,
     backgroundColor: "rgba(255,255,255,0.10)",
   },
-  name: { marginTop: 32, color: COLORS.text, fontSize: 28, fontWeight: "900", maxWidth: 300 },
-  status: { marginTop: 8, color: "rgba(255,255,255,0.85)", fontSize: 15, fontWeight: "600" },
+  name: { marginTop: 32, color: "#FFFFFF", fontSize: 28, fontWeight: "900", maxWidth: 300 },
+  status: { marginTop: 8, color: "rgba(255,255,255,0.86)", fontSize: 15, fontWeight: "600" },
 
   controls: {
     width: "88%",

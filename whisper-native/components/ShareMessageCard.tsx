@@ -229,7 +229,7 @@ export default function ShareMessageCard({
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <LinearGradient
               pointerEvents="none"
-              colors={["rgba(255,255,255,0.13)", "rgba(255,255,255,0.04)", "rgba(168,85,247,0.08)"]}
+              colors={dark ? ["rgba(255,255,255,0.13)", "rgba(255,255,255,0.04)", "rgba(168,85,247,0.08)"] : ["rgba(255,255,255,0.58)", "rgba(255,255,255,0.16)", "rgba(109,63,224,0.05)"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
@@ -271,7 +271,7 @@ export default function ShareMessageCard({
               </View>
 
               <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
-                {busy === "card" ? <ActivityIndicator color="#ffffff" /> : <Ionicons name="download-outline" size={18} color="#ffffff" />}
+                {busy === "card" ? <ActivityIndicator color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
                 <Text style={styles.downloadText}>{busy === "card" ? "Generating..." : "Save share card"}</Text>
               </Pressable>
 
@@ -390,25 +390,25 @@ function ShareFrame({
 
 const makeStyles = () =>
   StyleSheet.create({
-    modalRoot: { flex: 1, backgroundColor: "rgba(6,8,24,0.92)" },
-    scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: "rgba(139,92,246,0.26)" },
+    modalRoot: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(6,8,24,0.88)" : "rgba(22,23,44,0.22)" },
+    scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.26)" : "rgba(109,63,224,0.12)" },
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
-    closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
-    glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.06)", shadowColor: "#000000", shadowOpacity: 0.6, shadowRadius: 30, shadowOffset: { width: 0, height: 20 }, elevation: 12 },
+    closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+    glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.background, shadowColor: "#000000", shadowOpacity: GLASS.tint === "dark" ? 0.42 : 0.18, shadowRadius: 30, shadowOffset: { width: 0, height: 20 }, elevation: 12 },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
     platformRow: { width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 4, marginTop: 15 },
     platformButton: { width: 57, alignItems: "center", gap: 5 },
     platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
-    platformIcon: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
+    platformIcon: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border },
     xIcon: { color: "#ffffff", fontSize: 22, fontWeight: "900" },
-    platformLabel: { color: "rgba(255,255,255,0.64)", fontSize: 9.5, fontWeight: "800" },
-    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-    downloadText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
-    photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: "rgba(34,211,238,0.08)", borderWidth: 1, borderColor: "rgba(34,211,238,0.25)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    platformLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800" },
+    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    downloadText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
+    photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     photoText: { color: COLORS.cyan, fontSize: 14, fontWeight: "900" },
-    status: { color: "rgba(255,255,255,0.78)", fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
+    status: { color: COLORS.muted, fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
     disabled: { opacity: 0.55 },
     captureHost: { position: "absolute", left: -10000, top: 0, width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     captureFrame: { width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },

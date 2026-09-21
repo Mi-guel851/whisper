@@ -4,7 +4,7 @@ import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedImageState } from "@/lib/feedState";
 
 /**
@@ -114,9 +114,9 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.lg,
     overflow: "hidden",
     height: 200,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: GLASS.card.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: GLASS.border,
   },
   preview: { width: "100%", height: "100%" },
   placeholder: { backgroundColor: FILLS[2] },
@@ -125,7 +125,7 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "rgba(10,8,20,0.45)",
+    backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.55)" : "rgba(255,255,255,0.62)",
   },
   lockBadge: {
     width: 46,
@@ -133,16 +133,16 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 23,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(10,8,20,0.6)",
+    backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.72)" : "rgba(255,255,255,0.78)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderColor: GLASS.borderStrong,
   },
-  hint: { color: COLORS.text, fontSize: 12.5, fontWeight: "700" },
+  hint: { color: GLASS.tint === "dark" ? "#FFFFFF" : COLORS.text, fontSize: 12.5, fontWeight: "700" },
   statusOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(10,8,20,0.6)",
+    backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.72)" : "rgba(255,255,255,0.78)",
   },
   spentBadge: {
     position: "absolute",
@@ -154,7 +154,7 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
-    backgroundColor: "rgba(10,8,20,0.7)",
+    backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.78)" : "rgba(255,255,255,0.86)",
   },
   spentText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   unavailable: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },

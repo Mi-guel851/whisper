@@ -20,7 +20,7 @@ import {
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 
 /**
  * RESET PASSWORD — the no-email path, in the auth kit.
@@ -248,7 +248,7 @@ export default function ForgotPassword() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: AUTH.backgroundTop },
+    root: { flex: 1, backgroundColor: COLORS.background },
     flex: { flex: 1 },
     scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
 
@@ -266,6 +266,6 @@ const makeStyles = () =>
       justifyContent: "center",
       marginTop: 16,
     },
-    footnote: { color: "rgba(255,255,255,0.38)", fontSize: 11.5, lineHeight: 17 },
+    footnote: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 17 },
     footnoteLink: { fontSize: 11.5, fontWeight: "700", letterSpacing: 0, lineHeight: 17 },
   });

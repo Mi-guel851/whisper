@@ -204,7 +204,7 @@ export function SheetRow({
 }) {
   const styles = useStyles(makeStyles);
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: "rgba(255,255,255,0.06)" }}>
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: GLASS.buttonSecondary.border }}>
       <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
         <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.violet} />
       </View>
@@ -259,13 +259,13 @@ const makeStyles = () =>
     actions: { flexDirection: "row", gap: 10, paddingTop: 2 },
     action: { flex: 1, height: 46, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center", borderWidth: 1 },
     actionGhost: { backgroundColor: GLASS.buttonSecondary.bg, borderColor: GLASS.buttonSecondary.border },
-    actionPrimary: { backgroundColor: "rgba(34,211,238,0.14)", borderColor: "rgba(34,211,238,0.18)" },
-    actionDanger: { backgroundColor: "rgba(239,68,68,0.14)", borderColor: "rgba(239,68,68,0.2)" },
+    actionPrimary: { backgroundColor: COLORS.cyanSoft, borderColor: COLORS.borderStrong },
+    actionDanger: { backgroundColor: COLORS.dangerSoft, borderColor: COLORS.borderStrong },
     actionGhostText: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
     actionText: { fontSize: 14.5, fontWeight: "800" },
     row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, minHeight: 44 },
-    rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: "rgba(139,92,246,0.12)", alignItems: "center", justifyContent: "center" },
-    rowIconDanger: { backgroundColor: "rgba(239,68,68,0.12)" },
+    rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: COLORS.cyanSoft, alignItems: "center", justifyContent: "center" },
+    rowIconDanger: { backgroundColor: COLORS.dangerSoft },
     rowText: { flex: 1, gap: 1 },
     rowLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "600" },
     rowDetail: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "500" },

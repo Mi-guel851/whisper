@@ -1557,8 +1557,8 @@ const makeStyles = () => StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
-    backgroundColor: "rgba(255,255,255,0.07)",
+    borderColor: CHAT.chromeBorder,
+    backgroundColor: CHAT.ctrl,
   },
   blockStripButtonText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
 

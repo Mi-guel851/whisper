@@ -136,7 +136,7 @@ export default function IncomingCallOverlay({ name, avatarUrl, onAccept, onDecli
               {avatarUrl ? (
                   <Image source={{ uri: avatarUrl }} style={styles.avatar} />
               ) : (
-                <Ionicons name="person" size={64} color={COLORS.muted} />
+                <Ionicons name="person" size={64} color="rgba(255,255,255,0.72)" />
               )}
             </View>
           </View>
@@ -158,7 +158,7 @@ export default function IncomingCallOverlay({ name, avatarUrl, onAccept, onDecli
               }}
               style={({ pressed }) => [styles.declineBtn, pressed && { transform: [{ scale: 0.92 }] }]}
             >
-              <Ionicons name="close" size={30} color={COLORS.text} />
+              <Ionicons name="close" size={30} color="#FFFFFF" />
             </Pressable>
             <Text style={styles.actionLabel}>Decline</Text>
           </View>
@@ -175,7 +175,7 @@ export default function IncomingCallOverlay({ name, avatarUrl, onAccept, onDecli
                 style={({ pressed }) => [styles.acceptBtn, pressed && { transform: [{ scale: 0.92 }] }]}
               >
                 <Animated.View style={tiltStyle}>
-                  <Ionicons name="call" size={28} color={COLORS.text} />
+                  <Ionicons name="call" size={28} color="#FFFFFF" />
                 </Animated.View>
               </Pressable>
             </Animated.View>
@@ -230,7 +230,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.12)",
   },
   badgeText: {
-    color: "rgba(255,255,255,0.85)",
+    color: "rgba(255,255,255,0.86)",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 3,
@@ -265,12 +265,12 @@ const makeStyles = () => StyleSheet.create({
   avatar: { width: "100%", height: "100%" },
   name: {
     marginTop: 32,
-    color: COLORS.text,
+    color: "#FFFFFF",
     fontSize: 28,
     fontWeight: "900",
     maxWidth: 280,
   },
-  subtitle: { marginTop: 8, color: "rgba(255,255,255,0.85)", fontSize: 15, fontWeight: "600" },
+  subtitle: { marginTop: 8, color: "rgba(255,255,255,0.86)", fontSize: 15, fontWeight: "600" },
   actions: {
     width: "78%",
     maxWidth: 300,

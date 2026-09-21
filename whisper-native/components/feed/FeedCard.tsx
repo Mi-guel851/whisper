@@ -23,7 +23,7 @@ import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE 3.0 — Feed Card Premium Rebuild
@@ -94,7 +94,7 @@ export function FeedCard({
           <Text style={styles.repostContextText}>You reposted</Text>
         </View>
       ) : null}
-      <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={[styles.card, highlight && styles.highlighted]}>
+      <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.card, highlight && styles.highlighted]}>
         <View style={styles.cardOverlay} />
 
         <View style={styles.head}>
@@ -125,7 +125,7 @@ export function FeedCard({
           </View>
           {!readOnlyActions && onOpenMenu ? (
             <Pressable onPress={onOpenMenu} style={styles.menuBtn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Post options">
-              <Ionicons name="ellipsis-horizontal" size={20} color="rgba(255,255,255,0.4)" />
+              <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.muted} />
             </Pressable>
           ) : null}
         </View>
@@ -176,14 +176,14 @@ export function FeedCard({
             {onOpenThread ? <ActionButton icon="chatbubble-outline" label={replyCount > 0 ? formatCount(replyCount) : undefined} onPress={onOpenThread} /> : null}
             {onToggleRepost ? (
               <Pressable onPress={onToggleRepost} style={styles.action} accessibilityRole="button" accessibilityLabel={reposted ? "Undo repost" : "Repost"}>
-                <Ionicons name="repeat-outline" size={18} color={reposted ? COLORS.cyan : "rgba(255,255,255,0.5)"} />
+                <Ionicons name="repeat-outline" size={18} color={reposted ? COLORS.cyan : COLORS.muted} />
                 {repostCount > 0 && <Text style={[styles.actionLabel, reposted && { color: COLORS.cyan }]}>{formatCount(repostCount)}</Text>}
               </Pressable>
             ) : null}
             {onToggleLike ? (
               <Pressable onPress={onToggleLike} style={styles.action} accessibilityRole="button" accessibilityLabel={liked ? "Remove like" : "Like"}>
-                <Animated.View style={heartStyle}><Ionicons name={liked ? "heart" : "heart-outline"} size={18} color={liked ? "#EF4444" : "rgba(255,255,255,0.5)"} /></Animated.View>
-                {likeCount > 0 && <Text style={[styles.actionLabel, liked && { color: "#EF4444" }]}>{formatCount(likeCount)}</Text>}
+                <Animated.View style={heartStyle}><Ionicons name={liked ? "heart" : "heart-outline"} size={18} color={liked ? COLORS.danger : COLORS.muted} /></Animated.View>
+                {likeCount > 0 && <Text style={[styles.actionLabel, liked && { color: COLORS.danger }]}>{formatCount(likeCount)}</Text>}
               </Pressable>
             ) : null}
             {(onOpenAnalytics || onOpenThreadScreen) ? (
@@ -195,14 +195,14 @@ export function FeedCard({
             ) : null}
             {saved !== null && onToggleSave ? (
               <Pressable onPress={onToggleSave} style={styles.action} accessibilityRole="button" accessibilityLabel={saved ? "Remove from saved" : "Save post"}>
-                <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={17} color={saved ? COLORS.cyan : "rgba(255,255,255,0.5)"} />
+                <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={17} color={saved ? COLORS.cyan : COLORS.muted} />
               </Pressable>
             ) : null}
             {onShare ? <ActionButton icon="share-social-outline" onPress={onShare} /> : null}
             {onTip ? (
               <Pressable onPress={onTip} style={styles.tipBtn} accessibilityRole="button" accessibilityLabel="Tip author">
                 <LinearGradient colors={GRADIENT_COLORS} style={styles.tipGradient}>
-                  <Ionicons name="diamond" size={12} color="#FFFFFF" />
+                  <Ionicons name="diamond" size={12} color={COLORS.contrast} />
                   <Text style={styles.tipText}>Tip</Text>
                 </LinearGradient>
               </Pressable>
@@ -218,7 +218,7 @@ function ActionButton({ icon, label, onPress }: any) {
   const styles = useStyles(makeStyles);
   return (
     <Pressable onPress={onPress} style={styles.action}>
-      <Ionicons name={icon} size={18} color="rgba(255,255,255,0.5)" />
+      <Ionicons name={icon} size={18} color={COLORS.muted} />
       {label && <Text style={styles.actionLabel}>{label}</Text>}
     </Pressable>
   );
@@ -228,12 +228,12 @@ export function TopicChip({ label, active }: { label: string; active: boolean })
   const styles = useStyles(makeStyles);
   return (
     <LinearGradient
-      colors={active ? GRADIENT_COLORS : ["rgba(255,255,255,0.06)", "rgba(255,255,255,0.06)"]}
+      colors={active ? GRADIENT_COLORS : [FILLS[1], FILLS[1]]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 0 }}
       style={styles.topicChipLarge}
     >
-      <Text style={[styles.topicChipText, active && { color: "#FFFFFF" }]}>
+      <Text style={[styles.topicChipText, active && { color: COLORS.contrast }]}>
         {label}
       </Text>
     </LinearGradient>
@@ -242,14 +242,14 @@ export function TopicChip({ label, active }: { label: string; active: boolean })
 
 const makeStyles = () => StyleSheet.create({
   container: { marginBottom: 12, paddingHorizontal: 16 },
-  card: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.07)" },
-  cardOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.02)" },
+  card: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg },
+  cardOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: FILLS[0] },
   highlighted: { borderColor: COLORS.cyan },
   head: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
   avatarPress: { borderRadius: 22, overflow: "hidden" },
   headText: { flex: 1, gap: 2 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  name: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
   official: {
     flexDirection: "row",
     alignItems: "center",
@@ -260,26 +260,26 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.cyan,
   },
   officialText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
-  dot: { color: "rgba(255,255,255,0.3)", fontSize: 14 },
-  time: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "600" },
+  dot: { color: COLORS.subtle, fontSize: 14 },
+  time: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
   metaRow: { flexDirection: "row", alignItems: "center" },
-  topicChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: "rgba(34,211,238,0.1)" },
+  topicChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: COLORS.cyanSoft },
   topicText: { color: COLORS.cyan, fontSize: 10, fontWeight: "800" },
   menuBtn: { padding: 4 },
-  body: { color: "#FFFFFF", fontSize: 15, lineHeight: 22, paddingHorizontal: 16, paddingBottom: 16 },
-  quoteCard: { marginHorizontal: 16, marginBottom: 16, padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: "rgba(34,211,238,0.2)", backgroundColor: "rgba(34,211,238,0.06)" },
+  body: { color: COLORS.text, fontSize: 15, lineHeight: 22, paddingHorizontal: 16, paddingBottom: 16 },
+  quoteCard: { marginHorizontal: 16, marginBottom: 16, padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.borderStrong, backgroundColor: COLORS.cyanSoft },
   quoteHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
   quoteAuthor: { color: COLORS.cyan, fontSize: 12, fontWeight: "800", flexShrink: 1 },
   quoteTime: { color: COLORS.subtle, fontSize: 11, marginLeft: "auto" },
   quoteBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: 19 },
-  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 12, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.05)" },
+  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 12, borderTopWidth: 1, borderTopColor: COLORS.border },
   repostContext: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 16, paddingBottom: 2 },
   repostContextText: { color: COLORS.cyan, fontSize: 12, fontWeight: "700" },
   action: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 4 },
-  actionLabel: { color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: "700" },
+  actionLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
   tipBtn: { borderRadius: 999, overflow: "hidden" },
   tipGradient: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 6 },
-  tipText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
+  tipText: { color: COLORS.contrast, fontSize: 12, fontWeight: "900" },
   topicChipLarge: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: RADIUS.pill, overflow: "hidden" },
-  topicChipText: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontWeight: "700" },
+  topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
 });

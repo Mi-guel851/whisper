@@ -605,14 +605,14 @@ const makeStyles = () =>
       borderRadius: 14,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(139,92,246,0.13)",
+      backgroundColor: COLORS.cyanSoft,
       borderWidth: 1,
-      borderColor: "rgba(139,92,246,0.24)",
+      borderColor: GLASS.borderStrong,
       overflow: "hidden",
     },
     wellSheen: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(255,255,255,0.06)",
+      backgroundColor: GLASS.buttonSecondary.bg,
     },
     headingText: { flex: 1, gap: 1 },
     title: { color: COLORS.text, fontSize: 22, fontWeight: "900", letterSpacing: -0.3 },
@@ -688,7 +688,7 @@ const makeStyles = () =>
       borderColor: "#3F52B4",
     },
     dotOnline: { backgroundColor: COLORS.success },
-    dotOffline: { backgroundColor: "rgba(255,255,255,0.35)" },
+    dotOffline: { backgroundColor: "rgba(255,255,255,0.55)" },
     friendName: {
       color: "#FFFFFF",
       fontSize: 11,
@@ -707,7 +707,7 @@ const makeStyles = () =>
       paddingVertical: 12,
       borderRadius: 14,
     },
-    rowPressed: { backgroundColor: "rgba(255,255,255,0.06)" },
+    rowPressed: { backgroundColor: GLASS.buttonSecondary.bg },
     rowAvatar: { position: "relative" },
     /* 14pt presence ring, border punched in the page background. */
     rowDot: {

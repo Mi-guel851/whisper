@@ -176,7 +176,7 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.58)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.52)" : "rgba(22,23,44,0.24)",
       alignItems: "center",
       justifyContent: "center",
       padding: 24,
@@ -187,7 +187,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: "rgba(18,14,32,0.72)",
+      backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
       padding: 18,
       gap: 12,
       overflow: "hidden",
@@ -244,7 +244,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       backgroundColor: COLORS.violet,
     },
-    ctaText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
+    ctaText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
     ctaSpacer: { flex: 1 },
     dismiss: {
       height: 44,

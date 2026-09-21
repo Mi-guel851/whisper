@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Sheet } from "@/components/Sheet";
 import { formatFullCount } from "@/lib/format";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 type FeedAnalyticsSheetProps = {
@@ -112,7 +112,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: FILLS[1],
   },
   metricRow: { minHeight: 66, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
   metricDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: GLASS.border },
@@ -122,7 +122,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(139,92,246,0.12)",
+    backgroundColor: COLORS.cyanSoft,
   },
   metricLabel: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
   metricValue: { color: COLORS.text, fontSize: 13.5, fontWeight: "800", fontVariant: ["tabular-nums"] },
@@ -136,7 +136,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(139,92,246,0.07)",
+    backgroundColor: COLORS.cyanSoft,
   },
   rateIcon: {
     width: 30,
@@ -159,7 +159,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     alignItems: "center",
     justifyContent: "center",
   },

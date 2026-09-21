@@ -418,7 +418,7 @@ function WhisperCardItem({
       <View style={styles.cardInner}>
         {selectionMode ? (
           <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
-            {selected ? <Ionicons name="checkmark" size={15} color="#ffffff" /> : null}
+            {selected ? <Ionicons name="checkmark" size={15} color={COLORS.contrast} /> : null}
           </View>
         ) : null}
 
@@ -429,7 +429,7 @@ function WhisperCardItem({
             end={{ x: 1, y: 1 }}
             style={styles.heartAvatar}
           >
-            <Ionicons name="heart" size={23} color="#ffffff" />
+            <Ionicons name="heart" size={23} color={COLORS.contrast} />
             {!read ? <View style={styles.unreadDot} /> : null}
           </LinearGradient>
 
@@ -456,7 +456,7 @@ function WhisperCardItem({
               accessibilityRole="button"
               accessibilityLabel="Delete message"
             >
-              <Ionicons name="trash-outline" size={17} color={read ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.55)"} />
+              <Ionicons name="trash-outline" size={17} color={read ? COLORS.subtle : COLORS.muted} />
             </Pressable>
           ) : null}
         </View>
@@ -501,7 +501,7 @@ function WhisperCardItem({
                     accessibilityRole="button"
                   >
                     <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-                    <Ionicons name={unlocking ? "hourglass-outline" : unlocked ? "refresh-outline" : "lock-closed-outline"} size={14} color="#ffffff" />
+                    <Ionicons name={unlocking ? "hourglass-outline" : unlocked ? "refresh-outline" : "lock-closed-outline"} size={14} color={COLORS.contrast} />
                     <Text style={styles.unlockText}>{unlocking ? "Loading" : unlocked ? "Load" : "Unlock"}</Text>
                   </Pressable>
                 </View>
@@ -600,7 +600,7 @@ const makeStyles = () =>
     selectionTitle: { flex: 1, color: COLORS.text, fontSize: 18, fontWeight: "900" },
     selectAllButton: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
     selectAllText: { color: COLORS.violet, fontSize: 12, fontWeight: "900" },
-    selectionDelete: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(239,68,68,0.13)", borderWidth: 1, borderColor: "rgba(239,68,68,0.25)" },
+    selectionDelete: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.dangerSoft, borderWidth: 1, borderColor: COLORS.borderStrong },
     disabled: { opacity: 0.4 },
     alertSection: { marginHorizontal: 16, marginBottom: 10, gap: 7 },
     alertHeading: { color: COLORS.subtle, fontSize: 11, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase", marginBottom: 1 },
@@ -616,7 +616,7 @@ const makeStyles = () =>
     card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, marginBottom: 12 },
     cardRead: { opacity: 0.72, borderColor: "transparent" },
     cardUnread: { borderColor: GLASS.card.border },
-    cardSelected: { opacity: 1, borderColor: "rgba(34,197,94,0.55)", backgroundColor: "rgba(34,197,94,0.11)" },
+    cardSelected: { opacity: 1, borderColor: COLORS.success, backgroundColor: COLORS.successSoft },
     cardInner: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
     cardTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
     checkbox: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: GLASS.borderStrong, alignItems: "center", justifyContent: "center" },

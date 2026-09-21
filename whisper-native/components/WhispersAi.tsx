@@ -24,7 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
 import {
   AI_LIMITS,
@@ -358,7 +358,7 @@ const makeStyles = () => StyleSheet.create({
   fab: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
 
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(4,4,10,0.55)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.55)" : "rgba(22,23,44,0.24)" },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },
   panel: {
     width: "90%",
@@ -367,9 +367,9 @@ const makeStyles = () => StyleSheet.create({
     minHeight: 380,
     borderRadius: RADIUS.xxl,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
+    borderColor: GLASS.border,
     overflow: "hidden",
-    backgroundColor: "rgba(18,14,32,0.72)",
+    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
   },
 
   header: {
@@ -379,7 +379,7 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.07)",
+    borderBottomColor: COLORS.border,
   },
   headerMark: { width: 36, height: 36, borderRadius: RADIUS.sm, alignItems: "center", justifyContent: "center" },
   headerText: { flex: 1 },
@@ -394,7 +394,7 @@ const makeStyles = () => StyleSheet.create({
   quickChip: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: FILLS[1],
     borderRadius: RADIUS.pill,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -412,7 +412,7 @@ const makeStyles = () => StyleSheet.create({
     borderBottomLeftRadius: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: FILLS[2],
     borderWidth: 1,
     borderColor: COLORS.border,
   },
@@ -431,7 +431,7 @@ const makeStyles = () => StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.07)",
+    borderTopColor: COLORS.border,
   },
   input: {
     flex: 1,
@@ -442,7 +442,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: FILLS[1],
     paddingHorizontal: 14,
     paddingVertical: 11,
   },

@@ -223,7 +223,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "space-around",
       borderTopWidth: 1,
-      borderTopColor: GLASS.tabBar.bg === GLASS.border ? GLASS.border : "rgba(255,255,255,0.13)",
+      borderTopColor: GLASS.border,
       overflow: "hidden",
     },
     overlay: {
@@ -242,7 +242,7 @@ const makeStyles = () =>
       borderRadius: 3,
       backgroundColor: "#EF4444",
       borderWidth: 1.5,
-      borderColor: GLASS.tint === "dark" ? "#000000" : "rgba(255,255,255,0.9)",
+      borderColor: GLASS.border,
     },
     label: { fontSize: 9, fontWeight: "700" },
     indicator: {
@@ -262,7 +262,7 @@ const makeStyles = () =>
       borderRadius: 8,
       overflow: "hidden",
       borderWidth: 1.5,
-      borderColor: GLASS.tint === "dark" ? "#000000" : "rgba(255,255,255,0.9)",
+      borderColor: GLASS.border,
     },
     badgeGradient: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
     badgeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },

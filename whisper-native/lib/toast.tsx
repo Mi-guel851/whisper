@@ -13,7 +13,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, RADIUS } from "./theme";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
@@ -124,7 +124,7 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
   return (
     <View pointerEvents="none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
       <Animated.View style={style}>
-        <BlurView intensity={GLASS.blurIntensity} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={[styles.toast, { borderColor: `${visual.accent}55` }]}>
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.toast, { borderColor: `${visual.accent}55` }]}>
           <View style={[styles.iconWrap, { backgroundColor: `${visual.accent}22` }]}>
             <Ionicons name={visual.icon} size={16} color={visual.accent} />
           </View>
@@ -156,7 +156,7 @@ const makeStyles = () => StyleSheet.create({
     gap: 10,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    backgroundColor: "rgba(18,14,32,0.86)",
+    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
     paddingHorizontal: 14,
     paddingVertical: 12,
     overflow: "hidden",

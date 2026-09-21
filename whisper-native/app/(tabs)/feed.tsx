@@ -82,10 +82,10 @@ function DailySpotlightCard({ question, spotlight, username }: { question: strin
     <>
       <Animated.View entering={FadeInDown.springify()} style={styles.spotlight}>
       <LinearGradient colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]} style={styles.spotlightBorder}>
-        <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.spotlightInner}>
+        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.spotlightInner}>
           <View style={styles.spotlightHead}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.spotlightMark}>
-              <Ionicons name="sparkles" size={12} color="#FFFFFF" />
+              <Ionicons name="sparkles" size={12} color={COLORS.contrast} />
             </LinearGradient>
             <Text style={styles.spotlightEyebrow}>Daily Whisper</Text>
           </View>
@@ -101,7 +101,7 @@ function DailySpotlightCard({ question, spotlight, username }: { question: strin
             >
               <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
               <Text style={styles.spotlightCtaText}>Whisper it</Text>
-              <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+              <Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
             </Pressable>
             <Pressable
               onPress={() => {
@@ -658,16 +658,16 @@ export default function Feed() {
 
       <View style={styles.fabContainer}>
         <Pressable onPress={() => setAiOpen(true)} style={styles.fabSecondary} accessibilityLabel="Open Whispers AI">
-          <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
+          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
-              <Ionicons name="sparkles" size={24} color="#FFFFFF" />
+              <Ionicons name="sparkles" size={24} color={COLORS.contrast} />
             </LinearGradient>
           </BlurView>
         </Pressable>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
-          <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
+          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
-              <Ionicons name="add" size={32} color="#FFFFFF" />
+              <Ionicons name="add" size={32} color={COLORS.contrast} />
             </LinearGradient>
           </BlurView>
         </Pressable>
@@ -869,7 +869,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     zIndex: 2,
   },
   searchControlText: { color: COLORS.muted, fontSize: 14, fontWeight: "700" },
@@ -916,9 +916,9 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 26,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(139,92,246,0.065)",
+    backgroundColor: COLORS.cyanSoft,
     borderWidth: 1,
-    borderColor: "rgba(139,92,246,0.18)",
+    borderColor: GLASS.borderStrong,
   },
   quietIconCase: {
     width: 53,
@@ -928,8 +928,8 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: "rgba(168,85,247,0.68)",
-    backgroundColor: "rgba(168,85,247,0.035)",
+    borderColor: COLORS.violet,
+    backgroundColor: COLORS.cyanSoft,
   },
   quietTitle: { color: COLORS.text, fontSize: 20, fontWeight: "800", marginTop: 25 },
   quietBody: {
@@ -977,7 +977,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: GLASS.buttonSecondary.bg,
   },
   replyInput: {
     flex: 1,

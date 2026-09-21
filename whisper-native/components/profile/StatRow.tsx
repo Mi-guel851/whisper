@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { GLASS, useStyles } from "@/lib/theme";
+import { GLASS, COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The profile stats strip.
@@ -74,9 +74,9 @@ const makeStyles = () =>
     wrap: {
       flexDirection: "row",
       alignItems: "stretch",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: GLASS.card.bg,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.card.border,
       borderRadius: 16,
       overflow: "hidden",
       paddingVertical: 12,
@@ -97,17 +97,17 @@ const makeStyles = () =>
     },
     divider: {
       width: 1,
-      backgroundColor: "rgba(255,255,255,0.07)",
+      backgroundColor: GLASS.card.bg,
       marginVertical: 2,
     },
     value: {
-      color: "#ffffff",
+      color: COLORS.text,
       fontSize: 16,
       fontWeight: "700",
       fontVariant: ["tabular-nums"],
     },
     label: {
-      color: "rgba(255,255,255,0.4)",
+      color: COLORS.muted,
       fontSize: 10,
       fontWeight: "600",
       letterSpacing: 0.5,

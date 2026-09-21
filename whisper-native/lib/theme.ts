@@ -321,6 +321,18 @@ export let CHAT: ChatColors = DARK.chat;
 export let BLOBS: BlobColors = DARK.blobs;
 export let DOODLES: DoodleColors = DARK.doodles;
 
+/**
+ * Neutral translucent fills used by compact controls and list rows. These are
+ * deliberately polarity-aware: a white alpha fill disappears on a light
+ * glass card, while a dark alpha fill disappears on a dark one.
+ */
+export let FILLS: [string, string, string, string] = [
+  "rgba(255,255,255,0.03)",
+  "rgba(255,255,255,0.07)",
+  "rgba(255,255,255,0.12)",
+  "rgba(255,255,255,0.18)",
+];
+
 /* ------------------------------------------------------------------ */
 /* Hooks                                                              */
 /* ------------------------------------------------------------------ */
@@ -353,6 +365,19 @@ export function applyPalette(palette: Palette): void {
   CHAT = palette.chat;
   BLOBS = palette.blobs;
   DOODLES = palette.doodles;
+  FILLS = palette.id === "dark"
+    ? [
+        "rgba(255,255,255,0.03)",
+        "rgba(255,255,255,0.07)",
+        "rgba(255,255,255,0.12)",
+        "rgba(255,255,255,0.18)",
+      ]
+    : [
+        "rgba(22,23,44,0.025)",
+        "rgba(22,23,44,0.055)",
+        "rgba(22,23,44,0.09)",
+        "rgba(22,23,44,0.14)",
+      ];
   GRADIENT_COLORS = palette.gradientPrimary;
   GRADIENT_TEXT = palette.gradientText;
   paletteVersion += 1;
@@ -409,13 +434,6 @@ export const CARD_SHADOW = Platform.select({
     elevation: 4,
   },
 });
-
-export const FILLS = [
-  "rgba(255,255,255,0.03)",
-  "rgba(255,255,255,0.07)",
-  "rgba(255,255,255,0.12)",
-  "rgba(255,255,255,0.18)",
-];
 
 export const HAIRLINE = StyleSheet.hairlineWidth;
 
