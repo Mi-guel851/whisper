@@ -25,7 +25,7 @@
           "remote-notification",
           "audio"
         ],
-        "NSMicrophoneUsageDescription": "Whisper uses your microphone to record voice notes you choose to send.",
+        "NSMicrophoneUsageDescription": "Whisper uses your microphone for secure voice calls and voice notes you choose to send.",
         "NSCameraUsageDescription": "Whisper uses your camera so you can attach a photo to a chat message.",
         "NSPhotoLibraryUsageDescription": "Whisper needs access to your photos so you can attach one to a chat message."
       }
@@ -62,7 +62,7 @@
       [
         "expo-av",
         {
-          "microphonePermission": "Whisper uses your microphone to record voice notes you choose to send."
+          "microphonePermission": "Whisper uses your microphone for secure voice calls and voice notes you choose to send."
         }
       ],
       [
