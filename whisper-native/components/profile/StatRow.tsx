@@ -97,7 +97,7 @@ const makeStyles = () =>
     },
     divider: {
       width: 1,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: GLASS.card.border,
       marginVertical: 2,
     },
     value: {
