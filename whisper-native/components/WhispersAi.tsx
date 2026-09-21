@@ -53,11 +53,14 @@ const nextId = () => `ai-${++bubbleSeq}`;
  */
 export function WhispersAi({
   bottomOffset = 0,
+  centered = false,
   showLauncher = true,
   open: openProp,
   onOpenChange,
 }: {
   bottomOffset?: number;
+  /** Center the launcher over the native dock (used by Activity). */
+  centered?: boolean;
   /** Render the floating sparkle launcher (default true — the feed's corner button). */
   showLauncher?: boolean;
   /** Controlled open state. When omitted the panel manages itself, exactly as before. */
@@ -185,7 +188,11 @@ export function WhispersAi({
             vibrate("tap");
             setOpen(true);
           }}
-          style={[styles.fabWrap, { bottom: bottomOffset }]}
+          style={[
+            styles.fabWrap,
+            centered ? styles.fabCentered : styles.fabRight,
+            { bottom: bottomOffset },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Ask Whispers AI"
         >
@@ -345,7 +352,9 @@ export function WhispersAi({
 }
 
 const makeStyles = () => StyleSheet.create({
-  fabWrap: { position: "absolute", right: 18 },
+  fabWrap: { position: "absolute" },
+  fabRight: { right: 18 },
+  fabCentered: { left: 0, right: 0, alignItems: "center" },
   fab: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
 
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
