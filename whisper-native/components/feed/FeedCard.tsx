@@ -100,7 +100,12 @@ export function FeedCard({
           <View style={styles.headText}>
             <View style={styles.nameRow}>
               <Text style={styles.name}>{official ? "Whisper" : name}</Text>
-              {official && <View style={styles.official}><Ionicons name="checkmark" size={10} color="#000000" /></View>}
+              {official && (
+                <View style={styles.official}>
+                  <Ionicons name="checkmark" size={10} color={COLORS.contrast} />
+                  <Text style={styles.officialText}>Official</Text>
+                </View>
+              )}
               <Text style={styles.dot}>·</Text>
               <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
             </View>
@@ -190,7 +195,16 @@ const makeStyles = () => StyleSheet.create({
   headText: { flex: 1, gap: 2 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  official: { width: 14, height: 14, borderRadius: 7, backgroundColor: COLORS.cyan, alignItems: "center", justifyContent: "center" },
+  official: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    height: 19,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.cyan,
+  },
+  officialText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
   dot: { color: "rgba(255,255,255,0.3)", fontSize: 14 },
   time: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "600" },
   metaRow: { flexDirection: "row", alignItems: "center" },

@@ -73,11 +73,14 @@ export default function CreateWhisper() {
   const parentPostIdString = typeof params.parentPostId === "string" ? params.parentPostId : undefined;
   const quotePostId = typeof params.quotePostId === "string" ? params.quotePostId : undefined;
   const quoteBody = typeof params.quoteBody === "string" ? params.quoteBody : undefined;
+  const prompt = typeof params.prompt === "string" ? params.prompt : "";
+  const topicParam = typeof params.topic === "string" ? params.topic : null;
+  const pollParam = typeof params.poll === "string" && params.poll === "1";
   const isReply = Boolean(parentPostIdString);
   const isQuote = Boolean(quotePostId) && !isReply;
 
-  const [body, setBody] = useState("");
-  const [topic, setTopic] = useState<string | null>(null);
+  const [body, setBody] = useState(() => (prompt ? `${prompt}\n\n` : ""));
+  const [topic, setTopic] = useState<string | null>(topicParam);
   const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string } | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -87,7 +90,7 @@ export default function CreateWhisper() {
   const [topicsOpen, setTopicsOpen] = useState(false);
   /* `null` means "no poll", an array means the builder is open. A photo and a
      poll cannot ride together — see `togglePoll` and `pickImage`. */
-  const [pollOptions, setPollOptions] = useState<string[] | null>(null);
+  const [pollOptions, setPollOptions] = useState<string[] | null>(() => (pollParam ? ["", ""] : null));
 
   useEffect(() => {
     if (!userId) return;

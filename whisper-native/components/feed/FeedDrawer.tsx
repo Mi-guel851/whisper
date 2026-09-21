@@ -262,7 +262,12 @@ export function FeedDrawer({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Answer anonymously"
-                onPress={() => go("/create-whisper")}
+                onPress={() =>
+                  go({
+                    pathname: "/create-whisper",
+                    params: { prompt: question ?? "", topic: "question" },
+                  })
+                }
                 style={({ pressed }) => [styles.answerButton, pressed && styles.pressedButton]}
               >
                 <LinearGradient colors={[COLORS.cyan, COLORS.purple]} style={StyleSheet.absoluteFill} />
@@ -296,7 +301,7 @@ export function FeedDrawer({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Start a poll"
-              onPress={() => go("/create-whisper")}
+              onPress={() => go({ pathname: "/create-whisper", params: { poll: "1" } })}
               style={({ pressed }) => [styles.actionRow, pressed && styles.pressedCard]}
             >
               <View style={[styles.actionIcon, styles.pollIcon]}>

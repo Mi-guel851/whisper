@@ -86,7 +86,12 @@ function DailySpotlightCard({ question, spotlight }: { question: string; spotlig
 
           <Text style={styles.spotlightQuestion}>{question}</Text>
 
-          <Pressable onPress={() => router.push("/create-whisper")} style={({ pressed }) => [styles.spotlightCta, pressed && { transform: [{ scale: 0.96 }] }]}>
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } })
+            }
+            style={({ pressed }) => [styles.spotlightCta, pressed && { transform: [{ scale: 0.96 }] }]}
+          >
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <Text style={styles.spotlightCtaText}>Whisper it</Text>
             <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
