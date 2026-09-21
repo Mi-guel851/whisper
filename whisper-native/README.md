@@ -18,8 +18,10 @@ npm install
 npx expo start
 ```
 
-Then press `a` (Android), `i` (iOS) or scan the QR with Expo Go. Voice recording
-and push need a development build rather than Expo Go:
+Then press `a` (Android), `i` (iOS) or scan the QR with Expo Go. Voice recording,
+WebRTC voice calls and push need a custom development build rather than Expo Go.
+The WebRTC config plugin is already included in `app.json`; prebuild applies it
+before the native project is compiled:
 
 ```bash
 npx expo run:android      # requires the Android SDK + a device/emulator
