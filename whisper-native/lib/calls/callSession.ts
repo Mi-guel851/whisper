@@ -914,7 +914,12 @@ class CallSession {
         const pc = this.pc;
         const answerCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
         if (!this.belongsToCurrentCall(answerCallId)) return;
-        if (pc && (this.state.status === "outgoing" || this.state.status === "connecting")) {
+        if (
+          pc &&
+          (this.state.status === "outgoing" ||
+            this.state.status === "connecting" ||
+            this.state.status === "reconnecting")
+        ) {
           void pc
             .setRemoteDescription({ type: "answer", sdp: signal.payload?.sdp ?? "" })
             .then(async () => {
