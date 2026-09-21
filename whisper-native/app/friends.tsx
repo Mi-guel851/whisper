@@ -500,6 +500,12 @@ export default function Friends() {
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
+        <BlurView
+          intensity={GLASS.blurIntensity}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.heroGlowLeft} />
         <View style={styles.heroGlowRight} />
         <View style={styles.heroTop}>
@@ -553,42 +559,46 @@ export default function Friends() {
           </LinearGradient>
           <View style={styles.heroCopy}>
             <Text style={styles.heroTitle}>Friends</Text>
-            <Text style={styles.heroSubtitle}>Connect anonymously, chat privately.</Text>
+            <Text style={styles.heroSubtitle} numberOfLines={2}>Connect anonymously, chat privately.</Text>
           </View>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statChip}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={[styles.statIcon, styles.statIconPurple]}>
-              <Ionicons name="people-outline" size={16} color={COLORS.purple} />
+              <Ionicons name="people-outline" size={15} color={COLORS.purple} />
             </View>
-            <View>
+            <View style={styles.statCopy}>
               <Text style={styles.statValue}>{liveFriends.length}</Text>
-              <Text style={styles.statLabel}>Friends</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>Friends</Text>
             </View>
           </View>
           <View style={styles.statChip}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={[styles.statIcon, styles.statIconGreen]}>
-              <Ionicons name="radio-outline" size={16} color={COLORS.success} />
+              <Ionicons name="radio-outline" size={15} color={COLORS.success} />
             </View>
-            <View>
+            <View style={styles.statCopy}>
               <Text style={styles.statValue}>{liveFriends.filter((row) => onlineIds.has(row.friend_id)).length}</Text>
-              <Text style={styles.statLabel}>Online now</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>Online now</Text>
             </View>
           </View>
           <View style={styles.statChip}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={[styles.statIcon, styles.statIconAmber]}>
-              <Ionicons name="time-outline" size={16} color={COLORS.warning} />
+              <Ionicons name="time-outline" size={15} color={COLORS.warning} />
             </View>
-            <View>
+            <View style={styles.statCopy}>
               <Text style={styles.statValue}>{requestCount}</Text>
-              <Text style={styles.statLabel}>Pending</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>Pending</Text>
             </View>
           </View>
         </View>
       </View>
 
       <View style={styles.controlDeck}>
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         {tab === "friends" ? (
           <SearchField
             value={friendQuery}
@@ -678,6 +688,7 @@ export default function Friends() {
           </View>
 
           <View style={styles.friendListCard}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             {visibleFriends.length === 0 ? (
               <View style={styles.rosterEmpty}>
                 <View style={styles.rosterEmptyIcon}>
@@ -1339,22 +1350,25 @@ const makeStyles = () => StyleSheet.create({
   statsRow: { flexDirection: "row", gap: 8, marginTop: 23 },
   statChip: {
     flex: 1,
+    minWidth: 0,
     minHeight: 58,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingHorizontal: 6,
     borderRadius: 16,
     backgroundColor: "rgba(5, 16, 42, 0.44)",
     borderWidth: 1,
     borderColor: "rgba(165, 221, 255, 0.14)",
+    overflow: "hidden",
   },
-  statIcon: { width: 29, height: 29, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  statIcon: { width: 25, height: 25, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   statIconPurple: { backgroundColor: "rgba(168,85,247,0.16)" },
   statIconGreen: { backgroundColor: "rgba(34,197,94,0.15)" },
   statIconAmber: { backgroundColor: "rgba(245,158,11,0.16)" },
-  statValue: { color: COLORS.text, fontSize: 17, lineHeight: 19, fontWeight: "900" },
-  statLabel: { color: "rgba(232,242,255,0.58)", fontSize: 10.5, fontWeight: "700", marginTop: 2 },
+  statCopy: { flex: 1, minWidth: 0, flexShrink: 1 },
+  statValue: { color: COLORS.text, fontSize: 16, lineHeight: 18, fontWeight: "900" },
+  statLabel: { color: "rgba(232,242,255,0.58)", fontSize: 9.5, fontWeight: "700", marginTop: 2 },
   controlDeck: {
     gap: 10,
     marginBottom: 8,
@@ -1363,6 +1377,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "rgba(13, 12, 28, 0.68)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
+    overflow: "hidden",
   },
   friendSearch: { minHeight: 47, borderRadius: 15 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 12 },
@@ -1371,8 +1386,8 @@ const makeStyles = () => StyleSheet.create({
 
   tabs: {
     flexDirection: "row",
-    gap: 6,
-    padding: 4,
+    gap: 3,
+    padding: 3,
     borderRadius: RADIUS.md,
     backgroundColor: "rgba(23,18,42,0.55)",
     borderWidth: 1,
@@ -1384,13 +1399,13 @@ const makeStyles = () => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 3,
     paddingVertical: 9,
-    paddingHorizontal: 2,
+    paddingHorizontal: 0,
     borderRadius: RADIUS.sm,
   },
   tabOn: { backgroundColor: "rgba(92,126,255,0.25)", borderWidth: 1, borderColor: "rgba(123,153,255,0.42)" },
-  tabLabel: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "800" },
+  tabLabel: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "800" },
   tabLabelOn: { color: COLORS.text },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 7, marginBottom: 11, paddingHorizontal: 3 },
   sectionTitleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
