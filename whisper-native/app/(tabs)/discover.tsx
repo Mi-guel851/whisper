@@ -475,7 +475,9 @@ export default function Discover() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="people-outline" size={15} color={COLORS.muted} />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
+                <Ionicons name="people-outline" size={14} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.sectionTitle}>PEOPLE YOU MAY KNOW</Text>
             </View>
             <Pressable
@@ -485,6 +487,12 @@ export default function Discover() {
               onPress={() => open("/friends?tab=discover")}
               style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}
             >
+              <BlurView
+                intensity={GLASS_LEVELS.subtle.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                style={styles.seeAllGlass}
+              />
               <Text style={styles.seeAllText}>See all</Text>
               <Ionicons name="arrow-forward" size={13} color={COLORS.purple} />
             </Pressable>
@@ -507,7 +515,15 @@ export default function Discover() {
             </ScrollView>
           ) : people.length === 0 ? (
             <View style={styles.railEmpty}>
-              <Ionicons name="people-outline" size={22} color={COLORS.muted} />
+              <BlurView
+                intensity={GLASS_LEVELS.subtle.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                style={styles.railEmptyGlass}
+              />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.railEmptyIconCase}>
+                <Ionicons name="people-outline" size={20} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.railEmptyTitle}>
                 {railError ? "People could not be loaded" : "Your next friend is out there"}
               </Text>
@@ -637,7 +653,9 @@ export default function Discover() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="headset-outline" size={15} color={COLORS.muted} />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
+                <Ionicons name="headset-outline" size={14} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.sectionTitle}>SUPPORT</Text>
             </View>
           </View>
@@ -654,6 +672,15 @@ export default function Discover() {
                   onPress={() => open(card.href)}
                   style={({ pressed }) => [styles.supportCard, pressed && styles.pressed]}
                 >
+                  <BlurView
+                    intensity={GLASS_LEVELS.subtle.blurIntensity}
+                    tint={GLASS.tint}
+                    experimentalBlurMethod={BLUR_METHOD}
+                    style={[
+                      styles.supportGlass,
+                      { backgroundColor: material.cardFill, borderColor: material.cardBorder },
+                    ]}
+                  />
                   <LinearGradient
                     pointerEvents="none"
                     colors={material.cardGloss}
@@ -691,7 +718,9 @@ export default function Discover() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <Ionicons name="lock-closed-outline" size={15} color={COLORS.muted} />
+              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
+                <Ionicons name="lock-closed-outline" size={14} color={COLORS.muted} />
+              </BlurView>
               <Text style={styles.sectionTitle}>LEGAL</Text>
             </View>
           </View>
@@ -948,6 +977,16 @@ const makeStyles = () => {
       minHeight: 20,
     },
     sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1 },
+    sectionIconCase: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.06)",
+      borderWidth: 1,
+      borderColor: material.cardBorder,
+    },
     sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 },
     /* A compact glass case keeps the section's secondary action intentional
        without competing with the large feature cards. */
@@ -961,8 +1000,15 @@ const makeStyles = () => {
       backgroundColor: "rgba(139,92,246,0.08)",
       paddingHorizontal: 9,
       paddingVertical: 5,
+      overflow: "hidden",
+    },
+    seeAllGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 999,
+      backgroundColor: "rgba(139,92,246,0.08)",
     },
     seeAllText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
+
 
     /* ── people you may know ────────────────────────────────────── */
     personRail: { gap: RAIL_GAP, paddingHorizontal: PAGE_INSET, paddingVertical: 2 },
@@ -1052,6 +1098,22 @@ const makeStyles = () => {
       backgroundColor: material.cardFill,
       paddingHorizontal: 24,
       paddingVertical: 28,
+      overflow: "hidden",
+    },
+    railEmptyGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 18,
+      backgroundColor: material.cardFill,
+    },
+    railEmptyIconCase: {
+      width: 42,
+      height: 42,
+      borderRadius: 13,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.06)",
+      borderWidth: 1,
+      borderColor: material.cardBorder,
     },
     railEmptyTitle: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
     railEmptyBody: {
@@ -1098,6 +1160,12 @@ const makeStyles = () => {
       minHeight: SUPPORT_MIN_HEIGHT,
       overflow: "hidden",
       ...glow("#000000", 12, 0.28),
+    },
+    supportGlass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 18,
+      borderWidth: 1,
+      overflow: "hidden",
     },
     supportIcon: {
       width: 44,
