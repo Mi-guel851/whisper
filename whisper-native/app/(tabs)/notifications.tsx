@@ -4,14 +4,15 @@ import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { IconButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
+import ShareMessageCard from "@/components/ShareMessageCard";
 import { WhispersAi } from "@/components/WhispersAi";
-import { ConfirmSheet, Sheet } from "@/components/Sheet";
+import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -352,7 +353,13 @@ export default function Notifications() {
 
       <WhispersAi centered bottomOffset={TAB_BAR_SPACE + 16} />
 
-      <MessageViewer whisper={viewer} onClose={() => setViewer(null)} />
+      {viewer ? (
+        <ShareMessageCard
+          message={viewer.message ?? ""}
+          imageUrl={viewer.image_url}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
@@ -557,26 +564,6 @@ function AlertList({ rows, onPress }: { rows: NotificationRow[]; onPress: (row: 
   );
 }
 
-function MessageViewer({ whisper, onClose }: { whisper: Whisper | null; onClose: () => void }) {
-  if (!whisper) return null;
-  return (
-    <Sheet visible={Boolean(whisper)} onClose={onClose} title="New Message!" subtitle={formatDate(whisper.created_at)}>
-      <View style={viewerStyles.content}>
-        {whisper.message ? <Text style={viewerStyles.message}>{whisper.message}</Text> : null}
-        {whisper.image_url ? <Image source={{ uri: whisper.image_url }} style={viewerStyles.image} contentFit="cover" /> : null}
-        <Pressable
-          onPress={() => void Share.share({ message: `${whisper.message || "Photo whisper"}\n\nSent anonymously on Whisper.` })}
-          style={viewerStyles.shareButton}
-          accessibilityRole="button"
-        >
-          <Ionicons name="share-social-outline" size={16} color={COLORS.cyan} />
-          <Text style={viewerStyles.shareText}>Share</Text>
-        </Pressable>
-      </View>
-    </Sheet>
-  );
-}
-
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
@@ -600,14 +587,6 @@ function formatWhen(value: string) {
   if (hours < 24) return `${hours}h ago`;
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
-
-const viewerStyles = StyleSheet.create({
-  content: { gap: 16, paddingBottom: 10 },
-  message: { color: COLORS.text, fontSize: 17, lineHeight: 25, fontWeight: "600" },
-  image: { width: "100%", height: 240, borderRadius: RADIUS.lg, backgroundColor: GLASS.input.bg },
-  shareButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.md, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, backgroundColor: GLASS.buttonSecondary.bg },
-  shareText: { color: COLORS.cyan, fontSize: 13, fontWeight: "800" },
-});
 
 const makeStyles = () =>
   StyleSheet.create({

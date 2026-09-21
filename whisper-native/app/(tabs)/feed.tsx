@@ -24,6 +24,7 @@ import * as Clipboard from "expo-clipboard";
 import { Avatar } from "@/components/Avatar";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
+import ShareMessageCard from "@/components/ShareMessageCard";
 import { HomeHero, GlanceStats, WhisperLinkCard } from "@/components/home";
 import { SearchField } from "@/components/Input";
 import { GhostMark } from "@/components/Logo";
@@ -33,7 +34,7 @@ import { Sheet, SheetRow } from "@/components/Sheet";
 import { WhispersAi } from "@/components/WhispersAi";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { refreshBadges, watchBadges } from "@/lib/badges";
-import { fetchProfile } from "@/lib/profile";
+import { fetchProfile, whisperLink } from "@/lib/profile";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import {
@@ -72,10 +73,12 @@ import { supabase } from "@/lib/supabase";
  * Matches website layout with frosted glass aesthetic.
  */
 
-function DailySpotlightCard({ question, spotlight }: { question: string; spotlight: FeedPost | null }) {
+function DailySpotlightCard({ question, spotlight, username }: { question: string; spotlight: FeedPost | null; username?: string | null }) {
   const styles = useStyles(makeStyles);
+  const [shareOpen, setShareOpen] = useState(false);
   return (
-    <Animated.View entering={FadeInDown.springify()} style={styles.spotlight}>
+    <>
+      <Animated.View entering={FadeInDown.springify()} style={styles.spotlight}>
       <LinearGradient colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]} style={styles.spotlightBorder}>
         <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.spotlightInner}>
           <View style={styles.spotlightHead}>
@@ -87,16 +90,30 @@ function DailySpotlightCard({ question, spotlight }: { question: string; spotlig
 
           <Text style={styles.spotlightQuestion}>{question}</Text>
 
-          <Pressable
-            onPress={() =>
-              router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } })
-            }
-            style={({ pressed }) => [styles.spotlightCta, pressed && { transform: [{ scale: 0.96 }] }]}
-          >
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-            <Text style={styles.spotlightCtaText}>Whisper it</Text>
-            <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-          </Pressable>
+          <View style={styles.spotlightActions}>
+            <Pressable
+              onPress={() =>
+                router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } })
+              }
+              style={({ pressed }) => [styles.spotlightCta, pressed && { transform: [{ scale: 0.96 }] }]}
+            >
+              <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <Text style={styles.spotlightCtaText}>Whisper it</Text>
+              <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                if (username) setShareOpen(true);
+                else router.push("/settings");
+              }}
+              style={({ pressed }) => [styles.spotlightShare, pressed && { opacity: 0.78 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Share daily whisper"
+            >
+              <Ionicons name="share-social-outline" size={15} color={COLORS.purple} />
+              <Text style={styles.spotlightShareText}>Share</Text>
+            </Pressable>
+          </View>
 
           {spotlight && (
             <Pressable onPress={() => router.push({ pathname: "/whisper-detail", params: { postId: spotlight.id } })} style={styles.dayPost}>
@@ -107,6 +124,18 @@ function DailySpotlightCard({ question, spotlight }: { question: string; spotlig
         </BlurView>
       </LinearGradient>
     </Animated.View>
+
+      {shareOpen ? (
+        <ShareMessageCard
+          prompt={question}
+          accent={["#8b5cf6", "#ec4899"]}
+          message={username ? `@${username}` : ""}
+          shareUrl={username ? whisperLink(username) : undefined}
+          shareText={`${question}\n\nTell me anonymously 👇`}
+          onClose={() => setShareOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -471,7 +500,7 @@ export default function Feed() {
         renderItem={({ item, index }) => (
           <Animated.View entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
             {index === 0 && homeSection}
-            {index === 0 && <DailySpotlightCard question={dailyQuestion} spotlight={spotlight} />}
+            {index === 0 && <DailySpotlightCard question={dailyQuestion} spotlight={spotlight} username={profile?.username} />}
             <FeedCard
               post={item}
               myId={userId ?? ""}
@@ -893,8 +922,11 @@ const makeStyles = () => StyleSheet.create({
   spotlightMark: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   spotlightEyebrow: { color: COLORS.text, fontSize: 12, fontWeight: "900", letterSpacing: 1 },
   spotlightQuestion: { color: COLORS.text, fontSize: 18, fontWeight: "800", lineHeight: 26 },
+  spotlightActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   spotlightCta: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, overflow: "hidden" },
   spotlightCtaText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
+  spotlightShare: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+  spotlightShareText: { color: COLORS.purple, fontSize: 13, fontWeight: "800" },
   dayPost: { marginTop: 4, paddingTop: 16, borderTopWidth: 1, borderTopColor: COLORS.border, gap: 4 },
   dayPostLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
   dayPostBody: { color: COLORS.muted, fontSize: 14, fontStyle: "italic" },
