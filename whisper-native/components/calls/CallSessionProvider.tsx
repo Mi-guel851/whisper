@@ -8,7 +8,7 @@ import {
   subscribeIncomingCallRings,
   takePendingRing,
 } from "@/lib/calls/pendingRing";
-import { useAnonName } from "@/lib/identity";
+import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { RTCView } from "@/lib/calls/webrtcStub";
@@ -122,7 +122,7 @@ export default function CallSessionProvider() {
     () => call.peerName || (peerId ? fallbackName || "Anonymous Friend" : "Anonymous Friend"),
     [call.peerName, fallbackName, peerId]
   );
-  const avatarUrl = call.peerAvatar ?? null;
+  const avatarUrl = call.peerAvatar ?? generatedAvatarUrl(peerId ?? "ghost");
 
   /* ---------------------------------------------------------------- */
   /* Notices: the engine has no UI, so its sentences arrive here.      */

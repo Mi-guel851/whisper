@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 
 import InCallSheet from "@/components/calls/InCallSheet";
 import { callSession } from "@/lib/calls/callSession";
-import { useAnonName } from "@/lib/identity";
+import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
 
 /**
  * Dedicated deep-link call route.
@@ -29,7 +29,7 @@ export default function CallScreen() {
     <View style={styles.root}>
       <InCallSheet
         name={name}
-        avatarUrl={call.peerAvatar}
+        avatarUrl={call.peerAvatar ?? generatedAvatarUrl(peerId ?? "ghost")}
         status={call.status}
         startedAt={call.startedAt}
         muted={call.muted}
