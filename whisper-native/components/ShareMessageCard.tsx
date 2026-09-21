@@ -41,6 +41,7 @@ const DEFAULT_ACCENT = ["#22d3ee", "#8b5cf6", "#ec4899"] as const;
 const STORY_WIDTH = 1080;
 const STORY_HEIGHT = 1920;
 const STORY_PREVIEW_WIDTH = 280;
+const CANVAS_PAD_X = 108;
 
 type Platform = "instagram" | "snapchat" | "whatsapp" | "x" | "tiktok";
 
@@ -76,7 +77,7 @@ export default function ShareMessageCard({
   shareText,
 }: ShareMessageCardProps) {
   const styles = useStyles(makeStyles);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { userId } = useSession();
   const { showToast } = useToast();
@@ -92,7 +93,16 @@ export default function ShareMessageCard({
   }, [accent]);
 
   const dark = GLASS.tint === "dark";
-  const frameWidth = Math.min(Math.max(width - 76, 220), 340);
+  /* Keep the complete card and its native actions in the sheet on short phones.
+     The web card solves this with a flex-sized preview; this height cap is the
+     native equivalent, while the width cap preserves the comfortable desktop and
+     tablet size. */
+  const fixedControlsHeight = imageUrl ? 232 : 170;
+  const heightLimitedWidth = Math.max(
+    220,
+    Math.floor(((height - insets.top - insets.bottom - 42 - fixedControlsHeight) * STORY_WIDTH) / STORY_HEIGHT)
+  );
+  const frameWidth = Math.min(Math.max(width - 76, 220), 340, heightLimitedWidth);
   const frameHeight = Math.round((frameWidth * STORY_HEIGHT) / STORY_WIDTH);
   const shareHeadline = shareText || prompt;
   const destination = shareUrl || resolvedUrl;
@@ -244,6 +254,7 @@ export default function ShareMessageCard({
                   colors={colors}
                   dark={dark}
                   exportMode={false}
+                  layoutWidth={frameWidth}
                   onImageLoad={() => setMountedImage(true)}
                 />
               </View>
@@ -300,6 +311,7 @@ export default function ShareMessageCard({
               colors={colors}
               dark={dark}
               exportMode
+              layoutWidth={STORY_PREVIEW_WIDTH}
               onImageLoad={() => setMountedImage(true)}
             />
           </View>
@@ -316,6 +328,7 @@ function ShareFrame({
   colors,
   dark,
   exportMode,
+  layoutWidth,
   onImageLoad,
 }: {
   message: string;
@@ -324,12 +337,27 @@ function ShareFrame({
   colors: [string, string, string];
   dark: boolean;
   exportMode: boolean;
+  layoutWidth: number;
   onImageLoad: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const [imageRatio, setImageRatio] = useState<number | null>(null);
+  const scale = layoutWidth / STORY_WIDTH;
+  const u = (value: number) => value * scale;
   const bodyBackground: [string, string, string] = dark
     ? ["rgba(255,255,255,0.16)", "rgba(255,255,255,0.085)", "rgba(255,255,255,0.055)"]
     : ["#ffffff", "#f8f9fd", "#f1f3fa"];
+  const baseMessageFontSize = message.length <= 40 ? 70 : message.length <= 80 ? 58 : message.length <= 140 ? 47 : message.length <= 220 ? 39 : message.length <= 400 ? 31 : 26;
+  const messageFontSize = imageUrl ? Math.round(baseMessageFontSize * 0.78) : baseMessageFontSize;
+  const promptFontSize = prompt.length > 64 ? 36 : prompt.length > 42 ? 41 : 46;
+  const imageMaxHeight = u(message ? 620 : 900);
+  const imageContentWidth = Math.max(1, layoutWidth - u(CANVAS_PAD_X * 2 + 56 * 2));
+  const fittedImageWidth = imageRatio ? Math.min(imageContentWidth, imageMaxHeight * imageRatio) : imageContentWidth;
+  const fittedImageHeight = imageRatio ? fittedImageWidth / imageRatio : imageMaxHeight;
+
+  useEffect(() => {
+    setImageRatio(null);
+  }, [imageUrl]);
 
   return (
     <View style={[styles.storyFrame, exportMode ? styles.storyExport : styles.storyPreview]}>
@@ -345,45 +373,141 @@ function ShareFrame({
         </>
       ) : null}
 
-      <View style={[styles.storyContent, exportMode && styles.storyContentExport]}>
+      <View
+        style={[
+          styles.storyContent,
+          exportMode ? styles.storyContentExport : styles.storyContentPreview,
+          {
+            paddingHorizontal: u(CANVAS_PAD_X),
+            ...(exportMode ? { paddingTop: u(72), paddingBottom: 0 } : { paddingVertical: u(24) }),
+          },
+        ]}
+      >
         {exportMode ? <View style={styles.exportSpacerTop} /> : null}
-        <View style={styles.messageCard}>
-          <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promptBand}>
-                <Text style={[styles.promptText, { fontSize: prompt.length > 64 ? 9.5 : prompt.length > 42 ? 10.5 : 12 }]}>{prompt}</Text>
+        <View style={[styles.messageCard, { borderRadius: u(48), borderWidth: u(2) }]}>
+          <LinearGradient
+            colors={colors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.promptBand,
+              {
+                minHeight: u(248),
+                paddingHorizontal: u(56),
+                paddingVertical: u(52),
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.promptText,
+                {
+                  fontSize: u(promptFontSize),
+                  lineHeight: u(promptFontSize * 1.18),
+                  letterSpacing: u(-0.7),
+                },
+              ]}
+            >
+              {prompt}
+            </Text>
           </LinearGradient>
-          <LinearGradient colors={bodyBackground} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.messageHalf}>
+          <LinearGradient
+            colors={bodyBackground}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.messageHalf,
+              {
+                minHeight: u(330),
+                gap: u(38),
+                paddingHorizontal: u(56),
+                paddingVertical: u(64),
+              },
+            ]}
+          >
             {message ? (
               <Text
                 style={[
                   styles.messageText,
-                  { color: dark ? "#ffffff" : "#0b0c14", fontSize: message.length > 220 ? 8 : message.length > 140 ? 10 : message.length > 80 ? 14 : 18 },
+                  {
+                    color: dark ? "#ffffff" : "#0b0c14",
+                    fontSize: u(messageFontSize),
+                    lineHeight: u(messageFontSize * 1.32),
+                    letterSpacing: u(-0.5),
+                    textShadowColor: dark ? "rgba(4,8,26,0.42)" : "transparent",
+                    textShadowOffset: { width: 0, height: u(2) },
+                    textShadowRadius: dark ? u(6) : 0,
+                  },
                 ]}
               >
                 {message}
               </Text>
             ) : null}
-            {!message && !imageUrl ? <Text style={[styles.emptyMessage, { color: dark ? "rgba(255,255,255,0.55)" : "rgba(11,12,20,0.42)" }]}>No message text</Text> : null}
+            {!message && !imageUrl ? (
+              <Text style={[styles.emptyMessage, { color: dark ? "rgba(255,255,255,0.55)" : "rgba(11,12,20,0.42)", fontSize: u(38) }]}>
+                No message text
+              </Text>
+            ) : null}
             {imageUrl ? (
               <Image
                 source={{ uri: imageUrl }}
-                style={[styles.receivedImage, { height: message ? 160 : 230 }]}
+                style={[
+                  styles.receivedImage,
+                  imageRatio
+                    ? { width: fittedImageWidth, height: fittedImageHeight }
+                    : { width: "100%", height: imageMaxHeight },
+                  { borderRadius: u(32), borderWidth: u(2) },
+                ]}
                 contentFit="contain"
-                onLoad={onImageLoad}
+                onLoad={(event) => {
+                  const { width: sourceWidth, height: sourceHeight } = event.source;
+                  if (sourceWidth > 0 && sourceHeight > 0) setImageRatio(sourceWidth / sourceHeight);
+                  onImageLoad();
+                }}
                 accessibilityLabel="Anonymous attachment"
               />
             ) : null}
           </LinearGradient>
         </View>
-        {exportMode ? (
-          <View style={styles.watermarkBlock}>
-            <View style={styles.watermark}>
-              <Image source={require("../assets/share-card-ghost.png")} style={styles.watermarkGhost} contentFit="cover" />
-              <Image source={require("../assets/share-card-wordmark.png")} style={styles.watermarkWordmark} contentFit="contain" />
-            </View>
-            <Text style={styles.watermarkSub}>anonymous q&a</Text>
-          </View>
-        ) : null}
+        {exportMode ? <View style={styles.exportSpacerBottom} /> : null}
       </View>
+
+      {exportMode ? (
+        <View style={[styles.watermarkBlock, { gap: u(20), paddingTop: u(56), paddingBottom: u(104) }]}>
+          <View style={[styles.watermark, { gap: 0 }]}>
+            <Image
+              source={require("../assets/share-card-ghost.png")}
+              style={[styles.watermarkGhost, { width: u(92), height: u(92), borderRadius: u(26), borderWidth: u(1.5) }]}
+              contentFit="cover"
+            />
+            <Image
+              source={require("../assets/share-card-wordmark.png")}
+              style={[
+                styles.watermarkWordmark,
+                {
+                  width: u(384),
+                  height: u(128),
+                  marginLeft: u(-(128 * 2.98 * 0.23) + 26),
+                  marginRight: u(-(128 * 2.98 * 0.23)),
+                },
+              ]}
+              contentFit="contain"
+            />
+          </View>
+          <Text
+            style={[
+              styles.watermarkSub,
+              {
+                fontSize: u(21),
+                letterSpacing: u(21 * 0.42),
+                marginTop: 0,
+              },
+            ]}
+          >
+            anonymous q&a
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -415,9 +539,11 @@ const makeStyles = () =>
     storyFrame: { width: "100%", height: "100%", overflow: "hidden" },
     storyPreview: { backgroundColor: "transparent" },
     storyExport: { backgroundColor: "#050507" },
-    storyContent: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 28 },
-    storyContentExport: { justifyContent: "flex-start", paddingTop: 18, paddingBottom: 18 },
-    exportSpacerTop: { flex: 1, minHeight: 6 },
+    storyContent: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" },
+    storyContentPreview: { justifyContent: "center" },
+    storyContentExport: { justifyContent: "flex-start", paddingTop: 0, paddingBottom: 0 },
+    exportSpacerTop: { flex: 1, minHeight: 0 },
+    exportSpacerBottom: { flex: 2.4, minHeight: 0 },
     messageCard: { width: "100%", overflow: "hidden", borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
     promptBand: { minHeight: 64, paddingHorizontal: 15, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
     promptText: { color: "#ffffff", lineHeight: 14, fontWeight: "900", textAlign: "center" },
