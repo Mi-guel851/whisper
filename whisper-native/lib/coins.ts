@@ -4,13 +4,14 @@ import type { CoinTransaction, Wallet } from "./types";
 /**
  * Coins: the wallet, the prices, and the transfer rules.
  *
- * The prices are copied from the web app's `lib/coins.ts` because they are not
- * purely display values — three of them are what the server's RPCs charge, and
- * a client showing a different number than it is about to be billed is the kind
- * of bug that reads as theft. The purchase packages matter for a different
- * reason: `/api/paystack/verify` derives the expected amount from the same
- * table and refuses a charge whose amount does not match the package it claims
- * to be, so these numbers are part of a security check.
+ * Most prices mirror the web app, but voice notes deliberately follow the
+ * deployed native `send_voice_note` RPC's 20-coin charge rather than the web
+ * client's legacy display value. These are not purely display values: showing
+ * a different number than the server bills reads as theft. The purchase
+ * packages matter for a different reason: `/api/paystack/verify` derives the
+ * expected amount from the same table and refuses a charge whose amount does
+ * not match the package it claims to be, so these numbers are part of a
+ * security check.
  */
 
 export const HINT_UNLOCK_COST = 40;
@@ -18,7 +19,12 @@ export const UNLOCK_CHAT_COST = 40;
 /** Free messages per conversation before the permanent unlock is required. */
 export const FREE_MESSAGE_COUNT = 100;
 export const SEND_IMAGE_COST = 10;
-export const SEND_VOICE_COST = 5;
+/**
+ * The native client follows the deployed `send_voice_note` RPC, which charges
+ * 20 coins. The web client currently advertises a legacy 5-coin value, but
+ * showing 5 here would promise a charge the native server path does not make.
+ */
+export const SEND_VOICE_COST = 20;
 export const FEED_POST_COST = 2;
 export const FEED_REPLY_COST = 0;
 

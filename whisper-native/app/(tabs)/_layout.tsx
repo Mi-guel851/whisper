@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import { withLayoutContext } from "expo-router";
+import { router, withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React from "react";
@@ -18,8 +18,9 @@ import { GhostMark } from "@/components/Logo";
 import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS, GLASS } from "@/lib/theme";
 
 /**
- * WHISPER NATIVE 3.0 — Floating Glass Tab Bar
- * Spec compliant: 14px margins, BlurView intensity 90, Spring bounce animations.
+ * WHISPER NATIVE 3.0 — Full-bleed Glass Tab Bar
+ * Matches the reference phone dock: six destinations, a safe-area-aware glass
+ * film, and spring feedback without a floating side margin.
  */
 
 const { Navigator } = createBottomTabNavigator();
@@ -51,12 +52,18 @@ const ITEMS: {
   iconOn: keyof typeof Ionicons.glyphMap;
   iconOff: keyof typeof Ionicons.glyphMap;
   ghostWhenIdle?: boolean;
+  /** Coins is a root modal rather than a nested tab route, but it still owns
+      the sixth slot in the native dock, matching the reference navigation. */
+  rootDestination?: string;
+  /** The Whispers tab keeps the web dock's persistent activity dot. */
+  persistentDot?: boolean;
 }[] = [
   { name: "feed", label: "Home", iconOn: "home", iconOff: "home-outline" },
   { name: "discover", label: "Discover", iconOn: "compass", iconOff: "compass-outline" },
   { name: "dms", label: "Inbox", iconOn: "chatbubble-ellipses", iconOff: "chatbubble-ellipses-outline" },
-  { name: "notifications", label: "Whispers", iconOn: "notifications", iconOff: "notifications-outline", ghostWhenIdle: true },
+  { name: "notifications", label: "Whispers", iconOn: "notifications", iconOff: "notifications-outline", ghostWhenIdle: true, persistentDot: true },
   { name: "profile", label: "Profile", iconOn: "person", iconOff: "person-outline" },
+  { name: "coins", label: "Coins", iconOn: "diamond", iconOff: "diamond-outline", rootDestination: "/coins" },
 ];
 
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
@@ -75,24 +82,37 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   };
 
   return (
-    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
-      <BlurView intensity={GLASS.tabBar.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.bar}>
+    <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
+      <BlurView
+        intensity={GLASS.tabBar.intensity}
+        tint={GLASS.tint}
+        experimentalBlurMethod={BLUR_METHOD}
+        style={[styles.bar, { paddingBottom: insets.bottom }]}
+      >
         <View style={[styles.overlay, { backgroundColor: GLASS.tabBar.bg }]} />
-        {state.routes.map((route, index) => {
-          const item = ITEMS.find((c) => c.name === route.name);
-          if (!item) return null;
-          const focused = state.index === index;
+        {ITEMS.map((item) => {
+          const index = state.routes.findIndex((route) => route.name === item.name);
+          const route = index >= 0 ? state.routes[index] : undefined;
+          /* Coins is intentionally a visual dock item: its real destination
+             lives in the root stack as a modal, not inside the tab group. */
+          if (!route && !item.rootDestination) return null;
+          const focused = route ? state.index === index : false;
           return (
             <TabButton
-              key={route.key}
+              key={item.name}
               item={item}
               focused={focused}
               badge={countFor(item.name)}
               idleColor={idleColor}
               onPress={() => {
                 vibrate("tap");
+                if (item.rootDestination) {
+                  router.push(item.rootDestination as never);
+                  return;
+                }
+                if (!route || focused) return;
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-                if (!focused && !event.defaultPrevented) {
+                if (!event.defaultPrevented) {
                   navigation.navigate(route.name);
                 }
               }}
@@ -139,27 +159,30 @@ function TabButton({
       style={styles.tab}
     >
       <Animated.View style={[styles.tabInner, pressStyle]}>
-        <Animated.View style={iconStyle}>
-          {focused ? (
-            <MaskedView
-              style={styles.iconMask}
-              maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
-            >
-              <LinearGradient
-                colors={GRADIENT_COLORS}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-            </MaskedView>
-          ) : item.ghostWhenIdle ? (
-            <View style={styles.iconMask}>
-              <GhostMark size={22} />
-            </View>
-          ) : (
-            <Ionicons name={item.iconOff} size={22} color={idleColor} />
-          )}
-        </Animated.View>
+        <View style={styles.iconSlot}>
+          <Animated.View style={iconStyle}>
+            {focused ? (
+              <MaskedView
+                style={styles.iconMask}
+                maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
+              >
+                <LinearGradient
+                  colors={GRADIENT_COLORS}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </MaskedView>
+            ) : item.ghostWhenIdle ? (
+              <View style={styles.iconMask}>
+                <GhostMark size={22} />
+              </View>
+            ) : (
+              <Ionicons name={item.iconOff} size={22} color={idleColor} />
+            )}
+          </Animated.View>
+          {item.persistentDot && badge === 0 ? <View style={styles.persistentDot} /> : null}
+        </View>
 
         <Text style={[styles.label, { color: focused ? COLORS.text : idleColor }]}>
           {item.label}
@@ -190,9 +213,8 @@ const makeStyles = () =>
   StyleSheet.create({
     wrap: {
       position: "absolute",
-      left: 14,
-      right: 14,
-      height: 64,
+      left: 0,
+      right: 0,
       zIndex: 100,
     },
     bar: {
@@ -200,9 +222,8 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-around",
-      borderRadius: 28,
-      borderWidth: 1,
-      borderColor: GLASS.tabBar.bg === GLASS.border ? GLASS.border : "rgba(255,255,255,0.13)",
+      borderTopWidth: 1,
+      borderTopColor: GLASS.border,
       overflow: "hidden",
     },
     overlay: {
@@ -210,7 +231,19 @@ const makeStyles = () =>
     },
     tab: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },
     tabInner: { alignItems: "center", gap: 2 },
+    iconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
     iconMask: { width: 22, height: 22 },
+    persistentDot: {
+      position: "absolute",
+      top: -1,
+      right: -2,
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: "#EF4444",
+      borderWidth: 1.5,
+      borderColor: GLASS.border,
+    },
     label: { fontSize: 9, fontWeight: "700" },
     indicator: {
       position: "absolute",
@@ -229,7 +262,7 @@ const makeStyles = () =>
       borderRadius: 8,
       overflow: "hidden",
       borderWidth: 1.5,
-      borderColor: GLASS.tint === "dark" ? "#000000" : "rgba(255,255,255,0.9)",
+      borderColor: GLASS.border,
     },
     badgeGradient: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
     badgeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },

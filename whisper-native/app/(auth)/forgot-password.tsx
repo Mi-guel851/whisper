@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthBackground, GlowInput } from "@/components/ui";
 import { GhostGlow } from "@/components/Logo";
-import { COLORS, RADIUS, useStyles, GRADIENT_COLORS } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles, GRADIENT_COLORS } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE 3.0 — Forgot Password Premium Rebuild
@@ -30,7 +30,7 @@ export default function ForgotPassword() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 20 }]} showsVerticalScrollIndicator={false}>
           <Pressable onPress={() => router.back()} style={styles.backButton}>
-             <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+             <Ionicons name="arrow-back" size={24} color={COLORS.text} />
              <Text style={styles.backText}>Back to login</Text>
           </Pressable>
 
@@ -41,7 +41,7 @@ export default function ForgotPassword() {
           </View>
 
           <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
-             <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+             <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                 <Text style={styles.cardTitle}>Reset password</Text>
                 <Text style={styles.cardDesc}>Enter your username and the recovery phrase you saved when you created your account.</Text>
 
@@ -54,7 +54,7 @@ export default function ForgotPassword() {
 
                 <Pressable onPress={() => {}} style={styles.resetButton}>
                    <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-                   <Ionicons name="shield-checkmark" size={18} color="#FFFFFF" />
+                   <Ionicons name="shield-checkmark" size={18} color={COLORS.contrast} />
                    <Text style={styles.resetText}>Reset password</Text>
                 </Pressable>
 
@@ -70,21 +70,21 @@ export default function ForgotPassword() {
 }
 
 const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000" },
+  root: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
   backButton: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 32 },
-  backText: { color: "rgba(255,255,255,0.6)", fontSize: 15, fontWeight: "600" },
+  backText: { color: COLORS.muted, fontSize: 15, fontWeight: "600" },
   brand: { alignItems: "center", marginBottom: 32, gap: 12 },
-  title: { color: "#FFFFFF", fontSize: 32, fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 15, fontWeight: "600" },
-  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },
-  card: { padding: 24, backgroundColor: "rgba(255,255,255,0.07)" },
-  cardTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", marginBottom: 8 },
-  cardDesc: { color: "rgba(255,255,255,0.5)", fontSize: 13, lineHeight: 18, marginBottom: 24 },
+  title: { color: COLORS.text, fontSize: 32, fontWeight: "900", letterSpacing: -1 },
+  subtitle: { color: COLORS.muted, fontSize: 15, fontWeight: "600" },
+  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border },
+  card: { padding: 24, backgroundColor: GLASS.card.bg },
+  cardTitle: { color: COLORS.text, fontSize: 20, fontWeight: "800", marginBottom: 8 },
+  cardDesc: { color: COLORS.muted, fontSize: 13, lineHeight: 18, marginBottom: 24 },
   fields: { gap: 16 },
   resetButton: { height: 54, borderRadius: 16, overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 24 },
-  resetText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  resetText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
   noPhrase: { alignItems: "center", marginTop: 20 },
-  noPhraseText: { color: "rgba(255,255,255,0.4)", fontSize: 13 },
+  noPhraseText: { color: COLORS.muted, fontSize: 13 },
   link: { color: COLORS.cyan, fontWeight: "700" },
 });

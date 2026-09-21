@@ -1,7 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
@@ -10,6 +12,8 @@ import { Avatar } from "@/components/Avatar";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
+import { WhispersAi } from "@/components/WhispersAi";
+import { GhostMark } from "@/components/Logo";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import {
   acceptRequest,
@@ -32,7 +36,8 @@ import {
   type MatchCandidate,
 } from "@/lib/friends";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
-import { useAnonName } from "@/lib/identity";
+import { useBadges } from "@/lib/badges";
+import { useAnonName, anonymousDisplayName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -46,6 +51,7 @@ const PAGE_SIZE = 12;
 type Tab = "discover" | "active" | "requests" | "friends";
 
 type RequestEntry = { kind: "in" | "out"; row: FriendRequestRow };
+type FriendSort = "online" | "recent" | "name";
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: "discover", label: "Discover", icon: "compass-outline" },
@@ -53,6 +59,16 @@ const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] 
   { key: "requests", label: "Requests", icon: "mail-outline" },
   { key: "friends", label: "Friends", icon: "people-outline" },
 ];
+
+function friendsSince(createdAt: string): string {
+  const at = new Date(createdAt);
+  if (!Number.isFinite(at.getTime())) return "Friend";
+  const now = new Date();
+  const date = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth()
+    ? at.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+    : at.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  return `Friends since ${date}`;
+}
 
 /**
  * Friends — the native port of the web app's `/friends` page.
@@ -95,7 +111,7 @@ export default function Friends() {
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<Tab>(
-    TABS.some((entry) => entry.key === params.tab) ? (params.tab as Tab) : "discover"
+    TABS.some((entry) => entry.key === params.tab) ? (params.tab as Tab) : "friends"
   );
 
   const [loading, setLoading] = useState(true);
@@ -110,6 +126,9 @@ export default function Friends() {
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [related, setRelated] = useState<RelatedUserIds | null>(null);
   const [handle, setHandle] = useState("");
+  const [friendQuery, setFriendQuery] = useState("");
+  const [friendSort, setFriendSort] = useState<FriendSort>("online");
+  const [manageMode, setManageMode] = useState(false);
   /* Everyone online but me — the web's "Active now" tab. The web deliberately
      does NOT exclude friends here: the people online are overwhelmingly the
      ones already added, and filtering them made the tab read empty in a full
@@ -126,6 +145,29 @@ export default function Friends() {
     () => friends.filter((row) => !blockedIds.has(row.friend_id)),
     [friends, blockedIds]
   );
+  const visibleFriends = useMemo(() => {
+    const needle = friendQuery.trim().toLowerCase();
+    const rows = liveFriends.filter((row) => {
+      if (!needle) return true;
+      const profile = row.friend;
+      return [
+        anonymousDisplayName(row.friend_id),
+        profile?.display_name ?? "",
+        profile?.username ?? "",
+      ].some((value) => value.toLowerCase().includes(needle));
+    });
+    const recency = (row: FriendRow) => Date.parse(row.created_at) || 0;
+
+    if (friendSort === "name") {
+      return [...rows].sort((a, b) => anonymousDisplayName(a.friend_id).localeCompare(anonymousDisplayName(b.friend_id)));
+    }
+    if (friendSort === "recent") {
+      return [...rows].sort((a, b) => recency(b) - recency(a));
+    }
+    return [...rows].sort(
+      (a, b) => Number(onlineIds.has(b.friend_id)) - Number(onlineIds.has(a.friend_id)) || recency(b) - recency(a)
+    );
+  }, [friendQuery, friendSort, liveFriends, onlineIds]);
   const liveRequests = useMemo(
     () =>
       [
@@ -451,109 +493,290 @@ export default function Friends() {
 
   return (
     <Screen edges={["top", "left", "right"]}>
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Discover People</Text>
-          <Text style={styles.subtitle}>Meet registered Whisper users anonymously.</Text>
-        </View>
-        <GradientButton
-          label="Invite"
-          icon="share-outline"
-          variant="glass"
-          size="sm"
-          onPress={() => void invite()}
+      <View style={styles.hero}>
+        <LinearGradient
+          colors={["rgba(13, 81, 111, 0.92)", "rgba(37, 31, 91, 0.95)", "rgba(9, 10, 34, 0.98)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
         />
-        <Pressable
-          onPress={() => {
-            vibrate();
-            setBlockedSheet(true);
-          }}
-          style={styles.blockedButton}
-          accessibilityRole="button"
-          accessibilityLabel="Blocked accounts"
-        >
-          <Ionicons name="ban-outline" size={18} color={COLORS.muted} />
+        <BlurView
+          intensity={GLASS.blurIntensity}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.heroGlowLeft} />
+        <View style={styles.heroGlowRight} />
+        <View style={styles.heroTop}>
+          <Pressable
+            onPress={() => {
+              vibrate();
+              if (router.canGoBack()) router.back();
+              else router.replace("/(tabs)/feed" as never);
+            }}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={22} color={COLORS.text} />
+          </Pressable>
+          <View style={styles.heroTopSpacer} />
+          <GradientButton
+            label="Invite"
+            icon="share-outline"
+            variant="glass"
+            size="sm"
+            onPress={() => void invite()}
+            style={styles.inviteButton}
+          />
           {myBlocked.length > 0 ? (
-            <View style={styles.blockedBadge}>
-              <Text style={styles.blockedBadgeText}>{myBlocked.length}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
-
-      <View style={styles.tabs}>
-        {TABS.map(({ key, label, icon }) => {
-          const on = tab === key;
-          return (
             <Pressable
-              key={key}
               onPress={() => {
                 vibrate();
-                setTab(key);
+                setBlockedSheet(true);
               }}
-              style={[styles.tab, on && styles.tabOn]}
+              style={styles.heroBlockedButton}
+              accessibilityRole="button"
+              accessibilityLabel="Blocked accounts"
             >
-              <Ionicons name={icon} size={15} color={on ? COLORS.text : COLORS.subtle} />
-              <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{label}</Text>
-              {key === "requests" && requestCount > 0 ? (
-                <View style={styles.tabBadge}>
-                  <Text style={styles.tabBadgeText}>{requestCount}</Text>
-                </View>
-              ) : null}
+              <Ionicons name="ban-outline" size={17} color={COLORS.textSoft} />
+              <View style={styles.blockedBadge}>
+                <Text style={styles.blockedBadgeText}>{myBlocked.length}</Text>
+              </View>
             </Pressable>
-          );
-        })}
+          ) : null}
+        </View>
+
+        <View style={styles.heroIdentity}>
+          <LinearGradient
+            colors={["#20D9F4", "#7D5CFF", "#E84BA7"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroIcon}
+          >
+            <Ionicons name="people" size={31} color={COLORS.contrast} />
+          </LinearGradient>
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroTitle}>Friends</Text>
+            <Text style={styles.heroSubtitle} numberOfLines={2}>Connect anonymously, chat privately.</Text>
+          </View>
+        </View>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statChip}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <View style={[styles.statIcon, styles.statIconPurple]}>
+              <Ionicons name="people-outline" size={15} color={COLORS.purple} />
+            </View>
+            <View style={styles.statCopy}>
+              <Text style={styles.statValue}>{liveFriends.length}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>Friends</Text>
+            </View>
+          </View>
+          <View style={styles.statChip}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <View style={[styles.statIcon, styles.statIconGreen]}>
+              <Ionicons name="radio-outline" size={15} color={COLORS.success} />
+            </View>
+            <View style={styles.statCopy}>
+              <Text style={styles.statValue}>{liveFriends.filter((row) => onlineIds.has(row.friend_id)).length}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>Online now</Text>
+            </View>
+          </View>
+          <View style={styles.statChip}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <View style={[styles.statIcon, styles.statIconAmber]}>
+              <Ionicons name="time-outline" size={15} color={COLORS.warning} />
+            </View>
+            <View style={styles.statCopy}>
+              <Text style={styles.statValue}>{requestCount}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>Pending</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.controlDeck}>
+        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+        {tab === "friends" ? (
+          <SearchField
+            value={friendQuery}
+            onChangeText={setFriendQuery}
+            placeholder="Search friends..."
+            style={styles.friendSearch}
+          />
+        ) : null}
+        <View style={styles.tabs}>
+          {TABS.map(({ key, label, icon }) => {
+            const on = tab === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => {
+                  vibrate();
+                  setTab(key);
+                }}
+                style={[styles.tab, on && styles.tabOn]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+              >
+                <Ionicons name={icon} size={15} color={on ? COLORS.text : COLORS.subtle} />
+                <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{label}</Text>
+                {key === "requests" && requestCount > 0 ? (
+                  <View style={styles.tabBadge}>
+                    <Text style={styles.tabBadgeText}>{requestCount}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       {tab === "friends" ? (
-        <FlatList
-          data={liveFriends}
-          keyExtractor={(row) => row.id}
-          contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
-          ListEmptyComponent={
-            <EmptyState
-              icon="people-outline"
-              title="No friends yet"
-              body="Add someone from Discover and you can chat privately, without either of you giving up a name."
-            />
-          }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-              <View style={styles.personRow}>
-                <View>
-                  <Avatar authorId={item.friend_id} size={44} imageUrl={item.friend?.avatar_url} />
-                  {onlineIds.has(item.friend_id) ? <View style={styles.onlineDot} /> : null}
-                </View>
-                <View style={styles.personText}>
-                  <AnonName userId={item.friend_id} style={styles.personName} />
-                  <Text style={styles.personSub} numberOfLines={1}>
-                    {onlineIds.has(item.friend_id) ? "Active now" : "Friend"}
-                  </Text>
-                </View>
-                <Pressable onPress={() => setMenuTarget({ kind: "friend", id: item.friend_id })} hitSlop={10}>
-                  <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
-                </Pressable>
-              </View>
-              <View style={styles.actions}>
-                <GradientButton
-                  label={busyId === item.friend_id ? "…" : "Message"}
-                  icon="chatbubble-ellipses-outline"
-                  size="sm"
-                  onPress={() => void message(item.friend_id)}
-                  style={styles.actionBtn}
-                />
-                <GradientButton
-                  label="Unfriend"
-                  variant="glass"
-                  size="sm"
-                  onPress={() => setConfirmRemove(item.friend_id)}
-                  style={styles.actionBtn}
-                />
+        <ScrollView
+          style={styles.friendScroll}
+          contentContainerStyle={styles.friendScrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleWrap}>
+              <Text style={styles.sectionTitle}>All friends</Text>
+              <View style={styles.countPill}>
+                <Text style={styles.countPillText}>{visibleFriends.length}</Text>
               </View>
             </View>
-          )}
-        />
+            <Pressable
+              onPress={() => {
+                vibrate();
+                setManageMode((current) => !current);
+              }}
+              style={styles.manageButton}
+              accessibilityRole="button"
+              accessibilityLabel={manageMode ? "Done managing friends" : "Manage friends"}
+            >
+              <Ionicons name={manageMode ? "checkmark" : "options-outline"} size={16} color={COLORS.cyan} />
+              <Text style={styles.manageText}>{manageMode ? "Done" : "Manage"}</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.filterRow}>
+            {([
+              { key: "online" as const, label: "Online first" },
+              { key: "recent" as const, label: "Recently added" },
+              { key: "name" as const, label: "A–Z" },
+            ]).map((option) => {
+              const selected = friendSort === option.key;
+              return (
+                <Pressable
+                  key={option.key}
+                  onPress={() => {
+                    vibrate();
+                    setFriendSort(option.key);
+                  }}
+                  style={[styles.filterPill, selected && styles.filterPillOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  {option.key === "online" ? <View style={[styles.filterDot, selected && styles.filterDotOn]} /> : null}
+                  <Text style={[styles.filterText, selected && styles.filterTextOn]}>{option.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.friendListCard}>
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            {visibleFriends.length === 0 ? (
+              <View style={styles.rosterEmpty}>
+                <View style={styles.rosterEmptyIcon}>
+                  <Ionicons name={friendQuery.trim() ? "search-outline" : "people-outline"} size={24} color={COLORS.cyan} />
+                </View>
+                <Text style={styles.rosterEmptyTitle}>{friendQuery.trim() ? "No friends found" : "No friends yet"}</Text>
+                <Text style={styles.rosterEmptyBody}>
+                  {friendQuery.trim()
+                    ? "Try another name or clear your search."
+                    : "Add someone from Discover and you can chat privately, without either of you giving up a name."}
+                </Text>
+                {!friendQuery.trim() ? (
+                  <GradientButton label="Open Discover" size="sm" onPress={() => setTab("discover")} />
+                ) : null}
+              </View>
+            ) : (
+              visibleFriends.map((item, index) => {
+                const online = onlineIds.has(item.friend_id);
+                return (
+                  <View key={item.id} style={[styles.friendRow, index === visibleFriends.length - 1 && styles.friendRowLast]}>
+                    <Pressable
+                      onPress={() => {
+                        if (!manageMode) void message(item.friend_id);
+                      }}
+                      style={styles.friendRowMain}
+                      disabled={manageMode}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open your chat with ${anonymousDisplayName(item.friend_id)}`}
+                    >
+                      <View>
+                        <Avatar authorId={item.friend_id} size={52} imageUrl={item.friend?.avatar_url} />
+                        {online ? <View style={styles.onlineDot} /> : null}
+                      </View>
+                      <View style={styles.friendRowText}>
+                        <AnonName userId={item.friend_id} style={styles.friendRowName} />
+                        <View style={styles.friendMetaLine}>
+                          {online ? <View style={styles.friendOnlineDot} /> : null}
+                          <Text style={[styles.friendRowSub, online && styles.friendRowOnline]} numberOfLines={1}>
+                            {online ? "Active now" : friendsSince(item.created_at)}
+                          </Text>
+                        </View>
+                        {online ? <Text style={styles.friendRowDate}>{friendsSince(item.created_at)}</Text> : null}
+                      </View>
+                    </Pressable>
+                    {manageMode ? (
+                      <Pressable
+                        onPress={() => setConfirmRemove(item.friend_id)}
+                        style={styles.removeFriendButton}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${anonymousDisplayName(item.friend_id)}`}
+                      >
+                        <Ionicons name="person-remove-outline" size={15} color={COLORS.danger} />
+                        <Text style={styles.removeFriendText}>Remove</Text>
+                      </Pressable>
+                    ) : (
+                      <View style={styles.friendRowActions}>
+                        <Pressable
+                          onPress={() => void message(item.friend_id)}
+                          style={styles.messageCircle}
+                          disabled={busyId === item.friend_id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Message ${anonymousDisplayName(item.friend_id)}`}
+                        >
+                          <LinearGradient
+                            colors={["#24D8F0", "#7962F7"]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={styles.messageCircleGradient}
+                          >
+                            <Ionicons name="chatbubble-ellipses-outline" size={19} color={COLORS.contrast} />
+                          </LinearGradient>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setMenuTarget({ kind: "friend", id: item.friend_id })}
+                          style={styles.menuCircle}
+                          accessibilityRole="button"
+                          accessibilityLabel={`More options for ${anonymousDisplayName(item.friend_id)}`}
+                        >
+                          <Ionicons name="ellipsis-horizontal" size={19} color={COLORS.muted} />
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        </ScrollView>
       ) : null}
 
       {tab === "requests" ? (
@@ -823,6 +1046,9 @@ export default function Friends() {
         />
       ) : null}
 
+      <FriendsDock />
+      <WhispersAi bottomOffset={TAB_BAR_SPACE + 16} />
+
       {/* Sheets */}
       <Sheet
         visible={!!menuTarget}
@@ -1001,33 +1227,232 @@ function FindMatchSection({
   );
 }
 
+function FriendsDock() {
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const badges = useBadges();
+  const items: {
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    destination: string;
+    badge?: number;
+    ghost?: boolean;
+  }[] = [
+    { label: "Home", icon: "home-outline", destination: "/(tabs)/feed" },
+    { label: "Discover", icon: "compass-outline", destination: "/(tabs)/discover" },
+    { label: "Inbox", icon: "chatbubble-ellipses-outline", destination: "/(tabs)/dms", badge: badges.unreadMessages },
+    { label: "Whispers", icon: "notifications-outline", destination: "/(tabs)/notifications", badge: badges.unreadWhispers + badges.unreadAlerts, ghost: true },
+    { label: "Profile", icon: "person-outline", destination: "/(tabs)/profile" },
+    { label: "Coins", icon: "diamond-outline", destination: "/coins" },
+  ];
+
+  return (
+    <View style={[styles.friendsDockWrap, { height: 64 + insets.bottom }]} pointerEvents="box-none">
+      <BlurView
+        intensity={GLASS.tabBar.intensity}
+        tint={GLASS.tint}
+        experimentalBlurMethod={BLUR_METHOD}
+        style={[styles.friendsDockBar, { paddingBottom: insets.bottom }]}
+      >
+        <View style={styles.friendsDockOverlay} />
+        {items.map((item) => (
+          <Pressable
+            key={item.label}
+            onPress={() => {
+              vibrate();
+              router.push(item.destination as never);
+            }}
+            style={styles.dockItem}
+            accessibilityRole="button"
+            accessibilityLabel={item.label}
+          >
+            <View style={styles.dockIconSlot}>
+              {item.ghost ? <GhostMark size={21} /> : <Ionicons name={item.icon} size={21} color={COLORS.muted} />}
+              {item.label === "Whispers" && !item.badge ? <View style={styles.dockPersistentDot} /> : null}
+              {item.badge ? (
+                <View style={styles.dockBadge}>
+                  <Text style={styles.dockBadgeText}>{item.badge > 9 ? "9+" : item.badge}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.dockLabel}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </BlurView>
+    </View>
+  );
+}
+
 const makeStyles = () => StyleSheet.create({
+  hero: {
+    minHeight: 244,
+    marginBottom: 12,
+    padding: 17,
+    borderRadius: 27,
+    borderWidth: 1,
+    borderColor: GLASS.borderStrong,
+    overflow: "hidden",
+    ...CARD_SHADOW,
+  },
+  heroGlowLeft: {
+    position: "absolute",
+    left: -82,
+    bottom: -115,
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    backgroundColor: "rgba(0, 220, 255, 0.15)",
+  },
+  heroGlowRight: {
+    position: "absolute",
+    right: -100,
+    top: -95,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: "rgba(172, 75, 255, 0.18)",
+  },
+  heroTop: { flexDirection: "row", alignItems: "center", minHeight: 40, gap: 9 },
+  heroTopSpacer: { flex: 1 },
+  backButton: {
+    width: 39,
+    height: 39,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: GLASS.buttonSecondary.bg,
+    borderWidth: 1,
+    borderColor: GLASS.buttonSecondary.border,
+  },
+  inviteButton: { minWidth: 91 },
+  heroBlockedButton: {
+    width: 39,
+    height: 39,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: GLASS.buttonSecondary.bg,
+    borderWidth: 1,
+    borderColor: GLASS.buttonSecondary.border,
+  },
+  heroIdentity: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 20 },
+  heroIcon: {
+    width: 62,
+    height: 62,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    ...CARD_SHADOW,
+  },
+  heroCopy: { flex: 1, gap: 4 },
+  heroTitle: { color: COLORS.text, fontSize: 31, lineHeight: 36, fontWeight: "900", letterSpacing: -0.7 },
+  heroSubtitle: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
+  statsRow: { flexDirection: "row", gap: 8, marginTop: 23 },
+  statChip: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 6,
+    borderRadius: 16,
+    backgroundColor: GLASS.card.bg,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    overflow: "hidden",
+  },
+  statIcon: { width: 25, height: 25, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  statIconPurple: { backgroundColor: "rgba(168,85,247,0.16)" },
+  statIconGreen: { backgroundColor: "rgba(34,197,94,0.15)" },
+  statIconAmber: { backgroundColor: "rgba(245,158,11,0.16)" },
+  statCopy: { flex: 1, minWidth: 0, flexShrink: 1 },
+  statValue: { color: COLORS.text, fontSize: 16, lineHeight: 18, fontWeight: "900" },
+  statLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "700", marginTop: 2 },
+  controlDeck: {
+    gap: 10,
+    marginBottom: 8,
+    padding: 9,
+    borderRadius: 22,
+    backgroundColor: GLASS.card.bg,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    overflow: "hidden",
+  },
+  friendSearch: { minHeight: 47, borderRadius: 15 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 12 },
   title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
 
   tabs: {
     flexDirection: "row",
-    gap: 6,
-    padding: 4,
+    gap: 3,
+    padding: 3,
     borderRadius: RADIUS.md,
-    backgroundColor: "rgba(23,18,42,0.55)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
     borderColor: GLASS.border,
-    marginBottom: 12,
+    marginBottom: 0,
   },
   tab: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 3,
     paddingVertical: 9,
+    paddingHorizontal: 0,
     borderRadius: RADIUS.sm,
   },
-  tabOn: { backgroundColor: "rgba(34,211,238,0.14)", borderWidth: 1, borderColor: "rgba(34,211,238,0.3)" },
-  tabLabel: { color: COLORS.subtle, fontSize: 12.5, fontWeight: "800" },
+  tabOn: { backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
+  tabLabel: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "800" },
   tabLabelOn: { color: COLORS.text },
+  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 7, marginBottom: 11, paddingHorizontal: 3 },
+  sectionTitleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900", letterSpacing: -0.2 },
+  countPill: { minWidth: 25, height: 23, paddingHorizontal: 7, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
+  countPillText: { color: COLORS.text, fontSize: 12, fontWeight: "900" },
+  manageButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 5, paddingHorizontal: 5 },
+  manageText: { color: COLORS.cyan, fontSize: 13, fontWeight: "800" },
+  filterRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  filterPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+  filterPillOn: { backgroundColor: COLORS.cyanSoft, borderColor: GLASS.borderStrong },
+  filterText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "800" },
+  filterTextOn: { color: COLORS.text },
+  filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
+  filterDotOn: { backgroundColor: COLORS.success, shadowColor: COLORS.success, shadowOpacity: 0.85, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
+  friendScroll: { flex: 1, minHeight: 0 },
+  friendScrollContent: { paddingBottom: TAB_BAR_SPACE + 26 },
+  friendListCard: { overflow: "hidden", borderRadius: 22, backgroundColor: GLASS.card.bg, borderWidth: 1, borderColor: GLASS.card.border, ...CARD_SHADOW },
+  friendRow: { minHeight: 98, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 13, borderBottomWidth: 1, borderBottomColor: GLASS.border },
+  friendRowLast: { borderBottomWidth: 0 },
+  friendRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
+  friendRowText: { flex: 1, minWidth: 0, gap: 3 },
+  friendRowName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+  friendMetaLine: { flexDirection: "row", alignItems: "center", gap: 5 },
+  friendRowSub: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
+  friendRowOnline: { color: COLORS.success },
+  friendRowDate: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
+  friendOnlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
+  friendRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  messageCircle: { width: 43, height: 43, borderRadius: 22, overflow: "hidden", ...CARD_SHADOW },
+  messageCircleGradient: { flex: 1, alignItems: "center", justifyContent: "center" },
+  menuCircle: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+  removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: COLORS.dangerSoft },
+  removeFriendText: { color: COLORS.danger, fontSize: 11.5, fontWeight: "800" },
+  rosterEmpty: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 9 },
+  rosterEmptyIcon: { width: 49, height: 49, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
+  rosterEmptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
+  rosterEmptyBody: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, textAlign: "center" },
+  friendsDockWrap: { position: "absolute", left: -16, right: -16, bottom: 0, zIndex: 100 },
+  friendsDockBar: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-around", overflow: "hidden", borderTopWidth: 1, borderTopColor: GLASS.border },
+  friendsDockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tabBar.bg },
+  dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },
+  dockIconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
+  dockLabel: { marginTop: 2, color: COLORS.muted, fontSize: 9.5, fontWeight: "700" },
+  dockPersistentDot: { position: "absolute", top: -1, right: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
+  dockBadge: { position: "absolute", top: -7, right: -8, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.pink, borderWidth: 1, borderColor: COLORS.background },
+  dockBadgeText: { color: COLORS.text, fontSize: 8, fontWeight: "900" },
   tabBadge: {
     minWidth: 16,
     height: 16,
@@ -1072,7 +1497,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.danger,
   },
-  blockedBadgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "900" },
+  blockedBadgeText: { color: COLORS.contrast, fontSize: 9, fontWeight: "900" },
   blockedHint: { color: COLORS.muted, fontSize: 13, lineHeight: 19 },
   blockedRow: {
     flexDirection: "row",
@@ -1119,7 +1544,7 @@ const makeStyles = () => StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(34,211,238,0.1)",
+    backgroundColor: COLORS.cyanSoft,
     alignItems: "center",
     justifyContent: "center",
   },

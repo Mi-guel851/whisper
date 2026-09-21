@@ -4,29 +4,20 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { GLASS, useStyles } from "@/lib/theme";
+import { GLASS, COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The profile stats strip.
  *
- * One full-width pill, four equal columns, hairline dividers. Numbers use the
- * app's shared `formatCount` (999 → 1.2K → 15K → 2.4M) so a count here matches
- * the same count in the feed.
+ * One full-width glass pill, three equal columns, and hairline dividers.
+ * Numbers use the app's shared `formatCount` so a count here matches the feed.
  *
- * A note on the labels: the brief sketchs a Followers/Following pair, but this
- * database's social graph is the mutual `friends` table — there are no follow
- * rows, and inventing two columns that would always show the same number is
- * the kind of honest-looking lie this app doesn't tell. The four columns are
- * the four real numbers the schema can answer:
- *
- *   Whispers   the user's posts in `public_feed_posts`
- *   Friends    rows in `friends` (tap → the existing Friends screen)
- *   Reactions  likes in `public_feed_likes` on the user's posts
- *   Views      `view_count` across the loaded posts
- *
- * Columns with an `onPress` are tappable; the rest render as plain numbers.
- * A `null` value means "the count is still loading / this server couldn't
- * answer" and renders as an em dash — never as a fake zero.
+ * The social graph is the mutual `friends` table — there are no follower rows.
+ * The three columns answer the profile questions the product exposes:
+ * Whispers, Friends, and Reactions. The Friends column is tappable on the
+ * owner's profile; the remaining columns render as plain numbers.
+ * A `null` value means the count is still loading and renders as an em dash —
+ * never as a fake zero.
  */
 
 export type ProfileStat = {
@@ -83,9 +74,9 @@ const makeStyles = () =>
     wrap: {
       flexDirection: "row",
       alignItems: "stretch",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: GLASS.card.bg,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.card.border,
       borderRadius: 16,
       overflow: "hidden",
       paddingVertical: 12,
@@ -106,17 +97,17 @@ const makeStyles = () =>
     },
     divider: {
       width: 1,
-      backgroundColor: "rgba(255,255,255,0.07)",
+      backgroundColor: GLASS.card.border,
       marginVertical: 2,
     },
     value: {
-      color: "#ffffff",
+      color: COLORS.text,
       fontSize: 16,
       fontWeight: "700",
       fontVariant: ["tabular-nums"],
     },
     label: {
-      color: "rgba(255,255,255,0.4)",
+      color: COLORS.muted,
       fontSize: 10,
       fontWeight: "600",
       letterSpacing: 0.5,

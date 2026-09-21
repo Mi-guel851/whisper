@@ -90,7 +90,7 @@ function messagePreview(message: DirectMessage): string {
  *
  *   unlock the thread   40 coins, one time, unless you are friends
  *   send a photo        10 coins
- *   send a voice note    5 coins
+ *   send a voice note   20 coins (the deployed native RPC charge)
  *
  * Every one of those is enforced by the database — `unlock_chat_with_coins`,
  * `spend_coins_for_image`, `send_voice_note` — and this screen only reflects
@@ -163,6 +163,17 @@ export default function Conversation() {
   const listRef = useRef<FlatList<Row>>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const recorder = useVoiceRecorder();
+
+  /* Stopping is asynchronous (and the five-minute safety cap can stop it
+     without a button tap), so the recorder exposes the finished file through a
+     one-shot slot. Consume it here and move the composer into its review state.
+     Without this bridge the old native panel simply returned to the text
+     composer and silently discarded the recording. */
+  useEffect(() => {
+    if (!recorder.completed) return;
+    const finished = recorder.consumeCompleted();
+    if (finished) setPendingVoice(finished);
+  }, [recorder.completed, recorder.consumeCompleted]);
 
   /* WHOSE CHAT THIS IS
 
@@ -545,6 +556,10 @@ export default function Conversation() {
       return;
     }
     if (!pendingVoice || !userId || sending) return;
+    if (balance !== null && balance < SEND_VOICE_COST) {
+      showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
+      return;
+    }
 
     setSending(true);
     const result = await sendVoiceNote({ conversationId, recording: pendingVoice });
@@ -561,7 +576,7 @@ export default function Conversation() {
     vibrate("success");
     showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-  }, [conversationId, pendingVoice, sending, showToast, userId]);
+  }, [balance, conversationId, pendingVoice, sending, showToast, userId]);
 
   /* -----------------------------------------------------------------------
      The 40-coin gate
@@ -1557,8 +1572,8 @@ const makeStyles = () => StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
-    backgroundColor: "rgba(255,255,255,0.07)",
+    borderColor: CHAT.chromeBorder,
+    backgroundColor: CHAT.ctrl,
   },
   blockStripButtonText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
 

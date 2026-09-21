@@ -67,7 +67,7 @@ export function HomeHero({ displayName, username }: { displayName?: string | nul
             <Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
           </Pressable>
           <Pressable style={styles.shareBtn} onPress={() => void share()} accessibilityRole="button" accessibilityLabel="Share my link">
-            <Ionicons name="share-social-outline" size={15} color="rgba(255,255,255,0.75)" />
+            <Ionicons name="share-social-outline" size={15} color={COLORS.textSoft} />
             <Text style={styles.shareText}>Share my link</Text>
           </Pressable>
         </View>

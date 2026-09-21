@@ -27,7 +27,7 @@ import AnnouncementPrompt from "@/components/AnnouncementPrompt";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider, useToast } from "@/lib/toast";
-import { COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GhostMark } from "@/components/Logo";
 
 // Keep native splash visible until JS is ready — prevents white flash
@@ -50,21 +50,10 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
   render() {
     if (this.state.error) {
       return (
-        <View style={errorStyles.container}>
-          <View style={errorStyles.iconWrap}>
-            <Ionicons name="warning-outline" size={28} color="#EF4444" />
-          </View>
-          <Text style={errorStyles.title}>Whisper hit a bump</Text>
-          <Text style={errorStyles.message}>{this.state.error.message || "Something went wrong. Try reopening the app."}</Text>
-          <Pressable
-            onPress={() => this.setState({ error: null })}
-            style={errorStyles.retry}
-            accessibilityRole="button"
-            accessibilityLabel="Try again"
-          >
-            <Text style={errorStyles.retryText}>Try again</Text>
-          </Pressable>
-        </View>
+        <ErrorFallback
+          message={this.state.error.message || "Something went wrong. Try reopening the app."}
+          onRetry={() => this.setState({ error: null })}
+        />
       );
     }
     return this.props.children;
@@ -209,13 +198,6 @@ function RootShell() {
   const { userId, loading } = useSession();
   const { ready: themeReady, resolvedTheme } = useTheme();
   const [launchReady, setLaunchReady] = useState(false);
-  const [pendingCallRoute, setPendingCallRoute] = useState<{
-    conversationId: string;
-    callerId: string;
-    callId: string;
-    callerName: string;
-    callerAvatar: string;
-  } | null>(null);
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
 
   useEffect(() => {
@@ -253,13 +235,9 @@ function RootShell() {
           void stashPendingRing(ring);
           emitIncomingCallRing(ring);
         }
-        setPendingCallRoute({
-          conversationId: hint.conversationId,
-          callerId: hint.callerId ?? "",
-          callId: hint.callId ?? "",
-          callerName: hint.callerName ?? "",
-          callerAvatar: hint.callerAvatar ?? "",
-        });
+        /* CallSessionProvider owns the single full-screen call shell. The
+           ring is emitted/stashed above; pushing a second /call route here
+           would mount two overlapping call surfaces for one notification. */
         return;
       }
       const navigate = () => {
@@ -278,12 +256,6 @@ function RootShell() {
       setTimeout(navigate, 260);
     });
   }, []);
-
-  useEffect(() => {
-    if (!pendingCallRoute || loading || !themeReady || !launchReady) return;
-    router.push({ pathname: "/call", params: pendingCallRoute });
-    setPendingCallRoute(null);
-  }, [launchReady, loading, pendingCallRoute, themeReady]);
 
   if (loading || !themeReady || !launchReady) {
     return (
@@ -467,27 +439,48 @@ const makeStyles = () =>
     center: { flex: 1, alignItems: "center", justifyContent: "center" },
   });
 
-const errorStyles = StyleSheet.create({
-  container: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#050508", gap: 12 },
+function ErrorFallback({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const styles = useStyles(makeErrorStyles);
+  return (
+    <View style={styles.container}>
+      <View style={styles.iconWrap}>
+        <Ionicons name="warning-outline" size={28} color={COLORS.danger} />
+      </View>
+      <Text style={styles.title}>Whisper hit a bump</Text>
+      <Text style={styles.message}>{message}</Text>
+      <Pressable
+        onPress={onRetry}
+        style={styles.retry}
+        accessibilityRole="button"
+        accessibilityLabel="Try again"
+      >
+        <Text style={styles.retryText}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const makeErrorStyles = () => StyleSheet.create({
+  container: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: COLORS.background, gap: 12 },
   iconWrap: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "rgba(239,68,68,0.12)",
+    backgroundColor: COLORS.dangerSoft,
     borderWidth: 1,
-    borderColor: "rgba(239,68,68,0.22)",
+    borderColor: GLASS.borderStrong,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
   },
-  title: { color: "#FFFFFF", fontSize: 19, fontWeight: "800", textAlign: "center", marginTop: 6 },
-  message: { color: "rgba(255,255,255,0.62)", fontSize: 13.5, lineHeight: 20, textAlign: "center", paddingHorizontal: 12 },
+  title: { color: COLORS.text, fontSize: 19, fontWeight: "800", textAlign: "center", marginTop: 6 },
+  message: { color: COLORS.muted, fontSize: 13.5, lineHeight: 20, textAlign: "center", paddingHorizontal: 12 },
   retry: {
     marginTop: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: COLORS.text,
     paddingHorizontal: 22,
     paddingVertical: 12,
     borderRadius: 999,
   },
-  retryText: { color: "#050508", fontWeight: "800", fontSize: 14 },
+  retryText: { color: COLORS.background, fontWeight: "800", fontSize: 14 },
 });

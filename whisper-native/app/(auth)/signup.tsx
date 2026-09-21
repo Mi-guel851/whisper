@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthBackground, GlowInput } from "@/components/ui";
 import { GhostGlow } from "@/components/Logo";
-import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
 import { signInWithGoogle, SIGNUPS_CLOSED, SIGNUP_GATE_COPY } from "@/lib/googleAuth";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
@@ -114,7 +114,7 @@ export default function Signup() {
         <View style={styles.root}>
             <AuthBackground />
             <View style={styles.gateContainer}>
-                <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+                <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                     <Text style={styles.cardTitle}>{SIGNUP_GATE_COPY.title}</Text>
                     <Text style={styles.gateBody}>{SIGNUP_GATE_COPY.body}</Text>
                     <Text style={styles.gateNote}>{SIGNUP_GATE_COPY.note}</Text>
@@ -141,7 +141,7 @@ export default function Signup() {
           </View>
 
           <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
-             <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+             <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                 <Text style={styles.cardTitle}>Create Account</Text>
 
                 <View style={styles.fields}>
@@ -171,7 +171,7 @@ export default function Signup() {
                         editable={!busy && !googleBusy}
                      />
                      <Pressable onPress={() => setHidePass(!hidePass)} style={styles.eye} hitSlop={12}>
-                        <Ionicons name={hidePass ? "eye-off" : "eye"} size={18} color="rgba(255,255,255,0.4)" />
+                        <Ionicons name={hidePass ? "eye-off" : "eye"} size={18} color={COLORS.muted} />
                      </Pressable>
                    </View>
                 </View>
@@ -218,30 +218,30 @@ export default function Signup() {
 }
 
 const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000" },
+  root: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
   brand: { alignItems: "center", marginBottom: 32, gap: 12 },
-  title: { color: "#FFFFFF", fontSize: 36, fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 16, fontWeight: "600", textAlign: "center" },
-  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },
-  card: { padding: 24, backgroundColor: "rgba(255,255,255,0.07)" },
-  cardTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
+  title: { color: COLORS.text, fontSize: 36, fontWeight: "900", letterSpacing: -1 },
+  subtitle: { color: COLORS.muted, fontSize: 16, fontWeight: "600", textAlign: "center" },
+  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border },
+  card: { padding: 24, backgroundColor: GLASS.card.bg },
+  cardTitle: { color: COLORS.text, fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
   fields: { gap: 16 },
   eye: { position: "absolute", right: 12, bottom: 12 },
   signUpButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 24 },
-  signUpText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  signUpText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 24 },
-  line: { flex: 1, height: 1, backgroundColor: "rgba(255,255,255,0.1)" },
-  dividerText: { color: "rgba(255,255,255,0.3)", fontSize: 12, fontWeight: "800" },
+  line: { flex: 1, height: 1, backgroundColor: COLORS.border },
+  dividerText: { color: COLORS.subtle, fontSize: 12, fontWeight: "800" },
   googleButton: { height: 56, borderRadius: 16, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   googleText: { color: "#000000", fontSize: 15, fontWeight: "700" },
-  terms: { color: "rgba(255,255,255,0.4)", fontSize: 11, textAlign: "center", marginTop: 24, lineHeight: 16 },
+  terms: { color: COLORS.muted, fontSize: 11, textAlign: "center", marginTop: 24, lineHeight: 16 },
   loginLink: { alignItems: "center", marginTop: 20 },
-  loginLinkText: { color: "rgba(255,255,255,0.4)", fontSize: 14 },
+  loginLinkText: { color: COLORS.muted, fontSize: 14 },
   link: { color: COLORS.cyan, fontWeight: "700" },
   gateContainer: { flex: 1, justifyContent: "center", padding: 24 },
-  gateBody: { color: "#FFFFFF", fontSize: 16, textAlign: "center", marginBottom: 12, lineHeight: 22 },
-  gateNote: { color: "rgba(255,255,255,0.5)", fontSize: 14, textAlign: "center", marginBottom: 24 },
+  gateBody: { color: COLORS.text, fontSize: 16, textAlign: "center", marginBottom: 12, lineHeight: 22 },
+  gateNote: { color: COLORS.muted, fontSize: 14, textAlign: "center", marginBottom: 24 },
   loginButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  loginText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  loginText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
 });

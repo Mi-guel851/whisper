@@ -1,3 +1,4 @@
+import { router, useSegments } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler } from "react-native";
 
@@ -10,8 +11,8 @@ import {
 import { useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { RTCView } from "@/lib/calls/webrtcStub";
 
-import IncomingCallOverlay from "./IncomingCallOverlay";
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
 
@@ -86,11 +87,30 @@ function isFresh(ring: Ring): boolean {
   return Date.now() - ring.createdAt < RING_WINDOW_MS;
 }
 
+/**
+ * `RTCView` is deliberately owned by the provider, not the expanded sheet.
+ * That keeps the remote audio track attached while the user minimizes the
+ * call and navigates through the app; the view is audio-only and effectively
+ * invisible, while the sheet/pill remains the visual surface.
+ */
+function CallAudioBridge({ streamUrl }: { streamUrl: string | null }) {
+  if (!streamUrl) return null;
+  return (
+    <RTCView
+      streamURL={streamUrl}
+      pointerEvents="none"
+      style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0 }}
+    />
+  );
+}
+
 export default function CallSessionProvider() {
   const { userId } = useSession();
   const { showToast } = useToast();
 
   const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot);
+  const segments = useSegments();
+  const isDedicatedCallRoute = segments.some((segment) => segment === "call");
 
   /** The `notifications` row this overlay came from, if any. A DELETE payload
       carries nothing but the primary key, so the id is the only honest key. */
@@ -289,6 +309,17 @@ export default function CallSessionProvider() {
   const toggleSpeaker = useCallback(() => void callSession.toggleSpeaker(), []);
   const expand = useCallback(() => callSession.setMinimized(false), []);
   const minimize = useCallback(() => callSession.setMinimized(true), []);
+  const sendMessage = useCallback(() => {
+    if (!call.conversationId) return;
+    callSession.setMinimized(true);
+    router.push({
+      pathname: "/conversation",
+      params: {
+        conversationId: call.conversationId,
+        ...(call.peerId ? { otherId: call.peerId } : {}),
+      },
+    });
+  }, [call.conversationId, call.peerId]);
 
   /* The ring is a modal interruption with no backdrop to tap: Android's back
      gesture declines, the same "make it stop" job the web gives to Escape. */
@@ -305,24 +336,26 @@ export default function CallSessionProvider() {
   /* Surfaces                                                          */
   /* ---------------------------------------------------------------- */
 
-  const activeStatus =
-    call.status === "outgoing" || call.status === "connecting" || call.status === "in_call"
+  const sheetStatus = call.status === "idle" ? null : call.status;
+  const pillStatus =
+    call.status === "outgoing" ||
+    call.status === "connecting" ||
+    call.status === "reconnecting" ||
+    call.status === "in_call"
       ? call.status
       : null;
 
-  if (call.status === "idle") return null;
+  if (!sheetStatus) return null;
 
   return (
     <>
-      {call.status === "incoming" ? (
-        <IncomingCallOverlay name={name} avatarUrl={avatarUrl} onAccept={accept} onDecline={decline} />
-      ) : null}
+      <CallAudioBridge streamUrl={call.remoteStreamUrl} />
 
-      {activeStatus && call.minimized ? (
+      {!isDedicatedCallRoute && pillStatus && call.minimized ? (
         <InCallPill
           name={name}
           avatarUrl={avatarUrl}
-          status={activeStatus}
+          status={pillStatus}
           startedAt={call.startedAt}
           muted={call.muted}
           onExpand={expand}
@@ -331,19 +364,24 @@ export default function CallSessionProvider() {
         />
       ) : null}
 
-      {activeStatus && !call.minimized ? (
+      {/* One web-parity shell owns the ring and every live state. Accepting a
+          call changes the status and action band; it does not switch to a
+          second overlay with a different layout. */}
+      {!isDedicatedCallRoute && (call.status === "incoming" || !call.minimized) ? (
         <InCallSheet
           name={name}
           avatarUrl={avatarUrl}
-          status={activeStatus}
+          status={sheetStatus}
           startedAt={call.startedAt}
           muted={call.muted}
           speakerSupported={call.speakerSupported}
           speakerOn={call.speakerOn}
-          remoteStreamUrl={call.remoteStreamUrl}
           onToggleMute={toggleMute}
           onToggleSpeaker={toggleSpeaker}
+          onSendMessage={sendMessage}
           onHangUp={hangUp}
+          onAccept={accept}
+          onDecline={decline}
           onMinimize={minimize}
         />
       ) : null}

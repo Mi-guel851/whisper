@@ -3,7 +3,6 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import React, { useEffect } from "react";
 import {
-  Dimensions,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,8 +13,6 @@ import {
   View,
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
@@ -50,15 +47,12 @@ export function Sheet({
   subtitle?: string;
   children: React.ReactNode;
   dismissable?: boolean;
-  /** "center" = modal dialog (pops in the middle — the default);
-      "bottom" = legacy action sheet (slides up), kept for callers that ask. */
-  variant?: "bottom" | "center";
+  /** All native sheets are centered glass dialogs; bottom-sheet motion is not used. */
+  variant?: "center";
 }) {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const progress = useSharedValue(0);
   const [mounted, setMounted] = React.useState(visible);
-  const height = Dimensions.get("window").height;
 
   useEffect(() => {
     if (visible) {
@@ -72,18 +66,10 @@ export function Sheet({
   }, [visible, progress]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
-  const sheetStyle = useAnimatedStyle(() => {
-    if (variant === "center") {
-      return {
-        opacity: progress.value,
-        transform: [{ scale: 0.92 + progress.value * 0.08 }],
-      };
-    }
-    return {
-      transform: [{ translateY: (1 - progress.value) * Math.min(440, height * 0.56) }],
-      opacity: progress.value,
-    };
-  });
+  const sheetStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: 0.92 + progress.value * 0.08 }],
+  }));
 
   if (!mounted) return null;
 
@@ -105,7 +91,7 @@ export function Sheet({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         pointerEvents="box-none"
       >
-        <View style={[styles.root, variant === "center" && { justifyContent: "center" }]}>
+        <View style={styles.root}>
           <Animated.View style={[styles.backdrop, backdropStyle]}>
             <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={[StyleSheet.absoluteFill, isDark ? { backgroundColor: "rgba(2,2,10,0.44)" } : { backgroundColor: "rgba(22,23,44,0.32)" }]} />
@@ -114,29 +100,26 @@ export function Sheet({
 
           <Animated.View
             style={[
-              variant === "center" ? styles.dialogWrap : styles.sheetWrap,
+              styles.dialogWrap,
               sheetStyle,
               {
-                paddingBottom: variant === "center" ? 0 : Math.max(insets.bottom, 12),
+                paddingBottom: 0,
                 backgroundColor: surfaceBackground,
                 borderColor: surfaceBorder,
               },
             ]}
           >
-            <BlurView intensity={strong.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[StyleSheet.absoluteFill, { borderRadius: variant === "center" ? RADIUS.xxl : 0, borderTopLeftRadius: RADIUS.xxl, borderTopRightRadius: RADIUS.xxl, overflow: "hidden" }]} />
-            {/* handle — bottom sheets only */}
-            {variant === "bottom" ? (
-              <View style={styles.grabberWrap} pointerEvents={dismissable ? "auto" : "none"}>
-                <Pressable onPress={dismissable ? onClose : undefined} style={styles.grabberHit} accessibilityLabel="Dismiss">
-                  <View style={styles.grabber} />
-                </Pressable>
-              </View>
-            ) : null}
+            <BlurView
+              intensity={strong.blurIntensity}
+              tint={GLASS.tint}
+              experimentalBlurMethod={BLUR_METHOD}
+              style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, overflow: "hidden" }]}
+            />
 
             {title || subtitle ? (
               <View style={styles.headerBlock}>
                 <View style={styles.header}>
-                  <Text style={[styles.title, variant === "center" && styles.titleDialog]} numberOfLines={2}>
+                  <Text style={[styles.title, styles.titleDialog]} numberOfLines={2}>
                     {title}
                   </Text>
                   {dismissable && (
@@ -221,7 +204,7 @@ export function SheetRow({
 }) {
   const styles = useStyles(makeStyles);
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: "rgba(255,255,255,0.06)" }}>
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: GLASS.buttonSecondary.border }}>
       <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
         <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.violet} />
       </View>
@@ -243,7 +226,7 @@ export function SheetRow({
 const makeStyles = () =>
   StyleSheet.create({
     kav: { flex: 1 },
-    root: { flex: 1, justifyContent: "flex-end" },
+    root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
     dialogWrap: {
       alignSelf: "center",
       width: "86%",
@@ -262,19 +245,6 @@ const makeStyles = () =>
       elevation: 24,
     },
     backdrop: { ...StyleSheet.absoluteFillObject },
-    sheetWrap: {
-      borderTopLeftRadius: RADIUS.xxl,
-      borderTopRightRadius: RADIUS.xxl,
-      borderWidth: 1,
-      borderBottomWidth: 0,
-      paddingHorizontal: 16,
-      paddingTop: 6,
-      maxHeight: "78%",
-      overflow: "hidden",
-    },
-    grabberWrap: { alignItems: "center", paddingVertical: 4, zIndex: 2 },
-    grabberHit: { paddingHorizontal: 24, paddingVertical: 5 },
-    grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.16)", opacity: 0 },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 4, paddingTop: 2, zIndex: 1, gap: 12 },
     headerBlock: { paddingBottom: 10, paddingTop: 2, zIndex: 1 },
     title: { color: COLORS.text, fontSize: 16, fontWeight: "800", letterSpacing: -0.2, flex: 1 },
@@ -289,13 +259,13 @@ const makeStyles = () =>
     actions: { flexDirection: "row", gap: 10, paddingTop: 2 },
     action: { flex: 1, height: 46, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center", borderWidth: 1 },
     actionGhost: { backgroundColor: GLASS.buttonSecondary.bg, borderColor: GLASS.buttonSecondary.border },
-    actionPrimary: { backgroundColor: "rgba(34,211,238,0.14)", borderColor: "rgba(34,211,238,0.18)" },
-    actionDanger: { backgroundColor: "rgba(239,68,68,0.14)", borderColor: "rgba(239,68,68,0.2)" },
+    actionPrimary: { backgroundColor: COLORS.cyanSoft, borderColor: COLORS.borderStrong },
+    actionDanger: { backgroundColor: COLORS.dangerSoft, borderColor: COLORS.borderStrong },
     actionGhostText: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
     actionText: { fontSize: 14.5, fontWeight: "800" },
     row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, minHeight: 44 },
-    rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: "rgba(139,92,246,0.12)", alignItems: "center", justifyContent: "center" },
-    rowIconDanger: { backgroundColor: "rgba(239,68,68,0.12)" },
+    rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: COLORS.cyanSoft, alignItems: "center", justifyContent: "center" },
+    rowIconDanger: { backgroundColor: COLORS.dangerSoft },
     rowText: { flex: 1, gap: 1 },
     rowLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "600" },
     rowDetail: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "500" },

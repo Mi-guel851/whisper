@@ -23,16 +23,16 @@ export function StreakChip() {
   const { streak, checkIn, checkingIn, reward, dismissReward } = useWhisperStreak();
   const [rewardOpen, setRewardOpen] = useState(false);
 
-  if (!streak) return null;
-
-  const lit = streak.cycleDay >= 3;
-  const pending = !streak.checkedInToday;
-
   const handleCheckIn = useCallback(async () => {
     vibrate("tap");
     const earned = await checkIn();
     if (earned) setRewardOpen(true);
   }, [checkIn]);
+
+  if (!streak) return null;
+
+  const lit = streak.cycleDay >= 3;
+  const pending = !streak.checkedInToday;
 
   return (
     <>

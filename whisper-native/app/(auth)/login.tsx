@@ -102,7 +102,7 @@ export default function Login() {
           </View>
 
           <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
-             <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+             <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
                 <Text style={styles.cardTitle}>Login</Text>
 
                 <View style={styles.fields}>
@@ -124,7 +124,7 @@ export default function Login() {
                         editable={!busy && !googleBusy}
                      />
                      <Pressable onPress={() => setHidePass(!hidePass)} style={styles.eye} hitSlop={12}>
-                        <Ionicons name={hidePass ? "eye-off" : "eye"} size={18} color="rgba(255,255,255,0.4)" />
+                        <Ionicons name={hidePass ? "eye-off" : "eye"} size={18} color={COLORS.muted} />
                      </Pressable>
                    </View>
                 </View>
@@ -173,26 +173,26 @@ export default function Login() {
 }
 
 const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000" },
+  root: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
   brand: { alignItems: "center", marginBottom: 32, gap: 12 },
-  title: { color: "#FFFFFF", fontSize: 36, fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 16, fontWeight: "600" },
-  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },
-  card: { padding: 24, backgroundColor: "rgba(255,255,255,0.07)" },
-  cardTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
+  title: { color: COLORS.text, fontSize: 36, fontWeight: "900", letterSpacing: -1 },
+  subtitle: { color: COLORS.muted, fontSize: 16, fontWeight: "600" },
+  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border },
+  card: { padding: 24, backgroundColor: GLASS.card.bg },
+  cardTitle: { color: COLORS.text, fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
   fields: { gap: 16 },
   eye: { position: "absolute", right: 12, bottom: 12 },
   forgot: { alignSelf: "flex-end", marginTop: 12 },
   forgotText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
   loginButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 24 },
-  loginText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  loginText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 24 },
-  line: { flex: 1, height: 1, backgroundColor: "rgba(255,255,255,0.1)" },
-  dividerText: { color: "rgba(255,255,255,0.3)", fontSize: 12, fontWeight: "800" },
+  line: { flex: 1, height: 1, backgroundColor: COLORS.border },
+  dividerText: { color: COLORS.subtle, fontSize: 12, fontWeight: "800" },
   googleButton: { height: 56, borderRadius: 16, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   googleText: { color: "#000000", fontSize: 15, fontWeight: "700" },
   signupLink: { alignItems: "center", marginTop: 24 },
-  signupLinkText: { color: "rgba(255,255,255,0.4)", fontSize: 14 },
+  signupLinkText: { color: COLORS.muted, fontSize: 14 },
   link: { color: COLORS.cyan, fontWeight: "700" },
 });

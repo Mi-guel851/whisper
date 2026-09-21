@@ -464,7 +464,7 @@ const makeStyles = () =>
       borderRadius: 15,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.05)",
+      backgroundColor: FILLS[1],
       borderWidth: 1,
       borderColor: COLORS.hairlineStrong,
     },

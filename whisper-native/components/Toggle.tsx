@@ -10,7 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The switch.
@@ -41,7 +41,7 @@ export function Toggle({
     backgroundColor: interpolateColor(
       progress.value,
       [0, 1],
-      ["rgba(255,255,255,0.12)", "rgba(34,211,238,0.35)"]
+      [FILLS[2], COLORS.cyanSoft]
     ),
   }));
 

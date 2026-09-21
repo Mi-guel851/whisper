@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { AUTH } from "./tokens";
+import { COLORS, GLASS } from "@/lib/theme";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -66,6 +67,7 @@ function Bokeh({
 
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
   const reduced = useReducedMotion();
+  const isDark = GLASS.tint === "dark";
   /* Unique per mount: two auth screens are on screen at once during a
      transition, and both would otherwise declare the same gradient id. */
   const centreId = useMemo(() => {
@@ -122,7 +124,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
       importantForAccessibility="no-hide-descendants"
     >
       <LinearGradient
-        colors={[AUTH.backgroundTop, AUTH.backgroundBottom]}
+        colors={isDark ? [AUTH.backgroundTop, AUTH.backgroundBottom] : [COLORS.backgroundDeep, COLORS.background]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -132,8 +134,8 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
         <Defs>
           <RadialGradient id={centreId} cx="50%" cy="40%" r="62%">
-            <Stop offset="0" stopColor={AUTH.violet} stopOpacity="0.24" />
-            <Stop offset="0.6" stopColor={AUTH.violet} stopOpacity="0.07" />
+            <Stop offset="0" stopColor={isDark ? AUTH.violet : COLORS.violet} stopOpacity={isDark ? "0.24" : "0.12"} />
+            <Stop offset="0.6" stopColor={isDark ? AUTH.violet : COLORS.violet} stopOpacity={isDark ? "0.07" : "0.04"} />
             <Stop offset="1" stopColor={AUTH.violet} stopOpacity="0" />
           </RadialGradient>
         </Defs>
@@ -186,7 +188,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
 
       {vignette ? (
         <LinearGradient
-          colors={["rgba(5,2,8,0)", "rgba(5,2,8,0.35)", AUTH.vignette]}
+          colors={isDark ? ["rgba(5,2,8,0)", "rgba(5,2,8,0.35)", AUTH.vignette] : ["rgba(242,244,251,0)", "rgba(22,23,44,0.04)", "rgba(22,23,44,0.10)"]}
           locations={[0, 0.55, 1]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}

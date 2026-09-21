@@ -38,6 +38,7 @@ export function AuthHeading({
   align?: "left" | "center";
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[align === "center" && styles.centered, style]}>
       <Text style={[styles.title, { fontSize: size }, align === "center" && styles.centeredText]}>
@@ -56,6 +57,7 @@ export function AuthHeading({
 
 /** The thin rule with "or" in the middle, between the two doors. */
 export function AuthDivider({ label = "or", style }: { label?: string; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.dividerRow, style]}>
       <View style={styles.dividerLine} />
@@ -84,6 +86,7 @@ export function AuthSwap({
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.swapRow, style]}>
       <Text style={styles.swapText}>{text}</Text>
@@ -123,6 +126,7 @@ export function TermsLine({
   privacyLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.termsRow, style]}>
       <Text style={styles.termsText}>{lead}</Text>
@@ -163,9 +167,10 @@ export function AuthBanner({
   icon?: keyof typeof Ionicons.glyphMap;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles(makeStyles);
   const palette =
     tone === "error"
-      ? { bg: "rgba(239,68,68,0.10)", border: "rgba(239,68,68,0.22)", text: "#FCA5A5", glyph: COLORS.danger }
+      ? { bg: "rgba(239,68,68,0.10)", border: "rgba(239,68,68,0.22)", text: COLORS.danger, glyph: COLORS.danger }
       : tone === "warning"
         ? { bg: "rgba(245,158,11,0.10)", border: "rgba(245,158,11,0.28)", text: COLORS.warning, glyph: COLORS.warning }
         : { bg: "rgba(34,211,238,0.08)", border: "rgba(34,211,238,0.20)", text: COLORS.cyan, glyph: COLORS.cyan };
@@ -197,6 +202,7 @@ export function AuthBackButton({
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles(makeStyles);
   return (
     <Pressable
       /* No tick here on purpose: the app's other back buttons (legal, help,
@@ -213,7 +219,7 @@ export function AuthBackButton({
       style={({ pressed }) => [styles.back, pressed && styles.backPressed, style]}
     >
       <View style={styles.backCircle}>
-        <Ionicons name="chevron-back" size={17} color={AUTH.textOnAuth} />
+        <Ionicons name="chevron-back" size={17} color={COLORS.text} />
       </View>
       <Text style={styles.backText}>{label}</Text>
     </Pressable>
@@ -271,18 +277,18 @@ export function PickerField({
 /* Styles                                                              */
 /* ------------------------------------------------------------------ */
 
-const styles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   centered: { alignItems: "center" },
   centeredText: { textAlign: "center" },
 
   title: {
-    color: AUTH.textOnAuth,
+    color: COLORS.text,
     fontWeight: "700",
     letterSpacing: -0.4,
     lineHeight: 30,
   },
   subtitle: {
-    color: AUTH.textOnAuth,
+    color: COLORS.text,
     opacity: 0.5,
     fontSize: AUTH.subtitleSize,
     fontWeight: "500",
@@ -294,10 +300,10 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: AUTH.ghostBorder,
+    backgroundColor: COLORS.border,
   },
   dividerLabel: {
-    color: "rgba(255,255,255,0.45)",
+    color: COLORS.muted,
     fontSize: 12,
     fontWeight: "600",
     textTransform: "lowercase",
@@ -311,7 +317,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   swapText: {
-    color: AUTH.textOnAuth,
+    color: COLORS.text,
     opacity: 0.55,
     fontSize: AUTH.subtitleSize + 0.5,
     fontWeight: "500",
@@ -329,7 +335,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   termsText: {
-    color: "rgba(255,255,255,0.38)",
+    color: COLORS.subtle,
     fontSize: 11,
     lineHeight: 16,
   },
@@ -366,12 +372,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
+    borderColor: GLASS.border,
   },
   backText: {
-    color: "rgba(255,255,255,0.7)",
+    color: COLORS.muted,
     fontSize: 13,
     fontWeight: "600",
   },

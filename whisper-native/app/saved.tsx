@@ -1,15 +1,16 @@
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
 
+import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { IconButton } from "@/components/GradientButton";
 import { EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { COLORS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
-import { fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { apiBase, fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
@@ -43,6 +44,8 @@ export default function Saved() {
     liked,
     likeCounts,
     replyCounts,
+    reposted,
+    repostCounts,
     imageStates,
     imageUris,
     pollCounts,
@@ -51,7 +54,9 @@ export default function Saved() {
     savedIds,
     savesAvailable,
     seed,
+    markReposts,
     toggleLike,
+    toggleRepost,
     vote,
     openPhoto,
     toggleSaved,
@@ -67,6 +72,7 @@ export default function Saved() {
   const [hasMore, setHasMore] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
+  const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
   const [tipPost, setTipPost] = useState<FeedPost | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
 
@@ -96,6 +102,7 @@ export default function Saved() {
         /* The freshly arrived page seeds the engagement state: the server's
            counts for this viewer win over anything optimistic. */
         seed(page.rows, userId ?? "");
+        void markReposts(page.rows);
         setHasMore(page.hasMore);
       } catch (error) {
         console.warn("[saved] load failed:", error);
@@ -107,7 +114,7 @@ export default function Saved() {
         setLoadingMore(false);
       }
     },
-    [seed, showToast, userId]
+    [markReposts, seed, showToast, userId]
   );
 
   useFocusEffect(
@@ -157,6 +164,27 @@ export default function Saved() {
     void load({ reset: false, offset: rowsRef.current.length });
   };
 
+  const openAuthor = useCallback((post: FeedPost) => {
+    router.push(
+      post.author_id === userId
+        ? "/profile"
+        : { pathname: "/u", params: { userId: post.author_id } }
+    );
+  }, [userId]);
+
+  const openAnalytics = useCallback((post: FeedPost) => {
+    setAnalyticsPost(post);
+  }, []);
+
+  const sharePost = useCallback(async (post: FeedPost) => {
+    const url = `${apiBase()}/public-feed?post=${post.id}`;
+    try {
+      await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
+    } catch {
+      /* dismissed */
+    }
+  }, []);
+
   return (
     <Screen padded={false} edges={["left", "right"]}>
       <FlatList
@@ -202,17 +230,24 @@ export default function Saved() {
             liked={Boolean(liked[item.id])}
             likeCount={likeCounts[item.id] ?? 0}
             replyCount={replyCounts[item.id] ?? 0}
+            reposted={Boolean(reposted[item.id])}
+            repostCount={repostCounts[item.id] ?? 0}
             imageState={imageStates[item.id] ?? "locked"}
             openImageUri={imageUris[item.id] ?? null}
             pollCounts={pollCounts[item.id]}
             pollChoice={pollChoices[item.id] ?? null}
             pollPending={Boolean(pollPending[item.id])}
             onToggleLike={() => void toggleLike(item)}
+            onToggleRepost={() => void toggleRepost(item)}
             onVote={(index: number) => void vote(item, index)}
             onOpenGallery={() => void openPhoto(item)}
             onOpenThread={() =>
               router.push({ pathname: "/whisper-detail", params: { postId: item.id } })
             }
+            onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
+            onOpenAuthor={() => openAuthor(item)}
+            onOpenAnalytics={openAnalytics}
+            onShare={() => void sharePost(item)}
             onOpenMenu={() => setMenuPost(item)}
             saved={savesAvailable ? Boolean(savedIds[item.id] ?? true) : null}
             onToggleSave={() => void unsave(item)}
@@ -300,6 +335,15 @@ export default function Saved() {
           </View>
         )}
       </Sheet>
+
+      <FeedAnalyticsSheet
+        post={analyticsPost}
+        likes={analyticsPost ? likeCounts[analyticsPost.id] ?? analyticsPost.like_count ?? 0 : 0}
+        replies={analyticsPost ? replyCounts[analyticsPost.id] ?? analyticsPost.reply_count ?? 0 : 0}
+        reposts={analyticsPost ? repostCounts[analyticsPost.id] ?? 0 : 0}
+        saved={analyticsPost ? Boolean(savedIds[analyticsPost.id] ?? true) : null}
+        onClose={() => setAnalyticsPost(null)}
+      />
 
       <CoinTipSheet
         visible={Boolean(tipPost)}

@@ -177,6 +177,7 @@ export function useFeedEngagement(viewerId: string | null) {
       if (!viewerId || pollPending[post.id]) return;
 
       const previous = pollChoices[post.id] ?? null;
+      const previousCounts = [...(pollCounts[post.id] ?? post.poll_counts ?? [])];
       setPollPending((value) => ({ ...value, [post.id]: true }));
       setPollChoices((value) => ({ ...value, [post.id]: optionIndex }));
       setPollCounts((value) => ({
@@ -199,10 +200,11 @@ export function useFeedEngagement(viewerId: string | null) {
           else next[post.id] = previous;
           return next;
         });
+        setPollCounts((value) => ({ ...value, [post.id]: previousCounts }));
         showToast("Couldn't record that vote.", { variant: "error" });
       }
     },
-    [pollChoices, pollPending, showToast, viewerId]
+    [pollChoices, pollCounts, pollPending, showToast, viewerId]
   );
 
   const openPhoto = useCallback(

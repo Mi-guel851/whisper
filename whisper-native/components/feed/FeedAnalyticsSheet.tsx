@@ -1,0 +1,170 @@
+import { Ionicons } from "@expo/vector-icons";
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { Sheet } from "@/components/Sheet";
+import { formatFullCount } from "@/lib/format";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import type { FeedPost } from "@/lib/types";
+
+type FeedAnalyticsSheetProps = {
+  post: FeedPost | null;
+  likes: number;
+  replies: number;
+  reposts: number;
+  saved: boolean | null;
+  onClose: () => void;
+};
+
+function postDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · ${date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })}`;
+}
+
+/**
+ * Per-post engagement, matching the web's compact analytics sheet rather than
+ * sending a tap to the account-wide dashboard. The post stays in context while
+ * the private save state remains the only save number exposed.
+ */
+export function FeedAnalyticsSheet({
+  post,
+  likes,
+  replies,
+  reposts,
+  saved,
+  onClose,
+}: FeedAnalyticsSheetProps) {
+  const styles = useStyles(makeStyles);
+  const views = post?.view_count ?? 0;
+  const denominator = Math.max(views, 0);
+  const rate = denominator > 0 ? ((likes + replies + reposts) / denominator) * 100 : 0;
+  const rows = [
+    { icon: "eye-outline" as const, label: "Views", value: views },
+    { icon: "heart-outline" as const, label: "Likes", value: likes },
+    { icon: "chatbubble-outline" as const, label: "Replies", value: replies },
+    { icon: "repeat-outline" as const, label: "Reposts", value: reposts },
+  ];
+
+  return (
+    <Sheet visible={Boolean(post)} onClose={onClose} title="Analytics">
+      {post ? (
+        <View style={styles.body}>
+          <Text style={styles.excerpt} numberOfLines={2}>{post.body.slice(0, 160)}</Text>
+          <Text style={styles.date}>{postDate(post.created_at)}</Text>
+
+          <View style={styles.metricList} accessibilityLabel="Engagement totals">
+            {rows.map((row, index) => (
+              <View key={row.label} style={[styles.metricRow, index > 0 && styles.metricDivider]}>
+                <View style={styles.metricIcon}>
+                  <Ionicons name={row.icon} size={14} color={COLORS.purple} />
+                </View>
+                <Text style={styles.metricLabel}>{row.label}</Text>
+                <Text style={styles.metricValue}>{formatFullCount(row.value)}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.rateCard}>
+            <View style={styles.rateIcon}>
+              <Ionicons name="stats-chart-outline" size={14} color={COLORS.contrast} />
+            </View>
+            <View style={styles.rateCopy}>
+              <View style={styles.rateHeading}>
+                <Text style={styles.rateValue}>{rate.toFixed(1)}%</Text>
+                <Text style={styles.rateLabel}>ENGAGEMENT RATE</Text>
+              </View>
+              <Text style={styles.rateHint}>Likes, replies and reposts divided by views.</Text>
+            </View>
+          </View>
+
+          {saved !== null ? (
+            <View style={styles.savedRow}>
+              <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={14} color={COLORS.muted} />
+              <Text style={styles.savedText}>{saved ? "Saved by you" : "Not saved by you"}</Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.closeText}>Close</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </Sheet>
+  );
+}
+
+const makeStyles = () => StyleSheet.create({
+  body: { paddingTop: 2, paddingBottom: 6 },
+  excerpt: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: 20, fontWeight: "500" },
+  date: { color: COLORS.muted, fontSize: 11, fontWeight: "600", marginTop: 4, letterSpacing: 0.2 },
+  metricList: {
+    marginTop: 16,
+    overflow: "hidden",
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: FILLS[1],
+  },
+  metricRow: { minHeight: 66, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
+  metricDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: GLASS.border },
+  metricIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.cyanSoft,
+  },
+  metricLabel: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
+  metricValue: { color: COLORS.text, fontSize: 13.5, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  rateCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: COLORS.cyanSoft,
+  },
+  rateIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.text,
+  },
+  rateCopy: { flex: 1 },
+  rateHeading: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  rateValue: { color: COLORS.text, fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  rateLabel: { color: COLORS.muted, fontSize: 11.5, fontWeight: "800", letterSpacing: 0.7 },
+  rateHint: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16, marginTop: 2 },
+  savedRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 12, paddingHorizontal: 2 },
+  savedText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "600" },
+  closeButton: {
+    height: 44,
+    marginTop: 16,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: GLASS.buttonSecondary.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  pressed: { opacity: 0.78, transform: [{ scale: 0.99 }] },
+});
+
+export default FeedAnalyticsSheet;

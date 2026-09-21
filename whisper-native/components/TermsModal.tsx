@@ -1,13 +1,15 @@
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { supabase } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The "Before you whisper..." modal — the native port of the web app's
@@ -61,7 +63,13 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => {}}>
       <View style={styles.scrim}>
-        <Animated.View entering={FadeInDown.duration(320)} exiting={FadeOutDown.duration(200)} style={styles.card}>
+        <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} style={styles.card}>
+          <BlurView
+            intensity={GLASS_LEVELS.strong.blurIntensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={styles.glass}
+          />
           <View style={styles.head}>
             <View style={styles.markWrap}>
               <GhostMark size={34} />
@@ -102,7 +110,7 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.85)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.62)" : "rgba(22,23,44,0.24)",
       alignItems: "center",
       justifyContent: "center",
       padding: 20,
@@ -113,8 +121,13 @@ const makeStyles = () =>
       borderRadius: RADIUS.xxxl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
+      backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
       padding: 28,
+      overflow: "hidden",
+    },
+    glass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: RADIUS.xxxl,
     },
     head: { alignItems: "center", gap: 8 },
     markWrap: {

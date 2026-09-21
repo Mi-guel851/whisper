@@ -135,6 +135,10 @@ export default function CreatorConsole() {
   }, [clearImage, preparing, publishing, showToast]);
 
   const publish = useCallback(async () => {
+    if (access.state !== "yes") {
+      showToast("Only approved Whisper creator accounts can publish official posts.", { variant: "error" });
+      return;
+    }
     if (!canPublish || !session) return;
     setPublishing(true);
     let uploaded: UploadedAsset | null = null;
@@ -165,7 +169,7 @@ export default function CreatorConsole() {
     } finally {
       setPublishing(false);
     }
-  }, [canPublish, clearImage, image, session, showToast, trimmed]);
+  }, [access.state, canPublish, clearImage, image, session, showToast, trimmed]);
 
   const previewPost: FeedPost | null =
     trimmed.length > 0
