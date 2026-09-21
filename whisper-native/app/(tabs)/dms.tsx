@@ -20,6 +20,7 @@ import { Avatar } from "@/components/Avatar";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
+import { WhispersAi } from "@/components/WhispersAi";
 import { refreshBadges } from "@/lib/badges";
 import { BLUR_METHOD } from "@/lib/blur";
 import { UNLOCK_CHAT_COST } from "@/lib/coins";
@@ -353,6 +354,10 @@ export default function Dms() {
           )
         }
       />
+
+      {/* The inbox also exposes the app-wide assistant, matching the web's
+          fixed sparkle launcher above the bottom navigation. */}
+      <WhispersAi bottomOffset={TAB_BAR_SPACE - 4} />
     </Screen>
   );
 }
@@ -634,6 +639,9 @@ const makeStyles = () =>
       overflow: "hidden",
       backgroundColor: "#4A3FA8",
       paddingVertical: 14,
+      /* The web cancels the list shell's horizontal padding (`-mx-4`) so
+         Friends is a full-bleed rail while chat rows remain inset. */
+      marginHorizontal: -PAGE_INSET,
       marginBottom: 14,
     },
     stripHead: {
