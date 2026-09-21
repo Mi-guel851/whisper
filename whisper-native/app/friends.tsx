@@ -111,7 +111,7 @@ export default function Friends() {
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<Tab>(
-    TABS.some((entry) => entry.key === params.tab) ? (params.tab as Tab) : "friends"
+    TABS.some((entry) => entry.key === params.tab) ? (params.tab as Tab) : "discover"
   );
 
   const [loading, setLoading] = useState(true);
@@ -126,6 +126,7 @@ export default function Friends() {
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [related, setRelated] = useState<RelatedUserIds | null>(null);
   const [handle, setHandle] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [friendQuery, setFriendQuery] = useState("");
   const [friendSort, setFriendSort] = useState<FriendSort>("online");
   const [manageMode, setManageMode] = useState(false);
@@ -168,6 +169,14 @@ export default function Friends() {
       (a, b) => Number(onlineIds.has(b.friend_id)) - Number(onlineIds.has(a.friend_id)) || recency(b) - recency(a)
     );
   }, [friendQuery, friendSort, liveFriends, onlineIds]);
+  const visiblePeople = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    if (!needle) return people;
+    return people.filter((person) =>
+      [anonymousDisplayName(person.id), person.display_name ?? "", person.username ?? ""]
+        .some((value) => value.toLowerCase().includes(needle))
+    );
+  }, [people, searchQuery]);
   const liveRequests = useMemo(
     () =>
       [
@@ -559,54 +568,39 @@ export default function Friends() {
           </LinearGradient>
           <View style={styles.heroCopy}>
             <Text style={styles.heroTitle}>Friends</Text>
-            <Text style={styles.heroSubtitle} numberOfLines={2}>Connect anonymously, chat privately.</Text>
+            <Text style={styles.heroSubtitle} numberOfLines={2}>Meet Whisper users anonymously.</Text>
           </View>
         </View>
 
-        <View style={styles.statsRow}>
-          <View style={styles.statChip}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-            <View style={[styles.statIcon, styles.statIconPurple]}>
-              <Ionicons name="people-outline" size={15} color={COLORS.purple} />
-            </View>
-            <View style={styles.statCopy}>
-              <Text style={styles.statValue}>{liveFriends.length}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>Friends</Text>
-            </View>
-          </View>
-          <View style={styles.statChip}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-            <View style={[styles.statIcon, styles.statIconGreen]}>
-              <Ionicons name="radio-outline" size={15} color={COLORS.success} />
-            </View>
-            <View style={styles.statCopy}>
-              <Text style={styles.statValue}>{liveFriends.filter((row) => onlineIds.has(row.friend_id)).length}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>Online now</Text>
-            </View>
-          </View>
-          <View style={styles.statChip}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-            <View style={[styles.statIcon, styles.statIconAmber]}>
-              <Ionicons name="time-outline" size={15} color={COLORS.warning} />
-            </View>
-            <View style={styles.statCopy}>
-              <Text style={styles.statValue}>{requestCount}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>Pending</Text>
-            </View>
-          </View>
+        <View style={styles.statsRow} accessibilityRole="tablist">
+          {[
+            { value: liveFriends.length, label: liveFriends.length === 1 ? "friend" : "friends", color: COLORS.purple, tab: "friends" as Tab },
+            { value: liveFriends.filter((row) => onlineIds.has(row.friend_id)).length, label: "online", color: COLORS.success, tab: "active" as Tab },
+            { value: requestCount, label: requestCount === 1 ? "request" : "requests", color: COLORS.warning, tab: "requests" as Tab },
+          ].map((stat) => (
+            <Pressable
+              key={stat.tab}
+              onPress={() => setTab(stat.tab)}
+              style={[styles.statChip, tab === stat.tab && styles.statChipActive]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === stat.tab }}
+            >
+              <View style={[styles.statDot, { backgroundColor: stat.color, shadowColor: stat.color }]} />
+              <Text style={styles.statValue}>{stat.value}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>{stat.label}</Text>
+            </Pressable>
+          ))}
         </View>
       </View>
 
       <View style={styles.controlDeck}>
         <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-        {tab === "friends" ? (
-          <SearchField
-            value={friendQuery}
-            onChangeText={setFriendQuery}
-            placeholder="Search friends..."
-            style={styles.friendSearch}
-          />
-        ) : null}
+        <SearchField
+          value={tab === "friends" ? friendQuery : searchQuery}
+          onChangeText={tab === "friends" ? setFriendQuery : setSearchQuery}
+          placeholder={tab === "friends" ? "Search friends..." : "Search people..."}
+          style={styles.friendSearch}
+        />
         <View style={styles.tabs}>
           {TABS.map(({ key, label, icon }) => {
             const on = tab === key;
@@ -617,11 +611,19 @@ export default function Friends() {
                   vibrate();
                   setTab(key);
                 }}
-                style={[styles.tab, on && styles.tabOn]}
+                style={styles.tab}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={icon} size={15} color={on ? COLORS.text : COLORS.subtle} />
+                {on ? (
+                  <LinearGradient
+                    colors={["#A34DEB", "#E044A8"]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.tabGradient}
+                  />
+                ) : null}
+                <Ionicons name={icon} size={15} color={on ? "#ffffff" : COLORS.subtle} />
                 <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{label}</Text>
                 {key === "requests" && requestCount > 0 ? (
                   <View style={styles.tabBadge}>
@@ -941,12 +943,11 @@ export default function Friends() {
 
       {tab === "discover" ? (
         <FlatList
-          data={people}
+          data={visiblePeople}
           keyExtractor={(row) => row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListHeaderComponent={
-            <View style={{ gap: 12, marginBottom: 12 }}>
-              {/* Radar Section */}
+            <View style={styles.discoverHeader}>
               <FindMatchSection
                 state={matchState}
                 candidates={matchCandidates}
@@ -960,21 +961,9 @@ export default function Friends() {
                 busyId={busyId}
                 onlineIds={onlineIds}
               />
-
-              <View style={styles.addRow}>
-                <SearchField
-                  value={handle}
-                  onChangeText={setHandle}
-                  placeholder="Add by @username"
-                />
-                <GradientButton
-                  label="Add"
-                  icon="person-add-outline"
-                  size="sm"
-                  disabled={!handle.trim()}
-                  onPress={() => void addByHandle()}
-                  style={styles.addBtn}
-                />
+              <View style={styles.discoverSectionHeader}>
+                <Text style={styles.discoverSectionTitle}>People you may know</Text>
+                <Text style={styles.discoverSectionCount}>{visiblePeople.length} {visiblePeople.length === 1 ? "person" : "people"}</Text>
               </View>
             </View>
           }
@@ -992,53 +981,78 @@ export default function Friends() {
             )
           }
           ListFooterComponent={
-            hasMorePeople ? (
-              <GradientButton
-                label="Show more"
-                variant="glass"
-                loading={discoverLoading}
-                onPress={() => {
-                  if (related) void loadPeople(discoverPage + 1, related);
-                }}
-                style={styles.moreBtn}
-              />
-            ) : null
+            <View style={styles.discoverFooter}>
+              {hasMorePeople ? (
+                <GradientButton
+                  label="Show more"
+                  variant="glass"
+                  loading={discoverLoading}
+                  onPress={() => {
+                    if (related) void loadPeople(discoverPage + 1, related);
+                  }}
+                  style={styles.moreBtn}
+                />
+              ) : null}
+              <View style={styles.addRow}>
+                <SearchField
+                  value={handle}
+                  onChangeText={setHandle}
+                  placeholder="Add by @username"
+                />
+                <GradientButton
+                  label="Add"
+                  icon="person-add-outline"
+                  size="sm"
+                  disabled={!handle.trim()}
+                  onPress={() => void addByHandle()}
+                  style={styles.addBtn}
+                />
+              </View>
+            </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
+            const online = onlineIds.has(item.id);
             return (
-              <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-                <View style={styles.personRow}>
-                  <Avatar authorId={item.id} size={44} imageUrl={item.avatar_url} />
-                  <View style={styles.personText}>
-                    <AnonName userId={item.id} style={styles.personName} />
-                    <Text style={styles.personSub} numberOfLines={1}>
-                      {onlineIds.has(item.id) ? "Active now" : "Anonymous Whisper user"}
-                    </Text>
-                  </View>
-                  <Pressable onPress={() => setMenuTarget({ kind: "suggested", id: item.id })} hitSlop={10}>
-                    <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
-                  </Pressable>
+              <View style={[styles.discoverPersonRow, index === 0 && styles.discoverPersonRowFirst, index === visiblePeople.length - 1 && styles.discoverPersonRowLast]}>
+                <View>
+                  <Avatar authorId={item.id} size={48} imageUrl={item.avatar_url} />
+                  {online ? <View style={styles.discoverOnlineDot} /> : null}
                 </View>
-                <View style={styles.actions}>
-                  <GradientButton
-                    label="Add friend"
-                    icon="person-add-outline"
-                    size="sm"
+                <View style={styles.personText}>
+                  <AnonName userId={item.id} style={styles.personName} />
+                  <Text style={styles.personSub} numberOfLines={1}>
+                    {online ? "Active now" : "New on Whisper"}
+                  </Text>
+                </View>
+                <View style={styles.discoverRowActions}>
+                  <Pressable
                     onPress={() => void addFriend(item.id)}
-                    style={styles.actionBtn}
-                  />
-                  <GradientButton
-                    label="Profile"
-                    variant="glass"
-                    size="sm"
-                    onPress={() =>
-                      item.username
-                        ? router.push({ pathname: "/u", params: { username: item.username } })
-                        : undefined
-                    }
-                    style={styles.actionBtn}
-                  />
+                    disabled={busyId === item.id}
+                    style={styles.discoverAddButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${anonymousDisplayName(item.id)} as a friend`}
+                  >
+                    <LinearGradient
+                      colors={["#C54AF2", "#6B68F6"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    {busyId === item.id ? (
+                      <ActivityIndicator color={COLORS.contrast} size="small" />
+                    ) : (
+                      <Ionicons name="person-add-outline" size={18} color={COLORS.contrast} />
+                    )}
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setMenuTarget({ kind: "suggested", id: item.id })}
+                    style={styles.discoverMenuButton}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`More options for ${anonymousDisplayName(item.id)}`}
+                  >
+                    <Ionicons name="ellipsis-vertical" size={18} color={COLORS.muted} />
+                  </Pressable>
                 </View>
               </View>
             );
@@ -1165,18 +1179,24 @@ function FindMatchSection({
 
   if (state === "idle") {
     return (
-      <Pressable onPress={onScan}>
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.radarCard}>
-          <View style={styles.radarIcon}>
-            <Ionicons name="scan-outline" size={28} color={COLORS.cyan} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.radarTitle}>Find a Match</Text>
-            <Text style={styles.radarSub}>Scan for anonymous users in your region</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={COLORS.muted} />
-        </BlurView>
-      </Pressable>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.radarCard}>
+        <View style={styles.radarGlow} />
+        <View style={styles.radarIcon}>
+          <Ionicons name="scan-outline" size={24} color={COLORS.cyan} />
+        </View>
+        <View style={styles.radarCopy}>
+          <Text style={styles.radarTitle}>Find a Match</Text>
+          <Text style={styles.radarSub}>Sweep for people active in your region — your chosen country only, never a location.</Text>
+        </View>
+        <GradientButton
+          label="Scan"
+          icon="sparkles-outline"
+          size="sm"
+          fullWidth={false}
+          onPress={onScan}
+          style={styles.radarScanButton}
+        />
+      </BlurView>
     );
   }
 
@@ -1237,9 +1257,10 @@ function FriendsDock() {
     destination: string;
     badge?: number;
     ghost?: boolean;
+    active?: boolean;
   }[] = [
     { label: "Home", icon: "home-outline", destination: "/(tabs)/feed" },
-    { label: "Discover", icon: "compass-outline", destination: "/(tabs)/discover" },
+    { label: "Discover", icon: "compass-outline", destination: "/(tabs)/discover", active: true },
     { label: "Inbox", icon: "chatbubble-ellipses-outline", destination: "/(tabs)/dms", badge: badges.unreadMessages },
     { label: "Whispers", icon: "notifications-outline", destination: "/(tabs)/notifications", badge: badges.unreadWhispers + badges.unreadAlerts, ghost: true },
     { label: "Profile", icon: "person-outline", destination: "/(tabs)/profile" },
@@ -1262,12 +1283,12 @@ function FriendsDock() {
               vibrate();
               router.push(item.destination as never);
             }}
-            style={styles.dockItem}
+            style={[styles.dockItem, item.active && styles.dockItemActive]}
             accessibilityRole="button"
             accessibilityLabel={item.label}
           >
             <View style={styles.dockIconSlot}>
-              {item.ghost ? <GhostMark size={21} /> : <Ionicons name={item.icon} size={21} color={COLORS.muted} />}
+              {item.ghost ? <GhostMark size={21} /> : <Ionicons name={item.icon} size={21} color={item.active ? COLORS.purple : COLORS.muted} />}
               {item.label === "Whispers" && !item.badge ? <View style={styles.dockPersistentDot} /> : null}
               {item.badge ? (
                 <View style={styles.dockBadge}>
@@ -1275,7 +1296,8 @@ function FriendsDock() {
                 </View>
               ) : null}
             </View>
-            <Text style={styles.dockLabel}>{item.label}</Text>
+            <Text style={[styles.dockLabel, item.active && styles.dockLabelActive]}>{item.label}</Text>
+            {item.active ? <View style={styles.dockActiveLine} /> : null}
           </Pressable>
         ))}
       </BlurView>
@@ -1285,14 +1307,14 @@ function FriendsDock() {
 
 const makeStyles = () => StyleSheet.create({
   hero: {
-    minHeight: 244,
-    marginBottom: 12,
+    minHeight: 219,
+    marginHorizontal: -16,
+    marginBottom: 0,
     padding: 17,
-    borderRadius: 27,
-    borderWidth: 1,
-    borderColor: GLASS.borderStrong,
+    borderRadius: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: GLASS.border,
     overflow: "hidden",
-    ...CARD_SHADOW,
   },
   heroGlowLeft: {
     position: "absolute",
@@ -1347,39 +1369,38 @@ const makeStyles = () => StyleSheet.create({
   heroCopy: { flex: 1, gap: 4 },
   heroTitle: { color: COLORS.text, fontSize: 31, lineHeight: 36, fontWeight: "900", letterSpacing: -0.7 },
   heroSubtitle: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
-  statsRow: { flexDirection: "row", gap: 8, marginTop: 23 },
+  statsRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 23 },
   statChip: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 58,
+    flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 6,
-    borderRadius: 16,
-    backgroundColor: GLASS.card.bg,
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
     borderColor: GLASS.border,
-    overflow: "hidden",
   },
-  statIcon: { width: 25, height: 25, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  statIconPurple: { backgroundColor: "rgba(168,85,247,0.16)" },
-  statIconGreen: { backgroundColor: "rgba(34,197,94,0.15)" },
-  statIconAmber: { backgroundColor: "rgba(245,158,11,0.16)" },
-  statCopy: { flex: 1, minWidth: 0, flexShrink: 1 },
-  statValue: { color: COLORS.text, fontSize: 16, lineHeight: 18, fontWeight: "900" },
-  statLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "700", marginTop: 2 },
+  statChipActive: { backgroundColor: "rgba(139,92,246,0.14)", borderColor: "rgba(168,85,247,0.45)" },
+  statDot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  statValue: { color: COLORS.text, fontSize: 15, lineHeight: 18, fontWeight: "900" },
+  statLabel: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
   controlDeck: {
     gap: 10,
-    marginBottom: 8,
-    padding: 9,
-    borderRadius: 22,
-    backgroundColor: GLASS.card.bg,
-    borderWidth: 1,
-    borderColor: GLASS.border,
+    marginHorizontal: -16,
+    marginBottom: 0,
+    paddingHorizontal: 30,
+    paddingTop: 16,
+    paddingBottom: 20,
+    borderRadius: 0,
+    backgroundColor: "rgba(24,25,31,0.96)",
+    borderBottomWidth: 1,
+    borderBottomColor: GLASS.border,
     overflow: "hidden",
   },
-  friendSearch: { minHeight: 47, borderRadius: 15 },
+  friendSearch: { minHeight: 47, borderRadius: 999 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 12 },
   title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
@@ -1389,9 +1410,9 @@ const makeStyles = () => StyleSheet.create({
     gap: 3,
     padding: 3,
     borderRadius: RADIUS.md,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: "rgba(10,11,15,0.34)",
     borderWidth: 1,
-    borderColor: GLASS.border,
+    borderColor: "rgba(255,255,255,0.04)",
     marginBottom: 0,
   },
   tab: {
@@ -1400,10 +1421,13 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    paddingVertical: 9,
+    minHeight: 42,
+    paddingVertical: 5,
     paddingHorizontal: 0,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.xl,
+    overflow: "hidden",
   },
+  tabGradient: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.xl },
   tabOn: { backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   tabLabel: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "800" },
   tabLabelOn: { color: COLORS.text },
@@ -1447,9 +1471,12 @@ const makeStyles = () => StyleSheet.create({
   friendsDockWrap: { position: "absolute", left: -16, right: -16, bottom: 0, zIndex: 100 },
   friendsDockBar: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-around", overflow: "hidden", borderTopWidth: 1, borderTopColor: GLASS.border },
   friendsDockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tabBar.bg },
-  dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },
+  dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center", position: "relative" },
+  dockItemActive: { backgroundColor: "rgba(139,92,246,0.05)" },
   dockIconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
   dockLabel: { marginTop: 2, color: COLORS.muted, fontSize: 9.5, fontWeight: "700" },
+  dockLabelActive: { color: COLORS.purple },
+  dockActiveLine: { position: "absolute", bottom: 5, width: 27, height: 3, borderRadius: 2, backgroundColor: COLORS.cyan },
   dockPersistentDot: { position: "absolute", top: -1, right: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
   dockBadge: { position: "absolute", top: -7, right: -8, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.pink, borderWidth: 1, borderColor: COLORS.background },
   dockBadgeText: { color: COLORS.text, fontSize: 8, fontWeight: "900" },
@@ -1526,30 +1553,65 @@ const makeStyles = () => StyleSheet.create({
   actions: { flexDirection: "row", gap: 8 },
   actionBtn: { flex: 1 },
 
-  addRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  addBtn: {},
+  addRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
+  addBtn: { width: 82 },
   moreBtn: { marginTop: 6 },
+  discoverHeader: { gap: 18, marginBottom: 10 },
+  discoverSectionHeader: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 3 },
+  discoverSectionTitle: { color: COLORS.muted, fontSize: 13, fontWeight: "900", letterSpacing: 1.1, textTransform: "uppercase" },
+  discoverSectionCount: { color: COLORS.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 },
   discoverLoading: { padding: 30, alignItems: "center" },
-
-  radarCard: {
+  discoverFooter: { paddingBottom: TAB_BAR_SPACE + 24 },
+  discoverPeopleList: { overflow: "hidden", borderRadius: RADIUS.xl, borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.card.bg },
+  discoverPersonRow: {
+    minHeight: 82,
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
+    gap: 12,
+    paddingHorizontal: 13,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: GLASS.border,
+    borderBottomWidth: 1,
+    borderBottomColor: GLASS.border,
+    backgroundColor: GLASS.card.bg,
+  },
+  discoverPersonRowFirst: { borderTopWidth: 1, borderTopColor: GLASS.border, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
+  discoverPersonRowLast: { borderBottomLeftRadius: RADIUS.xl, borderBottomRightRadius: RADIUS.xl },
+  discoverRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  discoverAddButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", ...CARD_SHADOW },
+  discoverMenuButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: GLASS.border },
+  discoverOnlineDot: { position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.success },
+
+  radarCard: {
+    minHeight: 92,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    gap: 14,
+    backgroundColor: GLASS.background,
+    gap: 12,
+    overflow: "hidden",
   },
+  radarGlow: { position: "absolute", right: -65, bottom: -65, width: 170, height: 170, borderRadius: 85, backgroundColor: "rgba(34,211,238,0.18)" },
   radarIcon: {
     width: 48,
     height: 48,
-    borderRadius: 24,
-    backgroundColor: COLORS.cyanSoft,
+    borderRadius: 15,
+    backgroundColor: "rgba(34,211,238,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(34,211,238,0.3)",
     alignItems: "center",
     justifyContent: "center",
   },
+  radarCopy: { flex: 1, minWidth: 0, gap: 3 },
   radarTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-  radarSub: { color: COLORS.muted, fontSize: 12.5, marginTop: 2 },
+  radarSub: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16 },
+  radarScanButton: { minWidth: 78 },
+
 
   resultsCard: {
     padding: 16,
