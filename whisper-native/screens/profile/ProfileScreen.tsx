@@ -80,10 +80,10 @@ import type { FeedPost, Profile } from "@/lib/types";
  *     username()` (others). Badge and expiry copy come from those RPCs.
  *   VerificationScreen → purchase flows through the coin store (/coins),
  *     the only payment surface this app ships.
- *   AnalyticsScreen → /creator, the native console behind its access gate.
+ *   AnalyticsScreen → /analytics, the native engagement dashboard.
  *
- * The chrome is fixed dark (`#0a0814` base, white-alpha surfaces) per the
- * profile spec — the same fixed-dark precedent the app's sheets already set.
+ * The profile uses the shared app canvas rather than a separate opaque backdrop,
+ * so its web-parity ambient gradient remains visible behind the glass surfaces.
  * Zero database schema changes; every query reads existing tables/RPCs.
  */
 
@@ -654,7 +654,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       key: "friends",
       label: "Friends",
       value: stats.friends,
-      onPress: mode === "own" ? () => router.push("/friends") : undefined,
+      onPress:
+        mode === "own"
+          ? () => router.push({ pathname: "/friends", params: { tab: "friends" } })
+          : undefined,
     },
     { key: "reactions", label: "Reactions", value: stats.reactions },
   ];
@@ -810,7 +813,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.analyticsButton}
               onPress={() => {
                 vibrate("tap");
-                router.push("/creator");
+                router.push("/analytics");
               }}
               accessibilityRole="button"
               accessibilityLabel="My analytics"
@@ -1275,7 +1278,8 @@ const profileStyles = StyleSheet.create({
     backgroundColor: "rgba(239,68,68,0.12)",
   },
   ctaBlockedText: { color: COLORS.danger, fontSize: 14.5, fontWeight: "800" },
-  base: { flex: 1, backgroundColor: "#0a0814" },
+  /* Let Screen's shared web-parity canvas show through the profile content. */
+  base: { flex: 1, backgroundColor: "transparent" },
 
   topBar: {
     flexDirection: "row",

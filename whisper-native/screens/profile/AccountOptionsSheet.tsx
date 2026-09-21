@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
@@ -15,12 +16,14 @@ import {
   View,
 } from "react-native";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { resetBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
 import { whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { useTheme, type ThemePreference } from "@/lib/ThemeProvider";
+import { GLASS } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
@@ -38,7 +41,7 @@ import type { Profile } from "@/lib/types";
  *   Appearance      the theme chips live in-row (the same ThemeProvider the
  *                    settings screen's Appearance section uses — Dark/Light/
  *                    System applied instantly)
- *   Analytics       /creator, the native console with its access gate
+ *   Analytics       /analytics, the native engagement dashboard
  *   Verified status /coins — verification is paid in Whisper Coins and the
  *                    purchase flow runs through the coin store
  *   Privacy/Notifs  /settings, which hosts the notification switches and the
@@ -163,6 +166,12 @@ export function AccountOptionsSheet({
         </Animated.View>
 
         <Animated.View style={[styles.sheet, { transform: [{ scale: pop }], opacity: pop }]}>
+          <BlurView
+            intensity={GLASS.sheet.intensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={StyleSheet.absoluteFill}
+          />
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
             {/* --- PROFILE ------------------------------------------------ */}
             <SectionLabel label="Profile" />
@@ -220,7 +229,7 @@ export function AccountOptionsSheet({
               </View>
             ) : null}
             <SheetOptionRow icon="settings-outline" title="Settings" subtitle="Notifications, wallet, haptics" onPress={() => go("/settings")} />
-            <SheetOptionRow icon="stats-chart-outline" title="Analytics" subtitle="Reach and reactions" onPress={() => go("/creator")} />
+            <SheetOptionRow icon="stats-chart-outline" title="Analytics" subtitle="Reach and reactions" onPress={() => go("/analytics")} />
             <SheetOptionRow icon="share-social-outline" title="Share profile" subtitle={whisperLink(profile?.username)} onPress={shareProfile} />
 
             {/* --- ACCOUNT ------------------------------------------------ */}
@@ -350,7 +359,7 @@ const sheetStyles = StyleSheet.create({
     alignSelf: "center",
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "rgba(15,10,30,0.97)",
+    backgroundColor: "rgba(15,10,30,0.78)",
     borderRadius: 24,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
