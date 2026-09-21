@@ -9,8 +9,8 @@ import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } fr
 
 import { CoinBadge } from "@/components/CoinBadge";
 import { CoinReceiptSheet, type CoinReceipt } from "@/components/CoinReceiptSheet";
-import { ConfirmSheet } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { ConfirmSheet } from "@/components/Sheet";
 import { Screen } from "@/components/Screen";
 import { BLUR_METHOD } from "@/lib/blur";
 import {
@@ -105,6 +105,16 @@ export default function CoinsScreen() {
                   </View>
                 ))}
              </View>
+             <Pressable
+               onPress={() => setTipOpen(true)}
+               style={styles.transferButton}
+               accessibilityRole="button"
+               accessibilityLabel="Transfer coins to another Whispers wallet"
+             >
+               <Ionicons name="paper-plane-outline" size={17} color={COLORS.cyan} />
+               <Text style={styles.transferText}>Transfer coins</Text>
+               <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+             </Pressable>
           </BlurView>
         </Animated.View>
 
@@ -139,7 +149,12 @@ export default function CoinsScreen() {
         </BlurView>
       </ScrollView>
 
-      <CoinTipSheet visible={tipOpen} onClose={() => setTipOpen(false)} balance={wallet?.balance ?? null} />
+      <CoinTipSheet
+        visible={tipOpen}
+        onClose={() => setTipOpen(false)}
+        balance={wallet?.balance ?? null}
+        onDone={() => void load()}
+      />
       <ConfirmSheet visible={cancelNotice} title="Cancelled" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
       <CoinReceiptSheet receipt={receipt} onClose={() => setReceipt(null)} />
     </Screen>
@@ -212,6 +227,8 @@ const makeStyles = () => StyleSheet.create({
   costChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: FILLS[1], alignItems: "center", minWidth: 80 },
   costValue: { color: COLORS.cyan, fontSize: 16, fontWeight: "900" },
   costLabel: { color: COLORS.subtle, fontSize: 10, fontWeight: "700" },
+  transferButton: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
+  transferText: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "800" },
   sectionLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "900", letterSpacing: 1, marginTop: 8 },
   packagesContainer: { gap: 12 },
   packageCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 16, gap: 12 },

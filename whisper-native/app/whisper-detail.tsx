@@ -106,7 +106,8 @@ export default function WhisperDetail() {
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
 
-  const rootAuthor = root && isCreatorPost(root) ? "Whisper" : useAnonName(root?.author_id);
+  const rootAuthorName = useAnonName(root?.author_id);
+  const rootAuthor = root && isCreatorPost(root) ? "Whisper" : rootAuthorName;
 
   const load = useCallback(async () => {
     const [post, thread] = await Promise.all([fetchPost(postId), fetchThread(postId)]);

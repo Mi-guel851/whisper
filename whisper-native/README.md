@@ -103,7 +103,7 @@ app/                    the route tree (expo-router, file-based)
   feedback.tsx          star rating + message → mailto
   favorites.tsx         the web's "Coming Soon" page, natively
   creator.tsx           the creator console: official posts behind `is_whisper_creator`
-  admin.tsx             the announcements admin: email allowlist + ADMIN_GRANT_PIN
+  admin/                  every privileged admin path resolves to a secure web-console handoff; no admin data is loaded in the mobile bundle
   settings.tsx          push switches, appearance (system/light/dark), wallet, legal, log out
   forgot-password.tsx   reset by username + recovery phrase
   saved.tsx             saved posts (the feed's bookmark)
@@ -150,7 +150,7 @@ one import (`@/components/ui`) for all of it:
 | Piece | What it is |
 | --- | --- |
 | `EdgeGlow` | the rim light that travels around a card: a diagonal-sized linear gradient (cyan → purple → transparent → cyan) rotating inside a container clipped to the card's shape, 4s per revolution, on the UI thread, with two dimmer copies behind it standing in for the site's `filter: blur(16px)` |
-| `GlassCard` | `expo-blur` at `intensity={40}` / `tint="dark"` under `rgba(20,12,40,0.7)`, a hairline border, the violet wash at the top, and a purple drop shadow. `EdgeGlow` goes *outside* it |
+| `GlassCard` | theme-aware `expo-blur` with the shared subtle/medium/strong levels, a hairline border, the violet sheen at the top, and a theme-aware drop shadow. `EdgeGlow` goes *outside* it |
 | `GlowInput` | the text field that answers a keystroke: a 400ms violet→cyan→violet border sweep, a caret burst on the bottom edge, and a gradient focus ring. `components/Input.tsx`'s `Field` and `SearchField` are now wrappers over it, so every field in the app has the effect |
 | `AuthBackground` | `#0a0814` → `#1a0a2e` with a violet centre glow and five bokeh blobs breathing on a 6s loop (radial SVG gradients — native has no CSS blur) |
 | `AuthBrand` | the lockup above every auth card: ghost mark in a circle → gradient wordmark → tagline, in that order and at those sizes |
@@ -164,12 +164,15 @@ the app is backgrounded.
 
 ## The rules this app follows
 
-* **No white screens.** `#0a0814` behind everything, including the navigation
-  container's own background. There is no light surface anywhere.
+* **No accidental plain surfaces.** Every screen uses the shared ambient background and
+  glass primitives where it is an app surface; auth, call, media and export canvases
+  retain their intentional special-purpose treatment. The palette is tested for both
+  dark and light theme contrast.
 * **One gradient.** `#22d3ee` → `#a855f7`, left to right, on every primary
   button, with white bold text on a rounded-full shape.
-* **Glass cards.** `expo-blur`, `tint="dark"`, `intensity={40}` — the value in
-  `lib/theme.ts` as `GLASS.blurIntensity`, so it is one number, not forty.
+* **Glass cards.** `expo-blur`, the live theme tint, and the shared levels in
+  `components/GlassCard.tsx`/`lib/theme.ts`; cards use one of subtle, medium, or
+  strong rather than inventing unrelated surface treatments.
 * **The auth flow is Google-first and edge-lit.** `signup` shows the site's one
   button; the email form is a second screen behind it. Every auth screen stands
   on `AuthBackground`, carries the `AuthBrand` lockup above the card, and wraps

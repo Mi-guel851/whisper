@@ -210,6 +210,7 @@ export default function Friends() {
   const [myBlocked, setMyBlocked] = useState<string[]>([]);
   const [blockedSheet, setBlockedSheet] = useState(false);
   const [unblockBusy, setUnblockBusy] = useState<string | null>(null);
+  const menuName = useAnonName(menuTarget?.id);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null) => {
@@ -1067,7 +1068,7 @@ export default function Friends() {
       <Sheet
         visible={!!menuTarget}
         onClose={() => setMenuTarget(null)}
-        title={menuTarget ? useAnonName(menuTarget.id) : "Options"}
+        title={menuTarget ? menuName : "Options"}
       >
         {menuTarget?.kind === "friend" && (
           <>
@@ -1305,7 +1306,9 @@ function FriendsDock() {
   );
 }
 
-const makeStyles = () => StyleSheet.create({
+const makeStyles = () => {
+  const isDark = GLASS.tint === "dark";
+  return StyleSheet.create({
   hero: {
     minHeight: 219,
     marginHorizontal: -16,
@@ -1379,7 +1382,7 @@ const makeStyles = () => StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : GLASS.buttonSecondary.bg,
     borderWidth: 1,
     borderColor: GLASS.border,
   },
@@ -1395,7 +1398,7 @@ const makeStyles = () => StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 20,
     borderRadius: 0,
-    backgroundColor: "rgba(24,25,31,0.96)",
+    backgroundColor: isDark ? "rgba(24,25,31,0.96)" : GLASS.header.bg,
     borderBottomWidth: 1,
     borderBottomColor: GLASS.border,
     overflow: "hidden",
@@ -1410,9 +1413,9 @@ const makeStyles = () => StyleSheet.create({
     gap: 3,
     padding: 3,
     borderRadius: RADIUS.md,
-    backgroundColor: "rgba(10,11,15,0.34)",
+    backgroundColor: isDark ? "rgba(10,11,15,0.34)" : GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.04)",
+    borderColor: isDark ? "rgba(255,255,255,0.04)" : GLASS.border,
     marginBottom: 0,
   },
   tab: {
@@ -1580,7 +1583,7 @@ const makeStyles = () => StyleSheet.create({
   discoverPersonRowLast: { borderBottomLeftRadius: RADIUS.xl, borderBottomRightRadius: RADIUS.xl },
   discoverRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   discoverAddButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", ...CARD_SHADOW },
-  discoverMenuButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: GLASS.border },
+  discoverMenuButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: isDark ? "rgba(255,255,255,0.04)" : GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
   discoverOnlineDot: { position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.success },
 
   radarCard: {
@@ -1626,4 +1629,5 @@ const makeStyles = () => StyleSheet.create({
   resultName: { color: COLORS.text, fontSize: 11, fontWeight: "700", textAlign: "center" },
   scanAgain: { alignSelf: "center", marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
   scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
-});
+  });
+};

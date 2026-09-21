@@ -235,7 +235,7 @@ export default function ForgotPassword() {
                       Back to login
                     </GradientText>
                   </Pressable>
-                  <Text style={styles.footnote}> — the website can email you a reset link instead.</Text>
+                  <Text style={styles.footnote}>.</Text>
                 </View>
               </GlassCard>
             </EdgeGlow>
