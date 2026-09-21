@@ -42,8 +42,8 @@ import type { Profile } from "@/lib/types";
  *                    settings screen's Appearance section uses — Dark/Light/
  *                    System applied instantly)
  *   Analytics       /analytics, the native engagement dashboard
- *   Verified status /coins — verification is paid in Whisper Coins and the
- *                    purchase flow runs through the coin store
+ *   Whisper Verified  centered status dialog; its explicit Manage action opens
+ *                    /coins when payment or renewal is needed
  *   Privacy/Notifs  /settings, which hosts the notification switches and the
  *                    privacy rows natively
  *   Legal trio      /legal?slug=…, one renderer for all three documents
@@ -56,6 +56,11 @@ export type VerificationSummary = {
   verified: boolean;
   expiresAt: string | null;
   pending: boolean;
+  autoRenew?: boolean | null;
+  latest?: {
+    submittedAt?: string | null;
+    amountPaid?: number | null;
+  } | null;
 };
 
 /** "Sep 24, 2026" — the exact shape the verification copy uses everywhere. */
@@ -72,6 +77,7 @@ export function AccountOptionsSheet({
   profile,
   verification,
   onAskAi,
+  onOpenVerification,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -79,6 +85,8 @@ export function AccountOptionsSheet({
   verification: VerificationSummary | null;
   /** Opens the Whispers AI panel (the old sparkle button, now in here). */
   onAskAi: () => void;
+  /** Opens the centered verification status dialog, not the coin store. */
+  onOpenVerification: () => void;
 }) {
   const styles = sheetStyles;
   const { signOut } = useSession();
@@ -239,7 +247,11 @@ export function AccountOptionsSheet({
               title="Whisper Verified"
               subtitle={verifiedCopy}
               verified={verified}
-              onPress={() => go("/coins")}
+              onPress={() => {
+                vibrate("tap");
+                onClose();
+                requestAnimationFrame(onOpenVerification);
+              }}
             />
             <SheetOptionRow icon="shield-checkmark-outline" title="Privacy & Security" subtitle="Anonymous by design" onPress={() => go("/settings")} />
             <SheetOptionRow icon="notifications-outline" title="Notifications" subtitle="What reaches your phone" onPress={() => go("/settings")} />

@@ -36,6 +36,7 @@ import { IconButton, GradientButton } from "@/components/GradientButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { WhispersAi } from "@/components/WhispersAi";
+import { VerificationStatusSheet } from "@/screens/profile/VerificationStatusSheet";
 import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
@@ -142,6 +143,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   /* Sheets. */
   const [accountSheet, setAccountSheet] = useState(false);
+  const [verificationSheet, setVerificationSheet] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
@@ -211,7 +213,17 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
        status, from the definer RPC the web app reads. */
     const { data } = await supabase.rpc("my_verification_status");
     const payload = (data ?? null) as
-      | { verified?: boolean; expires_at?: string | null; latest?: { status?: string } | null }
+      | {
+          verified?: boolean;
+          expires_at?: string | null;
+          auto_renew?: boolean | null;
+          latest?: {
+            status?: string;
+            submitted_at?: string | null;
+            amount_paid?: number | null;
+            expires_at?: string | null;
+          } | null;
+        }
       | null;
     if (!payload) {
       setVerification(null);
@@ -219,8 +231,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
     setVerification({
       verified: Boolean(payload.verified),
-      expiresAt: payload.expires_at ?? null,
+      expiresAt: payload.expires_at ?? payload.latest?.expires_at ?? null,
       pending: payload.latest?.status === "pending",
+      autoRenew: payload.auto_renew ?? null,
+      latest: payload.latest
+        ? {
+            submittedAt: payload.latest.submitted_at ?? null,
+            amountPaid: payload.latest.amount_paid ?? null,
+          }
+        : null,
     });
   }, []);
 
@@ -767,10 +786,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           style={[styles.verifyRow, expiringSoon && styles.verifyRowSoon]}
           onPress={() => {
             vibrate("tap");
-            router.push("/coins");
+            setVerificationSheet(true);
           }}
           accessibilityRole="button"
-          accessibilityLabel="Whisper Verified status"
+          accessibilityLabel="View Whisper Verified status"
         >
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <LinearGradient
@@ -1073,6 +1092,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             profile={profile}
             verification={verification}
             onAskAi={() => setAiOpen(true)}
+            onOpenVerification={() => setVerificationSheet(true)}
+          />
+
+          <VerificationStatusSheet
+            visible={verificationSheet}
+            onClose={() => setVerificationSheet(false)}
+            verification={verification}
+            onOpenCoins={() => router.push("/coins")}
           />
 
           {/* The old floating sparkle button's replacement: the AI panel,
