@@ -492,6 +492,7 @@ export default function Conversation() {
       if (next >= FREE_MESSAGE_COUNT) setLocked(true);
       return next;
     });
+    showToast("Message sent", { variant: "subtle" });
   }, [conversationId, draft, locked, sending, showToast, userId, blockState.either]);
 
   const sendPhoto = useCallback(async () => {

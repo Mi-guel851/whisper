@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -56,7 +56,7 @@ const VISUALS: Record<ToastVariant, { icon: keyof typeof Ionicons.glyphMap; acce
   success: { icon: "checkmark-circle-outline", accent: COLORS.success },
   error: { icon: "alert-circle-outline", accent: COLORS.danger },
   warning: { icon: "warning-outline", accent: COLORS.warning },
-  subtle: { icon: "ellipse-outline", accent: COLORS.muted },
+  subtle: { icon: "checkmark-circle-outline", accent: COLORS.cyan },
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -122,16 +122,29 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
   const visual = VISUALS[toast.variant];
 
   return (
-    <View pointerEvents="none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
       <Animated.View style={style}>
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.toast, { borderColor: `${visual.accent}55` }]}>
-          <View style={[styles.iconWrap, { backgroundColor: `${visual.accent}22` }]}>
-            <Ionicons name={visual.icon} size={16} color={visual.accent} />
-          </View>
-          <Text style={styles.message} numberOfLines={3}>
-            {toast.message}
-          </Text>
-        </BlurView>
+        <Pressable
+          accessibilityRole="alert"
+          accessibilityLabel={toast.message}
+          onPress={dismiss}
+          style={({ pressed }) => [styles.toastPressable, pressed && styles.pressed]}
+        >
+          <BlurView
+            intensity={GLASS_LEVELS.strong.blurIntensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={[styles.toast, { borderColor: `${visual.accent}55` }]}
+          >
+            <View pointerEvents="none" style={styles.toastSheen} />
+            <View style={[styles.iconWrap, { backgroundColor: `${visual.accent}22` }]}>
+              <Ionicons name={visual.icon} size={16} color={visual.accent} />
+            </View>
+            <Text style={styles.message} numberOfLines={3} accessibilityLiveRegion="polite">
+              {toast.message}
+            </Text>
+          </BlurView>
+        </Pressable>
       </Animated.View>
     </View>
   );
@@ -149,19 +162,32 @@ const makeStyles = () => StyleSheet.create({
     left: 16,
     right: 16,
     alignItems: "center",
+    zIndex: 999,
+    elevation: 24,
   },
+  toastPressable: { maxWidth: 460, width: "100%" },
   toast: {
+    minHeight: 54,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
     paddingHorizontal: 14,
     paddingVertical: 12,
     overflow: "hidden",
-    maxWidth: 460,
+    shadowColor: "#000000",
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
   },
-  iconWrap: { width: 28, height: 28, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  toastSheen: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: RADIUS.xl,
+    backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.22)",
+  },
+  iconWrap: { width: 30, height: 30, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   message: { color: COLORS.text, fontSize: 13.5, fontWeight: "600", flexShrink: 1, lineHeight: 19 },
+  pressed: { opacity: 0.84, transform: [{ scale: 0.985 }] },
 });

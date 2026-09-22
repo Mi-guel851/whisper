@@ -179,6 +179,7 @@ export default function WhisperDetail() {
 
       try {
         await toggleLike(post.id, userId, wasLiked);
+        showToast(optimistic.liked ? "Liked" : "Like removed", { variant: "subtle" });
       } catch {
         setLiked((current) => ({ ...current, [post.id]: wasLiked }));
         setLikeCounts((current) => ({ ...current, [post.id]: Math.max(0, optimistic.count - 1) }));
@@ -212,6 +213,8 @@ export default function WhisperDetail() {
           return next;
         });
         showToast("Couldn't record that vote.", { variant: "error" });
+      } else {
+        showToast("Vote recorded", { variant: "subtle" });
       }
     },
     [pollChoices, showToast, userId]
@@ -277,11 +280,12 @@ export default function WhisperDetail() {
   const sharePost = useCallback(async (post: FeedPost) => {
     const url = `${apiBase()}/public-feed?post=${post.id}`;
     try {
-      await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
+      const result = await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
+      if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
     } catch {
       /* dismissed */
     }
-  }, []);
+  }, [showToast]);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
     try {

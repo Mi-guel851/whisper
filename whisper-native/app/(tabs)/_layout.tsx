@@ -15,7 +15,7 @@ import { useBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import TermsModal from "@/components/TermsModal";
 import { GhostMark } from "@/components/Logo";
-import { COLORS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS, GLASS } from "@/lib/theme";
+import { COLORS, RADIUS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE 3.0 — Full-bleed Glass Tab Bar
@@ -46,6 +46,8 @@ export default function TabsLayout() {
    exception: its resting state is the app's own ghost mark (the same rule
    `components/TabIcon.tsx` documents), so it carries an Ionicon only for the
    focused, gradient-masked state. */
+const TAB_ACTIVE_GRADIENT = ["#EC4899", "#67E8F9"] as const;
+
 const ITEMS: {
   name: string;
   label: string;
@@ -170,7 +172,7 @@ function TabButton({
                 maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
               >
                 <LinearGradient
-                  colors={GRADIENT_COLORS}
+                  colors={TAB_ACTIVE_GRADIENT}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -193,7 +195,7 @@ function TabButton({
 
         <Animated.View style={[styles.indicator, indicatorStyle]}>
           <LinearGradient
-            colors={GRADIENT_COLORS}
+            colors={TAB_ACTIVE_GRADIENT}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}

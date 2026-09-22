@@ -1,6 +1,6 @@
-import { router, useSegments } from "expo-router";
+import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { AppState, BackHandler } from "react-native";
+import { AppState, BackHandler, Modal, StyleSheet, View } from "react-native";
 
 import { supabase } from "@/lib/supabase";
 import { callSession } from "@/lib/calls/callSession";
@@ -109,8 +109,6 @@ export default function CallSessionProvider() {
   const { showToast } = useToast();
 
   const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot);
-  const segments = useSegments();
-  const isDedicatedCallRoute = segments.some((segment) => segment === "call");
 
   /** The `notifications` row this overlay came from, if any. A DELETE payload
       carries nothing but the primary key, so the id is the only honest key. */
@@ -347,44 +345,75 @@ export default function CallSessionProvider() {
 
   if (!sheetStatus) return null;
 
+  const showPill = Boolean(pillStatus && call.minimized);
+  const showSheet = call.status === "incoming" || !call.minimized;
+
   return (
     <>
       <CallAudioBridge streamUrl={call.remoteStreamUrl} />
 
-      {!isDedicatedCallRoute && pillStatus && call.minimized ? (
-        <InCallPill
-          name={name}
-          avatarUrl={avatarUrl}
-          status={pillStatus}
-          startedAt={call.startedAt}
-          muted={call.muted}
-          onExpand={expand}
-          onToggleMute={toggleMute}
-          onHangUp={hangUp}
-        />
-      ) : null}
+      {/*
+       * A React Native Modal is intentional here. Root-level zIndex is enough
+       * for routes and in-tree drawers, but a screen's native Modal owns a
+       * separate window on iOS/Android. Keeping the call surface in its own
+       * transparent modal means a ring that starts while a sheet is open still
+       * wins the native presentation layer, and the user never loses the call
+       * while navigating. The route `app/call.tsx` is only a compatibility
+       * deep-link; this provider remains the one visual owner.
+       */}
+      <Modal
+        transparent
+        visible={Boolean(sheetStatus)}
+        animationType="none"
+        presentationStyle="overFullScreen"
+        statusBarTranslucent
+        hardwareAccelerated
+        onRequestClose={() => {
+          if (call.status === "incoming") decline();
+          else minimize();
+        }}
+      >
+        <View style={styles.overlayRoot} pointerEvents="box-none">
+          {showPill ? (
+            <InCallPill
+              name={name}
+              avatarUrl={avatarUrl}
+              status={pillStatus!}
+              startedAt={call.startedAt}
+              muted={call.muted}
+              onExpand={expand}
+              onToggleMute={toggleMute}
+              onHangUp={hangUp}
+            />
+          ) : null}
 
-      {/* One web-parity shell owns the ring and every live state. Accepting a
-          call changes the status and action band; it does not switch to a
-          second overlay with a different layout. */}
-      {!isDedicatedCallRoute && (call.status === "incoming" || !call.minimized) ? (
-        <InCallSheet
-          name={name}
-          avatarUrl={avatarUrl}
-          status={sheetStatus}
-          startedAt={call.startedAt}
-          muted={call.muted}
-          speakerSupported={call.speakerSupported}
-          speakerOn={call.speakerOn}
-          onToggleMute={toggleMute}
-          onToggleSpeaker={toggleSpeaker}
-          onSendMessage={sendMessage}
-          onHangUp={hangUp}
-          onAccept={accept}
-          onDecline={decline}
-          onMinimize={minimize}
-        />
-      ) : null}
+          {/* One web-parity shell owns the ring and every live state. Accepting
+              a call changes the status and action band; it does not switch to a
+              second overlay with a different layout. */}
+          {showSheet ? (
+            <InCallSheet
+              name={name}
+              avatarUrl={avatarUrl}
+              status={sheetStatus!}
+              startedAt={call.startedAt}
+              muted={call.muted}
+              speakerSupported={call.speakerSupported}
+              speakerOn={call.speakerOn}
+              onToggleMute={toggleMute}
+              onToggleSpeaker={toggleSpeaker}
+              onSendMessage={sendMessage}
+              onHangUp={hangUp}
+              onAccept={accept}
+              onDecline={decline}
+              onMinimize={minimize}
+            />
+          ) : null}
+        </View>
+      </Modal>
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  overlayRoot: { flex: 1 },
+});

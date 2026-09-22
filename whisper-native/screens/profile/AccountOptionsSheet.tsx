@@ -131,9 +131,9 @@ export function AccountOptionsSheet({
 
   const doSignOut = async () => {
     onClose();
-    /* The settings screen's exact exit: detach this device's push listener,
-       clear the tab badges, then end the session — the root layout takes the
-       user to sign-in from there. */
+    /* The settings screen's exact exit: clear local notification state and tab
+       badges, then end the session — the root layout takes the user to sign-in
+       and removes its response router for the signed-out user. */
     try {
       detachNotifications();
       resetBadges();

@@ -340,15 +340,20 @@ export default function Feed() {
   const sharePostLink = useCallback(async (post: FeedPost) => {
     const url = `${apiBase()}/public-feed?post=${post.id}`;
     try {
-      await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
+      const result = await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
+      if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
     } catch {
       /* dismissed */
     }
-  }, []);
+  }, [showToast]);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
-    await Clipboard.setStringAsync(`${apiBase()}/public-feed?post=${post.id}`);
-    showToast("Link copied", { variant: "subtle" });
+    try {
+      await Clipboard.setStringAsync(`${apiBase()}/public-feed?post=${post.id}`);
+      showToast("Link copied", { variant: "subtle" });
+    } catch {
+      showToast("Couldn't copy that link.", { variant: "error" });
+    }
   }, [showToast]);
 
   const translatePost = useCallback(async (post: FeedPost) => {
@@ -771,8 +776,12 @@ export default function Feed() {
             label: "Copy Text",
             icon: "document-text-outline" as const,
             onPress: async () => {
-              await Clipboard.setStringAsync(menuPost.body);
-              showToast("Post text copied", { variant: "subtle" });
+              try {
+                await Clipboard.setStringAsync(menuPost.body);
+                showToast("Post text copied", { variant: "subtle" });
+              } catch {
+                showToast("Couldn't copy that text.", { variant: "error" });
+              }
             },
           },
           {

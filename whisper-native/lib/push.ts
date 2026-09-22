@@ -66,15 +66,6 @@ export type PushRouteHint = {
  * registered — permission denied, a simulator, or the profile switch off. All
  * three are normal, so a null is not logged as an error.
  */
-/**
- * Every notification subscription this module has registered.
- *
- * `expo-notifications` removes listeners one handle at a time, so they are
- * collected here — sign-out has to be able to detach all of them without
- * knowing which code path created them.
- */
-const activeSubscriptions: { remove: () => void }[] = [];
-
 export async function registerForPushNotifications(userId: string): Promise<string | null> {
   try {
     if (!Device.isDevice) {
@@ -97,13 +88,33 @@ export async function registerForPushNotifications(userId: string): Promise<stri
     }
 
     if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync("default", {
-      name: "Whisper",
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: COLORS.cyan,
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-      });
+      /* FCM names the channel in its payload. Android will not reliably show a
+         notification whose channel has never been created, so keep every
+         server-side channel alive here rather than only creating `default`.
+         Channel ids intentionally mirror the web/API and edge-function senders:
+         a user can then mute feeds without muting calls or messages. */
+      const channels = [
+        { id: "default", name: "General", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "whispers", name: "Whispers", importance: Notifications.AndroidImportance.HIGH },
+        { id: "messages", name: "Messages", importance: Notifications.AndroidImportance.HIGH },
+        { id: "friend_requests", name: "Friend requests", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "feed", name: "Feed activity", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "coins", name: "Coin activity", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "calls", name: "Calls", importance: Notifications.AndroidImportance.MAX },
+      ] as const;
+
+      await Promise.all(
+        channels.map(({ id, name, importance }) =>
+          Notifications.setNotificationChannelAsync(id, {
+            name,
+            importance,
+            vibrationPattern: [0, 250, 250, 250],
+            sound: "default",
+            lightColor: COLORS.cyan,
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+          })
+        )
+      );
     }
 
     const existing = await Notifications.getPermissionsAsync();
@@ -217,8 +228,6 @@ export function handleNotificationResponse(
       handler(routeHintFromNotification(response.notification));
     });
 
-    activeSubscriptions.push(subscription);
-
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       if (response) handler(routeHintFromNotification(response.notification));
     });
@@ -239,20 +248,13 @@ export async function clearBadge(): Promise<void> {
   }
 }
 
-/** Removes every listener this module could have registered. */
+/**
+ * Clears local notification state when push is switched off or the account
+ * signs out. Response routing is owned by the root layout and cleans itself up
+ * with React; it must stay attached while a signed-in user toggles the setting
+ * off and back on, otherwise the next push tap would land nowhere.
+ */
 export function detachNotifications(): void {
-  /* `expo-notifications` has no "remove everything" call — each subscription is
-     removed through its own handle — so they are kept here as they are made.
-     Clearing the badge is part of detaching: a signed-out app icon showing a
-     count for an account nobody is in is a bug the user can see. */
-  for (const subscription of activeSubscriptions) {
-    try {
-      subscription.remove();
-    } catch {
-      /* A subscription the OS already dropped is not worth reporting. */
-    }
-  }
-  activeSubscriptions.length = 0;
   void clearBadge();
 }
 

@@ -20,7 +20,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SplashBackground } from "@/components/Background";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
-import { registerForPushNotifications, handleNotificationResponse } from "@/lib/push";
+import { handleNotificationResponse } from "@/lib/push";
 import CallSessionProvider from "@/components/calls/CallSessionProvider";
 import { BanGate } from "@/components/BanGate";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
@@ -225,13 +225,12 @@ function RootShell() {
       resetBadges();
       return;
     }
-    const stop = watchBadges(userId);
-    void registerForPushNotifications(userId).catch(() => {});
-    return stop;
+    return watchBadges(userId);
   }, [userId]);
 
   useEffect(() => {
     return handleNotificationResponse((hint) => {
+      if (!userId) return;
       if (hint.type === "call" && hint.conversationId) {
         const ring = {
           conversationId: hint.conversationId,
@@ -264,7 +263,7 @@ function RootShell() {
       };
       setTimeout(navigate, 260);
     });
-  }, []);
+  }, [userId]);
 
   if (loading || !themeReady || !launchReady) {
     return (

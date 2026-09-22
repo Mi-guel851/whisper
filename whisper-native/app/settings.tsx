@@ -45,12 +45,12 @@ import type { Profile } from "@/lib/types";
  * a user say no to one category without touching the others.
  *
  * Push itself is registered once per session by the session provider. Turning
- * the master switch off here only *unregisters locally* — detaching the
- * listener and clearing the badge — because revoking a device token server-side
- * would need the service role, and `register_device_token` is the only endpoint
- * the app is allowed to call. The next sign-in re-registers, so "off" survives
- * exactly as long as the session does; the profile column is what actually
- * stops the pushes from being sent.
+ * the master switch off here only clears local notification state — revoking a
+ * device token server-side would need the service role, and
+ * `register_device_token` is the only endpoint the app is allowed to call. The
+ * root response router stays attached so a user can turn push back on without
+ * losing deep-link handling; the profile column is what actually stops pushes
+ * from being sent.
  */
 export default function Settings() {
   const styles = useStyles(makeStyles);
@@ -203,8 +203,9 @@ export default function Settings() {
           {address && (
             <Pressable
               onPress={() => {
-                void Clipboard.setStringAsync(address);
-                showToast("Address copied", { variant: "subtle" });
+                void Clipboard.setStringAsync(address)
+                  .then(() => showToast("Address copied", { variant: "subtle" }))
+                  .catch(() => showToast("Couldn't copy the address.", { variant: "error" }));
               }}
               style={styles.addressRow}
               accessibilityLabel="Copy your wallet address"
@@ -331,8 +332,9 @@ export default function Settings() {
             label="Your whisper link"
             detail={whisperLink(profile?.username)}
             onPress={() => {
-              void Clipboard.setStringAsync(whisperLink(profile?.username));
-              showToast("Link copied", { variant: "subtle" });
+              void Clipboard.setStringAsync(whisperLink(profile?.username))
+                .then(() => showToast("Link copied", { variant: "subtle" }))
+                .catch(() => showToast("Couldn't copy that link.", { variant: "error" }));
             }}
           />
           <SheetRow

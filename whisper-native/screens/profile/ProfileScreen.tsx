@@ -392,8 +392,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const copyLink = async () => {
     vibrate("tap");
-    await Clipboard.setStringAsync(whisperLink(profile?.username));
-    showToast("Link copied!", { variant: "success" });
+    try {
+      await Clipboard.setStringAsync(whisperLink(profile?.username));
+      showToast("Link copied!", { variant: "success" });
+    } catch {
+      showToast("Couldn't copy that link.", { variant: "error" });
+    }
   };
 
   const pickAvatar = async () => {

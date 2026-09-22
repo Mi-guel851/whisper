@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Sheet } from "@/components/Sheet";
 import { vibrate } from "@/lib/haptics";
+import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 
 export type CoinReceipt = {
@@ -38,15 +39,21 @@ export function CoinReceiptSheet({
   onClose: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const { showToast } = useToast();
   const [copied, setCopied] = useState(false);
   const success = receipt?.status !== "failed";
 
   const copyReference = async () => {
     if (!receipt?.reference || receipt.reference === "—") return;
-    await Clipboard.setStringAsync(receipt.reference);
-    setCopied(true);
-    vibrate("success");
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await Clipboard.setStringAsync(receipt.reference);
+      setCopied(true);
+      vibrate("success");
+      showToast("Reference copied", { variant: "subtle" });
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast("Couldn't copy the reference.", { variant: "error" });
+    }
   };
 
   return (
