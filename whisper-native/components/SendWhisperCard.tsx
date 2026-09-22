@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -13,7 +14,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -263,7 +263,7 @@ export function SendWhisperCard({
 
             {/* ── WRITE BOX ── */}
             <View style={styles.fieldWrap}>
-              <TextInput
+              <SparkTextInput
                 value={message}
                 onChangeText={setMessage}
                 placeholder="Say the thing. No name attached — they'll only see the words."

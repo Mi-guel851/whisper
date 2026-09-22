@@ -1,3 +1,5 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -7,11 +9,12 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -69,6 +72,73 @@ export function WhispersAi({
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+
+  /* The web assistant stores a fractional anchor and lets the user move it away
+     from compose/navigation chrome. Native stores the relative offset from its
+     normal corner; it survives route changes and is clamped to the current
+     window after rotation. */
+  const dragX = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const dragged = useRef(false);
+  const dragKey = "whisper-ai-fab-offset";
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
+  }));
+  const clampOffset = useCallback(
+    (x: number, y: number) => ({
+      x: Math.max(-Math.max(0, window.width - 76), Math.min(Math.max(0, window.width - 76), x)),
+      y: Math.max(-Math.max(0, window.height - insets.top - 130), Math.min(Math.max(0, window.height - insets.top - 130), y)),
+    }),
+    [insets.top, window.height, window.width]
+  );
+
+  useEffect(() => {
+    let alive = true;
+    void AsyncStorage.getItem(dragKey).then((raw) => {
+      if (!alive || !raw) return;
+      try {
+        const saved = JSON.parse(raw) as { x?: number; y?: number };
+        const next = clampOffset(Number(saved.x) || 0, Number(saved.y) || 0);
+        dragX.value = next.x;
+        dragY.value = next.y;
+      } catch {
+        /* A corrupt anchor is equivalent to the default corner. */
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [clampOffset, dragX, dragY]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5,
+      onPanResponderGrant: () => {
+        dragged.current = false;
+        dragStart.current = { x: dragX.value, y: dragY.value };
+      },
+      onPanResponderMove: (_, gesture) => {
+        if (Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5) dragged.current = true;
+        const next = clampOffset(dragStart.current.x + gesture.dx, dragStart.current.y + gesture.dy);
+        dragX.value = next.x;
+        dragY.value = next.y;
+      },
+      onPanResponderRelease: () => {
+        const next = clampOffset(dragX.value, dragY.value);
+        dragX.value = next.x;
+        dragY.value = next.y;
+        void AsyncStorage.setItem(dragKey, JSON.stringify(next));
+      },
+      onPanResponderTerminate: () => {
+        const next = clampOffset(dragX.value, dragY.value);
+        dragX.value = next.x;
+        dragY.value = next.y;
+      },
+    })
+  ).current;
 
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -104,6 +174,8 @@ export function WhispersAi({
     }
 
     progress.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) });
+    const timer = setTimeout(() => setMounted(false), 220);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -183,28 +255,37 @@ export function WhispersAi({
           Suppressed on screens that open the panel from their own menu (the
           profile's account sheet), so there is never a stray sparkle FAB. */}
       {showLauncher && (
-        <Pressable
-          onPress={() => {
-            vibrate("tap");
-            setOpen(true);
-          }}
+        <Animated.View
+          {...panResponder.panHandlers}
           style={[
             styles.fabWrap,
             centered ? styles.fabCentered : styles.fabRight,
             { bottom: bottomOffset },
+            dragStyle,
           ]}
-          accessibilityRole="button"
-          accessibilityLabel="Ask Whispers AI"
         >
-          <LinearGradient
-            colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.fab, glow(COLORS.purple, 18, 0.45)]}
+          <Pressable
+            onPress={() => {
+              if (dragged.current) {
+                dragged.current = false;
+                return;
+              }
+              vibrate("tap");
+              setOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Ask Whispers AI"
           >
-            <Ionicons name="sparkles" size={20} color={COLORS.contrast} />
-          </LinearGradient>
-        </Pressable>
+            <LinearGradient
+              colors={GRADIENT_COLORS}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.fab, glow(COLORS.purple, 18, 0.45)]}
+            >
+              <Ionicons name="sparkles" size={20} color={COLORS.contrast} />
+            </LinearGradient>
+          </Pressable>
+        </Animated.View>
       )}
 
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
@@ -317,7 +398,7 @@ export function WhispersAi({
               />
 
               <View style={styles.composer}>
-                <TextInput
+                <SparkTextInput
                   value={draft}
                   onChangeText={(value) => setDraft(value.slice(0, AI_LIMITS.MAX_QUESTION_CHARS))}
                   placeholder="Ask a question…"

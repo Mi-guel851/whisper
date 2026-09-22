@@ -2,13 +2,14 @@ import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
 import { BLUR_METHOD } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
 
 /**
  * The announcement prompt — the native port of the web app's
@@ -35,8 +36,11 @@ export default function AnnouncementPrompt() {
   const styles = useStyles(makeStyles);
   const { current, voting, dismiss, vote } = useAnnouncements();
   const [error, setError] = useState<string | null>(null);
+  const [introPending, setIntroPending] = useState(isIntroPromptPending());
 
-  if (!current) return null;
+  useEffect(() => subscribePromptState(() => setIntroPending(isIntroPromptPending())), []);
+
+  if (!current || introPending) return null;
 
   const meta = KIND_META[current.kind] ?? KIND_META.info;
   const voted = current.my_vote !== null && current.my_vote !== undefined;

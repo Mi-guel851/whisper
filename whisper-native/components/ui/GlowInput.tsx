@@ -20,6 +20,7 @@ import {
 
 import { COLORS, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
 import { AUTH } from "./tokens";
+import { emitTypingSpark } from "@/lib/typingSparks";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -146,6 +147,7 @@ export function GlowInput({
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [width, setWidth] = useState(0);
+  const frameRef = useRef<View | null>(null);
 
   /* One value per effect, each on the driver it needs: the border sweep has to
      interpolate a colour (JS thread), the caret burst and the focus cross-fade
@@ -182,6 +184,19 @@ export function GlowInput({
 
   const handleChange = (next: string) => {
     onChangeText(next);
+
+    /* Publish the caret in window coordinates for the single root spark layer.
+       The local ring below remains responsible for the field's border feedback;
+       this is the unclipped cube burst that also works above short composers. */
+    if (effectOn && wantsCaret && next.length > value.length) {
+      frameRef.current?.measureInWindow((x, y, measuredWidth, measuredHeight) => {
+        const contentStart = 14 + (icon ? 27 : 0);
+        const travel = Math.max(0, measuredWidth - contentStart - 26);
+        const caret = contentStart + Math.min(next.length * 8.1, travel);
+        emitTypingSpark({ x: x + caret, y: y + measuredHeight * 0.46, color: isDark ? AUTH.cyan : "#6D3FE0" });
+      });
+    }
+
     if (!effectOn) return;
 
     /* Restart, never stack: two sequences on one value fight over the colour. */
@@ -239,7 +254,7 @@ export function GlowInput({
     <View style={[styles.host, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
 
-      <View style={styles.frameWrap} onLayout={onFrameLayout}>
+      <View ref={frameRef} style={styles.frameWrap} onLayout={onFrameLayout}>
         {/* Focus halo — outside the frame, so it can glow past the border. */}
         <Animated.View
           pointerEvents="none"
@@ -427,13 +442,12 @@ const makeStyles = () =>
          field with no label still lines up with one that has. */
     },
     label: {
-      color: COLORS.muted,
-      fontSize: 11,
-      fontWeight: "700",
-      textTransform: "uppercase",
-      letterSpacing: 0.7,
+      color: COLORS.textSoft,
+      fontSize: 13,
+      fontWeight: "600",
+      letterSpacing: 0,
       marginBottom: 7,
-      marginLeft: 4,
+      marginLeft: 0,
     },
     frameWrap: {
       /* Not clipped: the halo, the caret burst and the edge bar all sit a pixel

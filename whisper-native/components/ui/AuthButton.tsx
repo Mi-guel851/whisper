@@ -14,7 +14,7 @@ import {
 } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH, CONTROL_SHADOW, CTA_SHADOW } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -135,7 +135,7 @@ export function AuthButton({
       </View>
     ) : (
       <LinearGradient
-        colors={inactive ? ["#6B7280", "#4B5563"] : GRADIENT_COLORS}
+        colors={inactive ? ["#6B7280", "#4B5563"] : ["#6d4bff", "#8b5cf6", "#d946ef"]}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={[styles.fill, { height, borderRadius: radius }, contentStyle]}

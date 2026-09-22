@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -13,7 +14,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -320,7 +320,7 @@ export default function CreateWhisper() {
             </GlassCard>
           )}
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composer}>
-            <TextInput
+            <SparkTextInput
               value={body}
               onChangeText={(value) => setBody(value.slice(0, BODY_LIMIT))}
               placeholder={isReply ? "Say something back…" : "Say it. Anonymously."}
@@ -399,7 +399,7 @@ export default function CreateWhisper() {
                 {pollOptions.map((option, index) => (
                   <View key={index} style={styles.pollRow}>
                     <Text style={styles.pollIndex}>{index + 1}</Text>
-                    <TextInput
+                    <SparkTextInput
                       value={option}
                       onChangeText={(value) => setPollOption(index, value)}
                       placeholder={`Option ${index + 1}`}

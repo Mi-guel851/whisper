@@ -37,7 +37,9 @@ export const AUTH = {
   glowLocations: [0, 0.3, 0.58, 1] as const,
   /** One full revolution. Slower reads as more expensive; 4s is the brief. */
   glowDuration: 4000,
-  glowThickness: 1.5,
+  /* The web rim is a hairline, not a bright neon border. Keeping this at one
+     native point also prevents Android's fallback from becoming a heavy band. */
+  glowThickness: 1,
   /** The rim's own backdrop, and the panel that keeps the sweep out of the
       card's interior (the web's inner panel is 0.92–0.96 opaque for the same
       reason). */
@@ -80,8 +82,10 @@ export const AUTH = {
 
   /* ---- type scale (title 22–24 bold · subtitle 13 muted · body 15) ---- */
   titleSize: 22,
-  titleSizeLarge: 24,
-  subtitleSize: 13,
+  /* Web `.auth-title` is 2.25rem; the compact native card has the same
+     hierarchy without the browser's surrounding chrome. */
+  titleSizeLarge: 36,
+  subtitleSize: 15,
   bodySize: 15,
   wordmarkSize: 32,
   taglineSize: 14,

@@ -1,14 +1,21 @@
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { Easing, FadeInUp } from "react-native-reanimated";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Animated, { FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GradientText } from "@/components/GradientText";
 import {
   AUTH,
   AuthBackground,
-  AuthBackButton,
   AuthBanner,
   AuthBrand,
   AuthButton,
@@ -23,24 +30,9 @@ import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
 
 /**
- * RESET PASSWORD — the no-email path, in the auth kit.
- *
- * The web app's `/forgot-password`, field for field: username, recovery phrase,
- * new password, confirm. The knowledge of (username, phrase) *is* the credential,
- * and the check happens server-side at `/api/reset-with-phrase` — the same route
- * the site posts to, with the same rate limits and the same PBKDF2-verified
- * phrase hash. The client never sees the hash and never guesses; a wrong pair
- * reads exactly like an unknown username.
- *
- * There is no OTP screen anywhere in the product, on either client: the phrase
- * is the second factor, and Supabase's email-OTP flow is not wired to these
- * accounts. That is why "Forgot password?" lands here rather than on a code
- * entry screen.
- *
- * Same shell as the rest of the auth flow — `AuthBackground`, the brand trio
- * above the card, `EdgeGlow` around `GlassCard`, `GlowInput` for every field, a
- * gradient CTA that hides its label and shows a spinner while it works — with
- * the way back top-left, where the site puts it.
+ * Reset password mirrors the web order exactly: compact brand lockup, back
+ * link, key badge, heading, four fields, then one gradient action. There is no
+ * native-only recovery footer or alternate auth content below the card.
  */
 export default function ForgotPassword() {
   const styles = useStyles(makeStyles);
@@ -53,6 +45,10 @@ export default function ForgotPassword() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const clearError = () => {
+    if (error) setError(null);
+  };
 
   const handleSubmit = async () => {
     if (loading) return;
@@ -77,18 +73,12 @@ export default function ForgotPassword() {
     }
 
     setLoading(true);
-
     try {
       const res = await fetch(`${apiBase()}/api/reset-with-phrase`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: cleanUsername,
-          phrase: phrase.trim(),
-          newPassword,
-        }),
+        body: JSON.stringify({ username: cleanUsername, phrase: phrase.trim(), newPassword }),
       });
-
       const data = (await res.json().catch(() => ({}))) as { error?: string };
 
       if (!res.ok) {
@@ -111,35 +101,53 @@ export default function ForgotPassword() {
   return (
     <View style={styles.root}>
       <AuthBackground />
-
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
       >
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
-            { paddingTop: insets.top + 18, paddingBottom: Math.max(insets.bottom, 24) + 28 },
+            {
+              paddingTop: Math.max(insets.top, 16) + 12,
+              paddingBottom: Math.max(insets.bottom, 20) + 24,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <AuthBackButton
-            label="Back to login"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(auth)/login"))}
-            style={styles.back}
-          />
+          <Animated.View entering={FadeInUp.duration(420)} style={styles.cardWrap}>
+            <EdgeGlow radius={24} intensity={0.68} bloom>
+              <GlassCard
+                radius={24}
+                paddingHorizontal={20}
+                paddingVertical={24}
+                noShadow
+              >
+                <AuthBrand compact style={styles.brand} />
 
-          <AuthBrand tagline="Recover it with your phrase" markSize={72} wordmarkSize={30} style={styles.brand} />
+                <Pressable
+                  onPress={() => (router.canGoBack() ? router.back() : router.replace("/(auth)/login"))}
+                  style={styles.back}
+                  hitSlop={8}
+                  accessibilityRole="link"
+                  accessibilityLabel="Back to login"
+                >
+                  <Ionicons name="chevron-back" size={16} color={COLORS.muted} />
+                  <Text style={styles.backText}>Back to login</Text>
+                </Pressable>
 
-          <Animated.View entering={FadeInUp.delay(60).duration(440).easing(Easing.out(Easing.cubic))}>
-            <EdgeGlow>
-              <GlassCard paddingVertical={26} paddingHorizontal={22}>
+                <View style={styles.keyBadge}>
+                  <Ionicons name="key-outline" size={24} color={COLORS.violet} />
+                </View>
+
                 <AuthHeading
                   title="Reset password"
                   subtitle="Enter your username and the recovery phrase you set when you signed up."
+                  size={AUTH.titleSizeLarge}
+                  align="center"
+                  style={styles.heading}
                 />
 
                 <View style={styles.fields}>
@@ -149,7 +157,7 @@ export default function ForgotPassword() {
                     value={username}
                     onChangeText={(value) => {
                       setUsername(value);
-                      if (error) setError(null);
+                      clearError();
                     }}
                     placeholder="yourname"
                     autoComplete="username"
@@ -164,7 +172,7 @@ export default function ForgotPassword() {
                     value={phrase}
                     onChangeText={(value) => {
                       setPhrase(value);
-                      if (error) setError(null);
+                      clearError();
                     }}
                     placeholder="e.g. purple-ghost-echoes-42"
                     secureTextEntry
@@ -179,9 +187,9 @@ export default function ForgotPassword() {
                     value={newPassword}
                     onChangeText={(value) => {
                       setNewPassword(value);
-                      if (error) setError(null);
+                      clearError();
                     }}
-                    placeholder="At least 8 characters"
+                    placeholder="At least 6 characters"
                     secureTextEntry
                     autoComplete="password-new"
                     textContentType="newPassword"
@@ -195,7 +203,7 @@ export default function ForgotPassword() {
                     value={confirmPassword}
                     onChangeText={(value) => {
                       setConfirmPassword(value);
-                      if (error) setError(null);
+                      clearError();
                     }}
                     placeholder="Repeat your new password"
                     secureTextEntry
@@ -216,27 +224,11 @@ export default function ForgotPassword() {
 
                 <AuthButton
                   label="Reset password"
-                  icon="shield-checkmark-outline"
                   loading={loading}
                   disabled={loading}
                   onPress={() => void handleSubmit()}
                   style={styles.cta}
                 />
-
-                <View style={styles.footnoteRow}>
-                  <Text style={styles.footnote}>No recovery phrase? </Text>
-                  <Pressable
-                    onPress={() => router.replace("/(auth)/login")}
-                    hitSlop={6}
-                    accessibilityRole="link"
-                    accessibilityLabel="Go back to login"
-                  >
-                    <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.footnoteLink}>
-                      Back to login
-                    </GradientText>
-                  </Pressable>
-                  <Text style={styles.footnote}>.</Text>
-                </View>
               </GlassCard>
             </EdgeGlow>
           </Animated.View>
@@ -250,22 +242,39 @@ const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: COLORS.background },
     flex: { flex: 1 },
-    scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
-
-    back: { marginBottom: 6 },
-    brand: { marginTop: 12, marginBottom: 20 },
-
-    fields: { gap: 16, marginTop: 22 },
-    banner: { marginTop: 16 },
-    cta: { marginTop: 22 },
-
-    footnoteRow: {
+    scroll: {
+      flexGrow: 1,
+      justifyContent: "center",
+      paddingHorizontal: 18,
+    },
+    cardWrap: {
+      width: "100%",
+      maxWidth: 400,
+      alignSelf: "center",
+    },
+    brand: { marginBottom: 20 },
+    back: {
       flexDirection: "row",
-      flexWrap: "wrap",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      gap: 3,
+      paddingVertical: 4,
+      marginBottom: 18,
+    },
+    backText: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+    keyBadge: {
+      width: 52,
+      height: 52,
+      borderRadius: 16,
+      alignSelf: "center",
       alignItems: "center",
       justifyContent: "center",
-      marginTop: 16,
+      backgroundColor: "rgba(139,92,246,0.14)",
+      borderWidth: 1,
+      borderColor: "rgba(167,139,250,0.26)",
     },
-    footnote: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 17 },
-    footnoteLink: { fontSize: 11.5, fontWeight: "700", letterSpacing: 0, lineHeight: 17 },
+    heading: { marginTop: 16 },
+    fields: { gap: 16, marginTop: 26 },
+    banner: { marginTop: 16 },
+    cta: { marginTop: 24 },
   });

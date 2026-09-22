@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -367,7 +368,7 @@ import { TextInput } from "react-native";
 
 function TextInputStyled(props: React.ComponentProps<typeof TextInput>) {
   const styles = useStyles(makeStyles);
-  return <TextInput {...props} style={[styles.input, props.style]} placeholderTextColor={COLORS.subtle} multiline />;
+  return <SparkTextInput {...props} style={[styles.input, props.style]} placeholderTextColor={COLORS.subtle} multiline />;
 }
 
 const makeStyles = () =>

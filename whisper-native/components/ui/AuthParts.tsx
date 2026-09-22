@@ -41,7 +41,7 @@ export function AuthHeading({
   const styles = useStyles(makeStyles);
   return (
     <View style={[align === "center" && styles.centered, style]}>
-      <Text style={[styles.title, { fontSize: size }, align === "center" && styles.centeredText]}>
+      <Text style={[styles.title, { fontSize: size, lineHeight: Math.round(size * 1.1) }, align === "center" && styles.centeredText]}>
         {title}
       </Text>
       {subtitle ? (
@@ -283,13 +283,13 @@ const makeStyles = () => StyleSheet.create({
 
   title: {
     color: COLORS.text,
-    fontWeight: "700",
+    fontWeight: "800",
     letterSpacing: -0.4,
     lineHeight: 30,
   },
   subtitle: {
-    color: COLORS.text,
-    opacity: 0.5,
+    color: COLORS.textSoft,
+    opacity: 0.75,
     fontSize: AUTH.subtitleSize,
     fontWeight: "500",
     lineHeight: 19,

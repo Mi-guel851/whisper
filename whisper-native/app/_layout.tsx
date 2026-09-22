@@ -24,6 +24,9 @@ import { registerForPushNotifications, handleNotificationResponse } from "@/lib/
 import CallSessionProvider from "@/components/calls/CallSessionProvider";
 import { BanGate } from "@/components/BanGate";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
+import TermsGate from "@/components/TermsGate";
+import SocialFollowPrompt from "@/components/SocialFollowPrompt";
+import TypingSparks from "@/components/TypingSparks";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider, useToast } from "@/lib/toast";
@@ -169,6 +172,9 @@ export default function RootLayout() {
                   {paystackActive ? (
                     <PaystackProvider publicKey={paystackKey} currency="NGN">
                       <RootShell />
+                      <TypingSparks />
+                      <TermsGate />
+                      <SocialFollowPrompt />
                       <AppBackToastRegistrar />
                       <BanGate />
                       <AnnouncementPrompt />
@@ -177,6 +183,9 @@ export default function RootLayout() {
                   ) : (
                     <>
                       <RootShell />
+                      <TypingSparks />
+                      <TermsGate />
+                      <SocialFollowPrompt />
                       <AppBackToastRegistrar />
                       <BanGate />
                       <AnnouncementPrompt />

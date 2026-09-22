@@ -120,6 +120,11 @@ export function useAnnouncements() {
       if (event === "SIGNED_IN" && sawSignedOut.current) {
         sawSignedOut.current = false;
         void load(true);
+      } else if (event === "INITIAL_SESSION") {
+        /* Root overlays mount beside the navigator; the initial auth event can
+           arrive after the first getSession call, so make the shared database
+           prompt deterministic on a cold native launch too. */
+        void load(true);
       }
     });
 

@@ -9,30 +9,25 @@ import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
- * AUTH BRAND — the lockup above the card on every auth screen.
+ * AUTH BRAND — the compact lockup inside the shared auth glass card.
  *
- * The hierarchy is the rule, and this component *is* the rule, so a screen
- * cannot drift from it:
- *
- *   1. the ghost mark, centred, in an 80×80 circle of `rgba(255,255,255,0.05)`;
- *   2. the "Whisper" wordmark in gradient text (cyan-400 → purple-500), 32/700,
- *      drawn with `MaskedView` + `LinearGradient` — the same material as every
- *      primary button, which is the point;
- *   3. one line of tagline, white at 0.6, 14px.
- *
- * The circle carries a violet halo and a cyan-tinted shadow, and a hairline
- * gradient ring inside its edge, so it reads as a lit object rather than a
- * sticker. The whole lockup fades up 12px on mount (420ms, out-cubic) — the
- * entrance the site's auth screens get from Framer Motion, on the UI thread.
- *
- * Pass the screen's own line as `tagline`; the sizes are props only because a
- * small phone and a tablet want slightly different ones, not because a screen
- * is allowed to reinvent the lockup.
+ * The web auth shell uses a 26px Ghost mark and the Whisper wordmark at the top
+ * of the card. `compact` is the default so a screen cannot accidentally bring
+ * back the old native-only oversized header. The legacy large rendering remains
+ * available only for the separate onboarding treatment, never for login/reset.
+ * The entrance motion is one restrained fade-up, matching the web shell.
  */
 
 type AuthBrandProps = {
   /** One line under the wordmark: the screen's promise, in ≤6 words. */
   tagline?: string;
+  /**
+   * The web auth shell has two brand treatments: a compact 26px lockup inside
+   * the glass card, and the larger native onboarding treatment. Login and reset
+   * use the compact form; keeping the switch here prevents screens from
+   * inventing a second, slightly different logo.
+   */
+  compact?: boolean;
   /** Diameter of the mark's circle. 70–80 is the range the hierarchy allows. */
   markSize?: number;
   wordmarkSize?: number;
@@ -43,6 +38,7 @@ type AuthBrandProps = {
 
 export function AuthBrand({
   tagline,
+  compact = true,
   markSize = AUTH.markSize,
   wordmarkSize = AUTH.wordmarkSize,
   animate = true,
@@ -69,6 +65,15 @@ export function AuthBrand({
 
   const opacity = enter;
   const translateY = enter.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
+
+  if (compact) {
+    return (
+      <Animated.View style={[styles.compactHost, { opacity, transform: [{ translateY }] }, style]}>
+        <GhostMark size={26} />
+        <Text style={styles.compactWordmark}>Whisper</Text>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View style={[styles.host, { opacity, transform: [{ translateY }] }, style]}>
@@ -103,6 +108,19 @@ export function AuthBrand({
 }
 
 const makeStyles = () => StyleSheet.create({
+  compactHost: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 24,
+  },
+  compactWordmark: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "600",
+    letterSpacing: 0.1,
+  },
   host: {
     alignItems: "center",
     marginBottom: 24,

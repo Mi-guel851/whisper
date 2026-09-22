@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -13,7 +14,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -965,7 +965,7 @@ export default function Conversation() {
                     <Ionicons name="image-outline" size={21} color={COLORS.muted} />
                   </Pressable>
 
-                  <TextInput
+                  <SparkTextInput
                     value={draft}
                     onChangeText={setDraft}
                     placeholder="Message…"

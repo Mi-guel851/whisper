@@ -22,6 +22,7 @@
 export { EdgeGlow } from "./EdgeGlow";
 export { GlassCard } from "./GlassCard";
 export { GlowInput, type GlowInputProps } from "./GlowInput";
+export { SparkTextInput } from "./SparkTextInput";
 export { AuthBackground } from "./AuthBackground";
 export { AuthBrand } from "./AuthBrand";
 export { AuthButton, type AuthButtonVariant } from "./AuthButton";

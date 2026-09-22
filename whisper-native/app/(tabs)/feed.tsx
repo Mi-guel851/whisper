@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -12,7 +13,6 @@ import {
   StyleSheet,
   Share,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -62,6 +62,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import {
   COLORS,
+  FILLS,
   GLASS,
   GRADIENT_COLORS,
   RADIUS,
@@ -69,6 +70,7 @@ import {
   useStyles,
 } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
+import { useTheme } from "@/lib/ThemeProvider";
 
 /**
  * WHISPER NATIVE 3.0 — Feed Screen Premium Rebuild
@@ -145,6 +147,7 @@ export default function Feed() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  const { resolvedTheme, toggleTheme } = useTheme();
   const { showToast } = useToast();
 
   const [posts, setPosts] = useState<FeedPost[]>([]);
@@ -424,15 +427,32 @@ export default function Feed() {
           <GhostMark size={26} />
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={searchOpen ? "Close search" : "Search whispers"}
-          accessibilityState={{ expanded: searchOpen }}
-          onPress={() => setSearchOpen((open) => !open)}
-          style={({ pressed }) => [styles.searchControl, pressed && { opacity: 0.78 }]}
-        >
-          <Text style={styles.searchControlText}>Search</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
+            onPress={() => {
+              vibrate("tap");
+              toggleTheme();
+            }}
+            style={({ pressed }) => [styles.themeControl, pressed && { opacity: 0.72, transform: [{ scale: 0.94 }] }]}
+          >
+            <Ionicons
+              name={resolvedTheme === "dark" ? "sunny-outline" : "moon-outline"}
+              size={19}
+              color={COLORS.text}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? "Close search" : "Search whispers"}
+            accessibilityState={{ expanded: searchOpen }}
+            onPress={() => setSearchOpen((open) => !open)}
+            style={({ pressed }) => [styles.searchControl, pressed && { opacity: 0.78 }]}
+          >
+            <Ionicons name={searchOpen ? "close-outline" : "search-outline"} size={20} color={COLORS.text} />
+          </Pressable>
+        </View>
       </View>
 
       {searchOpen && (
@@ -593,7 +613,7 @@ export default function Feed() {
             ))}
             {replyTo === item.id && (
               <View style={styles.replyComposer}>
-                <TextInput
+                <SparkTextInput
                   value={replyDraft}
                   onChangeText={setReplyDraft}
                   placeholder="Reply anonymously…"
@@ -657,13 +677,6 @@ export default function Feed() {
       />
 
       <View style={styles.fabContainer}>
-        <Pressable onPress={() => setAiOpen(true)} style={styles.fabSecondary} accessibilityLabel="Open Whispers AI">
-          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
-            <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
-              <Ionicons name="sparkles" size={24} color={COLORS.contrast} />
-            </LinearGradient>
-          </BlurView>
-        </Pressable>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
           <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
@@ -799,7 +812,7 @@ export default function Feed() {
         onClose={() => setAnalyticsPost(null)}
       />
       <CoinTipSheet visible={Boolean(tipPost)} onClose={() => setTipPost(null)} balance={balance} />
-      <WhispersAi showLauncher={false} open={aiOpen} onOpenChange={setAiOpen} />
+      <WhispersAi bottomOffset={TAB_BAR_SPACE + 72} open={aiOpen} onOpenChange={setAiOpen} />
     </Screen>
   );
 }
@@ -817,6 +830,17 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
+  },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  themeControl: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: FILLS[1],
   },
   avatarTrigger: {
     width: 44,
@@ -861,9 +885,9 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
   },
   searchControl: {
-    minWidth: 68,
+    width: 40,
     height: 40,
-    paddingHorizontal: 14,
+    paddingHorizontal: 0,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: RADIUS.pill,
@@ -872,7 +896,6 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: GLASS.buttonSecondary.bg,
     zIndex: 2,
   },
-  searchControlText: { color: COLORS.muted, fontSize: 14, fontWeight: "700" },
   searchWrap: { paddingHorizontal: 16, marginTop: 10, marginBottom: 2 },
   search: { backgroundColor: GLASS.card.bg, borderRadius: RADIUS.pill },
   tabsWrap: {
@@ -1002,7 +1025,6 @@ const makeStyles = () => StyleSheet.create({
     position: "absolute",
     bottom: TAB_BAR_SPACE - 4,
     right: 16,
-    gap: 52,
     alignItems: "center",
   },
   caughtUp: { color: COLORS.subtle, fontSize: 13, fontWeight: "700", textAlign: "center", paddingVertical: 28 },
@@ -1013,7 +1035,6 @@ const makeStyles = () => StyleSheet.create({
   publicHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   viewAll: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "800" },
   fabPrimary: { width: 64, height: 64, borderRadius: 32, overflow: "hidden" },
-  fabSecondary: { width: 52, height: 52, borderRadius: 26, overflow: "hidden" },
   fabBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.card.bg },
   fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", opacity: 0.9 },
 });

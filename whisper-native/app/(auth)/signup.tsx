@@ -8,8 +8,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AuthBackground, GlowInput } from "@/components/ui";
-import { GhostGlow } from "@/components/Logo";
+import { AuthBackground, AuthBrand, EdgeGlow, GlowInput } from "@/components/ui";
 import { COLORS, GLASS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
 import { signInWithGoogle, SIGNUPS_CLOSED, SIGNUP_GATE_COPY } from "@/lib/googleAuth";
 import { supabase } from "@/lib/supabase";
@@ -114,7 +113,9 @@ export default function Signup() {
         <View style={styles.root}>
             <AuthBackground />
             <View style={styles.gateContainer}>
+              <EdgeGlow radius={32} intensity={0.68} bloom>
                 <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+                    <AuthBrand compact style={styles.gateBrand} />
                     <Text style={styles.cardTitle}>{SIGNUP_GATE_COPY.title}</Text>
                     <Text style={styles.gateBody}>{SIGNUP_GATE_COPY.body}</Text>
                     <Text style={styles.gateNote}>{SIGNUP_GATE_COPY.note}</Text>
@@ -123,6 +124,7 @@ export default function Signup() {
                         <Text style={styles.loginText}>Back to Login</Text>
                     </Pressable>
                 </BlurView>
+              </EdgeGlow>
             </View>
         </View>
       );
@@ -134,14 +136,10 @@ export default function Signup() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-          <View style={styles.brand}>
-             <GhostGlow size={48} />
-             <Text style={styles.title}>Whisper</Text>
-             <Text style={styles.subtitle}>Get your own Whisper link in seconds</Text>
-          </View>
-
           <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
+            <EdgeGlow radius={32} intensity={0.68} bloom>
              <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+                <AuthBrand compact style={styles.formBrand} />
                 <Text style={styles.cardTitle}>Create Account</Text>
 
                 <View style={styles.fields}>
@@ -210,6 +208,7 @@ export default function Signup() {
                    <Text style={styles.loginLinkText}>Already have an account? <Text style={styles.link}>Login</Text></Text>
                 </Pressable>
              </BlurView>
+            </EdgeGlow>
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -220,10 +219,11 @@ export default function Signup() {
 const makeStyles = () => StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
-  brand: { alignItems: "center", marginBottom: 32, gap: 12 },
+  gateBrand: { marginBottom: 18 },
+  formBrand: { marginBottom: 24 },
   title: { color: COLORS.text, fontSize: 36, fontWeight: "900", letterSpacing: -1 },
   subtitle: { color: COLORS.muted, fontSize: 16, fontWeight: "600", textAlign: "center" },
-  cardWrap: { borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border },
+  cardWrap: { borderRadius: 32 },
   card: { padding: 24, backgroundColor: GLASS.card.bg },
   cardTitle: { color: COLORS.text, fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
   fields: { gap: 16 },

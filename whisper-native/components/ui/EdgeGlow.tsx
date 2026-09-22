@@ -173,7 +173,9 @@ export function EdgeGlow({
   radius = AUTH.radius,
   thickness = AUTH.glowThickness,
   duration = AUTH.glowDuration,
-  intensity = 1,
+  /* A restrained travelling glint: the web's 1px rim should never read as a
+     second bright border around every native card. */
+  intensity = 0.72,
   bloom = true,
   active = true,
   colors = AUTH.glow,
@@ -301,23 +303,23 @@ export function EdgeGlow({
         <>
           <Sweep
             layer={styles.bloom}
-            width={box.width + 18}
-            height={box.height + 18}
-            inset={-9}
-            radius={radius + 9}
+            width={box.width + 10}
+            height={box.height + 10}
+            inset={-5}
+            radius={radius + 5}
             spin={spin}
             colors={colors}
-            opacity={0.2 * intensity}
+            opacity={0.12 * intensity}
           />
           <Sweep
             layer={styles.bloom}
-            width={box.width + 40}
-            height={box.height + 40}
-            inset={-20}
-            radius={radius + 20}
+            width={box.width + 24}
+            height={box.height + 24}
+            inset={-12}
+            radius={radius + 12}
             spin={spin}
             colors={colors}
-            opacity={0.09 * intensity}
+            opacity={0.045 * intensity}
           />
         </>
       ) : null}
