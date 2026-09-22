@@ -1,28 +1,54 @@
 /**
- * Native WebRTC bridge.
+ * Optional native WebRTC bridge.
  *
- * The call engine used to import a deliberately inert placeholder here, which
- * made every call stop at "Voice calls are coming soon" even though the native
- * WebRTC package was already part of the app. Keeping this tiny adapter gives
- * the signaling engine one stable import while the actual peer connection,
- * media devices, streams and RTCView come from react-native-webrtc.
- *
- * This is a custom native build feature, not an Expo Go feature. The Expo
- * config plugin in app.json links the native module during prebuild; a bundle
- * opened in Expo Go will still need to be rebuilt as a development/native
- * client before calls can run.
+ * `react-native-webrtc` is linked only into custom development/production
+ * clients. Expo Go does not include its native module, so a static import here
+ * would evaluate before a screen can render and take down every route that
+ * reaches the call provider. Keep the bridge optional and let the call UI
+ * degrade gracefully when the native implementation is not present.
  */
+
+let RTCPeerConnection: any = null;
+let RTCSessionDescription: any = null;
+let RTCIceCandidate: any = null;
+let MediaStream: any = null;
+let mediaDevices: any = null;
+let RTCView: any = null;
+
+try {
+  // The package can be present in node_modules while its native bridge is not
+  // linked (the Expo Go case). Check the bridge before loading the package so
+  // its event emitter never evaluates against an absent native module.
+  const { NativeModules } = require("react-native");
+  if (!NativeModules?.WebRTCModule) {
+    throw new Error("WebRTC native module is not linked");
+  }
+
+  const WebRTC = require("react-native-webrtc");
+  RTCPeerConnection = WebRTC.RTCPeerConnection;
+  RTCSessionDescription = WebRTC.RTCSessionDescription;
+  RTCIceCandidate = WebRTC.RTCIceCandidate;
+  MediaStream = WebRTC.MediaStream;
+  mediaDevices = WebRTC.mediaDevices;
+  RTCView = WebRTC.RTCView;
+} catch (e) {
+  // Expo Go has no native WebRTC module. This is an expected capability check,
+  // not an application error.
+  console.log("WebRTC not available in this environment");
+}
+
 export {
   MediaStream,
-  MediaStreamTrack,
   RTCPeerConnection,
   RTCIceCandidate,
   RTCSessionDescription,
   RTCView,
   mediaDevices,
-} from "react-native-webrtc";
+};
 
-export type { MediaStreamTrack as NativeMediaStreamTrack } from "react-native-webrtc";
+/** Types are deliberately local so they do not trigger a runtime module load. */
+export type MediaStreamTrack = any;
+export type NativeMediaStreamTrack = MediaStreamTrack;
 
 /** The small candidate shape the signaling layer serializes over Supabase. */
 export type RTCIceCandidateInit = {
@@ -31,5 +57,11 @@ export type RTCIceCandidateInit = {
   sdpMLineIndex?: number | null;
 };
 
-/** The native implementation is linked by the Expo config plugin. */
-export const WEBRTC_AVAILABLE = true;
+/** True only when the native bridge exposes everything a voice call needs. */
+export const WEBRTC_AVAILABLE = Boolean(
+  RTCPeerConnection &&
+    MediaStream &&
+    mediaDevices &&
+    typeof mediaDevices.getUserMedia === "function" &&
+    RTCView
+);

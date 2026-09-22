@@ -11,7 +11,7 @@ import {
 import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { RTCView } from "@/lib/calls/webrtcStub";
+import { RTCView, WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
@@ -94,7 +94,9 @@ function isFresh(ring: Ring): boolean {
  * invisible, while the sheet/pill remains the visual surface.
  */
 function CallAudioBridge({ streamUrl }: { streamUrl: string | null }) {
-  if (!streamUrl) return null;
+  // RTCView is a native component. Never attempt to render it in Expo Go (or
+  // any client that does not link react-native-webrtc).
+  if (!WEBRTC_AVAILABLE || !RTCView || !streamUrl) return null;
   return (
     <RTCView
       streamURL={streamUrl}

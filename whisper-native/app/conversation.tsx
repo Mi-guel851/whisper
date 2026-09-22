@@ -51,6 +51,7 @@ import {
 } from "@/lib/dms";
 import { safeErrorMessage } from "@/lib/errors";
 import { callSession } from "@/lib/calls/callSession";
+import { WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 import {
   canCallBack,
   describeCallEntry,
@@ -112,7 +113,7 @@ function messagePreview(message: DirectMessage): string {
  * "mark read" is one update and both sides can see it. Incoming messages are
  * stamped delivered on arrival, read once the screen has them.
  */
-export default function Conversation() {
+export default function ConversationScreen() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
   const conversationId = typeof params.conversationId === "string" ? params.conversationId : "";
@@ -790,8 +791,17 @@ export default function Conversation() {
             <IconButton
               icon="call-outline"
               size={40}
-              onPress={startVoiceCall}
-              accessibilityLabel="Start a voice call"
+              color={WEBRTC_AVAILABLE ? undefined : COLORS.subtle}
+              onPress={
+                WEBRTC_AVAILABLE
+                  ? startVoiceCall
+                  : () =>
+                      showToast(
+                        "Calls are not available in Expo Go. Use a native development build to make a call.",
+                        { variant: "subtle" }
+                      )
+              }
+              accessibilityLabel={WEBRTC_AVAILABLE ? "Start a voice call" : "Calls not available in Expo Go"}
             />
           ) : null}
 
