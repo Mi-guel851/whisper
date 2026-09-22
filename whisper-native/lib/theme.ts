@@ -445,10 +445,12 @@ export function glow(color: string, radius: number = 20, opacity: number = 0.5) 
       shadowOpacity: opacity,
       shadowRadius: radius,
     },
-    android: {
-      elevation: radius / 2,
-      shadowColor: color,
-    },
+    /* Android elevation always paints a neutral black cast on many supported
+       versions, even when `shadowColor` is supplied. The native controls use
+       their gradient and hairline for depth instead of a black rectangular
+       platform shadow. */
+    android: {},
+    default: {},
   });
 }
 

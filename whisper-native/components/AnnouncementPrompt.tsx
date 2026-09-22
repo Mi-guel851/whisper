@@ -1,7 +1,7 @@
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
@@ -34,13 +34,17 @@ const KIND_META: Record<
 
 export default function AnnouncementPrompt() {
   const styles = useStyles(makeStyles);
+  const pathname = usePathname();
   const { current, voting, dismiss, vote } = useAnnouncements();
   const [error, setError] = useState<string | null>(null);
   const [introPending, setIntroPending] = useState(isIntroPromptPending());
 
   useEffect(() => subscribePromptState(() => setIntroPending(isIntroPromptPending())), []);
 
-  if (!current || introPending) return null;
+  /* A ban route is a hard stop. Keep the queued announcement in memory so it
+     can be offered after an allowed return, but never stack it over the ban
+     explanation or its support actions. */
+  if (!current || introPending || pathname === "/banned") return null;
 
   const meta = KIND_META[current.kind] ?? KIND_META.info;
   const voted = current.my_vote !== null && current.my_vote !== undefined;

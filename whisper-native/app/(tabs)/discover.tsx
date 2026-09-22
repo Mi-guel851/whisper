@@ -385,18 +385,9 @@ export default function Discover() {
                   onPress={() => open(tile.href)}
                   style={({ pressed }) => [
                     styles.featureCard,
-                    /* `0 16px 40px -26px <accent>` + `--elev-3`: the tile lifts
-                       off the page on its own colour. iOS reads the accent off
-                       the cast; Android keeps the neutral elevation step. */
-                    Platform.select({
-                      ios: {
-                        shadowColor: tile.accent,
-                        shadowOffset: { width: 0, height: 12 },
-                        shadowOpacity: 0.32,
-                        shadowRadius: 22,
-                      },
-                      android: { elevation: 6 },
-                    }),
+                    /* The tile's sheen and hairline provide the lift. Avoid a
+                       platform elevation cast here: Android otherwise paints a
+                       black rectangle beneath this actionable glass tile. */
                     pressed && styles.pressed,
                   ]}
                 >
@@ -897,8 +888,8 @@ const makeStyles = () => {
       width: TILE_WIDTH,
       borderRadius: 20,
       /* The film itself lives on the BlurView — it has to sit *over* the
-         blurred backdrop — so this is only the base Android measures its
-         elevation shadow from. */
+         blurred backdrop — so the outer case only supplies shape and a
+         theme-aware fill. */
       backgroundColor: material.tile.film,
     },
     featureGlass: {
@@ -1022,7 +1013,6 @@ const makeStyles = () => {
       gap: 8,
       padding: 14,
       overflow: "hidden",
-      ...glow("#000000", 12, 0.32),
     },
     /* The blur is clipped to the same rounded case as the card and placed
        behind the interactive content. */
@@ -1159,7 +1149,6 @@ const makeStyles = () => {
       gap: 12,
       minHeight: SUPPORT_MIN_HEIGHT,
       overflow: "hidden",
-      ...glow("#000000", 12, 0.28),
     },
     supportGlass: {
       ...StyleSheet.absoluteFillObject,
@@ -1180,9 +1169,10 @@ const makeStyles = () => {
 
     /* ── legal ──────────────────────────────────────────────────── */
     legalList: { gap: 10, paddingHorizontal: PAGE_INSET },
-    /* The row's own box: the glass fills it, the shadow reads from the glass. */
+    /* The row's own box: the glass fills it and its hairline separates it
+       from the page without a black control shadow. */
     legalRow: { borderRadius: 18 },
-    legalGlass: { borderRadius: 18, borderWidth: 1, overflow: "hidden", ...glow("#000000", 10, 0.22) },
+    legalGlass: { borderRadius: 18, borderWidth: 1, overflow: "hidden" },
     legalInner: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16 },
     legalIcon: {
       width: 40,

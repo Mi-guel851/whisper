@@ -16,7 +16,7 @@ import {
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
-import { AUTH, CONTROL_SHADOW, CTA_SHADOW } from "./tokens";
+import { AUTH, CTA_SHADOW } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -160,7 +160,6 @@ export function AuthButton({
         styles.host,
         inactive && styles.inactive,
         !inactive && variant === "gradient" ? CTA_SHADOW : undefined,
-        !inactive && isGoogle ? CONTROL_SHADOW : undefined,
         { transform: [{ scale }] },
         style,
       ]}

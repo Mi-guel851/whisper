@@ -545,11 +545,6 @@ const makeStyles = () =>
     sendPill: {
       borderRadius: 999,
       overflow: "hidden",
-      shadowColor: "#a855f7",
-      shadowOpacity: 0.45,
-      shadowRadius: 18,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 6,
     },
     sendPress: { paddingVertical: 15, alignItems: "center", justifyContent: "center" },
     sendText: { color: COLORS.contrast, fontSize: 15.5, fontWeight: "800" },

@@ -411,7 +411,7 @@ export default function Onboarding() {
           {/* The same material the auth screens behind this one use: a rim
               light travelling around a glass panel. The steps are the pitch, so
               they get the card rather than sitting loose on the background. */}
-          <EdgeGlow style={styles.stepsEdge} radius={RADIUS.xl} intensity={0.8}>
+          <EdgeGlow style={styles.stepsEdge} radius={RADIUS.xl} intensity={0.68}>
             <GlassCard radius={RADIUS.xl} padding={22} noShadow>
               <View style={styles.steps}>
                 {STEPS.map((step, index) => (

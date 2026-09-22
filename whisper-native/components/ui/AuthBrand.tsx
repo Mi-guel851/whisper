@@ -139,11 +139,8 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     overflow: "hidden",
-    shadowColor: AUTH.cyan,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 18,
-    elevation: 6,
+    /* The mark is an icon treatment, not a raised control. Keep its rim
+       lighting in the background/border so Android cannot add a black cast. */
   },
   wordmark: {
     fontWeight: "700",

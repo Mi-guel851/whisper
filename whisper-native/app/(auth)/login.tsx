@@ -197,7 +197,7 @@ const makeStyles = () =>
     brand: { marginBottom: 24 },
     fields: { gap: 16, marginTop: 26 },
     forgot: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
-    forgotText: { color: "#b69bff", fontSize: 13, fontWeight: "600" },
+    forgotText: { color: COLORS.purple, fontSize: 13, fontWeight: "700" },
     cta: { marginTop: 24 },
     footer: {
       flexDirection: "row",

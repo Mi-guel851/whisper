@@ -114,15 +114,11 @@ export const AUTH_SHADOW = Platform.select({
   default: {},
 });
 
-/** Lighter shadow for a control sitting on the card (the Google button's). */
+/* Kept as a compatibility export for older native callers. Controls stay
+   flat and glassy: platform elevation can read as a black rectangle. */
 export const CONTROL_SHADOW = Platform.select({
-  ios: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-  },
-  android: { elevation: 4 },
+  ios: {},
+  android: {},
   default: {},
 });
 
@@ -134,6 +130,8 @@ export const CTA_SHADOW = Platform.select({
     shadowOpacity: 0.42,
     shadowRadius: 22,
   },
-  android: { elevation: 8 },
+  /* Do not use Android elevation for a CTA: it creates a black cast beneath
+     the rounded button instead of the web's restrained coloured bloom. */
+  android: {},
   default: {},
 });

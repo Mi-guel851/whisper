@@ -93,11 +93,6 @@ const makeStyles = () => StyleSheet.create({
     flex: 1,
     borderRadius: 11,
     backgroundColor: COLORS.text,
-    shadowColor: COLORS.background,
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
   },
   disabled: { opacity: 0.5 },
 });

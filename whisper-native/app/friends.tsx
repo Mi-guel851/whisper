@@ -1462,7 +1462,7 @@ const makeStyles = () => {
   friendRowDate: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
   friendOnlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
   friendRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  messageCircle: { width: 43, height: 43, borderRadius: 22, overflow: "hidden", ...CARD_SHADOW },
+  messageCircle: { width: 43, height: 43, borderRadius: 22, overflow: "hidden" },
   messageCircleGradient: { flex: 1, alignItems: "center", justifyContent: "center" },
   menuCircle: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
   removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: COLORS.dangerSoft },
@@ -1582,7 +1582,7 @@ const makeStyles = () => {
   discoverPersonRowFirst: { borderTopWidth: 1, borderTopColor: GLASS.border, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
   discoverPersonRowLast: { borderBottomLeftRadius: RADIUS.xl, borderBottomRightRadius: RADIUS.xl },
   discoverRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  discoverAddButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", ...CARD_SHADOW },
+  discoverAddButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   discoverMenuButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: isDark ? "rgba(255,255,255,0.04)" : GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
   discoverOnlineDot: { position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.success },
 

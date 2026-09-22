@@ -182,7 +182,7 @@ export default function SignupEmail() {
           bounces={false}
         >
           <Animated.View entering={FadeInUp.delay(60).duration(440).easing(Easing.out(Easing.cubic))}>
-            <EdgeGlow>
+            <EdgeGlow intensity={0.68}>
               <GlassCard paddingVertical={26} paddingHorizontal={22}>
                 <AuthBrand compact style={styles.brand} />
                 <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />

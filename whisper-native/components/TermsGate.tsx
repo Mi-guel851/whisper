@@ -27,7 +27,7 @@ export default function TermsGate() {
       alive = false;
     };
 
-    void (async () => {
+    const checkTerms = async () => {
       const { data, error } = await supabase
         .from("profiles")
         .select("terms_accepted")
@@ -37,14 +37,19 @@ export default function TermsGate() {
       if (!alive) return;
       /* A missing column/migration should not deadlock a login. When the shared
          profile row is available, an explicit false is the only condition that
-         opens the required prompt. */
+         opens the required prompt. This re-check also picks up a terms reset
+         made by the shared admin panel while the app is already open. */
       const needsTerms = !error && data?.terms_accepted !== true;
       setVisible(needsTerms);
       setTermsPromptOpen(needsTerms);
       setIntroPromptPending(needsTerms);
-    })();
+    };
+
+    void checkTerms();
+    const refreshTimer = setInterval(() => void checkTerms(), 60_000);
 
     return () => {
+      clearInterval(refreshTimer);
       alive = false;
     };
   }, [pathname, userId]);

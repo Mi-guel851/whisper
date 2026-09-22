@@ -170,9 +170,14 @@ export default function SocialFollowPrompt() {
   }, []);
 
   useEffect(() => {
-    /* TermsGate owns the intro lock while its consent modal is visible; do not
-       clear that lock from this sibling's effect. */
-    if (termsOpen) return;
+    /* TermsGate owns the intro lock while its consent modal is visible. Close a
+       social prompt that is already on screen as well, so an admin-side terms
+       reset cannot leave the wrong popup above the consent gate. */
+    if (termsOpen) {
+      setOpen(false);
+      setIntroPromptPending(false);
+      return;
+    }
     if (!userId || hiddenRoute || links.length === 0 || termsCheck !== "closed" || shownThisRuntime) {
       if (!userId) setOpen(false);
       setIntroPromptPending(false);
