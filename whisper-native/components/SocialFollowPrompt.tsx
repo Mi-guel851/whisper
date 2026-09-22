@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -256,7 +257,11 @@ export default function SocialFollowPrompt() {
                 <Pressable key={link.platform} onPress={() => handleFollow(link)} style={styles.linkItem} accessibilityRole="button" accessibilityLabel={`${hasOpened ? "Open" : "Follow"} Whisper on ${LABELS[link.platform]}`}>
                   <View style={[styles.socialTile, { backgroundColor: surface.bg, opacity: hasOpened ? 0.55 : 1 }]}>
                     <SocialIcon platform={link.platform} color={surface.fg} />
-                    {hasOpened ? <View style={styles.check}><Text style={styles.checkText}>✓</Text></View> : null}
+                    {hasOpened ? (
+                      <View style={styles.check}>
+                        <Ionicons name="checkmark" size={12} color="#04150d" />
+                      </View>
+                    ) : null}
                   </View>
                   <Text style={styles.handle} numberOfLines={1}>{link.handle || LABELS[link.platform]}</Text>
                 </Pressable>
@@ -267,7 +272,10 @@ export default function SocialFollowPrompt() {
           <Pressable onPress={close} style={({ pressed }) => [styles.later, pressed && { opacity: 0.82 }]} accessibilityRole="button">
             <Text style={styles.laterText}>Maybe later</Text>
           </Pressable>
-          <Text style={styles.footnote}>♡  One tap and we&apos;ll stop asking</Text>
+          <View style={styles.footnote}>
+            <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
+            <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
+          </View>
         </Animated.View>
       </View>
     </Modal>
@@ -340,5 +348,6 @@ const makeStyles = () => StyleSheet.create({
   checkText: { color: "#04150d", fontSize: 12, fontWeight: "900" },
   later: { width: "100%", height: 44, borderRadius: RADIUS.pill, backgroundColor: FILLS[2], alignItems: "center", justifyContent: "center", marginTop: 20 },
   laterText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
-  footnote: { color: COLORS.subtle, fontSize: 11, marginTop: 11 },
+  footnote: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 11 },
+  footnoteText: { color: COLORS.subtle, fontSize: 11 },
 });

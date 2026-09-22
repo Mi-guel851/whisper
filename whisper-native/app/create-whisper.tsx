@@ -502,9 +502,14 @@ export default function CreateWhisper() {
           </GlassCard>
 
           {topicLabel && (
-            <Text style={styles.voiceHint}>
-              Posting to {topicLabel.emoji} {topicLabel.label}.
-            </Text>
+            <View style={styles.voiceHint}>
+              <Ionicons
+                name={topicLabel.icon as keyof typeof Ionicons.glyphMap}
+                size={14}
+                color={COLORS.cyan}
+              />
+              <Text style={styles.voiceHintText}>Posting to {topicLabel.label}.</Text>
+            </View>
           )}
 
           <Text style={styles.footer}>
@@ -685,7 +690,8 @@ const makeStyles = () => StyleSheet.create({
   anonTitle: { color: COLORS.text, fontSize: 14.5, fontWeight: "800" },
   anonBody: { color: COLORS.muted, fontSize: 11.5, marginTop: 2, lineHeight: 16 },
 
-  voiceHint: { color: COLORS.subtle, fontSize: 12, textAlign: "center" },
+  voiceHint: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  voiceHintText: { color: COLORS.subtle, fontSize: 12, textAlign: "center" },
   footer: { color: COLORS.subtle, fontSize: 12, textAlign: "center", marginTop: 4 },
   footerNote: { color: COLORS.subtle, fontSize: 11, textAlign: "center", opacity: 0.75 },
 });

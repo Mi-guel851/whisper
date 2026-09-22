@@ -48,7 +48,10 @@ export function HomeHero({ displayName, username }: { displayName?: string | nul
           <Text style={styles.eyebrow} numberOfLines={1}>YOUR LITTLE CORNER OF WHISPER</Text>
           <StreakChip />
         </View>
-        <Text style={styles.greeting} numberOfLines={1}>Hey, {name} ✦</Text>
+        <View style={styles.greetingRow}>
+          <Text style={styles.greeting} numberOfLines={1}>Hey, {name}</Text>
+          <Ionicons name="sparkles-outline" size={16} color={COLORS.purple} />
+        </View>
         <Text style={styles.sub}>Your inbox is open. Let the honest thoughts in.</Text>
 
         <View style={styles.actions}>
@@ -88,7 +91,8 @@ const makeStyles = () =>
     inner: { padding: 18, gap: 6 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 6 },
     eyebrow: { color: COLORS.subtle, fontSize: 9.5, fontWeight: "900", letterSpacing: 1.4, flex: 1 },
-    greeting: { color: COLORS.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.5 },
+    greetingRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+    greeting: { color: COLORS.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.5, flexShrink: 1 },
     sub: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
     actions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 14 },
     openBtn: {

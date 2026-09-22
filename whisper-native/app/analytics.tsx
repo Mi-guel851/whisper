@@ -223,7 +223,18 @@ export default function AnalyticsScreen() {
             </GlassCard>
 
             <GlassCard style={styles.recentCard} radius={RADIUS.xxl}>
-              <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Latest whispers</Text><Pressable onPress={() => router.push("/(tabs)/notifications")}><Text style={styles.link}>View all ↗</Text></Pressable></View>
+              <View style={styles.sectionHead}>
+                <Text style={styles.sectionTitle}>Latest whispers</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View all whispers"
+                  onPress={() => router.push("/(tabs)/notifications")}
+                  style={styles.linkButton}
+                >
+                  <Text style={styles.link}>View all</Text>
+                  <Ionicons name="arrow-forward" size={14} color={COLORS.cyan} />
+                </Pressable>
+              </View>
               {recent.length === 0 ? <EmptyState icon="mail-open-outline" title="No whispers yet" body="Your latest anonymous messages will appear here." /> : recent.map((message) => (
                 <Pressable key={message.id} style={styles.messageRow} onPress={() => router.push({ pathname: "/(tabs)/notifications", params: { messageId: message.id } })}>
                   <View style={styles.messageCopy}><Text style={styles.messageText} numberOfLines={2}>{message.message ? `“${message.message}”` : "Photo whisper"}</Text><Text style={styles.messageMeta}><Ionicons name="chatbox-ellipses-outline" size={12} color={COLORS.muted} />  Anonymous</Text></View><Text style={styles.messageTime}>{relativeTime(message.created_at)}</Text>
@@ -318,6 +329,7 @@ const makeStyles = () => StyleSheet.create({
   recentCard: { padding: 16 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   sectionTitle: { color: COLORS.text, fontSize: 17, fontWeight: "900" },
+  linkButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4, paddingLeft: 8 },
   link: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
   messageRow: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, marginTop: 10, borderRadius: RADIUS.xl, backgroundColor: GLASS.buttonSecondary.bg },
   messageCopy: { flex: 1 },

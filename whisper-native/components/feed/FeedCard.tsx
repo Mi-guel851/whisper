@@ -116,7 +116,7 @@ export function FeedCard({
                   <Text style={styles.officialText}>Official</Text>
                 </View>
               )}
-              <Text style={styles.dot}>·</Text>
+              <View style={styles.dot} />
               <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
             </View>
             <View style={styles.metaRow}>
@@ -173,7 +173,14 @@ export function FeedCard({
 
         {!readOnlyActions && (
           <View style={styles.actions}>
-            {onOpenThread ? <ActionButton icon="chatbubble-outline" label={replyCount > 0 ? formatCount(replyCount) : undefined} onPress={onOpenThread} /> : null}
+            {onOpenThread ? (
+              <ActionButton
+                icon="chatbubble-outline"
+                label={replyCount > 0 ? formatCount(replyCount) : undefined}
+                accessibilityLabel="Open replies"
+                onPress={onOpenThread}
+              />
+            ) : null}
             {onToggleRepost ? (
               <Pressable onPress={onToggleRepost} style={styles.action} accessibilityRole="button" accessibilityLabel={reposted ? "Undo repost" : "Repost"}>
                 <Ionicons name="repeat-outline" size={18} color={reposted ? COLORS.cyan : COLORS.muted} />
@@ -190,6 +197,7 @@ export function FeedCard({
               <ActionButton
                 icon="stats-chart-outline"
                 label={viewCount > 0 ? formatCount(viewCount) : undefined}
+                accessibilityLabel="View post analytics"
                 onPress={onOpenAnalytics ? () => onOpenAnalytics(post) : onOpenThreadScreen}
               />
             ) : null}
@@ -198,7 +206,13 @@ export function FeedCard({
                 <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={17} color={saved ? COLORS.cyan : COLORS.muted} />
               </Pressable>
             ) : null}
-            {onShare ? <ActionButton icon="share-social-outline" onPress={onShare} /> : null}
+            {onShare ? (
+              <ActionButton
+                icon="share-social-outline"
+                accessibilityLabel="Share post"
+                onPress={onShare}
+              />
+            ) : null}
             {onTip ? (
               <Pressable onPress={onTip} style={styles.tipBtn} accessibilityRole="button" accessibilityLabel="Tip author">
                 <LinearGradient colors={GRADIENT_COLORS} style={styles.tipGradient}>
@@ -214,10 +228,25 @@ export function FeedCard({
   );
 }
 
-function ActionButton({ icon, label, onPress }: any) {
+function ActionButton({
+  icon,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label?: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
   const styles = useStyles(makeStyles);
   return (
-    <Pressable onPress={onPress} style={styles.action}>
+    <Pressable
+      onPress={onPress}
+      style={styles.action}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
       <Ionicons name={icon} size={18} color={COLORS.muted} />
       {label && <Text style={styles.actionLabel}>{label}</Text>}
     </Pressable>
@@ -260,7 +289,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.cyan,
   },
   officialText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
-  dot: { color: COLORS.subtle, fontSize: 14 },
+  dot: { width: 3, height: 3, borderRadius: 2, backgroundColor: COLORS.subtle },
   time: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
   metaRow: { flexDirection: "row", alignItems: "center" },
   topicChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: COLORS.cyanSoft },

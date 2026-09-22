@@ -101,6 +101,7 @@ type TabRow = {
   key: string;
   post: FeedPost;
   header?: string | null;
+  headerIcon?: keyof typeof Ionicons.glyphMap;
   uri?: string | null;
 };
 
@@ -335,7 +336,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   /* Replies: resolve the parent posts' authors so the attribution header can
      say who a reply went to. Parents past their 24-hour window are gone from
-     the table — those cards fall back to a plain "↩ Reply". */
+     the table — those cards fall back to a plain "Reply" label. */
   const replyPosts = useMemo(() => posts.filter((post) => Boolean(post.parent_post_id)), [posts]);
   const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id), [posts]);
   const mediaPosts = useMemo(() => posts.filter((post) => post.has_image), [posts]);
@@ -602,8 +603,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         key: post.id,
         post,
         header: replyParents[post.parent_post_id ?? ""]
-          ? `↩ Reply to @${replyParents[post.parent_post_id ?? ""]}`
-          : "↩ Reply",
+          ? `Reply to @${replyParents[post.parent_post_id ?? ""]}`
+          : "Reply",
+        headerIcon: "return-up-back-outline",
       }));
     }
     if (activeTab === "saved") {
@@ -887,7 +889,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             accessibilityLabel="This is you"
           >
             <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-            <Text style={styles.selfButtonText}>👤 This is you — open your profile</Text>
+            <View style={styles.selfButtonContent}>
+              <Ionicons name="person-outline" size={15} color={COLORS.textSoft} />
+              <Text style={styles.selfButtonText}>This is you — open your profile</Text>
+            </View>
           </Pressable>
         ) : (
           <>
@@ -906,7 +911,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                   end={{ x: 1, y: 0 }}
                   style={styles.ctaFill}
                 >
-                  <Text style={styles.ctaText}>✉️ Send anonymous whisper</Text>
+                  <View style={styles.ctaContent}>
+                    <Ionicons name="mail-outline" size={15} color={COLORS.contrast} />
+                    <Text style={styles.ctaText}>Send anonymous whisper</Text>
+                  </View>
                 </LinearGradient>
               </Pressable>
             )}
@@ -1054,6 +1062,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 replyCount={item.post.reply_count}
                 hasMedia={Boolean(item.post.has_image)}
                 header={item.header}
+                headerIcon={item.headerIcon}
                 onPress={() => openThread(item.post.id)}
                 /* The owner menu (share / delete) is for the viewer's own
                    whispers only — the Saved tab mixes in other people's
@@ -1471,6 +1480,7 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  ctaContent: { flexDirection: "row", alignItems: "center", gap: 6 },
   ctaText: { color: COLORS.contrast, fontSize: 13, fontWeight: "600" },
   selfButton: {
     flex: 1,
@@ -1483,6 +1493,7 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  selfButtonContent: { flexDirection: "row", alignItems: "center", gap: 6 },
   selfButtonText: { color: COLORS.textSoft, fontSize: 12.5, fontWeight: "600" },
 
   linkRow: {

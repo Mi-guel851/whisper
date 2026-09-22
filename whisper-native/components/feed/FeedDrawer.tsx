@@ -4,7 +4,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -16,6 +16,7 @@ import { fetchProfile } from "@/lib/profile";
 import { useAnonName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
+import { compactCount } from "@/lib/format";
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost, Profile } from "@/lib/types";
 import { fetchWallet } from "@/lib/coins";
@@ -54,12 +55,14 @@ export function FeedDrawer({
   userId,
   question,
   spotlight,
+  onAnswerQuestion,
 }: {
   visible: boolean;
   onClose: () => void;
   userId: string | null;
   question: string | null;
   spotlight: FeedPost | null;
+  onAnswerQuestion?: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const { width: windowWidth } = useWindowDimensions();
@@ -149,6 +152,9 @@ export function FeedDrawer({
 
   const strong = GLASS_LEVELS.strong;
   const isDark = GLASS.tint === "dark";
+  const spotlightHeat = spotlight
+    ? (spotlight.like_count ?? 0) + (spotlight.reply_count ?? 0)
+    : 0;
 
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -270,12 +276,13 @@ export function FeedDrawer({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Answer anonymously"
-                onPress={() =>
+                onPress={() => {
+                  onAnswerQuestion?.();
                   go({
                     pathname: "/create-whisper",
                     params: { prompt: question ?? "", topic: "question" },
-                  })
-                }
+                  });
+                }}
                 style={({ pressed }) => [styles.answerButton, pressed && styles.pressedButton]}
               >
                 <LinearGradient colors={[COLORS.cyan, COLORS.purple]} style={StyleSheet.absoluteFill} />
@@ -287,9 +294,14 @@ export function FeedDrawer({
                 accessibilityRole="button"
                 accessibilityLabel="Surprise me with a random whisper"
                 onPress={() => void surprise()}
-                style={({ pressed }) => [styles.surpriseButton, pressed && styles.pressedButton]}
+                disabled={surprising}
+                style={({ pressed }) => [styles.surpriseButton, pressed && styles.pressedButton, surprising && styles.disabledButton]}
               >
-                <Ionicons name="dice-outline" size={17} color={COLORS.textSoft} />
+                {surprising ? (
+                  <ActivityIndicator size="small" color={COLORS.textSoft} />
+                ) : (
+                  <Ionicons name="dice-outline" size={17} color={COLORS.textSoft} />
+                )}
                 <Text style={styles.surpriseText}>{surprising ? "Shuffling…" : "Surprise me"}</Text>
               </Pressable>
 
@@ -300,7 +312,15 @@ export function FeedDrawer({
                   onPress={() => go({ pathname: "/whisper-detail", params: { postId: spotlight.id } })}
                   style={styles.spotlightRow}
                 >
-                  <Text style={styles.spotlightLabel}>WHISPER OF THE DAY</Text>
+                  <View style={styles.spotlightHeader}>
+                    <View style={styles.spotlightTitleRow}>
+                      <Ionicons name="ribbon-outline" size={14} color={COLORS.pink} />
+                      <Text style={styles.spotlightLabel}>WHISPER OF THE DAY</Text>
+                    </View>
+                    {spotlightHeat > 0 ? (
+                      <Text style={styles.spotlightHeat}>{compactCount(spotlightHeat)} reactions</Text>
+                    ) : null}
+                  </View>
                   <Text style={styles.spotlightBody} numberOfLines={2}>{spotlight.body}</Text>
                 </Pressable>
               ) : null}
@@ -478,7 +498,10 @@ const makeStyles = () => StyleSheet.create({
   },
   surpriseText: { color: COLORS.textSoft, fontSize: 14, fontWeight: "800" },
   spotlightRow: { marginTop: 15, paddingTop: 13, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border },
-  spotlightLabel: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "900", letterSpacing: 0.7 },
+  spotlightHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  spotlightTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  spotlightLabel: { color: COLORS.pink, fontSize: 10.5, fontWeight: "900", letterSpacing: 0.7 },
+  spotlightHeat: { color: COLORS.muted, fontSize: 10.5, fontWeight: "700" },
   spotlightBody: { color: COLORS.muted, fontSize: 13, lineHeight: 18, marginTop: 4 },
   actionRow: {
     minHeight: 92,
@@ -506,4 +529,5 @@ const makeStyles = () => StyleSheet.create({
   pressed: { opacity: 0.68 },
   pressedCard: { opacity: 0.78, transform: [{ scale: 0.985 }] },
   pressedButton: { transform: [{ scale: 0.97 }], opacity: 0.9 },
+  disabledButton: { opacity: 0.72 },
 });

@@ -826,7 +826,11 @@ function ConversationRow({
             </Text>
             {unread ? (
               <LinearGradient colors={GRADIENT_COLORS} style={styles.unreadPill}>
-                <Text style={styles.unreadText}>{unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : "•"}</Text>
+                {unreadCount > 0 ? (
+                  <Text style={styles.unreadText}>{unreadCount > 99 ? "99+" : unreadCount}</Text>
+                ) : (
+                  <View accessibilityLabel="Unread" style={styles.unreadDot} />
+                )}
               </LinearGradient>
             ) : null}
           </View>
@@ -1070,6 +1074,7 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     unreadText: { color: COLORS.contrast, fontSize: 10.5, fontWeight: "900" },
+    unreadDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.contrast },
   });
 
 

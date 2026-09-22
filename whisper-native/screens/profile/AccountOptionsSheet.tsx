@@ -279,7 +279,8 @@ export function AccountOptionsSheet({
                 end={{ x: 1, y: 0 }}
                 style={styles.coinButtonFill}
               >
-                <Text style={styles.coinButtonText}>💰 Coin Store</Text>
+                <Ionicons name="diamond-outline" size={16} color={COLORS.contrast} />
+                <Text style={styles.coinButtonText}>Coin Store</Text>
                 <Ionicons name="chevron-forward" size={14} color={COLORS.contrast} />
               </LinearGradient>
             </Pressable>
@@ -290,7 +291,10 @@ export function AccountOptionsSheet({
               accessibilityRole="button"
               accessibilityLabel="Log out"
             >
-              <Text style={styles.logoutText}>🚪 Log out</Text>
+              <View style={styles.logoutContent}>
+                <Ionicons name="log-out-outline" size={17} color="#FFFFFF" />
+                <Text style={styles.logoutText}>Log out</Text>
+              </View>
             </Pressable>
           </View>
         </Animated.View>
@@ -454,5 +458,6 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     marginTop: 8,
   },
+  logoutContent: { flexDirection: "row", alignItems: "center", gap: 7 },
   logoutText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
 });

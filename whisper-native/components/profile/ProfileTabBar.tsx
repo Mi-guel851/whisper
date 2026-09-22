@@ -23,8 +23,8 @@ import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
  *   tap          → the whisper's thread (`/whisper-detail`)
  *   long-press   → the owner's menu (share, delete) on your own profile
  *
- * Replies render the same card under a "↩ Reply to @name" header, so a reply
- * is recognisable without opening it. Media renders as a three-column cell
+ * Replies render the same card under a reply attribution header with a native
+ * return icon, so a reply is recognisable without opening it. Media renders as a three-column cell
  * that opens the same thread, where the photo's claim/unlock flow lives.
  */
 
@@ -91,6 +91,7 @@ export function ProfileGridCard({
   replyCount = 0,
   hasMedia = false,
   header,
+  headerIcon,
   onPress,
   onLongPress,
 }: {
@@ -98,8 +99,9 @@ export function ProfileGridCard({
   likeCount?: number | null;
   replyCount?: number | null;
   hasMedia?: boolean;
-  /** Attribution line above the body — e.g. "↩ Reply to @sam". */
+  /** Attribution line above the body, paired with a native icon. */
   header?: string | null;
+  headerIcon?: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   /** Owner menu on the user's own profile (share / delete). */
   onLongPress?: () => void;
@@ -135,7 +137,12 @@ export function ProfileGridCard({
         style={StyleSheet.absoluteFill}
       />
       <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
-        {header ? <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text> : null}
+        {header ? (
+          <View style={styles.replyHeaderRow}>
+            {headerIcon ? <Ionicons name={headerIcon} size={12} color={COLORS.violet} /> : null}
+            <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text>
+          </View>
+        ) : null}
         <View style={styles.bodyRow}>
           <Text style={styles.body} numberOfLines={4}>
             {body}
@@ -238,7 +245,9 @@ const makeStyles = () =>
       padding: 14,
       gap: 8,
     },
+    replyHeaderRow: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
     replyHeader: {
+      flex: 1,
       color: COLORS.violet,
       opacity: 0.75,
       fontSize: 10.5,

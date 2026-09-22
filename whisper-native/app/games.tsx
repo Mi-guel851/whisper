@@ -155,7 +155,11 @@ export default function Games() {
                       { backgroundColor: game.gradient[0] },
                     ]}
                   />
-                  <Text style={styles.tileEmoji}>{game.emoji}</Text>
+                  <Ionicons
+                    name={game.icon as keyof typeof Ionicons.glyphMap}
+                    size={26}
+                    color={COLORS.contrast}
+                  />
                 </View>
                 <View style={styles.cardHeading}>
                   <Text style={styles.cardTitle}>{game.title}</Text>
@@ -246,7 +250,6 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
   tileInner: { ...StyleSheet.absoluteFillObject, opacity: 0.55 },
-  tileEmoji: { fontSize: 22 },
   cardHeading: { flex: 1, gap: 2 },
   cardTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
   cardTagline: { color: COLORS.subtle, fontSize: 12, lineHeight: 16 },

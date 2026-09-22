@@ -157,6 +157,9 @@ function TabButton({
       onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
       onPress={onPress}
       style={styles.tab}
+      accessibilityRole="tab"
+      accessibilityLabel={item.label}
+      accessibilityState={{ selected: focused, disabled: false }}
     >
       <Animated.View style={[styles.tabInner, pressStyle]}>
         <View style={styles.iconSlot}>

@@ -77,7 +77,17 @@ import { useTheme } from "@/lib/ThemeProvider";
  * Matches website layout with frosted glass aesthetic.
  */
 
-function DailySpotlightCard({ question, spotlight, username }: { question: string; spotlight: FeedPost | null; username?: string | null }) {
+function DailySpotlightCard({
+  question,
+  spotlight,
+  username,
+  onQuestionAnswered,
+}: {
+  question: string;
+  spotlight: FeedPost | null;
+  username?: string | null;
+  onQuestionAnswered?: () => void;
+}) {
   const styles = useStyles(makeStyles);
   const [shareOpen, setShareOpen] = useState(false);
   return (
@@ -96,9 +106,10 @@ function DailySpotlightCard({ question, spotlight, username }: { question: strin
 
           <View style={styles.spotlightActions}>
             <Pressable
-              onPress={() =>
-                router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } })
-              }
+              onPress={() => {
+                onQuestionAnswered?.();
+                router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } });
+              }}
               style={({ pressed }) => [styles.spotlightCta, pressed && { transform: [{ scale: 0.96 }] }]}
             >
               <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -207,7 +218,32 @@ export default function Feed() {
      Daily Question is still unanswered and out of sight. */
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [questionAnswered, setQuestionAnswered] = useState(false);
-  const discoveryDot = !questionAnswered;
+  const questionAnsweredUser = useRef<string | null>(null);
+  const discoveryDot = Boolean(spotlight) || !questionAnswered;
+
+  useEffect(() => {
+    if (questionAnsweredUser.current !== userId) {
+      questionAnsweredUser.current = userId;
+      setQuestionAnswered(false);
+    }
+    if (!userId) return;
+
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const cutoff = dayStart.getTime();
+    if (posts.some(
+      (post) =>
+        post.author_id === userId &&
+        post.topic === "question" &&
+        new Date(post.created_at).getTime() >= cutoff
+    )) {
+      setQuestionAnswered(true);
+    }
+  }, [posts, userId]);
+
+  const markQuestionAnswered = useCallback(() => {
+    if (userId) setQuestionAnswered(true);
+  }, [userId]);
 
   const query = useMemo(() => ({ sort, topic, search: search.trim() }), [sort, topic, search]);
   const postsRef = useRef<FeedPost[]>([]);
@@ -543,7 +579,14 @@ export default function Feed() {
         renderItem={({ item, index }) => (
           <Animated.View entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
             {index === 0 && homeSection}
-            {index === 0 && <DailySpotlightCard question={dailyQuestion} spotlight={spotlight} username={profile?.username} />}
+            {index === 0 && (
+              <DailySpotlightCard
+                question={dailyQuestion}
+                spotlight={spotlight}
+                username={profile?.username}
+                onQuestionAnswered={markQuestionAnswered}
+              />
+            )}
             <FeedCard
               post={item}
               myId={userId ?? ""}
@@ -692,6 +735,7 @@ export default function Feed() {
         userId={userId}
         question={dailyQuestion}
         spotlight={spotlight}
+        onAnswerQuestion={markQuestionAnswered}
       />
 
       <FeedPostMenuSheet

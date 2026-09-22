@@ -270,11 +270,11 @@ export default function ShareMessageCard({
                     accessibilityLabel={`Share to ${platform.label}`}
                   >
                     <View style={[styles.platformIcon, { backgroundColor: platform.background }]}>
-                      {platform.id === "x" ? (
-                        <Text style={styles.xIcon}>𝕏</Text>
-                      ) : (
-                        <Ionicons name={platform.icon} size={21} color={platform.id === "snapchat" ? "#111111" : "#ffffff"} />
-                      )}
+                      <Ionicons
+                        name={platform.icon}
+                        size={21}
+                        color={platform.id === "snapchat" ? "#111111" : "#ffffff"}
+                      />
                     </View>
                     <Text style={styles.platformLabel} numberOfLines={1}>{platform.label}</Text>
                   </Pressable>
@@ -526,7 +526,6 @@ const makeStyles = () =>
     platformButton: { width: 57, alignItems: "center", gap: 5 },
     platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
     platformIcon: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border },
-    xIcon: { color: "#ffffff", fontSize: 22, fontWeight: "900" },
     platformLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800" },
     downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     downloadText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
