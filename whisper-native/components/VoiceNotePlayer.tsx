@@ -26,6 +26,9 @@ export function VoiceNotePlayer({
   peaks,
   onClaim,
   autoPlay = false,
+  viewOnce = false,
+  consumed = false,
+  onConsumed,
   tone = "incoming",
 }: {
   /** Null while the note is still being claimed. */
@@ -35,6 +38,11 @@ export function VoiceNotePlayer({
   /** Claims the audio, for a view-once note that has not been opened yet. */
   onClaim?: () => Promise<string | null>;
   autoPlay?: boolean;
+  /** A claimed one-time note may pause/resume once, but cannot replay after it finishes. */
+  viewOnce?: boolean;
+  /** Parent state keeps the one-play rule intact if a virtualized bubble remounts. */
+  consumed?: boolean;
+  onConsumed?: () => void;
   /** `incoming` is a glass bubble; `outgoing` is the gradient one. */
   tone?: "incoming" | "outgoing";
 }) {
@@ -44,9 +52,13 @@ export function VoiceNotePlayer({
   const [position, setPosition] = useState(0);
   const [source, setSource] = useState<string | null>(uri);
   const [error, setError] = useState<string | null>(null);
+  const [finishedOnce, setFinishedOnce] = useState(consumed);
   const claimed = useRef(false);
 
   useEffect(() => setSource(uri), [uri]);
+  useEffect(() => {
+    if (consumed) setFinishedOnce(true);
+  }, [consumed]);
 
   /* One sound, always unloaded. */
   useEffect(() => {
@@ -63,8 +75,12 @@ export function VoiceNotePlayer({
     if (update.didJustFinish) {
       setStatus("idle");
       setPosition(0);
+      if (viewOnce) {
+        setFinishedOnce(true);
+        onConsumed?.();
+      }
     }
-  }, []);
+  }, [onConsumed, viewOnce]);
 
   const ensureLoaded = useCallback(async (): Promise<Audio.Sound | null> => {
     if (soundRef.current) return soundRef.current;
@@ -104,6 +120,7 @@ export function VoiceNotePlayer({
   }, [onClaim, onPlaybackStatus, source]);
 
   const toggle = useCallback(async () => {
+    if (viewOnce && finishedOnce) return;
     try {
       const sound = await ensureLoaded();
       if (!sound) return;
@@ -120,7 +137,7 @@ export function VoiceNotePlayer({
       setStatus("error");
       setError("Couldn't play that voice note.");
     }
-  }, [ensureLoaded, status]);
+  }, [ensureLoaded, finishedOnce, status, viewOnce]);
 
   /* Autoplay is used by the chat's "just received" case, where the bubble
      arrives with the user's thumb already on it. */
@@ -139,15 +156,25 @@ export function VoiceNotePlayer({
     <View style={[styles.row, tone === "outgoing" && styles.rowOutgoing]}>
       <Pressable
         onPress={toggle}
-        disabled={status === "loading"}
-        style={[styles.button, tone === "outgoing" && styles.buttonOutgoing]}
+        disabled={status === "loading" || (viewOnce && finishedOnce)}
+        style={[styles.button, tone === "outgoing" && styles.buttonOutgoing, viewOnce && finishedOnce && styles.buttonConsumed]}
         accessibilityRole="button"
-        accessibilityLabel={status === "playing" ? "Pause voice note" : "Play voice note"}
+        accessibilityLabel={
+          viewOnce && finishedOnce
+            ? "Voice note played once"
+            : status === "playing"
+              ? "Pause voice note"
+              : "Play voice note"
+        }
       >
         {status === "loading" ? (
           <ActivityIndicator size="small" color={accent} />
         ) : (
-          <Ionicons name={status === "playing" ? "pause" : "play"} size={16} color={accent} />
+          <Ionicons
+            name={viewOnce && finishedOnce ? "checkmark" : status === "playing" ? "pause" : "play"}
+            size={16}
+            color={accent}
+          />
         )}
       </Pressable>
 
@@ -184,6 +211,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: GLASS.buttonSecondary.bg,
   },
   buttonOutgoing: { backgroundColor: "rgba(10,8,20,0.16)" },
+  buttonConsumed: { opacity: 0.68 },
   body: { flex: 1, gap: 4 },
   time: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   error: { color: COLORS.danger, fontSize: 11, maxWidth: 120 },

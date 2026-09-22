@@ -5,24 +5,29 @@ import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
-  Platform,
+  GestureResponderEvent,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
 import { SearchField } from "@/components/Input";
+import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { WhispersAi } from "@/components/WhispersAi";
+import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { BLUR_METHOD } from "@/lib/blur";
+import { useChatListActions } from "@/lib/chatListActions";
 import { UNLOCK_CHAT_COST } from "@/lib/coins";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
 import { chatListTime } from "@/lib/format";
@@ -36,9 +41,9 @@ import { useToast } from "@/lib/toast";
 import {
   COLORS,
   GLASS,
+  GLASS_LEVELS,
   GRADIENT_COLORS,
   TAB_BAR_SPACE,
-  glow,
   useStyles,
 } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
@@ -103,6 +108,12 @@ const STRIP_ITEM = 80;
 /** `#4a3fa8 → #2f5fc0` straight off `.friends-strip`. */
 const STRIP_GRADIENT = ["#4A3FA8", "#2F5FC0"] as const;
 
+type BlockPrompt = {
+  userId: string;
+  name: string;
+  unblock: boolean;
+};
+
 export default function Dms() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -119,12 +130,28 @@ export default function Dms() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [menuConversation, setMenuConversation] = useState<ConversationRow | null>(null);
+  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
+  const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
+  const [blocking, setBlocking] = useState(false);
+  const {
+    pinned,
+    forcedUnread,
+    togglePinned,
+    markUnread,
+    clearUnread,
+  } = useChatListActions(userId);
 
   const load = useCallback(async () => {
     if (!userId) return;
     try {
-      const conversations = await fetchConversations(userId);
+      const [conversations, blocked] = await Promise.all([
+        fetchConversations(userId),
+        fetchBlockedIds(userId),
+      ]);
       setRows(conversations);
+      setBlockedIds(blocked);
       const ids = conversations.map((row) => row.id);
       const [previewMap, unreadMap] = await Promise.all([
         fetchPreviews(ids),
@@ -194,6 +221,13 @@ export default function Dms() {
       })
     : rows;
 
+  /* Pinned chats stay above the rest of the inbox, while preserving the
+     server's latest-message order inside each group. */
+  const visibleRows = useMemo(
+    () => [...filtered].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id))),
+    [filtered, pinned]
+  );
+
   /* The strip's order is the web's: whoever is online first, everyone else in
      roster order (deduped, since `friends` stores both directions of a pair). */
   const stripFriends = useMemo(() => {
@@ -227,14 +261,72 @@ export default function Dms() {
   const openConversation = useCallback(
     (conversation: ConversationRow) => {
       vibrate("tap");
+      clearUnread(conversation.id);
+      setUnread((current) => (current[conversation.id] ? { ...current, [conversation.id]: 0 } : current));
       const other = userId ? otherParticipant(conversation, userId) : null;
       router.push({
         pathname: "/conversation",
         params: { conversationId: conversation.id, ...(other ? { otherId: other } : {}) },
       });
     },
-    [userId]
+    [clearUnread, userId]
   );
+
+  const closeMenu = useCallback(() => {
+    setMenuConversation(null);
+    setMenuPoint(null);
+  }, []);
+
+  const openMenu = useCallback((conversation: ConversationRow, event: GestureResponderEvent) => {
+    vibrate("select");
+    setMenuPoint({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+    setMenuConversation(conversation);
+  }, []);
+
+  const selectedOtherId = menuConversation && userId ? otherParticipant(menuConversation, userId) : null;
+  const selectedDisplayName = useAnonName(selectedOtherId ?? "");
+  const selectedName = selectedOtherId ? selectedDisplayName : "Chat options";
+  const selectedIsUnread = menuConversation
+    ? (unread[menuConversation.id] ?? 0) > 0 || forcedUnread.has(menuConversation.id)
+    : false;
+
+  const chooseBlockAction = useCallback(() => {
+    if (!menuConversation || !selectedOtherId) return;
+    const name = selectedName;
+    const unblock = blockedIds.has(selectedOtherId);
+    closeMenu();
+    setBlockPrompt({ userId: selectedOtherId, name, unblock });
+  }, [blockedIds, closeMenu, menuConversation, selectedName, selectedOtherId]);
+
+  const confirmBlockAction = useCallback(async () => {
+    if (!blockPrompt || blocking) return;
+    setBlocking(true);
+    const result = blockPrompt.unblock
+      ? await unblockUser(blockPrompt.userId)
+      : await blockUser(blockPrompt.userId);
+
+    if (result.ok) {
+      setBlockPrompt(null);
+      setBlockedIds((current) => {
+        const next = new Set(current);
+        if (blockPrompt.unblock) next.delete(blockPrompt.userId);
+        else next.add(blockPrompt.userId);
+        return next;
+      });
+      showToast(
+        blockPrompt.unblock
+          ? result.friendshipRestored
+            ? "Unblocked. Your friendship is live again."
+            : "Account unblocked."
+          : "Account blocked. Messages and calls are paused.",
+        { variant: "success" }
+      );
+      void load();
+    } else {
+      showToast(result.error, { variant: "error" });
+    }
+    setBlocking(false);
+  }, [blockPrompt, blocking, load, showToast]);
 
   return (
     <Screen padded={false} edges={["left", "right"]}>
@@ -290,7 +382,7 @@ export default function Dms() {
       </BlurView>
 
       <FlatList
-        data={filtered}
+        data={visibleRows}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 40 }]}
         showsVerticalScrollIndicator={false}
@@ -318,10 +410,13 @@ export default function Dms() {
             myId={userId ?? ""}
             preview={previews[item.id]}
             unreadCount={unread[item.id] ?? 0}
+            forcedUnread={forcedUnread.has(item.id)}
             locked={locked.has(item.id)}
+            pinned={pinned.has(item.id)}
             online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
             index={index}
             onPress={() => openConversation(item)}
+            onLongPress={(event) => openMenu(item, event)}
           />
         )}
         ListEmptyComponent={
@@ -355,10 +450,178 @@ export default function Dms() {
         }
       />
 
+      {/* Long-press actions are a compact, anchored overlay like the web inbox,
+          not a full-width bottom sheet. It still uses the native glass surface so
+          the action menu feels at home beside the frosted header and composer. */}
+      <InboxChatMenuOverlay
+        visible={menuConversation !== null && menuPoint !== null}
+        point={menuPoint}
+        pinned={menuConversation ? pinned.has(menuConversation.id) : false}
+        unread={selectedIsUnread}
+        blocked={selectedOtherId ? blockedIds.has(selectedOtherId) : false}
+        onClose={closeMenu}
+        onTogglePinned={() => {
+          if (!menuConversation) return;
+          togglePinned(menuConversation.id);
+          closeMenu();
+          vibrate("success");
+        }}
+        onToggleUnread={() => {
+          if (!menuConversation) return;
+          if (selectedIsUnread) {
+            clearUnread(menuConversation.id);
+            setUnread((current) => ({ ...current, [menuConversation.id]: 0 }));
+          } else {
+            markUnread(menuConversation.id);
+          }
+          closeMenu();
+          vibrate("select");
+        }}
+        onBlock={chooseBlockAction}
+      />
+
+      <ConfirmSheet
+        visible={blockPrompt !== null}
+        title={blockPrompt?.unblock ? `Unblock ${blockPrompt.name}?` : `Block ${blockPrompt?.name ?? "this account"}?`}
+        message={
+          blockPrompt?.unblock
+            ? "Messages and calls open again, and a paused friendship comes straight back."
+            : "They can't whisper or call you while blocked. Your friendship is paused, not deleted — unblocking brings it back."
+        }
+        confirmLabel={blockPrompt?.unblock ? "Unblock" : "Block"}
+        destructive={!blockPrompt?.unblock}
+        busy={blocking}
+        onConfirm={() => void confirmBlockAction()}
+        onCancel={() => (blocking ? undefined : setBlockPrompt(null))}
+      />
+
       {/* The inbox also exposes the app-wide assistant, matching the web's
           fixed sparkle launcher above the bottom navigation. */}
       <WhispersAi bottomOffset={TAB_BAR_SPACE - 4} />
     </Screen>
+  );
+}
+
+/**
+ * The inbox menu stays close to the pressed row. Its card is deliberately small
+ * and border-led: the screen remains visible behind it, while the card gets the
+ * same strong blur and theme-aware glass contrast as the app's other overlays.
+ */
+function InboxChatMenuOverlay({
+  visible,
+  point,
+  pinned,
+  unread,
+  blocked,
+  onClose,
+  onTogglePinned,
+  onToggleUnread,
+  onBlock,
+}: {
+  visible: boolean;
+  point: { x: number; y: number } | null;
+  pinned: boolean;
+  unread: boolean;
+  blocked: boolean;
+  onClose: () => void;
+  onTogglePinned: () => void;
+  onToggleUnread: () => void;
+  onBlock: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const menuWidth = 232;
+  const menuHeight = 16 + 3 * 48;
+  const pressX = point?.x ?? width / 2;
+  const pressY = point?.y ?? height / 2;
+  const left = Math.min(Math.max(12, pressX - menuWidth + 26), width - menuWidth - 12);
+  const belowTop = pressY + 12;
+  const top = belowTop + menuHeight <= height - insets.bottom - 12
+    ? belowTop
+    : Math.max(insets.top + 12, pressY - menuHeight - 12);
+  const strong = GLASS_LEVELS.strong;
+  const isDark = GLASS.tint === "dark";
+
+  if (!visible || !point) return null;
+
+  return (
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.menuRoot}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss chat actions"
+        />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.menuCard,
+            {
+              left,
+              top,
+              width: menuWidth,
+              backgroundColor: isDark ? strong.backgroundDark : strong.backgroundLight,
+              borderColor: isDark ? strong.borderDark : strong.borderLight,
+            },
+          ]}
+        >
+          <BlurView
+            pointerEvents="none"
+            intensity={strong.blurIntensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={styles.menuBlur}
+          />
+          <View pointerEvents="none" style={styles.menuWash} />
+          <InboxMenuOption
+            icon={pinned ? "pin" : "pin-outline"}
+            label={pinned ? "Unpin chat" : "Pin chat"}
+            onPress={onTogglePinned}
+          />
+          <InboxMenuOption
+            icon={unread ? "mail-open-outline" : "mail-unread-outline"}
+            label={unread ? "Mark as read" : "Mark as unread"}
+            onPress={onToggleUnread}
+          />
+          <InboxMenuOption
+            icon={blocked ? "checkmark-circle-outline" : "ban-outline"}
+            label={blocked ? "Unblock" : "Block"}
+            danger={!blocked}
+            onPress={onBlock}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function InboxMenuOption({
+  icon,
+  label,
+  danger = false,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  danger?: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.menuOption, pressed && styles.menuOptionPressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      android_ripple={{ color: GLASS.buttonSecondary.border }}
+    >
+      <View style={[styles.menuOptionIcon, danger && styles.menuOptionIconDanger]}>
+        <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.violet} />
+      </View>
+      <Text style={[styles.menuOptionLabel, danger && styles.menuOptionLabelDanger]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -492,10 +755,13 @@ function ConversationRow({
   myId,
   preview,
   unreadCount,
+  forcedUnread,
   locked,
+  pinned,
   online,
   index,
   onPress,
+  onLongPress,
 }: RowProps) {
   const styles = useStyles(makeStyles);
   const other = otherParticipant(conversation, myId) ?? "";
@@ -509,14 +775,17 @@ function ConversationRow({
         : "No messages yet";
   const mine = preview?.sender_id === myId;
   const when = conversation.last_message_at ?? conversation.latest_message_at ?? null;
-  const unread = unreadCount > 0;
+  const unread = unreadCount > 0 || forcedUnread;
 
   return (
     <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 30).springify().damping(18)}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}`}
+        accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
+        accessibilityHint="Double tap to open. Long press for chat actions."
         onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={420}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       >
         <View style={styles.rowAvatar}>
@@ -526,9 +795,12 @@ function ConversationRow({
 
         <View style={styles.rowText}>
           <View style={styles.rowTop}>
-            <Text style={[styles.rowName, !unread && styles.rowNameRead]} numberOfLines={1}>
-              {name}
-            </Text>
+            <View style={styles.rowNameWrap}>
+              <Text style={[styles.rowName, !unread && styles.rowNameRead]} numberOfLines={1}>
+                {name}
+              </Text>
+              {pinned ? <Ionicons name="pin" size={12} color={COLORS.purple} /> : null}
+            </View>
             {when ? (
               <Text style={[styles.rowWhen, unread && styles.rowWhenUnread]}>{chatListTime(when)}</Text>
             ) : null}
@@ -554,7 +826,7 @@ function ConversationRow({
             </Text>
             {unread ? (
               <LinearGradient colors={GRADIENT_COLORS} style={styles.unreadPill}>
-                <Text style={styles.unreadText}>{unreadCount > 99 ? "99+" : unreadCount}</Text>
+                <Text style={styles.unreadText}>{unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : "•"}</Text>
               </LinearGradient>
             ) : null}
           </View>
@@ -581,10 +853,13 @@ type RowProps = {
   myId: string;
   preview?: DirectMessage;
   unreadCount: number;
+  forcedUnread: boolean;
   locked: boolean;
+  pinned: boolean;
   online: boolean;
   index: number;
   onPress: () => void;
+  onLongPress: (event: GestureResponderEvent) => void;
 };
 
 /* One set of measures for the page, straight off the reference:
@@ -630,6 +905,48 @@ const makeStyles = () =>
     skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12 },
     skeletonText: { flex: 1, gap: 8 },
     emptyWrap: { paddingTop: 8 },
+
+    /* ── compact long-press menu ────────────────────────────────── */
+    menuRoot: { flex: 1 },
+    menuCard: {
+      position: "absolute",
+      minHeight: 160,
+      borderRadius: 18,
+      borderWidth: 1,
+      paddingVertical: 8,
+      overflow: "hidden",
+      shadowColor: "#000000",
+      shadowOpacity: 0.44,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 12 },
+      elevation: 18,
+    },
+    menuBlur: { ...StyleSheet.absoluteFillObject },
+    menuWash: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.025)" : "rgba(255,255,255,0.24)",
+    },
+    menuOption: {
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 13,
+      borderRadius: 12,
+      marginHorizontal: 6,
+    },
+    menuOptionPressed: { backgroundColor: GLASS.buttonSecondary.bg },
+    menuOptionIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: GLASS.buttonSecondary.bg,
+    },
+    menuOptionIconDanger: { backgroundColor: "rgba(248,113,113,0.12)" },
+    menuOptionLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    menuOptionLabelDanger: { color: COLORS.danger },
 
     /* ── friends strip (`#4a3fa8 → #2f5fc0` panel) ──────────────── */
     strip: {
@@ -708,6 +1025,8 @@ const makeStyles = () =>
 
     /* ── chat rows (the web's `.chat-row`, no card) ─────────────── */
     row: {
+      width: "100%",
+      minHeight: ROW_AVATAR + 24,
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
@@ -730,8 +1049,9 @@ const makeStyles = () =>
     },
     dotOnlineSmall: { backgroundColor: COLORS.success },
     dotOfflineSmall: { backgroundColor: COLORS.subtle },
-    rowText: { flex: 1, gap: 3 },
-    rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    rowText: { flex: 1, minWidth: 0, gap: 3 },
+    rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minWidth: 0 },
+    rowNameWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5 },
     rowName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
     rowNameRead: { color: COLORS.textSoft, fontWeight: "600" },
     rowWhen: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },

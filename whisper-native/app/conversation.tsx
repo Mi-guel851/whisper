@@ -76,7 +76,7 @@ type Row =
 /** The one-line preview the pin bar and the duration sheet show. */
 function messagePreview(message: DirectMessage): string {
   if (message.content?.trim()) return message.content.trim();
-  if (message.audio_path) return "Voice note";
+  if (message.audio_path || message.audio_viewed_at) return "Voice note";
   if (message.image_path || message.image_viewed_at) return "Photo";
   return "Message";
 }
@@ -143,6 +143,7 @@ export default function Conversation() {
   const [balance, setBalance] = useState<number | null>(null);
   const [claimedPhotos, setClaimedPhotos] = useState<Record<string, string>>({});
   const [claimedAudio, setClaimedAudio] = useState<Record<string, string>>({});
+  const [playedAudio, setPlayedAudio] = useState<Set<string>>(new Set());
   const [claiming, setClaiming] = useState<Record<string, true>>({});
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
@@ -871,9 +872,18 @@ export default function Conversation() {
                 mine={item.message.sender_id === userId}
                 claimedPhotoUri={claimedPhotos[item.message.id]}
                 claimedAudioUri={claimedAudio[item.message.id]}
+                audioConsumed={playedAudio.has(item.message.id)}
                 claiming={Boolean(claiming[item.message.id])}
                 pinned={pinnedIds.has(item.message.id)}
                 onClaim={() => void openViewOnce(item.message)}
+                onAudioConsumed={() =>
+                  setPlayedAudio((current) => {
+                    if (current.has(item.message.id)) return current;
+                    const next = new Set(current);
+                    next.add(item.message.id);
+                    return next;
+                  })
+                }
                 onLongPress={() => setMenuMessage(item.message)}
               />
             );
@@ -1125,22 +1135,26 @@ function MessageBubble({
   mine,
   claimedPhotoUri,
   claimedAudioUri,
+  audioConsumed,
   claiming,
   pinned,
   onClaim,
+  onAudioConsumed,
   onLongPress,
 }: {
   message: DirectMessage;
   mine: boolean;
   claimedPhotoUri?: string;
   claimedAudioUri?: string;
+  audioConsumed: boolean;
   claiming: boolean;
   pinned: boolean;
   onClaim: () => void;
+  onAudioConsumed: () => void;
   onLongPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const hasVoice = Boolean(message.audio_path);
+  const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
   /* `image_viewed_at` counts as evidence a photo was here, not just
      `image_path`: a spent view-once photo has no path any more — the route
      nulls it — and without this the bubble would collapse to nothing. */
@@ -1163,7 +1177,11 @@ function MessageBubble({
       claiming={claiming}
       photoUri={showPhoto}
       audioUri={claimedAudioUri}
+      audioConsumed={audioConsumed}
+      /* Every chat voice note is served through the one-time claim route. */
+      viewOnce={hasVoice}
       onClaim={onClaim}
+      onAudioConsumed={onAudioConsumed}
     />
   );
 
@@ -1215,7 +1233,10 @@ function BubbleBody({
   claiming,
   photoUri,
   audioUri,
+  audioConsumed,
+  viewOnce,
   onClaim,
+  onAudioConsumed,
 }: {
   message: DirectMessage;
   mine: boolean;
@@ -1226,7 +1247,10 @@ function BubbleBody({
   claiming: boolean;
   photoUri?: string;
   audioUri?: string;
+  audioConsumed: boolean;
+  viewOnce: boolean;
   onClaim: () => void;
+  onAudioConsumed: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const accent = mine ? COLORS.contrast : COLORS.text;
@@ -1259,6 +1283,9 @@ function BubbleBody({
               uri={audioUri}
               durationMs={message.audio_duration_ms}
               peaks={message.audio_waveform}
+              viewOnce={viewOnce}
+              consumed={audioConsumed}
+              onConsumed={onAudioConsumed}
               tone={mine ? "outgoing" : "incoming"}
             />
           ) : (
