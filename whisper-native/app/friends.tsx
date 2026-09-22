@@ -9,6 +9,8 @@ import { ActivityIndicator, FlatList, Pressable, Share as RNShare, StyleSheet, T
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
+import FriendRequestsCard from "@/components/friends/FriendRequestsCard";
+import OnlineNowRail from "@/components/friends/OnlineNowRail";
 import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
@@ -24,6 +26,7 @@ import {
   fetchFriendRows,
   fetchProfileByUsername,
   fetchRelatedUserIds,
+  fetchOwnCountryCode,
   fetchRequestRows,
   findMatchCandidates,
   openPendingThread,
@@ -37,6 +40,7 @@ import {
   type MatchCandidate,
 } from "@/lib/friends";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
+import { countryNameFromCode } from "@/lib/countries";
 import { useBadges } from "@/lib/badges";
 import { useAnonName, anonymousDisplayName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
@@ -47,11 +51,18 @@ import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 5;
+const MATCH_PAGE_SIZE = 20;
+const MIN_RADAR_SWEEP_MS = 2500;
+const RAIL_MAX = 9;
 
 type Tab = "discover" | "active" | "requests" | "friends";
 
 type RequestEntry = { kind: "in" | "out"; row: FriendRequestRow };
+type RequestListEntry =
+  | RequestEntry
+  | { kind: "heading"; id: string; label: string }
+  | { kind: "empty"; id: string; title: string; body: string; actionLabel: string };
 type FriendSort = "online" | "recent" | "name";
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -126,6 +137,8 @@ export default function Friends() {
   const [hasMorePeople, setHasMorePeople] = useState(false);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [related, setRelated] = useState<RelatedUserIds | null>(null);
+  const [myCountryCode, setMyCountryCode] = useState<string | null>(null);
+  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [handle, setHandle] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendQuery, setFriendQuery] = useState("");
@@ -147,6 +160,20 @@ export default function Friends() {
     () => friends.filter((row) => !blockedIds.has(row.friend_id)),
     [friends, blockedIds]
   );
+  const railPeople = useMemo(
+    () =>
+      liveFriends
+        .filter((row) => onlineIds.has(row.friend_id))
+        .slice(0, RAIL_MAX)
+        .map((row) => ({
+          id: row.friend_id,
+          name: anonymousDisplayName(row.friend_id),
+          avatarUrl: row.friend?.avatar_url,
+        })),
+    [liveFriends, onlineIds]
+  );
+  const railMoreCount = Math.max(0, activeNow.length - railPeople.length);
+  const searching = searchQuery.trim().length > 0;
   const visibleFriends = useMemo(() => {
     const needle = friendQuery.trim().toLowerCase();
     const rows = liveFriends.filter((row) => {
@@ -178,6 +205,11 @@ export default function Friends() {
         .some((value) => value.toLowerCase().includes(needle))
     );
   }, [people, searchQuery]);
+  const visibleActive = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    if (!needle) return activeNow;
+    return activeNow.filter((id) => anonymousDisplayName(id).toLowerCase().includes(needle));
+  }, [activeNow, searchQuery]);
   const liveRequests = useMemo(
     () =>
       [
@@ -188,6 +220,40 @@ export default function Friends() {
       ),
     [incoming, outgoing, blockedIds]
   );
+  const requestItems = useMemo<RequestListEntry[]>(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    const visibleRequests = needle
+      ? liveRequests.filter((entry) => {
+          const id = entry.kind === "in" ? entry.row.sender_id : entry.row.receiver_id;
+          return [anonymousDisplayName(id), id].some((value) => value.toLowerCase().includes(needle));
+        })
+      : liveRequests;
+    if (needle && visibleRequests.length === 0) return [];
+    const incomingItems: RequestListEntry[] = visibleRequests.filter((entry) => entry.kind === "in");
+    const outgoingItems: RequestListEntry[] = visibleRequests.filter((entry) => entry.kind === "out");
+    return [
+      { kind: "heading" as const, id: "incoming-heading", label: "Incoming" },
+      ...(incomingItems.length
+        ? incomingItems
+        : [{
+            kind: "empty" as const,
+            id: "incoming-empty",
+            title: "No incoming requests",
+            body: "When someone asks to be friends, their request lands here with the two buttons that answer it.",
+            actionLabel: "Discover people",
+          }]),
+      { kind: "heading" as const, id: "outgoing-heading", label: "You asked" },
+      ...(outgoingItems.length
+        ? outgoingItems
+        : [{
+            kind: "empty" as const,
+            id: "outgoing-empty",
+            title: "No sent requests",
+            body: "Requests you send stay here until they are answered, so you can always cancel one.",
+            actionLabel: "Discover people",
+          }]),
+    ];
+  }, [liveRequests, searchQuery]);
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
   const pendingIdSet = useMemo(
     () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
@@ -200,6 +266,32 @@ export default function Friends() {
   const [matchCandidates, setMatchCandidates] = useState<MatchCandidate[]>([]);
   const [matchPage, setMatchPage] = useState(0);
   const [matchHasMore, setMatchHasMore] = useState(false);
+
+  const verifiedLookupIds = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...people.map((person) => person.id),
+          ...activeNow,
+          ...friends.map((row) => row.friend_id),
+          ...matchCandidates.map((candidate) => candidate.profile_id),
+        ])
+      ),
+    [activeNow, friends, matchCandidates, people]
+  );
+
+  useEffect(() => {
+    if (verifiedLookupIds.length === 0) return;
+    let alive = true;
+    void supabase.rpc("verified_author_ids", { ids: verifiedLookupIds }).then(({ data, error }) => {
+      if (!alive || error) return;
+      const ids = Array.isArray(data) ? data.filter((id): id is string => typeof id === "string") : [];
+      setVerifiedIds((current) => new Set([...current, ...ids]));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [verifiedLookupIds]);
 
   /* Action Menu state */
   const [menuTarget, setMenuTarget] = useState<{ kind: "friend" | "incoming" | "outgoing" | "suggested"; id: string; requestId?: string } | null>(null);
@@ -254,15 +346,17 @@ export default function Friends() {
   const refreshAll = useCallback(async () => {
     if (!userId) return;
     try {
-      const [friendRows, requests, relatedIds] = await Promise.all([
+      const [friendRows, requests, relatedIds, countryCode] = await Promise.all([
         fetchFriendRows(userId),
         fetchRequestRows(userId),
         fetchRelatedUserIds(userId),
+        fetchOwnCountryCode(userId),
       ]);
       setFriends(friendRows);
       setIncoming(requests.incoming);
       setOutgoing(requests.outgoing);
       setRelated(relatedIds);
+      setMyCountryCode(countryCode);
       setMyBlocked([...(await fetchBlockedIds(userId))]);
       await loadPeople(discoverPage, relatedIds);
     } catch (error) {
@@ -317,8 +411,13 @@ export default function Friends() {
       setBusyId(profileId);
       try {
         const result = await sendFriendRequest(userId, profileId);
-        if (result.error) showToast(result.error, { variant: result.duplicate ? "subtle" : "error" });
-        else showToast("Friend request sent.", { variant: "success" });
+        if (result.ok) {
+          showToast("Friend request sent.", { variant: "success" });
+        } else if (result.rateLimited) {
+          showToast("Slow down — you're sending friend requests too quickly.", { variant: "warning" });
+        } else {
+          showToast(result.error, { variant: result.duplicate ? "subtle" : "error" });
+        }
         await refreshAll();
       } finally {
         setBusyId(null);
@@ -445,23 +544,37 @@ export default function Friends() {
 
   const runMatchScan = async (page: number) => {
     if (!userId) return;
+    if (!myCountryCode) {
+      showToast("Add your country to your profile before scanning for a match.", { variant: "warning" });
+      return;
+    }
+
     setMatchState("scanning");
     vibrate();
+    const startedAt = Date.now();
 
     try {
-      const { candidates, error } = await findMatchCandidates(page);
+      const [result] = await Promise.all([
+        findMatchCandidates(page),
+        new Promise<void>((resolve) => setTimeout(resolve, MIN_RADAR_SWEEP_MS)),
+      ]);
+      const { candidates, error } = result;
       if (error) {
-        showToast(error, { variant: "error" });
+        showToast("Could not complete the scan. Try again.", { variant: "error" });
         setMatchState("idle");
         return;
       }
 
+      /* Keep a minimum duration even if the RPC resolves just before the timer
+         callback, so a fast cache hit cannot flash a result before the sweep. */
+      const remaining = MIN_RADAR_SWEEP_MS - (Date.now() - startedAt);
+      if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
       setMatchCandidates(candidates);
-      setMatchHasMore(candidates.length === 20);
+      setMatchHasMore(candidates.length === MATCH_PAGE_SIZE);
       setMatchPage(page);
       setMatchState("results");
     } catch (err) {
-      showToast("Could not complete the scan.", { variant: "error" });
+      showToast("Could not complete the scan. Try again.", { variant: "error" });
       setMatchState("idle");
     }
   };
@@ -633,6 +746,18 @@ export default function Friends() {
           onChangeText={tab === "friends" ? setFriendQuery : setSearchQuery}
           placeholder={tab === "friends" ? "Search friends..." : "Search people..."}
           style={styles.friendSearch}
+          rightAccessory={
+            (tab === "friends" ? friendQuery : searchQuery).length > 0 ? (
+              <Pressable
+                onPress={() => (tab === "friends" ? setFriendQuery("") : setSearchQuery(""))}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={18} color={COLORS.muted} />
+              </Pressable>
+            ) : null
+          }
         />
         <View style={styles.tabs}>
           {TABS.map(({ key, label, icon }) => {
@@ -721,6 +846,11 @@ export default function Friends() {
               );
             })}
           </View>
+          {manageMode ? (
+            <Text style={styles.manageHint}>
+              Removing someone ends the friendship on both sides. Your chat history stays.
+            </Text>
+          ) : null}
 
           <View style={styles.friendListCard}>
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
@@ -735,9 +865,11 @@ export default function Friends() {
                     ? "Try another name or clear your search."
                     : "Add someone from Discover and you can chat privately, without either of you giving up a name."}
                 </Text>
-                {!friendQuery.trim() ? (
+                {friendQuery.trim() ? (
+                  <GradientButton label="Clear search" variant="glass" size="sm" onPress={() => setFriendQuery("")} />
+                ) : (
                   <GradientButton label="Open Discover" size="sm" onPress={() => setTab("discover")} />
-                ) : null}
+                )}
               </View>
             ) : (
               visibleFriends.map((item, index) => {
@@ -815,18 +947,49 @@ export default function Friends() {
       ) : null}
 
       {tab === "requests" ? (
-        <FlatList<RequestEntry>
-          data={liveRequests}
-          keyExtractor={(entry) => entry.row.id}
+        <FlatList<RequestListEntry>
+          data={requestItems}
+          keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListEmptyComponent={
-            <EmptyState
-              icon="mail-outline"
-              title="No requests"
-              body="Friend requests you receive — and ones you send — will show up here."
-            />
+            searchQuery.trim() ? (
+              <EmptyState
+                icon="search-outline"
+                title="No requests found"
+                body="Try another name or clear your search."
+                actionLabel="Clear search"
+                onAction={() => setSearchQuery("")}
+              />
+            ) : (
+              <EmptyState
+                icon="mail-outline"
+                title="No incoming requests"
+                body="When someone asks to be friends, their request lands here with the two buttons that answer it."
+                actionLabel="Discover people"
+                onAction={() => setTab("discover")}
+              />
+            )
           }
           renderItem={({ item }) => {
+            if (item.kind === "empty") {
+              return (
+                <EmptyState
+                  icon={item.id === "incoming-empty" ? "person-add-outline" : "time-outline"}
+                  title={item.title}
+                  body={item.body}
+                  actionLabel={item.actionLabel}
+                  onAction={() => setTab("discover")}
+                />
+              );
+            }
+            if (item.kind === "heading") {
+              return (
+                <View style={styles.requestSectionHeader}>
+                  <Text style={styles.requestSectionTitle}>{item.label}</Text>
+                  <View style={styles.requestSectionLine} />
+                </View>
+              );
+            }
             const them = item.kind === "in" ? item.row.sender : item.row.receiver;
             const busy = busyId === item.row.id;
             return (
@@ -905,15 +1068,51 @@ export default function Friends() {
 
       {tab === "active" ? (
         <FlatList
-          data={activeNow}
+          data={visibleActive}
           keyExtractor={(id) => id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
+          ListHeaderComponent={
+            <View style={styles.activeHeader}>
+              <View>
+                <Text style={styles.activeHeaderTitle}>Online right now</Text>
+                <Text style={styles.activeHeaderSub}>{visibleActive.length} {visibleActive.length === 1 ? "person" : "people"}</Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  vibrate("tap");
+                  setTab("discover");
+                  void runMatchScan(0);
+                }}
+                style={styles.findMatchLink}
+                accessibilityRole="button"
+                accessibilityLabel="Find a Match"
+              >
+                <Ionicons name="scan-outline" size={15} color={COLORS.cyan} />
+                <Text style={styles.findMatchLinkText}>Find a Match</Text>
+              </Pressable>
+            </View>
+          }
           ListEmptyComponent={
-            <EmptyState
-              icon="flash-outline"
-              title="No one else is online"
-              body="Active friends appear here the moment they open Whisper. Check back soon."
-            />
+            searchQuery.trim() ? (
+              <EmptyState
+                icon="search-outline"
+                title="No people found"
+                body="Try another name or clear your search."
+                actionLabel="Clear search"
+                onAction={() => setSearchQuery("")}
+              />
+            ) : (
+              <EmptyState
+                icon="flash-outline"
+                title="No one else is online"
+                body="Active people appear here the moment they open Whisper. Check back soon — or sweep for someone new."
+                actionLabel="Open Find a Match"
+                onAction={() => {
+                  setTab("discover");
+                  void runMatchScan(0);
+                }}
+              />
+            )
           }
           renderItem={({ item: id }) => {
             const isFriend = friendIdSet.has(id);
@@ -981,19 +1180,44 @@ export default function Friends() {
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListHeaderComponent={
             <View style={styles.discoverHeader}>
-              <FindMatchSection
-                state={matchState}
-                candidates={matchCandidates}
-                onScan={() => void runMatchScan(0)}
-                onScanAgain={() => void runMatchScan(matchPage + 1)}
-                onClose={() => {
-                  setMatchState("idle");
-                  setMatchCandidates([]);
-                }}
-                onAddFriend={addFriend}
-                busyId={busyId}
-                onlineIds={onlineIds}
-              />
+              {!searching ? (
+                <>
+                  <OnlineNowRail
+                    people={railPeople}
+                    moreCount={railMoreCount}
+                    onOpen={(id) => void message(id)}
+                    onSeeAll={() => setTab("active")}
+                    busyId={busyId}
+                  />
+                  {requestCount > 0 ? (
+                    <FriendRequestsCard
+                      count={requestCount}
+                      names={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => anonymousDisplayName(row.sender_id))}
+                      ids={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => row.sender_id)}
+                      onOpen={() => setTab("requests")}
+                    />
+                  ) : null}
+                  <View style={styles.findPeopleHeader}>
+                    <Text style={styles.discoverSectionTitle}>Find people</Text>
+                  </View>
+                  <FindMatchSection
+                    state={matchState}
+                    candidates={matchCandidates}
+                    onScan={() => void runMatchScan(0)}
+                    onScanAgain={() => void runMatchScan(matchPage + 1)}
+                    onClose={() => {
+                      setMatchState("idle");
+                      setMatchCandidates([]);
+                    }}
+                    onAddFriend={addFriend}
+                    busyId={busyId}
+                    onlineIds={onlineIds}
+                    myCountryCode={myCountryCode}
+                    verifiedIds={verifiedIds}
+                    hasMore={matchHasMore}
+                  />
+                </>
+              ) : null}
               <View style={styles.discoverSectionHeader}>
                 <Text style={styles.discoverSectionTitle}>People you may know</Text>
                 <Text style={styles.discoverSectionCount}>{visiblePeople.length} {visiblePeople.length === 1 ? "person" : "people"}</Text>
@@ -1005,11 +1229,21 @@ export default function Friends() {
               <View style={styles.discoverLoading}>
                 <ActivityIndicator color={COLORS.cyan} />
               </View>
+            ) : searchQuery.trim() ? (
+              <EmptyState
+                icon="search-outline"
+                title="No people found"
+                body="Try another name or clear your search."
+                actionLabel="Clear search"
+                onAction={() => setSearchQuery("")}
+              />
             ) : (
               <EmptyState
                 icon="compass-outline"
-                title="Nobody new here yet"
-                body="You've seen everyone this scan can reach. Check back as more people join."
+                title="No one new right now"
+                body="You have reached everyone on Whisper for now. New people show up here as they join — or bring someone yourself."
+                actionLabel="Invite a friend"
+                onAction={() => void invite()}
               />
             )
           }
@@ -1052,7 +1286,10 @@ export default function Friends() {
                   {online ? <View style={styles.discoverOnlineDot} /> : null}
                 </View>
                 <View style={styles.personText}>
-                  <AnonName userId={item.id} style={styles.personName} />
+                  <View style={styles.personNameRow}>
+                    <AnonName userId={item.id} style={styles.personName} />
+                    {verifiedIds.has(item.id) ? <VerifiedBadge size={14} /> : null}
+                  </View>
                   <Text style={styles.personSub} numberOfLines={1}>
                     {online ? "Active now" : "New on Whisper"}
                   </Text>
@@ -1333,6 +1570,37 @@ export default function Friends() {
  * Radar
  * ------------------------------------------------------------------------ */
 
+function NativeRadarSweep() {
+  const styles = useStyles(makeStyles);
+  const rotation = useSharedValue(0);
+
+  useEffect(() => {
+    rotation.value = withRepeat(
+      withTiming(360, { duration: MIN_RADAR_SWEEP_MS, easing: Easing.linear }),
+      -1,
+      false
+    );
+  }, [rotation]);
+
+  const sweepStyle = useAnimatedStyle(() => ({
+    transform: [{ rotateZ: `${rotation.value}deg` }],
+  }));
+
+  return (
+    <View style={styles.radarSweepWrap}>
+      <View style={styles.radarSweep}>
+        <View style={[styles.radarRing, styles.radarRingOuter]} />
+        <View style={[styles.radarRing, styles.radarRingMiddle]} />
+        <View style={[styles.radarRing, styles.radarRingInner]} />
+        <Animated.View style={[styles.radarSweepArm, sweepStyle]} />
+        <View style={styles.radarSweepCenter} />
+      </View>
+      <Text style={styles.radarTitle}>Sweeping your region…</Text>
+      <Text style={styles.radarSub}>Looking for people active recently</Text>
+    </View>
+  );
+}
+
 function FindMatchSection({
   state,
   candidates,
@@ -1342,6 +1610,9 @@ function FindMatchSection({
   onAddFriend,
   busyId,
   onlineIds,
+  myCountryCode,
+  verifiedIds,
+  hasMore,
 }: {
   state: "idle" | "scanning" | "results";
   candidates: MatchCandidate[];
@@ -1351,6 +1622,9 @@ function FindMatchSection({
   onAddFriend: (id: string) => void;
   busyId: string | null;
   onlineIds: Set<string>;
+  myCountryCode: string | null;
+  verifiedIds: ReadonlySet<string>;
+  hasMore: boolean;
 }) {
   const styles = useStyles(makeStyles);
 
@@ -1379,11 +1653,8 @@ function FindMatchSection({
 
   if (state === "scanning") {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.radarCard, { height: 120, justifyContent: "center" }]}>
-        <View style={{ alignItems: "center", gap: 12 }}>
-          <ActivityIndicator color={COLORS.cyan} />
-          <Text style={styles.radarTitle}>Scanning radar…</Text>
-        </View>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.radarCard, { minHeight: 185, justifyContent: "center" }]}>
+        <NativeRadarSweep />
       </BlurView>
     );
   }
@@ -1391,35 +1662,58 @@ function FindMatchSection({
   return (
     <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.resultsCard}>
       <View style={styles.resultsHeader}>
-        <Text style={styles.resultsTitle}>Radar Results</Text>
-        <Pressable onPress={onClose} hitSlop={10}>
+        <View style={styles.resultsTitleRow}>
+          <Text style={styles.resultsTitle}>Matches on this sweep</Text>
+          <View style={styles.countPill}>
+            <Text style={styles.countPillText}>{candidates.length}</Text>
+          </View>
+        </View>
+        <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close match results">
           <Ionicons name="close" size={20} color={COLORS.muted} />
         </Pressable>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.resultsScroll}>
-        {candidates.map((c) => (
-          <View key={c.profile_id} style={styles.resultItem}>
-            <View>
-              <Avatar authorId={c.profile_id} size={50} />
-              {onlineIds.has(c.profile_id) && <View style={styles.onlineDot} />}
+        {candidates.map((c) => {
+          const sameRegion = Boolean(myCountryCode) && c.country_code === myCountryCode;
+          const region = c.country_code ? countryNameFromCode(c.country_code) : "Nearby";
+          return (
+            <View key={c.profile_id} style={styles.resultItem}>
+              <View>
+                <Avatar authorId={c.profile_id} size={50} />
+                {onlineIds.has(c.profile_id) && <View style={styles.onlineDot} />}
+              </View>
+              <View style={styles.resultNameRow}>
+                <AnonName userId={c.profile_id} style={styles.resultName} />
+                {verifiedIds.has(c.profile_id) ? <VerifiedBadge size={14} /> : null}
+              </View>
+              <Text style={[styles.resultRegion, sameRegion && styles.resultRegionSame]} numberOfLines={1}>
+                {sameRegion ? "Your region" : region}
+              </Text>
+              {c.active_recent ? <Text style={styles.resultActive}>Active recently</Text> : null}
+              <GradientButton
+                label={busyId === c.profile_id ? "…" : "Add"}
+                size="sm"
+                onPress={() => onAddFriend(c.profile_id)}
+              />
             </View>
-            <AnonName userId={c.profile_id} style={styles.resultName} />
-            <GradientButton
-              label={busyId === c.profile_id ? "…" : "Add"}
-              size="sm"
-              onPress={() => onAddFriend(c.profile_id)}
-            />
-          </View>
-        ))}
+          );
+        })}
         {candidates.length === 0 && (
-          <Text style={styles.radarSub}>No matches found in this sweep.</Text>
+          <View style={styles.matchEmpty}>
+            <Ionicons name="scan-outline" size={21} color={COLORS.cyan} />
+            <Text style={styles.radarSub}>No matches on this sweep</Text>
+            <Text style={styles.matchEmptyDetail}>New people appear as they join and set their country.</Text>
+          </View>
         )}
       </ScrollView>
 
-      <Pressable onPress={onScanAgain} style={styles.scanAgain}>
-        <Text style={styles.scanAgainText}>Scan again</Text>
-      </Pressable>
+      {hasMore ? (
+        <Pressable onPress={onScanAgain} style={styles.scanAgain} accessibilityRole="button">
+          <Ionicons name="scan-outline" size={15} color={COLORS.cyan} />
+          <Text style={styles.scanAgainText}>Scan again</Text>
+        </Pressable>
+      ) : null}
     </BlurView>
   );
 }
@@ -1617,6 +1911,7 @@ const makeStyles = () => {
   countPillText: { color: COLORS.text, fontSize: 12, fontWeight: "900" },
   manageButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 5, paddingHorizontal: 5 },
   manageText: { color: COLORS.cyan, fontSize: 13, fontWeight: "800" },
+  manageHint: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginHorizontal: 4, marginBottom: 10 },
   filterRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
   filterPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
   filterPillOn: { backgroundColor: COLORS.cyanSoft, borderColor: GLASS.borderStrong },
@@ -1758,7 +2053,8 @@ const makeStyles = () => {
   },
   personRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   personText: { flex: 1, gap: 1 },
-  personName: { color: COLORS.text, fontSize: 14.5, fontWeight: "800" },
+  personNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
+  personName: { color: COLORS.text, fontSize: 14.5, fontWeight: "800", flexShrink: 1 },
   personSub: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
 
   actions: { flexDirection: "row", gap: 8 },
@@ -1767,6 +2063,15 @@ const makeStyles = () => {
   addRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
   addBtn: { width: 82 },
   moreBtn: { marginTop: 6 },
+  activeHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 3, paddingBottom: 4 },
+  activeHeaderTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
+  activeHeaderSub: { color: COLORS.muted, fontSize: 12, fontWeight: "700", marginTop: 2 },
+  findMatchLink: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong, backgroundColor: COLORS.cyanSoft },
+  findMatchLinkText: { color: COLORS.cyan, fontSize: 12, fontWeight: "800" },
+  findPeopleHeader: { paddingHorizontal: 3, marginBottom: -8 },
+  requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
+  requestSectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
+  requestSectionLine: { flex: 1, height: 1, backgroundColor: GLASS.border },
   discoverHeader: { gap: 18, marginBottom: 10 },
   discoverSectionHeader: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 3 },
   discoverSectionTitle: { color: COLORS.muted, fontSize: 13, fontWeight: "900", letterSpacing: 1.1, textTransform: "uppercase" },
@@ -1822,6 +2127,14 @@ const makeStyles = () => {
   radarTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
   radarSub: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16 },
   radarScanButton: { minWidth: 78 },
+  radarSweepWrap: { alignItems: "center", justifyContent: "center", gap: 7 },
+  radarSweep: { width: 106, height: 106, borderRadius: 53, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(34,211,238,0.06)", borderWidth: 1, borderColor: "rgba(34,211,238,0.35)" },
+  radarRing: { position: "absolute", borderRadius: 999, borderWidth: 1, borderColor: "rgba(34,211,238,0.22)" },
+  radarRingOuter: { width: 86, height: 86, borderRadius: 43 },
+  radarRingMiddle: { width: 58, height: 58, borderRadius: 29 },
+  radarRingInner: { width: 29, height: 29, borderRadius: 15 },
+  radarSweepArm: { position: "absolute", width: 1, height: 49, top: 3, backgroundColor: COLORS.cyan, shadowColor: COLORS.cyan, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
+  radarSweepCenter: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.cyan, shadowColor: COLORS.cyan, shadowOpacity: 0.9, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
 
 
   resultsCard: {
@@ -1831,11 +2144,18 @@ const makeStyles = () => {
     borderColor: GLASS.border,
   },
   resultsHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  resultsTitleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   resultsTitle: { color: COLORS.cyan, fontSize: 14, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.5 },
   resultsScroll: { gap: 16, paddingRight: 16 },
-  resultItem: { alignItems: "center", gap: 8, width: 70 },
+  resultItem: { alignItems: "center", gap: 6, width: 92 },
+  resultNameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, maxWidth: 92 },
   resultName: { color: COLORS.text, fontSize: 11, fontWeight: "700", textAlign: "center" },
-  scanAgain: { alignSelf: "center", marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
+  resultRegion: { color: COLORS.muted, fontSize: 10, fontWeight: "700", textAlign: "center" },
+  resultRegionSame: { color: COLORS.cyan },
+  resultActive: { color: COLORS.success, fontSize: 9.5, fontWeight: "800", textAlign: "center" },
+  matchEmpty: { alignItems: "center", justifyContent: "center", minWidth: 220, gap: 5, paddingVertical: 10 },
+  matchEmptyDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", maxWidth: 240 },
+  scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
   scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
   });
 };

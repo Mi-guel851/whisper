@@ -317,6 +317,8 @@ export default function Discover() {
     if (result.ok) {
       setRequested((cur) => new Set(cur).add(personId));
       showToast("Request sent", { variant: "success" });
+    } else if (result.rateLimited) {
+      showToast("Slow down — you're sending friend requests too quickly.", { variant: "warning" });
     } else {
       showToast(result.error ?? "Couldn't send that request.", { variant: "error" });
     }
@@ -590,7 +592,7 @@ export default function Discover() {
                             >
                               <Avatar authorId={person.profile_id} size={64} ring={false} />
                             </LinearGradient>
-                            {person.is_online ? <View style={styles.personOnline} /> : null}
+                            {person.active_recent ? <View style={styles.personOnline} /> : null}
                           </View>
                           <Text style={styles.personName} numberOfLines={1}>
                             {names[idx] ?? "Someone"}

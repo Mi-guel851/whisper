@@ -544,6 +544,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (result.ok) {
       setFriendState("pending");
       showToast("Friend request sent", { variant: "success" });
+    } else if (result.rateLimited) {
+      showToast("Slow down — you're sending friend requests too quickly.", { variant: "warning" });
     } else if (result.duplicate) {
       setFriendState("pending");
       showToast(result.error ?? "Request already sent.", { variant: "subtle" });

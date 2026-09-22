@@ -1,3 +1,4 @@
+import { apiBase } from "./feed";
 import { supabase } from "./supabase";
 import { safeErrorMessage } from "./errors";
 
@@ -125,6 +126,22 @@ export async function fetchRequestRows(
 
 /** Everyone this account already has a relationship with — the Discover tab's
     exclusion set, computed exactly as the web page computes it. */
+export async function fetchOwnCountryCode(userId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("country_code")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) {
+    /* Country is presentation/gating data, not a reason to blank the whole
+       Friends hub. The scanner will give the actionable profile feedback. */
+    console.warn("[friends] could not load own country:", error.message);
+    return null;
+  }
+  return (data as { country_code?: string | null } | null)?.country_code ?? null;
+}
+
 export async function fetchRelatedUserIds(userId: string): Promise<RelatedUserIds> {
   const [friendsRes, requestsRes, blockedRes] = await Promise.all([
     supabase.from("friends").select("friend_id").eq("user_id", userId),
@@ -185,34 +202,62 @@ export async function fetchDiscoverPage(
 }
 
 /**
- * Sends a friend request. The web page checks for a pending request between
- * the pair first (a told "already exists" beats a 23505), then inserts.
+ * Sends a friend request through the same server route as the web app.
+ *
+ * The route owns the rolling cooldown and calls the SECURITY DEFINER RPC under
+ * the caller's JWT. Native must not recreate either rule with a direct table
+ * insert: doing so would let a mobile client bypass the web's rate limit and
+ * the server-side blocked/duplicate checks.
  */
 export async function sendFriendRequest(
-  myId: string,
+  _myId: string,
   profileId: string
-): Promise<{ ok: boolean; error?: string; duplicate?: boolean }> {
-  const { data: existing, error: existingError } = await supabase
-    .from("friend_requests")
-    .select("id,sender_id,receiver_id,status")
-    .or(
-      `and(sender_id.eq.${myId},receiver_id.eq.${profileId}),and(sender_id.eq.${profileId},receiver_id.eq.${myId})`
-    )
-    .eq("status", "pending")
-    .maybeSingle();
+): Promise<
+  | { ok: true }
+  | { ok: false; rateLimited: true; retryAfterSeconds: number }
+  | { ok: false; rateLimited?: false; error: string; duplicate?: boolean }
+> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return { ok: false, error: "Sign in to add friends." };
 
-  if (existingError) return { ok: false, error: safeErrorMessage(existingError, "Could not check for an existing request.") };
-  if (existing) return { ok: false, duplicate: true, error: "A friend request already exists between you two." };
+    const response = await fetch(`${apiBase()}/api/friends/request`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ recipientId: profileId }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as {
+      success?: boolean;
+      error?: string;
+      retry_after_seconds?: number;
+    };
 
-  const { error } = await supabase
-    .from("friend_requests")
-    .insert({ sender_id: myId, receiver_id: profileId, status: "pending" });
+    if (response.status === 429) {
+      return {
+        ok: false,
+        rateLimited: true,
+        retryAfterSeconds:
+          typeof payload.retry_after_seconds === "number" && payload.retry_after_seconds > 0
+            ? Math.ceil(payload.retry_after_seconds)
+            : 120,
+      };
+    }
 
-  if (error) {
-    if (error.code === "23505") return { ok: false, duplicate: true, error: "A friend request already exists between you two." };
-    return { ok: false, error: safeErrorMessage(error, "Friend request failed.") };
+    if (response.ok && payload.success) return { ok: true };
+    const error = payload.error ?? "Friend request failed. Please try again.";
+    return {
+      ok: false,
+      error,
+      duplicate: response.status === 409 || /already exists/i.test(error),
+    };
+  } catch {
+    return { ok: false, error: "Network error. Please try again." };
   }
-  return { ok: true };
 }
 
 /**
@@ -390,10 +435,10 @@ export async function fetchProfileByUsername(
 
 export type MatchCandidate = {
   profile_id: string;
-  match_score: number;
-  is_verified: boolean;
-  shares_country: boolean;
-  is_online: boolean;
+  country_code: string | null;
+  active_recent: boolean;
+  /** Kept for forward compatibility with older RPC deployments. */
+  rank_score?: number | null;
 };
 
 /**
@@ -410,11 +455,20 @@ export async function findMatchCandidates(
   }
 
   /* The response is an array of objects; malformed rows are skipped rather
-     than crashing the whole list render. */
-  const candidates = (Array.isArray(data) ? data : []).filter(
-    (row): row is MatchCandidate =>
-      Boolean(row) && typeof row === "object" && typeof (row as MatchCandidate).profile_id === "string"
-  );
+     than crashing the whole list render. Normalize the metadata too, because
+     older native builds only knew the profile id and would silently lose the
+     region/activity labels on a mixed-version deployment. */
+  const candidates = (Array.isArray(data) ? data : [])
+    .filter(
+      (row): row is Record<string, unknown> =>
+        Boolean(row) && typeof row === "object" && typeof (row as { profile_id?: unknown }).profile_id === "string"
+    )
+    .map((row) => ({
+      profile_id: row.profile_id as string,
+      country_code: typeof row.country_code === "string" ? row.country_code : null,
+      active_recent: row.active_recent === true,
+      rank_score: typeof row.rank_score === "number" ? row.rank_score : null,
+    }));
 
   return { candidates };
 }
