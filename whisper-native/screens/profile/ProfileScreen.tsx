@@ -1234,21 +1234,19 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </Sheet>
         </>
       ) : (
-        /* --- USER: the /u sheet — report, block, copy, share ------------- */
-        <Sheet visible={optionsSheet} onClose={() => setOptionsSheet(false)} title="Profile options">
+        /* --- USER: the /u sheet — the web profile action set ------------ */
+        <Sheet
+          visible={optionsSheet}
+          onClose={() => setOptionsSheet(false)}
+          title={`@${profile?.username ?? "profile"}`}
+          subtitle="What you can do with this profile."
+        >
           <View style={{ paddingBottom: 10 }}>
-            <SheetRow
-              icon="link-outline"
-              label="Copy whisper link"
-              detail={whisperLink(profile?.username)}
-              onPress={() => {
-                setOptionsSheet(false);
-                void copyLink();
-              }}
-            />
             <SheetRow
               icon="share-social-outline"
               label="Share profile"
+              detail="Send them a Whisper link"
+              showChevron={false}
               onPress={() => {
                 setOptionsSheet(false);
                 void Share.share({
@@ -1256,22 +1254,25 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 }).catch(() => {});
               }}
             />
-            {!isSelfView && (
-              <>
-                <SheetRow icon="flag-outline" label="Report this account" onPress={reportUser} />
-                <SheetRow
-                  icon={blockedByMe ? "shield-checkmark-outline" : "ban-outline"}
-                  label={blockBusy ? "Working..." : blockedByMe ? "Unblock this account" : "Block this account"}
-                  danger={!blockedByMe}
-                  detail={
-                    blockedByMe
-                      ? "Messages, calls and the friendship resume"
-                      : "Pauses messages and calls; the friendship waits"
-                  }
-                  onPress={blockUserAction}
-                />
-              </>
-            )}
+            <SheetRow
+              icon="flag-outline"
+              label="Report user"
+              detail="Send to moderators"
+              showChevron={false}
+              onPress={reportUser}
+            />
+            <SheetRow
+              icon={blockedByMe ? "shield-checkmark-outline" : "ban-outline"}
+              label={blockBusy ? "Working..." : blockedByMe ? "Unblock" : "Block"}
+              danger={!blockedByMe}
+              detail={
+                blockedByMe
+                  ? "Messages, calls and the friendship resume"
+                  : "Pauses messages and calls; the friendship waits"
+              }
+              showChevron={false}
+              onPress={blockUserAction}
+            />
           </View>
         </Sheet>
       )}

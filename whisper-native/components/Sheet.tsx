@@ -195,12 +195,15 @@ export function SheetRow({
   detail,
   onPress,
   danger = false,
+  showChevron = true,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   detail?: string;
   onPress: () => void;
   danger?: boolean;
+  /** Some web-parity action lists are intentionally flat, without arrows. */
+  showChevron?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   return (
@@ -218,7 +221,7 @@ export function SheetRow({
           </Text>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={14} color={COLORS.subtle} style={{ opacity: 0.9 }} />
+      {showChevron ? <Ionicons name="chevron-forward" size={14} color={COLORS.subtle} style={{ opacity: 0.9 }} /> : null}
     </Pressable>
   );
 }
@@ -263,8 +266,23 @@ const makeStyles = () =>
     actionDanger: { backgroundColor: COLORS.dangerSoft, borderColor: COLORS.borderStrong },
     actionGhostText: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
     actionText: { fontSize: 14.5, fontWeight: "800" },
-    row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, minHeight: 44 },
-    rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: COLORS.cyanSoft, alignItems: "center", justifyContent: "center" },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 10,
+      minHeight: 44,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: GLASS.border,
+    },
+    rowIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.14)" : COLORS.cyanSoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     rowIconDanger: { backgroundColor: COLORS.dangerSoft },
     rowText: { flex: 1, gap: 1 },
     rowLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "600" },

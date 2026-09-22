@@ -7,6 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -20,13 +21,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { Screen } from "@/components/Screen";
+import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { CARD_SHADOW, COLORS, GLASS, useStyles } from "@/lib/theme";
+import { fetchProfileVerified } from "@/lib/profile";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
 import { sendWhisper, type SenderContext } from "@/lib/whispers";
 
@@ -38,6 +42,8 @@ export type SendSubject = {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
+  /** Server-computed live badge state, matching the shared profile flow. */
+  verified: boolean;
 };
 
 /**
@@ -59,14 +65,18 @@ export function useSendSubject(username?: string, userId?: string) {
             .select("id,username,display_name,avatar_url,bio")
             .eq("id", userId)
             .maybeSingle();
-          if (alive) setSubject((data as SendSubject | null) ?? null);
+          const profile = (data as Omit<SendSubject, "verified"> | null) ?? null;
+          const verified = profile?.username ? await fetchProfileVerified(profile.username) : false;
+          if (alive) setSubject(profile ? { ...profile, verified } : null);
         } else if (username) {
           const { data } = await supabase
             .from("profiles")
             .select("id,username,display_name,avatar_url,bio")
             .eq("username", String(username).toLowerCase().replace(/^@/, ""))
             .maybeSingle();
-          if (alive) setSubject((data as SendSubject | null) ?? null);
+          const profile = (data as Omit<SendSubject, "verified"> | null) ?? null;
+          const verified = profile?.username ? await fetchProfileVerified(profile.username) : false;
+          if (alive) setSubject(profile ? { ...profile, verified } : null);
         }
       } finally {
         if (alive) setLoading(false);
@@ -102,6 +112,9 @@ export function SendWhisperCard({
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const placeholderIndexRef = useRef(Math.floor(Math.random() * ANON_MESSAGE_SUGGESTIONS.length));
+  const [placeholderIndex, setPlaceholderIndex] = useState(placeholderIndexRef.current);
+  const placeholderOpacity = useRef(new Animated.Value(1)).current;
 
   const contextRef = useRef<Promise<SenderContext> | null>(null);
   useEffect(() => {
@@ -126,6 +139,49 @@ export function SendWhisperCard({
       contextRef.current = null;
     };
   }, []);
+
+  const rotatePlaceholder = useCallback(
+    (randomize = false) => {
+      if (message) return;
+      const total = ANON_MESSAGE_SUGGESTIONS.length;
+      let next = randomize
+        ? Math.floor(Math.random() * total)
+        : (placeholderIndexRef.current + 1) % total;
+      if (total > 1 && next === placeholderIndexRef.current) next = (next + 1) % total;
+
+      placeholderOpacity.stopAnimation();
+      Animated.timing(placeholderOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished) return;
+        placeholderIndexRef.current = next;
+        setPlaceholderIndex(next);
+        Animated.timing(placeholderOpacity, {
+          toValue: 1,
+          duration: 180,
+          useNativeDriver: true,
+        }).start();
+      });
+    },
+    [message, placeholderOpacity]
+  );
+
+  useEffect(() => {
+    if (message) {
+      placeholderOpacity.stopAnimation();
+      placeholderOpacity.setValue(0);
+      return;
+    }
+
+    placeholderOpacity.setValue(1);
+    const timer = setInterval(() => rotatePlaceholder(), 3500);
+    return () => {
+      clearInterval(timer);
+      placeholderOpacity.stopAnimation();
+    };
+  }, [message, placeholderOpacity, rotatePlaceholder]);
 
   const pickImage = useCallback(async () => {
     if (image) {
@@ -239,9 +295,12 @@ export function SendWhisperCard({
                 <Avatar authorId={subject.id} size={52} imageUrl={subject.avatar_url} />
               </View>
               <View style={styles.identityText}>
-                <Text style={styles.identityName} numberOfLines={1}>
-                  {name}
-                </Text>
+                <View style={styles.identityNameRow}>
+                  <Text style={styles.identityName} numberOfLines={1}>
+                    {name}
+                  </Text>
+                  {subject.verified ? <VerifiedBadge size={17} /> : null}
+                </View>
                 <Text style={styles.identityHandle} numberOfLines={1}>
                   {subject.username ? `@${subject.username}` : "Anonymous user"}
                 </Text>
@@ -266,13 +325,32 @@ export function SendWhisperCard({
               <SparkTextInput
                 value={message}
                 onChangeText={setMessage}
-                placeholder="Say the thing. No name attached — they'll only see the words."
-                placeholderTextColor={COLORS.placeholder}
+                placeholder=""
                 multiline
                 maxLength={MESSAGE_LIMIT}
                 autoCapitalize="sentences"
                 style={styles.field}
               />
+              {!message ? (
+                <Animated.Text
+                  pointerEvents="none"
+                  style={[styles.fieldPlaceholder, { opacity: placeholderOpacity }]}
+                >
+                  {ANON_MESSAGE_SUGGESTIONS[placeholderIndex]}
+                </Animated.Text>
+              ) : null}
+              <Pressable
+                onPress={() => {
+                  vibrate("tap");
+                  rotatePlaceholder(true);
+                }}
+                style={styles.diceButton}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Random suggestion"
+              >
+                <Ionicons name="dice-outline" size={16} color={COLORS.violet} />
+              </Pressable>
             </View>
 
             {/* ── DASHED ATTACH ROW ── */}
@@ -312,6 +390,7 @@ export function SendWhisperCard({
                 )}
               </Pressable>
             </LinearGradient>
+            <Text style={styles.sendNote}>They&apos;ll never know it was you.</Text>
           </>
         )}
       </View>
@@ -502,8 +581,9 @@ const makeStyles = () =>
       borderColor: COLORS.violet,
       overflow: "hidden",
     },
-    identityText: { flex: 1, gap: 1 },
-    identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800" },
+    identityText: { flex: 1, gap: 1, minWidth: 0 },
+    identityNameRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+    identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800", flexShrink: 1 },
     identityHandle: { color: COLORS.violet, fontSize: 13, fontWeight: "600" },
     close: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 15 },
 
@@ -511,18 +591,45 @@ const makeStyles = () =>
     label: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
 
     fieldWrap: {
+      position: "relative",
       borderRadius: 18,
       borderWidth: 1,
       borderColor: GLASS.border,
       backgroundColor: GLASS.buttonSecondary.bg,
+      overflow: "hidden",
     },
     field: {
       minHeight: 132,
       padding: 14,
+      paddingRight: 52,
       color: COLORS.text,
       fontSize: 15,
       lineHeight: 21,
       textAlignVertical: "top",
+    },
+    fieldPlaceholder: {
+      position: "absolute",
+      top: 14,
+      left: 14,
+      right: 52,
+      color: COLORS.violet,
+      opacity: 0.48,
+      fontSize: 13,
+      fontStyle: "italic",
+      lineHeight: 19,
+    },
+    diceButton: {
+      position: "absolute",
+      right: 10,
+      bottom: 10,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: GLASS.buttonSecondary.bg,
+      borderWidth: 1,
+      borderColor: GLASS.border,
     },
 
     imageRow: { alignSelf: "flex-start" },
@@ -548,6 +655,7 @@ const makeStyles = () =>
     },
     sendPress: { paddingVertical: 15, alignItems: "center", justifyContent: "center" },
     sendText: { color: COLORS.contrast, fontSize: 15.5, fontWeight: "800" },
+    sendNote: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 17, textAlign: "center" },
 
     done: { alignItems: "center", gap: 10, paddingVertical: 8 },
     doneMark: {

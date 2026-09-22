@@ -28,6 +28,18 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
   return (data as Profile | null) ?? null;
 }
 
+/** Live public verification state for shared /u and anonymous-send surfaces. */
+export async function fetchProfileVerified(username: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("profile_is_verified_by_username", {
+      uname: username,
+    });
+    return !error && data === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The subset the settings screen toggles. */
 export type NotificationPrefs = {
   push_notifications: boolean;
