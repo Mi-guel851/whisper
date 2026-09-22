@@ -3,7 +3,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import React from "react";
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
 import { EdgeGlow } from "@/components/ui/EdgeGlow";
 
 /**
@@ -161,7 +161,7 @@ const makeStyles = () => StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: "rgba(255,255,255,0.07)",
+    backgroundColor: GLASS.tint === "dark" ? FILLS[1] : FILLS[2],
     opacity: 0.9,
   },
   divider: {
@@ -170,9 +170,9 @@ const makeStyles = () => StyleSheet.create({
     opacity: 0.9,
   },
   skeleton: {
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: FILLS[1],
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    borderColor: GLASS.border,
     overflow: "hidden",
   },
 });

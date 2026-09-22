@@ -267,7 +267,7 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.55)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     justifyContent: "center",
   },
   ghost: { justifyContent: "center" },

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { formatCount } from "@/lib/format";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * A poll on a feed post.
@@ -113,7 +113,7 @@ function PollOption({
           <View
             style={[
               styles.fill,
-              { backgroundColor: selected ? "rgba(34,211,238,0.28)" : "rgba(168,85,247,0.18)" },
+              { backgroundColor: selected ? COLORS.cyanSoft : COLORS.border },
             ]}
           />
         </Animated.View>
@@ -133,7 +133,7 @@ const makeStyles = () => StyleSheet.create({
   wrap: { marginTop: 10, gap: 8 },
   option: {
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
+    borderColor: GLASS.border,
     borderRadius: RADIUS.md,
     overflow: "hidden",
     minHeight: 42,

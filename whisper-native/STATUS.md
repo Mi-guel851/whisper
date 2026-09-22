@@ -5,30 +5,30 @@ same Supabase project and the same `/api/*` routes as the site; it creates no
 tables, no policies, and no Edge Functions of its own.
 
 ```
-branch   arena/01a0b1b0-whisper
+branch   arena/01a0c4b5-whisper
 router   expo-router (file-based), app/ is the route tree
-build    npx tsc --noEmit clean · Metro bundles the android entry clean (13.4 MB dev,
-         every module resolved). `npx expo export` fails in its serializer with
-         "Chunk containing module not found" — identically on the untouched tree,
-         so it is this machine's Metro, not the app
+build    npx tsc --noEmit clean · `npx expo export --platform android` clean
+         (1914 modules; all route aliases included in the Android bundle)
 ```
 
 ## Verified in this pass (phase 2 — feature parity)
 
 | Requirement | Result |
 | --- | --- |
-| Routing structure | 29 route files in `app/` (19 from phase 1 + 10 new), all registered in the root Stack and present in the Android export bundle |
+| Routing structure | 74 native route files in `app/`, including web-shaped aliases, dynamic chat/call/profile paths, and privileged-admin handoffs; all present in the Android export bundle |
 | Anonymous send | `whisper.tsx`: the web `/u/[username]` form — sender context from `/api/sender-context`, Cloudinary photo, `sendWhisper` insert; opened from `u.tsx`'s primary button |
 | Complete profile | `complete-profile.tsx`: username (web validation), country + phone (`country`/`country_code`/`dial_code`/`phone_number`), consent via `record_consent`, recovery phrase via `/api/set-recovery-phrase`, then `profile_completed = true`. Gated at the `index` fork; `settings` re-checks defensively |
 | Friends | `friends.tsx` + `lib/friends.ts`: roster with joins, incoming/outgoing requests, discover scan with friend/pending/blocked exclusion, accept (both rows, `source: "request"`), decline/cancel, unfriend (both rows), start-chat with the 23505 race fallback, pending threads via `ensure_pending_conversation`, realtime on `friend_requests` + `friends` |
 | Chat pinning | `conversation.tsx` + `lib/dms.ts`: pin via long-press menu → duration sheet (24 h / 7 d / 30 d / forever), pinned bar under the header with cycle + unpin, pin mark on bubbles, realtime INSERT/DELETE on `pinned_messages`, lazy `sweep_expired_pins` on open |
+| Inbox row actions | `dms.tsx` + `lib/chatListActions.ts`: long-press anchored frosted menu for Pin/Unpin, Mark unread/read, and Block/Unblock; pinned ordering, local unread persistence, authorized block RPCs, and destructive confirmation |
+| Conversation media | `conversation.tsx` + `VoiceNotePlayer`: native voice recording/send/playback with waveform; voice notes and images claim through the protected view-once routes, render a preview once, then keep a consumed state without replay |
 | Legal / help | `legal.tsx` (+ `lib/legal.ts` verbatim text), `help.tsx` (web's 4 guides + 8 FAQs), `support.tsx` and `feedback.tsx` (category/rating + mailto), `favorites.tsx` (the web's Coming Soon, natively) |
 | Discover | `discover.tsx`: the web's feature cards + utility list, all routing natively |
 | Games + daily | `games.tsx` + `lib/games.ts`: the web's 8 games, share/copy with the user's link; the Daily Whisper pool (42 prompts, categories, seeded rotation ported line for line) and the feed's question of the day |
 | Feed spotlight | `(tabs)/feed.tsx`: Daily Whisper card — `dailyQuestionFor` question, `public_feed_spotlight` post, refreshed on pull-to-refresh |
 | Type-check | `npx tsc --noEmit` — zero errors |
-| Bundle | `npx expo export --platform android` — 1634 modules, all 10 new routes compiled into the hbc |
-| Placeholders | none — no TODO/FIXME anywhere in `app/` |
+| Bundle | `npx expo export --platform android` — 1914 modules, route aliases and admin handoff paths compiled into the hbc |
+| Placeholders | no accidental TODO/no-op controls; Favorites, Pinned Messages and Blocked Keywords retain the web's explicit Coming Soon state |
 
 Phase 1 (the expo-router migration itself) was verified in the previous pass; see
 git history.
@@ -48,7 +48,7 @@ app/
 ├── (tabs)/
 │   ├── _layout.tsx        floating dark-glass tab bar, gradient pill on the active tab
 │   ├── feed.tsx           sorts · topics · search · likes · threads · Daily Whisper card
-│   ├── dms.tsx            conversations · previews · unread counts · the 40-coin lock
+│   ├── dms.tsx            conversations · previews · unread counts · long-press row actions · the 40-coin lock
 │   ├── notifications.tsx  whispers (public.messages) + alerts (public.notifications)
 │   └── profile.tsx        avatar upload · whisper link · coin badge · your posts · edit sheet
 ├── complete-profile.tsx   username · country+phone · consent · recovery phrase (2 steps)
@@ -65,6 +65,7 @@ app/
 ├── support.tsx            category chips + fields → mailto
 ├── feedback.tsx           stars + message → mailto
 ├── favorites.tsx          Coming Soon (parity with the web's own page)
+├── admin/                  secure web-console handoff for every privileged admin path
 ├── settings.tsx           push toggles · wallet address · discover row · logout
 ├── forgot-password.tsx    username + recovery phrase → /api/reset-with-phrase
 ├── saved.tsx              saved posts (bookmark) — pointer, not archive

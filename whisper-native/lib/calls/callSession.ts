@@ -51,7 +51,7 @@ import { supabase } from "@/lib/supabase";
  * the native equivalent of the web's hidden `<audio autoplay>` element.
  */
 
-export type CallStatus = "idle" | "outgoing" | "incoming" | "connecting" | "in_call";
+export type CallStatus = "idle" | "outgoing" | "incoming" | "connecting" | "reconnecting" | "in_call";
 
 /** What the UI renders from. Immutable between publishes. */
 export type CallSnapshot = {
@@ -616,7 +616,11 @@ class CallSession {
 
   /** The call connected. Both sides land here exactly once. */
   private markConnected() {
-    if (this.state.status !== "outgoing" && this.state.status !== "connecting") return;
+    if (
+      this.state.status !== "outgoing" &&
+      this.state.status !== "connecting" &&
+      this.state.status !== "reconnecting"
+    ) return;
     this.answered = true;
     this.connected = true;
     stopRingTone();
@@ -624,7 +628,9 @@ class CallSession {
       clearTimeout(this.connectWatchdog);
       this.connectWatchdog = null;
     }
-    this.state.startedAt = Date.now();
+    /* A brief ICE restart is still the same call; keep its original clock. */
+    if (this.state.startedAt === null) this.state.startedAt = Date.now();
+    this.iceRestarted = false;
     this.setStatus("in_call");
   }
 
@@ -712,8 +718,15 @@ class CallSession {
         this.markConnected();
         return;
       }
-      if (state === "checking" && this.state.status === "in_call") return;
-      if (state === "disconnected" && (this.state.status === "connecting" || this.state.status === "in_call")) {
+      if (
+        state === "checking" &&
+        (this.state.status === "in_call" || this.state.status === "reconnecting")
+      ) return;
+      if (
+        state === "disconnected" &&
+        (this.state.status === "connecting" || this.state.status === "in_call" || this.state.status === "reconnecting")
+      ) {
+        if (this.state.status === "in_call") this.setStatus("reconnecting");
         if (!this.iceDisconnectTimer) {
           this.iceDisconnectTimer = setTimeout(() => {
             this.iceDisconnectTimer = null;
@@ -824,7 +837,10 @@ class CallSession {
           return;
         }
 
-        if (signal.payload?.restart && (this.state.status === "connecting" || this.state.status === "in_call")) {
+        if (
+          signal.payload?.restart &&
+          (this.state.status === "connecting" || this.state.status === "reconnecting" || this.state.status === "in_call")
+        ) {
           if (!this.belongsToCurrentCall(callId)) return;
           const pc = this.pc;
           if (pc) {
@@ -862,7 +878,11 @@ class CallSession {
            is in flight is not a second call. Recognised the same three ways
            the web recognises it; only a genuinely different concurrent call
            reaches the busy verdict below. */
-        if (this.state.status === "connecting" || this.state.status === "in_call") {
+        if (
+          this.state.status === "connecting" ||
+          this.state.status === "reconnecting" ||
+          this.state.status === "in_call"
+        ) {
           const knownCallId = this.incomingCallId ?? this.state.callId;
           const sameCall = callId && knownCallId ? callId === knownCallId : null;
           if (sameCall === true || (sameCall === null && this.pc?.remoteDescription)) {
@@ -894,7 +914,12 @@ class CallSession {
         const pc = this.pc;
         const answerCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
         if (!this.belongsToCurrentCall(answerCallId)) return;
-        if (pc && (this.state.status === "outgoing" || this.state.status === "connecting")) {
+        if (
+          pc &&
+          (this.state.status === "outgoing" ||
+            this.state.status === "connecting" ||
+            this.state.status === "reconnecting")
+        ) {
           void pc
             .setRemoteDescription({ type: "answer", sdp: signal.payload?.sdp ?? "" })
             .then(async () => {
@@ -1113,8 +1138,10 @@ class CallSession {
     this.wirePeerConnection(pc);
     this.startAudioRouting();
 
-    /* Answering collapses the full-screen ring into the pill. */
-    this.state.minimized = true;
+    /* Answering keeps the same full-screen shell mounted: the ring and the
+       active call are one web-parity surface. The user chooses to minimize
+       with the header affordance or the Message action. */
+    this.state.minimized = false;
     /* ANSWERED, from this instant — not from when the answer signal returns.
        See the web module for the two bugs this killed. */
     this.answered = true;
@@ -1380,7 +1407,11 @@ class CallSession {
    * WebView — judge the pipe before the pill keeps counting over a ghost.
    */
   checkHealth = () => {
-    if (this.state.status !== "in_call" && this.state.status !== "connecting") return;
+    if (
+      this.state.status !== "in_call" &&
+      this.state.status !== "connecting" &&
+      this.state.status !== "reconnecting"
+    ) return;
     const pc = this.pc;
     if (!pc) return;
     if (pc.connectionState === "failed" || pc.iceConnectionState === "failed") {

@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
@@ -15,12 +16,14 @@ import {
   View,
 } from "react-native";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { resetBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
 import { whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { useTheme, type ThemePreference } from "@/lib/ThemeProvider";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
@@ -38,9 +41,9 @@ import type { Profile } from "@/lib/types";
  *   Appearance      the theme chips live in-row (the same ThemeProvider the
  *                    settings screen's Appearance section uses — Dark/Light/
  *                    System applied instantly)
- *   Analytics       /creator, the native console with its access gate
- *   Verified status /coins — verification is paid in Whisper Coins and the
- *                    purchase flow runs through the coin store
+ *   Analytics       /analytics, the native engagement dashboard
+ *   Whisper Verified  centered status dialog; its explicit Manage action opens
+ *                    /coins when payment or renewal is needed
  *   Privacy/Notifs  /settings, which hosts the notification switches and the
  *                    privacy rows natively
  *   Legal trio      /legal?slug=…, one renderer for all three documents
@@ -53,6 +56,11 @@ export type VerificationSummary = {
   verified: boolean;
   expiresAt: string | null;
   pending: boolean;
+  autoRenew?: boolean | null;
+  latest?: {
+    submittedAt?: string | null;
+    amountPaid?: number | null;
+  } | null;
 };
 
 /** "Sep 24, 2026" — the exact shape the verification copy uses everywhere. */
@@ -69,6 +77,7 @@ export function AccountOptionsSheet({
   profile,
   verification,
   onAskAi,
+  onOpenVerification,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -76,8 +85,10 @@ export function AccountOptionsSheet({
   verification: VerificationSummary | null;
   /** Opens the Whispers AI panel (the old sparkle button, now in here). */
   onAskAi: () => void;
+  /** Opens the centered verification status dialog, not the coin store. */
+  onOpenVerification: () => void;
 }) {
-  const styles = sheetStyles;
+  const styles = useStyles(makeStyles);
   const { signOut } = useSession();
   const { themeId, setThemeId } = useTheme();
 
@@ -120,9 +131,9 @@ export function AccountOptionsSheet({
 
   const doSignOut = async () => {
     onClose();
-    /* The settings screen's exact exit: detach this device's push listener,
-       clear the tab badges, then end the session — the root layout takes the
-       user to sign-in from there. */
+    /* The settings screen's exact exit: clear local notification state and tab
+       badges, then end the session — the root layout takes the user to sign-in
+       and removes its response router for the signed-out user. */
     try {
       detachNotifications();
       resetBadges();
@@ -163,6 +174,12 @@ export function AccountOptionsSheet({
         </Animated.View>
 
         <Animated.View style={[styles.sheet, { transform: [{ scale: pop }], opacity: pop }]}>
+          <BlurView
+            intensity={GLASS.sheet.intensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={StyleSheet.absoluteFill}
+          />
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
             {/* --- PROFILE ------------------------------------------------ */}
             <SectionLabel label="Profile" />
@@ -175,6 +192,12 @@ export function AccountOptionsSheet({
                 onClose();
                 onAskAi();
               }}
+            />
+            <SheetOptionRow
+              icon="create-outline"
+              title="Write a whisper"
+              subtitle="Share something with the feed"
+              onPress={() => go("/create-whisper")}
             />
             <SheetOptionRow
               icon="color-palette-outline"
@@ -214,7 +237,7 @@ export function AccountOptionsSheet({
               </View>
             ) : null}
             <SheetOptionRow icon="settings-outline" title="Settings" subtitle="Notifications, wallet, haptics" onPress={() => go("/settings")} />
-            <SheetOptionRow icon="stats-chart-outline" title="Analytics" subtitle="Reach and reactions" onPress={() => go("/creator")} />
+            <SheetOptionRow icon="stats-chart-outline" title="Analytics" subtitle="Reach and reactions" onPress={() => go("/analytics")} />
             <SheetOptionRow icon="share-social-outline" title="Share profile" subtitle={whisperLink(profile?.username)} onPress={shareProfile} />
 
             {/* --- ACCOUNT ------------------------------------------------ */}
@@ -224,7 +247,11 @@ export function AccountOptionsSheet({
               title="Whisper Verified"
               subtitle={verifiedCopy}
               verified={verified}
-              onPress={() => go("/coins")}
+              onPress={() => {
+                vibrate("tap");
+                onClose();
+                requestAnimationFrame(onOpenVerification);
+              }}
             />
             <SheetOptionRow icon="shield-checkmark-outline" title="Privacy & Security" subtitle="Anonymous by design" onPress={() => go("/settings")} />
             <SheetOptionRow icon="notifications-outline" title="Notifications" subtitle="What reaches your phone" onPress={() => go("/settings")} />
@@ -252,8 +279,9 @@ export function AccountOptionsSheet({
                 end={{ x: 1, y: 0 }}
                 style={styles.coinButtonFill}
               >
-                <Text style={styles.coinButtonText}>💰 Coin Store</Text>
-                <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.85)" />
+                <Ionicons name="diamond-outline" size={16} color={COLORS.contrast} />
+                <Text style={styles.coinButtonText}>Coin Store</Text>
+                <Ionicons name="chevron-forward" size={14} color={COLORS.contrast} />
               </LinearGradient>
             </Pressable>
 
@@ -263,7 +291,10 @@ export function AccountOptionsSheet({
               accessibilityRole="button"
               accessibilityLabel="Log out"
             >
-              <Text style={styles.logoutText}>🚪 Log out</Text>
+              <View style={styles.logoutContent}>
+                <Ionicons name="log-out-outline" size={17} color="#FFFFFF" />
+                <Text style={styles.logoutText}>Log out</Text>
+              </View>
             </Pressable>
           </View>
         </Animated.View>
@@ -273,7 +304,7 @@ export function AccountOptionsSheet({
 }
 
 function SectionLabel({ label }: { label: string }) {
-  const styles = sheetStyles;
+  const styles = useStyles(makeStyles);
   return <Text style={styles.sectionLabel}>{label}</Text>;
 }
 
@@ -291,14 +322,14 @@ function SheetOptionRow({
   /** Draws the icon in the gradient verified style instead of plain glass. */
   verified?: boolean;
 }) {
-  const styles = sheetStyles;
+  const styles = useStyles(makeStyles);
 
   const iconBox = (
     <View style={[styles.rowIcon, verified && styles.rowIconVerified]}>
       {verified ? (
-        <Ionicons name="checkmark" size={16} color="#ffffff" />
+        <Ionicons name="checkmark" size={16} color={COLORS.contrast} />
       ) : (
-        <Ionicons name={icon} size={16} color="#e6e1ff" />
+        <Ionicons name={icon} size={16} color={COLORS.textSoft} />
       )}
     </View>
   );
@@ -330,31 +361,31 @@ function SheetOptionRow({
           </Text>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.2)" />
+      <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
     </Pressable>
   );
 }
 
-const sheetStyles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   root: { flex: 1, justifyContent: "center", paddingHorizontal: 18 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(2,2,10,0.55)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tint === "dark" ? "rgba(0,0,0,0.62)" : "rgba(22,23,44,0.28)" },
   /* Centered modal dialog — pops in the middle of the screen like every other
      Whisper popup, not a slider from the bottom edge. */
   sheet: {
     alignSelf: "center",
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "rgba(15,10,30,0.97)",
+    backgroundColor: GLASS.sheet.bg,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: GLASS.border,
     maxHeight: "82%",
     overflow: "hidden",
   },
   scroll: { maxHeight: 480 },
   content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
   sectionLabel: {
-    color: "rgba(255,255,255,0.35)",
+    color: COLORS.subtle,
     fontSize: 10.5,
     fontWeight: "800",
     letterSpacing: 1.2,
@@ -369,21 +400,21 @@ const sheetStyles = StyleSheet.create({
     paddingVertical: 9,
     minHeight: 54,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.05)",
+    borderBottomColor: GLASS.card.border,
   },
   rowIconGradient: { borderRadius: 10 },
   rowIcon: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     alignItems: "center",
     justifyContent: "center",
   },
   rowIconVerified: { backgroundColor: "transparent" },
   rowText: { flex: 1, gap: 1 },
-  rowTitle: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
-  rowSubtitle: { color: "rgba(255,255,255,0.4)", fontSize: 12 },
+  rowTitle: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
+  rowSubtitle: { color: COLORS.muted, fontSize: 12 },
   themeRow: {
     flexDirection: "row",
     gap: 8,
@@ -398,16 +429,16 @@ const sheetStyles = StyleSheet.create({
     gap: 4,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: GLASS.border,
   },
   themeChipActive: {
-    backgroundColor: "rgba(139,92,246,0.16)",
-    borderColor: "rgba(139,92,246,0.3)",
+    backgroundColor: COLORS.cyanSoft,
+    borderColor: GLASS.borderStrong,
   },
-  themeChipText: { color: "rgba(255,255,255,0.55)", fontSize: 11.5, fontWeight: "600" },
-  themeChipTextActive: { color: "#c084fc" },
+  themeChipText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
+  themeChipTextActive: { color: COLORS.violet },
   bottomActions: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, gap: 8 },
   coinButton: { borderRadius: 12, overflow: "hidden" },
   coinButtonFill: {
@@ -418,14 +449,15 @@ const sheetStyles = StyleSheet.create({
     flexDirection: "row",
     gap: 4,
   },
-  coinButtonText: { color: "#ffffff", fontSize: 14, fontWeight: "700" },
+  coinButtonText: { color: COLORS.contrast, fontSize: 14, fontWeight: "700" },
   logoutButton: {
     height: 44,
     borderRadius: 14,
-    backgroundColor: "#dc2626",
+    backgroundColor: COLORS.danger,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 8,
   },
-  logoutText: { color: "#ffffff", fontSize: 14, fontWeight: "700" },
+  logoutContent: { flexDirection: "row", alignItems: "center", gap: 7 },
+  logoutText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
 });

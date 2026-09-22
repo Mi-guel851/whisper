@@ -18,8 +18,8 @@ import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
  *
  * The displayed path is the vanity form (`whisper.app/u/name` — the brand,
  * not the deployment host); the clipboard and the share sheet carry the real
- * URL. Copy feedback is button state, not a toast, because copying your own
- * link is something people do repeatedly.
+ * URL. The button keeps its compact checkmark state, while the shared native
+ * toast confirms the copy so the result is consistent with every other action.
  */
 export function WhisperLinkCard({ username: usernameProp }: { username?: string | null }) {
   const styles = useStyles(makeStyles);
@@ -34,7 +34,10 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (usernameProp) return;
+      if (usernameProp) {
+        setUsername(usernameProp);
+        return;
+      }
       if (!userId) return;
       const { data } = await supabase.from("profiles").select("username").eq("id", userId).maybeSingle();
       if (!cancelled && data?.username) setUsername(data.username as string);
@@ -51,21 +54,27 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   const copyLink = useCallback(async () => {
     if (!link) return;
     vibrate("tap");
-    await Clipboard.setStringAsync(link);
-    setCopied(true);
-    if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    copiedTimer.current = setTimeout(() => setCopied(false), 1800);
-  }, [link]);
+    try {
+      await Clipboard.setStringAsync(link);
+      setCopied(true);
+      showToast("Link copied", { variant: "subtle" });
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast("Couldn't copy that link.", { variant: "error" });
+    }
+  }, [link, showToast]);
 
   const shareLink = useCallback(async () => {
     if (!link) return;
     vibrate("tap");
     try {
-      await Share.share({ message: `Send me an anonymous whisper 👻 ${link}`, url: link });
+      const result = await Share.share({ message: `Send me an anonymous whisper 👻 ${link}`, url: link });
+      if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
     } catch {
       /* The share sheet was dismissed — nothing to report. */
     }
-  }, [link]);
+  }, [link, showToast]);
 
   return (
     <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>

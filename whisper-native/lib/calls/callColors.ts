@@ -2,7 +2,7 @@
  * The calls palette.
  *
  * Copied value-for-value from the web app's own call components
- * (`IncomingCallOverlay` / `InCallSheet` / `InCallPill`), which hardcode these
+ * (`InCallSheet` / `InCallPill`), which hardcode these
  * in their styles on the web too: the near-black green-tinted "island" the
  * ring and the live call both sit on, the WhatsApp-green accept control, the
  * theme's red decline, and the green glow family that pulses around the

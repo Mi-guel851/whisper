@@ -4,10 +4,11 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GradientButton } from "@/components/GradientButton";
+import ShareMessageCard from "@/components/ShareMessageCard";
 import { Screen } from "@/components/Screen";
 import { supabase } from "@/lib/supabase";
 import { WHISPER_GAMES, type WhisperGame } from "@/lib/games";
@@ -27,11 +28,11 @@ import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
  * exactly where this kind of feature loses people.
  *
  * The web's share flow opens its own story-card sheet and then the browser's
- * share sheet; on a phone those collapse into one step — the OS share sheet
- * *is* the visual card, so `Share.share` carries the prompt and the link
- * together, in the web's exact message shape (prompt, a nudge, then the link
- * on its own line, because WhatsApp, Instagram and X all linkify a trailing
- * URL and leave the text before it alone).
+ * share sheet. Native uses the same story-card sheet through
+ * `components/ShareMessageCard`; it still opens when a profile has no public
+ * link yet, using the setup destination instead of downgrading to plain text.
+ * Both paths keep the web's message shape: prompt, a nudge, then the link on
+ * its own line.
  */
 export default function Games() {
   const styles = useStyles(makeStyles);
@@ -44,6 +45,7 @@ export default function Games() {
   /* Which card just confirmed a copy. Held per-id rather than as a boolean so
      two quick copies on different cards don't tick the wrong one. */
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [shareGame, setShareGame] = useState<WhisperGame | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,9 +71,8 @@ export default function Games() {
     };
   }, [userId]);
 
-  /* No username, no link: a share whose whole purpose is to carry a link would
-     be a picture of nothing. The banner says what to do about it, and Share
-     still sends the bare prompt honestly rather than opening with a dead link. */
+  /* The card can resolve a username after it opens, so a missing profile link
+     never downgrades the visual share flow into a plain OS text share. */
   const link = username ? whisperLink(username) : null;
 
   const composeMessage = useCallback(
@@ -80,22 +81,15 @@ export default function Games() {
   );
 
   const handleShare = useCallback(
-    async (game: WhisperGame) => {
+    (game: WhisperGame) => {
       vibrate();
-      const message = composeMessage(game.prompt);
-      try {
-        const result = await Share.share({ title: "Whisper", message });
-        if (result.action === Share.sharedAction) {
-          vibrate();
-          return;
-        }
-        /* A dismissed sheet is the user declining — silently copying instead
-           would be doing something they just said no to. */
-      } catch {
-        // dismissed; nothing to recover
-      }
+      /* This is the native equivalent of the web game's ShareMessageCard. The
+         tapped game's accent is passed into the shared card every time, even
+         before a username has loaded, so Share never silently becomes a plain
+         OS text action. */
+      setShareGame(game);
     },
-    [composeMessage]
+    []
   );
 
   const handleCopy = useCallback(
@@ -161,7 +155,11 @@ export default function Games() {
                       { backgroundColor: game.gradient[0] },
                     ]}
                   />
-                  <Text style={styles.tileEmoji}>{game.emoji}</Text>
+                  <Ionicons
+                    name={game.icon as keyof typeof Ionicons.glyphMap}
+                    size={26}
+                    color={COLORS.contrast}
+                  />
                 </View>
                 <View style={styles.cardHeading}>
                   <Text style={styles.cardTitle}>{game.title}</Text>
@@ -195,6 +193,17 @@ export default function Games() {
           </Animated.View>
         ))}
       </ScrollView>
+
+      {shareGame ? (
+        <ShareMessageCard
+          prompt={shareGame.prompt}
+          accent={shareGame.gradient}
+          message={username ? `@${username}` : ""}
+          shareUrl={link ?? undefined}
+          shareText={`${shareGame.prompt}\n\nTell me anonymously 👇`}
+          onClose={() => setShareGame(null)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -241,7 +250,6 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
   tileInner: { ...StyleSheet.absoluteFillObject, opacity: 0.55 },
-  tileEmoji: { fontSize: 22 },
   cardHeading: { flex: 1, gap: 2 },
   cardTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
   cardTagline: { color: COLORS.subtle, fontSize: 12, lineHeight: 16 },
@@ -255,7 +263,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(23,18,42,0.55)",
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
     borderColor: GLASS.border,
   },

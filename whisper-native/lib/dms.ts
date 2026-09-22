@@ -1,3 +1,5 @@
+import * as FileSystem from "expo-file-system";
+
 import { safeErrorMessage } from "./errors";
 import { supabase } from "./supabase";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
@@ -344,9 +346,10 @@ export async function sendMediaMessage(input: {
  *     decorative: the bucket's storage policies parse it back out to decide
  *     whether the caller is a participant, so a note uploaded under a different
  *     prefix is refused.
- *  2. `send_voice_note` creates the message row, charges the coins and stores
- *     the waveform in one transaction. Doing it as "upload, then insert" from
- *     the client is what used to charge for a note that never arrived.
+ *  2. `send_voice_note` creates the message row, charges its deployed 20-coin
+ *     price and stores the waveform in one transaction. Doing it as "upload,
+ *     then insert" from the client is what used to charge for a note that never
+ *     arrived.
  *
  * A failed RPC removes the object again, so the bucket does not accumulate
  * orphans nobody can see.
@@ -357,38 +360,72 @@ export async function sendVoiceNote(input: {
   caption?: string | null;
   replyToId?: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const path = `${input.conversationId}/${randomId()}.${input.recording.extension}`;
-
-  const body = input.recording.blob ?? (await uriToBlob(input.recording.uri));
-
-  const { error: uploadError } = await supabase.storage
-    .from("voice-messages")
-    .upload(path, body, { contentType: input.recording.mimeType, upsert: false });
-
-  if (uploadError) {
-    return { ok: false, error: describeVoiceFailure(uploadError.message) };
+  const durationMs = Math.round(input.recording.durationMs);
+  if (!input.conversationId || !input.recording.uri) {
+    return { ok: false, error: "That recording is no longer available. Please record it again." };
+  }
+  if (!Number.isFinite(durationMs) || durationMs < 250) {
+    return { ok: false, error: "That recording is too short to send." };
   }
 
-  const { error: sendError } = await supabase.rpc("send_voice_note", {
-    target_conversation_id: input.conversationId,
-    storage_path: path,
-    duration_ms: Math.round(input.recording.durationMs),
-    waveform: input.recording.waveform,
-    mime_type: input.recording.mimeType,
-    caption: input.caption?.trim() ? input.caption.trim() : null,
-    reply_to: input.replyToId ?? null,
-    /* Accepted and ignored at the database: every voice note is view-once.
-       A recording of the sender's real voice is the one thing in this app that
-       cannot be taken back once stored, so it is never stored past first play. */
-    view_once: true,
-  });
+  const extension = input.recording.extension.replace(/[^a-z0-9]/gi, "").toLowerCase() || "m4a";
+  const path = `${input.conversationId}/${randomId()}.${extension}`;
+  let uploaded = false;
+  let committed = false;
 
-  if (sendError) {
-    await supabase.storage.from("voice-messages").remove([path]);
-    return { ok: false, error: describeVoiceFailure(sendError.message) };
+  try {
+    /* Browsers can hand Storage a Blob. A native Expo recording is a private
+       file:// URI, though; passing a browser Blob-shaped value here is not
+       reliable on Android or iOS. Read the file as base64 and hand Storage an
+       ArrayBuffer, which is one of its explicitly supported upload bodies. */
+    const body = input.recording.blob ?? (await uriToArrayBuffer(input.recording.uri));
+    const { error: uploadError } = await supabase.storage
+      .from("voice-messages")
+      .upload(path, body, {
+        contentType: input.recording.mimeType || "audio/mp4",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      return { ok: false, error: describeVoiceFailure(uploadError.message) };
+    }
+    uploaded = true;
+
+    const { error: sendError } = await supabase.rpc("send_voice_note", {
+      target_conversation_id: input.conversationId,
+      storage_path: path,
+      duration_ms: durationMs,
+      waveform: input.recording.waveform,
+      mime_type: input.recording.mimeType || "audio/mp4",
+      caption: input.caption?.trim() ? input.caption.trim() : null,
+      reply_to: input.replyToId ?? null,
+      /* Accepted and ignored at the database: every voice note is view-once.
+         A recording of the sender's real voice is the one thing in this app
+         that cannot be taken back once stored, so it is never stored past first
+         play. */
+      view_once: true,
+    });
+
+    if (sendError) {
+      return { ok: false, error: describeVoiceFailure(sendError.message) };
+    }
+
+    committed = true;
+    return { ok: true };
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    return { ok: false, error: describeVoiceFailure(message) };
+  } finally {
+    /* Upload and RPC are one client-side unit. If either fails, do not leave a
+       private object that can never be referenced by a message row. */
+    if (uploaded && !committed) {
+      try {
+        await supabase.storage.from("voice-messages").remove([path]);
+      } catch {
+        /* Cleanup is best effort; the original send error is more useful. */
+      }
+    }
   }
-
-  return { ok: true };
 }
 
 /** Turns the storage layer's failures into sentences. Ported from the chat page. */
@@ -423,10 +460,51 @@ export function randomId(): string {
   });
 }
 
-/** Reads a local `file://` URI into a Blob for upload. */
-async function uriToBlob(uri: string): Promise<Blob> {
-  const response = await fetch(uri);
-  return response.blob();
+/**
+ * Reads an Expo recording into bytes that Supabase Storage can upload on both
+ * platforms. `fetch(file://...).blob()` works in some development clients but
+ * produces an unusable body in others, especially on Android; the native file
+ * system's base64 reader is consistent there.
+ */
+async function uriToArrayBuffer(uri: string): Promise<ArrayBuffer> {
+  if (!uri.startsWith("file://") && !uri.startsWith("content://")) {
+    const response = await fetch(uri);
+    if (!response.ok) throw new Error(`Couldn't read recording (${response.status}).`);
+    return response.arrayBuffer();
+  }
+
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists) throw new Error("The temporary recording file is missing.");
+
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return decodeBase64(base64);
+}
+
+/** Small dependency-free decoder so the upload body is an ArrayBuffer. */
+function decodeBase64(value: string): ArrayBuffer {
+  const input = value.replace(/\s/g, "");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const outputLength = Math.max(0, Math.floor((input.length * 3) / 4) - (input.endsWith("==") ? 2 : input.endsWith("=") ? 1 : 0));
+  const bytes = new Uint8Array(outputLength);
+
+  let outputIndex = 0;
+  for (let index = 0; index < input.length; index += 4) {
+    const a = alphabet.indexOf(input[index] ?? "A");
+    const b = alphabet.indexOf(input[index + 1] ?? "A");
+    const c = alphabet.indexOf(input[index + 2] ?? "A");
+    const d = alphabet.indexOf(input[index + 3] ?? "A");
+    const first = (a << 2) | (b >> 4);
+    const second = ((b & 15) << 4) | (c >> 2);
+    const third = ((c & 3) << 6) | d;
+
+    if (outputIndex < bytes.length) bytes[outputIndex++] = first;
+    if (outputIndex < bytes.length) bytes[outputIndex++] = second;
+    if (outputIndex < bytes.length) bytes[outputIndex++] = third;
+  }
+
+  return bytes.buffer;
 }
 
 /* ---------------------------------------------------------------------------

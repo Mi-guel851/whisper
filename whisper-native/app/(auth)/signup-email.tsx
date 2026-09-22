@@ -181,19 +181,18 @@ export default function SignupEmail() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />
-
-          <AuthBrand tagline="Or create it with an email" markSize={72} wordmarkSize={30} style={styles.brand} />
-
-          {!hasSupabaseConfig ? (
-            <AuthBanner tone="warning" style={styles.configBanner}>
-              {CONFIG_ERROR}
-            </AuthBanner>
-          ) : null}
-
           <Animated.View entering={FadeInUp.delay(60).duration(440).easing(Easing.out(Easing.cubic))}>
-            <EdgeGlow>
+            <EdgeGlow intensity={0.68}>
               <GlassCard paddingVertical={26} paddingHorizontal={22}>
+                <AuthBrand compact style={styles.brand} />
+                <AuthBackButton label="Sign up options" onPress={goBack} style={styles.back} />
+
+                {!hasSupabaseConfig ? (
+                  <AuthBanner tone="warning" style={styles.configBanner}>
+                    {CONFIG_ERROR}
+                  </AuthBanner>
+                ) : null}
+
                 <AuthHeading title="Create your account" subtitle="Three fields, and your Whisper link is yours." />
 
                 <View style={styles.fields}>

@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -13,7 +14,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -76,7 +76,7 @@ type Row =
 /** The one-line preview the pin bar and the duration sheet show. */
 function messagePreview(message: DirectMessage): string {
   if (message.content?.trim()) return message.content.trim();
-  if (message.audio_path) return "Voice note";
+  if (message.audio_path || message.audio_viewed_at) return "Voice note";
   if (message.image_path || message.image_viewed_at) return "Photo";
   return "Message";
 }
@@ -90,7 +90,7 @@ function messagePreview(message: DirectMessage): string {
  *
  *   unlock the thread   40 coins, one time, unless you are friends
  *   send a photo        10 coins
- *   send a voice note    5 coins
+ *   send a voice note   20 coins (the deployed native RPC charge)
  *
  * Every one of those is enforced by the database — `unlock_chat_with_coins`,
  * `spend_coins_for_image`, `send_voice_note` — and this screen only reflects
@@ -143,6 +143,7 @@ export default function Conversation() {
   const [balance, setBalance] = useState<number | null>(null);
   const [claimedPhotos, setClaimedPhotos] = useState<Record<string, string>>({});
   const [claimedAudio, setClaimedAudio] = useState<Record<string, string>>({});
+  const [playedAudio, setPlayedAudio] = useState<Set<string>>(new Set());
   const [claiming, setClaiming] = useState<Record<string, true>>({});
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
@@ -163,6 +164,17 @@ export default function Conversation() {
   const listRef = useRef<FlatList<Row>>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const recorder = useVoiceRecorder();
+
+  /* Stopping is asynchronous (and the five-minute safety cap can stop it
+     without a button tap), so the recorder exposes the finished file through a
+     one-shot slot. Consume it here and move the composer into its review state.
+     Without this bridge the old native panel simply returned to the text
+     composer and silently discarded the recording. */
+  useEffect(() => {
+    if (!recorder.completed) return;
+    const finished = recorder.consumeCompleted();
+    if (finished) setPendingVoice(finished);
+  }, [recorder.completed, recorder.consumeCompleted]);
 
   /* WHOSE CHAT THIS IS
 
@@ -480,6 +492,7 @@ export default function Conversation() {
       if (next >= FREE_MESSAGE_COUNT) setLocked(true);
       return next;
     });
+    showToast("Message sent", { variant: "subtle" });
   }, [conversationId, draft, locked, sending, showToast, userId, blockState.either]);
 
   const sendPhoto = useCallback(async () => {
@@ -545,6 +558,10 @@ export default function Conversation() {
       return;
     }
     if (!pendingVoice || !userId || sending) return;
+    if (balance !== null && balance < SEND_VOICE_COST) {
+      showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
+      return;
+    }
 
     setSending(true);
     const result = await sendVoiceNote({ conversationId, recording: pendingVoice });
@@ -561,7 +578,7 @@ export default function Conversation() {
     vibrate("success");
     showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-  }, [conversationId, pendingVoice, sending, showToast, userId]);
+  }, [balance, conversationId, pendingVoice, sending, showToast, userId]);
 
   /* -----------------------------------------------------------------------
      The 40-coin gate
@@ -856,9 +873,18 @@ export default function Conversation() {
                 mine={item.message.sender_id === userId}
                 claimedPhotoUri={claimedPhotos[item.message.id]}
                 claimedAudioUri={claimedAudio[item.message.id]}
+                audioConsumed={playedAudio.has(item.message.id)}
                 claiming={Boolean(claiming[item.message.id])}
                 pinned={pinnedIds.has(item.message.id)}
                 onClaim={() => void openViewOnce(item.message)}
+                onAudioConsumed={() =>
+                  setPlayedAudio((current) => {
+                    if (current.has(item.message.id)) return current;
+                    const next = new Set(current);
+                    next.add(item.message.id);
+                    return next;
+                  })
+                }
                 onLongPress={() => setMenuMessage(item.message)}
               />
             );
@@ -940,7 +966,7 @@ export default function Conversation() {
                     <Ionicons name="image-outline" size={21} color={COLORS.muted} />
                   </Pressable>
 
-                  <TextInput
+                  <SparkTextInput
                     value={draft}
                     onChangeText={setDraft}
                     placeholder="Message…"
@@ -1110,22 +1136,26 @@ function MessageBubble({
   mine,
   claimedPhotoUri,
   claimedAudioUri,
+  audioConsumed,
   claiming,
   pinned,
   onClaim,
+  onAudioConsumed,
   onLongPress,
 }: {
   message: DirectMessage;
   mine: boolean;
   claimedPhotoUri?: string;
   claimedAudioUri?: string;
+  audioConsumed: boolean;
   claiming: boolean;
   pinned: boolean;
   onClaim: () => void;
+  onAudioConsumed: () => void;
   onLongPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const hasVoice = Boolean(message.audio_path);
+  const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
   /* `image_viewed_at` counts as evidence a photo was here, not just
      `image_path`: a spent view-once photo has no path any more — the route
      nulls it — and without this the bubble would collapse to nothing. */
@@ -1148,7 +1178,11 @@ function MessageBubble({
       claiming={claiming}
       photoUri={showPhoto}
       audioUri={claimedAudioUri}
+      audioConsumed={audioConsumed}
+      /* Every chat voice note is served through the one-time claim route. */
+      viewOnce={hasVoice}
       onClaim={onClaim}
+      onAudioConsumed={onAudioConsumed}
     />
   );
 
@@ -1200,7 +1234,10 @@ function BubbleBody({
   claiming,
   photoUri,
   audioUri,
+  audioConsumed,
+  viewOnce,
   onClaim,
+  onAudioConsumed,
 }: {
   message: DirectMessage;
   mine: boolean;
@@ -1211,7 +1248,10 @@ function BubbleBody({
   claiming: boolean;
   photoUri?: string;
   audioUri?: string;
+  audioConsumed: boolean;
+  viewOnce: boolean;
   onClaim: () => void;
+  onAudioConsumed: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const accent = mine ? COLORS.contrast : COLORS.text;
@@ -1244,6 +1284,9 @@ function BubbleBody({
               uri={audioUri}
               durationMs={message.audio_duration_ms}
               peaks={message.audio_waveform}
+              viewOnce={viewOnce}
+              consumed={audioConsumed}
+              onConsumed={onAudioConsumed}
               tone={mine ? "outgoing" : "incoming"}
             />
           ) : (
@@ -1557,8 +1600,8 @@ const makeStyles = () => StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
-    backgroundColor: "rgba(255,255,255,0.07)",
+    borderColor: CHAT.chromeBorder,
+    backgroundColor: CHAT.ctrl,
   },
   blockStripButtonText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
 

@@ -8,8 +8,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
-import { ConfirmSheet } from "@/components/Sheet";
+import { CoinReceiptSheet, type CoinReceipt } from "@/components/CoinReceiptSheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { ConfirmSheet } from "@/components/Sheet";
 import { Screen } from "@/components/Screen";
 import { BLUR_METHOD } from "@/lib/blur";
 import {
@@ -28,7 +29,7 @@ import { vibrate } from "@/lib/haptics";
 import { describeOutcome, useCoinPurchase } from "@/lib/paystack";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 /**
@@ -48,6 +49,7 @@ export default function CoinsScreen() {
   const [buying, setBuying] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
   const [cancelNotice, setCancelNotice] = useState(false);
+  const [receipt, setReceipt] = useState<CoinReceipt | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -75,15 +77,15 @@ export default function CoinsScreen() {
 
   return (
     <Screen padded={false} edges={["top", "left", "right"]}>
-      <BlurView intensity={80} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={24} color="#FFFFFF" /></Pressable>
+      <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={24} color={COLORS.text} /></Pressable>
         <Text style={styles.headerTitle}>Coin Store</Text>
         <CoinBadge balance={wallet?.balance ?? null} />
       </BlurView>
 
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
         <Animated.View entering={FadeInDown.springify()}>
-          <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.infoCard}>
+          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.infoCard}>
              <View style={styles.infoHead}>
                 <Ionicons name="diamond" size={20} color={COLORS.cyan} />
                 <Text style={styles.infoTitle}>Whisper Coins</Text>
@@ -103,6 +105,16 @@ export default function CoinsScreen() {
                   </View>
                 ))}
              </View>
+             <Pressable
+               onPress={() => setTipOpen(true)}
+               style={styles.transferButton}
+               accessibilityRole="button"
+               accessibilityLabel="Transfer coins to another Whispers wallet"
+             >
+               <Ionicons name="paper-plane-outline" size={17} color={COLORS.cyan} />
+               <Text style={styles.transferText}>Transfer coins</Text>
+               <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+             </Pressable>
           </BlurView>
         </Animated.View>
 
@@ -115,17 +127,36 @@ export default function CoinsScreen() {
         </View>
 
         <Text style={styles.sectionLabel}>RECENT ACTIVITY</Text>
-        <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.activityCard}>
+        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.activityCard}>
           {transactions.length === 0 ? (
             <View style={styles.emptyHistory}><Text style={styles.emptyText}>No activity yet</Text></View>
           ) : (
-            transactions.map((row) => <TransactionRowItem key={row.id} row={row} />)
+            transactions.map((row) => (
+              <TransactionRowItem
+                key={row.id}
+                row={row}
+                onPress={() => setReceipt({
+                  status: "completed",
+                  amount: row.amount,
+                  typeLabel: transactionTypeLabel(row.transaction_type, row.amount),
+                  detail: row.description || "Wallet activity",
+                  createdAt: row.created_at,
+                  reference: row.reference || row.id,
+                })}
+              />
+            ))
           )}
         </BlurView>
       </ScrollView>
 
-      <CoinTipSheet visible={tipOpen} onClose={() => setTipOpen(false)} balance={wallet?.balance ?? null} />
+      <CoinTipSheet
+        visible={tipOpen}
+        onClose={() => setTipOpen(false)}
+        balance={wallet?.balance ?? null}
+        onDone={() => void load()}
+      />
       <ConfirmSheet visible={cancelNotice} title="Cancelled" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
+      <CoinReceiptSheet receipt={receipt} onClose={() => setReceipt(null)} />
     </Screen>
   );
 }
@@ -138,7 +169,7 @@ function PackageCardItem({ pkg, busy, onBuy, index }: any) {
   return (
     <Animated.View entering={FadeInDown.delay(index * 100).springify()} style={animatedStyle}>
       <Pressable onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }} onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }} onPress={onBuy}>
-        <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.packageCard}>
+        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.packageCard}>
            <View style={styles.packageHead}>
              <View style={styles.packageCoins}>
                 <Ionicons name="diamond" size={24} color={COLORS.cyan} />
@@ -160,52 +191,61 @@ function PackageCardItem({ pkg, busy, onBuy, index }: any) {
   );
 }
 
-function TransactionRowItem({ row }: any) {
+function transactionTypeLabel(type: string, amount: number) {
+  const normalized = type.toLowerCase();
+  if (normalized.includes("feed") || normalized.includes("post") || amount < 0) return "Coin Spend";
+  if (normalized.includes("purchase") || normalized.includes("topup") || normalized.includes("credit")) return "Coin Purchase";
+  return "Coin Transfer";
+}
+
+function TransactionRowItem({ row, onPress }: { row: any; onPress: () => void }) {
   const styles = useStyles(makeStyles);
   const incoming = row.amount > 0;
   return (
-    <View style={styles.transaction}>
-       <View style={[styles.transIcon, { backgroundColor: incoming ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.1)" }]}>
-          <Ionicons name={incoming ? "arrow-down" : "arrow-up"} size={14} color={incoming ? "#22C55E" : "#EF4444"} />
+    <Pressable onPress={onPress} style={styles.transaction} accessibilityRole="button" accessibilityLabel="Open transaction receipt">
+       <View style={[styles.transIcon, { backgroundColor: incoming ? COLORS.successSoft : COLORS.dangerSoft }]}>
+          <Ionicons name={incoming ? "arrow-down" : "arrow-up"} size={14} color={incoming ? COLORS.success : COLORS.danger} />
        </View>
        <View style={{ flex: 1 }}>
           <Text style={styles.transTitle}>{row.description || "Activity"}</Text>
           <Text style={styles.transTime}>{timeAgo(row.created_at)}</Text>
        </View>
-       <Text style={[styles.transAmount, { color: incoming ? "#22C55E" : "rgba(255,255,255,0.6)" }]}>{incoming ? "+" : "-"}{formatCoins(Math.abs(row.amount))}</Text>
-    </View>
+       <Text style={[styles.transAmount, { color: incoming ? COLORS.success : COLORS.muted }]}>{incoming ? "+" : "-"}{formatCoins(Math.abs(row.amount))}</Text>
+    </Pressable>
   );
 }
 
 const makeStyles = () => StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.1)" },
-  headerTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: GLASS.header.bg },
+  headerTitle: { color: COLORS.text, fontSize: 20, fontWeight: "900" },
   scroll: { padding: 16, gap: 16 },
-  infoCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.07)", padding: 20, gap: 12 },
+  infoCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 20, gap: 12 },
   infoHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  infoTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
-  infoBody: { color: "rgba(255,255,255,0.6)", fontSize: 14, lineHeight: 20 },
+  infoTitle: { color: COLORS.text, fontSize: 20, fontWeight: "900" },
+  infoBody: { color: COLORS.muted, fontSize: 14, lineHeight: 20 },
   costGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  costChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.05)", alignItems: "center", minWidth: 80 },
+  costChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: FILLS[1], alignItems: "center", minWidth: 80 },
   costValue: { color: COLORS.cyan, fontSize: 16, fontWeight: "900" },
-  costLabel: { color: "rgba(255,255,255,0.4)", fontSize: 10, fontWeight: "700" },
-  sectionLabel: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "900", letterSpacing: 1, marginTop: 8 },
+  costLabel: { color: COLORS.subtle, fontSize: 10, fontWeight: "700" },
+  transferButton: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
+  transferText: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "800" },
+  sectionLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "900", letterSpacing: 1, marginTop: 8 },
   packagesContainer: { gap: 12 },
-  packageCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.07)", padding: 16, gap: 12 },
+  packageCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 16, gap: 12 },
   packageHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   packageCoins: { flexDirection: "row", alignItems: "center", gap: 10 },
-  packageAmount: { color: "#FFFFFF", fontSize: 24, fontWeight: "900" },
-  packageSub: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "600" },
+  packageAmount: { color: COLORS.text, fontSize: 24, fontWeight: "900" },
+  packageSub: { color: COLORS.subtle, fontSize: 12, fontWeight: "600" },
   packagePrice: { color: COLORS.cyan, fontSize: 20, fontWeight: "900" },
-  packageDesc: { color: "rgba(255,255,255,0.5)", fontSize: 13 },
+  packageDesc: { color: COLORS.muted, fontSize: 13 },
   buyButton: { height: 48, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  buyText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  activityCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.07)", padding: 4 },
+  buyText: { color: COLORS.contrast, fontSize: 15, fontWeight: "800" },
+  activityCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 4 },
   emptyHistory: { padding: 40, alignItems: "center" },
-  emptyText: { color: "rgba(255,255,255,0.4)", fontSize: 14 },
+  emptyText: { color: COLORS.muted, fontSize: 14 },
   transaction: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   transIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  transTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  transTime: { color: "rgba(255,255,255,0.4)", fontSize: 11 },
+  transTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+  transTime: { color: COLORS.subtle, fontSize: 11 },
   transAmount: { fontSize: 15, fontWeight: "800" },
 });

@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -6,6 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -13,20 +15,22 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { Screen } from "@/components/Screen";
+import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { CARD_SHADOW, COLORS, GLASS, useStyles } from "@/lib/theme";
+import { fetchProfileVerified } from "@/lib/profile";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
 import { sendWhisper, type SenderContext } from "@/lib/whispers";
 
@@ -38,6 +42,8 @@ export type SendSubject = {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
+  /** Server-computed live badge state, matching the shared profile flow. */
+  verified: boolean;
 };
 
 /**
@@ -59,14 +65,18 @@ export function useSendSubject(username?: string, userId?: string) {
             .select("id,username,display_name,avatar_url,bio")
             .eq("id", userId)
             .maybeSingle();
-          if (alive) setSubject((data as SendSubject | null) ?? null);
+          const profile = (data as Omit<SendSubject, "verified"> | null) ?? null;
+          const verified = profile?.username ? await fetchProfileVerified(profile.username) : false;
+          if (alive) setSubject(profile ? { ...profile, verified } : null);
         } else if (username) {
           const { data } = await supabase
             .from("profiles")
             .select("id,username,display_name,avatar_url,bio")
             .eq("username", String(username).toLowerCase().replace(/^@/, ""))
             .maybeSingle();
-          if (alive) setSubject((data as SendSubject | null) ?? null);
+          const profile = (data as Omit<SendSubject, "verified"> | null) ?? null;
+          const verified = profile?.username ? await fetchProfileVerified(profile.username) : false;
+          if (alive) setSubject(profile ? { ...profile, verified } : null);
         }
       } finally {
         if (alive) setLoading(false);
@@ -102,6 +112,9 @@ export function SendWhisperCard({
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const placeholderIndexRef = useRef(Math.floor(Math.random() * ANON_MESSAGE_SUGGESTIONS.length));
+  const [placeholderIndex, setPlaceholderIndex] = useState(placeholderIndexRef.current);
+  const placeholderOpacity = useRef(new Animated.Value(1)).current;
 
   const contextRef = useRef<Promise<SenderContext> | null>(null);
   useEffect(() => {
@@ -126,6 +139,49 @@ export function SendWhisperCard({
       contextRef.current = null;
     };
   }, []);
+
+  const rotatePlaceholder = useCallback(
+    (randomize = false) => {
+      if (message) return;
+      const total = ANON_MESSAGE_SUGGESTIONS.length;
+      let next = randomize
+        ? Math.floor(Math.random() * total)
+        : (placeholderIndexRef.current + 1) % total;
+      if (total > 1 && next === placeholderIndexRef.current) next = (next + 1) % total;
+
+      placeholderOpacity.stopAnimation();
+      Animated.timing(placeholderOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished) return;
+        placeholderIndexRef.current = next;
+        setPlaceholderIndex(next);
+        Animated.timing(placeholderOpacity, {
+          toValue: 1,
+          duration: 180,
+          useNativeDriver: true,
+        }).start();
+      });
+    },
+    [message, placeholderOpacity]
+  );
+
+  useEffect(() => {
+    if (message) {
+      placeholderOpacity.stopAnimation();
+      placeholderOpacity.setValue(0);
+      return;
+    }
+
+    placeholderOpacity.setValue(1);
+    const timer = setInterval(() => rotatePlaceholder(), 3500);
+    return () => {
+      clearInterval(timer);
+      placeholderOpacity.stopAnimation();
+    };
+  }, [message, placeholderOpacity, rotatePlaceholder]);
 
   const pickImage = useCallback(async () => {
     if (image) {
@@ -202,7 +258,7 @@ export function SendWhisperCard({
 
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={styles.cardInner}>
         {sent ? (
           <View style={styles.done}>
@@ -239,9 +295,12 @@ export function SendWhisperCard({
                 <Avatar authorId={subject.id} size={52} imageUrl={subject.avatar_url} />
               </View>
               <View style={styles.identityText}>
-                <Text style={styles.identityName} numberOfLines={1}>
-                  {name}
-                </Text>
+                <View style={styles.identityNameRow}>
+                  <Text style={styles.identityName} numberOfLines={1}>
+                    {name}
+                  </Text>
+                  {subject.verified ? <VerifiedBadge size={17} /> : null}
+                </View>
                 <Text style={styles.identityHandle} numberOfLines={1}>
                   {subject.username ? `@${subject.username}` : "Anonymous user"}
                 </Text>
@@ -263,16 +322,35 @@ export function SendWhisperCard({
 
             {/* ── WRITE BOX ── */}
             <View style={styles.fieldWrap}>
-              <TextInput
+              <SparkTextInput
                 value={message}
                 onChangeText={setMessage}
-                placeholder="Say the thing. No name attached — they'll only see the words."
-                placeholderTextColor="rgba(168,85,247,0.55)"
+                placeholder=""
                 multiline
                 maxLength={MESSAGE_LIMIT}
                 autoCapitalize="sentences"
                 style={styles.field}
               />
+              {!message ? (
+                <Animated.Text
+                  pointerEvents="none"
+                  style={[styles.fieldPlaceholder, { opacity: placeholderOpacity }]}
+                >
+                  {ANON_MESSAGE_SUGGESTIONS[placeholderIndex]}
+                </Animated.Text>
+              ) : null}
+              <Pressable
+                onPress={() => {
+                  vibrate("tap");
+                  rotatePlaceholder(true);
+                }}
+                style={styles.diceButton}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Random suggestion"
+              >
+                <Ionicons name="dice-outline" size={16} color={COLORS.violet} />
+              </Pressable>
             </View>
 
             {/* ── DASHED ATTACH ROW ── */}
@@ -306,12 +384,13 @@ export function SendWhisperCard({
                 style={styles.sendPress}
               >
                 {sending || uploading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={COLORS.contrast} />
                 ) : (
                   <Text style={styles.sendText}>Send Message</Text>
                 )}
               </Pressable>
             </LinearGradient>
+            <Text style={styles.sendNote}>They&apos;ll never know it was you.</Text>
           </>
         )}
       </View>
@@ -335,7 +414,7 @@ export function SendWhisperBlockedPanel({
   const name = subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account");
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={[styles.cardInner, { alignItems: "center" }]}>
         {onDismiss ? (
           <Pressable onPress={onDismiss} hitSlop={12} style={[styles.close, { position: "absolute", right: 14, top: 14 }]} accessibilityLabel="Close">
@@ -388,7 +467,7 @@ export function SendWhisperSheet({
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <BlurView intensity={20} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+        <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -403,14 +482,14 @@ export function SendWhisperSheet({
           >
             {loading ? (
               <View style={styles.card}>
-                <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center", paddingVertical: 34 }]}>
                   <ActivityIndicator color={COLORS.cyan} />
                 </View>
               </View>
             ) : !subject ? (
               <View style={styles.card}>
-                <BlurView intensity={42} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center" }]}>
                   <Ionicons name="person-circle-outline" size={44} color={COLORS.muted} />
                   <Text style={styles.blockTitle}>No such user</Text>
@@ -478,51 +557,79 @@ export function SendWhisperScreen({ username, userId }: { username?: string; use
 
 const makeStyles = () =>
   StyleSheet.create({
-    overlay: { flex: 1 },
+    overlay: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.44)" : "rgba(22,23,44,0.18)" },
     centerWrap: { flex: 1 },
     centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },
 
     card: {
       borderRadius: 28,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.14)",
+      borderColor: GLASS.card.border,
       overflow: "hidden",
       ...CARD_SHADOW,
     },
     cardInner: {
       padding: 20,
       gap: 12,
-      backgroundColor: "rgba(18,10,32,0.55)",
+      backgroundColor: GLASS.card.bg,
     },
 
     identity: { flexDirection: "row", alignItems: "center", gap: 12 },
     avatarRing: {
       borderRadius: 30,
       borderWidth: 2,
-      borderColor: "rgba(168,85,247,0.6)",
+      borderColor: COLORS.violet,
       overflow: "hidden",
     },
-    identityText: { flex: 1, gap: 1 },
-    identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800" },
-    identityHandle: { color: "#c084fc", fontSize: 13, fontWeight: "600" },
+    identityText: { flex: 1, gap: 1, minWidth: 0 },
+    identityNameRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+    identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800", flexShrink: 1 },
+    identityHandle: { color: COLORS.violet, fontSize: 13, fontWeight: "600" },
     close: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 15 },
 
     bio: { color: COLORS.text, fontSize: 14, lineHeight: 20 },
     label: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
 
     fieldWrap: {
+      position: "relative",
       borderRadius: 18,
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: "rgba(255,255,255,0.05)",
+      backgroundColor: GLASS.buttonSecondary.bg,
+      overflow: "hidden",
     },
     field: {
       minHeight: 132,
       padding: 14,
+      paddingRight: 52,
       color: COLORS.text,
       fontSize: 15,
       lineHeight: 21,
       textAlignVertical: "top",
+    },
+    fieldPlaceholder: {
+      position: "absolute",
+      top: 14,
+      left: 14,
+      right: 52,
+      color: COLORS.violet,
+      opacity: 0.48,
+      fontSize: 13,
+      fontStyle: "italic",
+      lineHeight: 19,
+    },
+    diceButton: {
+      position: "absolute",
+      right: 10,
+      bottom: 10,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: GLASS.buttonSecondary.bg,
+      borderWidth: 1,
+      borderColor: GLASS.border,
     },
 
     imageRow: { alignSelf: "flex-start" },
@@ -537,7 +644,7 @@ const makeStyles = () =>
       borderRadius: 18,
       borderWidth: 1,
       borderStyle: "dashed",
-      borderColor: "rgba(255,255,255,0.18)",
+      borderColor: GLASS.borderStrong,
       paddingVertical: 14,
     },
     attachText: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
@@ -545,14 +652,10 @@ const makeStyles = () =>
     sendPill: {
       borderRadius: 999,
       overflow: "hidden",
-      shadowColor: "#a855f7",
-      shadowOpacity: 0.45,
-      shadowRadius: 18,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 6,
     },
     sendPress: { paddingVertical: 15, alignItems: "center", justifyContent: "center" },
-    sendText: { color: "#ffffff", fontSize: 15.5, fontWeight: "800" },
+    sendText: { color: COLORS.contrast, fontSize: 15.5, fontWeight: "800" },
+    sendNote: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 17, textAlign: "center" },
 
     done: { alignItems: "center", gap: 10, paddingVertical: 8 },
     doneMark: {
@@ -561,9 +664,9 @@ const makeStyles = () =>
       borderRadius: 32,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(34,211,238,0.12)",
+      backgroundColor: COLORS.cyanSoft,
       borderWidth: 1,
-      borderColor: "rgba(34,211,238,0.3)",
+      borderColor: COLORS.borderStrong,
     },
     doneTitle: { color: COLORS.text, fontSize: 18, fontWeight: "800" },
     doneBody: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center" },
@@ -572,8 +675,8 @@ const makeStyles = () =>
       alignSelf: "stretch",
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.16)",
-      backgroundColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.buttonSecondary.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
       paddingVertical: 12,
       alignItems: "center",
     },
@@ -587,9 +690,9 @@ const makeStyles = () =>
       borderRadius: 28,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(239,68,68,0.12)",
+      backgroundColor: COLORS.dangerSoft,
       borderWidth: 1,
-      borderColor: "rgba(239,68,68,0.3)",
+      borderColor: COLORS.borderStrong,
     },
     blockTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
     blockBody: {
@@ -604,8 +707,8 @@ const makeStyles = () =>
       alignSelf: "stretch",
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.16)",
-      backgroundColor: "rgba(255,255,255,0.07)",
+      borderColor: GLASS.buttonSecondary.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
       paddingVertical: 12,
       alignItems: "center",
     },

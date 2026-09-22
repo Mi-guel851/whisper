@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -20,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
+import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
 import { GradientText } from "@/components/GradientText";
 import { FeedCard } from "@/components/feed/FeedCard";
@@ -135,6 +137,10 @@ export default function CreatorConsole() {
   }, [clearImage, preparing, publishing, showToast]);
 
   const publish = useCallback(async () => {
+    if (access.state !== "yes") {
+      showToast("Only approved Whisper creator accounts can publish official posts.", { variant: "error" });
+      return;
+    }
     if (!canPublish || !session) return;
     setPublishing(true);
     let uploaded: UploadedAsset | null = null;
@@ -165,7 +171,7 @@ export default function CreatorConsole() {
     } finally {
       setPublishing(false);
     }
-  }, [canPublish, clearImage, image, session, showToast, trimmed]);
+  }, [access.state, canPublish, clearImage, image, session, showToast, trimmed]);
 
   const previewPost: FeedPost | null =
     trimmed.length > 0
@@ -206,26 +212,30 @@ export default function CreatorConsole() {
             </View>
           </View>
 
-          {access.state === "checking" ? (
-            <View style={styles.state}>
-              <ActivityIndicator color={COLORS.cyan} />
-              <Text style={styles.stateText}>Checking access…</Text>
-            </View>
-          ) : access.state === "unavailable" ? (
-            <View style={styles.state}>
-              <Ionicons name="cloud-offline-outline" size={26} color={COLORS.warning} />
-              <Text style={styles.stateText}>The creator check is unavailable right now. Try again later.</Text>
-            </View>
-          ) : access.state === "no" ? (
-            <Animated.View entering={FadeInDown.duration(300)} style={styles.state}>
-              <View style={styles.deniedMark}>
-                <Ionicons name="shield-outline" size={28} color={COLORS.danger} />
-              </View>
-              <Text style={styles.deniedTitle}>Not authorized</Text>
-              <Text style={styles.stateText}>
-                This console publishes official Whisper posts. Your account isn't on the creator list.
-              </Text>
-            </Animated.View>
+          {access.state !== "yes" ? (
+            <GlassCard level="medium" style={styles.stateCard}>
+              {access.state === "checking" ? (
+                <View style={styles.state}>
+                  <ActivityIndicator color={COLORS.cyan} />
+                  <Text style={styles.stateText}>Checking access…</Text>
+                </View>
+              ) : access.state === "unavailable" ? (
+                <View style={styles.state}>
+                  <Ionicons name="cloud-offline-outline" size={26} color={COLORS.warning} />
+                  <Text style={styles.stateText}>The creator check is unavailable right now. Try again later.</Text>
+                </View>
+              ) : (
+                <Animated.View entering={FadeInDown.duration(300)} style={styles.state}>
+                  <View style={styles.deniedMark}>
+                    <Ionicons name="shield-outline" size={28} color={COLORS.danger} />
+                  </View>
+                  <Text style={styles.deniedTitle}>Not authorized</Text>
+                  <Text style={styles.stateText}>
+                    This console publishes official Whisper posts. Your account isn't on the creator list.
+                  </Text>
+                </Animated.View>
+              )}
+            </GlassCard>
           ) : (
             <Animated.View entering={FadeInUp.duration(360)}>
               {/* The composer */}
@@ -278,10 +288,6 @@ export default function CreatorConsole() {
                       replyCount={0}
                       imageState="locked"
                       readOnlyActions
-                      onToggleLike={() => {}}
-                      onOpenThread={() => {}}
-                      onOpenMenu={() => {}}
-                      onTip={() => {}}
                     />
                   </View>
                 ) : null}
@@ -326,10 +332,6 @@ export default function CreatorConsole() {
                       replyCount={post.reply_count ?? 0}
                       imageState={post.image_preview ? "locked" : "unavailable"}
                       readOnlyActions
-                      onToggleLike={() => {}}
-                      onOpenThread={() => {}}
-                      onOpenMenu={() => {}}
-                      onTip={() => {}}
                     />
                   ))}
                 </View>
@@ -366,7 +368,7 @@ import { TextInput } from "react-native";
 
 function TextInputStyled(props: React.ComponentProps<typeof TextInput>) {
   const styles = useStyles(makeStyles);
-  return <TextInput {...props} style={[styles.input, props.style]} placeholderTextColor={COLORS.subtle} multiline />;
+  return <SparkTextInput {...props} style={[styles.input, props.style]} placeholderTextColor={COLORS.subtle} multiline />;
 }
 
 const makeStyles = () =>
@@ -387,6 +389,7 @@ const makeStyles = () =>
     },
     title: { fontSize: 18, fontWeight: "900", letterSpacing: -0.3 },
 
+    stateCard: { marginTop: 8 },
     state: { alignItems: "center", gap: 10, paddingVertical: 64, paddingHorizontal: 30 },
     stateText: { color: COLORS.muted, fontSize: 13.5, textAlign: "center", lineHeight: 20 },
     deniedMark: {

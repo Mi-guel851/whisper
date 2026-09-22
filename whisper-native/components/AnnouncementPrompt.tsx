@@ -1,12 +1,15 @@
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { useState } from "react";
-import Animated, { FadeIn, FadeInDown, FadeOutDown, Layout } from "react-native-reanimated";
+import { router, usePathname } from "expo-router";
+import { useEffect, useState } from "react";
+import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
+import { BLUR_METHOD } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
 
 /**
  * The announcement prompt — the native port of the web app's
@@ -31,10 +34,17 @@ const KIND_META: Record<
 
 export default function AnnouncementPrompt() {
   const styles = useStyles(makeStyles);
+  const pathname = usePathname();
   const { current, voting, dismiss, vote } = useAnnouncements();
   const [error, setError] = useState<string | null>(null);
+  const [introPending, setIntroPending] = useState(isIntroPromptPending());
 
-  if (!current) return null;
+  useEffect(() => subscribePromptState(() => setIntroPending(isIntroPromptPending())), []);
+
+  /* A ban route is a hard stop. Keep the queued announcement in memory so it
+     can be offered after an allowed return, but never stack it over the ban
+     explanation or its support actions. */
+  if (!current || introPending || pathname === "/banned") return null;
 
   const meta = KIND_META[current.kind] ?? KIND_META.info;
   const voted = current.my_vote !== null && current.my_vote !== undefined;
@@ -61,7 +71,13 @@ export default function AnnouncementPrompt() {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => dismiss(current.id)}>
       <View style={styles.scrim}>
-        <Animated.View entering={FadeInDown.duration(280)} exiting={FadeOutDown.duration(200)} layout={Layout.springify().damping(18)} style={styles.card}>
+        <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} layout={Layout.springify().damping(18)} style={styles.card}>
+          <BlurView
+            intensity={GLASS_LEVELS.strong.blurIntensity}
+            tint={GLASS.tint}
+            experimentalBlurMethod={BLUR_METHOD}
+            style={styles.glass}
+          />
           <View style={styles.accentHead}>
             <View style={[styles.accentMark, { backgroundColor: `${meta.color}22` }]}>
               <Ionicons name={meta.icon} size={20} color={meta.color} />
@@ -168,7 +184,7 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.58)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.52)" : "rgba(22,23,44,0.24)",
       alignItems: "center",
       justifyContent: "center",
       padding: 24,
@@ -179,9 +195,14 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
       padding: 18,
       gap: 12,
+      overflow: "hidden",
+    },
+    glass: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: RADIUS.xl,
     },
     accentHead: { flexDirection: "row", alignItems: "center", gap: 9 },
     accentMark: {
@@ -231,7 +252,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       backgroundColor: COLORS.violet,
     },
-    ctaText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
+    ctaText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
     ctaSpacer: { flex: 1 },
     dismiss: {
       height: 44,

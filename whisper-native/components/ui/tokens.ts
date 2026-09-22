@@ -37,7 +37,9 @@ export const AUTH = {
   glowLocations: [0, 0.3, 0.58, 1] as const,
   /** One full revolution. Slower reads as more expensive; 4s is the brief. */
   glowDuration: 4000,
-  glowThickness: 1.5,
+  /* The web rim is a hairline, not a bright neon border. Keeping this at one
+     native point also prevents Android's fallback from becoming a heavy band. */
+  glowThickness: 1,
   /** The rim's own backdrop, and the panel that keeps the sweep out of the
       card's interior (the web's inner panel is 0.92–0.96 opaque for the same
       reason). */
@@ -80,8 +82,10 @@ export const AUTH = {
 
   /* ---- type scale (title 22–24 bold · subtitle 13 muted · body 15) ---- */
   titleSize: 22,
-  titleSizeLarge: 24,
-  subtitleSize: 13,
+  /* Web `.auth-title` is 2.25rem; the compact native card has the same
+     hierarchy without the browser's surrounding chrome. */
+  titleSizeLarge: 36,
+  subtitleSize: 15,
   bodySize: 15,
   wordmarkSize: 32,
   taglineSize: 14,
@@ -110,15 +114,11 @@ export const AUTH_SHADOW = Platform.select({
   default: {},
 });
 
-/** Lighter shadow for a control sitting on the card (the Google button's). */
+/* Kept as a compatibility export for older native callers. Controls stay
+   flat and glassy: platform elevation can read as a black rectangle. */
 export const CONTROL_SHADOW = Platform.select({
-  ios: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-  },
-  android: { elevation: 4 },
+  ios: {},
+  android: {},
   default: {},
 });
 
@@ -130,6 +130,8 @@ export const CTA_SHADOW = Platform.select({
     shadowOpacity: 0.42,
     shadowRadius: 22,
   },
-  android: { elevation: 8 },
+  /* Do not use Android elevation for a CTA: it creates a black cast beneath
+     the rounded button instead of the web's restrained coloured bloom. */
+  android: {},
   default: {},
 });

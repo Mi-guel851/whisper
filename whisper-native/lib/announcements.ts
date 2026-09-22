@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { supabase } from "@/lib/supabase";
@@ -13,8 +14,8 @@ import { supabase } from "@/lib/supabase";
  * hundred ids so a long-lived device doesn't grow it forever. The fetch is
  * floored at thirty minutes, except after a genuine signed-out → signed-in
  * transition — a fresh login must be offered a published announcement
- * regardless of when this device last checked, while a background token
- * refresh must never re-open anything.
+ * regardless of when this device last checked, while an active app also does a
+ * lightweight minute-level refresh so admin publication reaches an open device.
  */
 
 export type Announcement = {
@@ -105,6 +106,14 @@ export function useAnnouncements() {
     let cancelled = false;
     void load();
 
+    /* Admin publication happens through the same Supabase project. Refresh on
+       a short background-safe cadence so a native user already in the app sees
+       a newly targeted announcement without waiting for a new login. */
+    const refreshTimer = setInterval(() => void load(true), 60_000);
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void load(true);
+    });
+
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
@@ -120,11 +129,18 @@ export function useAnnouncements() {
       if (event === "SIGNED_IN" && sawSignedOut.current) {
         sawSignedOut.current = false;
         void load(true);
+      } else if (event === "INITIAL_SESSION") {
+        /* Root overlays mount beside the navigator; the initial auth event can
+           arrive after the first getSession call, so make the shared database
+           prompt deterministic on a cold native launch too. */
+        void load(true);
       }
     });
 
     return () => {
       cancelled = true;
+      clearInterval(refreshTimer);
+      appStateSubscription.remove();
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -12,9 +12,9 @@ import { COLORS, useStyles } from "@/lib/theme";
  * instruction and reads as the same material as every primary button — and the
  * "Anonymous Messaging" line under it.
  *
- * The ghost carries a cyan drop shadow, which on native is a tinted shadow on
- * iOS and nothing on Android (the platform has no coloured shadow). The mark is
- * legible either way; the glow is depth, not contrast.
+ * The mark intentionally has no shadow of its own. Icons and logo assets must
+ * not pick up a rectangular bitmap shadow; depth belongs to the glass container
+ * or CTA that owns the mark, never to the transparent icon itself.
  */
 export function Logo({
   compact = false,
@@ -31,15 +31,7 @@ export function Logo({
     <View style={styles.row}>
       <Image
         source={require("../assets/ghost-mark.png")}
-        style={[
-          { width: size, height: size },
-          {
-            shadowColor: COLORS.cyan,
-            shadowOpacity: 0.55,
-            shadowRadius: 14,
-            shadowOffset: { width: 0, height: 0 },
-          },
-        ]}
+        style={{ width: size, height: size }}
         contentFit="contain"
       />
 
@@ -59,11 +51,11 @@ export function Logo({
 }
 
 /** The mark on its own — used in the tab bar and by the official avatar. */
-export function GhostMark({ size = 26 }: { size?: number }) {
+export function GhostMark({ size = 26, tintColor }: { size?: number; tintColor?: string }) {
   return (
     <Image
       source={require("../assets/ghost-mark.png")}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, tintColor }}
       contentFit="contain"
     />
   );

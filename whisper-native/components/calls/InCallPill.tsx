@@ -13,11 +13,10 @@ import { COLORS, useStyles } from "@/lib/theme";
  * The minimized call: a pill parked at the top of the screen — the native
  * port of the web app's `components/calls/InCallPill.tsx`.
  *
- * Answering a call should not confiscate the app. The moment the call is
- * accepted it collapses into this, which keeps the three things a live call
- * needs on screen — who, how long, and the two controls you reach for — while
- * handing the rest of the viewport back. Tapping the pill expands to the
- * full in-call sheet again.
+ * Answering stays in the full call shell until the user chooses to minimize.
+ * Once minimized, this keeps the three things a live call needs on screen —
+ * who, how long, and the two controls you reach for — while handing the rest
+ * of the viewport back. Tapping the pill expands to the full in-call sheet.
  *
  * MOUNTED BY THE PROVIDER, NOT THE CHAT SCREEN — that is the whole reason the
  * call engine is a singleton: the pill survives navigating anywhere, still
@@ -61,7 +60,9 @@ export default function InCallPill({
         : "0:00"
       : status === "outgoing"
         ? "Ringing…"
-        : "Connecting…";
+        : status === "reconnecting"
+          ? "Reconnecting…"
+          : "Connecting…";
 
   return (
     <Animated.View entering={SlideInUp.springify().damping(17)} exiting={SlideOutUp.duration(180)} style={styles.layer}>
@@ -84,7 +85,7 @@ export default function InCallPill({
             </Text>
             <Text style={styles.status}>{label}</Text>
           </View>
-          <Ionicons name="chevron-up" size={16} color={COLORS.muted} />
+          <Ionicons name="chevron-up" size={16} color="rgba(255,255,255,0.76)" />
         </Pressable>
 
         <View style={styles.divider} />
@@ -98,7 +99,7 @@ export default function InCallPill({
           }}
           style={({ pressed }) => [styles.pillAction, muted && styles.pillActionOn, pressed && { transform: [{ scale: 0.9 }] }]}
         >
-          <Ionicons name={muted ? "mic-off" : "mic"} size={16} color={muted ? CALL_COLORS.onAccept : COLORS.text} />
+          <Ionicons name={muted ? "mic-off" : "mic"} size={16} color={muted ? CALL_COLORS.onAccept : "#FFFFFF"} />
         </Pressable>
 
         <Pressable
@@ -110,7 +111,7 @@ export default function InCallPill({
           }}
           style={({ pressed }) => [styles.pillAction, styles.pillActionEnd, pressed && { transform: [{ scale: 0.9 }] }]}
         >
-          <Ionicons name="call" size={16} color={COLORS.text} style={{ transform: [{ rotate: "135deg" }] }} />
+          <Ionicons name="call" size={16} color="#FFFFFF" style={{ transform: [{ rotate: "135deg" }] }} />
         </Pressable>
       </View>
     </Animated.View>
@@ -153,8 +154,8 @@ const makeStyles = () => StyleSheet.create({
   avatarFallback: {},
   avatar: { width: "100%", height: "100%" },
   text: { flex: 1, gap: 1 },
-  name: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
-  status: { color: "rgba(255,255,255,0.72)", fontSize: 11.5, fontWeight: "700" },
+  name: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  status: { color: "rgba(255,255,255,0.78)", fontSize: 11.5, fontWeight: "700" },
   divider: { width: StyleSheet.hairlineWidth, height: 22, backgroundColor: "rgba(255,255,255,0.16)" },
   pillAction: {
     width: 36,

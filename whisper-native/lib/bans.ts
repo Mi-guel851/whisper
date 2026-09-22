@@ -86,8 +86,21 @@ export function useBanStatus(): BanStatus & { checking: boolean; recheck: () => 
   useEffect(() => {
     void load();
     const timer = setInterval(() => void load(), RECHECK_MS);
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        setStatus(NOT_BANNED);
+        setChecking(false);
+      } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
+        /* A ban created through the shared admin database must be checked as
+           soon as the native session arrives, not only on the 60s heartbeat. */
+        void load();
+      }
+    });
     return () => {
       clearInterval(timer);
+      subscription.unsubscribe();
     };
   }, [load]);
 

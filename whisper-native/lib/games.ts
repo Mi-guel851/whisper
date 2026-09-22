@@ -12,7 +12,7 @@
 export type WhisperGame = {
   id: string;
   title: string;
-  emoji: string;
+  icon: string;
   /** One line under the title. Describes the payoff, not the mechanic. */
   tagline: string;
   /** What actually gets shared. Second person — the sender reads it. */
@@ -25,7 +25,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "rate-me",
     title: "Rate Me",
-    emoji: "⭐",
+    icon: "star-outline",
     tagline: "Out of 10. No mercy.",
     prompt: "Rate my personality from 1 to 10 — and say why.",
     gradient: ["#f59e0b", "#ec4899"],
@@ -33,7 +33,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "first-impression",
     title: "First Impression",
-    emoji: "👀",
+    icon: "eye-outline",
     tagline: "What they thought before they knew you.",
     prompt: "What was your honest first impression of me?",
     gradient: ["#22d3ee", "#6366f1"],
@@ -41,7 +41,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "red-flag",
     title: "Red Flag",
-    emoji: "🚩",
+    icon: "flag-outline",
     tagline: "The one nobody says to your face.",
     prompt: "What's my biggest red flag? Be honest, Don't lie.",
     gradient: ["#ef4444", "#ec4899"],
@@ -49,7 +49,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "green-flag",
     title: "Green Flag",
-    emoji: "🟢",
+    icon: "ellipse",
     tagline: "The good one. You've earned it.",
     prompt: "What's my biggest green flag?",
     gradient: ["#10b981", "#22d3ee"],
@@ -57,7 +57,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "truth-or-dare",
     title: "Truth or Dare",
-    emoji: "🎭",
+    icon: "theater-outline",
     tagline: "Anonymous truth. No consequences.",
     prompt: "Give me an anonymous truth — something you'd never say out loud.",
     gradient: ["#8b5cf6", "#ec4899"],
@@ -65,7 +65,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "would-you-rather",
     title: "Would You Rather",
-    emoji: "🤔",
+    icon: "help-circle-outline",
     tagline: "Force them to choose.",
     prompt: "Would you rather date your best friend or your crush? Answer anonymously.",
     gradient: ["#6366f1", "#22d3ee"],
@@ -73,7 +73,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "confession",
     title: "Confession",
-    emoji: "🤫",
+    icon: "lock-closed-outline",
     tagline: "The thing they've never told you.",
     prompt: "Tell me something you've never told me.",
     gradient: ["#0ea5e9", "#8b5cf6"],
@@ -81,7 +81,7 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "unsent-message",
     title: "Unsent Message",
-    emoji: "💌",
+    icon: "mail-outline",
     tagline: "The message they typed and deleted.",
     prompt: "What's the message you typed out for me and never sent?",
     gradient: ["#ec4899", "#f59e0b"],
@@ -114,15 +114,15 @@ export type WhisperPrompt = {
 };
 
 /** Display labels and the accent each category carries in the UI. */
-export const PROMPT_CATEGORIES: { key: PromptCategory; label: string; emoji: string }[] = [
-  { key: "random", label: "Random", emoji: "🎲" },
-  { key: "funny", label: "Funny", emoji: "😂" },
-  { key: "deep", label: "Deep", emoji: "🌙" },
-  { key: "romantic", label: "Romantic", emoji: "💫" },
-  { key: "savage", label: "Savage", emoji: "🔥" },
-  { key: "friendship", label: "Friends", emoji: "🤝" },
-  { key: "school", label: "School", emoji: "🎓" },
-  { key: "work", label: "Work", emoji: "💼" },
+export const PROMPT_CATEGORIES: { key: PromptCategory; label: string; icon: string }[] = [
+  { key: "random", label: "Random", icon: "dice-outline" },
+  { key: "funny", label: "Funny", icon: "happy-outline" },
+  { key: "deep", label: "Deep", icon: "moon-outline" },
+  { key: "romantic", label: "Romantic", icon: "sparkles-outline" },
+  { key: "savage", label: "Savage", icon: "flame-outline" },
+  { key: "friendship", label: "Friends", icon: "people-outline" },
+  { key: "school", label: "School", icon: "school-outline" },
+  { key: "work", label: "Work", icon: "briefcase-outline" },
 ];
 /** The pool, written in the second person and aimed at the sender — the web
  * app's `lib/dailyWhisper.ts` array, one for one, categories included. */

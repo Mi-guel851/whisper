@@ -141,6 +141,7 @@ export function useFeedEngagement(viewerId: string | null) {
 
       try {
         await toggleLikeRow(post.id, viewerId, wasLiked);
+        showToast(optimistic.liked ? "Liked" : "Like removed", { variant: "subtle" });
       } catch {
         setLiked((value) => ({ ...value, [post.id]: wasLiked }));
         setLikeCounts((value) => ({ ...value, [post.id]: likeCounts[post.id] ?? 0 }));
@@ -163,7 +164,9 @@ export function useFeedEngagement(viewerId: string | null) {
         confirmServerRepost(post.id, serverState);
         setReposted((v) => ({ ...v, [post.id]: serverState }));
         setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (serverState === was ? 0 : serverState ? 1 : -1)) }));
-        if (!was && serverState) showToast("Reposted.", { variant: "subtle" });
+        if (serverState !== was) {
+          showToast(serverState ? "Reposted." : "Repost removed.", { variant: "subtle" });
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Couldn't repost that.";
         showToast(msg, { variant: "error" });
@@ -177,6 +180,7 @@ export function useFeedEngagement(viewerId: string | null) {
       if (!viewerId || pollPending[post.id]) return;
 
       const previous = pollChoices[post.id] ?? null;
+      const previousCounts = [...(pollCounts[post.id] ?? post.poll_counts ?? [])];
       setPollPending((value) => ({ ...value, [post.id]: true }));
       setPollChoices((value) => ({ ...value, [post.id]: optionIndex }));
       setPollCounts((value) => ({
@@ -199,10 +203,13 @@ export function useFeedEngagement(viewerId: string | null) {
           else next[post.id] = previous;
           return next;
         });
+        setPollCounts((value) => ({ ...value, [post.id]: previousCounts }));
         showToast("Couldn't record that vote.", { variant: "error" });
+      } else {
+        showToast("Vote recorded", { variant: "subtle" });
       }
     },
-    [pollChoices, pollPending, showToast, viewerId]
+    [pollChoices, pollCounts, pollPending, showToast, viewerId]
   );
 
   const openPhoto = useCallback(

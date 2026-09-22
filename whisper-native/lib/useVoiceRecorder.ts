@@ -43,6 +43,9 @@ export type Recorder = {
   clearError: () => void;
   start: () => Promise<void>;
   stop: () => Promise<VoiceRecording | null>;
+  /** Auto-stop at the duration cap is delivered through this slot as well. */
+  completed: VoiceRecording | null;
+  consumeCompleted: () => VoiceRecording | null;
   cancel: () => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
@@ -99,6 +102,8 @@ export function useVoiceRecorder(): Recorder {
   const recordingRef = useRef<Audio.Recording | null>(null);
   const peaksRef = useRef<number[]>([]);
   const durationRef = useRef(0);
+  const completedRef = useRef<VoiceRecording | null>(null);
+  const [completed, setCompleted] = useState<VoiceRecording | null>(null);
 
   /** Never leave the microphone open behind a screen the user has left. */
   useEffect(() => {
@@ -130,6 +135,8 @@ export function useVoiceRecorder(): Recorder {
     if (recordingRef.current) return;
 
     setError(null);
+    completedRef.current = null;
+    setCompleted(null);
     peaksRef.current = [];
     durationRef.current = 0;
     setPeaks([]);
@@ -196,13 +203,16 @@ export function useVoiceRecorder(): Recorder {
         return null;
       }
 
-      return {
+      const finished: VoiceRecording = {
         uri,
         durationMs: durationRef.current,
         waveform: peaksRef.current.length > 0 ? peaksRef.current : [10, 20, 30],
         mimeType: "audio/mp4",
         extension: "m4a",
       };
+      completedRef.current = finished;
+      setCompleted(finished);
+      return finished;
     } catch (cause) {
       recordingRef.current = null;
       setStatus("idle");
@@ -214,6 +224,8 @@ export function useVoiceRecorder(): Recorder {
   const cancel = useCallback(async () => {
     const recording = recordingRef.current;
     recordingRef.current = null;
+    completedRef.current = null;
+    setCompleted(null);
     peaksRef.current = [];
     setPeaks([]);
     setElapsedMs(0);
@@ -250,6 +262,13 @@ export function useVoiceRecorder(): Recorder {
     }
   }, []);
 
+  const consumeCompleted = useCallback(() => {
+    const finished = completedRef.current;
+    completedRef.current = null;
+    setCompleted(null);
+    return finished;
+  }, []);
+
   const clearError = useCallback(() => setError(null), []);
 
   /* The auto-stop at the cap is enforced here rather than in the UI so it holds
@@ -271,6 +290,8 @@ export function useVoiceRecorder(): Recorder {
     clearError,
     start,
     stop,
+    completed,
+    consumeCompleted,
     cancel,
     pause,
     resume,

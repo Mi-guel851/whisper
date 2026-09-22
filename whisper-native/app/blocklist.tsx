@@ -15,7 +15,7 @@ import { fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -274,7 +274,7 @@ function BlockedRow({
             style={[styles.unblock, disabled && styles.unblockDisabled]}
             accessibilityRole="button"
             accessibilityLabel={`Unblock ${name}`}
-            android_ripple={{ color: "rgba(255,255,255,0.08)" }}
+            android_ripple={{ color: GLASS.buttonSecondary.border }}
           >
             {busy ? (
               <Shimmer width={15} height={15} borderRadius={8} />
@@ -313,7 +313,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1,
-      borderColor: "rgba(239,68,68,0.24)",
+      borderColor: COLORS.danger,
     },
     introText: { flex: 1, gap: 3 },
     title: { color: COLORS.text, fontSize: 26, fontWeight: "900", letterSpacing: -0.6 },
@@ -337,9 +337,9 @@ const makeStyles = () =>
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: RADIUS.pill,
-      backgroundColor: "rgba(139,92,246,0.14)",
+      backgroundColor: COLORS.cyanSoft,
       borderWidth: 1,
-      borderColor: "rgba(139,92,246,0.3)",
+      borderColor: GLASS.borderStrong,
     },
     pausedChipText: { color: COLORS.purple, fontSize: 10.5, fontWeight: "800" },
 
@@ -351,9 +351,9 @@ const makeStyles = () =>
       minHeight: 44,
       paddingHorizontal: 14,
       borderRadius: RADIUS.md,
-      backgroundColor: "rgba(255,255,255,0.08)",
+      backgroundColor: GLASS.buttonSecondary.bg,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.16)",
+      borderColor: GLASS.buttonSecondary.border,
     },
     unblockDisabled: { opacity: 0.5 },
     unblockText: { color: COLORS.text, fontSize: 13.5, fontWeight: "800" },

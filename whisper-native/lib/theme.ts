@@ -321,6 +321,18 @@ export let CHAT: ChatColors = DARK.chat;
 export let BLOBS: BlobColors = DARK.blobs;
 export let DOODLES: DoodleColors = DARK.doodles;
 
+/**
+ * Neutral translucent fills used by compact controls and list rows. These are
+ * deliberately polarity-aware: a white alpha fill disappears on a light
+ * glass card, while a dark alpha fill disappears on a dark one.
+ */
+export let FILLS: [string, string, string, string] = [
+  "rgba(255,255,255,0.03)",
+  "rgba(255,255,255,0.07)",
+  "rgba(255,255,255,0.12)",
+  "rgba(255,255,255,0.18)",
+];
+
 /* ------------------------------------------------------------------ */
 /* Hooks                                                              */
 /* ------------------------------------------------------------------ */
@@ -353,6 +365,19 @@ export function applyPalette(palette: Palette): void {
   CHAT = palette.chat;
   BLOBS = palette.blobs;
   DOODLES = palette.doodles;
+  FILLS = palette.id === "dark"
+    ? [
+        "rgba(255,255,255,0.03)",
+        "rgba(255,255,255,0.07)",
+        "rgba(255,255,255,0.12)",
+        "rgba(255,255,255,0.18)",
+      ]
+    : [
+        "rgba(22,23,44,0.025)",
+        "rgba(22,23,44,0.055)",
+        "rgba(22,23,44,0.09)",
+        "rgba(22,23,44,0.14)",
+      ];
   GRADIENT_COLORS = palette.gradientPrimary;
   GRADIENT_TEXT = palette.gradientText;
   paletteVersion += 1;
@@ -410,13 +435,6 @@ export const CARD_SHADOW = Platform.select({
   },
 });
 
-export const FILLS = [
-  "rgba(255,255,255,0.03)",
-  "rgba(255,255,255,0.07)",
-  "rgba(255,255,255,0.12)",
-  "rgba(255,255,255,0.18)",
-];
-
 export const HAIRLINE = StyleSheet.hairlineWidth;
 
 export function glow(color: string, radius: number = 20, opacity: number = 0.5) {
@@ -427,10 +445,12 @@ export function glow(color: string, radius: number = 20, opacity: number = 0.5) 
       shadowOpacity: opacity,
       shadowRadius: radius,
     },
-    android: {
-      elevation: radius / 2,
-      shadowColor: color,
-    },
+    /* Android elevation always paints a neutral black cast on many supported
+       versions, even when `shadowColor` is supplied. The native controls use
+       their gradient and hairline for depth instead of a black rectangular
+       platform shadow. */
+    android: {},
+    default: {},
   });
 }
 

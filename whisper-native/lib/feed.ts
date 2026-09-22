@@ -43,14 +43,14 @@ export const FEED_SORTS: { key: FeedSort; label: string }[] = [
  * rejected at insert rather than rendering as an unlabelled chip.
  */
 export const FEED_TOPICS = [
-  { key: "confession", label: "Confession", emoji: "🤐" },
-  { key: "advice", label: "Advice", emoji: "🧭" },
-  { key: "love", label: "Love", emoji: "💜" },
-  { key: "vent", label: "Vent", emoji: "🌧️" },
-  { key: "funny", label: "Funny", emoji: "😂" },
-  { key: "deep", label: "Deep", emoji: "🌌" },
-  { key: "question", label: "Question", emoji: "❓" },
-  { key: "random", label: "Random", emoji: "🎲" },
+  { key: "confession", label: "Confession", icon: "chatbubble-ellipses-outline" },
+  { key: "advice", label: "Advice", icon: "compass-outline" },
+  { key: "love", label: "Love", icon: "heart-outline" },
+  { key: "vent", label: "Vent", icon: "rainy-outline" },
+  { key: "funny", label: "Funny", icon: "happy-outline" },
+  { key: "deep", label: "Deep", icon: "moon-outline" },
+  { key: "question", label: "Question", icon: "help-circle-outline" },
+  { key: "random", label: "Random", icon: "shuffle-outline" },
 ] as const;
 
 export type FeedTopic = (typeof FEED_TOPICS)[number]["key"];

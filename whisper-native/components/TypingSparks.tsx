@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState } from "react";
+import { Animated, StyleSheet, View } from "react-native";
+
+import { subscribeTypingSparks, type TypingSparkEvent } from "@/lib/typingSparks";
+import { COLORS } from "@/lib/theme";
+
+const MAX_ACTIVE = 18;
+
+let nextSparkId = 0;
+
+type Spark = TypingSparkEvent & { id: number; dx: number; dy: number; size: number; duration: number };
+
+/**
+ * One unclipped, full-window layer for the app-wide typing sparks. It mirrors
+ * the web implementation's three tiny cubes: they pop at the caret, fan upward,
+ * tumble away and fade. Password fields never emit, so this remains feedback
+ * rather than a character-count leak.
+ */
+export default function TypingSparks() {
+  const [sparks, setSparks] = useState<Spark[]>([]);
+
+  useEffect(() => {
+    let last = 0;
+    return subscribeTypingSparks((event) => {
+      const now = Date.now();
+      if (now - last < 45) return;
+      last = now;
+
+      const batch: Spark[] = [0, 1, 2].map((index) => {
+        const angle = -Math.PI / 2 + (index - 1) * 0.34;
+        const distance = 22 + index * 7;
+        return {
+          ...event,
+          id: ++nextSparkId,
+          dx: Math.cos(angle) * distance,
+          dy: Math.sin(angle) * distance + distance * 0.3,
+          size: 4 + index,
+          duration: 500 + index * 55,
+          color: event.color ?? COLORS.cyan,
+        };
+      });
+
+      setSparks((current) => [...current, ...batch].slice(-MAX_ACTIVE));
+    });
+  }, []);
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden>
+      {sparks.map((spark) => (
+        <SparkParticle key={spark.id} spark={spark} onDone={() => setSparks((current) => current.filter((item) => item.id !== spark.id))} />
+      ))}
+    </View>
+  );
+}
+
+function SparkParticle({ spark, onDone }: { spark: Spark; onDone: () => void }) {
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: spark.duration,
+      useNativeDriver: true,
+    });
+    animation.start(() => onDone());
+    return () => animation.stop();
+    // The parent adds/removes particles while this animation is running. The
+    // particle's id and duration are stable; restarting on the parent's render
+    // would make every burst hover forever.
+  }, [progress, spark.duration]);
+
+  const translateX = progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, spark.dx * 0.52, spark.dx] });
+  const translateY = progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, spark.dy * 0.62, spark.dy] });
+  const scale = progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.35, 1.1, 0.2] });
+  const opacity = progress.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0.9, 0] });
+  const rotate = progress.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "260deg"] });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.particle,
+        {
+          left: spark.x,
+          top: spark.y,
+          width: spark.size,
+          height: spark.size,
+          backgroundColor: spark.color,
+          opacity,
+          transform: [{ translateX }, { translateY }, { rotate }, { scale }],
+        },
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  particle: {
+    position: "absolute",
+    borderRadius: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.78)",
+  },
+});

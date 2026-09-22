@@ -5,7 +5,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background, FadeIn } from "./Background";
 import { GlassCard } from "./GlassCard";
-import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
@@ -137,14 +137,14 @@ export function ErrorState({
     <View style={styles.emptyWrap}>
       <GlassCard level="medium" style={styles.emptyCard} radius={RADIUS.xl}>
         <View style={styles.emptyInner}>
-          <View style={[styles.emptyIcon, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
+          <View style={[styles.emptyIcon, { backgroundColor: COLORS.dangerSoft }]}>
             <Ionicons name="alert-circle-outline" size={28} color={COLORS.danger} />
           </View>
           <Text style={styles.emptyTitle}>{title}</Text>
           {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
           {onRetry ? (
             <Pressable onPress={onRetry} style={styles.retryBtn} accessibilityRole="button">
-              <Ionicons name="refresh" size={16} color="#FFFFFF" />
+              <Ionicons name="refresh" size={16} color={COLORS.contrast} />
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
           ) : null}
@@ -195,7 +195,7 @@ const makeStyles = () =>
     emptyIcon: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
     emptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", textAlign: "center" },
     emptyBody: { color: COLORS.muted, fontSize: 13.5, textAlign: "center", lineHeight: 20, paddingHorizontal: 8 },
-    emptyAction: { marginTop: 6, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: "rgba(34,211,238,0.12)", borderWidth: 1, borderColor: "rgba(34,211,238,0.18)" },
+    emptyAction: { marginTop: 6, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: COLORS.borderStrong },
     emptyActionText: { color: COLORS.cyan, fontSize: 14, fontWeight: "800" },
     retryBtn: {
       marginTop: 8,
@@ -208,6 +208,6 @@ const makeStyles = () =>
       borderRadius: 999,
     },
     retryText: { color: COLORS.background, fontSize: 14, fontWeight: "800" },
-    skeleton: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: RADIUS.lg, marginBottom: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.05)", overflow: "hidden" },
+    skeleton: { backgroundColor: FILLS[1], borderRadius: RADIUS.lg, marginBottom: 12, borderWidth: 1, borderColor: GLASS.border, overflow: "hidden" },
     skeletonInner: { flex: 1, opacity: 0.3 },
   });

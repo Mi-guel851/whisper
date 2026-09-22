@@ -14,9 +14,9 @@ import {
 } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
-import { AUTH, CONTROL_SHADOW, CTA_SHADOW } from "./tokens";
+import { AUTH, CTA_SHADOW } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -106,7 +106,7 @@ export function AuthButton({
   };
 
   const isGoogle = variant === "google";
-  const textColor = isGoogle ? AUTH.googleText : variant === "ghost" ? "rgba(255,255,255,0.8)" : "#FFFFFF";
+  const textColor = isGoogle ? AUTH.googleText : variant === "ghost" ? COLORS.textSoft : "#FFFFFF";
   const spinnerColor = isGoogle ? AUTH.googleText : "#FFFFFF";
 
   const fill =
@@ -135,7 +135,7 @@ export function AuthButton({
       </View>
     ) : (
       <LinearGradient
-        colors={inactive ? ["#6B7280", "#4B5563"] : GRADIENT_COLORS}
+        colors={inactive ? ["#6B7280", "#4B5563"] : ["#6d4bff", "#8b5cf6", "#d946ef"]}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={[styles.fill, { height, borderRadius: radius }, contentStyle]}
@@ -160,7 +160,6 @@ export function AuthButton({
         styles.host,
         inactive && styles.inactive,
         !inactive && variant === "gradient" ? CTA_SHADOW : undefined,
-        !inactive && isGoogle ? CONTROL_SHADOW : undefined,
         { transform: [{ scale }] },
         style,
       ]}
@@ -204,8 +203,8 @@ const makeStyles = () =>
     },
     ghost: {
       borderWidth: 1,
-      borderColor: AUTH.ghostBorder,
-      backgroundColor: "rgba(255,255,255,0.03)",
+      borderColor: GLASS.borderStrong,
+      backgroundColor: GLASS.buttonSecondary.bg,
     },
     label: {
       fontSize: AUTH.bodySize,

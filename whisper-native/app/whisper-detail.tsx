@@ -1,3 +1,4 @@
+import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -9,14 +10,16 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen, Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
@@ -26,6 +29,7 @@ import {
   apiBase,
   blockAuthor,
   claimFeedPhoto,
+  isCreatorPost,
   createFeedPost,
   fetchPost,
   fetchThread,
@@ -38,6 +42,7 @@ import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import type { FeedPost } from "@/lib/types";
@@ -73,6 +78,16 @@ export default function WhisperDetail() {
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
   const { showToast } = useToast();
+  const {
+    reposted,
+    repostCounts,
+    savedIds,
+    savesAvailable,
+    markReposts,
+    markSaved,
+    toggleRepost,
+    toggleSaved,
+  } = useFeedEngagement(userId);
 
   const [root, setRoot] = useState<FeedPost | null>(null);
   const [replies, setReplies] = useState<FeedPost[]>([]);
@@ -86,11 +101,13 @@ export default function WhisperDetail() {
   const [imageState, setImageState] = useState<Record<string, "locked" | "loading" | "spent" | "unavailable">>({});
   const [balance, setBalance] = useState<number | null>(null);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
+  const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
   const [tipping, setTipping] = useState(false);
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
 
-  const rootAuthor = useAnonName(root?.author_id);
+  const rootAuthorName = useAnonName(root?.author_id);
+  const rootAuthor = root && isCreatorPost(root) ? "Whisper" : rootAuthorName;
 
   const load = useCallback(async () => {
     const [post, thread] = await Promise.all([fetchPost(postId), fetchThread(postId)]);
@@ -99,6 +116,8 @@ export default function WhisperDetail() {
     setReplies(thread.filter((row) => row.parent_post_id === postId));
 
     const all = [post, ...thread].filter((row): row is FeedPost => Boolean(row));
+    void markReposts(all);
+    void markSaved(all);
 
     setLiked((current) => {
       const next = { ...current };
@@ -136,7 +155,7 @@ export default function WhisperDetail() {
     });
 
     setLoading(false);
-  }, [postId, userId]);
+  }, [markReposts, markSaved, postId, userId]);
 
   useEffect(() => {
     void load();
@@ -160,6 +179,7 @@ export default function WhisperDetail() {
 
       try {
         await toggleLike(post.id, userId, wasLiked);
+        showToast(optimistic.liked ? "Liked" : "Like removed", { variant: "subtle" });
       } catch {
         setLiked((current) => ({ ...current, [post.id]: wasLiked }));
         setLikeCounts((current) => ({ ...current, [post.id]: Math.max(0, optimistic.count - 1) }));
@@ -193,6 +213,8 @@ export default function WhisperDetail() {
           return next;
         });
         showToast("Couldn't record that vote.", { variant: "error" });
+      } else {
+        showToast("Vote recorded", { variant: "subtle" });
       }
     },
     [pollChoices, showToast, userId]
@@ -247,6 +269,37 @@ export default function WhisperDetail() {
     showToast("Reply posted", { variant: "success" });
   }, [draft, postId, sending, session?.access_token, showToast, userId]);
 
+  const openAuthor = useCallback((post: FeedPost) => {
+    router.push(
+      post.author_id === userId
+        ? "/profile"
+        : { pathname: "/u", params: { userId: post.author_id } }
+    );
+  }, [userId]);
+
+  const sharePost = useCallback(async (post: FeedPost) => {
+    const url = `${apiBase()}/public-feed?post=${post.id}`;
+    try {
+      const result = await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
+      if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
+    } catch {
+      /* dismissed */
+    }
+  }, [showToast]);
+
+  const copyPostLink = useCallback(async (post: FeedPost) => {
+    try {
+      await Clipboard.setStringAsync(`${apiBase()}/public-feed?post=${post.id}`);
+      showToast("Link copied", { variant: "subtle" });
+    } catch {
+      showToast("Couldn't copy that link.", { variant: "error" });
+    }
+  }, [showToast]);
+
+  const openAnalytics = useCallback((post: FeedPost) => {
+    setAnalyticsPost(post);
+  }, []);
+
   const header = useMemo(
     () => (
       <View>
@@ -257,15 +310,24 @@ export default function WhisperDetail() {
             liked={Boolean(liked[root.id])}
             likeCount={likeCounts[root.id] ?? 0}
             replyCount={replyCounts[root.id] ?? 0}
+            reposted={Boolean(reposted[root.id])}
+            repostCount={repostCounts[root.id] ?? 0}
             imageState={imageState[root.id] ?? "locked"}
             openImageUri={claimedPhoto[root.id] ?? null}
             pollCounts={pollCounts[root.id]}
             pollChoice={pollChoices[root.id] ?? null}
             onToggleLike={() => void toggle(root)}
+            onToggleRepost={() => void toggleRepost(root)}
             onVote={(index: number) => void vote(root, index)}
             onOpenGallery={() => void openPhoto(root)}
             onOpenThread={() => router.back()}
+            onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: root.id } })}
+            onOpenAuthor={() => openAuthor(root)}
+            onOpenAnalytics={openAnalytics}
+            onShare={() => void sharePost(root)}
             onOpenMenu={() => setMenuPost(root)}
+            saved={savesAvailable ? Boolean(savedIds[root.id]) : null}
+            onToggleSave={() => void toggleSaved(root)}
             onTip={() => setTipping(true)}
             highlight
           />
@@ -283,7 +345,7 @@ export default function WhisperDetail() {
       </View>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [root, replies.length, liked, likeCounts, replyCounts, imageState, claimedPhoto, pollChoices, pollCounts, userId]
+    [root, replies.length, liked, likeCounts, replyCounts, reposted, repostCounts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
   );
 
   if (loading || !postId) return <LoadingScreen label="Opening whisper" />;
@@ -323,17 +385,26 @@ export default function WhisperDetail() {
               liked={Boolean(liked[item.id])}
               likeCount={likeCounts[item.id] ?? 0}
               replyCount={replyCounts[item.id] ?? 0}
+              reposted={Boolean(reposted[item.id])}
+              repostCount={repostCounts[item.id] ?? 0}
               imageState={imageState[item.id] ?? "locked"}
               openImageUri={claimedPhoto[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
               pollChoice={pollChoices[item.id] ?? null}
               onToggleLike={() => void toggle(item)}
+              onToggleRepost={() => void toggleRepost(item)}
               onVote={(index: number) => void vote(item, index)}
               onOpenGallery={() => void openPhoto(item)}
               onOpenThread={() =>
                 router.push({ pathname: "/whisper-detail", params: { postId: item.id } })
               }
+              onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
+              onOpenAuthor={() => openAuthor(item)}
+              onOpenAnalytics={openAnalytics}
+              onShare={() => void sharePost(item)}
               onOpenMenu={() => setMenuPost(item)}
+              saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
+              onToggleSave={() => void toggleSaved(item)}
               onTip={() => setTipping(true)}
             />
           )}
@@ -348,7 +419,7 @@ export default function WhisperDetail() {
 
         <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
-            <TextInput
+            <SparkTextInput
               value={draft}
               onChangeText={setDraft}
               placeholder="Reply anonymously…"
@@ -376,6 +447,15 @@ export default function WhisperDetail() {
           </Text>
         </View>
       </KeyboardAvoidingView>
+
+      <FeedAnalyticsSheet
+        post={analyticsPost}
+        likes={analyticsPost ? likeCounts[analyticsPost.id] ?? analyticsPost.like_count ?? 0 : 0}
+        replies={analyticsPost ? replyCounts[analyticsPost.id] ?? analyticsPost.reply_count ?? 0 : 0}
+        reposts={analyticsPost ? repostCounts[analyticsPost.id] ?? 0 : 0}
+        saved={analyticsPost ? Boolean(savedIds[analyticsPost.id]) : null}
+        onClose={() => setAnalyticsPost(null)}
+      />
 
       <CoinTipSheet
         visible={tipping}
@@ -438,6 +518,7 @@ export default function WhisperDetail() {
                     .from("public_feed_posts")
                     .delete()
                     .eq("id", target.id)
+                    .eq("author_id", userId)
                     .then(({ error }) => {
                       if (error) {
                         showToast(error.message, { variant: "error" });
@@ -453,7 +534,11 @@ export default function WhisperDetail() {
               icon="link-outline"
               label="Copy link"
               detail={`${apiBase()}/public-feed?post=${menuPost.id}`}
-              onPress={() => setMenuPost(null)}
+              onPress={() => {
+                const target = menuPost;
+                setMenuPost(null);
+                void copyPostLink(target);
+              }}
             />
           </View>
         )}
@@ -493,7 +578,7 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: "rgba(23,18,42,0.6)",
+    backgroundColor: GLASS.input.bg,
     padding: 8,
     overflow: "hidden",
   },

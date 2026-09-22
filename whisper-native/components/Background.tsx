@@ -1,53 +1,76 @@
 import React, { useEffect } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { BLOBS, COLORS, FILLS, MOTION, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, MOTION, RADIUS, useStyles } from "@/lib/theme";
 
 /**
- * WHISPER NATIVE 2.0 — Premium Dark Glassmorphism Background
- * Spec §4 + §6 Performance-first glass
+ * Whisper's shared app canvas.
  *
- * Near-black with deep charcoal/navy undertones.
- * Two controlled ambient glows (cyan top, violet bottom) — not giant circles,
- * not random gradients. Subtle depth without clutter.
- * Performance: limited to 2 large gradient views, no animated blur.
+ * This is the native counterpart of the web app's fixed `body::before` layer:
+ * a vertical theme canvas with three large ambient radial washes. Keeping this
+ * in one component means every native screen, modal shell, and safe-area gutter
+ * gets the same backdrop instead of a collection of almost-black substitutes.
+ * The percentages intentionally mirror the web layer:
+ *
+ *   purple at 8% / -8%     cyan at 96% / 4%
+ *   pink at 50% / 108%     background → surface vertically
+ *
+ * It is static and compositor-friendly: no animated blur and no per-frame
+ * repaint while a list scrolls. Glass surfaces above it still use BlurView.
  */
-
 export function Background({ children, subtle = false }: { children?: React.ReactNode; subtle?: boolean }) {
   const styles = useStyles(makeStyles);
+  const washOpacity = subtle ? 0.55 : 1;
+
   return (
     <View style={styles.root} pointerEvents="none">
-      {/* Base canvas is COLORS.background via parent — this adds the ambient washes */}
-      <LinearGradient
-        colors={[subtle ? "rgba(34,211,238,0.06)" : BLOBS[2], "transparent"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.glowTop}
-      />
-      <LinearGradient
-        colors={[subtle ? "rgba(139,92,246,0.09)" : BLOBS[1], "transparent"]}
-        start={{ x: 1, y: 1 }}
-        end={{ x: 0, y: 0 }}
-        style={styles.glowBottom}
-      />
-      {/* Very subtle centre violet haze for depth — low opacity, performance-safe */}
-      {!subtle && <View style={styles.centreHaze} />}
+      <Svg width="100%" height="100%" style={styles.canvas} preserveAspectRatio="none">
+        <Defs>
+          {/* The web app's `linear-gradient(180deg, --theme-bg, --theme-surface)`. */}
+          <SvgLinearGradient id="whisper-canvas-base" x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor={COLORS.background} stopOpacity={1} />
+            <Stop offset="100%" stopColor={COLORS.surface} stopOpacity={1} />
+          </SvgLinearGradient>
+
+          {/* Large ellipses approximate the web CSS radial-gradient dimensions
+              while remaining responsive on phones and tablets. */}
+          <RadialGradient id="whisper-canvas-purple" cx="8%" cy="-8%" rx="145%" ry="92%" fx="8%" fy="-8%">
+            <Stop offset="0%" stopColor={COLORS.violet} stopOpacity={0.16 * washOpacity} />
+            <Stop offset="70%" stopColor={COLORS.violet} stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="whisper-canvas-cyan" cx="96%" cy="4%" rx="125%" ry="82%" fx="96%" fy="4%">
+            <Stop offset="0%" stopColor={COLORS.cyan} stopOpacity={0.12 * washOpacity} />
+            <Stop offset="70%" stopColor={COLORS.cyan} stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="whisper-canvas-pink" cx="50%" cy="108%" rx="138%" ry="92%" fx="50%" fy="108%">
+            <Stop offset="0%" stopColor={COLORS.pink} stopOpacity={0.1 * washOpacity} />
+            <Stop offset="70%" stopColor={COLORS.pink} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+
+        <Rect width="100%" height="100%" fill="url(#whisper-canvas-base)" />
+        <Rect width="100%" height="100%" fill="url(#whisper-canvas-purple)" />
+        <Rect width="100%" height="100%" fill="url(#whisper-canvas-cyan)" />
+        <Rect width="100%" height="100%" fill="url(#whisper-canvas-pink)" />
+      </Svg>
       {children}
     </View>
   );
 }
 
 /**
- * Premium Splash Background — used during launch animation (§10)
- * Includes the orb/sweep affordance without expensive blur animation.
+ * Premium Splash Background — used during launch animation (§10).
+ * It shares the web-parity canvas and adds a restrained launch wash without
+ * changing the app's actual backdrop once navigation is ready.
  */
 export function SplashBackground() {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.root}>
-      <View style={styles.splashBase} />
+      <Background subtle />
       <LinearGradient
         colors={["rgba(34,211,238,0.10)", "transparent", "rgba(168,85,247,0.14)"]}
         start={{ x: 0, y: 0 }}
@@ -108,36 +131,8 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.background,
     overflow: "hidden",
   },
-  glowTop: {
-    position: "absolute",
-    top: -140,
-    left: -120,
-    width: 360,
-    height: 360,
-    borderRadius: 180,
-    opacity: 0.9,
-  },
-  glowBottom: {
-    position: "absolute",
-    bottom: -180,
-    right: -140,
-    width: 420,
-    height: 420,
-    borderRadius: 210,
-    opacity: 0.85,
-  },
-  centreHaze: {
-    position: "absolute",
-    top: "38%",
-    left: "22%",
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: "rgba(139,92,246,0.035)",
-  },
-  splashBase: {
+  canvas: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: COLORS.background,
   },
   splashGlow: {
     position: "absolute",

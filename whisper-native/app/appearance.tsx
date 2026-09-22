@@ -32,8 +32,8 @@ export default function Appearance() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-            <BlurView intensity={40} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
-              <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+            <BlurView intensity={40} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
+              <Ionicons name="chevron-back" size={20} color={COLORS.text} />
             </BlurView>
           </Pressable>
           <Text style={styles.headerTitle}>APPEARANCE</Text>
@@ -47,7 +47,7 @@ export default function Appearance() {
             return (
               <Animated.View key={t.id} entering={FadeInDown.delay(idx * 100).springify()}>
                 <Pressable onPress={() => setThemeId(t.id as any)} style={styles.themeItemWrap}>
-                  <BlurView intensity={70} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={[styles.themeItem, active && styles.themeItemActive]}>
+                  <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.themeItem, active && styles.themeItemActive]}>
                     <View style={styles.swatch}>
                       {t.swatch.map((c, i) => (
                         <View key={i} style={[styles.swatchPart, { backgroundColor: c }]} />
@@ -56,7 +56,7 @@ export default function Appearance() {
                     <Text style={styles.themeName}>{t.name}</Text>
                     {active && (
                       <LinearGradient colors={GRADIENT_COLORS} style={styles.check}>
-                        <Ionicons name="checkmark" size={16} color="#000000" />
+                        <Ionicons name="checkmark" size={16} color={COLORS.contrast} />
                       </LinearGradient>
                     )}
                   </BlurView>
@@ -74,15 +74,15 @@ const makeStyles = () => StyleSheet.create({
   scroll: { padding: 24, paddingBottom: 120 },
   header: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 32 },
   backBtn: { borderRadius: 20, overflow: "hidden" },
-  backBlur: { width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.1)" },
-  headerTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "900", letterSpacing: 1.5 },
-  sectionTitle: { color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1, marginBottom: 16 },
+  backBlur: { width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg },
+  headerTitle: { color: COLORS.text, fontSize: 13, fontWeight: "900", letterSpacing: 1.5 },
+  sectionTitle: { color: COLORS.muted, fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1, marginBottom: 16 },
   list: { gap: 12 },
   themeItemWrap: { borderRadius: 20, overflow: "hidden" },
-  themeItem: { flexDirection: "row", alignItems: "center", padding: 16, gap: 16, backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)" },
-  themeItemActive: { borderColor: "rgba(255,255,255,0.4)", borderWidth: 2 },
+  themeItem: { flexDirection: "row", alignItems: "center", padding: 16, gap: 16, backgroundColor: GLASS.card.bg, borderWidth: 1, borderColor: GLASS.card.border },
+  themeItemActive: { borderColor: COLORS.cyan, borderWidth: 2 },
   swatch: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", flexDirection: "row" },
   swatchPart: { flex: 1 },
-  themeName: { flex: 1, color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  themeName: { flex: 1, color: COLORS.text, fontSize: 16, fontWeight: "700" },
   check: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
 });
