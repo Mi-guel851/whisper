@@ -29,7 +29,6 @@ export default function Signup() {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [hidePass, setHidePass] = useState(true);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
 
@@ -165,12 +164,9 @@ export default function Signup() {
                         label="PASSWORD"
                         value={password}
                         onChangeText={setPassword}
-                        secureTextEntry={hidePass}
+                        secureTextEntry
                         editable={!busy && !googleBusy}
                      />
-                     <Pressable onPress={() => setHidePass(!hidePass)} style={styles.eye} hitSlop={12}>
-                        <Ionicons name={hidePass ? "eye-off" : "eye"} size={18} color={COLORS.muted} />
-                     </Pressable>
                    </View>
                 </View>
 
@@ -227,7 +223,6 @@ const makeStyles = () => StyleSheet.create({
   card: { padding: 24, backgroundColor: GLASS.card.bg },
   cardTitle: { color: COLORS.text, fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
   fields: { gap: 16 },
-  eye: { position: "absolute", right: 12, bottom: 12 },
   signUpButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 24 },
   signUpText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 24 },

@@ -115,7 +115,9 @@ export default function SocialFollowPrompt() {
   const [termsOpen, setTermsOpen] = useState(isTermsPromptOpen());
   const [termsCheck, setTermsCheck] = useState<"checking" | "open" | "closed">("checking");
 
-  const hiddenRoute = pathname.includes("(auth)") || pathname === "/onboarding" || pathname === "/banned" || pathname === "/";
+  const hiddenRoute =
+    pathname.includes("(auth)") ||
+    ["/", "/login", "/signup", "/signup-email", "/forgot-password", "/onboarding", "/complete-profile", "/banned"].includes(pathname);
 
   useEffect(() => {
     return subscribePromptState(() => {
