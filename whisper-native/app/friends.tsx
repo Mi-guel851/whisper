@@ -4,11 +4,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
@@ -211,6 +212,26 @@ export default function Friends() {
   const [blockedSheet, setBlockedSheet] = useState(false);
   const [unblockBusy, setUnblockBusy] = useState<string | null>(null);
   const menuName = useAnonName(menuTarget?.id);
+  const [menuVerified, setMenuVerified] = useState(false);
+
+  useEffect(() => {
+    if (!menuTarget) {
+      setMenuVerified(false);
+      return;
+    }
+
+    let alive = true;
+    setMenuVerified(false);
+    void supabase.rpc("verified_author_ids", { ids: [menuTarget.id] }).then(({ data, error }) => {
+      if (!alive) return;
+      const ids = Array.isArray(data) ? (data as string[]) : [];
+      setMenuVerified(!error && ids.includes(menuTarget.id));
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [menuTarget]);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null) => {
@@ -482,6 +503,17 @@ export default function Friends() {
   if (loading) return <LoadingScreen label="Finding people" />;
 
   const requestCount = liveRequests.filter((entry) => entry.kind === "in").length;
+  const menuSubtitle = menuTarget
+    ? menuTarget.kind === "incoming"
+      ? "Wants to be friends"
+      : menuTarget.kind === "outgoing"
+        ? "Waiting for an answer"
+        : menuTarget.kind === "suggested"
+          ? "New on Whisper"
+          : onlineIds.has(menuTarget.id)
+            ? "Active now · Friend"
+            : "Friend"
+    : "";
 
   /* Lifting a pause from the hub itself — the friendship the block was holding
      comes back the moment the RPC answers, which the toast names. */
@@ -1069,34 +1101,178 @@ export default function Friends() {
         visible={!!menuTarget}
         onClose={() => setMenuTarget(null)}
         title={menuTarget ? menuName : "Options"}
+        showClose={false}
       >
-        {menuTarget?.kind === "friend" && (
+        {menuTarget ? (
           <>
-            <SheetRow icon="chatbubble-outline" label="Message" onPress={() => { setMenuTarget(null); void message(menuTarget.id); }} />
-            <SheetRow icon="person-remove-outline" label="Remove Friend" danger onPress={() => { setMenuTarget(null); setConfirmRemove(menuTarget.id); }} />
-            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
+            {/* The web action sheet repeats the identity below its modal title:
+                it keeps the person, relationship and badge in view while the
+                destructive rows are being considered. */}
+            <View style={styles.menuIdentity}>
+              <View style={styles.menuAvatarWrap}>
+                <Avatar authorId={menuTarget.id} size={52} />
+                {onlineIds.has(menuTarget.id) ? <View style={styles.menuOnlineDot} /> : null}
+              </View>
+              <View style={styles.menuIdentityCopy}>
+                <View style={styles.menuNameRow}>
+                  <Text style={styles.menuIdentityName} numberOfLines={1}>
+                    {menuName}
+                  </Text>
+                  {menuVerified ? <VerifiedBadge size={16} /> : null}
+                </View>
+                <Text style={styles.menuIdentitySubtitle} numberOfLines={1}>
+                  {menuSubtitle}
+                </Text>
+              </View>
+            </View>
+
+            {menuTarget.kind === "friend" && (
+              <>
+                <SheetRow
+                  icon="chatbubble-outline"
+                  label="Message"
+                  detail="Open your private thread"
+                  neutral
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    void message(menuTarget.id);
+                  }}
+                />
+                <SheetRow
+                  icon="person-remove-outline"
+                  label="Remove friend"
+                  detail="Keeps your chat history, ends the friendship"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    setConfirmRemove(menuTarget.id);
+                  }}
+                />
+                <SheetRow
+                  icon="ban-outline"
+                  label="Block"
+                  detail="No whispers, calls or requests from them"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    setConfirmBlock(menuTarget.id);
+                  }}
+                />
+              </>
+            )}
+            {menuTarget.kind === "suggested" && (
+              <>
+                <SheetRow
+                  icon="person-add-outline"
+                  label="Add friend"
+                  detail="Sends an anonymous request"
+                  neutral
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    void addFriend(menuTarget.id);
+                  }}
+                />
+                <SheetRow
+                  icon="ban-outline"
+                  label="Block"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    setConfirmBlock(menuTarget.id);
+                  }}
+                />
+              </>
+            )}
+            {menuTarget.kind === "incoming" && (
+              <>
+                <SheetRow
+                  icon="checkmark-outline"
+                  label="Accept request"
+                  detail="You can message each other privately"
+                  neutral
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    if (menuTarget.requestId) void accept(menuTarget.requestId);
+                  }}
+                />
+                <SheetRow
+                  icon="close-outline"
+                  label="Decline"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    if (menuTarget.requestId) void decline(menuTarget.requestId);
+                  }}
+                />
+                <SheetRow
+                  icon="ban-outline"
+                  label="Block"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    setConfirmBlock(menuTarget.id);
+                  }}
+                />
+              </>
+            )}
+            {menuTarget.kind === "outgoing" && (
+              <>
+                <SheetRow
+                  icon="chatbubble-outline"
+                  label="Message"
+                  detail="They can read it once they accept"
+                  neutral
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    void openThread(menuTarget.id);
+                  }}
+                />
+                <SheetRow
+                  icon="close-outline"
+                  label="Cancel request"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    if (menuTarget.requestId) void cancel(menuTarget.requestId);
+                  }}
+                />
+                <SheetRow
+                  icon="ban-outline"
+                  label="Block"
+                  danger
+                  showChevron={false}
+                  onPress={() => {
+                    setMenuTarget(null);
+                    setConfirmBlock(menuTarget.id);
+                  }}
+                />
+              </>
+            )}
+
+            <Pressable
+              style={styles.menuFooter}
+              onPress={() => {
+                setMenuTarget(null);
+                setBlockedSheet(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Manage blocked users"
+            >
+              <Ionicons name="shield-outline" size={15} color={COLORS.muted} />
+              <Text style={styles.menuFooterText}>Manage blocked users</Text>
+            </Pressable>
           </>
-        )}
-        {menuTarget?.kind === "suggested" && (
-          <>
-            <SheetRow icon="person-add-outline" label="Add Friend" onPress={() => { setMenuTarget(null); void addFriend(menuTarget.id); }} />
-            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
-          </>
-        )}
-        {menuTarget?.kind === "incoming" && (
-          <>
-            <SheetRow icon="checkmark-outline" label="Accept Request" onPress={() => { setMenuTarget(null); menuTarget.requestId && void accept(menuTarget.requestId); }} />
-            <SheetRow icon="close-outline" label="Decline Request" danger onPress={() => { setMenuTarget(null); menuTarget.requestId && void decline(menuTarget.requestId); }} />
-            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
-          </>
-        )}
-        {menuTarget?.kind === "outgoing" && (
-          <>
-            <SheetRow icon="chatbubble-outline" label="Open Chat" onPress={() => { setMenuTarget(null); void openThread(menuTarget.id); }} />
-            <SheetRow icon="close-outline" label="Cancel Request" danger onPress={() => { setMenuTarget(null); menuTarget.requestId && void cancel(menuTarget.requestId); }} />
-            <SheetRow icon="ban-outline" label="Block" danger onPress={() => { setMenuTarget(null); setConfirmBlock(menuTarget.id); }} />
-          </>
-        )}
+        ) : null}
       </Sheet>
 
       <ConfirmSheet
@@ -1462,6 +1638,38 @@ const makeStyles = () => {
   friendRowDate: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
   friendOnlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
   friendRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  menuIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: GLASS.border,
+  },
+  menuAvatarWrap: { position: "relative" },
+  menuOnlineDot: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.success,
+    borderWidth: 2,
+    borderColor: COLORS.background,
+  },
+  menuIdentityCopy: { flex: 1, minWidth: 0, gap: 2 },
+  menuNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
+  menuIdentityName: { flexShrink: 1, color: COLORS.text, fontSize: 16, fontWeight: "800" },
+  menuIdentitySubtitle: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
+  menuFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingTop: 14,
+    paddingBottom: 5,
+  },
+  menuFooterText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
   messageCircle: { width: 43, height: 43, borderRadius: 22, overflow: "hidden" },
   messageCircleGradient: { flex: 1, alignItems: "center", justifyContent: "center" },
   menuCircle: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },

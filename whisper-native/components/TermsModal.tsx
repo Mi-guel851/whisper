@@ -61,8 +61,15 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
   }
 
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => {}}>
+    <Modal transparent visible animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
       <View style={styles.scrim}>
+        <BlurView
+          intensity={24}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={StyleSheet.absoluteFill}
+        />
+        <View pointerEvents="none" style={styles.scrimShade} />
         <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} style={styles.card}>
           <BlurView
             intensity={GLASS_LEVELS.strong.blurIntensity}
@@ -72,7 +79,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           />
           <View style={styles.head}>
             <View style={styles.markWrap}>
-              <GhostMark size={34} />
+              <GhostMark size={44} />
             </View>
             <Text style={styles.title}>Before you whisper...</Text>
             <Text style={styles.sub}>Whisper is built on honesty and respect. By continuing, you agree to:</Text>
@@ -110,13 +117,16 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.62)" : "rgba(22,23,44,0.24)",
       alignItems: "center",
       justifyContent: "center",
       padding: 20,
     },
+    scrimShade: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.78)" : "rgba(22,23,44,0.28)",
+    },
     card: {
-      width: "100%",
+      width: "92%",
       maxWidth: 380,
       borderRadius: RADIUS.xxxl,
       borderWidth: 1,
@@ -131,12 +141,10 @@ const makeStyles = () =>
     },
     head: { alignItems: "center", gap: 8 },
     markWrap: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
+      width: 44,
+      height: 44,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: COLORS.surface,
     },
     title: { color: COLORS.text, fontSize: 20, fontWeight: "900", textAlign: "center" },
     sub: { color: COLORS.subtle, fontSize: 13, textAlign: "center", lineHeight: 19 },

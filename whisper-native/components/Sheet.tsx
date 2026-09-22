@@ -38,6 +38,7 @@ export function Sheet({
   subtitle,
   children,
   dismissable = true,
+  showClose = dismissable,
   variant = "center",
 }: {
   visible: boolean;
@@ -47,6 +48,8 @@ export function Sheet({
   subtitle?: string;
   children: React.ReactNode;
   dismissable?: boolean;
+  /** Hide the chrome close button while retaining backdrop/back-button dismissal. */
+  showClose?: boolean;
   /** All native sheets are centered glass dialogs; bottom-sheet motion is not used. */
   variant?: "center";
 }) {
@@ -122,7 +125,7 @@ export function Sheet({
                   <Text style={[styles.title, styles.titleDialog]} numberOfLines={2}>
                     {title}
                   </Text>
-                  {dismissable && (
+                  {showClose && (
                     <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={styles.closeBtn}>
                       <Ionicons name="close" size={18} color={COLORS.muted} />
                     </Pressable>
@@ -195,6 +198,7 @@ export function SheetRow({
   detail,
   onPress,
   danger = false,
+  neutral = false,
   showChevron = true,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
@@ -202,14 +206,16 @@ export function SheetRow({
   detail?: string;
   onPress: () => void;
   danger?: boolean;
+  /** Use the neutral plate used by friend actions instead of the violet accent. */
+  neutral?: boolean;
   /** Some web-parity action lists are intentionally flat, without arrows. */
   showChevron?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   return (
     <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" android_ripple={{ color: GLASS.buttonSecondary.border }}>
-      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
-        <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.violet} />
+      <View style={[styles.rowIcon, neutral && styles.rowIconNeutral, danger && styles.rowIconDanger]}>
+        <Ionicons name={icon} size={17} color={danger ? COLORS.danger : neutral ? COLORS.muted : COLORS.violet} />
       </View>
       <View style={styles.rowText}>
         <Text style={[styles.rowLabel, danger && { color: COLORS.danger }]} numberOfLines={1}>
@@ -284,6 +290,7 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     rowIconDanger: { backgroundColor: COLORS.dangerSoft },
+    rowIconNeutral: { backgroundColor: GLASS.buttonSecondary.bg },
     rowText: { flex: 1, gap: 1 },
     rowLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "600" },
     rowDetail: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "500" },
