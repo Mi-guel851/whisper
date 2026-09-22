@@ -8,7 +8,6 @@
     "scheme": "whisper",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#050508",
-    "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",

@@ -4,6 +4,7 @@ import {
   RTCPeerConnection,
   WEBRTC_AVAILABLE,
   mediaDevices,
+  type RTCIceCandidateInit,
 } from "./webrtcStub";
 
 /** The wire shape of an ICE candidate, as both sides of the signaling speak it. */
@@ -12,6 +13,20 @@ type NativeCandidateInit = {
   sdpMid?: string | null;
   sdpMLineIndex?: number | null;
 };
+
+/* The bridge is optional at runtime (Expo Go does not ship it), so the call
+   engine keeps its native handles opaque. This avoids importing WebRTC types,
+   which would turn the capability check in webrtcStub into another eager load. */
+type NativePeerConnection = any;
+type NativeMediaTrack = { enabled: boolean; stop: () => void };
+type NativeMediaStream = {
+  getTracks: () => NativeMediaTrack[];
+  getAudioTracks: () => NativeMediaTrack[];
+  toURL: () => string;
+};
+
+const CALLS_UNAVAILABLE_MESSAGE =
+  "Calls are not available in this environment. Use a native development build to make a call.";
 
 import { callSignaling, type CallSignal, type CallSignalPayload } from "./signaling";
 import { getIceServers, type NativeIceServer } from "./iceServers";
@@ -161,8 +176,8 @@ class CallSession {
   private myId: string | null = null;
   private attachments = new Map<string, Attachment>();
 
-  private pc: RTCPeerConnection | null = null;
-  private localStream: MediaStream | null = null;
+  private pc: NativePeerConnection | null = null;
+  private localStream: NativeMediaStream | null = null;
   private pendingOfferSdp: string | null = null;
   /** ICE from the peer that landed before the remote description was set. */
   private queuedRemoteCandidates: RTCIceCandidateInit[] = [];
@@ -200,6 +215,34 @@ class CallSession {
        speaker button is real here, where the web's `setSinkId` check hides it
        on most mobile browsers. */
     this.state.speakerSupported = true;
+  }
+
+  /** Never touch optional native WebRTC APIs until all required handles exist. */
+  private hasWebRTC(): boolean {
+    return (
+      WEBRTC_AVAILABLE &&
+      typeof RTCPeerConnection === "function" &&
+      typeof MediaStream === "function" &&
+      typeof mediaDevices?.getUserMedia === "function"
+    );
+  }
+
+  /** Construction can still fail in a client without the linked native module. */
+  private createPeerConnection(iceServers: NativeIceServer[]): NativePeerConnection | null {
+    if (!this.hasWebRTC()) {
+      this.notice(CALLS_UNAVAILABLE_MESSAGE);
+      return null;
+    }
+
+    try {
+      return new RTCPeerConnection({
+        iceServers: iceServers as never,
+        iceCandidatePoolSize: 2,
+      });
+    } catch {
+      this.notice(CALLS_UNAVAILABLE_MESSAGE);
+      return null;
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -658,11 +701,11 @@ class CallSession {
     }, CONNECT_RESTART_MS);
   }
 
-  private attemptIceRestart = (pc: RTCPeerConnection) => {
+  private attemptIceRestart = (pc: NativePeerConnection) => {
     if (this.state.status === "idle") return;
     (async () => {
       try {
-        const offer = (await pc.createOffer({ iceRestart: true })) as RTCSessionDescription;
+        const offer = (await pc.createOffer({ iceRestart: true })) as any;
         await pc.setLocalDescription(offer);
         /* The restart flag is load-bearing: a mid-call offer from a peer the
            receiver sees as "idle" must not hijack the call. */
@@ -678,7 +721,7 @@ class CallSession {
     })();
   };
 
-  private wirePeerConnection(pc: RTCPeerConnection) {
+  private wirePeerConnection(pc: NativePeerConnection) {
     pc.onicecandidate = (event: { candidate?: NativeCandidateInit | null }) => {
       const candidate = event.candidate as RTCIceCandidateInit | null;
       if (!candidate) return;
@@ -699,9 +742,16 @@ class CallSession {
       });
     };
 
-    pc.ontrack = (event: { track?: import("./webrtcStub").MediaStreamTrack; streams?: MediaStream[] }) => {
-      const stream = (event.streams && event.streams[0]) || null;
-      const remote = stream ?? new MediaStream([event.track!]);
+    pc.ontrack = (event: { track?: import("./webrtcStub").MediaStreamTrack; streams?: NativeMediaStream[] }) => {
+      let remote = (event.streams && event.streams[0]) || null;
+      if (!remote && event.track && typeof MediaStream === "function") {
+        try {
+          remote = new MediaStream([event.track]);
+        } catch {
+          return;
+        }
+      }
+      if (!remote) return;
       /* React Native only routes remote audio to the hardware when the stream
          is attached to an RTCView; the provider mounts a 1×1 view from this
          handle — the native twin of the web's hidden `<audio autoplay>`. */
@@ -758,7 +808,12 @@ class CallSession {
     };
   }
 
-  private async acquireMedia(): Promise<MediaStream | null> {
+  private async acquireMedia(): Promise<NativeMediaStream | null> {
+    if (!this.hasWebRTC()) {
+      this.notice(CALLS_UNAVAILABLE_MESSAGE);
+      return null;
+    }
+
     try {
       /* The native module honours the standard audio constraints even though
          this copy of its MediaTrackConstraints type predates them — the cast
@@ -769,7 +824,7 @@ class CallSession {
           noiseSuppression: true,
           autoGainControl: true,
         },
-      } as never)) as MediaStream;
+      } as never)) as NativeMediaStream;
       return stream;
     } catch {
       this.notice("Microphone unavailable. Check the device's microphone permission and try again.");
@@ -796,7 +851,7 @@ class CallSession {
    * off (1.5s, 3s, 4.5s) and self-cancelling. A caller that already applied
    * the first answer rejects the duplicate and carries on.
    */
-  private retransmitAnswer(pc: RTCPeerConnection, attempt = 1) {
+  private retransmitAnswer(pc: NativePeerConnection, attempt = 1) {
     if (this.answerRetransmitTimer) {
       clearTimeout(this.answerRetransmitTimer);
       this.answerRetransmitTimer = null;
@@ -847,7 +902,7 @@ class CallSession {
             (async () => {
               try {
                 await pc.setRemoteDescription({ type: "offer", sdp: signal.payload!.sdp! });
-                const answer = (await pc.createAnswer()) as RTCSessionDescription;
+                const answer = (await pc.createAnswer()) as any;
                 await pc.setLocalDescription(answer);
                 this.broadcast({ event: "answer", payload: { sdp: pc.localDescription?.sdp ?? "" } });
               } catch {
@@ -979,7 +1034,7 @@ class CallSession {
     }
   };
 
-  private async flushQueuedCandidates(pc: RTCPeerConnection) {
+  private async flushQueuedCandidates(pc: NativePeerConnection) {
     const queued = this.queuedRemoteCandidates;
     this.queuedRemoteCandidates = [];
     for (const candidate of queued) {
@@ -1002,8 +1057,8 @@ class CallSession {
    * the server before it takes the screen.
    */
   async beginIncomingRing(ring: IncomingRing): Promise<boolean> {
-    if (!WEBRTC_AVAILABLE) {
-      this.notice("Voice calls are coming soon on this device.");
+    if (!this.hasWebRTC()) {
+      this.notice(CALLS_UNAVAILABLE_MESSAGE);
       return false;
     }
     if (!ring.conversationId || !ring.callerId) return false;
@@ -1091,8 +1146,8 @@ class CallSession {
    * ~2s — is what gets answered.
    */
   accept = async () => {
-    if (!WEBRTC_AVAILABLE) {
-      this.notice("Voice calls are coming soon on this device.");
+    if (!this.hasWebRTC()) {
+      this.notice(CALLS_UNAVAILABLE_MESSAGE);
       this.endLocalCall(true);
       return;
     }
@@ -1128,10 +1183,15 @@ class CallSession {
       return;
     }
 
-    const pc = new RTCPeerConnection({
-      iceServers: iceServers as never,
-      iceCandidatePoolSize: 2,
-    });
+    const pc = this.createPeerConnection(iceServers);
+    if (!pc) {
+      stream.getTracks().forEach((track) => track.stop());
+      this.answering = false;
+      this.broadcast({ event: "decline" });
+      this.settleCall("declined");
+      this.endLocalCall(true);
+      return;
+    }
     this.pc = pc;
     this.localStream = stream;
     stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
@@ -1181,7 +1241,7 @@ class CallSession {
 
     try {
       await pc.setRemoteDescription({ type: "offer", sdp });
-      const answer = (await pc.createAnswer()) as RTCSessionDescription;
+      const answer = (await pc.createAnswer()) as any;
       await pc.setLocalDescription(answer);
     } catch {
       this.settleCall("declined");
@@ -1235,8 +1295,8 @@ class CallSession {
   /* ------------------------------------------------------------------ */
 
   startCall = async ({ conversationId, peerId }: { conversationId: string; peerId: string }) => {
-    if (!WEBRTC_AVAILABLE) {
-      this.notice("Voice calls are coming soon on this device.");
+    if (!this.hasWebRTC()) {
+      this.notice(CALLS_UNAVAILABLE_MESSAGE);
       return;
     }
     if (!this.myId || !conversationId || !peerId) return;
@@ -1322,10 +1382,13 @@ class CallSession {
       return;
     }
 
-    const pc = new RTCPeerConnection({
-      iceServers: iceServers as never,
-      iceCandidatePoolSize: 2,
-    });
+    const pc = this.createPeerConnection(iceServers);
+    if (!pc) {
+      stream.getTracks().forEach((track) => track.stop());
+      this.settleCall("canceled");
+      this.endLocalCall(true);
+      return;
+    }
     this.pc = pc;
     this.localStream = stream;
     stream.getAudioTracks().forEach((track) => pc.addTrack(track, stream));
@@ -1340,7 +1403,7 @@ class CallSession {
 
     let offerSdp = "";
     try {
-      const offer = (await pc.createOffer()) as RTCSessionDescription;
+      const offer = (await pc.createOffer()) as any;
       await pc.setLocalDescription(offer);
       offerSdp = pc.localDescription?.sdp ?? "";
     } catch {
