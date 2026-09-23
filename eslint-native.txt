@@ -1,0 +1,9 @@
+﻿
+C:\Users\PC\whisper\whisper-native\app\(tabs)\discover.tsx
+  0:0  warning  File ignored because of a matching ignore pattern. Use "--no-ignore" to disable file ignore settings or use "--no-warn-ignored" to suppress this warning
+
+C:\Users\PC\whisper\whisper-native\components\Screen.tsx
+  0:0  warning  File ignored because of a matching ignore pattern. Use "--no-ignore" to disable file ignore settings or use "--no-warn-ignored" to suppress this warning
+
+Γ£û 2 problems (0 errors, 2 warnings)
+

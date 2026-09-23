@@ -18,10 +18,12 @@ export function Screen({
   edges = ["top", "left", "right"],
   padded = true,
   ambient,
+  subtleBackground = false,
 }: {
   children: React.ReactNode;
   edges?: Edge[];
   padded?: boolean;
+  subtleBackground?: boolean;
   /* A page's own ambient light, drawn between the shared canvas and the safe
      area so it covers the whole window — status bar included — instead of only
      the area inside the insets. It sits *behind* the screen, so a scroll view
@@ -33,7 +35,7 @@ export function Screen({
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.root}>
-      <Background />
+      <Background subtle={subtleBackground} />
       {ambient}
       <SafeAreaView style={styles.flex} edges={edges}>
         <FadeIn style={[styles.flex, padded && styles.padded]}>{children}</FadeIn>

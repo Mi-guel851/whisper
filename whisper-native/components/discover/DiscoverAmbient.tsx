@@ -74,6 +74,8 @@ const makeStyles = () =>
     root: {
       ...StyleSheet.absoluteFillObject,
       /* `.discover-ambient` — dense in dark, a soft wash in light. */
-      opacity: GLASS.tint === "dark" ? 0.95 : 0.42,
+      /* The reference discover page is an almost-black canvas. Keep only a
+        trace of the fixed web glows so they never wash out card text. */
+      opacity: GLASS.tint === "dark" ? 0.22 : 0.12,
     },
   });

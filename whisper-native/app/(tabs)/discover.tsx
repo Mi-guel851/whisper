@@ -121,7 +121,7 @@ type LegalRow = {
 /* The page's numbers, all of them the web page's own: `px-4` (16, kept at the
    app's 18pt rhythm), `gap-3` (12), `w-[244px]`, `w-[150px]`, `min-h-[118px]`,
    `sm:min-h-[140px]`. */
-const PAGE_INSET = 18;
+const PAGE_INSET = 16;
 const RAIL_GAP = 12;
 const TILE_WIDTH = 244;
 const PERSON_WIDTH = 150;
@@ -204,8 +204,8 @@ function materials() {
       ? ["rgba(255,255,255,0.13)", "rgba(255,255,255,0.02)"]
       : ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.32)"]) as [string, string],
     /* `--fill-1` + `--hairline` — the People rail and the Support grid. */
-    cardFill: isDark ? "rgba(255,255,255,0.05)" : "rgba(22,23,44,0.04)",
-    cardBorder: isDark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.1)",
+    cardFill: isDark ? "rgba(255,255,255,0.035)" : "rgba(22,23,44,0.04)",
+    cardBorder: isDark ? "rgba(255,255,255,0.12)" : "rgba(22,23,44,0.1)",
     cardGloss: (isDark
       ? ["rgba(255,255,255,0.07)", "rgba(255,255,255,0.005)"]
       : ["rgba(255,255,255,0.9)", "rgba(255,255,255,0.35)"]) as [string, string],
@@ -379,6 +379,7 @@ export default function Discover() {
               <Animated.View
                 key={tile.label}
                 entering={FadeInDown.delay(tile.delay).springify().damping(16)}
+                style={styles.featureItem}
               >
                 <Pressable
                   accessibilityRole="button"
@@ -494,8 +495,11 @@ export default function Discover() {
           {railLoading ? (
             <ScrollView
               horizontal
+              nestedScrollEnabled
+              removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.personRail}
+              style={styles.personRailViewport}
+              contentContainerStyle={[styles.personRail, styles.personRailContent]}
             >
               {Array.from({ length: 4 }).map((_, index) => (
                 <View key={index} style={styles.personCard}>
@@ -541,8 +545,11 @@ export default function Discover() {
           ) : (
             <ScrollView
               horizontal
+              nestedScrollEnabled
+              removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.personRail}
+              style={styles.personRailViewport}
+              contentContainerStyle={[styles.personRail, styles.personRailContent]}
             >
               {people.map((person, idx) => {
                 const sent = requested.has(person.profile_id);
@@ -551,6 +558,7 @@ export default function Discover() {
                   <Animated.View
                     key={person.profile_id}
                     entering={FadeInDown.delay(idx * 40).springify().damping(16)}
+                    style={styles.personItem}
                   >
                     <View style={styles.personCard}>
                       <BlurView
@@ -823,15 +831,15 @@ const makeStyles = () => {
        steps), and room at the bottom for the floating tab bar (100pt) plus the
        page's own sign-off — so nothing, the footer included, ever lands under
        the navigation. */
-    scroll: { paddingTop: 18, paddingBottom: TAB_BAR_SPACE + 28, gap: 30 },
+    scroll: { paddingTop: 24, paddingBottom: TAB_BAR_SPACE + 32, gap: 30 },
 
     /* ── header ─────────────────────────────────────────────────── */
     header: { paddingHorizontal: PAGE_INSET },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
     title: {
       color: COLORS.text,
-      fontSize: 38,
-      lineHeight: 44,
+      fontSize: 40,
+      lineHeight: 46,
       fontWeight: "900",
       letterSpacing: -1,
       fontStyle: "italic",
@@ -857,7 +865,7 @@ const makeStyles = () => {
     exploreText: { color: COLORS.text, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
     subtitle: {
       color: COLORS.muted,
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: "500",
       letterSpacing: -0.15,
       marginTop: 10,
@@ -885,9 +893,17 @@ const makeStyles = () => {
     /* The web rail is `-mx-4 px-4`: it starts at the viewport edge while the
        rest of the page keeps its 18pt reading inset. This edge-to-edge start is
        part of the screenshot's rhythm and leaves the next pane peeking in. */
-    featureRail: { gap: RAIL_GAP, paddingHorizontal: 0, paddingVertical: 8 },
+    featureRail: {
+      flexDirection: "row",
+      alignItems: "stretch",
+      gap: RAIL_GAP,
+      paddingHorizontal: PAGE_INSET,
+      paddingVertical: 8,
+    },
+    featureItem: { width: TILE_WIDTH, flexShrink: 0 },
     featureCard: {
       width: TILE_WIDTH,
+      flexShrink: 0,
       borderRadius: 20,
       /* The film itself lives on the BlurView — it has to sit *over* the
          blurred backdrop — so the outer case only supplies shape and a
@@ -1004,7 +1020,17 @@ const makeStyles = () => {
 
 
     /* ── people you may know ────────────────────────────────────── */
-    personRail: { gap: RAIL_GAP, paddingHorizontal: PAGE_INSET, paddingVertical: 2 },
+    personRailViewport: { height: 250, flexGrow: 0, flexShrink: 0 },
+    personRailContent: { height: 230, minHeight: 230 },
+    personRail: {
+      flexDirection: "row",
+      alignItems: "stretch",
+      height: 230,
+      gap: RAIL_GAP,
+      paddingHorizontal: PAGE_INSET,
+      paddingVertical: 2,
+    },
+    personItem: { width: PERSON_WIDTH, height: 230, flexShrink: 0 },
     personCard: {
       width: PERSON_WIDTH,
       borderRadius: 18,
@@ -1014,6 +1040,7 @@ const makeStyles = () => {
       alignItems: "center",
       gap: 8,
       padding: 14,
+      height: 230,
       overflow: "hidden",
     },
     /* The blur is clipped to the same rounded case as the card and placed
@@ -1055,6 +1082,7 @@ const makeStyles = () => {
       fontWeight: "700",
       maxWidth: "100%",
       textAlign: "center",
+      flexShrink: 1,
     },
     personMeta: { color: COLORS.muted, fontSize: 10.5, fontWeight: "500" },
     /* The web's `h-8 w-full rounded-[10px]` CTA, at 36pt so a thumb has room,
@@ -1148,7 +1176,8 @@ const makeStyles = () => {
       borderColor: material.cardBorder,
       backgroundColor: material.cardFill,
       padding: 16,
-      gap: 12,
+      justifyContent: "space-between",
+      height: SUPPORT_MIN_HEIGHT,
       minHeight: SUPPORT_MIN_HEIGHT,
       overflow: "hidden",
     },
