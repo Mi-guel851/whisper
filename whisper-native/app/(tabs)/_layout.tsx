@@ -29,6 +29,7 @@ const BottomTabs = withLayoutContext(Navigator);
 export default function TabsLayout() {
   return (
     <BottomTabs
+      initialRouteName="feed"
       screenOptions={{ headerShown: false, animation: "shift" }}
       tabBar={(props) => <GlassTabBar {...props} />}
     >

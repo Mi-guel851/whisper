@@ -1,44 +1,39 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GlassCard } from "@/components/GlassCard";
-import { GradientButton, IconButton } from "@/components/GradientButton";
-import { TopicChip } from "@/components/feed/FeedCard";
+import { Avatar } from "@/components/Avatar";
+import { GradientText } from "@/components/GradientText";
 import { Screen } from "@/components/Screen";
-import { Sheet, SheetRow } from "@/components/Sheet";
-import { WhispersAi } from "@/components/WhispersAi";
 import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
+import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
 import { FEED_TOPICS, createFeedPost } from "@/lib/feed";
-import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
+import { fetchProfile } from "@/lib/profile";
 import { useSession } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
 import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
 
-const BODY_LIMIT = 500;
+const STANDARD_BODY_LIMIT = 280;
+const VERIFIED_BODY_LIMIT = 600;
 
 /**
  * Compose.
@@ -48,13 +43,12 @@ const BODY_LIMIT = 500;
  * one component. The differences are real and small: a reply costs nothing, and
  * a reply's topic is its parent's.
  *
- * THE ANONYMITY SWITCH
+ * AI WRITE
  *
- * On, and locked on. Every identity in this product is generated from the
- * author's id — there is no name to attach and no display name to hide — so a
- * switch that could be turned off would be a lie with a gradient on it. It is
- * rendered as a switch anyway, because "you are anonymous here" is worth saying
- * out loud once, in the place where somebody might worry about it.
+ * The same local pool as the web composer (`AI_WRITE_SUGGESTIONS`, 100+ lines).
+ * Tapping the pill drops one straight into the field. It does not open the
+ * Whisper assistant. If the field already has the user's own text, a small
+ * replace confirm sits beside the pill — the same question the web asks.
  *
  * WHAT ACTUALLY GETS SENT
  *
@@ -87,9 +81,12 @@ export default function CreateWhisper() {
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
-  const [anonymous] = useState(true);
-  const [topicsOpen, setTopicsOpen] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
+  const [featured, setFeatured] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [linkLabel, setLinkLabel] = useState("whisper.app/u/…");
+  const [pendingAiText, setPendingAiText] = useState<string | null>(null);
+  const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
+  const lastAiRef = useRef<string | null>(null);
   /* `null` means "no poll", an array means the builder is open. A photo and a
      poll cannot ride together — see `togglePoll` and `pickImage`. */
   const [pollOptions, setPollOptions] = useState<string[] | null>(() => (pollParam ? ["", ""] : null));
@@ -97,7 +94,18 @@ export default function CreateWhisper() {
   useEffect(() => {
     if (!userId) return;
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+    void fetchProfile(userId).then((profile) => {
+      const name = profile?.username;
+      setLinkLabel(name ? `whisper.app/u/${name}` : "Set a username to get your link");
+    });
+    void supabase.rpc("verified_author_ids", { ids: [userId] }).then(({ data, error }) => {
+      if (error || !Array.isArray(data)) return;
+      setVerified((data as string[]).includes(userId));
+    });
   }, [userId]);
+
+  const maxChars = verified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT;
+  const remaining = Math.max(0, maxChars - body.length);
 
   const cost = isReply ? FEED_REPLY_COST : FEED_POST_COST;
   const affordable = balance === null || balance >= cost;
@@ -122,16 +130,6 @@ export default function CreateWhisper() {
     setPollOptions((current) =>
       current && current.length > 2 ? current.filter((_, position) => position !== index) : current
     );
-
-  const counter = useSharedValue(0);
-  useEffect(() => {
-    counter.value = withTiming(body.length / BODY_LIMIT, { duration: 180, easing: Easing.out(Easing.cubic) });
-  }, [body.length, counter]);
-
-  const counterStyle = useAnimatedStyle(() => ({
-    width: `${Math.min(1, counter.value) * 100}%`,
-    backgroundColor: counter.value > 0.9 ? COLORS.danger : COLORS.cyan,
-  }));
 
   const pickImage = useCallback(async () => {
     if (pollOptions) {
@@ -212,6 +210,7 @@ export default function CreateWhisper() {
         /* Padded to the server's ceiling here rather than trusted from the
            builder: the route is the authority on the option count. */
         pollOptions: pollOptions ? filledPoll.slice(0, MAX_POLL_OPTIONS) : null,
+        featured: !isReply && featured,
       },
       session.access_token
     );
@@ -272,426 +271,563 @@ export default function CreateWhisper() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [discardImage, image, pollOptions, showToast]);
 
-  const topicLabel = useMemo(
-    () => FEED_TOPICS.find((entry) => entry.key === topic) ?? null,
-    [topic]
-  );
+  const applyAiSuggestion = (text: string) => {
+    vibrate("tap");
+    setBody(text.slice(0, maxChars));
+    lastAiRef.current = text;
+    setPendingAiText(null);
+    setShowReplaceConfirm(false);
+  };
+
+  const onAiWrite = () => {
+    const exclude = body || lastAiRef.current || undefined;
+    const pool = exclude
+      ? AI_WRITE_SUGGESTIONS.filter((line) => line !== exclude)
+      : AI_WRITE_SUGGESTIONS;
+    const list = pool.length ? pool : AI_WRITE_SUGGESTIONS;
+    const next = list[Math.floor(Math.random() * list.length)] ?? "";
+    const hasUserText = body.trim().length > 0 && body !== lastAiRef.current;
+    if (hasUserText) {
+      vibrate("tap");
+      setPendingAiText(next);
+      setShowReplaceConfirm(true);
+      return;
+    }
+    applyAiSuggestion(next);
+  };
+
+  const postDisabled = !canPost || submitting || uploading || !affordable || !pollReady;
+  const postLabel = submitting ? "Posting" : isReply || cost === 0 ? "Post" : `Post · ${cost}`;
 
   return (
     <Screen padded={false}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <View style={styles.header}>
-          <IconButton icon="close" size={40} onPress={() => router.back()} accessibilityLabel="Close" />
-
-          <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>{isReply ? "Reply" : "New whisper"}</Text>
-            <Text style={styles.headerSub}>{isReply ? "Free to reply" : `Costs ${cost} coins`}</Text>
-          </View>
-
-          <GradientButton
-            label={submitting ? "Posting…" : isReply ? "Post" : `Post · ${cost}`}
-            icon="paper-plane"
-            size="sm"
-            loading={submitting || uploading}
-            disabled={!canPost || submitting || uploading || !affordable}
-            onPress={() => void submit()}
-          />
+          <Text style={styles.headerTitle}>{isReply ? "Reply" : isQuote ? "Quote whisper" : "New whisper"}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={10}
+            onPress={() => router.back()}
+            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+          >
+            <Ionicons name="close" size={22} color={COLORS.text} />
+          </Pressable>
         </View>
 
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 30 }]}
+          contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 28 }]}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          {isQuote && quoteBody && (
-            <GlassCard style={{ borderRadius: RADIUS.lg, padding: 12, borderColor: COLORS.borderStrong, backgroundColor: COLORS.cyanSoft } as object} radius={RADIUS.lg}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <Ionicons name="repeat-outline" size={14} color={COLORS.cyan} />
-                <Text style={{ color: COLORS.cyan, fontSize: 11.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6 }}>Quoting</Text>
-                <Pressable onPress={() => router.replace("/create-whisper")} hitSlop={10} style={{ marginLeft: "auto" }} accessibilityLabel="Remove quote">
-                  <Ionicons name="close-circle" size={18} color={COLORS.muted} />
+          {isQuote && quoteBody ? (
+            <View style={styles.quote}>
+              <View style={styles.quoteHead}>
+                <Ionicons name="repeat-outline" size={14} color={COLORS.purple} />
+                <Text style={styles.quoteLabel}>Quoting</Text>
+                <Pressable
+                  onPress={() => router.replace("/create-whisper")}
+                  hitSlop={10}
+                  style={styles.quoteRemove}
+                  accessibilityLabel="Remove quote"
+                >
+                  <Ionicons name="close" size={16} color={COLORS.muted} />
                 </Pressable>
               </View>
-              <Text style={{ color: COLORS.text, fontSize: 13.5, lineHeight: 18 }} numberOfLines={4}>
+              <Text style={styles.quoteBody} numberOfLines={4}>
                 {quoteBody}
               </Text>
-            </GlassCard>
-          )}
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composer}>
+            </View>
+          ) : null}
+
+          <View style={styles.composeRow}>
+            <Avatar authorId={userId ?? ""} size={40} />
             <SparkTextInput
               value={body}
-              onChangeText={(value) => setBody(value.slice(0, BODY_LIMIT))}
-              placeholder={isReply ? "Say something back…" : "Say it. Anonymously."}
+              onChangeText={(value) => {
+                setBody(value.slice(0, maxChars));
+                if (showReplaceConfirm) {
+                  setShowReplaceConfirm(false);
+                  setPendingAiText(null);
+                }
+              }}
+              placeholder={
+                isReply
+                  ? "Say something back…"
+                  : isQuote
+                    ? "Add your take..."
+                    : "Share a thought with the Whisper community..."
+              }
               placeholderTextColor={COLORS.subtle}
               multiline
               autoFocus
               keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
               style={styles.input}
             />
+          </View>
 
-            <View style={styles.counterTrack}>
-              <Animated.View style={[styles.counterFill, counterStyle]} />
-            </View>
-          </BlurView>
-
-          {!isReply ? (
+          <View style={styles.aiRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open AI Write"
-              onPress={() => {
-                vibrate("tap");
-                setAiOpen(true);
-              }}
+              accessibilityLabel="AI Write suggestion"
+              onPress={onAiWrite}
               style={({ pressed }) => [styles.aiWrite, pressed && styles.pressed]}
             >
-              <Ionicons name="sparkles-outline" size={16} color={COLORS.cyan} />
-              <Text style={styles.aiWriteText}>AI Write</Text>
+              <Ionicons name="sparkles" size={12} color="#22d3ee" />
+              <GradientText style={styles.aiWriteText} colors={["#22d3ee", "#a855f7"]}>
+                AI Write
+              </GradientText>
             </Pressable>
-          ) : null}
 
-          {image && (
-            <GlassCard style={styles.attachment} radius={RADIUS.lg}>
-              <View style={styles.attachmentInner}>
-                <Image source={{ uri: image.uri }} style={styles.preview} contentFit="cover" />
-                <View style={styles.attachmentText}>
-                  <Text style={styles.attachmentTitle}>Photo attached</Text>
-                  <Text style={styles.attachmentBody}>
-                    It will be blurred until somebody spends their one look.
-                  </Text>
-                </View>
-                <Pressable onPress={() => void discardImage()} hitSlop={10} accessibilityLabel="Remove photo">
-                  <Ionicons name="close-circle" size={20} color={COLORS.muted} />
+            {showReplaceConfirm ? (
+              <View style={styles.replacePill}>
+                <Text style={styles.replaceText}>Replace your text?</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Replace with suggestion"
+                  onPress={() => pendingAiText && applyAiSuggestion(pendingAiText)}
+                  style={styles.replaceYes}
+                >
+                  <LinearGradient
+                    colors={["#7C3AED", "#DB2777"]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.replaceYesFill}
+                  >
+                    <Text style={styles.replaceYesText}>Yes</Text>
+                  </LinearGradient>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Keep your text"
+                  onPress={() => {
+                    setShowReplaceConfirm(false);
+                    setPendingAiText(null);
+                  }}
+                  style={styles.replaceKeep}
+                >
+                  <Text style={styles.replaceKeepText}>Keep</Text>
                 </Pressable>
               </View>
-            </GlassCard>
-          )}
+            ) : null}
+          </View>
 
-          {!isReply && (
-            <>
-              <Text style={styles.sectionLabel}>Topic</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topicRow}>
-                {FEED_TOPICS.map((entry) => (
+          {!isReply ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.topicRow}
+            >
+              {FEED_TOPICS.map((entry) => {
+                const on = topic === entry.key;
+                const chip = (
+                  <View style={[styles.topicChip, on && styles.topicChipOn]}>
+                    <Text style={styles.topicEmoji}>{entry.emoji}</Text>
+                    <Text style={[styles.topicLabel, on && styles.topicLabelOn]}>{entry.label}</Text>
+                  </View>
+                );
+                return (
                   <Pressable
                     key={entry.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
                     onPress={() => {
                       vibrate("tap");
-                      setTopic(topic === entry.key ? null : entry.key);
+                      setTopic(on ? null : entry.key);
                     }}
+                    style={styles.topicHit}
                   >
-                    <TopicChip label={entry.label} active={topic === entry.key} />
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </>
-          )}
-
-          {pollOptions && (
-            <GlassCard style={styles.pollCard} radius={RADIUS.lg}>
-              <View style={styles.pollInner}>
-                <View style={styles.pollHead}>
-                  <Ionicons name="stats-chart-outline" size={16} color={COLORS.cyan} />
-                  <Text style={styles.pollTitle}>Poll</Text>
-                  <Text style={styles.pollHint}>2–{MAX_POLL_OPTIONS} options</Text>
-                </View>
-
-                {pollOptions.map((option, index) => (
-                  <View key={index} style={styles.pollRow}>
-                    <Text style={styles.pollIndex}>{index + 1}</Text>
-                    <SparkTextInput
-                      value={option}
-                      onChangeText={(value) => setPollOption(index, value)}
-                      placeholder={`Option ${index + 1}`}
-                      placeholderTextColor={COLORS.subtle}
-                      keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
-                      style={styles.pollInput}
-                    />
-                    {pollOptions.length > 2 && (
-                      <Pressable
-                        onPress={() => {
-                          vibrate("tap");
-                          removePollOption(index);
-                        }}
-                        hitSlop={10}
-                        accessibilityLabel={`Remove option ${index + 1}`}
+                    {on ? (
+                      <LinearGradient
+                        colors={["#7C3AED", "#DB2777"]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.topicChipOn}
                       >
-                        <Ionicons name="close-circle" size={18} color={COLORS.muted} />
-                      </Pressable>
+                        <Text style={styles.topicEmoji}>{entry.emoji}</Text>
+                        <Text style={[styles.topicLabel, styles.topicLabelOn]}>{entry.label}</Text>
+                      </LinearGradient>
+                    ) : (
+                      chip
                     )}
-                  </View>
-                ))}
-
-                {pollOptions.length < MAX_POLL_OPTIONS && (
-                  <Pressable
-                    onPress={() => {
-                      vibrate("tap");
-                      addPollOption();
-                    }}
-                    style={styles.pollAdd}
-                    accessibilityLabel="Add a poll option"
-                  >
-                    <Ionicons name="add-circle-outline" size={17} color={COLORS.purple} />
-                    <Text style={styles.pollAddText}>Add option</Text>
                   </Pressable>
-                )}
+                );
+              })}
+            </ScrollView>
+          ) : null}
 
-                {!pollReady && <Text style={styles.pollWarn}>A poll needs at least two options.</Text>}
+          {image ? (
+            <View style={styles.attachment}>
+              <Image source={{ uri: image.uri }} style={styles.preview} contentFit="cover" />
+              <View style={styles.attachmentText}>
+                <Text style={styles.attachmentTitle}>Photo attached</Text>
+                <Text style={styles.attachmentBody}>
+                  Everyone sees a blurred preview. Each person can open it once.
+                </Text>
               </View>
-            </GlassCard>
-          )}
-
-          <View style={styles.optionRow}>
-            <Pressable
-              onPress={() => void pickImage()}
-              style={[styles.option, image && styles.optionActive]}
-              accessibilityLabel="Add a photo"
-            >
-              <Ionicons name="image-outline" size={19} color={COLORS.cyan} />
-              <Text style={styles.optionText}>Photo</Text>
-            </Pressable>
-
-            {/* Polls are a root-post feature: the thread RPC does not compute
-                tallies for replies, so a poll down a thread would render bars
-                that never move. The server refuses it too. */}
-            {!isReply && (
               <Pressable
-                onPress={togglePoll}
-                style={[styles.option, pollOptions && styles.optionActive]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: Boolean(pollOptions) }}
-                accessibilityLabel="Add a poll"
+                onPress={() => void discardImage()}
+                hitSlop={10}
+                accessibilityLabel="Remove photo"
+                style={styles.remove}
               >
-                <Ionicons name="stats-chart-outline" size={19} color={COLORS.purple} />
-                <Text style={styles.optionText}>Poll</Text>
+                <Ionicons name="close" size={15} color={COLORS.muted} />
               </Pressable>
-            )}
+            </View>
+          ) : null}
+
+          {pollOptions ? (
+            <View style={styles.poll}>
+              {pollOptions.map((option, index) => (
+                <View key={index} style={styles.pollRow}>
+                  <SparkTextInput
+                    value={option}
+                    onChangeText={(value) => setPollOption(index, value)}
+                    placeholder={`Option ${index + 1}`}
+                    placeholderTextColor={COLORS.subtle}
+                    keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+                    style={styles.pollInput}
+                  />
+                  {pollOptions.length > 2 ? (
+                    <Pressable
+                      onPress={() => {
+                        vibrate("tap");
+                        removePollOption(index);
+                      }}
+                      hitSlop={8}
+                      accessibilityLabel={`Remove option ${index + 1}`}
+                      style={styles.remove}
+                    >
+                      <Ionicons name="close" size={14} color={COLORS.muted} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+              {pollOptions.length < MAX_POLL_OPTIONS ? (
+                <Pressable
+                  onPress={() => {
+                    vibrate("tap");
+                    addPollOption();
+                  }}
+                  style={styles.pollAdd}
+                  accessibilityLabel="Add a poll option"
+                >
+                  <Ionicons name="add" size={14} color={COLORS.purple} />
+                  <Text style={styles.pollAddText}>Add option</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
+          <View style={styles.toolbar}>
+            <View style={styles.tools}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Attach a photo"
+                disabled={uploading}
+                onPress={() => void pickImage()}
+                style={({ pressed }) => [
+                  styles.tool,
+                  image && styles.toolOn,
+                  pressed && styles.pressed,
+                  uploading && styles.disabled,
+                ]}
+              >
+                <Ionicons name="image-outline" size={16} color={image ? COLORS.purple : COLORS.muted} />
+              </Pressable>
+              {!isReply ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add a poll"
+                  accessibilityState={{ selected: Boolean(pollOptions) }}
+                  onPress={togglePoll}
+                  style={({ pressed }) => [styles.tool, pollOptions && styles.toolOn, pressed && styles.pressed]}
+                >
+                  <Ionicons name="list-outline" size={16} color={pollOptions ? COLORS.purple : COLORS.muted} />
+                </Pressable>
+              ) : null}
+              {!isReply ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Mark as featured"
+                  accessibilityState={{ selected: featured }}
+                  onPress={() => {
+                    vibrate("tap");
+                    if (!verified) {
+                      showToast("Featured placement is a verified privilege.", { variant: "subtle" });
+                      return;
+                    }
+                    setFeatured((current) => !current);
+                  }}
+                  style={({ pressed }) => [styles.tool, featured && styles.toolOn, pressed && styles.pressed]}
+                >
+                  <Ionicons name={featured ? "diamond" : "diamond-outline"} size={16} color={featured ? COLORS.purple : COLORS.muted} />
+                </Pressable>
+              ) : null}
+              <Text style={[styles.count, remaining === 0 && styles.countOver]}>{remaining}</Text>
+            </View>
 
             <Pressable
-              onPress={() => setTopicsOpen(true)}
-              style={styles.option}
-              accessibilityLabel="More options"
+              accessibilityRole="button"
+              accessibilityLabel={postLabel}
+              disabled={postDisabled}
+              onPress={() => void submit()}
+              style={[styles.postHit, postDisabled && styles.disabled]}
             >
-              <Ionicons name="ellipsis-horizontal" size={19} color={COLORS.muted} />
-              <Text style={styles.optionText}>More</Text>
+              <LinearGradient
+                colors={["#7C3AED", "#DB2777"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.postBtn}
+              >
+                <Ionicons name="paper-plane" size={15} color="#ffffff" />
+                <Text style={styles.postText}>{postLabel}</Text>
+                {!submitting ? <Ionicons name="lock-closed" size={13} color="#ffffff" /> : null}
+              </LinearGradient>
             </Pressable>
           </View>
 
-          <GlassCard style={styles.anonCard} radius={RADIUS.lg}>
-            <View style={styles.anonInner}>
-              <View style={styles.anonIcon}>
-                <Ionicons name="eye-off-outline" size={18} color={COLORS.text} />
-              </View>
-              <View style={styles.anonText}>
-                <Text style={styles.anonTitle}>Post anonymously</Text>
-                <Text style={styles.anonBody}>
-                  Always on. Your name, email and photo never appear with a whisper.
-                </Text>
-              </View>
-              <Switch
-                value={anonymous}
-                onValueChange={() => {
-                  vibrate("warning");
-                  showToast("Anonymous is the only option here — that's the point.", { variant: "subtle" });
-                }}
-                trackColor={{ false: FILLS[2], true: COLORS.cyan }}
-                thumbColor={COLORS.text}
-                disabled
-              />
-            </View>
-          </GlassCard>
-
-          {topicLabel && (
-            <View style={styles.voiceHint}>
-              <Ionicons
-                name={topicLabel.icon as keyof typeof Ionicons.glyphMap}
-                size={14}
-                color={COLORS.cyan}
-              />
-              <Text style={styles.voiceHintText}>Posting to {topicLabel.label}.</Text>
-            </View>
-          )}
-
-          <Text style={styles.footer}>
-            {isReply
-              ? "Replies are free and anonymous."
-              : `Posting costs ${cost} coins · your balance is ${formatCoins(balance ?? 0)}`}
+          <Text style={styles.foot}>
+            Your Whisper link is attached automatically.{" "}
+            <Text style={styles.footLink}>{linkLabel}</Text>
           </Text>
-
-          {/* Voice notes are deliberately not offered here. `public_feed_posts`
-              has no audio column — the feed is text, a photo or a poll — and the
-              `voice-messages` bucket is scoped to conversations by its own
-              storage policies, which parse the conversation id out of the
-              object's first path segment. Recording one here would produce an
-              upload with nowhere to live. They are sent from a chat, where the
-              schema does store them. */}
-          <Text style={styles.footerNote}>Voice notes are sent from a chat, where they play once.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <WhispersAi showLauncher={false} open={aiOpen} onOpenChange={setAiOpen} />
-
-      <Sheet visible={topicsOpen} onClose={() => setTopicsOpen(false)} title="Post options">
-        <View style={{ paddingBottom: 10 }}>
-          <SheetRow
-            icon="image-outline"
-            label="Add a photo"
-            detail="View-once, blurred until opened"
-            onPress={() => {
-              setTopicsOpen(false);
-              void pickImage();
-            }}
-          />
-          <SheetRow
-            icon="pricetag-outline"
-            label="Clear topic"
-            detail={topicLabel ? `Currently ${topicLabel.label}` : "No topic set"}
-            onPress={() => {
-              setTopic(null);
-              setTopicsOpen(false);
-            }}
-          />
-          <SheetRow
-            icon="trash-outline"
-            label="Discard draft"
-            danger
-            onPress={() => {
-              setTopicsOpen(false);
-              setBody("");
-              void discardImage();
-            }}
-          />
-        </View>
-      </Sheet>
     </Screen>
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  flex: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: GLASS.border,
-  },
-  headerText: { flex: 1 },
-  headerTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-  headerSub: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
+const makeStyles = () =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 18,
+      paddingTop: 8,
+      paddingBottom: 12,
+    },
+    headerTitle: { color: COLORS.text, fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
+    close: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pressed: { opacity: 0.72 },
+    disabled: { opacity: 0.5 },
 
-  scroll: { padding: 16, gap: 14, flexGrow: 1 },
-  composer: {
-    flexGrow: 1,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: GLASS.card.bg,
-    padding: 14,
-    overflow: "hidden",
-  },
-  input: {
-    color: COLORS.text,
-    fontSize: 17,
-    lineHeight: 24,
-    flex: 1,
-    minHeight: 130,
-    textAlignVertical: "top",
-  },
-  counterTrack: {
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: FILLS[2],
-    marginTop: 12,
-    overflow: "hidden",
-  },
-  counterFill: { height: 3, borderRadius: 2 },
-  aiWrite: {
-    alignSelf: "center",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: GLASS.buttonSecondary.border,
-    backgroundColor: GLASS.buttonSecondary.bg,
-  },
-  aiWriteText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "800" },
-  pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
+    scroll: { paddingHorizontal: 18, paddingTop: 6 },
+    quote: {
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+      padding: 12,
+      marginBottom: 14,
+    },
+    quoteHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
+    quoteLabel: {
+      color: COLORS.purple,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.4,
+      textTransform: "uppercase",
+    },
+    quoteRemove: { marginLeft: "auto" },
+    quoteBody: { color: COLORS.text, fontSize: 13.5, lineHeight: 18 },
 
-  attachment: {},
-  attachmentInner: { flexDirection: "row", alignItems: "center", gap: 12 },
-  preview: { width: 58, height: 58, borderRadius: RADIUS.md },
-  attachmentText: { flex: 1 },
-  attachmentTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
-  attachmentBody: { color: COLORS.muted, fontSize: 11.5, marginTop: 3, lineHeight: 16 },
+    composeRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    input: {
+      flex: 1,
+      minHeight: 108,
+      color: COLORS.text,
+      fontSize: 15,
+      lineHeight: 22,
+      paddingTop: 8,
+      textAlignVertical: "top",
+    },
 
-  sectionLabel: {
-    color: COLORS.muted,
-    fontSize: 11.5,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginBottom: -4,
-  },
-  topicRow: { gap: 8, paddingVertical: 4 },
+    aiRow: {
+      marginTop: 6,
+      marginLeft: 52,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 8,
+    },
+    aiWrite: {
+      flexGrow: 0,
+      flexShrink: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      height: 30,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+    },
+    aiWriteText: { fontSize: 11, fontWeight: "700", letterSpacing: 0.2 },
+    replacePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingLeft: 10,
+      paddingRight: 4,
+      paddingVertical: 4,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(16,16,24,0.92)" : "#ffffff",
+    },
+    replaceText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "600" },
+    replaceYes: { borderRadius: 999, overflow: "hidden" },
+    replaceYesFill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+    replaceYesText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
+    replaceKeep: {
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+      borderRadius: 999,
+      backgroundColor: FILLS[2],
+    },
+    replaceKeepText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "600" },
 
-  optionRow: { flexDirection: "row", gap: 10 },
-  optionActive: { borderColor: COLORS.cyan, backgroundColor: COLORS.cyanSoft },
-  pollCard: { marginTop: 14 },
-  pollInner: { padding: 14 },
-  pollHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
-  pollTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800", flex: 1 },
-  pollHint: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "600" },
-  pollRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: 12,
-    marginBottom: 8,
-    backgroundColor: FILLS[0],
-  },
-  pollIndex: { color: COLORS.subtle, fontSize: 12, fontWeight: "800", width: 12, textAlign: "center" },
-  pollInput: { flex: 1, color: COLORS.text, fontSize: 14, paddingVertical: 11 },
-  pollAdd: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 6 },
-  pollAddText: { color: COLORS.purple, fontSize: 13, fontWeight: "700" },
-  pollWarn: { color: COLORS.warning, fontSize: 12, marginTop: 2 },
-  option: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: RADIUS.pill,
-    backgroundColor: FILLS[1],
-    borderWidth: 1,
-    borderColor: GLASS.border,
-  },
-  optionText: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
+    topicRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingTop: 14,
+      paddingBottom: 2,
+      paddingRight: 8,
+    },
+    topicHit: { flexGrow: 0, flexShrink: 0 },
+    topicChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      height: 32,
+      paddingHorizontal: 11,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+    },
+    topicChipOn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      height: 32,
+      paddingHorizontal: 11,
+      borderRadius: 999,
+    },
+    topicEmoji: { fontSize: 13, lineHeight: 16 },
+    topicLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
+    topicLabelOn: { color: "#ffffff" },
 
-  anonCard: {},
-  anonInner: { flexDirection: "row", alignItems: "center", gap: 12 },
-  anonIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
-    backgroundColor: COLORS.cyanSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  anonText: { flex: 1 },
-  anonTitle: { color: COLORS.text, fontSize: 14.5, fontWeight: "800" },
-  anonBody: { color: COLORS.muted, fontSize: 11.5, marginTop: 2, lineHeight: 16 },
+    attachment: {
+      marginTop: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 10,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+    },
+    preview: { width: 44, height: 44, borderRadius: 10 },
+    attachmentText: { flex: 1, minWidth: 0 },
+    attachmentTitle: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
+    attachmentBody: { color: COLORS.muted, fontSize: 11, lineHeight: 15, marginTop: 2 },
+    remove: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: FILLS[2],
+    },
 
-  voiceHint: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
-  voiceHintText: { color: COLORS.subtle, fontSize: 12, textAlign: "center" },
-  footer: { color: COLORS.subtle, fontSize: 12, textAlign: "center", marginTop: 4 },
-  footerNote: { color: COLORS.subtle, fontSize: 11, textAlign: "center", opacity: 0.75 },
-});
+    poll: { marginTop: 12, gap: 6 },
+    pollRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    pollInput: {
+      flex: 1,
+      minHeight: 40,
+      paddingHorizontal: 12,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+      color: COLORS.text,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+    pollAdd: {
+      alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      height: 32,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+    },
+    pollAddText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
+
+    toolbar: {
+      marginTop: 16,
+      paddingTop: 12,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: GLASS.border,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+    tool: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
+    },
+    toolOn: {
+      backgroundColor: "rgba(168,85,247,0.16)",
+      borderColor: "rgba(168,85,247,0.38)",
+    },
+    count: {
+      marginLeft: 4,
+      minWidth: 28,
+      color: COLORS.muted,
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    countOver: { color: COLORS.danger },
+    postHit: { flexGrow: 0, flexShrink: 0, borderRadius: 16, overflow: "hidden" },
+    postBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      height: 42,
+      paddingHorizontal: 16,
+      borderRadius: 16,
+    },
+    postText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
+    foot: {
+      marginTop: 10,
+      color: COLORS.muted,
+      fontSize: 11,
+      lineHeight: 16,
+    },
+    footLink: { color: COLORS.purple, fontWeight: "700" },
+  });

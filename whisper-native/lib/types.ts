@@ -34,6 +34,10 @@ export type FeedPost = {
 
   /** `'user'` or `'whisper_creator'`. Written by the database only. */
   author_role?: string | null;
+  /** Live verification flag from `public_feed_page` / `public_feed_thread`. */
+  author_verified?: boolean | null;
+  /** Set by a verified author. The feed readers return it beside the badge. */
+  featured?: boolean | null;
 
   /** Client-only: a row the composer put on screen before the server confirmed. */
   send_state?: "sending" | "failed";

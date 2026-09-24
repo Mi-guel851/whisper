@@ -67,10 +67,55 @@ type FriendSort = "online" | "recent" | "name";
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: "discover", label: "Discover", icon: "compass-outline" },
-  { key: "active", label: "Active", icon: "flash-outline" },
+  { key: "active", label: "Active", icon: "pulse-outline" },
   { key: "requests", label: "Requests", icon: "mail-outline" },
   { key: "friends", label: "Friends", icon: "people-outline" },
 ];
+
+/** Soft header light on a near-black canvas — the web hub's aurora, not a painted slab. */
+function FriendsAurora() {
+  if (GLASS.tint !== "dark") return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: "#050508" }]} />
+      <View style={aurora.cyan} />
+      <View style={aurora.purple} />
+      <View style={aurora.pink} />
+      <BlurView intensity={46} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={aurora.veil} />
+    </View>
+  );
+}
+
+const aurora = StyleSheet.create({
+  cyan: {
+    position: "absolute",
+    top: -96,
+    left: -80,
+    width: 340,
+    height: 250,
+    borderRadius: 170,
+    backgroundColor: "rgba(34,211,238,0.22)",
+  },
+  purple: {
+    position: "absolute",
+    top: -70,
+    right: -50,
+    width: 320,
+    height: 230,
+    borderRadius: 160,
+    backgroundColor: "rgba(168,85,247,0.26)",
+  },
+  pink: {
+    position: "absolute",
+    top: 36,
+    left: "28%",
+    width: 180,
+    height: 130,
+    borderRadius: 90,
+    backgroundColor: "rgba(236,72,153,0.12)",
+  },
+  veil: { position: "absolute", top: 0, left: 0, right: 0, height: 340 },
+});
 
 function friendsSince(createdAt: string): string {
   const at = new Date(createdAt);
@@ -125,6 +170,15 @@ export default function Friends() {
   const [tab, setTab] = useState<Tab>(
     TABS.some((entry) => entry.key === params.tab) ? (params.tab as Tab) : "discover"
   );
+
+  /* Discover (and Settings) push `/friends?tab=…`. The screen often stays
+     mounted, so the first-render default would ignore a later tab. */
+  useEffect(() => {
+    const requested = typeof params.tab === "string" ? params.tab : undefined;
+    if (requested && TABS.some((entry) => entry.key === requested)) {
+      setTab(requested as Tab);
+    }
+  }, [params.tab]);
 
   const [loading, setLoading] = useState(true);
   const [friends, setFriends] = useState<FriendRow[]>([]);
@@ -647,22 +701,8 @@ export default function Friends() {
   };
 
   return (
-    <Screen edges={["top", "left", "right"]}>
+    <Screen edges={["top", "left", "right"]} ambient={<FriendsAurora />}>
       <View style={styles.hero}>
-        <LinearGradient
-          colors={["rgba(13, 81, 111, 0.92)", "rgba(37, 31, 91, 0.95)", "rgba(9, 10, 34, 0.98)"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <BlurView
-          intensity={GLASS.blurIntensity}
-          tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={styles.heroGlowLeft} />
-        <View style={styles.heroGlowRight} />
         <View style={styles.heroTop}>
           <Pressable
             onPress={() => {
@@ -677,14 +717,18 @@ export default function Friends() {
             <Ionicons name="chevron-back" size={22} color={COLORS.text} />
           </Pressable>
           <View style={styles.heroTopSpacer} />
-          <GradientButton
-            label="Invite"
-            icon="share-outline"
-            variant="glass"
-            size="sm"
-            onPress={() => void invite()}
-            style={styles.inviteButton}
-          />
+          <Pressable
+            onPress={() => {
+              vibrate();
+              void invite();
+            }}
+            style={({ pressed }) => [styles.inviteButton, pressed && { opacity: 0.75 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Invite someone to Whisper"
+          >
+            <Ionicons name="person-add-outline" size={15} color={COLORS.text} />
+            <Text style={styles.inviteText}>Invite</Text>
+          </Pressable>
           {myBlocked.length > 0 ? (
             <Pressable
               onPress={() => {
@@ -705,12 +749,12 @@ export default function Friends() {
 
         <View style={styles.heroIdentity}>
           <LinearGradient
-            colors={["#20D9F4", "#7D5CFF", "#E84BA7"]}
+            colors={["#7C3AED", "#A855F7", "#DB2777"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.heroIcon}
           >
-            <Ionicons name="people" size={31} color={COLORS.contrast} />
+            <Ionicons name="people" size={21} color="#ffffff" />
           </LinearGradient>
           <View style={styles.heroCopy}>
             <Text style={styles.heroTitle}>Friends</Text>
@@ -740,7 +784,12 @@ export default function Friends() {
       </View>
 
       <View style={styles.controlDeck}>
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+        <BlurView
+          intensity={52}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={[StyleSheet.absoluteFill, { backgroundColor: GLASS.tint === "dark" ? "rgba(16,16,22,0.72)" : "rgba(255,255,255,0.82)" }]}
+        />
         <SearchField
           value={tab === "friends" ? friendQuery : searchQuery}
           onChangeText={tab === "friends" ? setFriendQuery : setSearchQuery}
@@ -769,20 +818,20 @@ export default function Friends() {
                   vibrate();
                   setTab(key);
                 }}
-                style={styles.tab}
+                style={[styles.tab, on && styles.tabOn]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
                 {on ? (
                   <LinearGradient
-                    colors={["#A34DEB", "#E044A8"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
+                    colors={["#7C3AED", "#DB2777"]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
                     style={styles.tabGradient}
                   />
                 ) : null}
-                <Ionicons name={icon} size={15} color={on ? "#ffffff" : COLORS.subtle} />
-                <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{label}</Text>
+                <Ionicons name={icon} size={14} color={on ? "#ffffff" : COLORS.subtle} />
+                <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
                 {key === "requests" && requestCount > 0 ? (
                   <View style={styles.tabBadge}>
                     <Text style={styles.tabBadgeText}>{requestCount}</Text>
@@ -804,22 +853,23 @@ export default function Friends() {
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrap}>
               <Text style={styles.sectionTitle}>All friends</Text>
-              <View style={styles.countPill}>
-                <Text style={styles.countPillText}>{visibleFriends.length}</Text>
-              </View>
+              <Text style={styles.sectionCount}>
+                {visibleFriends.length} {visibleFriends.length === 1 ? "friend" : "friends"}
+              </Text>
             </View>
-            <Pressable
-              onPress={() => {
-                vibrate();
-                setManageMode((current) => !current);
-              }}
-              style={styles.manageButton}
-              accessibilityRole="button"
-              accessibilityLabel={manageMode ? "Done managing friends" : "Manage friends"}
-            >
-              <Ionicons name={manageMode ? "checkmark" : "options-outline"} size={16} color={COLORS.cyan} />
-              <Text style={styles.manageText}>{manageMode ? "Done" : "Manage"}</Text>
-            </Pressable>
+            {liveFriends.length > 0 ? (
+              <Pressable
+                onPress={() => {
+                  vibrate();
+                  setManageMode((current) => !current);
+                }}
+                style={styles.manageButton}
+                accessibilityRole="button"
+                accessibilityLabel={manageMode ? "Done managing friends" : "Manage friends"}
+              >
+                <Text style={styles.manageText}>{manageMode ? "Done" : "Manage"}</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <View style={styles.filterRow}>
@@ -840,7 +890,6 @@ export default function Friends() {
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  {option.key === "online" ? <View style={[styles.filterDot, selected && styles.filterDotOn]} /> : null}
                   <Text style={[styles.filterText, selected && styles.filterTextOn]}>{option.label}</Text>
                 </Pressable>
               );
@@ -886,17 +935,17 @@ export default function Friends() {
                       accessibilityLabel={`Open your chat with ${anonymousDisplayName(item.friend_id)}`}
                     >
                       <View>
-                        <Avatar authorId={item.friend_id} size={52} imageUrl={item.friend?.avatar_url} />
+                        <Avatar authorId={item.friend_id} size={40} imageUrl={item.friend?.avatar_url} />
                         {online ? <View style={styles.onlineDot} /> : null}
                       </View>
                       <View style={styles.friendRowText}>
-                        <AnonName userId={item.friend_id} style={styles.friendRowName} />
-                        <View style={styles.friendMetaLine}>
-                          {online ? <View style={styles.friendOnlineDot} /> : null}
-                          <Text style={[styles.friendRowSub, online && styles.friendRowOnline]} numberOfLines={1}>
-                            {online ? "Active now" : friendsSince(item.created_at)}
-                          </Text>
+                        <View style={styles.friendNameRow}>
+                          <AnonName userId={item.friend_id} style={styles.friendRowName} />
+                          {verifiedIds.has(item.friend_id) ? <VerifiedBadge size={14} /> : null}
                         </View>
+                        <Text style={[styles.friendRowSub, online && styles.friendRowOnline]} numberOfLines={1}>
+                          {online ? "Active now" : friendsSince(item.created_at)}
+                        </Text>
                         {online ? <Text style={styles.friendRowDate}>{friendsSince(item.created_at)}</Text> : null}
                       </View>
                     </Pressable>
@@ -920,12 +969,12 @@ export default function Friends() {
                           accessibilityLabel={`Message ${anonymousDisplayName(item.friend_id)}`}
                         >
                           <LinearGradient
-                            colors={["#24D8F0", "#7962F7"]}
+                            colors={["#A855F7", "#DB2777"]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                             style={styles.messageCircleGradient}
                           >
-                            <Ionicons name="chatbubble-ellipses-outline" size={19} color={COLORS.contrast} />
+                            <Ionicons name="chatbubble" size={16} color="#ffffff" />
                           </LinearGradient>
                         </Pressable>
                         <Pressable
@@ -934,7 +983,7 @@ export default function Friends() {
                           accessibilityRole="button"
                           accessibilityLabel={`More options for ${anonymousDisplayName(item.friend_id)}`}
                         >
-                          <Ionicons name="ellipsis-horizontal" size={19} color={COLORS.muted} />
+                          <Ionicons name="ellipsis-vertical" size={16} color={COLORS.muted} />
                         </Pressable>
                       </View>
                     )}
@@ -1177,7 +1226,7 @@ export default function Friends() {
         <FlatList
           data={visiblePeople}
           keyExtractor={(row) => row.id}
-          contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
+          contentContainerStyle={[styles.discoverList, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListHeaderComponent={
             <View style={styles.discoverHeader}>
               {!searching ? (
@@ -1248,10 +1297,10 @@ export default function Friends() {
             )
           }
           ListFooterComponent={
-            <View style={styles.discoverFooter}>
-              {hasMorePeople ? (
+            hasMorePeople ? (
+              <View style={styles.discoverFooter}>
                 <GradientButton
-                  label="Show more"
+                  label="Show more people"
                   variant="glass"
                   loading={discoverLoading}
                   onPress={() => {
@@ -1259,30 +1308,15 @@ export default function Friends() {
                   }}
                   style={styles.moreBtn}
                 />
-              ) : null}
-              <View style={styles.addRow}>
-                <SearchField
-                  value={handle}
-                  onChangeText={setHandle}
-                  placeholder="Add by @username"
-                />
-                <GradientButton
-                  label="Add"
-                  icon="person-add-outline"
-                  size="sm"
-                  disabled={!handle.trim()}
-                  onPress={() => void addByHandle()}
-                  style={styles.addBtn}
-                />
               </View>
-            </View>
+            ) : null
           }
           renderItem={({ item, index }) => {
             const online = onlineIds.has(item.id);
             return (
               <View style={[styles.discoverPersonRow, index === 0 && styles.discoverPersonRowFirst, index === visiblePeople.length - 1 && styles.discoverPersonRowLast]}>
                 <View>
-                  <Avatar authorId={item.id} size={48} imageUrl={item.avatar_url} />
+                  <Avatar authorId={item.id} size={40} imageUrl={item.avatar_url} />
                   {online ? <View style={styles.discoverOnlineDot} /> : null}
                 </View>
                 <View style={styles.personText}>
@@ -1321,7 +1355,7 @@ export default function Friends() {
                     accessibilityRole="button"
                     accessibilityLabel={`More options for ${anonymousDisplayName(item.id)}`}
                   >
-                    <Ionicons name="ellipsis-vertical" size={18} color={COLORS.muted} />
+                    <Ionicons name="ellipsis-vertical" size={16} color={COLORS.muted} />
                   </Pressable>
                 </View>
               </View>
@@ -1780,14 +1814,8 @@ const makeStyles = () => {
   const isDark = GLASS.tint === "dark";
   return StyleSheet.create({
   hero: {
-    minHeight: 219,
-    marginHorizontal: -16,
-    marginBottom: 0,
-    padding: 17,
-    borderRadius: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: GLASS.border,
-    overflow: "hidden",
+    paddingTop: 4,
+    paddingBottom: 2,
   },
   heroGlowLeft: {
     position: "absolute",
@@ -1810,16 +1838,27 @@ const makeStyles = () => {
   heroTop: { flexDirection: "row", alignItems: "center", minHeight: 40, gap: 9 },
   heroTopSpacer: { flex: 1 },
   backButton: {
-    width: 39,
-    height: 39,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: GLASS.buttonSecondary.border,
+    borderColor: isDark ? "rgba(255,255,255,0.1)" : GLASS.buttonSecondary.border,
   },
-  inviteButton: { minWidth: 91 },
+  inviteButton: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: isDark ? "rgba(139,92,246,0.12)" : GLASS.buttonSecondary.bg,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(168,85,247,0.32)" : GLASS.border,
+  },
+  inviteText: { color: COLORS.text, fontSize: 12.5, fontWeight: "800" },
   heroBlockedButton: {
     width: 39,
     height: 39,
@@ -1830,98 +1869,106 @@ const makeStyles = () => {
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
   },
-  heroIdentity: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 20 },
+  heroIdentity: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 },
   heroIcon: {
-    width: 62,
-    height: 62,
-    borderRadius: 20,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    ...CARD_SHADOW,
   },
-  heroCopy: { flex: 1, gap: 4 },
-  heroTitle: { color: COLORS.text, fontSize: 31, lineHeight: 36, fontWeight: "900", letterSpacing: -0.7 },
-  heroSubtitle: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
-  statsRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 23 },
+  heroCopy: { flex: 1, gap: 2 },
+  heroTitle: { color: COLORS.text, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -0.6 },
+  heroSubtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+  statsRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7, marginTop: 16 },
   statChip: {
     flexGrow: 0,
     flexShrink: 0,
-    minHeight: 40,
+    height: 32,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     borderRadius: 999,
-    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : GLASS.buttonSecondary.bg,
+    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: GLASS.border,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
   },
   statChipActive: { backgroundColor: "rgba(139,92,246,0.14)", borderColor: "rgba(168,85,247,0.45)" },
   statDot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
-  statValue: { color: COLORS.text, fontSize: 15, lineHeight: 18, fontWeight: "900" },
-  statLabel: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
+  statValue: { color: COLORS.text, fontSize: 13.5, lineHeight: 16, fontWeight: "800" },
+  statLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
   controlDeck: {
     gap: 10,
-    marginHorizontal: -16,
-    marginBottom: 0,
-    paddingHorizontal: 30,
-    paddingTop: 16,
-    paddingBottom: 20,
-    borderRadius: 0,
-    backgroundColor: isDark ? "rgba(24,25,31,0.96)" : GLASS.header.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: GLASS.border,
+    marginTop: 16,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
     overflow: "hidden",
   },
-  friendSearch: { minHeight: 47, borderRadius: 999 },
+  friendSearch: { minHeight: 46, borderRadius: 999 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 12 },
   title: { color: COLORS.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
 
   tabs: {
     flexDirection: "row",
-    gap: 3,
-    padding: 3,
-    borderRadius: RADIUS.md,
-    backgroundColor: isDark ? "rgba(10,11,15,0.34)" : GLASS.buttonSecondary.bg,
-    borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.04)" : GLASS.border,
-    marginBottom: 0,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 4,
   },
   tab: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
-    minHeight: 42,
-    paddingVertical: 5,
-    paddingHorizontal: 0,
-    borderRadius: RADIUS.xl,
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 999,
     overflow: "hidden",
   },
-  tabGradient: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.xl },
-  tabOn: { backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
-  tabLabel: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "800" },
+  tabOn: { paddingHorizontal: 14 },
+  tabGradient: { ...StyleSheet.absoluteFillObject, borderRadius: 999 },
+  tabLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "700" },
   tabLabelOn: { color: COLORS.text },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 7, marginBottom: 11, paddingHorizontal: 3 },
-  sectionTitleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900", letterSpacing: -0.2 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 10, paddingHorizontal: 2 },
+  sectionTitleWrap: { flexDirection: "row", alignItems: "baseline", gap: 8, flex: 1, minWidth: 0 },
+  sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
+  sectionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", letterSpacing: 0.8, textTransform: "uppercase" },
   countPill: { minWidth: 25, height: 23, paddingHorizontal: 7, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   countPillText: { color: COLORS.text, fontSize: 12, fontWeight: "900" },
-  manageButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 5, paddingHorizontal: 5 },
-  manageText: { color: COLORS.cyan, fontSize: 13, fontWeight: "800" },
+  manageButton: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 999 },
+  manageText: { color: COLORS.purple, fontSize: 13, fontWeight: "800" },
   manageHint: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginHorizontal: 4, marginBottom: 10 },
   filterRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
-  filterPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-  filterPillOn: { backgroundColor: COLORS.cyanSoft, borderColor: GLASS.borderStrong },
-  filterText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "800" },
+  filterPill: {
+    height: 28,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+  },
+  filterPillOn: { backgroundColor: "rgba(168,85,247,0.14)", borderColor: "rgba(168,85,247,0.4)" },
+  filterText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   filterTextOn: { color: COLORS.text },
   filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
   filterDotOn: { backgroundColor: COLORS.success, shadowColor: COLORS.success, shadowOpacity: 0.85, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   friendScroll: { flex: 1, minHeight: 0 },
   friendScrollContent: { paddingBottom: TAB_BAR_SPACE + 26 },
-  friendListCard: { overflow: "hidden", borderRadius: 22, backgroundColor: GLASS.card.bg, borderWidth: 1, borderColor: GLASS.card.border, ...CARD_SHADOW },
+  friendListCard: {
+    overflow: "hidden",
+    borderRadius: 22,
+    backgroundColor: isDark ? "rgba(18,18,24,0.92)" : GLASS.card.bg,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.card.border,
+  },
   friendRow: { minHeight: 98, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 13, borderBottomWidth: 1, borderBottomColor: GLASS.border },
   friendRowLast: { borderBottomWidth: 0 },
   friendRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
@@ -1965,9 +2012,18 @@ const makeStyles = () => {
     paddingBottom: 5,
   },
   menuFooterText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
-  messageCircle: { width: 43, height: 43, borderRadius: 22, overflow: "hidden" },
+  messageCircle: { width: 38, height: 38, borderRadius: 19, overflow: "hidden" },
   messageCircleGradient: { flex: 1, alignItems: "center", justifyContent: "center" },
-  menuCircle: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+  menuCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+  },
   removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: COLORS.dangerSoft },
   removeFriendText: { color: COLORS.danger, fontSize: 11.5, fontWeight: "800" },
   rosterEmpty: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 9 },
@@ -1997,16 +2053,15 @@ const makeStyles = () => {
   },
   tabBadgeText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
 
-  list: { gap: 10 },
+  list: { gap: 8 },
   card: {
     padding: 12,
     gap: 10,
-    borderRadius: RADIUS.lg,
-    backgroundColor: GLASS.background,
+    borderRadius: 18,
+    backgroundColor: isDark ? "rgba(18,18,24,0.92)" : GLASS.card.bg,
     borderWidth: 1,
-    borderColor: GLASS.border,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
     overflow: "hidden",
-    ...CARD_SHADOW,
   },
 
   blockedButton: {
@@ -2068,65 +2123,82 @@ const makeStyles = () => {
   activeHeaderSub: { color: COLORS.muted, fontSize: 12, fontWeight: "700", marginTop: 2 },
   findMatchLink: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong, backgroundColor: COLORS.cyanSoft },
   findMatchLinkText: { color: COLORS.cyan, fontSize: 12, fontWeight: "800" },
-  findPeopleHeader: { paddingHorizontal: 3, marginBottom: -8 },
+  findPeopleHeader: { paddingHorizontal: 2, marginBottom: 2 },
   requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
   requestSectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
   requestSectionLine: { flex: 1, height: 1, backgroundColor: GLASS.border },
-  discoverHeader: { gap: 18, marginBottom: 10 },
-  discoverSectionHeader: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 3 },
-  discoverSectionTitle: { color: COLORS.muted, fontSize: 13, fontWeight: "900", letterSpacing: 1.1, textTransform: "uppercase" },
-  discoverSectionCount: { color: COLORS.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 },
+  discoverHeader: { gap: 14, marginBottom: 8 },
+  discoverList: { paddingTop: 8 },
+  discoverSectionHeader: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 2, marginTop: 4 },
+  discoverSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
+  discoverSectionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 },
   discoverLoading: { padding: 30, alignItems: "center" },
   discoverFooter: { paddingBottom: TAB_BAR_SPACE + 24 },
   discoverPeopleList: { overflow: "hidden", borderRadius: RADIUS.xl, borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.card.bg },
   discoverPersonRow: {
-    minHeight: 82,
+    minHeight: 72,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 13,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: GLASS.border,
-    borderBottomWidth: 1,
-    borderBottomColor: GLASS.border,
-    backgroundColor: GLASS.card.bg,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    backgroundColor: isDark ? "rgba(18,18,24,0.92)" : GLASS.card.bg,
   },
-  discoverPersonRowFirst: { borderTopWidth: 1, borderTopColor: GLASS.border, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
-  discoverPersonRowLast: { borderBottomLeftRadius: RADIUS.xl, borderBottomRightRadius: RADIUS.xl },
+  discoverPersonRowFirst: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+  },
+  discoverPersonRowLast: {
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
   discoverRowActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  discoverAddButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  discoverMenuButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: isDark ? "rgba(255,255,255,0.04)" : GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
+  discoverAddButton: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  discoverMenuButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+  },
   discoverOnlineDot: { position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.success },
 
   radarCard: {
-    minHeight: 92,
+    minHeight: 84,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: RADIUS.xl,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: GLASS.background,
+    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    backgroundColor: isDark ? "rgba(18,18,24,0.88)" : GLASS.card.bg,
     gap: 12,
     overflow: "hidden",
   },
-  radarGlow: { position: "absolute", right: -65, bottom: -65, width: 170, height: 170, borderRadius: 85, backgroundColor: "rgba(34,211,238,0.18)" },
+  radarGlow: { position: "absolute", right: -50, bottom: -56, width: 140, height: 140, borderRadius: 70, backgroundColor: "rgba(34,211,238,0.12)" },
   radarIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     backgroundColor: "rgba(34,211,238,0.12)",
     borderWidth: 1,
-    borderColor: "rgba(34,211,238,0.3)",
+    borderColor: "rgba(34,211,238,0.28)",
     alignItems: "center",
     justifyContent: "center",
   },
   radarCopy: { flex: 1, minWidth: 0, gap: 3 },
-  radarTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-  radarSub: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16 },
-  radarScanButton: { minWidth: 78 },
+  radarTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+  radarSub: { color: COLORS.muted, fontSize: 12, lineHeight: 16 },
+  radarScanButton: { minWidth: 78, height: 36 },
   radarSweepWrap: { alignItems: "center", justifyContent: "center", gap: 7 },
   radarSweep: { width: 106, height: 106, borderRadius: 53, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(34,211,238,0.06)", borderWidth: 1, borderColor: "rgba(34,211,238,0.35)" },
   radarRing: { position: "absolute", borderRadius: 999, borderWidth: 1, borderColor: "rgba(34,211,238,0.22)" },
@@ -2157,5 +2229,22 @@ const makeStyles = () => {
   matchEmptyDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", maxWidth: 240 },
   scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
   scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  });
+};
+center", maxWidth: 240 },
+  scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
+  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  });
+};
+: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
+  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  });
+};
+center", maxWidth: 240 },
+  scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
+  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  });
+};
+t: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
   });
 };

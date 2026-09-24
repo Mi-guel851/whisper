@@ -98,7 +98,7 @@ export function GlanceStats({ userId }: { userId: string }) {
             <Ionicons name={tile.icon} size={12} color={COLORS.subtle} />
             <Text style={styles.tileLabel} numberOfLines={1}>{tile.label}</Text>
           </View>
-          <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>{tile.value}</Text>
+          <Text allowFontScaling={false} style={styles.tileValue} numberOfLines={1}>{tile.value}</Text>
           <Text style={styles.tileDelta} numberOfLines={1}>{tile.delta}</Text>
         </BlurView>
       ))}

@@ -2,10 +2,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
-  GestureResponderEvent,
   Modal,
   Pressable,
   RefreshControl,
@@ -16,9 +15,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { SearchField } from "@/components/Input";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState, Screen } from "@/components/Screen";
@@ -100,7 +99,9 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 /** The reference's measures, one place: `--radius-2xl` is 24, `.chat-row` is
     `px-4 py-3` with a 48pt face, the strip's faces are 56 with 16pt rings. */
-const PAGE_INSET = 18;
+const PAGE_INSET = 16;
+
+type MenuAnchor = { x: number; y: number; width: number; height: number };
 const ROW_AVATAR = 48;
 const STRIP_AVATAR = 56;
 const STRIP_ITEM = 80;
@@ -131,8 +132,9 @@ export default function Dms() {
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [menuConversation, setMenuConversation] = useState<ConversationRow | null>(null);
-  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
+  const [menuPoint, setMenuPoint] = useState<MenuAnchor | null>(null);
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
   const {
@@ -190,6 +192,22 @@ export default function Dms() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!userId || rows.length === 0) return;
+    const ids = Array.from(
+      new Set(rows.map((row) => otherParticipant(row, userId)).filter((id): id is string => Boolean(id)))
+    ).slice(0, 200);
+    if (!ids.length) return;
+    let cancelled = false;
+    void supabase.rpc("verified_author_ids", { ids }).then(({ data, error }) => {
+      if (cancelled || error || !Array.isArray(data)) return;
+      setVerifiedIds(new Set(data as string[]));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rows, userId]);
 
   useEffect(() => {
     if (!userId) {
@@ -277,9 +295,9 @@ export default function Dms() {
     setMenuPoint(null);
   }, []);
 
-  const openMenu = useCallback((conversation: ConversationRow, event: GestureResponderEvent) => {
+  const openMenu = useCallback((conversation: ConversationRow, anchor: MenuAnchor) => {
     vibrate("select");
-    setMenuPoint({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+    setMenuPoint(anchor);
     setMenuConversation(conversation);
   }, []);
 
@@ -384,6 +402,7 @@ export default function Dms() {
       <FlatList
         data={visibleRows}
         keyExtractor={(item) => item.id}
+        style={styles.listFrame}
         contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 40 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -413,10 +432,12 @@ export default function Dms() {
             forcedUnread={forcedUnread.has(item.id)}
             locked={locked.has(item.id)}
             pinned={pinned.has(item.id)}
+            verified={userId ? verifiedIds.has(otherParticipant(item, userId) ?? "") : false}
             online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
+            held={menuConversation?.id === item.id}
             index={index}
             onPress={() => openConversation(item)}
-            onLongPress={(event) => openMenu(item, event)}
+            onLongPress={(anchor) => openMenu(item, anchor)}
           />
         )}
         ListEmptyComponent={
@@ -519,7 +540,7 @@ function InboxChatMenuOverlay({
   onBlock,
 }: {
   visible: boolean;
-  point: { x: number; y: number } | null;
+  point: MenuAnchor | null;
   pinned: boolean;
   unread: boolean;
   blocked: boolean;
@@ -531,15 +552,16 @@ function InboxChatMenuOverlay({
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const menuWidth = 232;
-  const menuHeight = 16 + 3 * 48;
-  const pressX = point?.x ?? width / 2;
-  const pressY = point?.y ?? height / 2;
-  const left = Math.min(Math.max(12, pressX - menuWidth + 26), width - menuWidth - 12);
-  const belowTop = pressY + 12;
+  const menuWidth = 252;
+  const menuHeight = 12 + 3 * 52 + 17;
+  const rowBottom = point ? point.y + point.height : height / 2;
+  const rowTop = point?.y ?? height / 2;
+  const left = Math.max(PAGE_INSET, width - menuWidth - PAGE_INSET);
+  const belowTop = rowBottom + 10;
+  const aboveTop = rowTop - menuHeight - 10;
   const top = belowTop + menuHeight <= height - insets.bottom - 12
     ? belowTop
-    : Math.max(insets.top + 12, pressY - menuHeight - 12);
+    : Math.max(insets.top + 12, aboveTop);
   const strong = GLASS_LEVELS.strong;
   const isDark = GLASS.tint === "dark";
 
@@ -549,7 +571,7 @@ function InboxChatMenuOverlay({
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
         <Pressable
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, styles.menuScrim]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel="Dismiss chat actions"
@@ -585,6 +607,7 @@ function InboxChatMenuOverlay({
             label={unread ? "Mark as read" : "Mark as unread"}
             onPress={onToggleUnread}
           />
+          <View style={styles.menuDivider} />
           <InboxMenuOption
             icon={blocked ? "checkmark-circle-outline" : "ban-outline"}
             label={blocked ? "Unblock" : "Block"}
@@ -617,9 +640,7 @@ function InboxMenuOption({
       accessibilityLabel={label}
       android_ripple={{ color: GLASS.buttonSecondary.border }}
     >
-      <View style={[styles.menuOptionIcon, danger && styles.menuOptionIconDanger]}>
-        <Ionicons name={icon} size={17} color={danger ? COLORS.danger : COLORS.violet} />
-      </View>
+      <Ionicons name={icon} size={18} color={danger ? COLORS.danger : COLORS.textSoft} />
       <Text style={[styles.menuOptionLabel, danger && styles.menuOptionLabelDanger]}>{label}</Text>
     </Pressable>
   );
@@ -758,8 +779,9 @@ function ConversationRow({
   forcedUnread,
   locked,
   pinned,
+  verified,
   online,
-  index,
+  held,
   onPress,
   onLongPress,
 }: RowProps) {
@@ -776,17 +798,27 @@ function ConversationRow({
   const mine = preview?.sender_id === myId;
   const when = conversation.last_message_at ?? conversation.latest_message_at ?? null;
   const unread = unreadCount > 0 || forcedUnread;
+  const slotRef = useRef<View>(null);
 
   return (
-    <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 30).springify().damping(18)}>
+    <View ref={slotRef} collapsable={false} style={styles.rowSlot}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
         onPress={onPress}
-        onLongPress={onLongPress}
+        onLongPress={() => {
+          const node = slotRef.current;
+          if (!node) {
+            onLongPress({ x: 0, y: 0, width: 0, height: 72 });
+            return;
+          }
+          node.measureInWindow((x, y, width, height) => {
+            onLongPress({ x, y, width, height });
+          });
+        }}
         delayLongPress={420}
-        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        style={({ pressed }) => [styles.row, held && styles.rowHeld, pressed && styles.rowPressed]}
       >
         <View style={styles.rowAvatar}>
           <Avatar authorId={other} size={ROW_AVATAR} ring={false} />
@@ -799,6 +831,7 @@ function ConversationRow({
               <Text style={[styles.rowName, !unread && styles.rowNameRead]} numberOfLines={1}>
                 {name}
               </Text>
+              {verified ? <VerifiedBadge size={14} /> : null}
               {pinned ? <Ionicons name="pin" size={12} color={COLORS.purple} /> : null}
             </View>
             {when ? (
@@ -836,7 +869,7 @@ function ConversationRow({
           </View>
         </View>
       </Pressable>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -860,10 +893,12 @@ type RowProps = {
   forcedUnread: boolean;
   locked: boolean;
   pinned: boolean;
+  verified: boolean;
   online: boolean;
+  held: boolean;
   index: number;
   onPress: () => void;
-  onLongPress: (event: GestureResponderEvent) => void;
+  onLongPress: (anchor: MenuAnchor) => void;
 };
 
 /* One set of measures for the page, straight off the reference:
@@ -904,20 +939,22 @@ const makeStyles = () =>
     searchWrap: { marginTop: 12 },
 
     /* ── the list ───────────────────────────────────────────────── */
-    list: { paddingTop: 12, paddingHorizontal: PAGE_INSET },
-    skeletonWrap: { gap: 18, paddingTop: 6 },
+    listFrame: { flex: 1, width: "100%" },
+    list: { paddingTop: 12, width: "100%", alignItems: "stretch" },
+    skeletonWrap: { gap: 18, paddingTop: 6, paddingHorizontal: PAGE_INSET },
     skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12 },
     skeletonText: { flex: 1, gap: 8 },
-    emptyWrap: { paddingTop: 8 },
+    emptyWrap: { paddingTop: 8, paddingHorizontal: PAGE_INSET },
 
     /* ── compact long-press menu ────────────────────────────────── */
     menuRoot: { flex: 1 },
+    menuScrim: { backgroundColor: "rgba(0,0,0,0.3)" },
     menuCard: {
       position: "absolute",
-      minHeight: 160,
-      borderRadius: 18,
+      borderRadius: 20,
       borderWidth: 1,
       paddingVertical: 8,
+      paddingHorizontal: 6,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.44,
@@ -931,25 +968,22 @@ const makeStyles = () =>
       backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.025)" : "rgba(255,255,255,0.24)",
     },
     menuOption: {
-      minHeight: 48,
+      minHeight: 52,
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      paddingHorizontal: 13,
-      borderRadius: 12,
-      marginHorizontal: 6,
+      gap: 14,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 14,
+    },
+    menuDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: GLASS.border,
+      marginVertical: 8,
+      marginHorizontal: 12,
     },
     menuOptionPressed: { backgroundColor: GLASS.buttonSecondary.bg },
-    menuOptionIcon: {
-      width: 30,
-      height: 30,
-      borderRadius: 10,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: GLASS.buttonSecondary.bg,
-    },
-    menuOptionIconDanger: { backgroundColor: "rgba(248,113,113,0.12)" },
-    menuOptionLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    menuOptionLabel: { flex: 1, color: COLORS.text, fontSize: 15, fontWeight: "600" },
     menuOptionLabelDanger: { color: COLORS.danger },
 
     /* ── friends strip (`#4a3fa8 → #2f5fc0` panel) ──────────────── */
@@ -960,10 +994,8 @@ const makeStyles = () =>
       overflow: "hidden",
       backgroundColor: "#4A3FA8",
       paddingVertical: 14,
-      /* The web cancels the list shell's horizontal padding (`-mx-4`) so
-         Friends is a full-bleed rail while chat rows remain inset. */
-      marginHorizontal: -PAGE_INSET,
-      marginBottom: 14,
+      marginHorizontal: PAGE_INSET,
+      marginBottom: 4,
     },
     stripHead: {
       flexDirection: "row",
@@ -976,19 +1008,20 @@ const makeStyles = () =>
       color: "#FFFFFF",
       fontSize: 15,
       fontWeight: "800",
-      textShadowColor: "rgba(0,0,0,0.25)",
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 3,
     },
     stripCount: {
       color: "rgba(255,255,255,0.75)",
       fontSize: 11.5,
       fontWeight: "700",
-      textShadowColor: "rgba(0,0,0,0.25)",
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 3,
     },
-    stripRail: { gap: 14, paddingHorizontal: 16, paddingVertical: 2 },
+    stripRail: {
+      flexDirection: "row",
+      flexWrap: "nowrap",
+      alignItems: "flex-start",
+      gap: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 2,
+    },
     stripEmpty: {
       borderRadius: 16,
       borderWidth: 1,
@@ -1022,24 +1055,22 @@ const makeStyles = () =>
       color: "#FFFFFF",
       fontSize: 11,
       fontWeight: "700",
-      textShadowColor: "rgba(0,0,0,0.25)",
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 3,
     },
 
     /* ── chat rows (the web's `.chat-row`, no card) ─────────────── */
+    rowSlot: { width: "100%", alignSelf: "stretch" },
     row: {
       width: "100%",
-      minHeight: ROW_AVATAR + 24,
+      minHeight: 72,
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      paddingHorizontal: 4,
+      paddingHorizontal: PAGE_INSET,
       paddingVertical: 12,
-      borderRadius: 14,
     },
     rowPressed: { backgroundColor: GLASS.buttonSecondary.bg },
-    rowAvatar: { position: "relative" },
+    rowHeld: { backgroundColor: GLASS.buttonSecondary.bg },
+    rowAvatar: { width: ROW_AVATAR, height: ROW_AVATAR, flexShrink: 0, position: "relative" },
     /* 14pt presence ring, border punched in the page background. */
     rowDot: {
       position: "absolute",
@@ -1058,7 +1089,14 @@ const makeStyles = () =>
     rowNameWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5 },
     rowName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
     rowNameRead: { color: COLORS.textSoft, fontWeight: "600" },
-    rowWhen: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },
+    rowWhen: {
+      color: COLORS.subtle,
+      fontSize: 11,
+      fontWeight: "600",
+      flexShrink: 0,
+      minWidth: 52,
+      textAlign: "right",
+    },
     rowWhenUnread: { color: COLORS.success, fontWeight: "800" },
     rowBottom: { flexDirection: "row", alignItems: "center", gap: 6 },
     rowPreview: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flex: 1 },

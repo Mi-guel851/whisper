@@ -1,3 +1,4 @@
+import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -470,10 +471,11 @@ export function SendWhisperSheet({
         <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
           style={styles.centerWrap}
           pointerEvents="box-none"
         >
+          <KeyboardShift ownsModal active={visible} style={styles.centerWrap}>
           <ScrollView
             contentContainerStyle={styles.centerScroll}
             keyboardShouldPersistTaps="handled"
@@ -510,6 +512,7 @@ export function SendWhisperSheet({
               <SendWhisperCard subject={subject} onDismiss={onClose} />
             )}
           </ScrollView>
+          </KeyboardShift>
         </KeyboardAvoidingView>
       </View>
     </Modal>

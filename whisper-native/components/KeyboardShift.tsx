@@ -1,0 +1,115 @@
+import { useEffect, useRef } from "react";
+import { Animated, Dimensions, Keyboard, Platform, TextInput, type KeyboardEvent, type StyleProp, type ViewStyle } from "react-native";
+
+import { claimKeyboardLift, keyboardLiftClaimed, subscribeInputFocus } from "@/lib/keyboardLift";
+
+/**
+ * Lifts its children so the field being typed in sits above the keyboard.
+ *
+ * Edge-to-edge Android does not shrink the window when the keyboard opens, and
+ * `KeyboardAvoidingView` with no behavior leaves the caret covered. This measures
+ * the focused field after the keyboard is up and moves the page by only the
+ * overlap, so a field that is already visible does not jump. iOS screens that
+ * already cleared the keyboard are left alone.
+ */
+export function KeyboardShift({
+  children,
+  style,
+  ownsModal = false,
+  active = true,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  /** Set inside a React Native Modal so this lift, not the root, owns the keyboard. */
+  ownsModal?: boolean;
+  /** False while the modal is closed, so a mounted-but-hidden sheet does not block the page lift. */
+  active?: boolean;
+}) {
+  const shift = useRef(new Animated.Value(0)).current;
+  const shiftRef = useRef(0);
+  const keyboardTopRef = useRef(0);
+
+  useEffect(() => {
+    if (!ownsModal || !active) return;
+    return claimKeyboardLift();
+  }, [ownsModal, active]);
+
+  useEffect(() => {
+    const apply = () => {
+      if (!ownsModal && keyboardLiftClaimed()) return;
+      const keyboardTop = keyboardTopRef.current;
+      if (keyboardTop <= 0) {
+        if (shiftRef.current !== 0) {
+          shiftRef.current = 0;
+          Animated.timing(shift, { toValue: 0, duration: 180, useNativeDriver: true }).start();
+        }
+        return;
+      }
+
+      const input = focusedInput();
+      if (!input) return;
+      input.measureInWindow((_x, y, _width, height) => {
+        if (!height || keyboardTopRef.current <= 0) return;
+        const top = keyboardTopRef.current;
+        const overlap = y + height + 18 - top;
+        const gap = top - (y + height + 18);
+        const keyboardHeight = Math.max(0, Dimensions.get("window").height - top);
+        let next = shiftRef.current;
+        if (overlap > 8) {
+          next = Math.max(shiftRef.current - overlap, -keyboardHeight);
+        } else if (gap > 48 && shiftRef.current < 0) {
+          next = Math.min(0, shiftRef.current + (gap - 24));
+        } else {
+          return;
+        }
+        if (Math.abs(next - shiftRef.current) < 4) return;
+        shiftRef.current = next;
+        Animated.timing(shift, { toValue: next, duration: 180, useNativeDriver: true }).start();
+      });
+    };
+
+    const onShow = (event: KeyboardEvent) => {
+      keyboardTopRef.current = keyboardTop(event);
+      /* Wait for KeyboardAvoidingView's own padding so this only covers what is still hidden. */
+      setTimeout(apply, 280);
+    };
+    const onHide = () => {
+      keyboardTopRef.current = 0;
+      shiftRef.current = 0;
+      Animated.timing(shift, { toValue: 0, duration: 180, useNativeDriver: true }).start();
+    };
+
+    const showSub = Keyboard.addListener("keyboardDidShow", onShow);
+    const hideSub = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", onHide);
+    const unsubFocus = subscribeInputFocus(() => {
+      if (keyboardTopRef.current > 0) setTimeout(apply, 30);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      unsubFocus();
+    };
+  }, [ownsModal, shift]);
+
+  return (
+    <Animated.View style={[{ flex: 1 }, style, { transform: [{ translateY: shift }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+function keyboardTop(event: KeyboardEvent) {
+  const windowHeight = Dimensions.get("window").height;
+  const screenY = event.endCoordinates.screenY;
+  const height = event.endCoordinates.height;
+  if (screenY > 0 && screenY < windowHeight) return screenY;
+  return Math.max(0, windowHeight - height);
+}
+
+function focusedInput(): TextInput | null {
+  const state = TextInput.State as { currentlyFocusedInput?: () => TextInput | null };
+  const input = state.currentlyFocusedInput?.() ?? null;
+  if (input && typeof input.measureInWindow === "function") return input;
+  return null;
+}

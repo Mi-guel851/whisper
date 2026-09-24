@@ -31,6 +31,7 @@ import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing"
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { KeyboardShift } from "@/components/KeyboardShift";
 import { GhostMark } from "@/components/Logo";
 
 // Keep native splash visible until JS is ready — prevents white flash
@@ -168,6 +169,7 @@ export default function RootLayout() {
               <ThemedStatusBar />
               <SessionProvider>
                 <ToastProvider>
+                  <KeyboardShift>
                   {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
                   {paystackActive ? (
                     <PaystackProvider publicKey={paystackKey} currency="NGN">
@@ -192,6 +194,7 @@ export default function RootLayout() {
                       <CallSessionProvider />
                     </>
                   )}
+                  </KeyboardShift>
                 </ToastProvider>
               </SessionProvider>
             </View>

@@ -110,9 +110,11 @@ export type ProfileScreenProps = {
   userId?: string;
   /** Other-user mode: resolve by @username instead (the /u `username` param). */
   username?: string;
+  /** Opens the anonymous-whisper sheet, matching `/u/<name>?send=1`. */
+  openSend?: boolean;
 };
 
-export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam }: ProfileScreenProps) {
+export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false }: ProfileScreenProps) {
   const styles = useStyles(makeProfileStyles);
   const { userId: viewerId, session } = useSession();
   const { showToast } = useToast();
@@ -165,6 +167,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const resolvedId = mode === "own" ? viewerId ?? "" : subjectId;
   const isSelfView = Boolean(viewerId) && viewerId === resolvedId;
   const fallbackName = useAnonName(resolvedId || undefined);
+  const sendIntentOpened = useRef(false);
+
+  /* `/u/<name>?send=1` — the feed CTA lands here already asking to write. */
+  useEffect(() => {
+    if (!openSend || sendIntentOpened.current || mode !== "user" || !profile || !resolvedId) return;
+    sendIntentOpened.current = true;
+    if (isSelfView) return;
+    setSendSheet(true);
+  }, [openSend, mode, profile, resolvedId, isSelfView]);
 
   /* ------------------------------------------------------------------ */
   /* Data                                                               */
