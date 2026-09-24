@@ -8,11 +8,9 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
-import { GradientButton } from "@/components/GradientButton";
 import { Screen } from "@/components/Screen";
-import { ConfirmSheet, SheetRow } from "@/components/Sheet";
+import { SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
-import { resetBadges } from "@/lib/badges";
 import { maskAddress, fetchWallet } from "@/lib/coins";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
@@ -54,7 +52,7 @@ import type { Profile } from "@/lib/types";
  */
 export default function Settings() {
   const styles = useStyles(makeStyles);
-  const { session, userId, signOut, refreshPush } = useSession();
+  const { session, userId, refreshPush } = useSession();
   const { showToast } = useToast();
   const { themeId, setThemeId } = useTheme();
 
@@ -64,8 +62,6 @@ export default function Settings() {
   const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
   const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(null);
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -124,17 +120,6 @@ export default function Settings() {
     } finally {
       setSavingKey(null);
     }
-  };
-
-  const doSignOut = async () => {
-    setBusy(true);
-    await detachNotifications();
-    resetBadges();
-    await signOut();
-    setBusy(false);
-    setConfirmSignOut(false);
-    /* The root layout switches the route tree on the session; there is nothing
-       to navigate to here. */
   };
 
   const rows: { key: keyof NotificationPrefs; label: string; detail: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -394,34 +379,10 @@ export default function Settings() {
           />
         </Section>
 
-        <GradientButton
-          label="Log out"
-          icon="log-out-outline"
-          variant="glass"
-          size="lg"
-          fullWidth
-          onPress={() => {
-            vibrate("warning");
-            setConfirmSignOut(true);
-          }}
-          style={styles.signOut}
-        />
-
         <Text style={styles.footer}>
           Whisper keeps no history of who sent what. Deleting the app deletes the device token with it.
         </Text>
       </ScrollView>
-
-      <ConfirmSheet
-        visible={confirmSignOut}
-        title="Log out?"
-        message="You can sign back in any time — your whispers and coins stay where they are."
-        confirmLabel="Log out"
-        destructive
-        busy={busy}
-        onConfirm={() => void doSignOut()}
-        onCancel={() => setConfirmSignOut(false)}
-      />
     </Screen>
   );
 }
@@ -603,6 +564,5 @@ const makeStyles = () => StyleSheet.create({
   aboutLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
   aboutValue: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
 
-  signOut: { marginTop: 4 },
-  footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12 },
+  footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
 });

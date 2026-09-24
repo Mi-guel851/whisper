@@ -105,12 +105,13 @@ export const AUTH = {
  */
 export const AUTH_SHADOW = Platform.select({
   ios: {
-    shadowColor: AUTH.purple,
+    /* Neutral lift only — a purple drop shadow bled into white body text on dark. */
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 24,
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
   },
-  android: { elevation: 10 },
+  android: { elevation: 8 },
   default: {},
 });
 
@@ -125,10 +126,11 @@ export const CONTROL_SHADOW = Platform.select({
 /** The CTA's own bloom — a gradient button should look lit, not painted. */
 export const CTA_SHADOW = Platform.select({
   ios: {
-    shadowColor: AUTH.violet,
+    /* Neutral — violet halo around gradient buttons glowed white labels on dark. */
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.42,
-    shadowRadius: 22,
+    shadowOpacity: 0.3,
+    shadowRadius: 18,
   },
   /* Do not use Android elevation for a CTA: it creates a black cast beneath
      the rounded button instead of the web's restrained coloured bloom. */

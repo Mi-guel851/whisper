@@ -498,8 +498,9 @@ export const SHADOWS = {
     default: {},
   }),
   glowCyan: Platform.select({
-    ios: { shadowColor: "#22D3EE", shadowOpacity: 0.32, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
-    android: { elevation: 6 },
+    /* Colored glow retired: white/coloured text on dark must not pick up a cyan halo. */
+    ios: { shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+    android: { elevation: 3 },
     default: {},
   }),
 } as const;

@@ -136,14 +136,7 @@ function FeedEmptyPanel({
         }}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
       >
-        <LinearGradient
-          colors={[COLORS.purple, COLORS.pink]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.emptyCtaFill}
-        >
-          <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
-        </LinearGradient>
+        <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
       </Pressable>
     </View>
   );
@@ -984,11 +977,11 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: `${COLORS.purple}1C`,
     borderWidth: 1,
     borderColor: `${COLORS.purple}38`,
-    shadowColor: COLORS.purple,
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    shadowColor: "#000000",
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   emptyMedallionGlow: {
     position: "absolute",
@@ -1016,19 +1009,20 @@ const makeStyles = () => StyleSheet.create({
   },
   emptyCta: {
     marginTop: 20,
-    borderRadius: 999,
-    overflow: "hidden",
-    shadowColor: COLORS.purple,
-    shadowOpacity: 0.34,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  emptyCtaFill: {
+    minHeight: 44,
     paddingHorizontal: 18,
     paddingVertical: 10,
+    borderRadius: 999,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: COLORS.purple,
+    /* No coloured drop shadow — dark-theme text must not pick up a halo. */
+    shadowColor: "#000000",
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   emptyCtaText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   emptyCtaPressed: { transform: [{ scale: 0.97 }] },
