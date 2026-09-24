@@ -11,7 +11,6 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { IconButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import ShareMessageCard from "@/components/ShareMessageCard";
-import { WhispersAi } from "@/components/WhispersAi";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
@@ -351,7 +350,6 @@ export default function Notifications() {
         }
       />
 
-      <WhispersAi centered bottomOffset={TAB_BAR_SPACE + 16} />
 
       {viewer ? (
         <ShareMessageCard

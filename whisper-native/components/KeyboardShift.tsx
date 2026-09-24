@@ -92,8 +92,14 @@ export function KeyboardShift({
     };
   }, [ownsModal, shift]);
 
+  /* The page-level lift must fill the screen. Inside a Modal it wraps a
+     popup: filling the screen there would stretch the wrapper to the full
+     height and pin the dialog to the top edge instead of leaving it centred
+     by the Modal's own layout — so modal lifts size to their content unless
+     the caller passes an explicit layout via `style`. */
+  const base = ownsModal ? { flex: 0, width: "100%" as const, alignItems: "center" as const } : { flex: 1 };
   return (
-    <Animated.View style={[{ flex: 1 }, style, { transform: [{ translateY: shift }] }]}>
+    <Animated.View style={[base, style, { transform: [{ translateY: shift }] }]}>
       {children}
     </Animated.View>
   );

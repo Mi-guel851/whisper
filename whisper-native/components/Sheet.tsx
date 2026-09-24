@@ -101,7 +101,10 @@ export function Sheet({
             <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
           </Animated.View>
 
-          <KeyboardShift ownsModal>
+          {/* The lift wrapper must not stretch (flex: 1) — it would fill the
+              whole viewport and pin the dialog to the top. It only wraps the
+              dialog, so the centred root keeps it in the middle of the screen. */}
+          <KeyboardShift ownsModal active={visible} style={styles.dialogShift}>
           <Animated.View
             style={[
               styles.dialogWrap,
@@ -238,6 +241,7 @@ const makeStyles = () =>
   StyleSheet.create({
     kav: { flex: 1 },
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
+    dialogShift: { flex: 0, width: "100%", alignItems: "center", justifyContent: "center" },
     dialogWrap: {
       alignSelf: "center",
       width: "86%",

@@ -15,7 +15,6 @@ import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
-import { WhispersAi } from "@/components/WhispersAi";
 import { GhostMark } from "@/components/Logo";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import {
@@ -1365,7 +1364,6 @@ export default function Friends() {
       ) : null}
 
       <FriendsDock />
-      <WhispersAi bottomOffset={TAB_BAR_SPACE + 16} />
 
       {/* Sheets */}
       <Sheet

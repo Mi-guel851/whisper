@@ -15,6 +15,8 @@ import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
 import { safeErrorMessage } from "@/lib/errors";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 /**
  * WHISPER NATIVE 3.0 — Signup Premium Rebuild
@@ -49,8 +51,8 @@ export default function Signup() {
       showToast("Username must be at least 3 characters.", { variant: "warning" });
       return;
     }
-    if (password.length < 6) {
-      showToast("Password must be at least 6 characters.", { variant: "warning" });
+    if (!checkPassword(password).valid) {
+      showToast(PASSWORD_RULE_MESSAGE, { variant: "warning" });
       return;
     }
 
@@ -167,6 +169,7 @@ export default function Signup() {
                         secureTextEntry
                         editable={!busy && !googleBusy}
                      />
+                     <PasswordStrength password={password} />
                    </View>
                 </View>
 

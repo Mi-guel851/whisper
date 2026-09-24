@@ -25,6 +25,8 @@ import { completeProfile, fetchProfile, validateUsername } from "@/lib/profile";
 import { hasSupabaseConfig, supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { useStyles } from "@/lib/theme";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 /**
  * SIGN UP WITH EMAIL — the secondary door off the Google-first signup screen.
@@ -37,7 +39,7 @@ import { useStyles } from "@/lib/theme";
  *
  * The logic is the previous `signup` screen's, unchanged and in the same order:
  *
- *   validate locally (email shape → `validateUsername` → 6-character password),
+ *   validate locally (email shape → `validateUsername` → 8+ alphanumeric password),
  *   race `supabase.auth.signUp` against a 14s timeout so a hung fetch cannot
  *   freeze the button forever, write the username into `user_metadata`, and —
  *   if the round trip returned a session rather than a confirmation email —
@@ -104,8 +106,8 @@ export default function SignupEmail() {
       setError(usernameError);
       return;
     }
-    if (password.length < 6) {
-      setError("Passwords are at least 6 characters.");
+    if (!checkPassword(password).valid) {
+      setError(PASSWORD_RULE_MESSAGE);
       return;
     }
 
@@ -247,6 +249,7 @@ export default function SignupEmail() {
                     editable={!busy}
                     onSubmitEditing={() => void submit()}
                   />
+                  <PasswordStrength password={password} />
                 </View>
 
                 {error ? <AuthBanner tone="error" style={styles.banner}>{error}</AuthBanner> : null}

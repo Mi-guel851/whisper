@@ -31,6 +31,7 @@ import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing"
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { GlobalWhispersAi } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { GhostMark } from "@/components/Logo";
 
@@ -175,6 +176,7 @@ export default function RootLayout() {
                     <PaystackProvider publicKey={paystackKey} currency="NGN">
                       <RootShell />
                       <TypingSparks />
+                      <GlobalWhispersAi />
                       <TermsGate />
                       <SocialFollowPrompt />
                       <AppBackToastRegistrar />
@@ -186,6 +188,7 @@ export default function RootLayout() {
                     <>
                       <RootShell />
                       <TypingSparks />
+                      <GlobalWhispersAi />
                       <TermsGate />
                       <SocialFollowPrompt />
                       <AppBackToastRegistrar />

@@ -437,21 +437,14 @@ export const CARD_SHADOW = Platform.select({
 
 export const HAIRLINE = StyleSheet.hairlineWidth;
 
-export function glow(color: string, radius: number = 20, opacity: number = 0.5) {
-  return Platform.select({
-    ios: {
-      shadowColor: color,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: opacity,
-      shadowRadius: radius,
-    },
-    /* Android elevation always paints a neutral black cast on many supported
-       versions, even when `shadowColor` is supplied. The native controls use
-       their gradient and hairline for depth instead of a black rectangular
-       platform shadow. */
-    android: {},
-    default: {},
-  });
+/**
+ * Coloured "glow" shadows are retired app-wide. On iOS a shadow set on a
+ * wrapper with no opaque background is applied to the wrapper's *contents*, so
+ * the text and glyphs inside every gradient button and badge glowed. The
+ * helper stays so call sites keep compiling; it now contributes no style.
+ */
+export function glow(_color: string, _radius: number = 20, _opacity: number = 0.5): Record<string, never> {
+  return {};
 }
 
 /* ------------------------------------------------------------------ */

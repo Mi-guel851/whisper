@@ -13,7 +13,6 @@ import {
   StyleSheet,
   Share,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,7 +32,6 @@ import { SearchField } from "@/components/Input";
 import { GhostMark } from "@/components/Logo";
 import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { WhispersAi } from "@/components/WhispersAi";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { refreshBadges, watchBadges } from "@/lib/badges";
 import { fetchProfile } from "@/lib/profile";
@@ -82,8 +80,6 @@ const PAGE_FRAME = 390;
 export default function Feed() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
-  const frameWidth = Math.min(screenWidth, PAGE_FRAME);
   const { userId, session } = useSession();
   const { resolvedTheme, toggleTheme } = useTheme();
   const { showToast } = useToast();
@@ -137,7 +133,6 @@ export default function Feed() {
 
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [profile, setProfile] = useState<{ display_name: string | null; username: string | null; avatar_url?: string | null } | null>(null);
-  const [aiOpen, setAiOpen] = useState(false);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
   /* The X-style drawer the avatar opens: the feed's own question + spotlight are
@@ -380,16 +375,21 @@ export default function Feed() {
           hitSlop={8}
           style={({ pressed }) => [styles.avatarTrigger, pressed && { opacity: 0.75 }]}
         >
-          <Avatar
-            authorId={userId ?? undefined}
-            size={32}
-            imageUrl={profile?.avatar_url ?? undefined}
-            ring
-          />
-          <View pointerEvents="none" style={styles.avatarGlyph}>
-            <Ionicons name="menu" size={9} color={COLORS.contrast} />
+          {/* Web `.feed-topbar-account-avatar`: the glyph and the dot hang off
+              the 32pt avatar itself — half off its bottom-right corner — not off
+              the larger 44pt touch target around it. */}
+          <View style={styles.avatarAnchor}>
+            <Avatar
+              authorId={userId ?? undefined}
+              size={32}
+              imageUrl={profile?.avatar_url ?? undefined}
+              ring
+            />
+            <View pointerEvents="none" style={styles.avatarGlyph}>
+              <Ionicons name="menu" size={9} color={COLORS.contrast} />
+            </View>
+            {discoveryDot ? <View pointerEvents="none" style={styles.avatarDot} /> : null}
           </View>
-          {discoveryDot ? <View pointerEvents="none" style={styles.avatarDot} /> : null}
         </Pressable>
 
         <View pointerEvents="none" style={styles.headerMark}>
@@ -481,8 +481,12 @@ export default function Feed() {
 
   return (
     <Screen padded={false} edges={["left", "right"]}>
+      {/* The list — and with it the sticky header chrome — spans the whole
+          window on every phone. Only the post column is capped at PAGE_FRAME
+          and centred (`styles.body`), so nothing in the header is ever cut off
+          on wide screens and the reading measure still holds on tablets. */}
       <View style={styles.frameHost}>
-      <View style={[styles.frame, { width: frameWidth }]}>
+      <View style={styles.frame}>
       <FlatList
         data={posts}
         keyExtractor={(item) => item.id}
@@ -502,7 +506,7 @@ export default function Feed() {
           />
         }
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
+          <Animated.View style={styles.body} entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
             <FeedCard
               post={item}
               myId={userId ?? ""}
@@ -595,13 +599,13 @@ export default function Feed() {
         )}
         ListEmptyComponent={
           loading ? (
-            <View style={{ padding: 16, gap: 16 }}>
+            <View style={[styles.body, { padding: 16, gap: 16 }]}>
               <Shimmer height={148} borderRadius={RADIUS.xl} />
               <Shimmer height={168} borderRadius={RADIUS.xl} />
               <Shimmer height={148} borderRadius={RADIUS.xl} />
             </View>
           ) : (
-            <View style={styles.emptyState}>
+            <View style={[styles.body, styles.emptyState]}>
               <View style={styles.quietIconOuter}>
                 <View style={styles.quietIconCase}>
                   <Ionicons name="chatbox-ellipses-outline" size={31} color={COLORS.purple} />
@@ -625,9 +629,9 @@ export default function Feed() {
         }
         ListFooterComponent={
           !loading && posts.length > 0 ? (
-            <Text allowFontScaling={false} style={styles.caughtUp}>You're all caught up.</Text>
+            <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>You're all caught up.</Text>
           ) : loadingMore ? (
-            <View style={styles.moreLoader}><ActivityIndicator color={COLORS.cyan} size="small" /></View>
+            <View style={[styles.body, styles.moreLoader]}><ActivityIndicator color={COLORS.cyan} size="small" /></View>
           ) : null
         }
         onEndReached={() => { if (!loadingMore && hasMore && !loading && posts.length > 0) { setLoadingMore(true); void load({ reset: false }); } }}
@@ -637,7 +641,7 @@ export default function Feed() {
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
           <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
-              <Ionicons name="add" size={32} color={COLORS.contrast} />
+              <Ionicons name="add" size={24} color={COLORS.contrast} />
             </LinearGradient>
           </BlurView>
         </Pressable>
@@ -776,7 +780,6 @@ export default function Feed() {
         onClose={() => setAnalyticsPost(null)}
       />
       <CoinTipSheet visible={Boolean(tipPost)} onClose={() => setTipPost(null)} balance={balance} />
-      <WhispersAi bottomOffset={TAB_BAR_SPACE + 72} open={aiOpen} onOpenChange={setAiOpen} />
     </Screen>
   );
 }
@@ -787,8 +790,10 @@ const makeStyles = () => StyleSheet.create({
     borderBottomWidth: 0,
     backgroundColor: GLASS.header.bg,
   },
-  frameHost: { flex: 1, alignItems: "center" },
-  frame: { flex: 1, maxWidth: PAGE_FRAME },
+  frameHost: { flex: 1, alignSelf: "stretch" },
+  frame: { flex: 1, width: "100%" },
+  /* The reading column: full width on phones, capped and centred on tablets. */
+  body: { width: "100%", maxWidth: PAGE_FRAME, alignSelf: "center" },
   headerTop: {
     height: 54,
     position: "relative",
@@ -806,10 +811,11 @@ const makeStyles = () => StyleSheet.create({
     position: "relative",
     zIndex: 2,
   },
+  avatarAnchor: { width: 32, height: 32, position: "relative" },
   avatarGlyph: {
     position: "absolute",
-    right: 4,
-    bottom: 5,
+    right: -2,
+    bottom: -2,
     width: 14,
     height: 14,
     borderRadius: 7,
@@ -821,8 +827,8 @@ const makeStyles = () => StyleSheet.create({
   },
   avatarDot: {
     position: "absolute",
-    top: 5,
-    right: 5,
+    top: -1,
+    right: -1,
     width: 8,
     height: 8,
     borderRadius: 4,
@@ -1007,7 +1013,7 @@ const makeStyles = () => StyleSheet.create({
   sectionHeadingPlain: { color: COLORS.text, fontSize: 19, fontWeight: "900", flex: 1 },
   publicHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   viewAll: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "800" },
-  fabPrimary: { width: 64, height: 64, borderRadius: 32, overflow: "hidden" },
+  fabPrimary: { width: 48, height: 48, borderRadius: 24, overflow: "hidden" },
   fabBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.card.bg },
   fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", opacity: 0.9 },
 });

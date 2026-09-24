@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePaystack } from "react-native-paystack-webview";
 
 import { apiBase } from "./feed";
 import { COIN_PACKAGES, MASKED_EMAIL, type CoinPackage } from "./coins";
+import { type CountryInfo, fetchLiveRatesPerUsd, getCountryInfo, localPriceFor } from "./currency";
 import { supabase } from "./supabase";
 
 /**
@@ -29,8 +30,13 @@ import { supabase } from "./supabase";
  *     Paystack account bills through one masked address, and `settleVerifiedPayment`
  *     rejects a charge whose customer email is anything else. Sending the real
  *     address produces a charge the server refuses *after* the money moved.
- *  2. The amount is in KOBO — NGN × 100. Paystack's unit is the minor currency
- *     unit, and an amount in naira would charge 1/100th of the price.
+ *  2. The amount handed to `popup.checkout` is in NAIRA, not kobo.
+ *     `react-native-paystack-webview` (v5) converts to the minor unit itself
+ *     (`config.amount * 100`, see its `production/lib/utils.js`), unlike the
+ *     web's inline `PaystackPop`, which takes kobo. Passing kobo here was the
+ *     bug that asked people for ₦100,000 for the ₦1,000 pack — a double ×100.
+ *     `chargeFor` still reports `amountKobo` for the server's amount check;
+ *     only the value given to the SDK is the naira figure.
  */
 
 /** The 15-minute window a reference stays valid; also Paystack's own expiry. */
@@ -60,14 +66,58 @@ export function buildReference(userId: string, coins: number): string {
  * from, and the verify route uses it to check the amount against the right
  * package price.
  */
-export function chargeFor(pkg: CoinPackage, ngnPerUsd = 1550) {
-  const region: "ngn" | "usd_via_ngn" = "ngn";
+export function chargeFor(pkg: CoinPackage, country: CountryInfo, ngnPerUsd = 1550) {
+  /* The web's `/premium` rule, verbatim: Africa + India pay the flat naira
+     price; everyone else pays their dollar price converted to naira at the
+     live rate, and the charge is tagged so the verify route checks it against
+     the USD list with the same rate (with its own tolerance). */
+  const region: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
+  const amountNaira = country.ngnRegion ? pkg.ngnAmount : Math.round(pkg.usdAmount * ngnPerUsd);
   return {
-    amountKobo: pkg.ngnAmount * 100,
+    /** What Paystack will record, and what `/api/paystack/verify` checks. */
+    amountKobo: amountNaira * 100,
+    /** What the SDK is given — it applies the ×100 itself. */
+    amountNaira,
     region,
     currency: "NGN" as const,
     ngnPerUsd,
   };
+}
+
+/**
+ * Where the buyer is and what a pack costs them — the web's pricing state on
+ * `/premium`: the country they gave at signup (`profiles.country_code`, no IP
+ * guessing, no picker) and live FX from the site. `priceFor` is the string
+ * the store shows; `country`/`rates` are what `purchase` charges with.
+ */
+export function useCoinPricing(userId: string | null | undefined) {
+  const [country, setCountry] = useState<CountryInfo>(getCountryInfo(null));
+  const [rates, setRates] = useState<Record<string, number> | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [profile, live] = await Promise.all([
+        userId
+          ? supabase.from("profiles").select("country_code").eq("id", userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+        fetchLiveRatesPerUsd(),
+      ]);
+      if (!alive) return;
+      const code = (profile.data as { country_code?: string | null } | null)?.country_code ?? null;
+      setCountry(getCountryInfo(code));
+      setRates(live.rates);
+      setReady(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  const priceFor = useCallback((pkg: CoinPackage) => localPriceFor(pkg, country, rates), [country, rates]);
+
+  return { country, rates, ready, priceFor };
 }
 
 /**
@@ -128,7 +178,7 @@ export function useCoinPurchase() {
   const [busyCoins, setBusyCoins] = useState<number | null>(null);
 
   const purchase = useCallback(
-    async (pkg: CoinPackage): Promise<PurchaseOutcome> => {
+    async (pkg: CoinPackage, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -138,7 +188,7 @@ export function useCoinPurchase() {
       }
 
       const reference = buildReference(session.user.id, pkg.coins);
-      const charge = chargeFor(pkg);
+      const charge = chargeFor(pkg, pricing.country, pricing.rates?.NGN ?? 1550);
       setBusyCoins(pkg.coins);
 
       return new Promise<PurchaseOutcome>((resolve) => {
@@ -157,7 +207,8 @@ export function useCoinPurchase() {
         try {
           popup.checkout({
             email: MASKED_EMAIL,
-            amount: charge.amountKobo,
+            /* Naira: the SDK multiplies by 100 before it reaches Paystack. */
+            amount: charge.amountNaira,
             reference,
             metadata: {
               coins: pkg.coins,

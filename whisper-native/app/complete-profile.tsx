@@ -63,7 +63,8 @@ export default function CompleteProfile() {
   const [checking, setChecking] = useState(true);
 
   const [username, setUsername] = useState("");
-  const [countryCode, setCountryCode] = useState("NG");
+  /* No silent default — the user must pick; pricing and payments depend on it. */
+  const [countryCode, setCountryCode] = useState("");
   const [phone, setPhone] = useState("");
   const [consented, setConsented] = useState(false);
   const [countrySheet, setCountrySheet] = useState(false);
@@ -266,8 +267,8 @@ export default function CompleteProfile() {
 
                   <PickerField
                     label="Country"
-                    leading={flagFromCode(countryCode)}
-                    value={country ? country.name : countryCode}
+                    leading={countryCode ? flagFromCode(countryCode) : "🌍"}
+                    value={country ? country.name : "Select your country"}
                     onPress={() => setCountrySheet(true)}
                   />
 

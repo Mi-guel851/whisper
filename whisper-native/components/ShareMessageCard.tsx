@@ -434,9 +434,6 @@ function ShareFrame({
                     fontSize: u(messageFontSize),
                     lineHeight: u(messageFontSize * 1.32),
                     letterSpacing: u(-0.5),
-                    textShadowColor: dark ? "rgba(4,8,26,0.42)" : "transparent",
-                    textShadowOffset: { width: 0, height: u(2) },
-                    textShadowRadius: dark ? u(6) : 0,
                   },
                 ]}
               >

@@ -1,6 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -28,7 +26,7 @@ import { compactCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { fetchProfile } from "@/lib/profile";
-import { GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
+import { GLASS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost, Profile } from "@/lib/types";
 
@@ -185,27 +183,22 @@ export function FeedDrawer({
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close menu" />
         </Animated.View>
 
+        {/* The web drawer is a *solid* panel — `.feed-drawer { background:
+            var(--theme-surface-solid); backdrop-filter: none }` — not glass.
+            That matters for everything inside it: the cards and buttons are
+            only 4–7% white fills, which read as cards on a solid surface and
+            vanish on a blur over the moving feed. */}
         <Animated.View
           style={[
             styles.panel,
             panelStyle,
             {
               width: drawerWidth,
-              borderRightColor: isDark ? GLASS_LEVELS.strong.borderDark : GLASS_LEVELS.strong.borderLight,
+              backgroundColor: ink.surface,
+              borderRightColor: ink.borderStrong,
             },
           ]}
         >
-          <BlurView
-            intensity={GLASS_LEVELS.strong.blurIntensity}
-            tint={GLASS.tint}
-            experimentalBlurMethod={BLUR_METHOD}
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: isDark ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
-              },
-            ]}
-          />
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={[
@@ -271,20 +264,30 @@ export function FeedDrawer({
             </View>
 
             <View style={styles.discoveryWrap}>
-              <LinearGradient
-                colors={isDark ? ["#2a2140", "#16141c", "#111114"] : ["#efe8ff", "#f7f4ff", "#ffffff"]}
-                start={{ x: 1, y: 0 }}
-                end={{ x: 0.15, y: 1 }}
-                style={[styles.discoveryCard, { borderColor: isDark ? "rgba(139,92,246,0.28)" : "rgba(109,63,224,0.22)" }]}
-              >
+              <View style={[styles.discoveryCard, { backgroundColor: ink.card, borderColor: ink.discoveryBorder }]}>
+                {/* radial-gradient(118% 132% at 100% 0%, purple 22%, transparent 62%) */}
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={isDark ? ["rgba(139,92,246,0.30)", "rgba(139,92,246,0.10)", "rgba(139,92,246,0)"] : ["rgba(109,63,224,0.22)", "rgba(109,63,224,0.06)", "rgba(109,63,224,0)"]}
+                  locations={[0, 0.38, 0.66]}
+                  start={{ x: 1, y: 0 }}
+                  end={{ x: 0.1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                {/* linear-gradient(152deg, pink 9%, transparent 58%) */}
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={isDark ? ["rgba(236,72,153,0.10)", "rgba(236,72,153,0)"] : ["rgba(236,72,153,0.08)", "rgba(236,72,153,0)"]}
+                  locations={[0, 0.58]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0.7, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
                 <View pointerEvents="none" style={styles.sparkOne}>
-                  <Ionicons name="flash" size={18} color="#8b5cf6" />
+                  <Ionicons name="sparkles-outline" size={18} color="#8b5cf6" />
                 </View>
                 <View pointerEvents="none" style={styles.sparkTwo}>
-                  <Ionicons name="sparkles" size={13} color="#ec4899" />
-                </View>
-                <View pointerEvents="none" style={styles.sparkThree}>
-                  <Ionicons name="moon" size={15} color="#22d3ee" />
+                  <Ionicons name="heart-outline" size={15} color="#ec4899" />
                 </View>
 
                 <View style={styles.discoveryHead}>
@@ -357,7 +360,7 @@ export function FeedDrawer({
                     ) : null}
                   </Pressable>
                 ) : null}
-              </LinearGradient>
+              </View>
             </View>
 
             <Pressable
@@ -444,25 +447,35 @@ export function FeedDrawer({
   );
 }
 
+/* The web's tokens for this surface, verbatim from globals.css:
+   `--theme-surface-solid`, `--theme-border(-strong)`, `--theme-card`,
+   `--theme-text(-secondary|-muted)`, `--fill-1/2`, `--hairline`, and the
+   `.feed-discovery` border (accent purple at 24% over the border). */
 const DARK = {
-  surface: "#0a0a0c",
+  surface: "#17171e",
   border: "#242429",
+  borderStrong: "#33333a",
+  card: "#111114",
+  discoveryBorder: "#3d3350",
   text: "#ffffff",
   secondary: "#b3b3c0",
   muted: "#7a7a8a",
-  fill1: "rgba(255,255,255,0.04)",
-  fill2: "rgba(255,255,255,0.08)",
-  hairline: "rgba(255,255,255,0.1)",
+  fill1: "rgba(255,255,255,0.05)",
+  fill2: "rgba(255,255,255,0.09)",
+  hairline: "rgba(255,255,255,0.12)",
 };
 
 const LIGHT = {
-  surface: "#f8f9fd",
-  border: "#e4e7f0",
+  surface: "#ffffff",
+  border: "#e3e6f2",
+  borderStrong: "#cfd4e8",
+  card: "#ffffff",
+  discoveryBorder: "#d6ccf5",
   text: "#16172c",
   secondary: "#4b5273",
-  muted: "#8b90a8",
+  muted: "#767d9d",
   fill1: "rgba(22,23,44,0.035)",
-  fill2: "rgba(22,23,44,0.07)",
+  fill2: "rgba(22,23,44,0.06)",
   hairline: "rgba(22,23,44,0.1)",
 };
 
@@ -549,10 +562,12 @@ const makeStyles = () =>
       paddingTop: 16,
       paddingBottom: 17,
     },
-    sparkOne: { position: "absolute", right: 4, top: 6 },
-    sparkTwo: { position: "absolute", right: 34, top: 30 },
-    sparkThree: { position: "absolute", right: 11, top: 44 },
-    discoveryHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+    /* Both ornaments live in the card's top-right corner; the eyebrow row and
+       the question reserve that corner (`paddingRight`) so no text ever runs
+       under them, however long the question is. */
+    sparkOne: { position: "absolute", right: 16, top: 14 },
+    sparkTwo: { position: "absolute", right: 22, top: 40 },
+    discoveryHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8, paddingRight: 44 },
     discoveryEyebrow: {
       color: "#8b5cf6",
       fontSize: 11,
@@ -563,6 +578,7 @@ const makeStyles = () =>
     liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#ec4899" },
     discoveryQuestion: {
       maxWidth: 270,
+      paddingRight: 44,
       marginBottom: 15,
       fontSize: 17,
       lineHeight: 22,

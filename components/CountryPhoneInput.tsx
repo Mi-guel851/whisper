@@ -23,10 +23,13 @@ export default function CountryPhoneInput({
   const [query, setQuery] = useState("");
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  const selected: Country =
+  /* `null` until the user has chosen — the trigger then reads "Select your
+     country" instead of quietly pre-filling Nigeria. `defaultCountryCode`
+     is still honoured when a caller passes one explicitly. */
+  const selected: Country | null =
     COUNTRIES.find((c) => c.code === value.countryCode) ||
     COUNTRIES.find((c) => c.code === defaultCountryCode) ||
-    COUNTRIES[0];
+    null;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,8 +69,14 @@ export default function CountryPhoneInput({
           className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-left text-sm text-white outline-none transition hover:border-white/20"
         >
           <span className="flex items-center gap-2 truncate">
-            <span className="text-base leading-none">{countryFlag(selected.code)}</span>
-            <span className="truncate">{selected.name}</span>
+            {selected ? (
+              <>
+                <span className="text-base leading-none">{countryFlag(selected.code)}</span>
+                <span className="truncate">{selected.name}</span>
+              </>
+            ) : (
+              <span className="truncate text-gray-500">Select your country</span>
+            )}
           </span>
           <ChevronDown size={16} className="shrink-0 text-gray-400" />
         </button>
@@ -94,7 +103,7 @@ export default function CountryPhoneInput({
                     type="button"
                     onClick={() => selectCountry(c)}
                     className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm transition hover:bg-white/5 ${
-                      c.code === selected.code ? "bg-white/5" : ""
+                      c.code === selected?.code ? "bg-white/5" : ""
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate text-gray-100">
@@ -112,7 +121,7 @@ export default function CountryPhoneInput({
 
       <label className="block pt-2 text-xs text-gray-400">Phone number</label>
       <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5">
-        <span className="shrink-0 text-sm text-gray-300">{selected.dialCode}</span>
+        <span className="shrink-0 text-sm text-gray-300">{selected ? selected.dialCode : "+…"}</span>
         <div className="h-4 w-px bg-white/10" />
         <input
           type="tel"

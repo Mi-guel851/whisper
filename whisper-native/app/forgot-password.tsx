@@ -27,6 +27,8 @@ import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 /**
  * Reset password mirrors the web order exactly: compact brand lockup, back
@@ -62,8 +64,8 @@ export default function ForgotPassword() {
       setError("Enter your recovery phrase.");
       return;
     }
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (!checkPassword(newPassword).valid) {
+      setError(PASSWORD_RULE_MESSAGE);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -188,13 +190,14 @@ export default function ForgotPassword() {
                       setNewPassword(value);
                       clearError();
                     }}
-                    placeholder="At least 6 characters"
+                    placeholder="8+ characters, letters and numbers"
                     secureTextEntry
                     autoComplete="password-new"
                     textContentType="newPassword"
                     editable={!loading}
                     returnKeyType="next"
                   />
+                  <PasswordStrength password={newPassword} />
 
                   <GlowInput
                     label="Confirm new password"
