@@ -25,16 +25,18 @@ import { compactCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { fetchProfile } from "@/lib/profile";
-import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost, Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 
 /**
- * Native copy of the web feed drawer. Same identity row, official badge,
- * discovery card, poll/official cards, and nav routes as
- * `components/feed/FeedDrawer.tsx`. Theme tokens only — no hardcoded dark
- * accents on the light panel.
+ * Native copy of the web feed drawer, restyled to the web panel's target
+ * design (see `components/feed/FeedDrawer.tsx` + `.feed-drawer*` in
+ * globals.css): lavender gradient question card, full-width answer pill,
+ * individual rounded action cards, a flat 52px menu list with no chevrons,
+ * and the floating purple sparkle compose FAB bottom-right over the scrim.
+ * Theme tokens only — no hardcoded accents that break the other palette.
  */
 
 type NavRow = {
@@ -57,6 +59,10 @@ const FOOTER_ROWS: NavRow[] = [
   { label: "Whisper+", icon: "diamond-outline", route: "/premium", crown: true },
   { label: "Settings and privacy", icon: "settings-outline", route: "/settings" },
 ];
+
+/** Web `.feed-fab` seat: right edge, above the dimmed tab bar. */
+const FAB_RIGHT = 18;
+const FAB_SIZE = 56;
 
 function Text(props: TextProps) {
   return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
@@ -242,7 +248,7 @@ export function FeedDrawer({
                   style={({ pressed }) => [styles.coinRow, pressed && styles.rowPressed]}
                 >
                   <View style={styles.coinIcon}>
-                    <GhostMark size={10} />
+                    <GhostMark size={10} tintColor="#FFFFFF" />
                   </View>
                   <Text style={styles.coinLine} numberOfLines={1}>
                     <Text style={styles.coinValue}>{coins}</Text>
@@ -254,30 +260,44 @@ export function FeedDrawer({
 
             <View style={styles.discoveryWrap}>
               <View style={styles.discoveryCard}>
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={[`${COLORS.purple}38`, `${COLORS.purple}14`, `${COLORS.purple}00`]}
-                  locations={[0, 0.38, 0.66]}
-                  start={{ x: 1, y: 0 }}
-                  end={{ x: 0.1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={[`${COLORS.pink}1A`, `${COLORS.pink}00`]}
-                  locations={[0, 0.58]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0.7, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View pointerEvents="none" style={styles.sparkOne}>
-                  <Ionicons name="sparkles-outline" size={18} color={COLORS.purple} />
+                {/* Lavender → white wash on light; the dark palette keeps the
+                    purple/pink radial glows over the card surface. */}
+                {GLASS.tint === "light" ? (
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={["#EDE9FF", "#F8F6FF", "#FFFFFF"]}
+                    locations={[0, 0.62, 1]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 0.85, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : (
+                  <>
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={[`${COLORS.violet}38`, `${COLORS.violet}14`, `${COLORS.violet}00`]}
+                      locations={[0, 0.38, 0.66]}
+                      start={{ x: 1, y: 0 }}
+                      end={{ x: 0.1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={[`${COLORS.pink}1A`, `${COLORS.pink}00`]}
+                      locations={[0, 0.58]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 0.7, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  </>
+                )}
+
+                {/* Decorative cluster, top-right: pink sparkle + ghost mark. */}
+                <View pointerEvents="none" style={styles.sparkStar}>
+                  <Ionicons name="sparkles" size={18} color={COLORS.pink} />
                 </View>
-                <View pointerEvents="none" style={styles.sparkTwo}>
-                  <Ionicons name="heart-outline" size={13} color={COLORS.pink} />
-                </View>
-                <View pointerEvents="none" style={styles.sparkThree}>
-                  <Ionicons name="moon-outline" size={15} color={COLORS.cyan} />
+                <View pointerEvents="none" style={styles.sparkGhost}>
+                  <GhostMark size={16} tintColor={COLORS.violet} />
                 </View>
 
                 <View style={styles.discoveryHead}>
@@ -312,7 +332,7 @@ export function FeedDrawer({
                     {surprising ? (
                       <Spinner size="small" color={COLORS.textSoft} />
                     ) : (
-                      <Ionicons name="dice-outline" size={14} color={COLORS.textSoft} />
+                      <GhostMark size={14} tintColor={COLORS.textSoft} />
                     )}
                     <Text style={styles.surpriseText}>Surprise me</Text>
                   </Pressable>
@@ -346,7 +366,7 @@ export function FeedDrawer({
               onPress={() => go({ pathname: "/create-whisper", params: { poll: "1" } })}
               style={({ pressed }) => [styles.actionCard, pressed && styles.actionCardPressed]}
             >
-              <Ionicons name="bar-chart-outline" size={16} color={COLORS.purple} />
+              <Ionicons name="stats-chart" size={20} color={COLORS.violet} />
               <View style={styles.actionText}>
                 <Text style={styles.actionTitle}>Start a poll</Text>
                 <Text style={styles.actionSubtitle}>Ask the feed to pick a side</Text>
@@ -360,7 +380,7 @@ export function FeedDrawer({
                 onPress={() => go("/creator")}
                 style={({ pressed }) => [styles.actionCard, pressed && styles.actionCardPressed]}
               >
-                <Ionicons name="megaphone-outline" size={16} color={COLORS.cyan} />
+                <Ionicons name="megaphone-outline" size={20} color={COLORS.cyan} />
                 <View style={styles.actionText}>
                   <Text style={styles.actionTitle}>Create official post</Text>
                   <Text style={styles.actionSubtitle}>Publish an announcement as Whisper</Text>
@@ -377,7 +397,7 @@ export function FeedDrawer({
                   onPress={() => go(row.route)}
                   style={({ pressed }) => [styles.navRow, pressed && styles.rowPressed]}
                 >
-                  <Ionicons name={row.icon} size={19} color={COLORS.textSoft} />
+                  <Ionicons name={row.icon} size={22} color={COLORS.textSoft} />
                   <Text style={styles.navLabel}>{row.label}</Text>
                 </Pressable>
               ))}
@@ -393,16 +413,30 @@ export function FeedDrawer({
                   style={({ pressed }) => [styles.navRow, styles.quietRow, pressed && styles.rowPressed]}
                 >
                   {row.crown ? (
-                    <CrownIcon size={18} color={COLORS.muted} />
+                    <CrownIcon size={20} color={COLORS.violet} />
                   ) : (
-                    <Ionicons name={row.icon} size={18} color={COLORS.muted} />
+                    <Ionicons name={row.icon} size={20} color={COLORS.muted} />
                   )}
-                  <Text style={styles.quietLabel}>{row.label}</Text>
+                  <Text style={row.crown ? styles.quietLabelTint : styles.quietLabel}>{row.label}</Text>
                 </Pressable>
               ))}
             </View>
           </ScrollView>
         </Animated.View>
+
+        {/* Web `.feed-fab`, seated over the scrim: purple circle, white sparkle. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Write a whisper"
+          onPress={() => go("/create-whisper")}
+          style={({ pressed }) => [
+            styles.fab,
+            { bottom: insets.bottom + 84 },
+            pressed && styles.fabPressed,
+          ]}
+        >
+          <Ionicons name="sparkles" size={26} color="#FFFFFF" />
+        </Pressable>
       </View>
     </Modal>
   );
@@ -428,7 +462,7 @@ const makeStyles = () =>
       elevation: 24,
     },
     scroll: { flex: 1 },
-    content: { flexGrow: 1, paddingHorizontal: 14 },
+    content: { flexGrow: 1, paddingHorizontal: 16 },
     head: {
       gap: 8,
       paddingBottom: 16,
@@ -450,7 +484,7 @@ const makeStyles = () =>
     identityName: {
       color: COLORS.text,
       fontSize: 16,
-      fontWeight: "800",
+      fontWeight: "700",
       letterSpacing: -0.16,
       flexShrink: 1,
     },
@@ -468,11 +502,11 @@ const makeStyles = () =>
     creatorText: {
       color: COLORS.contrast,
       fontSize: 10,
-      fontWeight: "800",
+      fontWeight: "700",
       letterSpacing: 0.2,
       textTransform: "uppercase",
     },
-    identityHandle: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+    identityHandle: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
     coinRow: {
       alignSelf: "flex-start",
       flexDirection: "row",
@@ -485,37 +519,39 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
     },
     coinIcon: {
-      width: 14,
-      height: 14,
-      borderRadius: 7,
+      width: 16,
+      height: 16,
+      borderRadius: 8,
       flexShrink: 0,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: COLORS.purple,
+      backgroundColor: "#14152B",
     },
     coinLine: { flexShrink: 1 },
-    coinValue: { color: COLORS.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
-    coinLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
-    discoveryWrap: { paddingTop: 16 },
+    coinValue: { color: COLORS.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+    coinLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
+    discoveryWrap: { paddingTop: 12 },
     discoveryCard: {
       position: "relative",
       overflow: "hidden",
-      borderRadius: 32,
+      borderRadius: 16,
       borderWidth: 1,
-      borderColor: `${COLORS.purple}3D`,
+      borderColor: GLASS.tint === "light" ? "rgba(109,63,224,0.22)" : `${COLORS.violet}3D`,
       backgroundColor: COLORS.card,
-      paddingHorizontal: 17,
-      paddingTop: 16,
-      paddingBottom: 17,
+      padding: 16,
+      shadowColor: "#000000",
+      shadowOpacity: 0.08,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 2,
     },
-    sparkOne: { position: "absolute", right: 4, top: 6 },
-    sparkTwo: { position: "absolute", right: 34, top: 30 },
-    sparkThree: { position: "absolute", right: 11, top: 44 },
+    sparkStar: { position: "absolute", right: 10, top: 10 },
+    sparkGhost: { position: "absolute", right: 12, top: 34 },
     discoveryHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8, paddingRight: 44 },
     discoveryEyebrow: {
-      color: COLORS.purple,
+      color: COLORS.violet,
       fontSize: 11,
-      fontWeight: "800",
+      fontWeight: "700",
       letterSpacing: 0.99,
       textTransform: "uppercase",
     },
@@ -527,17 +563,18 @@ const makeStyles = () =>
       color: COLORS.text,
       fontSize: 17,
       lineHeight: 22,
-      fontWeight: "800",
+      fontWeight: "700",
       letterSpacing: -0.26,
     },
-    actions: { width: "100%", flexDirection: "column", gap: 8 },
+    actions: { width: "100%", flexDirection: "column", gap: 8, alignItems: "flex-start" },
     answerButton: {
       width: "100%",
-      borderRadius: RADIUS.pill,
+      borderRadius: 10,
       overflow: "hidden",
     },
     answerFill: {
       minHeight: 44,
+      width: "100%",
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -545,10 +582,9 @@ const makeStyles = () =>
       paddingHorizontal: 14,
       paddingVertical: 10,
     },
-    answerText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
+    answerText: { color: COLORS.contrast, fontSize: 13, fontWeight: "700" },
     surpriseButton: {
-      width: "100%",
-      minHeight: 44,
+      minHeight: 36,
       borderRadius: RADIUS.pill,
       borderWidth: 1,
       borderColor: COLORS.hairlineStrong,
@@ -558,10 +594,11 @@ const makeStyles = () =>
       justifyContent: "center",
       gap: 7,
       paddingHorizontal: 14,
-      paddingVertical: 10,
+      paddingVertical: 8,
     },
-    surpriseText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "800" },
+    surpriseText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
     spotlight: {
+      width: "100%",
       marginTop: 15,
       paddingVertical: 12,
       paddingHorizontal: 14,
@@ -574,49 +611,70 @@ const makeStyles = () =>
     spotlightLabel: {
       color: COLORS.pink,
       fontSize: 11,
-      fontWeight: "800",
+      fontWeight: "700",
       letterSpacing: 0.66,
       textTransform: "uppercase",
     },
     spotlightBody: { color: COLORS.textSoft, fontSize: 13, lineHeight: 19 },
     spotlightHeat: { marginTop: 7, color: COLORS.muted, fontSize: 11, fontWeight: "700" },
     actionCard: {
-      marginTop: 10,
-      minHeight: 46,
-      borderRadius: RADIUS.xxl,
+      marginTop: 12,
+      minHeight: 56,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: COLORS.hairlineStrong,
       backgroundColor: FILLS[1],
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      paddingVertical: 12,
-      paddingHorizontal: 14,
+      padding: 16,
+      shadowColor: "#000000",
+      shadowOpacity: 0.08,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 2,
     },
     actionCardPressed: { transform: [{ scale: 0.98 }], backgroundColor: FILLS[2] },
-    actionText: { flex: 1, minWidth: 0, gap: 1 },
-    actionTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
-    actionSubtitle: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
+    actionText: { flex: 1, minWidth: 0, gap: 2 },
+    actionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
+    actionSubtitle: { color: COLORS.muted, fontSize: 12, fontWeight: "500" },
     navGroup: {
       borderTopWidth: 1,
       borderTopColor: COLORS.border,
-      paddingTop: 12,
+      paddingTop: 8,
       marginTop: 12,
     },
-    footerGroup: { marginTop: "auto", paddingTop: 12 },
+    footerGroup: { marginTop: "auto", paddingTop: 8 },
     navRow: {
-      minHeight: 46,
+      minHeight: 52,
       marginHorizontal: -8,
       paddingHorizontal: 8,
       borderRadius: RADIUS.xl,
       flexDirection: "row",
       alignItems: "center",
-      gap: 15,
+      gap: 14,
     },
-    navLabel: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
-    quietRow: { minHeight: 42 },
-    quietLabel: { color: COLORS.textSoft, fontSize: 14, fontWeight: "700" },
+    navLabel: { color: COLORS.text, fontSize: 15, fontWeight: "500" },
+    quietRow: { minHeight: 52 },
+    quietLabel: { color: COLORS.textSoft, fontSize: 15, fontWeight: "500" },
+    quietLabelTint: { color: COLORS.violet, fontSize: 15, fontWeight: "500" },
     rowPressed: { backgroundColor: FILLS[2] },
     pressedButton: { transform: [{ scale: 0.96 }] },
     disabledButton: { opacity: 0.6 },
+    fab: {
+      position: "absolute",
+      right: FAB_RIGHT,
+      width: FAB_SIZE,
+      height: FAB_SIZE,
+      borderRadius: FAB_SIZE / 2,
+      backgroundColor: "#5B4FD9",
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: "#000000",
+      shadowOpacity: 0.25,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 8,
+    },
+    fabPressed: { transform: [{ scale: 0.94 }] },
   });

@@ -67,7 +67,7 @@ import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { CHAT, COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { unblockUser } from "@/lib/blocks";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";

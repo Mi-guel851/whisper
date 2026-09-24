@@ -4,6 +4,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Animated as RNAnimated,
+  Easing,
   FlatList,
   Modal,
   Pressable,
@@ -15,7 +17,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
@@ -94,7 +96,6 @@ type BlockPrompt = {
 
 export default function Dms() {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const { userId } = useSession();
   const { showToast } = useToast();
 
@@ -526,22 +527,36 @@ function InboxChatMenuOverlay({
   onBlock: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const menuWidth = 252;
-  const menuHeight = 12 + 3 * 52 + 17;
-  const rowBottom = point ? point.y + point.height : height / 2;
-  const rowTop = point?.y ?? height / 2;
-  const left = Math.max(PAGE_INSET, width - menuWidth - PAGE_INSET);
-  const belowTop = rowBottom + 10;
-  const aboveTop = rowTop - menuHeight - 10;
-  const top = belowTop + menuHeight <= height - insets.bottom - 12
-    ? belowTop
-    : Math.max(insets.top + 12, aboveTop);
+  /* Compact web card: w-48, anchored at the finger, flips up in the bottom third. */
+  const menuWidth = 192;
+  const flipUp = point ? point.y > height * 0.66 : false;
+  const left = point ? Math.max(8, Math.min(point.x, width - 200)) : 8;
+  const top = flipUp || !point ? undefined : Math.max(8, point.y);
+  const bottom = flipUp && point ? Math.max(8, height - point.y) : undefined;
   const strong = GLASS_LEVELS.strong;
   const isDark = GLASS.tint === "dark";
+  const pop = useRef(new RNAnimated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      pop.setValue(0);
+      RNAnimated.timing(pop, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    } else {
+      pop.setValue(0);
+    }
+  }, [visible, pop]);
 
   if (!visible || !point) return null;
+
+  const cardAnim = {
+    opacity: pop,
+    transform: [
+      {
+        scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }),
+      },
+    ],
+  };
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -552,13 +567,15 @@ function InboxChatMenuOverlay({
           accessibilityRole="button"
           accessibilityLabel="Dismiss chat actions"
         />
-        <View
+        <RNAnimated.View
           accessibilityViewIsModal
           style={[
             styles.menuCard,
+            cardAnim,
             {
               left,
               top,
+              bottom,
               width: menuWidth,
               backgroundColor: isDark ? strong.backgroundDark : strong.backgroundLight,
               borderColor: isDark ? strong.borderDark : strong.borderLight,
@@ -590,7 +607,7 @@ function InboxChatMenuOverlay({
             danger={!blocked}
             onPress={onBlock}
           />
-        </View>
+        </RNAnimated.View>
       </View>
     </Modal>
   );
@@ -616,7 +633,7 @@ function InboxMenuOption({
       accessibilityLabel={label}
       android_ripple={{ color: GLASS.buttonSecondary.border }}
     >
-      <Ionicons name={icon} size={18} color={danger ? COLORS.danger : COLORS.textSoft} />
+      <Ionicons name={icon} size={16} color={danger ? COLORS.danger : COLORS.textSoft} style={styles.menuIcon} />
       <Text style={[styles.menuOptionLabel, danger && styles.menuOptionLabelDanger]}>{label}</Text>
     </Pressable>
   );
@@ -745,18 +762,20 @@ function ChatCard({
         accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
         onPress={onPress}
-        onLongPress={() => {
+        onLongPress={(event) => {
+          const fingerX = event.nativeEvent.pageX;
+          const fingerY = event.nativeEvent.pageY;
           const node = slotRef.current;
           if (!node) {
-            onLongPress({ x: 0, y: 0, width: 0, height: 74 });
+            onLongPress({ x: fingerX, y: fingerY, width: 0, height: 74 });
             return;
           }
-          node.measureInWindow((x, y, width, height) => onLongPress({ x, y, width, height }));
+          node.measureInWindow((_x, _y, width, height) => onLongPress({ x: fingerX, y: fingerY, width, height }));
         }}
         delayLongPress={420}
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
-        <BlurView intensity={18} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+        <BlurView intensity={18} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
           <View pointerEvents="none" style={styles.cardFill} />
           <View style={styles.cardInner}>
             {/* LEFT: generated avatar + presence dot */}
@@ -1028,15 +1047,14 @@ const makeStyles = () =>
     skeletonText: { flex: 1, gap: 8 },
     emptyWrap: { paddingTop: 8, paddingHorizontal: PAGE_INSET },
 
-    /* long-press menu (unchanged) */
+    /* long-press menu — web InboxChatMenu card (w-48, p-1, min-h-44 rows) */
     menuRoot: { flex: 1 },
-    menuScrim: { backgroundColor: GLASS.tint === "dark" ? "rgba(0,0,0,0.3)" : "rgba(22,23,44,0.18)" },
+    menuScrim: { backgroundColor: "rgba(0,0,0,0.3)" },
     menuCard: {
       position: "absolute",
-      borderRadius: 20,
+      borderRadius: 16,
       borderWidth: 1,
-      paddingVertical: 8,
-      paddingHorizontal: 6,
+      padding: 4,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.44,
@@ -1050,21 +1068,22 @@ const makeStyles = () =>
       backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.025)" : "rgba(255,255,255,0.24)",
     },
     menuOption: {
-      minHeight: 52,
+      minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
-      gap: 14,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      borderRadius: 14,
+      gap: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 12,
     },
+    menuIcon: { opacity: 0.8 },
     menuDivider: {
       height: StyleSheet.hairlineWidth,
       backgroundColor: GLASS.border,
-      marginVertical: 8,
-      marginHorizontal: 12,
+      marginVertical: 4,
+      marginHorizontal: 0,
     },
     menuOptionPressed: { backgroundColor: GLASS.buttonSecondary.bg },
-    menuOptionLabel: { flex: 1, color: COLORS.text, fontSize: 15, fontWeight: "600" },
+    menuOptionLabel: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "600" },
     menuOptionLabelDanger: { color: COLORS.danger },
   });

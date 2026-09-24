@@ -156,10 +156,10 @@ const makeStyles = () =>
       backgroundColor: AUTH.hairline,
     },
     shadowLight: {
-      shadowColor: AUTH.violet,
+      shadowColor: "#000000",
       shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.14,
-      shadowRadius: 22,
-      elevation: 3,
+      shadowOpacity: 0.12,
+      shadowRadius: 18,
+      elevation: 2,
     },
   });

@@ -1,13 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Sheet } from "@/components/Sheet";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 export type CoinReceipt = {
   status?: "completed" | "failed";
@@ -88,11 +87,6 @@ export function CoinReceiptSheet({
             </View>
             <Ionicons name={copied ? "checkmark" : "copy-outline"} size={15} color={copied ? COLORS.success : COLORS.muted} />
           </Pressable>
-
-          <Pressable onPress={onClose} style={({ pressed }) => [styles.done, pressed && styles.pressed]}>
-            <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-            <Text style={styles.doneText}>Done</Text>
-          </Pressable>
         </View>
       ) : null}
     </Sheet>
@@ -128,9 +122,6 @@ const makeStyles = () => StyleSheet.create({
   referenceCopy: { flex: 1, minWidth: 0 },
   referenceLabel: { color: COLORS.muted, fontSize: 9.5, letterSpacing: 1.6, fontWeight: "700" },
   referenceValue: { color: COLORS.text, fontSize: 12, fontWeight: "700", marginTop: 3, fontVariant: ["tabular-nums"] },
-  done: { height: 44, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 12 },
-  doneText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
 });
 
 export default CoinReceiptSheet;

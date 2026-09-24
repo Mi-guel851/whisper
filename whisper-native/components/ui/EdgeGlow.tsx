@@ -377,12 +377,12 @@ const makeStyles = () =>
     hostShadowLight:
       Platform.OS === "ios"
         ? {
-            shadowColor: AUTH.violet,
+            shadowColor: "#000000",
             shadowOffset: { width: 0, height: 8 },
-            shadowOpacity: 0.16,
-            shadowRadius: 22,
+            shadowOpacity: 0.14,
+            shadowRadius: 18,
           }
-        : { elevation: 4 },
+        : { elevation: 3 },
     frame: {
       overflow: "hidden",
       /* Above the bloom on both platforms, explicitly: paint order between an
