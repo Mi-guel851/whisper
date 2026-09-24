@@ -27,7 +27,6 @@ import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
 import { SoftGlow } from "@/components/discover/SoftGlow";
 import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
-import { WhispersAi } from "@/components/WhispersAi";
 import { BLUR_METHOD } from "@/lib/blur";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
@@ -37,6 +36,7 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * Discover — native copy of the web hub (`app/discover/page.tsx`).
@@ -57,8 +57,6 @@ const TILE_WIDTH = 244;
 const TILE_HEIGHT = 118;
 const PERSON_WIDTH = 150;
 const PERSON_HEIGHT = 188;
-const SUPPORT_HEIGHT = 156;
-const SUPPORT_WIDTH = Math.floor((PAGE_FRAME - PAGE_INSET * 2 - RAIL_GAP) / 2);
 const ON_DARK = "#ffffff";
 
 /** System font scaling must not grow these tiles or buttons. */
@@ -208,12 +206,8 @@ export default function Discover() {
 
   /* Locked to the phone screenshot. A wider device centers the frame; it does
      not grow the tiles, the type, or the buttons. A narrower phone only
-     shrinks the support cells enough to keep the 2×2 from clipping. */
+     lets the two-column support grid fill whatever width it has. */
   const frameWidth = Math.min(screenWidth, PAGE_FRAME);
-  const supportWidth = Math.min(
-    SUPPORT_WIDTH,
-    Math.floor((frameWidth - PAGE_INSET * 2 - RAIL_GAP) / 2)
-  );
 
   const [people, setPeople] = useState<MatchCandidate[]>([]);
   const [mutuals, setMutuals] = useState<Record<string, number>>({});
@@ -539,29 +533,31 @@ export default function Discover() {
             <LucideIcon name="headphones" size={15} color={COLORS.subtle} />
             <Text style={styles.sectionTitle}>Support</Text>
           </View>
+          {/* Web: `grid grid-cols-2 gap-3` — two equal columns that fill the
+              row on every width. Each card is `flex-col items-start gap-3
+              rounded-[18px] p-4`, `--fill-1` on a `--hairline`, 44pt tinted icon
+              well, 13/700 label, muted chevron. Rows of two, `flex: 1` each. */}
           <View style={styles.supportGrid}>
-            {SUPPORT_CARDS.map((card) => (
-              <Pressable
-                key={card.href}
-                accessibilityRole="button"
-                accessibilityLabel={card.label}
-                onPress={() => openHref(card.href)}
-                style={({ pressed }) => [
-                  styles.supportCard,
-                  { width: supportWidth },
-                  pressed && styles.pressedLink,
-                ]}
-              >
-                <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
-                  <LucideIcon name={card.icon} size={20} color={card.tint} strokeWidth={2.1} />
-                </View>
-                <Text style={styles.supportLabel} numberOfLines={1}>
-                  {card.label}
-                </Text>
-                <View style={styles.supportChevron}>
-                  <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.4} />
-                </View>
-              </Pressable>
+            {[SUPPORT_CARDS.slice(0, 2), SUPPORT_CARDS.slice(2, 4)].map((pair, rowIndex) => (
+              <View key={rowIndex} style={styles.supportRow}>
+                {pair.map((card) => (
+                  <Pressable
+                    key={card.href}
+                    accessibilityRole="button"
+                    accessibilityLabel={card.label}
+                    onPress={() => openHref(card.href)}
+                    style={({ pressed }) => [styles.supportCard, pressed && styles.supportCardPressed]}
+                  >
+                    <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
+                      <LucideIcon name={card.icon} size={20} color={card.tint} strokeWidth={2.1} />
+                    </View>
+                    <Text style={styles.supportLabel} numberOfLines={1}>
+                      {card.label}
+                    </Text>
+                    <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.4} />
+                  </Pressable>
+                ))}
+              </View>
             ))}
           </View>
         </View>
@@ -631,7 +627,6 @@ export default function Discover() {
         </View>
       </ScrollView>
 
-      <WhispersAi bottomOffset={TAB_BAR_SPACE + 16} />
     </Screen>
   );
 }
@@ -742,16 +737,7 @@ function PulseDot({ color, size }: { color: string; size: number }) {
 }
 
 function SpinIcon() {
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    turn.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.linear }), -1, false);
-  }, [turn]);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
-  return (
-    <Animated.View style={style}>
-      <LucideIcon name="loader-2" size={13} color={ON_DARK} />
-    </Animated.View>
-  );
+  return <Spinner size={14} color={ON_DARK} />;
 }
 
 function VerifiedSeal() {
@@ -1063,18 +1049,20 @@ const makeStyles = () => {
     skeletonMeta: { width: 56, height: 12, borderRadius: 999, backgroundColor: tokens.fill2 },
     skeletonButton: { width: "100%", height: 32, borderRadius: 10, backgroundColor: tokens.fill2, marginTop: 4 },
 
-    supportGrid: { flexDirection: "row", flexWrap: "wrap", gap: RAIL_GAP, paddingHorizontal: PAGE_INSET },
+    supportGrid: { gap: RAIL_GAP, paddingHorizontal: PAGE_INSET },
+    supportRow: { flexDirection: "row", gap: RAIL_GAP },
     supportCard: {
-      width: SUPPORT_WIDTH,
-      height: SUPPORT_HEIGHT,
+      flex: 1,
+      minWidth: 0,
       borderRadius: 18,
       borderWidth: 1,
       borderColor: tokens.hairline,
       backgroundColor: tokens.fill1,
       padding: 16,
+      gap: 12,
       alignItems: "flex-start",
     },
-    supportChevron: { marginTop: "auto" },
+    supportCardPressed: { backgroundColor: tokens.fill2 },
     supportIcon: {
       width: 44,
       height: 44,

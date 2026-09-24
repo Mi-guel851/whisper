@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background, FadeIn } from "./Background";
@@ -8,6 +8,7 @@ import { GlassCard } from "./GlassCard";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * WHISPER NATIVE 2.0 — Screen Shell (§38, §34-36, §54-58)
@@ -46,23 +47,12 @@ export function Screen({
 
 export function LoadingScreen({ label = "Loading" }: { label?: string }) {
   const styles = useStyles(makeStyles);
-  const rotation = useSharedValue(0);
-
-  React.useEffect(() => {
-    rotation.value = withRepeat(withTiming(360, { duration: 900, easing: Easing.linear }), -1, false);
-  }, [rotation]);
-
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
 
   return (
     <View style={styles.root}>
       <Background />
       <View style={styles.loadingWrap}>
-        <Animated.View style={style}>
-          <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.spinner}>
-            <View style={styles.spinnerHole} />
-          </LinearGradient>
-        </Animated.View>
+        <Spinner size={64} />
         <Text style={styles.loadingLabel}>{label}</Text>
       </View>
     </View>
@@ -73,7 +63,7 @@ export function InlineLoader({ label }: { label?: string }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.inlineLoader}>
-      <ActivityIndicator color={COLORS.cyan} size="small" />
+      <Spinner color={COLORS.cyan} size="small" />
       {label ? <Text style={styles.inlineLabel}>{label}</Text> : null}
     </View>
   );
@@ -186,8 +176,6 @@ const makeStyles = () =>
     flex: { flex: 1 },
     padded: { paddingHorizontal: 16 },
     loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },
-    spinner: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-    spinnerHole: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.background },
     loadingLabel: { color: COLORS.muted, fontSize: 14, fontWeight: "600" },
     inlineLoader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 18 },
     inlineLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },

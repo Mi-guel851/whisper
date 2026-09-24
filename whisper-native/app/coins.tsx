@@ -24,9 +24,9 @@ import {
   fetchWallet,
   type CoinPackage,
 } from "@/lib/coins";
-import { formatCoins, formatNaira, timeAgo } from "@/lib/format";
+import { formatCoins, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { describeOutcome, useCoinPurchase } from "@/lib/paystack";
+import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
@@ -42,6 +42,7 @@ export default function CoinsScreen() {
   const { userId } = useSession();
   const { showToast } = useToast();
   const { purchase, ready, unavailableReason } = useCoinPurchase();
+  const pricing = useCoinPricing(userId);
 
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transactions, setTransactions] = useState<CoinTransaction[]>([]);
@@ -64,7 +65,7 @@ export default function CoinsScreen() {
     if (!userId || buying) return;
     if (!ready) { showToast(unavailableReason ?? "Payments not configured.", { variant: "warning" }); return; }
     setBuying(true); setSelected(pkg);
-    const outcome = await purchase(pkg);
+    const outcome = await purchase(pkg, { country: pricing.country, rates: pricing.rates });
     setBuying(false); setSelected(null);
     if (outcome.kind === "credited") {
       vibrate("success"); showToast(`Added ${formatCoins(pkg.coins)} coins`, { variant: "success" });
@@ -73,7 +74,7 @@ export default function CoinsScreen() {
     if (outcome.kind === "cancelled") { setCancelNotice(true); return; }
     const described = describeOutcome(outcome, pkg.coins);
     showToast(described.message, { variant: described.tone === "error" ? "error" : "subtle" });
-  }, [buying, load, purchase, ready, showToast, unavailableReason, userId]);
+  }, [buying, load, pricing.country, pricing.rates, purchase, ready, showToast, unavailableReason, userId]);
 
   return (
     <Screen padded={false} edges={["top", "left", "right"]}>
@@ -122,7 +123,7 @@ export default function CoinsScreen() {
 
         <View style={styles.packagesContainer}>
           {COIN_PACKAGES.map((pkg, idx) => (
-            <PackageCardItem key={pkg.coins} pkg={pkg} busy={buying && selected?.coins === pkg.coins} onBuy={() => void buy(pkg)} index={idx} />
+            <PackageCardItem key={pkg.coins} pkg={pkg} price={pricing.priceFor(pkg)} busy={buying && selected?.coins === pkg.coins} onBuy={() => void buy(pkg)} index={idx} />
           ))}
         </View>
 
@@ -161,7 +162,7 @@ export default function CoinsScreen() {
   );
 }
 
-function PackageCardItem({ pkg, busy, onBuy, index }: any) {
+function PackageCardItem({ pkg, price, busy, onBuy, index }: { pkg: CoinPackage; price: string; busy: boolean; onBuy: () => void; index: number }) {
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -178,7 +179,7 @@ function PackageCardItem({ pkg, busy, onBuy, index }: any) {
                   <Text style={styles.packageSub}>{pkg.label}</Text>
                 </View>
              </View>
-             <Text style={styles.packagePrice}>{formatNaira(pkg.ngnAmount)}</Text>
+             <Text style={styles.packagePrice}>{price}</Text>
            </View>
            <Text style={styles.packageDesc}>Instantly credited to your wallet after secure payment.</Text>
            <View style={styles.buyButton}>

@@ -7,6 +7,8 @@ import { useToast } from "@/components/ToastProvider";
 import AuthShell from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
 import { ChevronLeft, KeyRound, Lock, AtSign, Loader2 } from "lucide-react";
+import PasswordStrength from "@/components/auth/PasswordStrength";
+import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -21,8 +23,8 @@ export default function ForgotPasswordPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (newPassword.length < 8) {
-      showToast("Password must be at least 8 characters.");
+    if (!checkPassword(newPassword).valid) {
+      showToast(PASSWORD_RULE_MESSAGE);
       return;
     }
 
@@ -94,10 +96,11 @@ export default function ForgotPasswordPage() {
           icon={Lock}
           value={newPassword}
           onChange={setNewPassword}
-          placeholder="At least 6 characters"
+          placeholder="8+ characters, letters and numbers"
           autoComplete="new-password"
           required
         />
+        <PasswordStrength password={newPassword} />
 
         <AuthField
           label="Confirm new password"

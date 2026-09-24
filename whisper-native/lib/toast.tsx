@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { BLUR_METHOD } from "@/lib/blur";
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,7 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS } from "./theme";
+import { COLORS, GLASS, GLASS_LEVELS } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
@@ -121,6 +122,8 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
 
   const visual = VISUALS[toast.variant];
 
+  const isDark = GLASS.tint === "dark";
+
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
       <Animated.View style={style}>
@@ -130,23 +133,48 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
           onPress={dismiss}
           style={({ pressed }) => [styles.toastPressable, pressed && styles.pressed]}
         >
-          <BlurView
-            intensity={GLASS_LEVELS.strong.blurIntensity}
-            tint={GLASS.tint}
-            experimentalBlurMethod={BLUR_METHOD}
-            style={[styles.toast, { borderColor: `${visual.accent}55` }]}
+          {/* The pill's border is the brand gradient (pink → blue), drawn as a
+              1.5pt gradient ring behind the body. Light theme: a solid white
+              pill. Dark theme: a frosted BlurView pill over the same ring. */}
+          <LinearGradient
+            colors={[COLORS.pink, COLORS.purple, COLORS.cyan]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.ring}
           >
-            <View pointerEvents="none" style={styles.toastSheen} />
-            <View style={[styles.iconWrap, { backgroundColor: `${visual.accent}22` }]}>
-              <Ionicons name={visual.icon} size={16} color={visual.accent} />
-            </View>
-            <Text style={styles.message} numberOfLines={3} accessibilityLiveRegion="polite">
-              {toast.message}
-            </Text>
-          </BlurView>
+            {isDark ? (
+              <BlurView
+                intensity={GLASS_LEVELS.strong.blurIntensity}
+                tint="dark"
+                experimentalBlurMethod={BLUR_METHOD}
+                style={[styles.pill, styles.pillDark]}
+              >
+                <View pointerEvents="none" style={styles.pillSheen} />
+                <ToastBody visual={visual} message={toast.message} />
+              </BlurView>
+            ) : (
+              <View style={[styles.pill, styles.pillLight]}>
+                <ToastBody visual={visual} message={toast.message} />
+              </View>
+            )}
+          </LinearGradient>
         </Pressable>
       </Animated.View>
     </View>
+  );
+}
+
+function ToastBody({ visual, message }: { visual: (typeof VISUALS)[ToastVariant]; message: string }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <>
+      <View style={[styles.iconWrap, { backgroundColor: `${visual.accent}22` }]}>
+        <Ionicons name={visual.icon} size={15} color={visual.accent} />
+      </View>
+      <Text style={styles.message} numberOfLines={2} accessibilityLiveRegion="polite">
+        {message}
+      </Text>
+    </>
   );
 }
 
@@ -165,29 +193,35 @@ const makeStyles = () => StyleSheet.create({
     zIndex: 999,
     elevation: 24,
   },
-  toastPressable: { maxWidth: 460, width: "100%" },
-  toast: {
-    minHeight: 54,
+  /* Self-sized: the pill hugs its text and sits centred, capped so a long
+     message wraps to a second line instead of spanning the screen. */
+  toastPressable: { maxWidth: 360, alignSelf: "center" },
+  ring: {
+    borderRadius: 999,
+    padding: 1.5,
+    shadowColor: "#000000",
+    shadowOpacity: GLASS.tint === "dark" ? 0.3 : 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  pill: {
+    minHeight: 42,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 9,
+    borderRadius: 999,
+    paddingLeft: 8,
+    paddingRight: 16,
+    paddingVertical: 6,
     overflow: "hidden",
-    shadowColor: "#000000",
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
   },
-  toastSheen: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: RADIUS.xl,
-    backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.22)",
-  },
-  iconWrap: { width: 30, height: 30, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  message: { color: COLORS.text, fontSize: 13.5, fontWeight: "600", flexShrink: 1, lineHeight: 19 },
+  /* Light theme: a clean white pill. */
+  pillLight: { backgroundColor: "#FFFFFF" },
+  /* Dark theme: frosted glass; the fill is only a base tint under the blur. */
+  pillDark: { backgroundColor: "rgba(12,12,20,0.55)" },
+  pillSheen: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.05)" },
+  iconWrap: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  message: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", flexShrink: 1, lineHeight: 18 },
   pressed: { opacity: 0.84, transform: [{ scale: 0.985 }] },
 });

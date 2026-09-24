@@ -7,7 +7,6 @@ import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -20,11 +19,13 @@ import {
 import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
 import { BLUR_METHOD } from "@/lib/blur";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * Native counterpart of the web `ShareMessageCard`.
@@ -45,12 +46,13 @@ const CANVAS_PAD_X = 108;
 
 type Platform = "instagram" | "snapchat" | "whatsapp" | "x" | "tiktok";
 
-const PLATFORMS: { id: Platform; label: string; icon: keyof typeof Ionicons.glyphMap; background: string }[] = [
-  { id: "instagram", label: "Instagram", icon: "logo-instagram", background: "#d9468b" },
-  { id: "snapchat", label: "Snapchat", icon: "logo-snapchat", background: "#f4d21f" },
-  { id: "whatsapp", label: "WhatsApp", icon: "logo-whatsapp", background: "#25d366" },
-  { id: "x", label: "X", icon: "logo-twitter", background: "#111111" },
-  { id: "tiktok", label: "TikTok", icon: "logo-tiktok", background: "#111111" },
+/* Same official brand marks as the follow prompt (components/SocialIcon). */
+const PLATFORMS: { id: Platform; label: string }[] = [
+  { id: "instagram", label: SOCIAL_LABELS.instagram },
+  { id: "snapchat", label: SOCIAL_LABELS.snapchat },
+  { id: "whatsapp", label: SOCIAL_LABELS.whatsapp },
+  { id: "x", label: SOCIAL_LABELS.x },
+  { id: "tiktok", label: SOCIAL_LABELS.tiktok },
 ];
 
 export type ShareMessageCardProps = {
@@ -269,26 +271,20 @@ export default function ShareMessageCard({
                     accessibilityRole="button"
                     accessibilityLabel={`Share to ${platform.label}`}
                   >
-                    <View style={[styles.platformIcon, { backgroundColor: platform.background }]}>
-                      <Ionicons
-                        name={platform.icon}
-                        size={21}
-                        color={platform.id === "snapchat" ? "#111111" : "#ffffff"}
-                      />
-                    </View>
+                    <SocialChip platform={platform.id} size={44} radius={22} iconSize={20} />
                     <Text style={styles.platformLabel} numberOfLines={1}>{platform.label}</Text>
                   </Pressable>
                 ))}
               </View>
 
               <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
-                {busy === "card" ? <ActivityIndicator color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
+                {busy === "card" ? <Spinner color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
                 <Text style={styles.downloadText}>{busy === "card" ? "Generating..." : "Save share card"}</Text>
               </Pressable>
 
               {imageUrl ? (
                 <Pressable onPress={() => void handleDownloadPhoto()} disabled={Boolean(busy) || !mountedImage} style={[styles.photoButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
-                  {busy === "photo" ? <ActivityIndicator color={COLORS.cyan} /> : <Ionicons name="image-outline" size={18} color={COLORS.cyan} />}
+                  {busy === "photo" ? <Spinner color={COLORS.cyan} /> : <Ionicons name="image-outline" size={18} color={COLORS.cyan} />}
                   <Text style={styles.photoText}>{busy === "photo" ? "Processing..." : "Save original photo"}</Text>
                 </Pressable>
               ) : null}
@@ -434,9 +430,6 @@ function ShareFrame({
                     fontSize: u(messageFontSize),
                     lineHeight: u(messageFontSize * 1.32),
                     letterSpacing: u(-0.5),
-                    textShadowColor: dark ? "rgba(4,8,26,0.42)" : "transparent",
-                    textShadowOffset: { width: 0, height: u(2) },
-                    textShadowRadius: dark ? u(6) : 0,
                   },
                 ]}
               >
@@ -525,7 +518,6 @@ const makeStyles = () =>
     platformRow: { width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 4, marginTop: 15 },
     platformButton: { width: 57, alignItems: "center", gap: 5 },
     platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
-    platformIcon: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border },
     platformLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800" },
     downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     downloadText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },

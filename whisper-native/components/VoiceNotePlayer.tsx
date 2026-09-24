@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Audio, type AVPlaybackStatus } from "expo-av";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Waveform } from "./Waveform";
 import { formatDuration } from "@/lib/format";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * Plays a voice note.
@@ -168,7 +169,7 @@ export function VoiceNotePlayer({
         }
       >
         {status === "loading" ? (
-          <ActivityIndicator size="small" color={accent} />
+          <Spinner size="small" color={accent} />
         ) : (
           <Ionicons
             name={viewOnce && finishedOnce ? "checkmark" : status === "playing" ? "pause" : "play"}

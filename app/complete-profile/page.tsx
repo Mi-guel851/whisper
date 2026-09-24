@@ -8,17 +8,22 @@ import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
 import ComingSoonGate from "@/components/auth/ComingSoonGate";
 import CountryPhoneInput, { type CountryPhoneValue } from "@/components/CountryPhoneInput";
+import PasswordStrength from "@/components/auth/PasswordStrength";
+import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 import { COUNTRIES } from "@/lib/countries";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
 import { consumePendingConsent, grantConsent, hasCurrentConsent } from "@/lib/consent";
 import Link from "next/link";
 import { AtSign, Lock, ShieldCheck, Loader2 } from "lucide-react";
 
+/* No silent default: a profile that never chose a country resolves to "", and
+   the form refuses to submit until the user picks one — pricing and payments
+   depend on it, so it has to be their answer, not ours. */
 function countryCodeFromProfile(countryName: string | null | undefined, fallbackCode: string | null | undefined) {
   if (fallbackCode) return fallbackCode;
-  if (!countryName) return "NG";
+  if (!countryName) return "";
 
-  return COUNTRIES.find((country) => country.name === countryName)?.code || "NG";
+  return COUNTRIES.find((country) => country.name === countryName)?.code || "";
 }
 
 function countryNameFromCode(countryCode: string) {
@@ -36,8 +41,8 @@ export default function CompleteProfilePage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [countryPhone, setCountryPhone] = useState<CountryPhoneValue>({
-    countryCode: "NG",
-    dialCode: "+234",
+    countryCode: "",
+    dialCode: "",
     phoneNumber: "",
   });
   const [loading, setLoading] = useState(false);
@@ -105,7 +110,7 @@ export default function CompleteProfilePage() {
       setUsername(profile?.username || "");
       setCountryPhone({
         countryCode: countryCodeFromProfile(profile?.country, profile?.country_code),
-        dialCode: profile?.dial_code || "+234",
+        dialCode: profile?.dial_code || "",
         phoneNumber: profile?.phone_number || "",
       });
 
@@ -156,9 +161,12 @@ export default function CompleteProfilePage() {
       return;
     }
 
-    if (password.length < 8) {
-      showToast("Password must be at least 8 characters.");
+    if (!checkPassword(password).valid) {
+
+      showToast(PASSWORD_RULE_MESSAGE);
+
       return;
+
     }
 
     if (password !== confirmPassword) {
@@ -374,10 +382,11 @@ export default function CompleteProfilePage() {
           icon={Lock}
           value={password}
           onChange={setPassword}
-          placeholder="At least 6 characters"
+          placeholder="8+ characters, letters and numbers"
           autoComplete="new-password"
           required
         />
+        <PasswordStrength password={password} />
 
         <AuthField
           label="Confirm password"
@@ -419,7 +428,11 @@ export default function CompleteProfilePage() {
           </span>
         </label>
 
-        <button type="submit" disabled={loading || !consentChecked} className="auth-submit">
+        <button
+          type="submit"
+          disabled={loading || !consentChecked || !countryPhone.countryCode || !checkPassword(password).valid}
+          className="auth-submit"
+        >
           {loading ? (
             <span className="inline-flex items-center gap-2">
               <Loader2 size={18} className="animate-spin" />

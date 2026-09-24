@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyRecoveryPhrase } from "@/lib/recoveryPhrase";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { clientIp, consume, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
+import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 /**
  * Password reset by recovery phrase — the no-email path.
@@ -61,11 +62,10 @@ export async function POST(req: NextRequest) {
     const perTarget = await consumeMulti("reset-phrase:target", [ip, `u:${username}`], 4, 15 * 60_000);
     if (perTarget) return rateLimitedResponse(perTarget);
 
-    if (newPassword.length < 8 || newPassword.length > 256) {
-      return NextResponse.json(
-        { error: "New password must be at least 8 characters." },
-        { status: 400 }
-      );
+    /* The server enforces the same rule the forms show: 8+ characters, letters
+       and numbers. A client that skips the checker still cannot set a weak one. */
+    if (newPassword.length > 256 || !checkPassword(newPassword).valid) {
+      return NextResponse.json({ error: PASSWORD_RULE_MESSAGE }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();

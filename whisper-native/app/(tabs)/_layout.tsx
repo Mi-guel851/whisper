@@ -13,7 +13,6 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { useBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
-import TermsModal from "@/components/TermsModal";
 import { GhostMark } from "@/components/Logo";
 import { COLORS, RADIUS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
 
