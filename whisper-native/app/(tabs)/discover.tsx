@@ -937,6 +937,7 @@ const makeStyles = () => {
     seeAll: { flexDirection: "row", alignItems: "center", gap: 4 },
     seeAllText: { fontSize: 12, fontWeight: "700" },
 
+    personRailViewport: { height: PERSON_HEIGHT + 8, flexGrow: 0, flexShrink: 0 },
     personRail: { gap: RAIL_GAP, paddingBottom: 4, paddingHorizontal: PAGE_INSET, alignItems: "stretch" },
     personCard: {
       width: PERSON_WIDTH,
