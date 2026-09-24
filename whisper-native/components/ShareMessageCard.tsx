@@ -20,6 +20,7 @@ import {
 import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
 import { BLUR_METHOD } from "@/lib/blur";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
@@ -45,12 +46,13 @@ const CANVAS_PAD_X = 108;
 
 type Platform = "instagram" | "snapchat" | "whatsapp" | "x" | "tiktok";
 
-const PLATFORMS: { id: Platform; label: string; icon: keyof typeof Ionicons.glyphMap; background: string }[] = [
-  { id: "instagram", label: "Instagram", icon: "logo-instagram", background: "#d9468b" },
-  { id: "snapchat", label: "Snapchat", icon: "logo-snapchat", background: "#f4d21f" },
-  { id: "whatsapp", label: "WhatsApp", icon: "logo-whatsapp", background: "#25d366" },
-  { id: "x", label: "X", icon: "logo-twitter", background: "#111111" },
-  { id: "tiktok", label: "TikTok", icon: "logo-tiktok", background: "#111111" },
+/* Same official brand marks as the follow prompt (components/SocialIcon). */
+const PLATFORMS: { id: Platform; label: string }[] = [
+  { id: "instagram", label: SOCIAL_LABELS.instagram },
+  { id: "snapchat", label: SOCIAL_LABELS.snapchat },
+  { id: "whatsapp", label: SOCIAL_LABELS.whatsapp },
+  { id: "x", label: SOCIAL_LABELS.x },
+  { id: "tiktok", label: SOCIAL_LABELS.tiktok },
 ];
 
 export type ShareMessageCardProps = {
@@ -269,13 +271,7 @@ export default function ShareMessageCard({
                     accessibilityRole="button"
                     accessibilityLabel={`Share to ${platform.label}`}
                   >
-                    <View style={[styles.platformIcon, { backgroundColor: platform.background }]}>
-                      <Ionicons
-                        name={platform.icon}
-                        size={21}
-                        color={platform.id === "snapchat" ? "#111111" : "#ffffff"}
-                      />
-                    </View>
+                    <SocialChip platform={platform.id} size={44} radius={22} iconSize={20} />
                     <Text style={styles.platformLabel} numberOfLines={1}>{platform.label}</Text>
                   </Pressable>
                 ))}
@@ -522,7 +518,6 @@ const makeStyles = () =>
     platformRow: { width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 4, marginTop: 15 },
     platformButton: { width: 57, alignItems: "center", gap: 5 },
     platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
-    platformIcon: { width: 43, height: 43, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: GLASS.border },
     platformLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800" },
     downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     downloadText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },

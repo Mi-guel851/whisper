@@ -4,12 +4,13 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import Svg, { Path } from "react-native-svg";
+import React, { useEffect, useMemo, useState } from "react";
+import { Linking, Modal, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
+import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
+import { SOCIAL_LABELS, SocialChip, type SocialPlatform } from "@/components/SocialIcon";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import {
@@ -17,10 +18,10 @@ import {
   setIntroPromptPending,
   subscribePromptState,
 } from "@/lib/promptBus";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
 
-export type SocialPlatform = "x" | "instagram" | "facebook" | "tiktok" | "snapchat" | "whatsapp";
+export type { SocialPlatform } from "@/components/SocialIcon";
 type SocialLink = { platform: SocialPlatform; url: string; handle: string };
 
 const DEFAULT_LINKS: SocialLink[] = [
@@ -29,33 +30,6 @@ const DEFAULT_LINKS: SocialLink[] = [
   { platform: "facebook", url: "https://www.facebook.com/profile.php?id=61593168031689", handle: "Whisper" },
   { platform: "tiktok", url: "https://tiktok.com", handle: "" },
 ];
-
-const LABELS: Record<SocialPlatform, string> = {
-  x: "X",
-  instagram: "Instagram",
-  facebook: "Facebook",
-  tiktok: "TikTok",
-  snapchat: "Snapchat",
-  whatsapp: "WhatsApp",
-};
-
-const SURFACES: Record<SocialPlatform, { bg: string; fg: string }> = {
-  x: { bg: "#111111", fg: "#FFFFFF" },
-  instagram: { bg: "#E1306C", fg: "#FFFFFF" },
-  facebook: { bg: "#1877F2", fg: "#FFFFFF" },
-  tiktok: { bg: "#101010", fg: "#FFFFFF" },
-  snapchat: { bg: "#FFFC00", fg: "#111111" },
-  whatsapp: { bg: "#25D366", fg: "#062E16" },
-};
-
-const PATHS: Record<SocialPlatform, string> = {
-  x: "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z",
-  instagram: "M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0Zm0 5.3a6.7 6.7 0 1 1 0 13.4 6.7 6.7 0 0 1 0-13.4Zm7.1-.9a1.55 1.55 0 1 1 0 3.1 1.55 1.55 0 0 1 0-3.1Z",
-  facebook: "M9.1 23.7v-8H6.6v-3.7h2.5v-1.6c0-4.1 1.8-6 5.9-6 .4 0 1 .1 1.5.1v3.4h-.7c-.7 0-1.3.1-1.7.3-.3.2-.4.6-.4 1.2V12h3.9l-.7 3.7h-3.2v8.2C19.4 23.2 24 18.2 24 12 24 5.4 18.6 0 12 0S0 5.4 0 12c0 5.6 3.9 10.4 9.1 11.7Z",
-  tiktok: "M12.5 0h3.9c.1 1.5.6 3.1 1.8 4.2 1.1 1.1 2.7 1.6 4.2 1.8v4c-1.4-.1-2.9-.4-4.2-1-.6-.3-1.1-.6-1.6-.9 0 2.9 0 5.8-.1 8.7-.1 1.4-.5 2.8-1.4 3.9-1.3 1.9-3.6 3.2-5.9 3.2-1.4.1-2.9-.3-4.1-1-2-1.2-3.4-3.4-3.7-5.7 0-.5 0-1 0-1.5.2-1.9 1.1-3.7 2.6-5 1.7-1.4 4-2.1 6.2-1.7v4.4c-1-.3-2.2-.2-3.1.4-.6.4-1.1 1-1.4 1.8-.2.5-.2 1.1-.1 1.6.2 1.6 1.8 3 3.5 2.9 1.1 0 2.2-.7 2.8-1.6.2-.3.4-.7.4-1.1.1-1.8.1-3.6.1-5.4 0-4 0-8 .1-12.1Z",
-  snapchat: "M12.2.8c1 0 4.3.3 5.9 3.8.5 1.2.4 3.2.3 4.8v.6c.1 0 .2.1.4.1.3 0 .7-.1 1-.3.2-.1.3-.1.5-.1.2 0 .4 0 .5.1.5.1.7.5.7.8 0 .5-.4.8-1.2 1.2-.1 0-.2.1-.3.1-.5.1-1.1.4-1.3.8-.1.2-.1.5.1.9 0 0 1.5 3.5 4.8 4 .3 0 .4.3.4.5 0 .1 0 .2-.1.2-.2.6-1.3 1-3.1 1.3-.1.1-.1.4-.2.6 0 .2-.1.4-.1.6-.1.3-.3.4-.6.4h-.1c-.1 0-.3 0-.5-.1-.4-.1-.8-.1-1.3-.1-.3 0-.6 0-.9.1-.6.1-1.1.5-1.7.9-.9.6-1.8 1.3-3.3 1.3h-.3c-1.5 0-2.4-.7-3.3-1.3-.6-.4-1.1-.8-1.7-.9-.3 0-.6-.1-.9-.1-.5 0-1 .1-1.3.1-.2 0-.4.1-.5.1-.4 0-.5-.2-.6-.4-.1-.2-.1-.4-.1-.6-.1-.2-.1-.5-.2-.6-1.9-.2-3-.6-3.2-1.2 0-.1-.1-.2-.1-.2 0-.2.2-.5.4-.5 3.3-.5 4.7-3.9 4.8-4 .2-.3.2-.6.1-.9-.2-.4-.9-.7-1.3-.8-.1 0-.2-.1-.3-.1-1.1-.4-1.3-.9-1.2-1.3.1-.5.7-.8 1.2-.8.1 0 .3 0 .4.1.4.2.8.3 1.1.3.2 0 .4-.1.5-.1l-.1-.6C6.8 5.1 6.7 3.1 7.2 2 7.4 1.1 10.7.8 11.7.8h.5Z",
-  whatsapp: "M17.5 14.4c-.3-.1-1.8-.9-2-.9-.3-.1-.5-.2-.7.1-.2.3-.8 1-1 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6.1-.1.3-.3.5-.5.2-.2.2-.3.3-.5.1-.2.1-.4 0-.5-.1-.1-.7-1.6-.9-2.1-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3.7.3 1.2.5 1.6.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3ZM12 24a12 12 0 1 1 0-24 12 12 0 0 1 0 24Z",
-};
 
 const STORAGE_VERSION = "v2";
 const LAST_SHOWN_KEY = `whisper-social-prompt-${STORAGE_VERSION}`;
@@ -239,7 +213,7 @@ export default function SocialFollowPrompt() {
   return (
     <Modal transparent visible={open} animationType="fade" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
-        <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} style={styles.card}>
+        <PopCard style={styles.card}>
           <BlurView intensity={GLASS_LEVELS.strong.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.glass} />
           <View style={styles.heroWash} />
           <View style={styles.brandTile}>
@@ -251,43 +225,52 @@ export default function SocialFollowPrompt() {
 
           <View style={styles.linksRow}>
             {links.map((link) => {
-              const surface = SURFACES[link.platform];
               const hasOpened = opened.has(link.platform);
               return (
-                <Pressable key={link.platform} onPress={() => handleFollow(link)} style={styles.linkItem} accessibilityRole="button" accessibilityLabel={`${hasOpened ? "Open" : "Follow"} Whisper on ${LABELS[link.platform]}`}>
-                  <View style={[styles.socialTile, { backgroundColor: surface.bg, opacity: hasOpened ? 0.55 : 1 }]}>
-                    <SocialIcon platform={link.platform} color={surface.fg} />
+                <Pressable
+                  key={link.platform}
+                  onPress={() => handleFollow(link)}
+                  style={({ pressed }) => [styles.linkItem, pressed && styles.linkItemPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${hasOpened ? "Open" : "Follow"} Whisper on ${SOCIAL_LABELS[link.platform]}`}
+                >
+                  <SocialChip platform={link.platform} size={48} radius={16} iconSize={22} style={hasOpened ? styles.chipOpened : undefined}>
                     {hasOpened ? (
                       <View style={styles.check}>
                         <Ionicons name="checkmark" size={12} color="#04150d" />
                       </View>
                     ) : null}
-                  </View>
-                  <Text style={styles.handle} numberOfLines={1}>{link.handle || LABELS[link.platform]}</Text>
+                  </SocialChip>
+                  <Text style={styles.handle} numberOfLines={1}>{link.handle || SOCIAL_LABELS[link.platform]}</Text>
                 </Pressable>
               );
             })}
           </View>
 
-          <Pressable onPress={close} style={({ pressed }) => [styles.later, pressed && { opacity: 0.82 }]} accessibilityRole="button">
-            <Text style={styles.laterText}>Maybe later</Text>
-          </Pressable>
+          <View style={styles.laterWrap}>
+            <GradientButton label="Maybe later" onPress={close} size="md" fullWidth />
+          </View>
           <View style={styles.footnote}>
             <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
           </View>
-        </Animated.View>
+        </PopCard>
       </View>
     </Modal>
   );
 }
 
-function SocialIcon({ platform, color }: { platform: SocialPlatform; color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill={color}>
-      <Path d={PATHS[platform]} />
-    </Svg>
-  );
+/** Centred pop-in: fade + a short 0.94→1 settle. Same feel as the app's other dialogs — no bounce, no slide. */
+function PopCard({ style, children }: { style: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
+  }, [progress]);
+  const animated = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: 0.94 + 0.06 * progress.value }],
+  }));
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
 
 const makeStyles = () => StyleSheet.create({
@@ -332,22 +315,13 @@ const makeStyles = () => StyleSheet.create({
   },
   title: { color: COLORS.text, fontSize: 20, fontWeight: "900", textAlign: "center", marginTop: 16 },
   body: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 7, maxWidth: 280 },
-  linksRow: { width: "100%", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 12, marginTop: 20 },
-  linkItem: { width: 72, alignItems: "center", gap: 7, padding: 2 },
-  socialTile: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-  },
+  linksRow: { width: "100%", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-start", gap: 12, marginTop: 20 },
+  linkItem: { width: 72, alignItems: "center", gap: 8, paddingVertical: 4 },
+  linkItemPressed: { transform: [{ scale: 0.95 }], opacity: 0.9 },
+  chipOpened: { opacity: 0.55 },
   handle: { color: COLORS.muted, fontSize: 10.5, fontWeight: "700", maxWidth: 72, textAlign: "center" },
   check: { position: "absolute", right: -5, bottom: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: COLORS.success, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: GLASS.border },
-  checkText: { color: "#04150d", fontSize: 12, fontWeight: "900" },
-  later: { width: "100%", height: 44, borderRadius: RADIUS.pill, backgroundColor: FILLS[2], alignItems: "center", justifyContent: "center", marginTop: 20 },
-  laterText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  laterWrap: { width: "100%", marginTop: 22 },
   footnote: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 11 },
   footnoteText: { color: COLORS.subtle, fontSize: 11 },
 });
