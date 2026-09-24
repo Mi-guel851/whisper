@@ -1848,7 +1848,3 @@ const makeStyles = () => StyleSheet.create({
   lockedHint: { color: COLORS.subtle, fontSize: 12 },
   disabled: { opacity: 0.55 },
 });
-lor: COLORS.contrast, fontSize: 15, fontWeight: "900" },
-  lockedHint: { color: COLORS.subtle, fontSize: 12 },
-  disabled: { opacity: 0.55 },
-});
