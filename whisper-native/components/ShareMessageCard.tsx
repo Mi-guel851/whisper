@@ -271,7 +271,7 @@ export default function ShareMessageCard({
                     accessibilityRole="button"
                     accessibilityLabel={`Share to ${platform.label}`}
                   >
-                    <SocialChip platform={platform.id} size={44} radius={22} iconSize={20} />
+                    <SocialChip platform={platform.id} size={40} radius={20} iconSize={17} />
                     <Text style={styles.platformLabel} numberOfLines={1}>{platform.label}</Text>
                   </Pressable>
                 ))}
@@ -515,10 +515,10 @@ const makeStyles = () =>
     glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.background, shadowColor: "#000000", shadowOpacity: GLASS.tint === "dark" ? 0.42 : 0.18, shadowRadius: 30, shadowOffset: { width: 0, height: 20 }, elevation: 12 },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
-    platformRow: { width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 4, marginTop: 15 },
-    platformButton: { width: 57, alignItems: "center", gap: 5 },
+    platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 6, marginTop: 15, paddingHorizontal: 2 },
+    platformButton: { flex: 1, minWidth: 0, alignItems: "center", gap: 6 },
     platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
-    platformLabel: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800" },
+    platformLabel: { color: COLORS.muted, fontSize: 10, fontWeight: "700", textAlign: "center", width: "100%" },
     downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     downloadText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
     photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },

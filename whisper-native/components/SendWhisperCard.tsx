@@ -572,8 +572,8 @@ const makeStyles = () =>
       ...CARD_SHADOW,
     },
     cardInner: {
-      padding: 20,
-      gap: 12,
+      padding: 16,
+      gap: 10,
       backgroundColor: GLASS.card.bg,
     },
 

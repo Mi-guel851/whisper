@@ -1567,7 +1567,7 @@ export default function Friends() {
         onCancel={() => setConfirmBlock(null)}
       />
 
-      <Sheet visible={blockedSheet} onClose={() => setBlockedSheet(false)} title="Blocked accounts">
+      <Sheet visible={blockedSheet} onClose={() => setBlockedSheet(false)} title="Blocked accounts" scroll>
         <View style={{ paddingBottom: 12, gap: 12 }}>
           <Text style={styles.blockedHint}>
             A block pauses messages and calls — it doesn&apos;t erase the friendship. Unblock and it

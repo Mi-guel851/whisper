@@ -1,0 +1,56 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import React from "react";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { COLORS } from "@/lib/theme";
+
+/** WhatsApp-style full-screen view-once photo. Tap anywhere to close. */
+export function PhotoViewer({
+  uri,
+  caption,
+  onClose,
+}: {
+  uri: string | null;
+  caption?: string | null;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  if (!uri) return null;
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
+      <Pressable style={styles.root} onPress={onClose} accessibilityLabel="Close photo">
+        <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
+          <Pressable onPress={onClose} hitSlop={12} style={styles.close} accessibilityLabel="Close">
+            <Ionicons name="close" size={22} color="#FFFFFF" />
+          </Pressable>
+          <Text style={styles.hint}>View once</Text>
+          <View style={styles.close} />
+        </View>
+        <Image source={{ uri }} style={styles.image} contentFit="contain" cachePolicy="memory" />
+        {caption ? <Text style={[styles.caption, { paddingBottom: insets.bottom + 16 }]}>{caption}</Text> : null}
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#000000", justifyContent: "center" },
+  top: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+  },
+  close: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  hint: { color: "rgba(255,255,255,0.72)", fontSize: 13, fontWeight: "700" },
+  image: { width: "100%", height: "78%" },
+  caption: { color: "#FFFFFF", textAlign: "center", fontSize: 15, paddingHorizontal: 24, marginTop: 12 },
+});

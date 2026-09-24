@@ -4,7 +4,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { Image } from "expo-image";
+import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -12,6 +14,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -21,6 +24,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
+import { BUBBLE_STYLES, MessageActionMenu } from "@/components/chat/MessageActionMenu";
+import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
@@ -150,6 +155,10 @@ export default function ConversationScreen() {
   const [otherTyping, setOtherTyping] = useState(false);
   const [menuMessage, setMenuMessage] = useState<DirectMessage | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DirectMessage | null>(null);
+  const [reactions, setReactions] = useState<ChatReaction[]>([]);
+  const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
+  const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
+  const [bubbleStyleId, setBubbleStyleId] = useState("default");
   /* Pins: which messages in this thread are pinned, the message awaiting a
      duration pick, and where the header bar's cycle is. The bar advances only
      when there is more than one pin — a single pin that cycles is a glitch,
@@ -176,6 +185,12 @@ export default function ConversationScreen() {
     const finished = recorder.consumeCompleted();
     if (finished) setPendingVoice(finished);
   }, [recorder.completed, recorder.consumeCompleted]);
+
+  useEffect(() => {
+    void AsyncStorage.getItem(BUBBLE_STYLE_KEY).then((value) => {
+      if (value && BUBBLE_STYLES.some((entry) => entry.id === value)) setBubbleStyleId(value);
+    });
+  }, []);
 
   /* WHOSE CHAT THIS IS
 
@@ -240,6 +255,16 @@ export default function ConversationScreen() {
        housekeeping must never hold up the transcript. */
     void sweepExpiredPins(conversationId).catch(() => {});
     void fetchPinnedMessageIds(conversationId).then((ids) => setPinnedIds(ids));
+    const ids = transcript.map((message) => message.id);
+    if (ids.length > 0) {
+      void supabase
+        .from("message_reactions")
+        .select("message_id, user_id, emoji")
+        .in("message_id", ids)
+        .then(({ data }) => setReactions((data as ChatReaction[]) ?? []));
+    } else {
+      setReactions([]);
+    }
 
     const incomingIds = transcript
       .filter((message) => message.sender_id !== userId && !message.delivered_at)
@@ -465,7 +490,9 @@ export default function ConversationScreen() {
     setDraft("");
     vibrate("tap");
 
-    const result = await sendMessage({ conversationId, senderId: userId, content: body });
+    const replyToId = replyingTo?.id ?? null;
+    setReplyingTo(null);
+    const result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
     setSending(false);
 
     if (!result.ok) {
@@ -494,7 +521,7 @@ export default function ConversationScreen() {
       return next;
     });
     showToast("Message sent", { variant: "subtle" });
-  }, [conversationId, draft, locked, sending, showToast, userId, blockState.either]);
+  }, [conversationId, draft, locked, sending, showToast, userId, blockState.either, replyingTo]);
 
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
@@ -733,6 +760,44 @@ export default function ConversationScreen() {
     [conversationId, pinnedIds, showToast]
   );
 
+  const toggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      if (!userId) return;
+      setMenuMessage(null);
+      let wasSame = false;
+      setReactions((prev) => {
+        const existing = prev.find((r) => r.message_id === messageId && r.user_id === userId);
+        wasSame = existing?.emoji === emoji;
+        const withoutMine = prev.filter((r) => !(r.message_id === messageId && r.user_id === userId));
+        return wasSame ? withoutMine : [...withoutMine, { message_id: messageId, user_id: userId, emoji }];
+      });
+      if (wasSame) {
+        await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", userId);
+      } else {
+        await supabase
+          .from("message_reactions")
+          .upsert({ message_id: messageId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
+      }
+    },
+    [userId],
+  );
+
+  const reactionsByMessage = useMemo(() => {
+    const grouped = new Map<string, Record<string, number>>();
+    for (const reaction of reactions) {
+      const existing = grouped.get(reaction.message_id);
+      if (existing) existing[reaction.emoji] = (existing[reaction.emoji] || 0) + 1;
+      else grouped.set(reaction.message_id, { [reaction.emoji]: 1 });
+    }
+    return grouped;
+  }, [reactions]);
+
+  const messagesById = useMemo(() => {
+    const index = new Map<string, DirectMessage>();
+    for (const message of messages) index.set(message.id, message);
+    return index;
+  }, [messages]);
+
   const confirmPin = useCallback(
     (message: DirectMessage, durationHours: number | null) => {
       setPinDurationFor(null);
@@ -814,6 +879,9 @@ export default function ConversationScreen() {
         </View>
       </BlurView>
 
+      {/* The pinned bar — the web chat's bar u </View>
+      </BlurView>
+
       {/* The pinned bar — the web chat's bar under the header, cycling through
           every pin this thread holds. Tapping it advances; the crossed-out pin
           unpins the one on show. */}
@@ -886,7 +954,15 @@ export default function ConversationScreen() {
                 audioConsumed={playedAudio.has(item.message.id)}
                 claiming={Boolean(claiming[item.message.id])}
                 pinned={pinnedIds.has(item.message.id)}
+                reactions={reactionsByMessage.get(item.message.id) ?? {}}
+                replyPreview={item.message.reply_to_id ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message) : null}
+                bubbleColors={
+                  item.message.sender_id === userId
+                    ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS)
+                    : undefined
+                }
                 onClaim={() => void openViewOnce(item.message)}
+                onOpenPhoto={(uri) => setPhotoViewer({ uri, caption: item.message.content })}
                 onAudioConsumed={() =>
                   setPlayedAudio((current) => {
                     if (current.has(item.message.id)) return current;
@@ -895,7 +971,10 @@ export default function ConversationScreen() {
                     return next;
                   })
                 }
-                onLongPress={() => setMenuMessage(item.message)}
+                onLongPress={() => {
+                  vibrate("select");
+                  setMenuMessage(item.message);
+                }}
               />
             );
           }}
@@ -966,6 +1045,18 @@ export default function ConversationScreen() {
                   }}
                 />
               ) : (
+                <View>
+              {replyingTo ? (
+                <View style={styles.replyBar}>
+                  <View style={styles.replyBarText}>
+                    <Text style={styles.replyBarLabel}>Replying</Text>
+                    <Text style={styles.replyBarPreview} numberOfLines={1}>{messagePreview(replyingTo)}</Text>
+                  </View>
+                  <Pressable onPress={() => setReplyingTo(null)} hitSlop={10} accessibilityLabel="Cancel reply">
+                    <Ionicons name="close" size={16} color={COLORS.muted} />
+                  </Pressable>
+                </View>
+              ) : null}
                 <View style={styles.composerRow}>
                   <Pressable
                     onPress={() => void sendPhoto()}
@@ -1010,6 +1101,7 @@ export default function ConversationScreen() {
                     </Pressable>
                   )}
                 </View>
+                </View>
               )}
             </BlurView>
 
@@ -1028,50 +1120,63 @@ export default function ConversationScreen() {
         )}
       </KeyboardAvoidingView>
 
-      <Sheet visible={Boolean(menuMessage)} onClose={() => setMenuMessage(null)} title="Message options">
-        {menuMessage && (
-          <View style={{ paddingBottom: 10 }}>
-            <SheetRow
-              icon="person-outline"
-              label="View profile"
-              onPress={() => {
-                setMenuMessage(null);
-                router.push({ pathname: "/u", params: { userId: otherId } });
-              }}
-            />
-            {/* A pinned message un-pins from here; an unpinned one opens the
-                duration sheet. The web hides the action entirely when the
-                message is already pinned — showing the opposite action is the
-                same honesty with one less dead row. */}
-            <SheetRow
-              icon={pinnedIds.has(menuMessage.id) ? "close-circle" : "pin-outline"}
-              label={pinnedIds.has(menuMessage.id) ? "Unpin message" : "Pin message"}
-              detail={
-                pinnedIds.has(menuMessage.id)
-                  ? undefined
-                  : "Keeps it at the top of this chat for a while"
-              }
-              onPress={() => {
-                const target = menuMessage;
-                setMenuMessage(null);
-                if (target) togglePin(target);
-              }}
-            />
-            {menuMessage.sender_id === userId && (
-              <SheetRow
-                icon="trash-outline"
-                label="Delete message"
-                danger
-                detail="Removes it for both of you"
-                onPress={() => {
-                  setDeleteTarget(menuMessage);
-                  setMenuMessage(null);
-                }}
-              />
-            )}
-          </View>
-        )}
-      </Sheet>
+      <MessageActionMenu
+        visible={Boolean(menuMessage)}
+        mine={menuMessage?.sender_id === userId}
+        pinned={menuMessage ? pinnedIds.has(menuMessage.id) : false}
+        canDelete={menuMessage?.sender_id === userId}
+        myEmoji={
+          menuMessage && userId
+            ? reactions.find((r) => r.message_id === menuMessage.id && r.user_id === userId)?.emoji
+            : null
+        }
+        bubbleStyleId={bubbleStyleId}
+        onClose={() => setMenuMessage(null)}
+        onReact={(emoji) => {
+          if (menuMessage) void toggleReaction(menuMessage.id, emoji);
+        }}
+        onReply={() => {
+          if (menuMessage) setReplyingTo(menuMessage);
+          setMenuMessage(null);
+        }}
+        onForward={() => {
+          const text = menuMessage?.content?.trim();
+          setMenuMessage(null);
+          if (!text) {
+            showToast("Nothing to forward.", { variant: "subtle" });
+            return;
+          }
+          void Share.share({ message: text });
+        }}
+        onCopy={() => {
+          const text = menuMessage?.content?.trim();
+          setMenuMessage(null);
+          if (!text) {
+            showToast("Nothing to copy.", { variant: "subtle" });
+            return;
+          }
+          void Clipboard.setStringAsync(text).then(() => showToast("Copied", { variant: "subtle" }));
+        }}
+        onPin={() => {
+          const target = menuMessage;
+          setMenuMessage(null);
+          if (target) togglePin(target);
+        }}
+        onBubbleStyle={(id) => {
+          setBubbleStyleId(id);
+          void AsyncStorage.setItem(BUBBLE_STYLE_KEY, id);
+        }}
+        onDelete={() => {
+          setDeleteTarget(menuMessage);
+          setMenuMessage(null);
+        }}
+      />
+
+      <PhotoViewer
+        uri={photoViewer?.uri ?? null}
+        caption={photoViewer?.caption}
+        onClose={() => setPhotoViewer(null)}
+      />
 
       {/* The duration pick — the web chat's pin dialog, same four choices in
           the same order. */}
@@ -1149,7 +1254,11 @@ function MessageBubble({
   audioConsumed,
   claiming,
   pinned,
+  reactions,
+  replyPreview,
+  bubbleColors,
   onClaim,
+  onOpenPhoto,
   onAudioConsumed,
   onLongPress,
 }: {
@@ -1160,7 +1269,11 @@ function MessageBubble({
   audioConsumed: boolean;
   claiming: boolean;
   pinned: boolean;
+  reactions: Record<string, number>;
+  replyPreview?: string | null;
+  bubbleColors?: [string, string];
   onClaim: () => void;
+  onOpenPhoto: (uri: string) => void;
   onAudioConsumed: () => void;
   onLongPress: () => void;
 }) {
@@ -1173,9 +1286,10 @@ function MessageBubble({
   const isSticker = message.media_kind === "sticker" || message.media_kind === "gif";
   const viewed = Boolean(message.image_viewed_at || message.audio_viewed_at);
   const pending = message.id.startsWith("pending-");
+  const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
 
-  const showPhoto =
-    claimedPhotoUri ?? (!message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined);
+  const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
+  const showPhoto = lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
 
   const body = (
     <BubbleBody
@@ -1189,23 +1303,26 @@ function MessageBubble({
       photoUri={showPhoto}
       audioUri={claimedAudioUri}
       audioConsumed={audioConsumed}
-      /* Every chat voice note is served through the one-time claim route. */
-      viewOnce={hasVoice}
+      viewOnce={viewOncePhoto || hasVoice}
+      replyPreview={replyPreview}
       onClaim={onClaim}
+      onOpenPhoto={onOpenPhoto}
       onAudioConsumed={onAudioConsumed}
     />
   );
 
+  const reactionEntries = Object.entries(reactions);
+
   return (
     <Pressable
       onLongPress={onLongPress}
-      delayLongPress={380}
+      delayLongPress={280}
       style={[styles.bubbleRow, mine && styles.bubbleRowMine]}
       accessibilityLabel={mine ? "Your message" : "Their message"}
     >
       {mine ? (
         <LinearGradient
-          colors={GRADIENT_COLORS}
+          colors={bubbleColors ?? GRADIENT_COLORS}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[styles.bubble, styles.bubbleMine]}
@@ -1217,6 +1334,17 @@ function MessageBubble({
           {body}
         </BlurView>
       )}
+
+      {reactionEntries.length > 0 ? (
+        <View style={[styles.reactionRow, mine && styles.reactionRowMine]}>
+          {reactionEntries.map(([emoji, count]) => (
+            <View key={emoji} style={styles.reactionChip}>
+              <Text style={styles.reactionEmoji}>{emoji}</Text>
+              {count > 1 ? <Text style={styles.reactionCount}>{count}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       <View style={[styles.metaRow, mine && styles.metaRowMine]}>
         {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
@@ -1246,7 +1374,9 @@ function BubbleBody({
   audioUri,
   audioConsumed,
   viewOnce,
+  replyPreview,
   onClaim,
+  onOpenPhoto,
   onAudioConsumed,
 }: {
   message: DirectMessage;
@@ -1260,31 +1390,51 @@ function BubbleBody({
   audioUri?: string;
   audioConsumed: boolean;
   viewOnce: boolean;
+  replyPreview?: string | null;
   onClaim: () => void;
+  onOpenPhoto: (uri: string) => void;
   onAudioConsumed: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const accent = mine ? COLORS.contrast : COLORS.text;
+  const photoOpened = Boolean(message.image_viewed_at);
 
   return (
     <>
+      {replyPreview && message.reply_to_id ? (
+        <View style={[styles.replyQuote, mine && styles.replyQuoteMine]}>
+          <Text style={[styles.replyQuoteText, { color: accent }]} numberOfLines={2}>{replyPreview}</Text>
+        </View>
+      ) : null}
+
       {hasPhoto && (
-        <Pressable
-          onPress={viewed || photoUri ? undefined : onClaim}
-          style={[styles.media, mine && styles.mediaTint]}
-          accessibilityLabel={viewed ? "Viewed photo" : "Tap to view this photo once"}
-        >
-          {photoUri ? (
+        photoUri && !message.is_view_once ? (
+          <Pressable
+            onPress={() => onOpenPhoto(photoUri)}
+            style={styles.photoBubble}
+            accessibilityLabel="Open photo"
+          >
             <FadingPhoto uri={photoUri} />
-          ) : (
-            <View style={styles.mediaLocked}>
-              <Ionicons name={viewed ? "eye-off-outline" : "image-outline"} size={20} color={accent} />
-              <Text style={[styles.mediaText, { color: accent }]}>
-                {claiming ? "Opening…" : viewed ? "Photo viewed" : "Tap to view once"}
-              </Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={photoOpened ? undefined : onClaim}
+            style={[styles.oncePill, mine && styles.oncePillMine]}
+            accessibilityLabel={photoOpened ? "Opened photo" : "View once photo"}
+          >
+            <View style={styles.onceIcon}>
+              <Ionicons name={photoOpened ? "eye-off-outline" : "image-outline"} size={16} color={accent} />
             </View>
-          )}
-        </Pressable>
+            <Text style={[styles.onceText, { color: accent }]}>
+              {claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
+            </Text>
+            {!photoOpened ? (
+              <View style={[styles.onceBadge, mine && styles.onceBadgeMine]}>
+                <Text style={[styles.onceBadgeText, { color: mine ? COLORS.contrast : COLORS.purple }]}>1</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        )
       )}
 
       {hasVoice && (
@@ -1555,12 +1705,78 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleText: { fontSize: 15, lineHeight: 21 },
 
-  media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8, minWidth: 168 },
+  replyQuote: {
+    borderLeftWidth: 2,
+    borderLeftColor: COLORS.purple,
+    backgroundColor: FILLS[1],
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  replyQuoteMine: { borderLeftColor: COLORS.contrast, backgroundColor: "rgba(255,255,255,0.16)" },
+  replyQuoteText: { fontSize: 12, fontWeight: "600", opacity: 0.9 },
+
+  media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8 },
   mediaTint: { backgroundColor: "rgba(0,0,0,0.14)" },
-  mediaLocked: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 14 },
+  mediaLocked: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
   mediaText: { fontSize: 13, fontWeight: "700" },
-  photoWrap: { width: 200, height: 200, borderRadius: RADIUS.md, overflow: "hidden" },
-  photo: { width: 200, height: 200 },
+  oncePill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.pill,
+    backgroundColor: FILLS[1],
+    marginBottom: 6,
+  },
+  oncePillMine: { backgroundColor: "rgba(255,255,255,0.16)" },
+  onceIcon: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
+  onceText: { fontSize: 13, fontWeight: "800" },
+  onceBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.cyanSoft,
+    paddingHorizontal: 5,
+  },
+  onceBadgeMine: { backgroundColor: "rgba(255,255,255,0.22)" },
+  onceBadgeText: { fontSize: 10, fontWeight: "900" },
+  photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
+  photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
+  photo: { width: 220, height: 220 },
+  reactionRow: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 4, paddingHorizontal: 2 },
+  reactionRowMine: { justifyContent: "flex-end" },
+  reactionChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: RADIUS.pill,
+    backgroundColor: GLASS.background,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+  },
+  reactionEmoji: { fontSize: 13 },
+  reactionCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+  replyBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: GLASS.border,
+  },
+  replyBarText: { flex: 1, minWidth: 0 },
+  replyBarLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "800" },
+  replyBarPreview: { color: COLORS.muted, fontSize: 13, marginTop: 1 },
   voiceWrap: { marginBottom: 4 },
   sticker: { width: 120, height: 120, marginBottom: 4 },
 
@@ -1629,6 +1845,10 @@ const makeStyles = () => StyleSheet.create({
     marginTop: 6,
   },
   unlockText: { color: COLORS.contrast, fontSize: 15, fontWeight: "900" },
+  lockedHint: { color: COLORS.subtle, fontSize: 12 },
+  disabled: { opacity: 0.55 },
+});
+lor: COLORS.contrast, fontSize: 15, fontWeight: "900" },
   lockedHint: { color: COLORS.subtle, fontSize: 12 },
   disabled: { opacity: 0.55 },
 });

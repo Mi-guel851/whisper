@@ -196,8 +196,8 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
-      padding: 18,
-      gap: 12,
+      padding: 16,
+      gap: 10,
       overflow: "hidden",
     },
     glass: {

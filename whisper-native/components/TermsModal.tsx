@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
@@ -9,7 +9,7 @@ import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { supabase } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The "Before you whisper..." modal — the native port of the web app's
@@ -70,7 +70,11 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={styles.scrimShade} />
-        <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} style={styles.card}>
+        <Animated.View
+          entering={SlideInDown.duration(210)}
+          exiting={SlideOutDown.duration(170)}
+          style={[styles.card, { paddingBottom: Math.max(insets.bottom, 14) }]}
+        >
           <BlurView
             intensity={GLASS_LEVELS.strong.blurIntensity}
             tint={GLASS.tint}
@@ -128,45 +132,47 @@ const makeStyles = () =>
     card: {
       width: "92%",
       maxWidth: 380,
-      borderRadius: RADIUS.xxxl,
+      borderRadius: RADIUS.xxl,
       borderWidth: 1,
       borderColor: COLORS.border,
       backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
-      padding: 28,
+      paddingHorizontal: 20,
+      paddingTop: 20,
+      paddingBottom: 16,
       overflow: "hidden",
     },
     glass: {
       ...StyleSheet.absoluteFillObject,
-      borderRadius: RADIUS.xxxl,
+      borderRadius: RADIUS.xxl,
     },
-    head: { alignItems: "center", gap: 8 },
+    head: { alignItems: "center", gap: 6 },
     markWrap: {
-      width: 44,
-      height: 44,
+      width: 36,
+      height: 36,
       alignItems: "center",
       justifyContent: "center",
     },
-    title: { color: COLORS.text, fontSize: 20, fontWeight: "900", textAlign: "center" },
-    sub: { color: COLORS.subtle, fontSize: 13, textAlign: "center", lineHeight: 19 },
+    title: { color: COLORS.text, fontSize: 18, fontWeight: "900", textAlign: "center" },
+    sub: { color: COLORS.subtle, fontSize: 12.5, textAlign: "center", lineHeight: 18 },
 
-    rows: { gap: 16, marginTop: 22 },
-    row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    rows: { gap: 12, marginTop: 16 },
+    row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     rowMark: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
       alignItems: "center",
       justifyContent: "center",
       marginTop: 1,
     },
-    rowText: { flex: 1, color: COLORS.muted, fontSize: 13.5, lineHeight: 20 },
+    rowText: { flex: 1, color: COLORS.muted, fontSize: 13, lineHeight: 18 },
 
-    button: { marginTop: 26 },
+    button: { marginTop: 18 },
     footnote: {
       color: COLORS.subtle,
-      fontSize: 11.5,
+      fontSize: 11,
       textAlign: "center",
-      marginTop: 12,
-      lineHeight: 16,
+      marginTop: 10,
+      lineHeight: 15,
     },
   });

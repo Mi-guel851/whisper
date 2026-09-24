@@ -290,9 +290,9 @@ const makeStyles = () => StyleSheet.create({
     borderColor: GLASS.border,
     backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
     alignItems: "center",
-    paddingHorizontal: 24,
-    paddingTop: 30,
-    paddingBottom: 18,
+    paddingHorizontal: 22,
+    paddingTop: 24,
+    paddingBottom: 16,
   },
   glass: { ...StyleSheet.absoluteFillObject },
   heroWash: {

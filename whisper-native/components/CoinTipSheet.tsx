@@ -121,7 +121,7 @@ export function CoinTipSheet({
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Send coins">
+    <Sheet visible={visible} onClose={onClose} title="Send coins" scroll>
       <View style={styles.body}>
         <View style={styles.balanceRow}>
           <Text style={styles.balanceLabel}>Your balance</Text>
