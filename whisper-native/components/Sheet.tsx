@@ -5,7 +5,6 @@ import React, { useEffect } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   View,
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { KeyboardShift } from "@/components/KeyboardShift";
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
@@ -91,7 +91,7 @@ export function Sheet({
           the window, so centring alone keeps it in the usable middle. */}
       <KeyboardAvoidingView
         style={styles.kav}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         pointerEvents="box-none"
       >
         <View style={styles.root}>
@@ -101,6 +101,7 @@ export function Sheet({
             <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
           </Animated.View>
 
+          <KeyboardShift ownsModal>
           <Animated.View
             style={[
               styles.dialogWrap,
@@ -140,6 +141,7 @@ export function Sheet({
               {children}
             </ScrollView>
           </Animated.View>
+          </KeyboardShift>
         </View>
       </KeyboardAvoidingView>
     </Modal>

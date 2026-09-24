@@ -1,3 +1,4 @@
+import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,7 +11,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -296,9 +296,10 @@ export function WhispersAi({
           </Animated.View>
 
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior="padding"
             style={styles.avoider}
           >
+            <KeyboardShift ownsModal active={mounted} style={styles.avoider}>
             <Animated.View style={[styles.panel, panelStyle, { paddingBottom: Math.max(insets.bottom, 12) }]}>
               <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
 
@@ -425,6 +426,7 @@ export function WhispersAi({
                 </Pressable>
               </View>
             </Animated.View>
+            </KeyboardShift>
           </KeyboardAvoidingView>
         </View>
       </Modal>

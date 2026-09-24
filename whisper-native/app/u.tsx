@@ -15,10 +15,12 @@ export default function UserProfileRoute() {
   const params = useLocalSearchParams() as {
     userId?: string | string[];
     username?: string | string[];
+    send?: string | string[];
   };
 
   const userId = typeof params.userId === "string" ? params.userId : undefined;
   const username = typeof params.username === "string" ? params.username : undefined;
+  const openSend = params.send === "1" || (Array.isArray(params.send) && params.send[0] === "1");
 
-  return <ProfileScreen userId={userId} username={username} />;
+  return <ProfileScreen userId={userId} username={username} openSend={openSend} />;
 }

@@ -1,341 +1,363 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
+  Text as RNText,
   View,
   useWindowDimensions,
+  type TextProps,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "react-native-svg";
 
 import { Avatar } from "@/components/Avatar";
-import { Screen } from "@/components/Screen";
-import { WhispersAi } from "@/components/WhispersAi";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
 import { SoftGlow } from "@/components/discover/SoftGlow";
+import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
+import { Screen } from "@/components/Screen";
+import { WhispersAi } from "@/components/WhispersAi";
 import { BLUR_METHOD } from "@/lib/blur";
+import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
-import {
-  fetchFriendRows,
-  findMatchCandidates,
-  sendFriendRequest,
-  type MatchCandidate,
-} from "@/lib/friends";
 import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
 
 /**
- * DISCOVER — the native port of the web app's `/discover` hub
- * (`app/discover/page.tsx`), rebuilt against that page's *material*, not just
- * its copy.
+ * Discover — native copy of the web hub (`app/discover/page.tsx`).
  *
- * WHAT THE WEB PAGE IS, TOP TO BOTTOM
- *
- *   1. Header — serif-italic "Discover" + the gradient EXPLORE pill (a badge,
- *      not a control) + "Your world, expanded." + the live "N friends online
- *      now" pill fed by the presence roster.
- *   2. Featured tiles — Friends, Whisper Games, Public Feed. A horizontal snap
- *      rail of `.glass-elevated` panes (`w-[244px] min-h-[118px]
- *      rounded-[20px] p-4`): each one a 44pt tinted icon case, a title with an
- *      optional live badge, a description, an accent bloom in its top-right
- *      corner, and a 32pt chevron disc bottom-right.
- *   3. People You May Know — `find_match_candidates`, rendered as 150pt
- *      `--fill-1` cards with a three-stop gradient avatar ring, the suggested
- *      line, and the gradient "+ Add" button (real `sendFriendRequest`).
- *   4. Support — a 2-column (4-column from 720pt) grid of `--fill-1` cards:
- *      44pt tinted icon case, label, chevron.
- *   5. Legal — `.glass-subtle` rows: 40pt tinted icon case, label + descriptor,
- *      chevron.
- *   6. The Whisper footer mark.
- *
- * WHAT THIS PASS ADDS
- *
- * The content was already here; the *surfaces* were not. Three materials are
- * read straight off the web stylesheet and applied to every block:
- *
- *   `.glass-elevated` → the featured tiles. A `BlurView` at the medium glass
- *       level, the `--theme-glass-strong` film, the 155deg white gloss, the
- *       glass hairline, the accent-tinted cast shadow, and a `SoftGlow` bloom —
- *       six ingredients, because a tile has to read as a pane of glass floating
- *       over the page rather than as a darker rectangle.
- *   `--fill-1` cards → the People rail and the Support grid. These are *not*
- *       glass on the web (no `backdrop-filter`), so they are not glass here
- *       either: a translucent fill, a hairline, a whisper of gloss, and the
- *       accent-tinted icon cases do the separating.
- *   `.glass-subtle` → the legal rows, at the subtle glass level.
- *
- * Every icon on the page sits in a rounded-square case with a tinted
- * translucent background and a top sheen — the web's `<span className="grid
- * h-11 w-11 place-items-center rounded-[13px]">` treatment, applied to all
- * three featured tiles, all four support cards and both legal rows, so no
- * glyph is ever left naked on the background.
- *
- * NOTHING HERE IS INVENTED: every destination is the native screen the web
- * page's own `href` points at (`/friends?tab=friends`, `/games`, the feed tab,
- * `/feedback`, `/support` ← `/contact-support`, `/help` ← `/help-center`,
- * `/legal?slug=guidelines` ← `/community-guidelines`, `/legal?slug=privacy` ←
- * `/privacy`, `/legal?slug=terms` ← `/terms`, `/friends?tab=discover` for
- * "See all"), and every data path — presence for the online count, the match
- * scan for the rail, the rate-limited request behind Add — is the one that was
- * already wired.
+ * Same blocks, same hrefs, same Lucide marks, same 16px page inset. The three
+ * featured tiles are glass panes (the web's `HeroTileCard`), not gradient
+ * billboards. Section icons sit naked beside the label. "See all" is a purple
+ * text link, not a pill. People cards carry the scalloped verification seal
+ * and a real mutual count.
  */
 
-type FeatureTile = {
+const RAIL_COUNT = 8;
+const RAIL_GAP = 12;
+const PAGE_INSET = 16;
+/** Phone frame from the web screenshot. Wider devices center this; they do not stretch it. */
+const PAGE_FRAME = 390;
+const TILE_WIDTH = 244;
+const TILE_HEIGHT = 118;
+const PERSON_WIDTH = 150;
+const PERSON_HEIGHT = 188;
+const SUPPORT_HEIGHT = 156;
+const SUPPORT_WIDTH = Math.floor((PAGE_FRAME - PAGE_INSET * 2 - RAIL_GAP) / 2);
+const ON_DARK = "#ffffff";
+
+/** System font scaling must not grow these tiles or buttons. */
+function Text(props: TextProps) {
+  return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
+}
+
+/** Sixteen-scallop rosette from `components/verification/VerifiedBadge.tsx`. */
+const SEAL_PATH =
+  "M12 2 A2.419 2.419 0 0 1 15.827 2.761 A2.419 2.419 0 0 1 19.071 4.929 " +
+  "A2.419 2.419 0 0 1 21.239 8.173 A2.419 2.419 0 0 1 22 12 " +
+  "A2.419 2.419 0 0 1 21.239 15.827 A2.419 2.419 0 0 1 19.071 19.071 " +
+  "A2.419 2.419 0 0 1 15.827 21.239 A2.419 2.419 0 0 1 12 22 " +
+  "A2.419 2.419 0 0 1 8.173 21.239 A2.419 2.419 0 0 1 4.929 19.071 " +
+  "A2.419 2.419 0 0 1 2.761 15.827 A2.419 2.419 0 0 1 2 12 " +
+  "A2.419 2.419 0 0 1 2.761 8.173 A2.419 2.419 0 0 1 4.929 4.929 " +
+  "A2.419 2.419 0 0 1 8.173 2.761 A2.419 2.419 0 0 1 12 2 Z";
+
+type HeroTile = {
   href: string;
-  label: string;
+  title: string;
   desc: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  /** The tile's fixed brand accent — hex, so it can seed both an `rgba()` tint
-      and a `SoftGlow` radial. Decorative brand art on purpose: the web keeps
-      these three gradients fixed in both themes. */
+  icon: LucideName;
   accent: string;
-  delay: number;
 };
 
 type SupportCard = {
   href: string;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: LucideName;
   tint: string;
-  delay: number;
 };
 
 type LegalRow = {
   href: string;
   label: string;
   desc: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: LucideName;
   tint: string;
 };
 
-/* The page's numbers, all of them the web page's own: `px-4` (16, kept at the
-   app's 18pt rhythm), `gap-3` (12), `w-[244px]`, `w-[150px]`, `min-h-[118px]`,
-   `sm:min-h-[140px]`. */
-const PAGE_INSET = 18;
-const RAIL_GAP = 12;
-const TILE_WIDTH = 244;
-const PERSON_WIDTH = 150;
-const TILE_MIN_HEIGHT = 118;
-const SUPPORT_MIN_HEIGHT = 140;
-const RAIL_COUNT = 8;
-/** Web: `lg:grid-cols-4`; two columns below it. */
-const SUPPORT_WIDE_BREAKPOINT = 720;
-
-/* The three featured tiles, card for card the web's `HERO_TILES`: same hrefs,
-   same copy, same fixed accents (`rgba(139,92,246,.45)`, `rgba(34,211,238,.4)`,
-   `rgba(236,72,153,.4)`). */
-const HERO_TILES: FeatureTile[] = [
+/* Web `HERO_TILES` — same hrefs, copy, and corner-glow accents. */
+const HERO_TILES: HeroTile[] = [
   {
     href: "/friends?tab=friends",
-    label: "Friends",
+    title: "Friends",
     desc: "Connect, chat and discover new people.",
-    icon: "people-outline",
+    icon: "users-2",
     accent: "#8B5CF6",
-    delay: 0,
   },
   {
     href: "/games",
-    label: "Whisper Games",
+    title: "Whisper Games",
     desc: "Play, have fun and win rewards.",
-    icon: "game-controller-outline",
+    icon: "gamepad-2",
     accent: "#22D3EE",
-    delay: 60,
   },
   {
-    href: "/(tabs)/feed",
-    label: "Public Feed",
+    href: "/public-feed",
+    title: "Public Feed",
     desc: "Whispers from across Whisper.",
-    icon: "newspaper-outline",
+    icon: "newspaper",
     accent: "#EC4899",
-    delay: 120,
   },
 ];
 
-/* Web `SUPPORT_CARDS` — the same four rows and the same four tints. */
+/* Web `SUPPORT_CARDS`. */
 const SUPPORT_CARDS: SupportCard[] = [
-  { href: "/feedback", label: "Feedback", icon: "chatbubble-ellipses-outline", tint: "#f59e0b", delay: 30 },
-  { href: "/support", label: "Support", icon: "headset-outline", tint: "#38bdf8", delay: 60 },
-  { href: "/help", label: "Help Center", icon: "help-circle-outline", tint: "#a855f7", delay: 90 },
-  { href: "/legal?slug=guidelines", label: "Guidelines", icon: "shield-checkmark-outline", tint: "#10b981", delay: 120 },
+  { href: "/feedback", label: "Feedback", icon: "message-square-diff", tint: "#f59e0b" },
+  { href: "/contact-support", label: "Support", icon: "headphones", tint: "#38bdf8" },
+  { href: "/help-center", label: "Help Center", icon: "help-circle", tint: "#a855f7" },
+  { href: "/community-guidelines", label: "Guidelines", icon: "scroll-text", tint: "#10b981" },
 ];
 
 /* Web `LEGAL_ROWS`. */
 const LEGAL_ROWS: LegalRow[] = [
-  { href: "/legal?slug=privacy", label: "Privacy Policy", desc: "How your data is handled", icon: "lock-closed-outline", tint: "#a855f7" },
-  { href: "/legal?slug=terms", label: "Terms of Service", desc: "Read the app terms", icon: "document-text-outline", tint: "#38bdf8" },
+  { href: "/privacy", label: "Privacy Policy", desc: "How your data is handled", icon: "lock", tint: "#a855f7" },
+  { href: "/terms", label: "Terms of Service", desc: "Read the app terms", icon: "file-text", tint: "#38bdf8" },
 ];
 
-/* The primary action gradient: the EXPLORE pill and every "+ Add" button ride
-   cyan → violet, glowing — the accent ramp visible in the reference phone. */
-/* The reference CTA reads cyan at the leading edge and resolves into Whisper
-   violet. Keeping this shared makes the Explore badge and every Add action
-   feel like part of the same navigation language. */
-const CTA_GRADIENT = ["#22D3EE", "#8B5CF6"] as const;
+/** `--theme-accent-from` → `--theme-accent-purple`, both themes. */
+function accentRamp(): [string, string] {
+  const from = COLORS.cyan;
+  const purple = GLASS.tint === "light" ? COLORS.violet : COLORS.purple;
+  return [from, purple];
+}
 
-/**
- * THE PAGE'S THREE MATERIALS, resolved from the active theme.
- *
- * One function, so the component (which needs colour arrays for
- * `LinearGradient`) and the stylesheet (which needs flat values) can never
- * drift apart, and so the light theme gets its own readings instead of dark
- * glass carried over — the split `--theme-glass*` and `--fill-*` already
- * perform in `globals.css`.
- */
-function materials() {
-  const isDark = GLASS.tint === "dark";
+function accentPurple(): string {
+  return GLASS.tint === "light" ? COLORS.violet : COLORS.purple;
+}
+
+function pageTokens() {
+  const dark = GLASS.tint === "dark";
   return {
-    isDark,
-    /* `.glass-elevated` — `--theme-glass-strong` + `--theme-glass-border`. */
-    tile: isDark
-      ? { film: "rgba(17,17,24,0.84)", border: "rgba(255,255,255,0.14)" }
-      : { film: "rgba(255,255,255,0.87)", border: "rgba(22,23,44,0.11)" },
-    /* The 155deg white gloss laid over that film. */
-    tileGloss: (isDark
+    dark,
+    fill1: dark ? "rgba(255,255,255,0.04)" : "rgba(22,23,44,0.035)",
+    fill2: dark ? "rgba(255,255,255,0.07)" : "rgba(22,23,44,0.06)",
+    hairline: dark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.1)",
+    tileFilm: dark ? "rgba(17,17,24,0.82)" : "rgba(255,255,255,0.84)",
+    tileBorder: dark ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.11)",
+    tileGloss: (dark
       ? ["rgba(255,255,255,0.13)", "rgba(255,255,255,0.02)"]
       : ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.32)"]) as [string, string],
-    /* `--fill-1` + `--hairline` — the People rail and the Support grid. */
-    cardFill: isDark ? "rgba(255,255,255,0.05)" : "rgba(22,23,44,0.04)",
-    cardBorder: isDark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.1)",
-    cardGloss: (isDark
-      ? ["rgba(255,255,255,0.07)", "rgba(255,255,255,0.005)"]
-      : ["rgba(255,255,255,0.9)", "rgba(255,255,255,0.35)"]) as [string, string],
-    /* `.glass-subtle` — the glass film at 72% plus the sheen glaze. */
-    rowFill: isDark ? "rgba(15,15,21,0.58)" : "rgba(255,255,255,0.68)",
-    rowBorder: isDark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.09)",
-    rowGloss: (isDark
-      ? ["rgba(255,255,255,0.09)", "rgba(255,255,255,0)"]
-      : ["rgba(255,255,255,0.9)", "rgba(255,255,255,0.2)"]) as [string, string],
+    rowFill: dark ? "rgba(15,15,21,0.58)" : "rgba(255,255,255,0.68)",
+    rowBorder: dark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.09)",
+    successSoft: dark ? "rgba(34,197,94,0.12)" : "rgba(18,161,80,0.10)",
+    successLine: dark ? "rgba(34,197,94,0.25)" : "rgba(18,161,80,0.28)",
+    successFill: dark ? "rgba(34,197,94,0.14)" : "rgba(18,161,80,0.12)",
+    glassBorder: dark ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.11)",
   };
 }
 
-/** Where a `?a=b` href actually goes, query string and all. */
-function open(href: string, fallback?: () => void) {
+function withAlpha(hex: string, alpha: number): string {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function openHref(href: string) {
+  vibrate("tap");
   const [pathname, query] = href.split("?");
+  if (!query) {
+    router.push(pathname as never);
+    return;
+  }
   const params: Record<string, string> = {};
-  for (const pair of new URLSearchParams(query || "")) {
-    params[pair[0]] = pair[1];
-  }
-  try {
-    router.push({ pathname: pathname as never, params });
-  } catch {
-    fallback?.();
-  }
+  for (const [key, value] of new URLSearchParams(query)) params[key] = value;
+  router.push({ pathname: pathname as never, params });
+}
+
+function countOnline(friends: { friend_id: string }[], online: Set<string>): number {
+  let count = 0;
+  for (const row of friends) if (online.has(row.friend_id)) count += 1;
+  return count;
 }
 
 export default function Discover() {
   const styles = useStyles(makeStyles);
-  const material = materials();
-  const { width } = useWindowDimensions();
+  const { width: screenWidth } = useWindowDimensions();
   const { showToast } = useToast();
   const { userId } = useSession();
+  const tokens = pageTokens();
+  const ramp = accentRamp();
+  const purple = accentPurple();
+
+  /* Locked to the phone screenshot. A wider device centers the frame; it does
+     not grow the tiles, the type, or the buttons. A narrower phone only
+     shrinks the support cells enough to keep the 2×2 from clipping. */
+  const frameWidth = Math.min(screenWidth, PAGE_FRAME);
+  const supportWidth = Math.min(
+    SUPPORT_WIDTH,
+    Math.floor((frameWidth - PAGE_INSET * 2 - RAIL_GAP) / 2)
+  );
 
   const [people, setPeople] = useState<MatchCandidate[]>([]);
+  const [mutuals, setMutuals] = useState<Record<string, number>>({});
+  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [railLoading, setRailLoading] = useState(true);
   const [railError, setRailError] = useState(false);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [onlineFriends, setOnlineFriends] = useState(0);
-  const mounted = useRef(true);
   const friendsRef = useRef<{ friend_id: string }[]>([]);
+  const loadedOnce = useRef(false);
 
-  /* The Support grid: two columns on a phone, four from 720pt — measured rather
-     than percentage-based, so a card can never overlap its neighbour or run
-     off the right edge. */
-  const supportColumns = width >= SUPPORT_WIDE_BREAKPOINT ? 4 : 2;
-  const supportCellWidth = (width - PAGE_INSET * 2 - RAIL_GAP * (supportColumns - 1)) / supportColumns;
-
-  /* The ring the web paints around every face in the rail:
-     `linear-gradient(135deg, --theme-accent-from, --theme-accent-purple,
-     --theme-accent-pink)` — cyan → violet → pink, read from the palette so the
-     light theme's ring is its own. */
-  const ringColors: [string, string, string] = [COLORS.cyan, COLORS.purple, COLORS.pink];
+  const railIds = people.map((person) => person.profile_id);
+  const names = useAnonNames(railIds);
+  const ringColors: [string, string, string] = [ramp[0], ramp[1], COLORS.pink];
 
   useFocusEffect(
     useCallback(() => {
-      mounted.current = true;
-      setRailLoading(true);
-      setRailError(false);
+      let cancelled = false;
 
       async function loadRail() {
         if (!userId) {
           setRailLoading(false);
           return;
         }
+        if (!loadedOnce.current) setRailLoading(true);
+        setRailError(false);
+
         const { candidates, error } = await findMatchCandidates(0);
-        if (!mounted.current) return;
+        if (cancelled) return;
         if (error) {
           setRailError(true);
           setRailLoading(false);
           return;
         }
-        setPeople(candidates.filter((c) => c.profile_id !== userId).slice(0, RAIL_COUNT));
+
+        const next = candidates.filter((candidate) => candidate.profile_id !== userId).slice(0, RAIL_COUNT);
+        setPeople(next);
+        loadedOnce.current = true;
+
+        if (next.length === 0) {
+          setMutuals({});
+          setVerifiedIds(new Set());
+          setRailLoading(false);
+          return;
+        }
+
+        const ids = next.map((candidate) => candidate.profile_id);
+        const { data: counts, error: countsError } = await supabase.rpc("mutual_friend_counts", {
+          p_candidate_ids: ids,
+        });
+        if (cancelled) return;
+
+        const countsById: Record<string, number> = {};
+        if (!countsError && Array.isArray(counts)) {
+          for (const row of counts as { candidate_id?: string; mutual_count?: number }[]) {
+            if (typeof row.candidate_id === "string" && typeof row.mutual_count === "number") {
+              countsById[row.candidate_id] = row.mutual_count;
+            }
+          }
+        }
+        setMutuals(countsById);
         setRailLoading(false);
+
+        /* The seal is an embellishment, same as the web hook: a slow or failed
+           lookup must not hold the rail, and a miss just hides that one mark. */
+        const { data: verifiedRows, error: verifiedError } = await supabase.rpc("verified_author_ids", { ids });
+        if (cancelled || verifiedError || !Array.isArray(verifiedRows)) return;
+        const verified = new Set<string>();
+        for (const id of verifiedRows) {
+          if (typeof id === "string") verified.add(id);
+        }
+        setVerifiedIds(verified);
       }
 
       async function loadOnline() {
         if (!userId) return;
-        const friends = await fetchFriendRows(userId);
-        if (!mounted.current) return;
-        friendsRef.current = friends;
-        const online = new Set(presenceManager.currentIds());
-        setOnlineFriends(countOnline(friends, online));
-        void presenceManager.connect(userId);
+        try {
+          const friends = await fetchFriendRows(userId);
+          if (cancelled) return;
+          friendsRef.current = friends;
+          setOnlineFriends(countOnline(friends, new Set(presenceManager.currentIds())));
+        } catch {
+          /* The online pill is an embellishment — a failed friends read hides it. */
+        }
+        if (!cancelled) void presenceManager.connect(userId);
       }
 
       const unsubscribe = presenceManager.subscribe((users) => {
-        const online = new Set(users.map((u) => u.id));
-        setOnlineFriends(countOnline(friendsRef.current, online));
+        setOnlineFriends(countOnline(friendsRef.current, new Set(users.map((user) => user.id))));
       });
       void loadRail();
       void loadOnline();
       return () => {
-        mounted.current = false;
+        cancelled = true;
         unsubscribe();
       };
     }, [userId])
   );
 
-  const railIds = people.map((p) => p.profile_id);
-  const names = useAnonNames(railIds);
-
   const addPerson = async (personId: string) => {
-    if (busyId || requested.has(personId)) return;
+    if (busyId) return;
     vibrate("tap");
     setBusyId(personId);
     const result = await sendFriendRequest(userId ?? "", personId);
     setBusyId(null);
     if (result.ok) {
-      setRequested((cur) => new Set(cur).add(personId));
-      showToast("Request sent", { variant: "success" });
-    } else if (result.rateLimited) {
-      showToast("Slow down — you're sending friend requests too quickly.", { variant: "warning" });
-    } else {
-      showToast(result.error ?? "Couldn't send that request.", { variant: "error" });
+      setRequested((current) => new Set(current).add(personId));
+      showToast("Friend request sent.", { variant: "success" });
+      return;
     }
+    if (result.rateLimited) {
+      showToast("Slow down! You're sending friend requests too quickly. Try again shortly.", {
+        variant: "error",
+      });
+      return;
+    }
+    showToast(result.error ?? "Friend request failed.", { variant: "error" });
   };
+
+  const featureTiles = HERO_TILES.map((tile, index) => (
+    <HeroTileCard
+      key={tile.href}
+      tile={tile}
+      onlineCount={tile.href.startsWith("/friends") ? onlineFriends : 0}
+      delay={index * 60}
+    />
+  ));
 
   return (
     <Screen edges={["top", "left", "right"]} padded={false} ambient={<DiscoverAmbient />}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* ── HEADER ─────────────────────────────────────────────── */}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.frame, { width: frameWidth }]}>
         <View style={styles.header}>
           <View style={styles.titleRow}>
-            <Text style={styles.title}>Discover</Text>
-            {/* The web renders this as a `<span>` — a badge, not a control — so
-                it stays a View here too. Nothing navigates from it. */}
-            <View style={styles.exploreGlow}>
+            <Text style={styles.title}>
+              Discover
+            </Text>
+            <View style={[styles.exploreGlow, { shadowColor: purple }]}>
               <LinearGradient
-                colors={CTA_GRADIENT}
+                colors={ramp}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.exploreBadge}
@@ -347,8 +369,8 @@ export default function Discover() {
           </View>
           <Text style={styles.subtitle}>Your world, expanded.</Text>
           {onlineFriends > 0 ? (
-            <View style={styles.onlinePill}>
-              <View style={styles.onlineDot} />
+            <View style={[styles.onlinePill, { backgroundColor: tokens.successSoft, borderColor: tokens.successLine }]}>
+              <PulseDot color={COLORS.success} size={6} />
               <Text style={styles.onlineText}>
                 {onlineFriends} friend{onlineFriends === 1 ? "" : "s"} online now
               </Text>
@@ -356,167 +378,48 @@ export default function Discover() {
           ) : null}
         </View>
 
-        {/* ── FEATURED TILES ───────────────────────────────────────
-            The web's snap rail, taken full bleed (the rail is not inside a
-            padded container) so the next tile is always half-visible at the
-            right edge, which is what tells a thumb the row scrolls. */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.featureRail}
-          style={styles.featureRailClip}
-          snapToInterval={TILE_WIDTH + RAIL_GAP}
           decelerationRate="fast"
+          snapToInterval={TILE_WIDTH + RAIL_GAP}
+          contentContainerStyle={styles.featureRail}
         >
-          {HERO_TILES.map((tile) => {
-            /* The web puts a live presence badge on the Friends tile only, and
-               only when the roster actually has someone in it. */
-            const liveBadge =
-              tile.href.startsWith("/friends") && onlineFriends > 0
-                ? `${onlineFriends} online`
-                : null;
-            return (
-              <Animated.View
-                key={tile.label}
-                entering={FadeInDown.delay(tile.delay).springify().damping(16)}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tile.label}
-                  accessibilityHint={tile.desc}
-                  onPress={() => open(tile.href)}
-                  style={({ pressed }) => [
-                    styles.featureCard,
-                    /* The tile's sheen and hairline provide the lift. Avoid a
-                       platform elevation cast here: Android otherwise paints a
-                       black rectangle beneath this actionable glass tile. */
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <BlurView
-                    intensity={GLASS_LEVELS.medium.blurIntensity}
-                    tint={GLASS.tint}
-                    experimentalBlurMethod={BLUR_METHOD}
-                    style={[
-                      styles.featureGlass,
-                      { backgroundColor: material.tile.film, borderColor: material.tile.border },
-                    ]}
-                  >
-                    {/* `.glass-elevated`'s 155deg sheen — light catching the
-                        leading edge of the pane. */}
-                    <LinearGradient
-                      pointerEvents="none"
-                      colors={[withAlpha(tile.accent, 0.12), "transparent"]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0.9, y: 0.9 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                    <LinearGradient
-                      pointerEvents="none"
-                      colors={material.tileGloss}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0.85, y: 0.85 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                    {/* The web's `-right-10 -top-14 blur-3xl` accent pool. */}
-                    <SoftGlow color={tile.accent} size={170} peak={0.34} style={styles.featureGlow} />
-
-                    <View style={styles.featureBody}>
-                      <View
-                        style={[
-                          styles.featureIcon,
-                          {
-                            backgroundColor: withAlpha(tile.accent, 0.32),
-                            borderColor: withAlpha(tile.accent, 0.3),
-                          },
-                        ]}
-                      >
-                        <View pointerEvents="none" style={styles.iconSheen} />
-                        <Ionicons name={tile.icon} size={21} color={material.isDark ? "#FFFFFF" : COLORS.text} />
-                      </View>
-                      <View style={styles.featureText}>
-                        <View style={styles.featureTitleRow}>
-                          <Text style={styles.featureLabel}>{tile.label}</Text>
-                          {liveBadge ? (
-                            <View style={styles.featureBadge}>
-                              <View style={styles.featureBadgeDot} />
-                              <Text style={styles.featureBadgeText}>{liveBadge}</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        <Text style={styles.featureDesc} numberOfLines={3}>
-                          {tile.desc}
-                        </Text>
-                      </View>
-                      {/* The web's `mt-auto ml-2`: the chevron disc rides the
-                          bottom of the tile however many lines the description
-                          runs to. */}
-                      <View style={styles.featureAction}>
-                        <View style={styles.chevronCircle}>
-                          <Ionicons name="chevron-forward" size={15} color={COLORS.muted} />
-                        </View>
-                      </View>
-                    </View>
-                  </BlurView>
-                </Pressable>
-              </Animated.View>
-            );
-          })}
+          {featureTiles}
         </ScrollView>
 
-        {/* ── PEOPLE YOU MAY KNOW ────────────────────────────────── */}
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleRow}>
-              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
-                <Ionicons name="people-outline" size={14} color={COLORS.muted} />
-              </BlurView>
-              <Text style={styles.sectionTitle}>PEOPLE YOU MAY KNOW</Text>
+              <LucideIcon name="users-2" size={15} color={COLORS.subtle} />
+              <Text style={styles.sectionTitle}>People You May Know</Text>
             </View>
             <Pressable
               accessibilityRole="link"
               accessibilityLabel="See all suggested people"
               hitSlop={10}
-              onPress={() => open("/friends?tab=discover")}
-              style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}
+              onPress={() => openHref("/friends?tab=discover")}
+              style={({ pressed }) => [styles.seeAll, pressed && styles.pressedLink]}
             >
-              <BlurView
-                intensity={GLASS_LEVELS.subtle.blurIntensity}
-                tint={GLASS.tint}
-                experimentalBlurMethod={BLUR_METHOD}
-                style={styles.seeAllGlass}
-              />
-              <Text style={styles.seeAllText}>See all</Text>
-              <Ionicons name="arrow-forward" size={13} color={COLORS.purple} />
+              <Text style={[styles.seeAllText, { color: purple }]}>See all</Text>
+              <LucideIcon name="arrow-right" size={13} color={purple} strokeWidth={2.6} />
             </Pressable>
           </View>
 
           {railLoading ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.personRail}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.personRail}>
               {Array.from({ length: 4 }).map((_, index) => (
                 <View key={index} style={styles.personCard}>
-                  <View style={[styles.skeleton, styles.skeletonAvatar]} />
-                  <View style={[styles.skeleton, styles.skeletonName]} />
-                  <View style={[styles.skeleton, styles.skeletonMeta]} />
-                  <View style={[styles.skeleton, styles.skeletonButton]} />
+                  <View style={styles.skeletonAvatar} />
+                  <View style={styles.skeletonName} />
+                  <View style={styles.skeletonMeta} />
+                  <View style={styles.skeletonButton} />
                 </View>
               ))}
             </ScrollView>
           ) : people.length === 0 ? (
             <View style={styles.railEmpty}>
-              <BlurView
-                intensity={GLASS_LEVELS.subtle.blurIntensity}
-                tint={GLASS.tint}
-                experimentalBlurMethod={BLUR_METHOD}
-                style={styles.railEmptyGlass}
-              />
-              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.railEmptyIconCase}>
-                <Ionicons name="people-outline" size={20} color={COLORS.muted} />
-              </BlurView>
+              <LucideIcon name="users-2" size={22} color={COLORS.subtle} />
               <Text style={styles.railEmptyTitle}>
                 {railError ? "People could not be loaded" : "Your next friend is out there"}
               </Text>
@@ -525,115 +428,91 @@ export default function Discover() {
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => open("/friends?tab=discover")}
-                style={({ pressed }) => [styles.railEmptyBtn, pressed && styles.pressed]}
+                accessibilityLabel="Find a match"
+                onPress={() => openHref("/friends?tab=discover")}
+                style={({ pressed }) => [styles.railEmptyBtn, { shadowColor: purple }, pressed && styles.pressedLink]}
               >
-                <LinearGradient
-                  colors={CTA_GRADIENT}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={StyleSheet.absoluteFill}
-                />
+                <LinearGradient colors={ramp} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
                 <Text style={styles.railEmptyBtnText}>Find a match</Text>
-                <Ionicons name="arrow-forward" size={13} color={COLORS.contrast} />
+                <LucideIcon name="arrow-right" size={13} color={ON_DARK} strokeWidth={2.6} />
               </Pressable>
             </View>
           ) : (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              decelerationRate="fast"
+              snapToInterval={PERSON_WIDTH + RAIL_GAP}
               contentContainerStyle={styles.personRail}
             >
-              {people.map((person, idx) => {
+              {people.map((person, index) => {
                 const sent = requested.has(person.profile_id);
                 const busy = busyId === person.profile_id;
+                const mutualCount = mutuals[person.profile_id] ?? 0;
+                const name = names[index] ?? "Someone";
                 return (
-                  <Animated.View
-                    key={person.profile_id}
-                    entering={FadeInDown.delay(idx * 40).springify().damping(16)}
-                  >
+                  <Animated.View key={person.profile_id} entering={FadeInDown.delay(index * 40).springify().damping(16)}>
                     <View style={styles.personCard}>
-                      <BlurView
-                        intensity={GLASS_LEVELS.subtle.blurIntensity}
-                        tint={GLASS.tint}
-                        experimentalBlurMethod={BLUR_METHOD}
+                      <View style={styles.personAvatarWrap}>
+                        <LinearGradient
+                          colors={ringColors}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.personRing}
+                        >
+                          <View style={styles.personFaceWrap}>
+                            <Avatar authorId={person.profile_id} size={64} ring={false} />
+                          </View>
+                        </LinearGradient>
+                        {person.active_recent ? <View style={styles.personOnline} /> : null}
+                      </View>
+
+                      <View style={styles.personNameRow}>
+                        <Text style={styles.personName} numberOfLines={1}>
+                          {name}
+                        </Text>
+                        {verifiedIds.has(person.profile_id) ? <VerifiedSeal /> : null}
+                      </View>
+
+                      {mutualCount > 0 ? (
+                        <View style={styles.mutualChip}>
+                          <LucideIcon name="users-2" size={11} color={COLORS.muted} />
+                          <Text style={styles.mutualText}>
+                            {mutualCount} mutual{mutualCount === 1 ? "" : "s"}
+                          </Text>
+                        </View>
+                      ) : (
+                        <Text style={styles.personMeta} numberOfLines={1}>
+                          {person.active_recent ? "Recently active" : "Suggested for you"}
+                        </Text>
+                      )}
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={sent ? `Friend request sent to ${name}` : `Add ${name} as a friend`}
+                        disabled={sent || busy}
+                        onPress={() => void addPerson(person.profile_id)}
                         style={[
-                          styles.personGlass,
-                          { backgroundColor: material.cardFill, borderColor: material.cardBorder },
+                          styles.addBtn,
+                          { shadowColor: purple },
+                          (sent || busy) && styles.addBtnDisabled,
+                          sent && styles.addBtnSent,
                         ]}
                       >
-                        <LinearGradient
-                          pointerEvents="none"
-                          colors={material.cardGloss}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 0.9, y: 0.9 }}
-                          style={StyleSheet.absoluteFill}
-                        />
-                        {/* Profile content is its own target. Keeping the Add
-                            control outside this Pressable prevents a friend
-                            request tap from also opening the profile. */}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Open ${names[idx] ?? "profile"}`}
-                          style={({ pressed }) => [styles.personPress, pressed && styles.pressed]}
-                          onPress={() =>
-                            router.push({ pathname: "/u", params: { userId: person.profile_id } })
-                          }
-                        >
-                          {/* The face: the web's gradient ring (cyan → violet →
-                              pink) around a 64pt rendered avatar, with a 2pt gap in
-                              the page colour between ring and picture. */}
-                          <View style={styles.personAvatarWrap}>
-                            <LinearGradient
-                              colors={ringColors}
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 1 }}
-                              style={styles.personRing}
-                            >
-                              <Avatar authorId={person.profile_id} size={64} ring={false} />
-                            </LinearGradient>
-                            {person.active_recent ? <View style={styles.personOnline} /> : null}
-                          </View>
-                          <Text style={styles.personName} numberOfLines={1}>
-                            {names[idx] ?? "Someone"}
-                          </Text>
-                          <Text style={styles.personMeta} numberOfLines={1}>
-                            Suggested for you
-                          </Text>
-                        </Pressable>
-
-                        {/* The gradient CTA is a complete, contained target —
-                            never a naked label on the card surface. */}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            sent ? "Request sent" : `Add ${names[idx] ?? "them"} as a friend`
-                          }
-                          disabled={sent || busy}
-                          hitSlop={6}
-                          onPress={() => void addPerson(person.profile_id)}
-                          style={[styles.addBtn, sent && styles.addBtnSent]}
-                        >
-                          {!sent && !busy ? (
-                            <LinearGradient
-                              colors={CTA_GRADIENT}
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 0 }}
-                              style={StyleSheet.absoluteFill}
-                            />
-                          ) : null}
-                          {busy ? (
-                            <ActivityIndicator size="small" color={COLORS.contrast} />
-                          ) : sent ? (
-                            <Ionicons name="checkmark" size={13} color={COLORS.success} />
-                          ) : (
-                            <Ionicons name="person-add-outline" size={13} color={COLORS.contrast} />
-                          )}
-                          <Text style={[styles.addBtnText, sent && styles.addBtnTextSent]}>
-                            {sent ? "Requested" : busy ? "Sending" : "+ Add"}
-                          </Text>
-                        </Pressable>
-                      </BlurView>
+                        {!sent ? (
+                          <LinearGradient colors={ramp} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                        ) : null}
+                        {busy ? (
+                          <SpinIcon />
+                        ) : sent ? (
+                          <LucideIcon name="check" size={13} color={COLORS.success} strokeWidth={3} />
+                        ) : (
+                          <LucideIcon name="user-plus" size={13} color={ON_DARK} strokeWidth={2.6} />
+                        )}
+                        <Text style={[styles.addBtnText, sent && styles.addBtnTextSent]}>
+                          {sent ? "Requested" : busy ? "Sending" : "+ Add"}
+                        </Text>
+                      </Pressable>
                     </View>
                   </Animated.View>
                 );
@@ -642,122 +521,68 @@ export default function Discover() {
           )}
         </View>
 
-        {/* ── SUPPORT ────────────────────────────────────────────── */}
         <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <View style={styles.sectionTitleRow}>
-              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
-                <Ionicons name="headset-outline" size={14} color={COLORS.muted} />
-              </BlurView>
-              <Text style={styles.sectionTitle}>SUPPORT</Text>
-            </View>
+          <View style={styles.sectionLabel}>
+            <LucideIcon name="headphones" size={15} color={COLORS.subtle} />
+            <Text style={styles.sectionTitle}>Support</Text>
           </View>
           <View style={styles.supportGrid}>
             {SUPPORT_CARDS.map((card) => (
-              <Animated.View
-                key={card.label}
-                entering={FadeInDown.delay(card.delay).springify().damping(16)}
-                style={{ width: supportCellWidth }}
+              <Pressable
+                key={card.href}
+                accessibilityRole="button"
+                accessibilityLabel={card.label}
+                onPress={() => openHref(card.href)}
+                style={({ pressed }) => [
+                  styles.supportCard,
+                  { width: supportWidth },
+                  pressed && styles.pressedLink,
+                ]}
               >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={card.label}
-                  onPress={() => open(card.href)}
-                  style={({ pressed }) => [styles.supportCard, pressed && styles.pressed]}
-                >
-                  <BlurView
-                    intensity={GLASS_LEVELS.subtle.blurIntensity}
-                    tint={GLASS.tint}
-                    experimentalBlurMethod={BLUR_METHOD}
-                    style={[
-                      styles.supportGlass,
-                      { backgroundColor: material.cardFill, borderColor: material.cardBorder },
-                    ]}
-                  />
-                  <LinearGradient
-                    pointerEvents="none"
-                    colors={material.cardGloss}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 0.9, y: 0.9 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <View
-                    style={[
-                      styles.supportIcon,
-                      {
-                        backgroundColor: withAlpha(card.tint, 0.13),
-                        borderColor: withAlpha(card.tint, 0.22),
-                      },
-                    ]}
-                  >
-                    <View pointerEvents="none" style={styles.iconSheen} />
-                    <Ionicons name={card.icon} size={20} color={card.tint} />
-                  </View>
-                  <Text style={styles.supportLabel} numberOfLines={2}>
-                    {card.label}
-                  </Text>
-                  {/* Beneath the label, not across the card: the web's support
-                      card is a column (`flex-col items-start`) and the chevron
-                      is its last row, so the arrow can never drift away from
-                      the label it belongs to. */}
-                  <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
-                </Pressable>
-              </Animated.View>
+                <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
+                  <LucideIcon name={card.icon} size={20} color={card.tint} strokeWidth={2.1} />
+                </View>
+                <Text style={styles.supportLabel} numberOfLines={1}>
+                  {card.label}
+                </Text>
+                <View style={styles.supportChevron}>
+                  <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.4} />
+                </View>
+              </Pressable>
             ))}
           </View>
         </View>
 
-        {/* ── LEGAL ──────────────────────────────────────────────── */}
         <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <View style={styles.sectionTitleRow}>
-              <BlurView intensity={GLASS_LEVELS.subtle.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionIconCase}>
-                <Ionicons name="lock-closed-outline" size={14} color={COLORS.muted} />
-              </BlurView>
-              <Text style={styles.sectionTitle}>LEGAL</Text>
-            </View>
+          <View style={styles.sectionLabel}>
+            <LucideIcon name="lock" size={15} color={COLORS.subtle} />
+            <Text style={styles.sectionTitle}>Legal</Text>
           </View>
           <View style={styles.legalList}>
             {LEGAL_ROWS.map((row) => (
               <Pressable
-                key={row.label}
+                key={row.href}
                 accessibilityRole="button"
                 accessibilityLabel={row.label}
-                onPress={() => open(row.href)}
-                style={({ pressed }) => [styles.legalRow, pressed && styles.pressed]}
+                onPress={() => openHref(row.href)}
+                style={({ pressed }) => [styles.legalRow, pressed && styles.pressedLink]}
               >
-                {/* `.glass-subtle`: one blur per row at the subtle level — the
-                    web gives these rows a 12px backdrop filter, so they get the
-                    real thing too. Only two rows use it, which is the cost
-                    budget the notes in `globals.css` ask for. */}
                 <BlurView
                   intensity={GLASS_LEVELS.subtle.blurIntensity}
                   tint={GLASS.tint}
                   experimentalBlurMethod={BLUR_METHOD}
                   style={[
                     styles.legalGlass,
-                    { backgroundColor: material.rowFill, borderColor: material.rowBorder },
+                    {
+                      backgroundColor:
+                        GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
+                      borderColor: GLASS.tint === "dark" ? GLASS_LEVELS.subtle.borderDark : GLASS_LEVELS.subtle.borderLight,
+                    },
                   ]}
                 >
-                  <LinearGradient
-                    pointerEvents="none"
-                    colors={material.rowGloss}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 0.85, y: 0.85 }}
-                    style={StyleSheet.absoluteFill}
-                  />
                   <View style={styles.legalInner}>
-                    <View
-                      style={[
-                        styles.legalIcon,
-                        {
-                          backgroundColor: withAlpha(row.tint, 0.13),
-                          borderColor: withAlpha(row.tint, 0.22),
-                        },
-                      ]}
-                    >
-                      <View pointerEvents="none" style={styles.iconSheen} />
-                      <Ionicons name={row.icon} size={18} color={row.tint} />
+                    <View style={[styles.legalIcon, { backgroundColor: withAlpha(row.tint, 0.13) }]}>
+                      <LucideIcon name={row.icon} size={18} color={row.tint} strokeWidth={2.1} />
                     </View>
                     <View style={styles.legalText}>
                       <Text style={styles.legalLabel} numberOfLines={1}>
@@ -767,7 +592,7 @@ export default function Discover() {
                         {row.desc}
                       </Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+                    <LucideIcon name="chevron-right" size={16} color={COLORS.subtle} strokeWidth={2.4} />
                   </View>
                 </BlurView>
               </Pressable>
@@ -775,93 +600,224 @@ export default function Discover() {
           </View>
         </View>
 
-        {/* ── FOOTER MARK ────────────────────────────────────────── */}
         <View style={styles.footer}>
           <LinearGradient
-            colors={["rgba(255,255,255,0)", COLORS.subtle]}
+            colors={["transparent", COLORS.subtle]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.footerLine}
           />
-          <Text style={styles.footerText}>WHISPER</Text>
+          <Text style={styles.footerText}>Whisper</Text>
           <LinearGradient
-            colors={[COLORS.subtle, "rgba(255,255,255,0)"]}
+            colors={[COLORS.subtle, "transparent"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.footerLine}
           />
         </View>
+        </View>
       </ScrollView>
 
-      {/* The corner sparkle launcher the web parks bottom-right. */}
       <WhispersAi bottomOffset={TAB_BAR_SPACE + 16} />
     </Screen>
   );
 }
 
-/** hex → rgba() without a colour library. */
-function withAlpha(hex: string, alpha: number): string {
-  const value = hex.replace("#", "");
-  const r = parseInt(value.slice(0, 2), 16);
-  const g = parseInt(value.slice(2, 4), 16);
-  const b = parseInt(value.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${alpha})`;
+function HeroTileCard({
+  tile,
+  onlineCount,
+  delay,
+}: {
+  tile: HeroTile;
+  onlineCount: number;
+  delay: number;
+}) {
+  const styles = useStyles(makeStyles);
+  const tokens = pageTokens();
+  const badge = onlineCount > 0 ? `${onlineCount} online` : null;
+
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(delay).springify().damping(16)}
+      style={[
+        { width: TILE_WIDTH },
+        {
+          shadowColor: tile.accent,
+          shadowOpacity: 0.22,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 10 },
+          elevation: 4,
+        },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={tile.title}
+        accessibilityHint={tile.desc}
+        onPress={() => openHref(tile.href)}
+        style={({ pressed }) => [
+          styles.featureCard,
+          { width: TILE_WIDTH, backgroundColor: tokens.tileFilm },
+          pressed && styles.pressedTile,
+        ]}
+      >
+        <BlurView
+          intensity={GLASS_LEVELS.medium.blurIntensity}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={[styles.featureGlass, { backgroundColor: tokens.tileFilm, borderColor: tokens.tileBorder }]}
+        >
+          <LinearGradient
+            pointerEvents="none"
+            colors={tokens.tileGloss}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.85, y: 0.85 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <SoftGlow color={tile.accent} size={128} peak={0.34} style={styles.featureGlow} />
+
+          <View style={styles.featureRow}>
+            <View style={styles.featureMain}>
+              <View
+                style={[
+                  styles.featureIcon,
+                  {
+                    backgroundColor: withAlpha(tile.accent, tokens.dark ? 0.28 : 0.16),
+                    borderColor: tokens.glassBorder,
+                  },
+                ]}
+              >
+                <View pointerEvents="none" style={styles.iconSheen} />
+                <LucideIcon name={tile.icon} size={21} color={COLORS.text} strokeWidth={2.05} />
+              </View>
+              <View style={styles.featureText}>
+                <View style={styles.featureTitleRow}>
+                  <Text style={styles.featureLabel}>{tile.title}</Text>
+                  {badge ? (
+                    <View style={styles.featureBadge}>
+                      <PulseDot color={COLORS.success} size={6} />
+                      <Text style={styles.featureBadgeText}>{badge}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.featureDesc}>{tile.desc}</Text>
+              </View>
+            </View>
+            <View style={styles.featureAction}>
+              <View style={styles.chevronCircle}>
+                <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.5} />
+              </View>
+            </View>
+          </View>
+        </BlurView>
+      </Pressable>
+    </Animated.View>
+  );
 }
 
-/** How many of my friends are in the presence list. */
-function countOnline(friends: { friend_id: string }[], online: Set<string>): number {
-  let count = 0;
-  for (const row of friends) if (online.has(row.friend_id)) count += 1;
-  return count;
+function PulseDot({ color, size }: { color: string; size: number }) {
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    opacity.value = withRepeat(withTiming(0.35, { duration: 900, easing: Easing.inOut(Easing.ease) }), -1, true);
+  }, [opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return (
+    <Animated.View
+      style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }, style]}
+    />
+  );
 }
+
+function SpinIcon() {
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.linear }), -1, false);
+  }, [turn]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
+  return (
+    <Animated.View style={style}>
+      <LucideIcon name="loader-2" size={13} color={ON_DARK} />
+    </Animated.View>
+  );
+}
+
+function VerifiedSeal() {
+  const gid = `discoverSeal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  return (
+    <View accessibilityRole="image" accessibilityLabel="Verified by Whisper Officials" style={stylesSeal}>
+      <Svg width={15} height={15} viewBox="0 0 24 24">
+        <Defs>
+          <SvgLinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#c084fc" />
+            <Stop offset="0.55" stopColor="#8b5cf6" />
+            <Stop offset="1" stopColor="#6d28d9" />
+          </SvgLinearGradient>
+        </Defs>
+        <Path d={SEAL_PATH} fill={`url(#${gid})`} />
+        <Path
+          d="M7.6 12.5 10.7 15.6 16.6 9"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth={2.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  );
+}
+
+const stylesSeal = { width: 15, height: 15, flexShrink: 0 } as const;
 
 const makeStyles = () => {
-  const material = materials();
+  const tokens = pageTokens();
 
   return StyleSheet.create({
-    /* Top padding, a 30pt rhythm between blocks (the web's `mt-8`/`mt-10`
-       steps), and room at the bottom for the floating tab bar (100pt) plus the
-       page's own sign-off — so nothing, the footer included, ever lands under
-       the navigation. */
-    scroll: { paddingTop: 18, paddingBottom: TAB_BAR_SPACE + 28, gap: 30 },
+    scroll: { paddingTop: 32, paddingBottom: TAB_BAR_SPACE + 28, alignItems: "center" },
+    frame: { alignSelf: "center" },
 
-    /* ── header ─────────────────────────────────────────────────── */
-    header: { paddingHorizontal: PAGE_INSET },
-    titleRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
+    header: { paddingHorizontal: PAGE_INSET, marginBottom: 28 },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" },
+    titleRowSm: { gap: 16 },
     title: {
       color: COLORS.text,
-      fontSize: 38,
-      lineHeight: 44,
       fontWeight: "900",
-      letterSpacing: -1,
       fontStyle: "italic",
+      fontSize: 40,
+      lineHeight: 40,
+      letterSpacing: -1.6,
       fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia" }),
     },
-    /* `0 0 22px <accent-purple at 55%>` — the pill's own bloom. */
-    exploreGlow: { borderRadius: 999, ...glow(COLORS.purple, 14, 0.5) },
+    exploreGlow: {
+      borderRadius: 999,
+      ...glow(COLORS.purple, 11, 0.55),
+    },
     exploreBadge: {
       borderRadius: 999,
-      paddingHorizontal: 13,
-      paddingVertical: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 4,
       overflow: "hidden",
     },
-    /* `inset 0 1px 0 rgba(255,255,255,0.25)` on the pill. */
+    exploreBadgeSm: { paddingHorizontal: 14, paddingVertical: 6 },
     exploreHighlight: {
       position: "absolute",
       top: 0,
-      left: 0,
-      right: 0,
+      left: 8,
+      right: 8,
       height: 1,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      backgroundColor: "rgba(255,255,255,0.25)",
     },
-    exploreText: { color: COLORS.text, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
+    exploreText: { color: ON_DARK, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
+    exploreTextSm: { fontSize: 11, letterSpacing: 1.54 },
     subtitle: {
       color: COLORS.muted,
       fontSize: 15,
       fontWeight: "500",
       letterSpacing: -0.15,
-      marginTop: 10,
+      lineHeight: 22,
+      marginTop: 12,
     },
+    subtitleSm: { fontSize: 16 },
     onlinePill: {
       flexDirection: "row",
       alignItems: "center",
@@ -869,48 +825,26 @@ const makeStyles = () => {
       alignSelf: "flex-start",
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(34,197,94,0.25)",
-      backgroundColor: "rgba(34,197,94,0.12)",
       paddingHorizontal: 10,
-      paddingVertical: 5,
-      marginTop: 12,
+      paddingVertical: 4,
+      marginTop: 10,
     },
-    onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
-    onlineText: { color: COLORS.success, fontSize: 11, fontWeight: "700" },
+    onlineText: { color: COLORS.success, fontSize: 11, fontWeight: "600" },
 
-    /* ── featured tiles ─────────────────────────────────────────── */
-    /* `flexGrow: 0` keeps the rail from claiming a share of the page column's
-       height: it takes exactly the height of its tiles. */
-    featureRailClip: { flexGrow: 0 },
-    /* The web rail is `-mx-4 px-4`: it starts at the viewport edge while the
-       rest of the page keeps its 18pt reading inset. This edge-to-edge start is
-       part of the screenshot's rhythm and leaves the next pane peeking in. */
-    featureRail: { gap: RAIL_GAP, paddingHorizontal: 0, paddingVertical: 8 },
-    featureCard: {
-      width: TILE_WIDTH,
-      borderRadius: 20,
-      /* The film itself lives on the BlurView — it has to sit *over* the
-         blurred backdrop — so the outer case only supplies shape and a
-         theme-aware fill. */
-      backgroundColor: material.tile.film,
-    },
+    featureRail: { gap: RAIL_GAP, paddingBottom: 4, paddingHorizontal: PAGE_INSET },
+    featureGrid: { flexDirection: "row", alignItems: "stretch" },
+    featureFlex: { flex: 1, minWidth: 0 },
+    featureCard: { borderRadius: 20, overflow: "hidden" },
     featureGlass: {
       borderRadius: 20,
       borderWidth: 1,
       overflow: "hidden",
-      minHeight: TILE_MIN_HEIGHT,
+      height: TILE_HEIGHT,
+      width: TILE_WIDTH,
     },
-    featureGlow: { position: "absolute", right: -46, top: -56 },
-    featureBody: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 12,
-      padding: 16,
-    },
-    /* The web's `grid h-11 w-11 place-items-center rounded-[13px]` icon case:
-       tinted glass keyed to the tile's accent, a hairline, and the inset top
-       light. Every icon on the page gets one. */
+    featureGlow: { position: "absolute", right: -40, top: -56 },
+    featureRow: { flex: 1, flexDirection: "row", alignItems: "flex-start", padding: 16 },
+    featureMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 12 },
     featureIcon: {
       width: 44,
       height: 44,
@@ -920,200 +854,173 @@ const makeStyles = () => {
       justifyContent: "center",
       overflow: "hidden",
     },
-    /* `inset 0 1px 0 var(--theme-glass-sheen)` — one line of light, on every
-       icon case on the page. */
     iconSheen: {
       position: "absolute",
       top: 0,
       left: 0,
       right: 0,
       height: 1,
-      backgroundColor: material.isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.08)",
+      backgroundColor: tokens.dark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.7)",
     },
-    featureText: { flex: 1, minWidth: 0, gap: 4, paddingTop: 1 },
+    featureText: { flex: 1, minWidth: 0, paddingTop: 2 },
     featureTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
-    featureLabel: { color: COLORS.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
-    featureDesc: { color: COLORS.muted, fontSize: 12.5, lineHeight: 17.5, fontWeight: "500" },
+    featureLabel: { color: COLORS.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.15 },
+    featureDesc: { color: COLORS.muted, fontSize: 12.5, lineHeight: 17.5, fontWeight: "500", marginTop: 4 },
     featureBadge: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
       borderRadius: 999,
-      backgroundColor: FILLS[1],
-      paddingHorizontal: 7,
+      backgroundColor: tokens.fill2,
+      paddingHorizontal: 8,
       paddingVertical: 2,
     },
-    featureBadgeDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: COLORS.success },
-    featureBadgeText: { color: COLORS.muted, fontSize: 9.5, fontWeight: "800" },
-    /* `alignSelf: "stretch"` is what lets this column reach the tile's bottom
-       edge; `justifyContent: "flex-end"` drops the disc onto it — the web's
-       `mt-auto`. */
-    featureAction: { alignSelf: "stretch", justifyContent: "flex-end", marginLeft: 2 },
+    featureBadgeText: { color: COLORS.muted, fontSize: 9.5, fontWeight: "700", letterSpacing: 0.2 },
+    featureAction: { alignSelf: "stretch", justifyContent: "flex-end", marginLeft: 8 },
     chevronCircle: {
       width: 32,
       height: 32,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: material.cardBorder,
-      backgroundColor: FILLS[1],
+      borderColor: tokens.hairline,
+      backgroundColor: tokens.fill2,
       alignItems: "center",
       justifyContent: "center",
     },
 
-    /* ── section chrome ─────────────────────────────────────────── */
-    section: { gap: 14 },
+    section: { marginTop: 32 },
     sectionHead: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: PAGE_INSET,
+      marginBottom: 14,
       minHeight: 20,
+      gap: 8,
+      paddingHorizontal: PAGE_INSET,
     },
-    sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1 },
-    sectionIconCase: {
-      width: 28,
-      height: 28,
-      borderRadius: 9,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: FILLS[1],
-      borderWidth: 1,
-      borderColor: material.cardBorder,
-    },
-    sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 },
-    /* A compact glass case keeps the section's secondary action intentional
-       without competing with the large feature cards. */
-    seeAll: {
+    sectionLabel: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 5,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: COLORS.cyanSoft,
-      paddingHorizontal: 9,
-      paddingVertical: 5,
-      overflow: "hidden",
+      gap: 8,
+      paddingHorizontal: PAGE_INSET,
+      marginBottom: 14,
     },
-    seeAllGlass: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: 999,
-      backgroundColor: COLORS.cyanSoft,
+    sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+    sectionTitle: {
+      color: COLORS.muted,
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 1.54,
+      textTransform: "uppercase",
     },
-    seeAllText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
+    seeAll: { flexDirection: "row", alignItems: "center", gap: 4 },
+    seeAllText: { fontSize: 12, fontWeight: "700" },
 
-
-    /* ── people you may know ────────────────────────────────────── */
-    personRail: { gap: RAIL_GAP, paddingHorizontal: PAGE_INSET, paddingVertical: 2 },
+    personRail: { gap: RAIL_GAP, paddingBottom: 4, paddingHorizontal: PAGE_INSET, alignItems: "stretch" },
     personCard: {
       width: PERSON_WIDTH,
+      height: PERSON_HEIGHT,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: material.cardBorder,
-      backgroundColor: material.cardFill,
+      borderColor: tokens.hairline,
+      backgroundColor: tokens.fill1,
       alignItems: "center",
       gap: 8,
       padding: 14,
-      overflow: "hidden",
     },
-    /* The blur is clipped to the same rounded case as the card and placed
-       behind the interactive content. */
-    personGlass: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: 18,
-      overflow: "hidden",
-    },
-    personPress: {
-      width: "100%",
-      alignItems: "center",
-      gap: 8,
-    },
-    personAvatarWrap: { position: "relative" },
-    /* `rounded-full p-[2px]` around a 64pt face. */
+    personAvatarWrap: { width: 68, height: 68, position: "relative" },
     personRing: {
       width: 68,
       height: 68,
       borderRadius: 34,
       padding: 2,
-      alignItems: "center",
-      justifyContent: "center",
+    },
+    /* Avatar size 64 already insets the face by 4px. That gap, on the page
+       colour, is the web image's 2px `--theme-bg` border. The gradient pad
+       outside it is the only ring — don't add a second one. */
+    personFaceWrap: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: COLORS.background,
+      overflow: "hidden",
     },
     personOnline: {
       position: "absolute",
-      right: 3,
-      bottom: 3,
-      width: 13,
-      height: 13,
-      borderRadius: 6.5,
+      right: 4,
+      bottom: 4,
+      width: 12,
+      height: 12,
+      borderRadius: 6,
       backgroundColor: COLORS.success,
       borderWidth: 2,
       borderColor: COLORS.background,
     },
-    personName: {
-      color: COLORS.text,
-      fontSize: 13,
-      fontWeight: "700",
-      maxWidth: "100%",
-      textAlign: "center",
-    },
-    personMeta: { color: COLORS.muted, fontSize: 10.5, fontWeight: "500" },
-    /* The web's `h-8 w-full rounded-[10px]` CTA, at 36pt so a thumb has room,
-       with the violet cast the gradient carries on the page. */
-    addBtn: {
+    personNameRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 5,
+      gap: 4,
+      maxWidth: "100%",
+    },
+    personName: {
+      flexShrink: 1,
+      color: COLORS.text,
+      fontSize: 13,
+      fontWeight: "600",
+      textAlign: "center",
+    },
+    mutualChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      borderRadius: 999,
+      backgroundColor: tokens.fill2,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    mutualText: { color: COLORS.muted, fontSize: 10.5, fontWeight: "600" },
+    personMeta: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "500" },
+    addBtn: {
+      marginTop: "auto",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
       width: "100%",
-      height: 36,
-      marginTop: 2,
+      height: 32,
       borderRadius: 10,
       overflow: "hidden",
-      ...glow(COLORS.purple, 14, 0.34),
+      ...glow(COLORS.purple, 8, 0.35),
     },
+    addBtnDisabled: { opacity: 0.7 },
     addBtnSent: {
-      backgroundColor: "rgba(34,197,94,0.14)",
+      backgroundColor: tokens.successFill,
       borderWidth: 1,
-      borderColor: "rgba(34,197,94,0.3)",
+      borderColor: withAlpha(COLORS.success, 0.3),
     },
-    addBtnText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "800" },
+    addBtnText: { color: ON_DARK, fontSize: 12, fontWeight: "700" },
     addBtnTextSent: { color: COLORS.success },
 
     railEmpty: {
+      marginHorizontal: PAGE_INSET,
       alignItems: "center",
       gap: 8,
-      marginHorizontal: PAGE_INSET,
       borderRadius: 18,
       borderWidth: 1,
       borderStyle: "dashed",
-      borderColor: material.cardBorder,
-      backgroundColor: material.cardFill,
+      borderColor: tokens.hairline,
+      backgroundColor: tokens.fill1,
       paddingHorizontal: 24,
-      paddingVertical: 28,
-      overflow: "hidden",
+      paddingVertical: 32,
     },
-    railEmptyGlass: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: 18,
-      backgroundColor: material.cardFill,
-    },
-    railEmptyIconCase: {
-      width: 42,
-      height: 42,
-      borderRadius: 13,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: FILLS[1],
-      borderWidth: 1,
-      borderColor: material.cardBorder,
-    },
-    railEmptyTitle: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
+    railEmptyTitle: { color: COLORS.text, fontSize: 13.5, fontWeight: "600", textAlign: "center" },
     railEmptyBody: {
-      color: COLORS.muted,
+      color: COLORS.subtle,
       fontSize: 12.5,
+      lineHeight: 18,
       textAlign: "center",
       maxWidth: 300,
-      lineHeight: 18,
     },
     railEmptyBtn: {
       flexDirection: "row",
@@ -1121,97 +1028,76 @@ const makeStyles = () => {
       gap: 6,
       borderRadius: 999,
       overflow: "hidden",
-      marginTop: 8,
+      marginTop: 6,
       paddingHorizontal: 16,
-      height: 38,
-      ...glow(COLORS.purple, 14, 0.35),
+      paddingVertical: 8,
+      ...glow(COLORS.purple, 10, 0.35),
     },
-    railEmptyBtnText: { color: COLORS.contrast, fontSize: 12, fontWeight: "800" },
+    railEmptyBtnText: { color: ON_DARK, fontSize: 12, fontWeight: "700" },
 
-    /* The skeleton is the card: same box, same measure, faded bars inside. */
-    skeleton: { backgroundColor: FILLS[1], borderRadius: 8 },
-    skeletonAvatar: { width: 64, height: 64, borderRadius: 32 },
-    skeletonName: { width: 96, height: 10 },
-    skeletonMeta: { width: 56, height: 8 },
-    skeletonButton: { width: "100%", height: 36, borderRadius: 10 },
+    skeletonAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: tokens.fill2 },
+    skeletonName: { width: 96, height: 12, borderRadius: 6, backgroundColor: tokens.fill2 },
+    skeletonMeta: { width: 56, height: 12, borderRadius: 999, backgroundColor: tokens.fill2 },
+    skeletonButton: { width: "100%", height: 32, borderRadius: 10, backgroundColor: tokens.fill2, marginTop: 4 },
 
-    /* ── support ────────────────────────────────────────────────── */
-    supportGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: RAIL_GAP,
-      paddingHorizontal: PAGE_INSET,
-    },
+    supportGrid: { flexDirection: "row", flexWrap: "wrap", gap: RAIL_GAP, paddingHorizontal: PAGE_INSET },
     supportCard: {
+      width: SUPPORT_WIDTH,
+      height: SUPPORT_HEIGHT,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: material.cardBorder,
-      backgroundColor: material.cardFill,
+      borderColor: tokens.hairline,
+      backgroundColor: tokens.fill1,
       padding: 16,
-      gap: 12,
-      minHeight: SUPPORT_MIN_HEIGHT,
-      overflow: "hidden",
+      alignItems: "flex-start",
     },
-    supportGlass: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: 18,
-      borderWidth: 1,
-      overflow: "hidden",
-    },
+    supportChevron: { marginTop: "auto" },
     supportIcon: {
       width: 44,
       height: 44,
       borderRadius: 12,
-      borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
-      overflow: "hidden",
     },
-    supportLabel: { color: COLORS.text, fontSize: 13, fontWeight: "800", letterSpacing: -0.1 },
+    supportIconSm: { width: 48, height: 48, borderRadius: 13 },
+    supportLabel: { color: COLORS.text, fontSize: 13, fontWeight: "700", letterSpacing: -0.13 },
+    supportLabelSm: { fontSize: 14, flex: 1 },
 
-    /* ── legal ──────────────────────────────────────────────────── */
-    legalList: { gap: 10, paddingHorizontal: PAGE_INSET },
-    /* The row's own box: the glass fills it and its hairline separates it
-       from the page without a black control shadow. */
-    legalRow: { borderRadius: 18 },
+    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 10 },
+    legalListRow: { flexDirection: "row", flexWrap: "wrap" },
+    legalRow: { borderRadius: 18, alignSelf: "stretch" },
+    legalRowFull: { alignSelf: "stretch" },
     legalGlass: { borderRadius: 18, borderWidth: 1, overflow: "hidden" },
     legalInner: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16 },
     legalIcon: {
       width: 40,
       height: 40,
       borderRadius: 12,
-      borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
-      overflow: "hidden",
     },
     legalText: { flex: 1, minWidth: 0 },
-    legalLabel: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
-    legalDesc: { color: COLORS.muted, fontSize: 12, marginTop: 1 },
+    legalLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    legalDesc: { color: COLORS.subtle, fontSize: 12, marginTop: 1 },
 
-    /* ── footer mark ────────────────────────────────────────────── */
     footer: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 10,
-      paddingHorizontal: PAGE_INSET,
+      marginTop: 40,
       opacity: 0.4,
     },
-    footerText: { color: COLORS.text, fontSize: 10, fontWeight: "800", letterSpacing: 2 },
+    footerText: {
+      color: COLORS.text,
+      fontSize: 10,
+      fontWeight: "700",
+      letterSpacing: 2,
+      textTransform: "uppercase",
+    },
     footerLine: { width: 32, height: 1 },
 
-    /* One press state for the whole page: every surface dips the same 1.5%. */
-    pressed: { transform: [{ scale: 0.985 }], opacity: 0.92 },
+    pressedTile: { opacity: 0.92 },
+    pressedLink: { opacity: 0.8 },
   });
 };
-
-
-
-
-
-
-
-
-
-

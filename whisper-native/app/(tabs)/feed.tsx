@@ -13,6 +13,7 @@ import {
   StyleSheet,
   Share,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,9 +27,8 @@ import { Avatar } from "@/components/Avatar";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
+import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
-import ShareMessageCard from "@/components/ShareMessageCard";
-import { HomeHero, GlanceStats, WhisperLinkCard } from "@/components/home";
 import { SearchField } from "@/components/Input";
 import { GhostMark } from "@/components/Logo";
 import { Screen } from "@/components/Screen";
@@ -36,7 +36,7 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { WhispersAi } from "@/components/WhispersAi";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { refreshBadges, watchBadges } from "@/lib/badges";
-import { fetchProfile, whisperLink } from "@/lib/profile";
+import { fetchProfile } from "@/lib/profile";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import {
@@ -77,86 +77,13 @@ import { useTheme } from "@/lib/ThemeProvider";
  * Matches website layout with frosted glass aesthetic.
  */
 
-function DailySpotlightCard({
-  question,
-  spotlight,
-  username,
-  onQuestionAnswered,
-}: {
-  question: string;
-  spotlight: FeedPost | null;
-  username?: string | null;
-  onQuestionAnswered?: () => void;
-}) {
-  const styles = useStyles(makeStyles);
-  const [shareOpen, setShareOpen] = useState(false);
-  return (
-    <>
-      <Animated.View entering={FadeInDown.springify()} style={styles.spotlight}>
-      <LinearGradient colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]} style={styles.spotlightBorder}>
-        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.spotlightInner}>
-          <View style={styles.spotlightHead}>
-            <LinearGradient colors={GRADIENT_COLORS} style={styles.spotlightMark}>
-              <Ionicons name="sparkles" size={12} color={COLORS.contrast} />
-            </LinearGradient>
-            <Text style={styles.spotlightEyebrow}>Daily Whisper</Text>
-          </View>
-
-          <Text style={styles.spotlightQuestion}>{question}</Text>
-
-          <View style={styles.spotlightActions}>
-            <Pressable
-              onPress={() => {
-                onQuestionAnswered?.();
-                router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } });
-              }}
-              style={({ pressed }) => [styles.spotlightCta, pressed && { transform: [{ scale: 0.96 }] }]}
-            >
-              <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-              <Text style={styles.spotlightCtaText}>Whisper it</Text>
-              <Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                if (username) setShareOpen(true);
-                else router.push("/settings");
-              }}
-              style={({ pressed }) => [styles.spotlightShare, pressed && { opacity: 0.78 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Share daily whisper"
-            >
-              <Ionicons name="share-social-outline" size={15} color={COLORS.purple} />
-              <Text style={styles.spotlightShareText}>Share</Text>
-            </Pressable>
-          </View>
-
-          {spotlight && (
-            <Pressable onPress={() => router.push({ pathname: "/whisper-detail", params: { postId: spotlight.id } })} style={styles.dayPost}>
-              <Text style={styles.dayPostLabel}>Spotlight Whisper</Text>
-              <Text style={styles.dayPostBody} numberOfLines={2}>{spotlight.body}</Text>
-            </Pressable>
-          )}
-        </BlurView>
-      </LinearGradient>
-    </Animated.View>
-
-      {shareOpen ? (
-        <ShareMessageCard
-          prompt={question}
-          accent={["#8b5cf6", "#ec4899"]}
-          message={username ? `@${username}` : ""}
-          shareUrl={username ? whisperLink(username) : undefined}
-          shareText={`${question}\n\nTell me anonymously 👇`}
-          onClose={() => setShareOpen(false)}
-        />
-      ) : null}
-    </>
-  );
-}
+const PAGE_FRAME = 390;
 
 export default function Feed() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const frameWidth = Math.min(screenWidth, PAGE_FRAME);
   const { userId, session } = useSession();
   const { resolvedTheme, toggleTheme } = useTheme();
   const { showToast } = useToast();
@@ -217,6 +144,7 @@ export default function Feed() {
      passed straight in, so nothing refetches on open. The dot shows while the
      Daily Question is still unanswered and out of sight. */
   const [drawerVisible, setDrawerVisible] = useState(false);
+  const [homeOpen, setHomeOpen] = useState(false);
   const [questionAnswered, setQuestionAnswered] = useState(false);
   const questionAnsweredUser = useRef<string | null>(null);
   const discoveryDot = Boolean(spotlight) || !questionAnswered;
@@ -439,7 +367,7 @@ export default function Feed() {
       intensity={80}
       tint={GLASS.tint}
       experimentalBlurMethod={BLUR_METHOD}
-      style={[styles.header, { paddingTop: insets.top + 8 }]}
+      style={[styles.header, { paddingTop: insets.top }]}
     >
       <View style={styles.headerTop}>
         <Pressable
@@ -454,12 +382,12 @@ export default function Feed() {
         >
           <Avatar
             authorId={userId ?? undefined}
-            size={38}
+            size={32}
             imageUrl={profile?.avatar_url ?? undefined}
             ring
           />
           <View pointerEvents="none" style={styles.avatarGlyph}>
-            <Ionicons name="menu" size={10} color={COLORS.contrast} />
+            <Ionicons name="menu" size={9} color={COLORS.contrast} />
           </View>
           {discoveryDot ? <View pointerEvents="none" style={styles.avatarDot} /> : null}
         </Pressable>
@@ -480,7 +408,7 @@ export default function Feed() {
           >
             <Ionicons
               name={resolvedTheme === "dark" ? "sunny-outline" : "moon-outline"}
-              size={19}
+              size={18}
               color={COLORS.text}
             />
           </Pressable>
@@ -488,10 +416,17 @@ export default function Feed() {
             accessibilityRole="button"
             accessibilityLabel={searchOpen ? "Close search" : "Search whispers"}
             accessibilityState={{ expanded: searchOpen }}
-            onPress={() => setSearchOpen((open) => !open)}
-            style={({ pressed }) => [styles.searchControl, pressed && { opacity: 0.78 }]}
+            onPress={() => {
+              vibrate("tap");
+              setSearchOpen((open) => !open);
+            }}
+            style={({ pressed }) => [
+              styles.searchControl,
+              searchOpen && styles.searchControlActive,
+              pressed && { opacity: 0.82, transform: [{ scale: 0.94 }] },
+            ]}
           >
-            <Ionicons name={searchOpen ? "close-outline" : "search-outline"} size={20} color={COLORS.text} />
+            <Text allowFontScaling={false} style={[styles.searchLabel, searchOpen && styles.searchLabelActive]}>Search</Text>
           </Pressable>
         </View>
       </View>
@@ -530,7 +465,7 @@ export default function Feed() {
                 }}
                 style={styles.tab}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{entry.label}</Text>
+                <Text allowFontScaling={false} style={[styles.tabText, active && styles.tabTextActive]}>{entry.label}</Text>
                 {active ? (
                   <Animated.View layout={FadeIn} style={styles.tabIndicator}>
                     <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
@@ -544,25 +479,10 @@ export default function Feed() {
     </BlurView>
   );
 
-  /* The home section — hero, glance stats, whisper link — scrolls away with
-     the feed; only the glass header + tabs stay pinned (stickyHeaderIndices). */
-  const homeSection = userId ? (
-    <View style={styles.homeSection}>
-      <HomeHero displayName={profile?.display_name} username={profile?.username} />
-      <Text style={styles.sectionHeading}>At a glance</Text>
-      <GlanceStats userId={userId} />
-      <WhisperLinkCard username={profile?.username} />
-      <View style={styles.publicHead}>
-        <Text style={styles.sectionHeadingPlain}>Public Whispers</Text>
-        <Pressable onPress={() => { setSort("for_you"); setTopic(null); }} hitSlop={8}>
-          <Text style={styles.viewAll}>View all</Text>
-        </Pressable>
-      </View>
-    </View>
-  ) : null;
-
   return (
     <Screen padded={false} edges={["left", "right"]}>
+      <View style={styles.frameHost}>
+      <View style={[styles.frame, { width: frameWidth }]}>
       <FlatList
         data={posts}
         keyExtractor={(item) => item.id}
@@ -583,15 +503,6 @@ export default function Feed() {
         }
         renderItem={({ item, index }) => (
           <Animated.View entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
-            {index === 0 && homeSection}
-            {index === 0 && (
-              <DailySpotlightCard
-                question={dailyQuestion}
-                spotlight={spotlight}
-                username={profile?.username}
-                onQuestionAnswered={markQuestionAnswered}
-              />
-            )}
             <FeedCard
               post={item}
               myId={userId ?? ""}
@@ -610,7 +521,7 @@ export default function Feed() {
                 const quoted = quotes[item.id];
                 if (quoted) openQuote(quoted);
               }}
-              isRoot={index > 0 || Boolean(dailyQuestion) === false}
+              isRoot
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
@@ -623,7 +534,6 @@ export default function Feed() {
               onOpenMenu={() => setMenuPost(item)}
               saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
               onToggleSave={() => void toggleSaved(item)}
-              onTip={() => setTipPost(item)}
               threadOpen={Boolean(threads[item.id])}
               onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
             />
@@ -655,7 +565,6 @@ export default function Feed() {
                   onOpenMenu={() => setMenuPost(reply)}
                   saved={savesAvailable ? Boolean(savedIds[reply.id]) : null}
                   onToggleSave={() => void toggleSaved(reply)}
-                  onTip={() => setTipPost(reply)}
                 />
               </View>
             ))}
@@ -716,7 +625,7 @@ export default function Feed() {
         }
         ListFooterComponent={
           !loading && posts.length > 0 ? (
-            <Text style={styles.caughtUp}>You're all caught up.</Text>
+            <Text allowFontScaling={false} style={styles.caughtUp}>You're all caught up.</Text>
           ) : loadingMore ? (
             <View style={styles.moreLoader}><ActivityIndicator color={COLORS.cyan} size="small" /></View>
           ) : null
@@ -732,6 +641,8 @@ export default function Feed() {
             </LinearGradient>
           </BlurView>
         </Pressable>
+      </View>
+      </View>
       </View>
 
       <FeedDrawer
@@ -876,28 +787,20 @@ const makeStyles = () => StyleSheet.create({
     borderBottomWidth: 0,
     backgroundColor: GLASS.header.bg,
   },
+  frameHost: { flex: 1, alignItems: "center" },
+  frame: { flex: 1, maxWidth: PAGE_FRAME },
   headerTop: {
-    height: 48,
+    height: 54,
     position: "relative",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
   },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-  themeControl: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: FILLS[1],
-  },
   avatarTrigger: {
     width: 44,
     height: 44,
+    marginLeft: -6,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -905,11 +808,11 @@ const makeStyles = () => StyleSheet.create({
   },
   avatarGlyph: {
     position: "absolute",
-    right: 0,
-    bottom: 1,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    right: 4,
+    bottom: 5,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.text,
@@ -918,50 +821,66 @@ const makeStyles = () => StyleSheet.create({
   },
   avatarDot: {
     position: "absolute",
-    top: 2,
-    right: 1,
-    width: 7,
-    height: 7,
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
     borderRadius: 4,
     backgroundColor: COLORS.pink,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: COLORS.background,
   },
   headerMark: {
     position: "absolute",
     left: "50%",
-    top: 11,
+    top: 14,
     width: 26,
     height: 26,
     marginLeft: -13,
     alignItems: "center",
     justifyContent: "center",
   },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8, zIndex: 2 },
+  themeControl: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: FILLS[1],
+  },
   searchControl: {
-    width: 40,
-    height: 40,
-    paddingHorizontal: 0,
+    height: 32,
+    paddingHorizontal: 12,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: FILLS[1],
     zIndex: 2,
   },
+  searchControlActive: {
+    backgroundColor: "rgba(139,92,246,0.16)",
+    borderColor: "rgba(139,92,246,0.38)",
+  },
+  searchLabel: { color: COLORS.textSoft, fontSize: 12, fontWeight: "800" },
+  searchLabelActive: { color: COLORS.purple },
   searchWrap: { paddingHorizontal: 16, marginTop: 10, marginBottom: 2 },
   search: { backgroundColor: GLASS.card.bg, borderRadius: RADIUS.pill },
   tabsWrap: {
-    height: 48,
-    borderBottomWidth: 1,
+    height: 44,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
     overflow: "hidden",
   },
-  tabsContent: { paddingHorizontal: 6 },
+  tabsContent: { paddingHorizontal: 4 },
   tab: {
-    height: 48,
+    height: 44,
     minWidth: 0,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -970,11 +889,12 @@ const makeStyles = () => StyleSheet.create({
   tabTextActive: { color: COLORS.text, fontWeight: "800" },
   tabIndicator: {
     position: "absolute",
-    left: 14,
-    right: 14,
+    left: 13,
+    right: 13,
     bottom: 0,
     height: 3,
-    borderRadius: 2,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
     overflow: "hidden",
   },
   listContent: { paddingBottom: TAB_BAR_SPACE + 80 },
@@ -1042,7 +962,7 @@ const makeStyles = () => StyleSheet.create({
   dayPostLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
   dayPostBody: { color: COLORS.muted, fontSize: 14, fontStyle: "italic" },
   threadLoading: { paddingVertical: 20, alignItems: "center" },
-  threadReply: { paddingLeft: 24, borderLeftWidth: 1, borderLeftColor: COLORS.border, marginLeft: 16, marginBottom: 12 },
+  threadReply: { marginLeft: 28, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: COLORS.border },
   replyComposer: {
     marginLeft: 24,
     marginBottom: 14,

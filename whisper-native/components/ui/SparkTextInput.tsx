@@ -3,7 +3,7 @@ import { TextInput, type TextInputProps } from "react-native";
 
 import { emitTypingSpark } from "@/lib/typingSparks";
 import { AUTH } from "./tokens";
-import { GLASS } from "@/lib/theme";
+import { COLORS, GLASS } from "@/lib/theme";
 
 /**
  * Drop-in TextInput for the few native composers that intentionally do not use
@@ -20,8 +20,11 @@ export function SparkTextInput({ onChangeText, onFocus, secureTextEntry, ...prop
       {...props}
       ref={inputRef}
       secureTextEntry={secureTextEntry}
+      selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
+      cursorColor={COLORS.text}
       onFocus={(event) => {
         previousLength.current = String(props.value ?? "").length;
+        emitInputFocus();
         onFocus?.(event);
       }}
       onChangeText={(next) => {
