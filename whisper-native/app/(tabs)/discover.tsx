@@ -380,9 +380,12 @@ export default function Discover() {
 
         <ScrollView
           horizontal
+          nestedScrollEnabled
+          removeClippedSubviews={false}
           showsHorizontalScrollIndicator={false}
           decelerationRate="fast"
           snapToInterval={TILE_WIDTH + RAIL_GAP}
+          style={styles.featureRailViewport}
           contentContainerStyle={styles.featureRail}
         >
           {featureTiles}
@@ -407,7 +410,14 @@ export default function Discover() {
           </View>
 
           {railLoading ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.personRail}>
+            <ScrollView
+              horizontal
+              nestedScrollEnabled
+              removeClippedSubviews={false}
+              showsHorizontalScrollIndicator={false}
+              style={styles.personRailViewport}
+              contentContainerStyle={styles.personRail}
+            >
               {Array.from({ length: 4 }).map((_, index) => (
                 <View key={index} style={styles.personCard}>
                   <View style={styles.skeletonAvatar} />
@@ -440,9 +450,12 @@ export default function Discover() {
           ) : (
             <ScrollView
               horizontal
+              nestedScrollEnabled
+              removeClippedSubviews={false}
               showsHorizontalScrollIndicator={false}
               decelerationRate="fast"
               snapToInterval={PERSON_WIDTH + RAIL_GAP}
+              style={styles.personRailViewport}
               contentContainerStyle={styles.personRail}
             >
               {people.map((person, index) => {
@@ -831,10 +844,18 @@ const makeStyles = () => {
     },
     onlineText: { color: COLORS.success, fontSize: 11, fontWeight: "600" },
 
-    featureRail: { gap: RAIL_GAP, paddingBottom: 4, paddingHorizontal: PAGE_INSET },
+    featureRailViewport: { height: TILE_HEIGHT + 8, flexGrow: 0, flexShrink: 0 },
+    featureRail: {
+      flexDirection: "row",
+      flexWrap: "nowrap",
+      alignItems: "stretch",
+      gap: RAIL_GAP,
+      paddingBottom: 4,
+      paddingHorizontal: PAGE_INSET,
+    },
     featureGrid: { flexDirection: "row", alignItems: "stretch" },
     featureFlex: { flex: 1, minWidth: 0 },
-    featureCard: { borderRadius: 20, overflow: "hidden" },
+    featureCard: { width: TILE_WIDTH, flexShrink: 0, borderRadius: 20, overflow: "hidden" },
     featureGlass: {
       borderRadius: 20,
       borderWidth: 1,
@@ -920,6 +941,7 @@ const makeStyles = () => {
     personCard: {
       width: PERSON_WIDTH,
       height: PERSON_HEIGHT,
+      flexShrink: 0,
       borderRadius: 18,
       borderWidth: 1,
       borderColor: tokens.hairline,

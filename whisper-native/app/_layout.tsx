@@ -209,8 +209,36 @@ function RootShell() {
   const styles = useStyles(makeStyles);
   const { userId, loading } = useSession();
   const { ready: themeReady, resolvedTheme } = useTheme();
+  const segments = useSegments();
   const [launchReady, setLaunchReady] = useState(false);
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
+
+  useEffect(() => {
+    /* Native is a user-facing app only. The web app is a reference source of
+       truth, and the native app must never expose any admin or moderator
+       surface. Guard the route tree defensively so a stale deep link or a typo
+       in a route parameter cannot accidentally open an admin page. */
+    const privileged = segments.some((segment) => {
+      if (!segment) return false;
+      return (
+        segment === "admin" ||
+        segment.startsWith("admin/") ||
+        segment === "dashboard" ||
+        segment.startsWith("dashboard/") ||
+        segment === "moderation" ||
+        segment.startsWith("moderation/")
+      );
+    });
+
+    if (!privileged) return;
+
+    if (userId) {
+      router.replace("/(tabs)/feed");
+      return;
+    }
+
+    router.replace("/(auth)/login");
+  }, [segments, userId]);
 
   useEffect(() => {
     /* Keep the session stack behind the launch choreography long enough for its
