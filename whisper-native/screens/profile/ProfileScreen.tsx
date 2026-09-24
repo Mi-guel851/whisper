@@ -1189,13 +1189,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             onClose={() => setEditing(false)}
             title="Edit profile"
             subtitle="Changes save to your Whisper profile instantly."
+            scroll
           >
             <View style={{ gap: 12, paddingBottom: 18 }}>
               {/* Avatar — tap the purple badge to pick a new picture (the same
                   Cloudinary upload the profile avatar uses). */}
               <View style={styles.editAvatarRow}>
                 <View style={styles.editAvatarWrap}>
-                  <Avatar authorId={resolvedId || undefined} size={96} imageUrl={profile?.avatar_url} ring={false} />
+                  <Avatar authorId={resolvedId || undefined} size={72} imageUrl={profile?.avatar_url} ring={false} />
                   <Pressable
                     onPress={() => void pickAvatar()}
                     style={styles.editAvatarBadge}

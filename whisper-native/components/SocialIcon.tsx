@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   chip: {
     alignItems: "center",
     justifyContent: "center",
-    overflow: "visible",
+    overflow: "hidden",
     shadowColor: "#000000",
     shadowOpacity: 0.28,
     shadowRadius: 8,

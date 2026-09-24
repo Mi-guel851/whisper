@@ -51,7 +51,7 @@ export function FeedAnalyticsSheet({
   ];
 
   return (
-    <Sheet visible={Boolean(post)} onClose={onClose} title="Analytics">
+    <Sheet visible={Boolean(post)} onClose={onClose} title="Analytics" scroll={false}>
       {post ? (
         <View style={styles.body}>
           <Text style={styles.excerpt} numberOfLines={2}>{post.body.slice(0, 160)}</Text>
@@ -114,7 +114,7 @@ const makeStyles = () => StyleSheet.create({
     borderColor: GLASS.border,
     backgroundColor: FILLS[1],
   },
-  metricRow: { minHeight: 66, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
+  metricRow: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   metricDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: GLASS.border },
   metricIcon: {
     width: 30,

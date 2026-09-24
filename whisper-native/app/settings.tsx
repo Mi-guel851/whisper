@@ -190,14 +190,7 @@ export default function Settings() {
         {/* Wallet */}
         <Section title="Wallet">
           <View style={styles.walletRow}>
-            <CoinBadge balance={balance} variant="prominent" onPress={() => router.push("/coins")} />
-            <GradientButton
-              label="Buy coins"
-              icon="add"
-              variant="glass"
-              size="sm"
-              onPress={() => router.push("/coins")}
-            />
+            <CoinBadge balance={balance} variant="prominent" />
           </View>
 
           {address && (

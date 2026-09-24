@@ -2,7 +2,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
@@ -19,6 +18,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
+import { Background } from "@/components/Background";
 import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
@@ -37,7 +37,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 /**
@@ -66,7 +66,6 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
  * long-press actions, the `chat_unlocks` coin gate, and pull-to-refresh.
  */
 
-const BG = "#0a0a0a";
 const PAGE_INSET = 16;
 const ROW_AVATAR = 46;
 const STRIP_AVATAR = 52;
@@ -328,7 +327,7 @@ export default function Dms() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <Background />
       <SafeAreaView style={styles.flex} edges={["top", "left", "right"]}>
         <FlatList
           data={visibleRows}
@@ -340,7 +339,7 @@ export default function Dms() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              tintColor="#FFFFFF"
+              tintColor={COLORS.text}
               onRefresh={() => {
                 setRefreshing(true);
                 void load();
@@ -352,7 +351,7 @@ export default function Dms() {
               {/* 1. HEADER */}
               <View style={styles.header}>
                 <View style={styles.headerIcon}>
-                  <Ionicons name="chatbubble-outline" size={24} color="#FFFFFF" />
+                  <Ionicons name="chatbubble-outline" size={22} color={COLORS.violet} />
                 </View>
                 <View style={styles.headerText}>
                   <Text style={styles.title} numberOfLines={1}>
@@ -366,17 +365,18 @@ export default function Dms() {
 
               {/* 2. SEARCH BAR */}
               <View style={styles.search}>
-                <Ionicons name="search-outline" size={20} color="rgba(255,255,255,0.4)" />
+                <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
                 <TextInput
                   value={search}
                   onChangeText={setSearch}
                   placeholder="Search chats..."
-                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  placeholderTextColor={COLORS.placeholder}
                   style={styles.searchInput}
                   returnKeyType="search"
                   autoCorrect={false}
                   autoCapitalize="none"
                   selectionColor={UNREAD_BLUE}
+                  keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
                   accessibilityLabel="Search chats"
                 />
                 {search ? (
@@ -386,7 +386,7 @@ export default function Dms() {
                     accessibilityRole="button"
                     accessibilityLabel="Clear search"
                   >
-                    <Ionicons name="close-circle" size={18} color="rgba(255,255,255,0.4)" />
+                    <Ionicons name="close-circle" size={18} color={COLORS.subtle} />
                   </Pressable>
                 ) : null}
               </View>
@@ -775,7 +775,7 @@ function ChatCard({
                     {name}
                   </Text>
                   {verified ? <VerifiedBadge size={16} /> : null}
-                  {pinned ? <Ionicons name="pin" size={12} color="rgba(255,255,255,0.55)" /> : null}
+                  {pinned ? <Ionicons name="pin" size={12} color={COLORS.muted} /> : null}
                 </View>
                 {when ? <Text style={styles.rowWhen}>{chatListTime(when)}</Text> : null}
               </View>
@@ -815,8 +815,8 @@ function ChatCard({
 /** One stroke while sent, double once delivered, blue once read — only on your own latest message. */
 function DeliveryTicks({ deliveredAt, readAt }: { deliveredAt: string | null; readAt: string | null }) {
   if (readAt) return <Ionicons name="checkmark-done" size={16} color={UNREAD_BLUE} />;
-  if (deliveredAt) return <Ionicons name="checkmark-done" size={16} color="rgba(255,255,255,0.45)" />;
-  return <Ionicons name="checkmark" size={16} color="rgba(255,255,255,0.45)" />;
+  if (deliveredAt) return <Ionicons name="checkmark-done" size={16} color={COLORS.subtle} />;
+  return <Ionicons name="checkmark" size={16} color={COLORS.subtle} />;
 }
 
 type RowProps = {
@@ -839,7 +839,7 @@ type RowProps = {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: BG },
+    root: { flex: 1, backgroundColor: COLORS.background },
     flex: { flex: 1 },
     list: { width: "100%" },
     pressedDim: { opacity: 0.8 },
@@ -854,16 +854,18 @@ const makeStyles = () =>
       paddingBottom: 16,
     },
     headerIcon: {
-      width: 48,
-      height: 48,
+      width: 44,
+      height: 44,
       borderRadius: 14,
-      backgroundColor: "rgba(120,100,220,0.5)",
+      backgroundColor: COLORS.cyanSoft,
+      borderWidth: 1,
+      borderColor: GLASS.border,
       alignItems: "center",
       justifyContent: "center",
     },
     headerText: { flex: 1, gap: 2 },
-    title: { color: "#FFFFFF", fontSize: 20, fontWeight: "700", letterSpacing: -0.3 },
-    subtitle: { color: "rgba(255,255,255,0.55)", fontSize: 12 },
+    title: { color: COLORS.text, fontSize: 20, fontWeight: "700", letterSpacing: -0.3 },
+    subtitle: { color: COLORS.muted, fontSize: 12 },
 
     /* 2. search */
     search: {
@@ -875,11 +877,11 @@ const makeStyles = () =>
       paddingVertical: 10,
       paddingHorizontal: 14,
       borderRadius: 12,
-      backgroundColor: "rgba(255,255,255,0.09)",
+      backgroundColor: GLASS.input.bg,
       borderWidth: 0.5,
-      borderColor: "rgba(255,255,255,0.1)",
+      borderColor: GLASS.input.border,
     },
-    searchInput: { flex: 1, color: "#FFFFFF", fontSize: 15, paddingVertical: 4, minHeight: 24 },
+    searchInput: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 4, minHeight: 24 },
 
     /* 3. friends container */
     strip: {
@@ -939,7 +941,7 @@ const makeStyles = () =>
 
     /* 4. section label — padding 0 20 10 */
     sectionLabel: {
-      color: "rgba(255,255,255,0.4)",
+      color: COLORS.subtle,
       fontSize: 12,
       fontWeight: "600",
       letterSpacing: 0.5,
@@ -954,11 +956,11 @@ const makeStyles = () =>
       borderRadius: 18,
       overflow: "hidden",
       borderWidth: 0.5,
-      borderColor: "rgba(255,255,255,0.14)",
+      borderColor: GLASS.border,
     },
     /* A whisper of fill so the card still reads as a surface where the
        platform blur is unavailable (older Android). */
-    cardFill: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.045)" },
+    cardFill: { ...StyleSheet.absoluteFillObject, backgroundColor: FILLS[1] },
     cardInner: {
       flexDirection: "row",
       alignItems: "center",
@@ -974,9 +976,9 @@ const makeStyles = () =>
       borderRadius: ROW_AVATAR / 2,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.08)",
+      backgroundColor: FILLS[1],
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.12)",
+      borderColor: GLASS.border,
       overflow: "hidden",
     },
     rowDot: {
@@ -987,16 +989,16 @@ const makeStyles = () =>
       height: 12,
       borderRadius: 6,
       borderWidth: 2,
-      borderColor: BG,
+      borderColor: COLORS.background,
     },
     rowText: { flex: 1, minWidth: 0, gap: 5 },
     rowLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, minWidth: 0 },
     rowNameWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
-    rowName: { color: "#FFFFFF", fontSize: 15, fontWeight: "600", flexShrink: 1 },
-    rowWhen: { color: "rgba(255,255,255,0.35)", fontSize: 12, flexShrink: 0 },
+    rowName: { color: COLORS.text, fontSize: 15, fontWeight: "600", flexShrink: 1 },
+    rowWhen: { color: COLORS.subtle, fontSize: 12, flexShrink: 0 },
     rowPreviewWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
-    rowPreview: { color: "rgba(255,255,255,0.5)", fontSize: 14, flexShrink: 1 },
-    rowPreviewUnread: { color: "rgba(255,255,255,0.7)" },
+    rowPreview: { color: COLORS.muted, fontSize: 14, flexShrink: 1 },
+    rowPreviewUnread: { color: COLORS.textSoft },
     rowPreviewLocked: { color: LOCK_PURPLE, fontWeight: "600" },
     unreadBadge: {
       minWidth: 24,
@@ -1020,15 +1022,15 @@ const makeStyles = () =>
       paddingHorizontal: 16,
       borderRadius: 18,
       borderWidth: 0.5,
-      borderColor: "rgba(255,255,255,0.14)",
-      backgroundColor: "rgba(255,255,255,0.045)",
+      borderColor: GLASS.border,
+      backgroundColor: FILLS[1],
     },
     skeletonText: { flex: 1, gap: 8 },
     emptyWrap: { paddingTop: 8, paddingHorizontal: PAGE_INSET },
 
     /* long-press menu (unchanged) */
     menuRoot: { flex: 1 },
-    menuScrim: { backgroundColor: "rgba(0,0,0,0.3)" },
+    menuScrim: { backgroundColor: GLASS.tint === "dark" ? "rgba(0,0,0,0.3)" : "rgba(22,23,44,0.18)" },
     menuCard: {
       position: "absolute",
       borderRadius: 20,
@@ -1065,4 +1067,6 @@ const makeStyles = () =>
     menuOptionPressed: { backgroundColor: GLASS.buttonSecondary.bg },
     menuOptionLabel: { flex: 1, color: COLORS.text, fontSize: 15, fontWeight: "600" },
     menuOptionLabelDanger: { color: COLORS.danger },
+  });
+   menuOptionLabelDanger: { color: COLORS.danger },
   });

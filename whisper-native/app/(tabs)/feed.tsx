@@ -17,7 +17,16 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import Animated, { FadeInDown, FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeInDown,
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 
 import * as Clipboard from "expo-clipboard";
 
@@ -76,6 +85,69 @@ import { Spinner } from "@/components/Spinner";
  */
 
 const PAGE_FRAME = 390;
+
+function FeedEmptyPanel({
+  filtering,
+  onWrite,
+  onClear,
+}: {
+  filtering: boolean;
+  onWrite: () => void;
+  onClear: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const drift = useSharedValue(0);
+
+  useEffect(() => {
+    drift.value = withRepeat(
+      withTiming(1, { duration: 2250, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      true,
+    );
+  }, [drift]);
+
+  const medallionStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -3 + drift.value * 6 }],
+  }));
+
+  return (
+    <View style={[styles.body, styles.emptyState]}>
+      <Animated.View style={[styles.emptyMedallion, medallionStyle]}>
+        <View style={styles.emptyMedallionGlow} />
+        <Ionicons
+          name={filtering ? "search-outline" : "chatbox-ellipses-outline"}
+          size={26}
+          color={COLORS.purple}
+        />
+      </Animated.View>
+      <Text style={styles.emptyTitle}>{filtering ? "Nothing matches" : "The feed is quiet"}</Text>
+      <Text style={styles.emptyBody}>
+        {filtering
+          ? "No live whisper fits that filter. The feed only holds the last 24 hours, so there is less here than you might expect."
+          : "Posts here disappear after 24 hours, so there is nothing to catch up on yet. Say the first thing."}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={filtering ? "Clear filters" : "Write a post"}
+        onPress={() => {
+          vibrate("tap");
+          if (filtering) onClear();
+          else onWrite();
+        }}
+        style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
+      >
+        <LinearGradient
+          colors={[COLORS.purple, COLORS.pink]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.emptyCtaFill}
+        >
+          <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
+        </LinearGradient>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function Feed() {
   const styles = useStyles(makeStyles);
@@ -169,6 +241,7 @@ export default function Feed() {
   }, [userId]);
 
   const query = useMemo(() => ({ sort, topic, search: search.trim() }), [sort, topic, search]);
+  const filtering = Boolean(topic || search.trim());
   const postsRef = useRef<FeedPost[]>([]);
 
   const applyRows = useCallback((rows: FeedPost[], reset: boolean) => {
@@ -605,26 +678,15 @@ export default function Feed() {
               <Shimmer height={148} borderRadius={RADIUS.xl} />
             </View>
           ) : (
-            <View style={[styles.body, styles.emptyState]}>
-              <View style={styles.quietIconOuter}>
-                <View style={styles.quietIconCase}>
-                  <Ionicons name="chatbox-ellipses-outline" size={31} color={COLORS.purple} />
-                </View>
-              </View>
-              <Text style={styles.quietTitle}>The feed is quiet</Text>
-              <Text style={styles.quietBody}>
-                Posts here disappear after 24 hours, so there is nothing to catch up on yet. Say the first thing.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Write a post"
-                onPress={() => router.push("/create-whisper")}
-                style={({ pressed }) => [styles.quietButton, pressed && { transform: [{ scale: 0.97 }] }]}
-              >
-                <LinearGradient colors={[COLORS.cyan, COLORS.purple]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-                <Text style={styles.quietButtonText}>Write a post</Text>
-              </Pressable>
-            </View>
+            <FeedEmptyPanel
+              filtering={filtering}
+              onWrite={() => router.push("/create-whisper")}
+              onClear={() => {
+                setTopic(null);
+                setSearch("");
+                setSearchOpen(false);
+              }}
+            />
           )
         }
         ListFooterComponent={
@@ -908,50 +970,68 @@ const makeStyles = () => StyleSheet.create({
   emptyState: {
     flex: 1,
     alignItems: "center",
-    paddingTop: 50,
-    paddingHorizontal: 20,
+    justifyContent: "center",
+    paddingTop: 40,
+    paddingHorizontal: 28,
     paddingBottom: TAB_BAR_SPACE + 42,
   },
-  quietIconOuter: {
-    width: 84,
-    height: 84,
-    borderRadius: 26,
+  emptyMedallion: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.cyanSoft,
+    backgroundColor: `${COLORS.purple}1C`,
     borderWidth: 1,
-    borderColor: GLASS.borderStrong,
+    borderColor: `${COLORS.purple}38`,
+    shadowColor: COLORS.purple,
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
-  quietIconCase: {
-    width: 53,
-    height: 53,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: COLORS.violet,
-    backgroundColor: COLORS.cyanSoft,
+  emptyMedallionGlow: {
+    position: "absolute",
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    top: 2,
+    backgroundColor: `${COLORS.purple}42`,
   },
-  quietTitle: { color: COLORS.text, fontSize: 20, fontWeight: "800", marginTop: 25 },
-  quietBody: {
-    maxWidth: 354,
-    color: COLORS.muted,
-    fontSize: 15,
-    lineHeight: 22,
+  emptyTitle: {
+    color: COLORS.text,
+    fontSize: 17,
+    fontWeight: "700",
+    letterSpacing: -0.2,
     textAlign: "center",
-    marginTop: 11,
+    marginTop: 16,
   },
-  quietButton: {
-    width: 148,
-    height: 52,
-    marginTop: 27,
-    borderRadius: RADIUS.pill,
+  emptyBody: {
+    maxWidth: 300,
+    color: COLORS.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+    marginTop: 6,
+  },
+  emptyCta: {
+    marginTop: 20,
+    borderRadius: 999,
     overflow: "hidden",
+    shadowColor: COLORS.purple,
+    shadowOpacity: 0.34,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  emptyCtaFill: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  quietButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
+  emptyCtaText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  emptyCtaPressed: { transform: [{ scale: 0.97 }] },
   spotlight: { paddingHorizontal: 16, marginBottom: 16 },
   spotlightBorder: { borderRadius: RADIUS.xl, padding: 1 },
   spotlightInner: { borderRadius: RADIUS.xl, padding: 20, gap: 12, overflow: "hidden", backgroundColor: GLASS.card.bg },

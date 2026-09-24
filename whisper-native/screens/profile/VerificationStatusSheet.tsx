@@ -41,7 +41,7 @@ export function VerificationStatusSheet({
       : "Whisper Officials review every verification application.";
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={title} subtitle={subtitle}>
+    <Sheet visible={visible} onClose={onClose} title={title} subtitle={subtitle} scroll={false}>
       <View style={styles.lead}>
         <LinearGradient
           colors={verified ? ["#22d3ee", "#a855f7"] : ["rgba(245,158,11,0.24)", "rgba(168,85,247,0.24)"]}

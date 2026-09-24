@@ -331,6 +331,7 @@ export function WhispersAi({
                 ref={listRef}
                 data={bubbles}
                 keyExtractor={(item) => item.id}
+                style={styles.transcriptList}
                 contentContainerStyle={styles.transcript}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
@@ -440,13 +441,13 @@ const makeStyles = () => StyleSheet.create({
   fabCentered: { left: 0, right: 0, alignItems: "center" },
   fab: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
 
-  root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
+  root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.55)" : "rgba(22,23,44,0.24)" },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },
   panel: {
-    width: "90%",
-    maxWidth: 420,
-    maxHeight: "82%",
+    width: "100%",
+    maxWidth: 400,
+    maxHeight: "90%",
     minHeight: 380,
     borderRadius: RADIUS.xxl,
     borderWidth: 1,
@@ -469,6 +470,7 @@ const makeStyles = () => StyleSheet.create({
   title: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
   subtitle: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
 
+  transcriptList: { flex: 1, minHeight: 0 },
   transcript: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
   empty: { paddingTop: 6 },
   emptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
@@ -533,3 +535,4 @@ const makeStyles = () => StyleSheet.create({
   sendOff: { opacity: 0.45 },
   sendGradient: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });
+

@@ -1,245 +1,148 @@
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, KeyboardAvoidingView } from "react-native";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
-import { AuthBackground, AuthBrand, EdgeGlow, GlowInput } from "@/components/ui";
-import { COLORS, GLASS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
-import { signInWithGoogle, SIGNUPS_CLOSED, SIGNUP_GATE_COPY } from "@/lib/googleAuth";
-import { supabase } from "@/lib/supabase";
-import { useToast } from "@/lib/toast";
+import {
+  AUTH,
+  AuthBackground,
+  AuthBrand,
+  AuthButton,
+  AuthHeading,
+  EdgeGlow,
+  GlassCard,
+} from "@/components/ui";
+import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
-import { safeErrorMessage } from "@/lib/errors";
-import { PasswordStrength } from "@/components/auth/PasswordStrength";
-import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
+import { signInWithGoogle } from "@/lib/googleAuth";
+import { useToast } from "@/lib/toast";
+import { COLORS, useStyles } from "@/lib/theme";
+
+const SIGNUPS_CLOSED = process.env.EXPO_PUBLIC_SIGNUPS_CLOSED === "1";
 
 /**
- * WHISPER NATIVE 3.0 — Signup Premium Rebuild
- * Full functionality with native Google Sign In and Frosted Glass UI.
+ * Native signup matches the web `/signup` page: Google is the only door.
+ * Email/password lives on `/signup-email` for the rare case it is still
+ * needed; this screen does not link there.
  */
-
 export default function Signup() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
-
-  const [email, setEmail] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
 
-  const submit = useCallback(async () => {
-    if (busy || googleBusy) return;
-    if (SIGNUPS_CLOSED) {
-      showToast("Signups are currently closed.", { variant: "warning" });
-      return;
-    }
-    const trimmedEmail = email.trim().toLowerCase();
-    const trimmedUname = username.trim().toLowerCase();
-
-    if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      showToast("Enter a valid email address.", { variant: "warning" });
-      return;
-    }
-    if (trimmedUname.length < 3) {
-      showToast("Username must be at least 3 characters.", { variant: "warning" });
-      return;
-    }
-    if (!checkPassword(password).valid) {
-      showToast(PASSWORD_RULE_MESSAGE, { variant: "warning" });
-      return;
-    }
-
+  const signupWithGoogle = useCallback(async () => {
+    if (busy || SIGNUPS_CLOSED) return;
     setBusy(true);
     vibrate("tap");
-    try {
-      const { error } = await supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
-        options: { data: { username: trimmedUname } }
-      });
-      if (error) {
-        showToast(error.message, { variant: "error" });
-        vibrate("warning");
-      } else {
-        vibrate("success");
-        showToast("Check your email to confirm your account!", { variant: "success" });
-        router.replace("/(auth)/login");
-      }
-    } catch (cause) {
-      showToast(safeErrorMessage(cause, "Something went wrong."), { variant: "error" });
-    } finally {
-      setBusy(false);
-    }
-  }, [email, username, password, busy, googleBusy, showToast]);
-
-  const onGoogle = useCallback(async () => {
-    if (busy || googleBusy) return;
-    if (SIGNUPS_CLOSED) {
-        showToast("Signups are currently closed.", { variant: "warning" });
-        return;
-    }
-    setGoogleBusy(true);
     try {
       const result = await signInWithGoogle();
       if (result.cancelled) return;
       if ("error" in result && result.error) {
         showToast(result.error, { variant: "error" });
         vibrate("warning");
-      } else {
-        vibrate("success");
-        showToast("Welcome to Whisper! 👋", { variant: "success" });
+        return;
       }
-    } catch (cause) {
-      showToast("Google sign-in failed.", { variant: "error" });
+      vibrate("success");
     } finally {
-      setGoogleBusy(false);
+      setBusy(false);
     }
-  }, [busy, googleBusy, showToast]);
-
-  const scale = useSharedValue(1);
-  const gScale = useSharedValue(1);
-
-  const submitStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const googleStyle = useAnimatedStyle(() => ({ transform: [{ scale: gScale.value }] }));
-
-  if (SIGNUPS_CLOSED) {
-      return (
-        <View style={styles.root}>
-            <AuthBackground />
-            <View style={styles.gateContainer}>
-              <EdgeGlow radius={32} intensity={0.68} bloom>
-                <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
-                    <AuthBrand compact style={styles.gateBrand} />
-                    <Text style={styles.cardTitle}>{SIGNUP_GATE_COPY.title}</Text>
-                    <Text style={styles.gateBody}>{SIGNUP_GATE_COPY.body}</Text>
-                    <Text style={styles.gateNote}>{SIGNUP_GATE_COPY.note}</Text>
-                    <Pressable onPress={() => router.replace("/(auth)/login")} style={styles.loginButton}>
-                        <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-                        <Text style={styles.loginText}>Back to Login</Text>
-                    </Pressable>
-                </BlurView>
-              </EdgeGlow>
-            </View>
-        </View>
-      );
-  }
+  }, [busy, showToast]);
 
   return (
     <View style={styles.root}>
       <AuthBackground />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          {
+            paddingTop: Math.max(insets.top, 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 24,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <Animated.View entering={FadeInDown.duration(420)} style={styles.cardWrap}>
+          <EdgeGlow radius={24} intensity={0.68} bloom>
+            <GlassCard radius={24} paddingHorizontal={20} paddingVertical={28} noShadow>
+              <AuthBrand compact style={styles.brand} />
 
-          <Animated.View entering={FadeInDown.springify()} style={styles.cardWrap}>
-            <EdgeGlow radius={32} intensity={0.68} bloom>
-             <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
-                <AuthBrand compact style={styles.formBrand} />
-                <Text style={styles.cardTitle}>Create Account</Text>
+              <AuthHeading
+                title="Create Account"
+                subtitle="Get your own Whisper link in seconds"
+                size={AUTH.titleSizeLarge}
+                align="center"
+              />
 
-                <View style={styles.fields}>
-                   <GlowInput
-                    label="EMAIL"
-                    value={email}
-                    onChangeText={setEmail}
-                    placeholder="you@example.com"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    editable={!busy && !googleBusy}
-                   />
-                   <GlowInput
-                    label="USERNAME"
-                    value={username}
-                    onChangeText={setUsername}
-                    placeholder="pick_a_name"
-                    autoCapitalize="none"
-                    editable={!busy && !googleBusy}
-                   />
-                   <View>
-                     <GlowInput
-                        label="PASSWORD"
-                        value={password}
-                        onChangeText={setPassword}
-                        secureTextEntry
-                        editable={!busy && !googleBusy}
-                     />
-                     <PasswordStrength password={password} />
-                   </View>
+              {SIGNUPS_CLOSED ? (
+                <View style={styles.closed}>
+                  <Text style={styles.closedTitle}>Signups are paused</Text>
+                  <Text style={styles.closedBody}>
+                    New accounts are closed for now. If you already have one, log in below.
+                  </Text>
                 </View>
+              ) : (
+                <AuthButton
+                  variant="google"
+                  label="Continue with Google"
+                  loading={busy}
+                  disabled={busy}
+                  onPress={() => void signupWithGoogle()}
+                  style={styles.cta}
+                />
+              )}
 
-                <Pressable
-                    onPress={submit}
-                    disabled={busy || googleBusy}
-                    onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }}
-                    onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
-                    style={[styles.signUpButton, submitStyle] as any}
-                >
-                   <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-                   <Text style={styles.signUpText}>{busy ? "Creating account..." : "Sign Up"}</Text>
-                </Pressable>
+              <Text style={styles.terms}>
+                By continuing you agree to Whisper's{" "}
+                <Text style={styles.link} onPress={() => router.push("/privacy")}>
+                  Privacy Policy
+                </Text>{" "}
+                and{" "}
+                <Text style={styles.link} onPress={() => router.push("/terms")}>
+                  Terms
+                </Text>
+                .
+              </Text>
+            </GlassCard>
+          </EdgeGlow>
+        </Animated.View>
 
-                <View style={styles.divider}>
-                   <View style={styles.line} />
-                   <Text style={styles.dividerText}>OR</Text>
-                   <View style={styles.line} />
-                </View>
-
-                <Pressable
-                    onPress={onGoogle}
-                    disabled={busy || googleBusy}
-                    onPressIn={() => { gScale.value = withSpring(0.96, SPRINGS.snappy); }}
-                    onPressOut={() => { gScale.value = withSpring(1, SPRINGS.snappy); }}
-                    style={[styles.googleButton, googleStyle] as any}
-                >
-                   <Ionicons name="logo-google" size={18} color="#000000" />
-                   <Text style={styles.googleText}>{googleBusy ? "Connecting..." : "Continue with Google"}</Text>
-                </Pressable>
-
-                <Text style={styles.terms}>By signing up, you agree to our <Text style={styles.link}>Terms</Text> and <Text style={styles.link}>Privacy Policy</Text>.</Text>
-
-                <Pressable onPress={() => router.push("/(auth)/login")} style={styles.loginLink}>
-                   <Text style={styles.loginLinkText}>Already have an account? <Text style={styles.link}>Login</Text></Text>
-                </Pressable>
-             </BlurView>
-            </EdgeGlow>
-          </Animated.View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <Pressable onPress={() => router.replace("/login")} style={styles.switchRow} hitSlop={10}>
+          <Text style={styles.switchText}>Already have an account? </Text>
+          <GradientText style={styles.switchLink}>Login</GradientText>
+        </Pressable>
+      </ScrollView>
     </View>
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 24, flexGrow: 1, justifyContent: "center" },
-  gateBrand: { marginBottom: 18 },
-  formBrand: { marginBottom: 24 },
-  title: { color: COLORS.text, fontSize: 36, fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: COLORS.muted, fontSize: 16, fontWeight: "600", textAlign: "center" },
-  cardWrap: { borderRadius: 32 },
-  card: { padding: 24, backgroundColor: GLASS.card.bg },
-  cardTitle: { color: COLORS.text, fontSize: 22, fontWeight: "800", marginBottom: 24, textAlign: "center" },
-  fields: { gap: 16 },
-  signUpButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 24 },
-  signUpText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
-  divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 24 },
-  line: { flex: 1, height: 1, backgroundColor: COLORS.border },
-  dividerText: { color: COLORS.subtle, fontSize: 12, fontWeight: "800" },
-  googleButton: { height: 56, borderRadius: 16, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  googleText: { color: "#000000", fontSize: 15, fontWeight: "700" },
-  terms: { color: COLORS.muted, fontSize: 11, textAlign: "center", marginTop: 24, lineHeight: 16 },
-  loginLink: { alignItems: "center", marginTop: 20 },
-  loginLinkText: { color: COLORS.muted, fontSize: 14 },
-  link: { color: COLORS.cyan, fontWeight: "700" },
-  gateContainer: { flex: 1, justifyContent: "center", padding: 24 },
-  gateBody: { color: COLORS.text, fontSize: 16, textAlign: "center", marginBottom: 12, lineHeight: 22 },
-  gateNote: { color: COLORS.muted, fontSize: 14, textAlign: "center", marginBottom: 24 },
-  loginButton: { height: 56, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  loginText: { color: COLORS.contrast, fontSize: 16, fontWeight: "800" },
-});
+const makeStyles = () =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: COLORS.bg },
+    scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
+    cardWrap: { width: "100%", maxWidth: 440, alignSelf: "center" },
+    brand: { marginBottom: 18 },
+    cta: { marginTop: 22 },
+    closed: {
+      marginTop: 18,
+      padding: 14,
+      borderRadius: 14,
+      backgroundColor: "rgba(255,255,255,0.04)",
+      gap: 6,
+    },
+    closedTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800", textAlign: "center" },
+    closedBody: { color: COLORS.muted, fontSize: 13, lineHeight: 18, textAlign: "center" },
+    terms: {
+      marginTop: 16,
+      color: COLORS.muted,
+      fontSize: 12,
+      lineHeight: 18,
+      textAlign: "center",
+    },
+    link: { color: COLORS.cyan, fontWeight: "700" },
+    switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
+    switchText: { color: COLORS.muted, fontSize: 14 },
+    switchLink: { fontSize: 14, fontWeight: "800" },
+  });
