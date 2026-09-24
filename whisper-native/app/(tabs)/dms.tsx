@@ -1068,5 +1068,3 @@ const makeStyles = () =>
     menuOptionLabel: { flex: 1, color: COLORS.text, fontSize: 15, fontWeight: "600" },
     menuOptionLabelDanger: { color: COLORS.danger },
   });
-   menuOptionLabelDanger: { color: COLORS.danger },
-  });
