@@ -92,9 +92,6 @@ export default function ChatDoodleBackground() {
         <Rect width="100%" height="100%" fill="url(#chat-doodles)" />
       </Svg>
 
-      {/* Soft accents over the tile — `.chat-doodles-glow`, per theme. */}
-      <View pointerEvents="none" style={[styles.glowA, { backgroundColor: DOODLES.glowA }]} />
-      <View pointerEvents="none" style={[styles.glowB, { backgroundColor: DOODLES.glowB }]} />
     </View>
   );
 }
@@ -106,18 +103,4 @@ const makeStyles = () =>
       opacity: DOODLES.opacity,
     },
     tile: { ...StyleSheet.absoluteFillObject },
-    glowA: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      width: "55%",
-      height: "40%",
-    },
-    glowB: {
-      position: "absolute",
-      bottom: 0,
-      right: 0,
-      width: "45%",
-      height: "35%",
-    },
   });

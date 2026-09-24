@@ -19,7 +19,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
 /**
@@ -122,7 +122,6 @@ export function GradientButton({
         fullWidth && styles.fullWidth,
         style,
         animatedStyle,
-        variant === "primary" && !inactive ? glow(COLORS.cyan, 16, 0.3) : undefined,
       ]}
     >
       <Pressable

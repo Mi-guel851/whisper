@@ -9,7 +9,7 @@ import { IconButton } from "@/components/GradientButton";
 import { EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
-import { COLORS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { apiBase, fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
@@ -290,7 +290,7 @@ export default function Saved() {
                   colors={GRADIENT_COLORS}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
-                  style={[styles.moreGradient, glow(COLORS.purple, 14, 0.35)]}
+                  style={styles.moreGradient}
                 >
                   <Text style={styles.moreLabel}>Load more</Text>
                 </LinearGradient>

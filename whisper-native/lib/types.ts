@@ -101,6 +101,16 @@ export type DirectMessage = {
   reply_to_id: string | null;
 };
 
+/** A row of `public.message_reactions` — one emoji from one user on one
+    message. `created_at` is set by the server, so it is absent in the
+    optimistic window between the tap and the upsert landing. */
+export type ChatReaction = {
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at?: string;
+};
+
 /** A row of `public.notifications` — the durable alert history. */
 export type NotificationRow = {
   id: string;

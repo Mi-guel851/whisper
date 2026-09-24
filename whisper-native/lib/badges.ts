@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchUnreadCount as fetchUnreadAlerts } from "./notifications";
 import { fetchUnreadCounts } from "./dms";
+import { subscriptionTopic } from "./realtime";
 import { supabase } from "./supabase";
 
 /**
@@ -106,7 +107,7 @@ export function watchBadges(userId: string): () => void {
   void refreshBadges(userId);
 
   channel = supabase
-    .channel(`badges-${userId}`)
+    .channel(subscriptionTopic(`badges-${userId}`))
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "direct_messages" },

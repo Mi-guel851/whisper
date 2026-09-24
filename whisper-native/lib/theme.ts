@@ -386,7 +386,44 @@ export function applyPalette(palette: Palette): void {
 
 export function useStyles<T>(make: () => T): T {
   const version = useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
-  return useMemo(() => make(), [make, version]);
+  return useMemo(() => scrubGlow(make()), [make, version]);
+}
+
+/**
+ * NO GLOW, APP-WIDE, NO EXCEPTIONS.
+ *
+ * iOS renders a view's shadow as a soft bloom of whatever the layer draws —
+ * on white text that bloom is a white halo, on a dark screen it is the dirty
+ * ring the theme was deleting one component at a time without ever outrunning
+ * the next screen. The funnel is the exit: every screen builds its styles
+ * through this hook, so shadows, elevation and any future text-shadow die
+ * here, for all styles, everywhere, with no screen ever able to reintroduce
+ * one. The shared shadow tokens (CARD_SHADOW, SHADOWS, AUTH_SHADOW) carry `{}`
+ * for the same reason — the few JSX arrays that spread them bypass this hook.
+ */
+const GLOW_STYLE_KEYS = [
+  "shadowColor",
+  "shadowOpacity",
+  "shadowRadius",
+  "shadowOffset",
+  "elevation",
+  "textShadowColor",
+  "textShadowOpacity",
+  "textShadowOffset",
+  "textShadowRadius",
+] as const;
+
+function scrubGlow<T>(styles: T): T {
+  if (styles === null || typeof styles !== "object") return styles;
+  for (const value of Object.values(styles as Record<string, unknown>)) {
+    if (value === null || typeof value !== "object") continue;
+    for (const key of GLOW_STYLE_KEYS) {
+      if (key in (value as Record<string, unknown>)) {
+        delete (value as Record<string, unknown>)[key];
+      }
+    }
+  }
+  return styles;
 }
 
 /* ------------------------------------------------------------------ */
@@ -423,29 +460,12 @@ export const SPRINGS = {
 
 export const TAB_BAR_SPACE = 100;
 
-export const CARD_SHADOW = Platform.select({
-  ios: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-  },
-  android: {
-    elevation: 4,
-  },
-});
+/** Retired: all glow is off app-wide. Kept as an empty shape so the screens
+    spreading it keep compiling untouched; `useStyles` scrubs shadows anyway. */
+export const CARD_SHADOW = {} as const;
 
 export const HAIRLINE = StyleSheet.hairlineWidth;
 
-/**
- * Coloured "glow" shadows are retired app-wide. On iOS a shadow set on a
- * wrapper with no opaque background is applied to the wrapper's *contents*, so
- * the text and glyphs inside every gradient button and badge glowed. The
- * helper stays so call sites keep compiling; it now contributes no style.
- */
-export function glow(_color: string, _radius: number = 20, _opacity: number = 0.5): Record<string, never> {
-  return {};
-}
 
 /* ------------------------------------------------------------------ */
 /* Glass Levels — Spec §5 (three intentional levels)                  */
@@ -481,28 +501,12 @@ export const GLASS_LEVELS = {
   },
 } as const;
 
+/** Retired: all of these carried box-shadow/elevation — turned off app-wide. */
 export const SHADOWS = {
-  soft: Platform.select({
-    ios: { shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
-    android: { elevation: 2 },
-    default: {},
-  }),
-  medium: Platform.select({
-    ios: { shadowColor: "#000000", shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
-    android: { elevation: 4 },
-    default: {},
-  }),
-  strong: Platform.select({
-    ios: { shadowColor: "#000000", shadowOpacity: 0.34, shadowRadius: 26, shadowOffset: { width: 0, height: 16 } },
-    android: { elevation: 8 },
-    default: {},
-  }),
-  glowCyan: Platform.select({
-    /* Colored glow retired: white/coloured text on dark must not pick up a cyan halo. */
-    ios: { shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
-    android: { elevation: 3 },
-    default: {},
-  }),
+  soft: {},
+  medium: {},
+  strong: {},
+  glowCyan: {},
 } as const;
 
 export const MOTION = {

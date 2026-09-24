@@ -1,7 +1,8 @@
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler, Modal, StyleSheet, View } from "react-native";
 
+import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { callSession } from "@/lib/calls/callSession";
 import {
@@ -113,8 +114,18 @@ export default function CallSessionProvider() {
   const call = useSyncExternalStore(callSession.subscribe, callSession.getSnapshot);
 
   /** The `notifications` row this overlay came from, if any. A DELETE payload
-      carries nothing but the primary key, so the id is the only honest key. */
+      carries nothing but the primary key, so the id is the only honest key.
+
+      The realtime channel below reads the id through the ref, not the state:
+      otherwise every ring transition would re-run the subscription effect,
+      and a resubscribe mid-ring is exactly the window where the UPDATE that
+      retires the ring gets missed — the ring would never stand down. */
   const [ringRowId, setRingRowId] = useState<string | null>(null);
+  const ringRowIdRef = useRef<string | null>(null);
+  const setRingRowState = useCallback((id: string | null) => {
+    ringRowIdRef.current = id;
+    setRingRowId(id);
+  }, []);
 
   const peerId = call.peerId;
   const fallbackName = useAnonName(peerId);
@@ -139,11 +150,14 @@ export default function CallSessionProvider() {
   /* ---------------------------------------------------------------- */
   /* Rings, from all paths                                             */
   /* ---------------------------------------------------------------- */
-  const showRing = useCallback((ring: Ring, rowId: string | null) => {
-    if (!isFresh(ring)) return;
-    setRingRowId(rowId);
-    void callSession.beginIncomingRing({ ...ring, rowId });
-  }, []);
+  const showRing = useCallback(
+    (ring: Ring, rowId: string | null) => {
+      if (!isFresh(ring)) return;
+      setRingRowState(rowId);
+      void callSession.beginIncomingRing({ ...ring, rowId });
+    },
+    [setRingRowState]
+  );
 
   /** The cold-start query: unread `call` rows still inside the ring window. */
   const loadPending = useCallback(async () => {
@@ -172,7 +186,7 @@ export default function CallSessionProvider() {
     if (!userId) return;
 
     const channel = supabase
-      .channel(`global-calls-${userId}`)
+      .channel(subscriptionTopic(`global-calls-${userId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
@@ -190,10 +204,10 @@ export default function CallSessionProvider() {
           /* Answered/declined/retired elsewhere: the row going read is this
              overlay's cue to stand down. */
           const row = payload.new as unknown as CallNotificationRow;
-          if (row.id !== ringRowId) return;
+          if (row.id !== ringRowIdRef.current) return;
           if (row.type !== "call" || row.is_read) {
             callSession.cancelRing(row.metadata?.call_id ?? row.metadata?.callId ?? null);
-            setRingRowId(null);
+            setRingRowState(null);
           }
         }
       )
@@ -202,9 +216,9 @@ export default function CallSessionProvider() {
         { event: "DELETE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload) => {
           const row = payload.old as { id?: string };
-          if (row.id && row.id === ringRowId) {
+          if (row.id && row.id === ringRowIdRef.current) {
             callSession.cancelRing(null);
-            setRingRowId(null);
+            setRingRowState(null);
           }
         }
       )
@@ -215,7 +229,7 @@ export default function CallSessionProvider() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [loadPending, ringRowId, showRing, userId]);
+  }, [loadPending, showRing, userId, setRingRowState]);
 
   /* A push tap for a call, delivered while the app's JS is running. */
   useEffect(() => {
@@ -293,7 +307,7 @@ export default function CallSessionProvider() {
 
   const decline = useCallback(() => {
     const rowId = ringRowId;
-    setRingRowId(null);
+    setRingRowState(null);
     callSession.decline();
     /* `end_call_log('declined')` leaves the row unread — still an entry in
        the activity list. But an unread `call` row inside the 60s window is
@@ -302,7 +316,7 @@ export default function CallSessionProvider() {
     if (rowId) {
       void supabase.from("notifications").update({ is_read: true }).eq("id", rowId);
     }
-  }, [ringRowId]);
+  }, [ringRowId, setRingRowState]);
 
   const hangUp = useCallback(() => callSession.hangUp("Call ended."), []);
   const toggleMute = useCallback(() => callSession.toggleMute(), []);

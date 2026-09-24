@@ -1,6 +1,5 @@
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -17,13 +16,13 @@ import { AUTH, AUTH_SHADOW } from "./tokens";
  *                                                 → `rgba(20,12,40,0.7)` over EdgeGlow's
  *                                                   `rgba(15,10,30,0.85)` backdrop
  *   `radial-gradient(circle at 50% 0%, rgba(139,92,246,.16), transparent 60%)`
- *                                                 → the violet sheen painted at the top
+ *                                                 → glass fill and border only; the violet sheen is retired
  *   the 1px light along the top edge              → the hairline
  *   the card's lift                               → the purple drop shadow
  *
  * Blur is what makes it read as glass rather than as a dark rectangle, so it is
  * on by default; on the Android versions expo-blur cannot blur, the fill and the
- * sheen carry the material on their own and nothing else changes. `noBlur` is
+ * `noBlur` is
  * there for a screen that stacks several cards and wants the fill only.
  *
  * Pair it with `<EdgeGlow>` *outside* — the rim light travels around this panel,
@@ -57,7 +56,6 @@ type GlassCardProps = {
   noShadow?: boolean;
   noBlur?: boolean;
   /** The violet wash at the top of the panel. */
-  sheen?: boolean;
 };
 
 export function GlassCard({
@@ -75,7 +73,6 @@ export function GlassCard({
   noBorder = false,
   noShadow = false,
   noBlur = false,
-  sheen = true,
 }: GlassCardProps) {
   const styles = useStyles(makeStyles);
   const isDark = GLASS.tint === "dark";
@@ -106,22 +103,8 @@ export function GlassCard({
           },
         ]}
       >
-        {sheen ? (
-          <>
-            {/* The violet wash the site paints at 50% 0% — the panel's own light
-                source, and what stops the glass reading as flat. */}
-            <LinearGradient
-              pointerEvents="none"
-              colors={[isDark ? AUTH.sheen : "rgba(109,63,224,0.10)", "rgba(139,92,246,0)"]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={styles.sheen}
-            />
-            {/* One pixel of light along the top edge: the highlight that says
-                "this is a surface, not a colour". */}
-            <View pointerEvents="none" style={[styles.hairline, { borderRadius: radius }]} />
-          </>
-        ) : null}
+        {/* The violet sheen and top edge-light are retired: glass reads by its
+            fill and border now — no painted light anywhere on native. */}
 
         <View
           style={[
@@ -142,18 +125,6 @@ const makeStyles = () =>
   StyleSheet.create({
     panel: {
       overflow: "hidden",
-    },
-    sheen: {
-      ...StyleSheet.absoluteFillObject,
-      opacity: 0.9,
-    },
-    hairline: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 1,
-      backgroundColor: AUTH.hairline,
     },
     shadowLight: {
       shadowColor: "#000000",

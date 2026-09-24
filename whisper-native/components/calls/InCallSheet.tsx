@@ -238,20 +238,8 @@ export default function InCallSheet({
         locations={[0, 0.55, 1]}
         style={StyleSheet.absoluteFill}
       />
-      <LinearGradient
-        pointerEvents="none"
-        colors={["rgba(37,211,102,0.22)", "rgba(37,211,102,0)"]}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={styles.greenGlow}
-      />
-      <LinearGradient
-        pointerEvents="none"
-        colors={["rgba(34,211,238,0)", "rgba(34,211,238,0.08)"]}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={styles.cyanGlow}
-      />
+      {/* The green/cyan aura layers are retired: all glowing is off app-wide,
+          so the call sheet paints on its own near-black surface. */}
 
       <View style={styles.headerRow}>
         {!incoming && onMinimize ? (
@@ -292,7 +280,7 @@ export default function InCallSheet({
               <PulseRing delay={1_000} />
             </>
           ) : null}
-          <View style={styles.avatarGlow}>
+          <View style={styles.avatarFrame}>
             {isLoading ? (
               <View style={[styles.avatar, styles.avatarSkeleton]} />
             ) : (
@@ -455,20 +443,6 @@ const makeStyles = () =>
       backgroundColor: CALL_COLORS.island,
       overflow: "hidden",
     },
-    greenGlow: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: "62%",
-    },
-    cyanGlow: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
-      height: "48%",
-    },
     headerRow: {
       width: "100%",
       flexDirection: "row",
@@ -492,7 +466,7 @@ const makeStyles = () =>
     center: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" },
     avatarArea: { width: 230, height: 230, alignItems: "center", justifyContent: "center" },
     pulseRing: { position: "absolute", width: 230, height: 230, borderRadius: 115, borderWidth: 2 },
-    avatarGlow: { padding: 6, borderRadius: 88, backgroundColor: "rgba(37,211,102,0.18)" },
+    avatarFrame: { padding: 6 },
     avatar: { width: 160, height: 160, borderRadius: 80, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: CALL_COLORS.avatarRing, backgroundColor: "#0A1A14" },
     avatarSkeleton: { borderColor: CALL_COLORS.avatarRingFaint, backgroundColor: "rgba(255,255,255,0.1)" },
     avatarImage: { width: "100%", height: "100%" },

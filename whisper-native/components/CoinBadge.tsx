@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text } from "react-native";
 
 import { formatCoins } from "@/lib/format";
-import { COLORS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The coin balance.
@@ -41,11 +41,7 @@ export function CoinBadge({
         colors={GRADIENT_COLORS}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
-        style={[
-          styles.gradient,
-          prominent ? styles.prominent : styles.compact,
-          glow(COLORS.cyan, prominent ? 18 : 12, 0.32),
-        ]}
+        style={[styles.gradient, prominent ? styles.prominent : styles.compact]}
       >
         <Ionicons name="logo-bitcoin" size={prominent ? 22 : 15} color={COLORS.contrast} />
         <Text style={[styles.amount, prominent && styles.amountProminent]}>{label}</Text>

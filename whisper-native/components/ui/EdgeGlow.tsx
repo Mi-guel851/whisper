@@ -4,7 +4,6 @@ import {
   Animated,
   AppState,
   Easing,
-  Platform,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -13,86 +12,63 @@ import {
 } from "react-native";
 
 import { GLASS, useStyles } from "@/lib/theme";
-import { AUTH, AUTH_SHADOW } from "./tokens";
+import { AUTH } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
- * EDGE GLOW — the moving rim light every auth screen is wrapped in.
+ * EDGE GLOW — the travelling rim light the auth cards wear.
  *
- * THE WEB EFFECT, AND HOW IT TRANSLATES
+ * THE RIM, AND NOTHING ELSE. The effect's two halves were split apart:
  *
- * `globals.css` draws `.auth-card` with a `conic-gradient` whose angle is an
- * animated registered custom property (`@keyframes edgeSpin`), masked down to a
- * 1px ring, plus a second blurred copy behind it for bloom. React Native has no
- * conic gradient and no `mask-composite`, so the same read is built from what
- * the platform does have:
+ *   - the **moving rim light** (this file) is kept — the user asked for it
+ *     by name, and it is the house signature on the auth screens;
+ *   - the **bloom** — the two dimmer, wider copies that spilled behind the
+ *     card, plus every drop shadow — stays retired. No glow bloom, no card
+ *     shadow, anywhere. A crisp 1px lit line travelling the perimeter is the
+ *     whole effect now.
  *
- *   1. a **linear** gradient (cyan-400 → purple-500 → transparent → cyan-400)
- *      painted on a square as large as the card's diagonal;
- *   2. that square **rotated continuously** (`Animated.loop`, 4s, linear) inside
- *      a container clipped to the card's rounded rect. Because the square covers
- *      the card at every angle, the bright band of the gradient travels around
- *      the perimeter — a linear gradient swept in a circle reads as a conic one;
- *   3. a **backdrop panel** inset by the rim width, so the sweep shows at full
- *      strength in the 1.5px ring and only faintly through the card's own
- *      translucent glass — the same ratio the site's 0.92-alpha inner panel
- *      produces;
- *   4. two **bloom** copies of the sweep, wider and dimmer, drawn behind the
- *      card and deliberately not clipped, standing in for `filter: blur(16px)`.
- *
- * Built on React Native's own `Animated`, because the entire effect is one
- * transform: `useNativeDriver: true` keeps the rotation on the UI thread, so it
- * stays smooth while a signup request is in flight and costs no JS frames. Three
- * rotating layers is three native views — no blur, no per-frame layout, no
- * re-render.
+ * HOW THE LIGHT MOVES. The web draws `.auth-card` with an animated
+ * conic-gradient masked to a 1px ring. React Native has no conic gradient
+ * and no mask-composite, so a **linear** gradient (cyan → purple →
+ * transparent → cyan) is painted on a square as large as the card's diagonal
+ * and **rotated continuously** inside a container clipped to the card's
+ * rounded rect: a linear gradient swept in a circle reads as a conic one.
+ * One transform on the UI thread (`useNativeDriver: true`) — no blur, no
+ * per-frame layout, no re-renders.
  *
  * MANNERS
  *
  *   - **Reduced motion** parks the light at a fixed angle instead of removing
- *     it — the site's `prefers-reduced-motion` rule does exactly this, because a
- *     card that loses its rim looks broken next to the one on the web.
- *   - **Backgrounded app** stops the loop and resumes from the angle it stopped
- *     at: no frames rendered to nobody, and no jump on return.
+ *     it — a rim that vanishes reads as a broken border.
+ *   - **Backgrounded app** stops the loop and resumes from the angle it
+ *     stopped at: no frames rendered to nobody, no jump on return.
  *
- * USAGE — the glow wraps *outside* the glass card, so it animates around the
- * glass container rather than inside it:
+ * USAGE — the glow wraps *outside* the glass card:
  *
  * ```tsx
  * <EdgeGlow>
  *   <GlassCard>{children}</GlassCard>
  * </EdgeGlow>
  * ```
- *
- * NOT THE OTHER `EdgeGlow`
- *
- * `components/profile/CoverBanner.tsx` exports a component by the same name: a
- * static two-pixel cyan→purple **seam** with a bloom under it, drawn along the
- * bottom edge of the profile's cover banner, whose comment says it was exported
- * "for the auth screens' header treatment". That intention is what this file
- * answers — a seam is a rule, and the brief's edge lighting moves around the
- * whole card. The two are unrelated in code and in what they draw, they live in
- * different modules, and the profile's is used only inside its own banner. The
- * seam would read better as `HeaderSeam`; renaming it belongs in a change that
- * touches the profile screen, not in this one.
  */
 
 type EdgeGlowProps = {
   children: React.ReactNode;
   /** Corner radius of the card the light travels around. */
   radius?: number;
-  /** How thick the travelling rim is. 1.5 reads as light; 3 reads as a border. */
+  /** How thick the travelling rim is. 1 reads as light; 3 reads as a border. */
   thickness?: number;
   /** Milliseconds for one full revolution. */
   duration?: number;
   /** Rim brightness, 0–1. Lower it when several lit cards share a screen. */
   intensity?: number;
-  /** The soft halo behind the card — the site's blurred second copy. */
+  /** @deprecated The bloom copy of the rim is retired — accepted, ignored. */
   bloom?: boolean;
   /** Stops the sweep (still lit, just parked) — e.g. while a sheet is open. */
   active?: boolean;
   colors?: readonly [string, string, ...string[]];
-  /** What the light travels around, and what keeps it out of the card's
-      interior. Defaults to the spec's `rgba(15,10,30,0.85)` in dark. */
+  /** What keeps the sweep out of the card's interior. Defaults to the spec's
+      near-opaque auth panel. */
   cardBackground?: string;
   style?: StyleProp<ViewStyle>;
   /** Applied to the panel the children sit in. */
@@ -109,7 +85,6 @@ function Sweep({
   spin,
   colors,
   opacity,
-  layer,
 }: {
   width: number;
   height: number;
@@ -118,10 +93,7 @@ function Sweep({
   spin: Animated.Value;
   colors: readonly [string, string, ...string[]];
   opacity: number;
-  layer?: StyleProp<ViewStyle>;
 }) {
-  /* Every layer shares the one driving value; each needs its own interpolation
-     node only because the sizes differ. */
   const rotate = useMemo(
     () => spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }),
     [spin],
@@ -132,19 +104,16 @@ function Sweep({
   return (
     <View
       pointerEvents="none"
-      style={[
-        {
-          position: "absolute",
-          top: inset,
-          left: inset,
-          right: inset,
-          bottom: inset,
-          borderRadius: radius,
-          overflow: "hidden",
-          opacity,
-        },
-        layer,
-      ]}
+      style={{
+        position: "absolute",
+        top: inset,
+        left: inset,
+        right: inset,
+        bottom: inset,
+        borderRadius: radius,
+        overflow: "hidden",
+        opacity,
+      }}
     >
       <Animated.View
         style={{
@@ -173,10 +142,9 @@ export function EdgeGlow({
   radius = AUTH.radius,
   thickness = AUTH.glowThickness,
   duration = AUTH.glowDuration,
-  /* A restrained travelling glint: the web's 1px rim should never read as a
-     second bright border around every native card. */
+  /* A restrained travelling glint: a 1px rim should never read as a second
+     bright border around every card. */
   intensity = 0.72,
-  bloom = true,
   active = true,
   colors = AUTH.glow,
   cardBackground,
@@ -209,8 +177,8 @@ export function EdgeGlow({
 
     const park = () => {
       stopped = true;
-      /* Remember the angle: `stopAnimation` hands back the value the native side
-         last reported, which is where the light actually was. */
+      /* Remember the angle: `stopAnimation` hands back the value the native
+         side last reported, which is where the light actually was. */
       spin.stopAnimation((value) => {
         const next = typeof value === "number" ? value : Number(value);
         if (Number.isFinite(next)) resumeFrom.current = Math.min(Math.max(next, 0), 1);
@@ -244,9 +212,8 @@ export function EdgeGlow({
         return;
       }
 
-      /* Mid-revolution: finish the arc that was in progress at the same angular
-         speed, then hand over to the loop. Looping the shortened timing instead
-         would leave the light permanently faster after every app switch. */
+      /* Mid-revolution: finish the arc that was in progress at the same
+         angular speed, then hand over to the loop. */
       tail = Animated.timing(spin, {
         toValue: 1,
         duration: Math.max(120, duration * (1 - from)),
@@ -290,42 +257,10 @@ export function EdgeGlow({
   return (
     <View
       testID={testID}
-      style={[
-        styles.host,
-        { borderRadius: radius, backgroundColor: backdrop },
-        isDark ? AUTH_SHADOW : styles.hostShadowLight,
-        style,
-      ]}
+      style={[styles.host, { borderRadius: radius, backgroundColor: backdrop }, style]}
     >
-      {/* Bloom — two dimmer, wider copies of the same sweep. Drawn first so the
-          card sits on top of them, and outside the clipped frame so they spill. */}
-      {bloom && measured ? (
-        <>
-          <Sweep
-            layer={styles.bloom}
-            width={box.width + 10}
-            height={box.height + 10}
-            inset={-5}
-            radius={radius + 5}
-            spin={spin}
-            colors={colors}
-            opacity={0.12 * intensity}
-          />
-          <Sweep
-            layer={styles.bloom}
-            width={box.width + 24}
-            height={box.height + 24}
-            inset={-12}
-            radius={radius + 12}
-            spin={spin}
-            colors={colors}
-            opacity={0.045 * intensity}
-          />
-        </>
-      ) : null}
-
-      {/* The rim itself: clipped to the card's shape, so the light can only
-          travel the perimeter. */}
+      {/* The rim: clipped to the card's shape, so the light can only travel
+          the perimeter. No bloom copy, no shadow — the crisp line is all. */}
       <View style={[styles.frame, { borderRadius: radius }]} onLayout={onLayout}>
         {measured ? (
           <Sweep
@@ -340,7 +275,8 @@ export function EdgeGlow({
         ) : null}
 
         {/* Keeps the sweep out of the card's interior while letting a faint
-            trace through the glass, the way the site's inner panel does. */}
+            trace through the glass — the same read as the site's 0.92-alpha
+            inner panel over its masked rim. */}
         <View
           pointerEvents="none"
           style={{
@@ -354,13 +290,7 @@ export function EdgeGlow({
           }}
         />
 
-        <View
-          style={[
-            styles.content,
-            { borderRadius: innerRadius, margin: thickness },
-            contentStyle,
-          ]}
-        >
+        <View style={[styles.content, { borderRadius: innerRadius, margin: thickness }, contentStyle]}>
           {children}
         </View>
       </View>
@@ -371,27 +301,11 @@ export function EdgeGlow({
 const makeStyles = () =>
   StyleSheet.create({
     host: {
-      /* No `overflow: hidden` here on purpose: the bloom has to spill, and an
-         iOS shadow needs an unclipped layer to be drawn from. */
+      /* No shadows — glow bloom and card shadows are retired app-wide. */
     },
-    hostShadowLight:
-      Platform.OS === "ios"
-        ? {
-            shadowColor: "#000000",
-            shadowOffset: { width: 0, height: 8 },
-            shadowOpacity: 0.14,
-            shadowRadius: 18,
-          }
-        : { elevation: 3 },
     frame: {
       overflow: "hidden",
-      /* Above the bloom on both platforms, explicitly: paint order between an
-         absolutely positioned sibling and an in-flow one is not something to
-         leave to the renderer. */
       zIndex: 1,
-    },
-    bloom: {
-      zIndex: 0,
     },
     content: {
       /* The margin is the rim: whatever is left over is the card. */

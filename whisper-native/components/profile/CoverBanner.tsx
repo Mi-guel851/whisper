@@ -1,18 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-  type SharedValue,
-} from "react-native-reanimated";
 
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
@@ -39,14 +28,6 @@ import { GLASS, useStyles } from "@/lib/theme";
 const BANNER_STOPS = ["#0f0a2e", "#1a0a3e", "#0a1428"] as [string, string, string];
 
 /** One pulse: 3s out, 3s back — a 6-second loop, per the profile spec. */
-function breathe(clock: SharedValue<number>, delayMs = 0) {
-  const half = { duration: 3000, easing: Easing.inOut(Easing.sin) };
-  clock.value = withDelay(
-    delayMs,
-    withRepeat(withSequence(withTiming(1.12, half), withTiming(1, half)), -1)
-  );
-}
-
 export function CoverBanner({
   height = 140,
   onPress,
@@ -69,36 +50,15 @@ export function CoverBanner({
 }) {
   const styles = useStyles(makeStyles);
 
-  const blobPurple = useSharedValue(1);
-  const blobCyan = useSharedValue(1);
-
-  useEffect(() => {
-    breathe(blobPurple);
-    breathe(blobCyan, 600);
-  }, [blobPurple, blobCyan]);
-
-  const purpleStyle = useAnimatedStyle(() => ({ transform: [{ scale: blobPurple.value }] }));
-  const cyanStyle = useAnimatedStyle(() => ({ transform: [{ scale: blobCyan.value }] }));
-
   return (
     <View style={[styles.banner, { height }]}>
-      {/* Base: the fixed night gradient the glow blobs breathe on top of. */}
+      {/* Base: the fixed night gradient. The breathing glow blobs are retired
+         app-wide with the rest of the glow surface. */}
       <LinearGradient
         colors={BANNER_STOPS}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
-      />
-
-      {/* Radial glow blob 1 — violet, centered. */}
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.blob, styles.blobPurple, { top: -height * 0.32 }, purpleStyle]}
-      />
-      {/* Radial glow blob 2 — cyan, top-right. */}
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.blob, styles.blobCyan, { top: -height * 0.38 }, cyanStyle]}
       />
 
       {/* The cover-photo tap target sits under the pills. */}
@@ -151,24 +111,10 @@ export function CoverBanner({
  * Shared by the profile banner and the auth screens' card headers, so the
  * brand reads as one product from sign-in onward.
  */
-export function EdgeGlow({ radius = 0 }: { radius?: number }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <View pointerEvents="none" style={[styles.glowWrap, radius ? { borderBottomLeftRadius: radius, borderBottomRightRadius: radius, overflow: "hidden" } : null]}>
-      <LinearGradient
-        colors={["rgba(34,211,238,0.10)", "rgba(168,85,247,0.14)"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={styles.glowBloom}
-      />
-      <LinearGradient
-        colors={["rgba(34,211,238,0.55)", "rgba(168,85,247,0.55)"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={styles.glowSeam}
-      />
-    </View>
-  );
+/** The cyan→purple seam with bloom is retired — glowing is off app-wide;
+    callers keep the slot and the prop, nothing paints. */
+export function EdgeGlow({ radius: _radius = 0 }: { radius?: number }) {
+  return null;
 }
 
 /**
@@ -195,23 +141,6 @@ const makeStyles = () =>
     banner: {
       backgroundColor: "#0a0814",
       overflow: "hidden",
-    },
-    blob: {
-      position: "absolute",
-      borderRadius: 999,
-    },
-    blobPurple: {
-      width: 200,
-      height: 200,
-      left: "50%",
-      marginLeft: -100,
-      backgroundColor: "rgba(139,92,246,0.35)",
-    },
-    blobCyan: {
-      width: 150,
-      height: 150,
-      right: -35,
-      backgroundColor: "rgba(34,211,238,0.2)",
     },
     overlayRow: {
       position: "absolute",
@@ -243,20 +172,6 @@ const makeStyles = () =>
       fontSize: 12,
       color: "rgba(255,255,255,0.85)",
       fontWeight: "600",
-    },
-    glowWrap: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      bottom: 0,
-    },
-    glowBloom: {
-      height: 14,
-      marginBottom: -15,
-      opacity: 0.9,
-    },
-    glowSeam: {
-      height: 2,
     },
     verifyBadge: {
       alignItems: "center",

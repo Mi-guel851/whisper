@@ -2,7 +2,8 @@ import { Modal, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BLUR_METHOD } from "@/lib/blur";
 import { GradientButton } from "@/components/GradientButton";
@@ -43,6 +44,7 @@ const AGREEMENTS: { icon: keyof typeof Ionicons.glyphMap; color: string; text: s
 
 export default function TermsModal({ onAccept }: { onAccept: () => void }) {
   const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
 
   async function handleAccept() {
