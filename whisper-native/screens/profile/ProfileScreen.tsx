@@ -484,17 +484,37 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (!deleteTarget) return;
     setDeleting(true);
 
-    const { error } = await supabase.from("public_feed_posts").delete().eq("id", deleteTarget.id);
-    setDeleting(false);
-    setDeleteTarget(null);
+    let deleted = false;
+    try {
+      const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: deleteTarget.id });
+      if (!error) {
+        const result = data as { success?: boolean; error?: string } | null;
+        if (!result || result.success !== false) {
+          deleted = true;
+        } else if (result.error === "forbidden") {
+          setDeleting(false);
+          setDeleteTarget(null);
+          showToast("You can only delete your own posts.", { variant: "error" });
+          return;
+        }
+      }
+    } catch {}
 
-    if (error) {
-      showToast(error.message, { variant: "error" });
-      return;
+    if (!deleted) {
+      const { error } = await supabase.from("public_feed_posts").delete().eq("id", deleteTarget.id);
+      setDeleting(false);
+      setDeleteTarget(null);
+
+      if (error) {
+        showToast(error.message, { variant: "error" });
+        return;
+      }
+    } else {
+      setDeleting(false);
+      setDeleteTarget(null);
     }
 
     setPosts((current) => current.filter((post) => post.id !== deleteTarget.id));
-    /* Keep the stats row honest without waiting for the next refresh. */
     setStats((current) => ({
       ...current,
       whispers: current.whispers === null ? null : Math.max(0, current.whispers - 1),

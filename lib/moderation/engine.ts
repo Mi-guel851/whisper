@@ -276,7 +276,10 @@ function keywordHits(rule: KeywordRule, forms: MatchForms): boolean {
 
   if (isPhrase) {
     const boundary = new RegExp(`(?:^|[^a-z])${escapeRegExp(keyword)}(?:$|[^a-z])`);
-    return boundary.test(forms.normalized) || boundary.test(forms.full);
+    if (boundary.test(forms.normalized) || boundary.test(forms.full)) return true;
+    // Fallback: direct case-insensitive substring for phrases anywhere in content
+    if (forms.normalized.includes(keyword) || forms.full.includes(keyword)) return true;
+    return false;
   }
 
   const keywordFull = collapseFully(keyword);
@@ -297,6 +300,12 @@ function keywordHits(rule: KeywordRule, forms: MatchForms): boolean {
   if (keyword.length >= 4 && (forms.packed.includes(keyword) || forms.packedFull.includes(keywordFull))) {
     return true;
   }
+
+  // Final safety net: fully case-insensitive substring anywhere inside content
+  // Guarantees "kill" is caught in "I will kill you", "please KILL this", etc.
+  // Both sides are already lowercased via normalizeText/canonicalKeyword.
+  if (forms.normalized.includes(keyword) || forms.full.includes(keyword)) return true;
+  if (forms.packed.includes(keyword) || forms.packedFull.includes(keywordFull)) return true;
 
   return false;
 }

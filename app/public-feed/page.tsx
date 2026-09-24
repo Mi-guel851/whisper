@@ -1526,6 +1526,55 @@ export default function PublicFeedPage() {
   }, []);
 
   async function deletePost(postId: string) {
+    // Try secure definer RPC first (bypasses RLS on child tables, preserves ownership check)
+    // Falls back to direct delete for databases without the migration.
+    let rpcError: { message: string } | null = null;
+    try {
+      const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: postId });
+      if (error) {
+        rpcError = error;
+      } else {
+        const result = data as { success?: boolean; error?: string } | null;
+        if (result && result.success === false) {
+          // Map RPC errors to user-facing messages
+          if (result.error === "forbidden") {
+            showToast("You can only delete your own posts.");
+            setDeleteTarget(null);
+            return;
+          }
+          if (result.error === "not_found") {
+            // Already gone — treat as success for UI purposes
+          } else if (result.error === "unauthorized") {
+            showToast("Not authenticated.");
+            setDeleteTarget(null);
+            return;
+          } else {
+            rpcError = { message: result.error || "Delete failed" };
+          }
+        }
+        if (!rpcError) {
+          const removed = postsRef.current.find((post) => post.id === postId);
+          setPosts((current) => current.filter((post) => post.id !== postId));
+          setRootOrder((current) => current.filter((id) => id !== postId));
+          if (removed?.parent_post_id) {
+            const parentId = removed.parent_post_id;
+            setPosts((current) =>
+              current.map((post) =>
+                post.id === parentId
+                  ? { ...post, reply_count: Math.max(0, (post.reply_count ?? 1) - 1) }
+                  : post
+              )
+            );
+          }
+          setDeleteTarget(null);
+          return;
+        }
+      }
+    } catch (e) {
+      rpcError = { message: e instanceof Error ? e.message : String(e) };
+    }
+
+    // Fallback: direct delete (works when RLS child policies are fixed)
     const { error } = await supabase
       .from("public_feed_posts")
       .delete()
@@ -1538,8 +1587,6 @@ export default function PublicFeedPage() {
       const removed = postsRef.current.find((post) => post.id === postId);
       setPosts((current) => current.filter((post) => post.id !== postId));
       setRootOrder((current) => current.filter((id) => id !== postId));
-      /* A deleted reply has to come off its parent's count, or the tab keeps
-         advertising a reply that isn't there. */
       if (removed?.parent_post_id) {
         const parentId = removed.parent_post_id;
         setPosts((current) =>
