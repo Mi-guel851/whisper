@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { errorTextFor } from "@/lib/errorTextFor";
+import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
 
 export async function POST(req: NextRequest) {
   try {
@@ -43,6 +44,23 @@ export async function POST(req: NextRequest) {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
+
+    // Moderation — server-side, case-insensitive, substring anywhere
+    const moderation = await moderateText(text);
+    if (moderation.verdict === "block") {
+      try {
+        await supabaseAdmin.from("moderation_events").insert({
+          content_id: null,
+          content_type: "reply",
+          user_id: user.id,
+          action: "blocked",
+          category: moderation.category,
+          confidence: moderation.confidence,
+          reason: moderation.reason ? moderation.reason.slice(0, 300) : null,
+        });
+      } catch {}
+      return NextResponse.json({ error: MODERATION_BLOCK_MESSAGE }, { status: 400 });
+    }
 
     /* The legacy reply route, kept so a stale client keeps working through a
        deploy. Its debit used to be a select/JS-subtract/write-back triple, which

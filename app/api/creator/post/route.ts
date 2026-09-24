@@ -5,6 +5,7 @@ import { CLOUDINARY_FOLDERS, cloudinaryPublicId } from "@/lib/cloudinary";
 import { cloudinaryImageExists, destroyCloudinaryUrl } from "@/lib/cloudinary.server";
 import { consume, rateLimitedResponse } from "@/lib/apiGuard";
 import { errorTextFor } from "@/lib/errorTextFor";
+import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
 
 /**
  * Publishing an official Whisper creator post.
@@ -111,6 +112,12 @@ export async function POST(req: NextRequest) {
     const text = String(body?.message || "").trim().slice(0, MAX_BODY);
     if (!text) {
       return NextResponse.json({ error: "Write something first" }, { status: 400 });
+    }
+
+    // Moderation — server-side, case-insensitive, applies to creator posts too
+    const moderation = await moderateText(text);
+    if (moderation.verdict === "block") {
+      return NextResponse.json({ error: MODERATION_BLOCK_MESSAGE }, { status: 400 });
     }
 
     const imagePath =
