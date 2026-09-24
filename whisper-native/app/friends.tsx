@@ -1974,6 +1974,7 @@ const makeStyles = () => {
   friendRowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
   friendRowText: { flex: 1, minWidth: 0, gap: 3 },
   friendRowName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+  friendNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
   friendMetaLine: { flexDirection: "row", alignItems: "center", gap: 5 },
   friendRowSub: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
   friendRowOnline: { color: COLORS.success },
@@ -2229,22 +2230,5 @@ const makeStyles = () => {
   matchEmptyDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", maxWidth: 240 },
   scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
   scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
-  });
-};
-center", maxWidth: 240 },
-  scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
-  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
-  });
-};
-: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
-  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
-  });
-};
-center", maxWidth: 240 },
-  scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
-  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
-  });
-};
-t: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
   });
 };
