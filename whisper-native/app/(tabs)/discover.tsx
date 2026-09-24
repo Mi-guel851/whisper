@@ -36,6 +36,7 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * Discover — native copy of the web hub (`app/discover/page.tsx`).
@@ -736,16 +737,7 @@ function PulseDot({ color, size }: { color: string; size: number }) {
 }
 
 function SpinIcon() {
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    turn.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.linear }), -1, false);
-  }, [turn]);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
-  return (
-    <Animated.View style={style}>
-      <LucideIcon name="loader-2" size={13} color={ON_DARK} />
-    </Animated.View>
-  );
+  return <Spinner size={14} color={ON_DARK} />;
 }
 
 function VerifiedSeal() {

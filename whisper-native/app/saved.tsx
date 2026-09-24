@@ -17,6 +17,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import type { FeedPost } from "@/lib/types";
+import { Spinner } from "@/components/Spinner";
 
 const PAGE_SIZE = 30;
 
@@ -280,7 +281,10 @@ export default function Saved() {
           hasMore && rows.length > 0 ? (
             <Pressable onPress={loadMore} style={styles.more} accessibilityLabel="Load more saves">
               {loadingMore ? (
-                <Text style={styles.moreText}>Loading…</Text>
+                <View style={styles.moreLoading}>
+                  <Spinner size="small" color={COLORS.cyan} />
+                  <Text style={styles.moreText}>Loading…</Text>
+                </View>
               ) : (
                 <LinearGradient
                   colors={GRADIENT_COLORS}
@@ -368,4 +372,5 @@ const makeStyles = () => StyleSheet.create({
   moreGradient: { paddingVertical: 13, alignItems: "center", borderRadius: RADIUS.pill },
   moreLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
   moreText: { color: COLORS.muted, fontSize: 13, textAlign: "center", paddingVertical: 13 },
+  moreLoading: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
 });

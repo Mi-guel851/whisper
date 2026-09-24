@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Pressable,
@@ -18,6 +17,7 @@ import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH, CTA_SHADOW } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * AUTH BUTTON — the three controls an auth screen is allowed to have.
@@ -46,7 +46,7 @@ import { useReducedMotion } from "./useReducedMotion";
  *
  * EVERY REQUEST
  *
- *   - `loading` swaps the label for a white `ActivityIndicator` — the text is
+ *   - `loading` swaps the label for a white `Spinner` — the text is
  *     hidden, not dimmed, because a button that still says "Login" while it
  *     works invites a second tap;
  *   - `disabled` is set on the `Pressable` itself, so a double-submit is
@@ -112,7 +112,7 @@ export function AuthButton({
   const fill =
     variant === "google" ? (
       <View style={[styles.fill, styles.google, { height, borderRadius: radius }, contentStyle]}>
-        {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : <GoogleMark size={20} />}
+        {loading ? <Spinner size="small" color={spinnerColor} /> : <GoogleMark size={20} />}
         {!loading ? (
           <Text style={[styles.label, styles.googleLabel, { color: textColor }]} numberOfLines={1}>
             {label}
@@ -122,7 +122,7 @@ export function AuthButton({
     ) : variant === "ghost" ? (
       <View style={[styles.fill, styles.ghost, { height, borderRadius: radius }, contentStyle]}>
         {loading ? (
-          <ActivityIndicator size="small" color={spinnerColor} />
+          <Spinner size="small" color={spinnerColor} />
         ) : (
           <>
             {icon ? <Ionicons name={icon} size={17} color={textColor} /> : null}
@@ -141,7 +141,7 @@ export function AuthButton({
         style={[styles.fill, { height, borderRadius: radius }, contentStyle]}
       >
         {loading ? (
-          <ActivityIndicator size="small" color={spinnerColor} />
+          <Spinner size="small" color={spinnerColor} />
         ) : (
           <>
             {icon ? <Ionicons name={icon} size={18} color="#FFFFFF" /> : null}

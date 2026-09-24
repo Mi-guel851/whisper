@@ -3,7 +3,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -29,6 +28,7 @@ import { fetchProfile } from "@/lib/profile";
 import { GLASS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost, Profile } from "@/lib/types";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * Native copy of the web feed drawer (`components/feed/FeedDrawer.tsx` and
@@ -331,7 +331,7 @@ export function FeedDrawer({
                     ]}
                   >
                     {surprising ? (
-                      <ActivityIndicator size="small" color={ink.secondary} />
+                      <Spinner size="small" color={ink.secondary} />
                     ) : (
                       <Ionicons name="dice-outline" size={14} color={ink.secondary} />
                     )}

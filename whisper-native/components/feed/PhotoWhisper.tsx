@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedImageState } from "@/lib/feedState";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * A photo whisper.
@@ -88,7 +89,7 @@ export function PhotoWhisper({
 
       {state === "loading" && (
         <View style={styles.statusOverlay}>
-          <ActivityIndicator color={COLORS.cyan} />
+          <Spinner color={COLORS.cyan} />
         </View>
       )}
 

@@ -7,7 +7,6 @@ import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -26,6 +25,7 @@ import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * Native counterpart of the web `ShareMessageCard`.
@@ -278,13 +278,13 @@ export default function ShareMessageCard({
               </View>
 
               <Pressable onPress={() => void handleDownloadCard()} disabled={Boolean(busy) || !mountedImage} style={[styles.downloadButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
-                {busy === "card" ? <ActivityIndicator color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
+                {busy === "card" ? <Spinner color={COLORS.text} /> : <Ionicons name="download-outline" size={18} color={COLORS.text} />}
                 <Text style={styles.downloadText}>{busy === "card" ? "Generating..." : "Save share card"}</Text>
               </Pressable>
 
               {imageUrl ? (
                 <Pressable onPress={() => void handleDownloadPhoto()} disabled={Boolean(busy) || !mountedImage} style={[styles.photoButton, Boolean(busy) && styles.disabled]} accessibilityRole="button">
-                  {busy === "photo" ? <ActivityIndicator color={COLORS.cyan} /> : <Ionicons name="image-outline" size={18} color={COLORS.cyan} />}
+                  {busy === "photo" ? <Spinner color={COLORS.cyan} /> : <Ionicons name="image-outline" size={18} color={COLORS.cyan} />}
                   <Text style={styles.photoText}>{busy === "photo" ? "Processing..." : "Save original photo"}</Text>
                 </Pressable>
               ) : null}

@@ -7,7 +7,6 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Modal,
@@ -34,6 +33,7 @@ import { CARD_SHADOW, COLORS, GLASS, useStyles } from "@/lib/theme";
 import { fetchProfileVerified } from "@/lib/profile";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
 import { sendWhisper, type SenderContext } from "@/lib/whispers";
+import { Spinner } from "@/components/Spinner";
 
 const MESSAGE_LIMIT = 2000;
 
@@ -366,7 +366,7 @@ export function SendWhisperCard({
               <Pressable style={styles.attach} onPress={() => void pickImage()} accessibilityRole="button" accessibilityLabel="Attach an image">
                 <Ionicons name="image-outline" size={18} color={COLORS.muted} />
                 <Text style={styles.attachText}>Attach an image (optional)</Text>
-                {uploading ? <ActivityIndicator size="small" color={COLORS.cyan} /> : null}
+                {uploading ? <Spinner size="small" color={COLORS.cyan} /> : null}
               </Pressable>
             )}
 
@@ -385,7 +385,7 @@ export function SendWhisperCard({
                 style={styles.sendPress}
               >
                 {sending || uploading ? (
-                  <ActivityIndicator size="small" color={COLORS.contrast} />
+                  <Spinner size="small" color={COLORS.contrast} />
                 ) : (
                   <Text style={styles.sendText}>Send Message</Text>
                 )}
@@ -486,7 +486,7 @@ export function SendWhisperSheet({
               <View style={styles.card}>
                 <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center", paddingVertical: 34 }]}>
-                  <ActivityIndicator color={COLORS.cyan} />
+                  <Spinner color={COLORS.cyan} />
                 </View>
               </View>
             ) : !subject ? (
@@ -529,7 +529,7 @@ export function SendWhisperScreen({ username, userId }: { username?: string; use
     return (
       <Screen>
         <View style={styles.routeCenter}>
-          <ActivityIndicator color={COLORS.cyan} />
+          <Spinner color={COLORS.cyan} />
         </View>
       </Screen>
     );

@@ -5,7 +5,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
+import { FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
@@ -49,6 +49,7 @@ import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
+import { Spinner } from "@/components/Spinner";
 
 const PAGE_SIZE = 5;
 const MATCH_PAGE_SIZE = 20;
@@ -1275,7 +1276,7 @@ export default function Friends() {
           ListEmptyComponent={
             discoverLoading ? (
               <View style={styles.discoverLoading}>
-                <ActivityIndicator color={COLORS.cyan} />
+                <Spinner color={COLORS.cyan} />
               </View>
             ) : searchQuery.trim() ? (
               <EmptyState
@@ -1342,7 +1343,7 @@ export default function Friends() {
                       style={StyleSheet.absoluteFill}
                     />
                     {busyId === item.id ? (
-                      <ActivityIndicator color={COLORS.contrast} size="small" />
+                      <Spinner color={COLORS.contrast} size="small" />
                     ) : (
                       <Ionicons name="person-add-outline" size={18} color={COLORS.contrast} />
                     )}

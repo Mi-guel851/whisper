@@ -7,7 +7,6 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -50,6 +49,7 @@ import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * The profile — redesigned as a Twitter/X + Threads hybrid:
@@ -1203,7 +1203,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                     accessibilityLabel="Change profile picture"
                   >
                     {uploadingAvatar ? (
-                      <ActivityIndicator size="small" color={COLORS.contrast} />
+                      <Spinner size="small" color={COLORS.contrast} />
                     ) : (
                       <Ionicons name="image-outline" size={15} color={COLORS.contrast} />
                     )}

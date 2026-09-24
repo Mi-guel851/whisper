@@ -5,7 +5,6 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Pressable,
@@ -215,7 +214,7 @@ export default function CreatorConsole() {
             <GlassCard level="medium" style={styles.stateCard}>
               {access.state === "checking" ? (
                 <View style={styles.state}>
-                  <ActivityIndicator color={COLORS.cyan} />
+                  <Spinner color={COLORS.cyan} />
                   <Text style={styles.stateText}>Checking access…</Text>
                 </View>
               ) : access.state === "unavailable" ? (
@@ -364,6 +363,7 @@ async function supabaseListRecent(userId: string): Promise<{ data: FeedPost[] | 
 }
 
 import { TextInput } from "react-native";
+import { Spinner } from "@/components/Spinner";
 
 function TextInputStyled(props: React.ComponentProps<typeof TextInput>) {
   const styles = useStyles(makeStyles);

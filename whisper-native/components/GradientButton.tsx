@@ -3,7 +3,6 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -21,6 +20,7 @@ import Animated, {
 
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, glow, useStyles } from "@/lib/theme";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * The primary button.
@@ -83,7 +83,7 @@ export function GradientButton({
   const content = (
     <View style={[styles.content, { height: heights[size] }]}>
       {loading ? (
-        <ActivityIndicator color={variant === "primary" ? COLORS.contrast : COLORS.text} size="small" />
+        <Spinner color={variant === "primary" ? COLORS.contrast : COLORS.text} size="small" />
       ) : (
         <>
           {icon && (

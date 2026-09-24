@@ -4,7 +4,6 @@ import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -69,6 +68,7 @@ import {
 } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
+import { Spinner } from "@/components/Spinner";
 
 /**
  * WHISPER NATIVE 3.0 — Feed Screen Premium Rebuild
@@ -541,7 +541,7 @@ export default function Feed() {
               threadOpen={Boolean(threads[item.id])}
               onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
             />
-            {loadingThread[item.id] && <View style={styles.threadLoading}><ActivityIndicator color={COLORS.cyan} size="small" /></View>}
+            {loadingThread[item.id] && <View style={styles.threadLoading}><Spinner color={COLORS.cyan} size="small" /></View>}
             {(threads[item.id] ?? []).map((reply) => (
               <View key={reply.id} style={styles.threadReply}>
                 <FeedCard
@@ -631,7 +631,7 @@ export default function Feed() {
           !loading && posts.length > 0 ? (
             <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>You're all caught up.</Text>
           ) : loadingMore ? (
-            <View style={[styles.body, styles.moreLoader]}><ActivityIndicator color={COLORS.cyan} size="small" /></View>
+            <View style={[styles.body, styles.moreLoader]}><Spinner color={COLORS.cyan} size="small" /></View>
           ) : null
         }
         onEndReached={() => { if (!loadingMore && hasMore && !loading && posts.length > 0) { setLoadingMore(true); void load({ reset: false }); } }}
