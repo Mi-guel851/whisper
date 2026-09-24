@@ -97,7 +97,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           </View>
 
           <GradientButton
-            label={loading ? "Confirming..." : "I Agree — Let's Whisper"}
+            label="I Agree — Let's Whisper"
             fullWidth
             size="lg"
             loading={loading}
