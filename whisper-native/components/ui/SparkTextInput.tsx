@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { TextInput, type TextInputProps } from "react-native";
 
+import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitTypingSpark } from "@/lib/typingSparks";
 import { AUTH } from "./tokens";
 import { COLORS, GLASS } from "@/lib/theme";

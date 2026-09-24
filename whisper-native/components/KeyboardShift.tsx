@@ -108,7 +108,7 @@ function keyboardTop(event: KeyboardEvent) {
 }
 
 function focusedInput(): TextInput | null {
-  const state = TextInput.State as { currentlyFocusedInput?: () => TextInput | null };
+  const state = TextInput.State as unknown as { currentlyFocusedInput?: () => TextInput | null };
   const input = state.currentlyFocusedInput?.() ?? null;
   if (input && typeof input.measureInWindow === "function") return input;
   return null;
