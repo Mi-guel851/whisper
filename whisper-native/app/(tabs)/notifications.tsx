@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { BLUR_METHOD } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
+import { subscriptionTopic } from "@/lib/realtime";
 import {
   fetchNotifications,
   markNotificationRead,
@@ -106,7 +107,7 @@ export default function Notifications() {
   useEffect(() => {
     if (!userId) return;
     const channel = supabase
-      .channel(`activity-whispers-${userId}`)
+      .channel(subscriptionTopic(`activity-whispers-${userId}`))
       .on(
         "postgres_changes",
         {

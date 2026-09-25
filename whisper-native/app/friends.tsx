@@ -45,6 +45,7 @@ import { useAnonName, anonymousDisplayName } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
+import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
@@ -433,14 +434,14 @@ export default function Friends() {
       /* Listener first, then the refresh lands whenever data arrives — the
          same ordering the web page uses for its channels. */
       const requestChannel = supabase
-        .channel(`friend-requests-${userId}`)
+        .channel(subscriptionTopic(`friend-requests-${userId}`))
         .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, () => {
           void refreshAll();
         })
         .subscribe();
 
       const friendsChannel = supabase
-        .channel(`friends-${userId}`)
+        .channel(subscriptionTopic(`friends-${userId}`))
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "friends", filter: `user_id=eq.${userId}` },
@@ -775,7 +776,7 @@ export default function Friends() {
               accessibilityRole="tab"
               accessibilityState={{ selected: tab === stat.tab }}
             >
-              <View style={[styles.statDot, { backgroundColor: stat.color, shadowColor: stat.color }]} />
+              <View style={[styles.statDot, { backgroundColor: stat.color }]} />
               <Text style={styles.statValue}>{stat.value}</Text>
               <Text style={styles.statLabel} numberOfLines={1}>{stat.label}</Text>
             </Pressable>
@@ -1958,7 +1959,7 @@ const makeStyles = () => {
   filterText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   filterTextOn: { color: COLORS.text },
   filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
-  filterDotOn: { backgroundColor: COLORS.success, shadowColor: COLORS.success, shadowOpacity: 0.85, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
+  filterDotOn: { backgroundColor: COLORS.success },
   friendScroll: { flex: 1, minHeight: 0 },
   friendScrollContent: { paddingBottom: TAB_BAR_SPACE + 26 },
   friendListCard: {
@@ -2205,8 +2206,8 @@ const makeStyles = () => {
   radarRingOuter: { width: 86, height: 86, borderRadius: 43 },
   radarRingMiddle: { width: 58, height: 58, borderRadius: 29 },
   radarRingInner: { width: 29, height: 29, borderRadius: 15 },
-  radarSweepArm: { position: "absolute", width: 1, height: 49, top: 3, backgroundColor: COLORS.cyan, shadowColor: COLORS.cyan, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
-  radarSweepCenter: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.cyan, shadowColor: COLORS.cyan, shadowOpacity: 0.9, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
+  radarSweepArm: { position: "absolute", width: 1, height: 49, top: 3, backgroundColor: COLORS.cyan },
+  radarSweepCenter: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.cyan },
 
 
   resultsCard: {

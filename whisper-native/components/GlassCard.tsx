@@ -75,8 +75,6 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
           },
         ]}
       >
-        {/* Subtle top sheen — the highlight that reads as glass */}
-        {!isSubtle && <View style={[styles.sheen, { borderRadius: radius }]} />}
         <View style={padded ? [styles.padded, padding !== undefined && { padding }] : undefined}>{children}</View>
       </BlurView>
     </View>
@@ -155,15 +153,6 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
   padded: { padding: 16 },
-  sheen: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: GLASS.tint === "dark" ? FILLS[1] : FILLS[2],
-    opacity: 0.9,
-  },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: COLORS.border,

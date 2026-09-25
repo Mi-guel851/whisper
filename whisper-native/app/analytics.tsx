@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GlassCard } from "@/components/GlassCard";
@@ -273,18 +273,12 @@ function ActivityLineChart({ days }: { days: Day[] }) {
     y: baseline - (value / max) * 112,
   }));
   const line = points.length > 0 ? `M ${points.map((point) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" L ")}` : "M 0 136";
-  const area = `${line} L ${width} ${baseline} L 0 ${baseline} Z`;
 
   return (
     <View style={styles.chartWrap}>
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-        <Defs>
-          <SvgGradient id="analyticsArea" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={COLORS.cyan} stopOpacity="0.38" />
-            <Stop offset="1" stopColor={COLORS.purple} stopOpacity="0" />
-          </SvgGradient>
-        </Defs>
-        <Path d={area} fill="url(#analyticsArea)" />
+        {/* Bare line only — the area fill read as a neon glow pool under the
+            chart, and glow is off app-wide. */}
         <Path d={line} fill="none" stroke={COLORS.cyan} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
       <View style={styles.dayLabels}>{days.map((day) => <Text key={day.date} style={styles.dayLabel}>{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" }).slice(0, 3)}</Text>)}</View>

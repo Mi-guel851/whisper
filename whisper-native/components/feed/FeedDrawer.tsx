@@ -260,8 +260,8 @@ export function FeedDrawer({
 
             <View style={styles.discoveryWrap}>
               <View style={styles.discoveryCard}>
-                {/* Lavender → white wash on light; the dark palette keeps the
-                    purple/pink radial glows over the card surface. */}
+                {/* Lavender → white wash on light. Dark mode paints nothing
+                    extra: the radial glow washes are retired app-wide. */}
                 {GLASS.tint === "light" ? (
                   <LinearGradient
                     pointerEvents="none"
@@ -271,26 +271,7 @@ export function FeedDrawer({
                     end={{ x: 0.85, y: 1 }}
                     style={StyleSheet.absoluteFill}
                   />
-                ) : (
-                  <>
-                    <LinearGradient
-                      pointerEvents="none"
-                      colors={[`${COLORS.violet}38`, `${COLORS.violet}14`, `${COLORS.violet}00`]}
-                      locations={[0, 0.38, 0.66]}
-                      start={{ x: 1, y: 0 }}
-                      end={{ x: 0.1, y: 1 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                    <LinearGradient
-                      pointerEvents="none"
-                      colors={[`${COLORS.pink}1A`, `${COLORS.pink}00`]}
-                      locations={[0, 0.58]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0.7, y: 1 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                  </>
-                )}
+                ) : null}
 
                 {/* Decorative cluster, top-right: pink sparkle + ghost mark. */}
                 <View pointerEvents="none" style={styles.sparkStar}>

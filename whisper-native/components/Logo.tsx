@@ -62,36 +62,13 @@ export function GhostMark({ size = 26, tintColor }: { size?: number; tintColor?:
 }
 
 /**
- * The auth-screen brand mark: the ghost floating inside two soft circular
- * glow rings — no filled circle, no gradient plate, no black box. The rings
- * are border-only Views (cyan inner, violet outer) so the gradient background
- * shows straight through and the mark reads as lit, not framed.
+ * The auth-screen brand mark: the ghost, plain. All glowing is off app-wide,
+ * so the two luminous rings the mark once floated inside are gone; the box
+ * geometry is unchanged so headers keep their spacing.
  */
 export function GhostGlow({ size = 64 }: { size?: number }) {
   return (
     <View style={{ width: size + 44, height: size + 44, alignItems: "center", justifyContent: "center" }}>
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          width: size + 44,
-          height: size + 44,
-          borderRadius: (size + 44) / 2,
-          borderWidth: 1,
-          borderColor: "rgba(168,85,247,0.16)",
-        }}
-      />
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          width: size + 22,
-          height: size + 22,
-          borderRadius: (size + 22) / 2,
-          borderWidth: 1,
-          borderColor: "rgba(34,211,238,0.20)",
-        }}
-      />
       <GhostMark size={size} />
     </View>
   );

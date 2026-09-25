@@ -36,7 +36,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, glow, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
 /**
@@ -350,14 +350,13 @@ export default function Discover() {
             <Text style={styles.title}>
               Discover
             </Text>
-            <View style={[styles.exploreGlow, { shadowColor: purple }]}>
+            <View style={styles.exploreGlow}>
               <LinearGradient
                 colors={ramp}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.exploreBadge}
               >
-                <View pointerEvents="none" style={styles.exploreHighlight} />
                 <Text style={styles.exploreText}>EXPLORE</Text>
               </LinearGradient>
             </View>
@@ -435,7 +434,7 @@ export default function Discover() {
                 accessibilityRole="button"
                 accessibilityLabel="Find a match"
                 onPress={() => openHref("/friends?tab=discover")}
-                style={({ pressed }) => [styles.railEmptyBtn, { shadowColor: purple }, pressed && styles.pressedLink]}
+                style={({ pressed }) => [styles.railEmptyBtn, pressed && styles.pressedLink]}
               >
                 <LinearGradient colors={ramp} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
                 <Text style={styles.railEmptyBtnText}>Find a match</Text>
@@ -502,7 +501,6 @@ export default function Discover() {
                         onPress={() => void addPerson(person.profile_id)}
                         style={[
                           styles.addBtn,
-                          { shadowColor: purple },
                           (sent || busy) && styles.addBtnDisabled,
                           sent && styles.addBtnSent,
                         ]}
@@ -700,7 +698,6 @@ function HeroTileCard({
                   },
                 ]}
               >
-                <View pointerEvents="none" style={styles.iconSheen} />
                 <LucideIcon name={tile.icon} size={21} color={COLORS.text} strokeWidth={2.05} />
               </View>
               <View style={styles.featureText}>
@@ -792,10 +789,7 @@ const makeStyles = () => {
       letterSpacing: -1.6,
       fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia" }),
     },
-    exploreGlow: {
-      borderRadius: 999,
-      ...glow(COLORS.purple, 11, 0.55),
-    },
+    exploreGlow: { borderRadius: 999 },
     exploreBadge: {
       borderRadius: 999,
       paddingHorizontal: 12,
@@ -803,14 +797,6 @@ const makeStyles = () => {
       overflow: "hidden",
     },
     exploreBadgeSm: { paddingHorizontal: 14, paddingVertical: 6 },
-    exploreHighlight: {
-      position: "absolute",
-      top: 0,
-      left: 8,
-      right: 8,
-      height: 1,
-      backgroundColor: "rgba(255,255,255,0.25)",
-    },
     exploreText: { color: ON_DARK, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
     exploreTextSm: { fontSize: 11, letterSpacing: 1.54 },
     subtitle: {
@@ -865,14 +851,6 @@ const makeStyles = () => {
       alignItems: "center",
       justifyContent: "center",
       overflow: "hidden",
-    },
-    iconSheen: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 1,
-      backgroundColor: tokens.dark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.7)",
     },
     featureText: { flex: 1, minWidth: 0, paddingTop: 2 },
     featureTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
@@ -1005,7 +983,6 @@ const makeStyles = () => {
       height: 32,
       borderRadius: 10,
       overflow: "hidden",
-      ...glow(COLORS.purple, 8, 0.35),
     },
     addBtnDisabled: { opacity: 0.7 },
     addBtnSent: {
@@ -1045,7 +1022,6 @@ const makeStyles = () => {
       marginTop: 6,
       paddingHorizontal: 16,
       paddingVertical: 8,
-      ...glow(COLORS.purple, 10, 0.35),
     },
     railEmptyBtnText: { color: ON_DARK, fontSize: 12, fontWeight: "700" },
 

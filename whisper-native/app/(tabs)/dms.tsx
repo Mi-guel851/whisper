@@ -626,6 +626,13 @@ function InboxMenuOption({
 }) {
   const styles = useStyles(makeStyles);
   return (
+    /**
+     * THE WEB ROW, PORTED EXACTLY (components/inbox/InboxChatMenu.tsx):
+     * a single straight inline line — `flex items-center gap-3` — the 16px
+     * icon on the left and the 13.5px semibold label immediately beside it,
+     * never wrapped to a second line. The card asks for `w-full`, and the row
+     * reports one line of height (min-h-11).
+     */
     <Pressable
       style={({ pressed }) => [styles.menuOption, pressed && styles.menuOptionPressed]}
       onPress={onPress}
@@ -633,8 +640,16 @@ function InboxMenuOption({
       accessibilityLabel={label}
       android_ripple={{ color: GLASS.buttonSecondary.border }}
     >
-      <Ionicons name={icon} size={16} color={danger ? COLORS.danger : COLORS.textSoft} style={styles.menuIcon} />
-      <Text style={[styles.menuOptionLabel, danger && styles.menuOptionLabelDanger]}>{label}</Text>
+      <View style={styles.menuIconSlot} pointerEvents="none">
+        <Ionicons name={icon} size={16} color={danger ? COLORS.danger : COLORS.textSoft} style={styles.menuIcon} />
+      </View>
+      <Text
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        style={[styles.menuOptionLabel, danger && styles.menuOptionLabelDanger]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -1067,15 +1082,21 @@ const makeStyles = () =>
       ...StyleSheet.absoluteFillObject,
       backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.025)" : "rgba(255,255,255,0.24)",
     },
+    /* One row, one straight line — the web sheet's min-h-11 px-3 py-2.5
+       gap-3 item, centred on the icon so nothing can read as two stacked
+       lines the way the old column render did. */
     menuOption: {
       minHeight: 44,
+      width: "100%",
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "flex-start",
       gap: 12,
       paddingHorizontal: 12,
       paddingVertical: 10,
       borderRadius: 12,
     },
+    menuIconSlot: { width: 16, height: 16, alignItems: "center", justifyContent: "center" },
     menuIcon: { opacity: 0.8 },
     menuDivider: {
       height: StyleSheet.hairlineWidth,
@@ -1084,6 +1105,13 @@ const makeStyles = () =>
       marginHorizontal: 0,
     },
     menuOptionPressed: { backgroundColor: GLASS.buttonSecondary.bg },
-    menuOptionLabel: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "600" },
+    menuOptionLabel: {
+      flexShrink: 1,
+      color: COLORS.text,
+      fontSize: 13.5,
+      fontWeight: "600",
+      lineHeight: 18,
+      textAlign: "left",
+    },
     menuOptionLabelDanger: { color: COLORS.danger },
   });

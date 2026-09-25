@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
-import { BUBBLE_STYLES, MessageActionMenu } from "@/components/chat/MessageActionMenu";
+import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu } from "@/components/chat/MessageActionMenu";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen } from "@/components/Screen";
@@ -55,6 +55,8 @@ import {
   unlockChat,
 } from "@/lib/dms";
 import { safeErrorMessage } from "@/lib/errors";
+import { subscriptionTopic } from "@/lib/realtime";
+import { typingManager } from "@/lib/typing";
 import { callSession } from "@/lib/calls/callSession";
 import { WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 import {
@@ -71,7 +73,7 @@ import { CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "
 import { supabase } from "@/lib/supabase";
 import { unblockUser } from "@/lib/blocks";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
-import type { ConversationRow, DirectMessage, VoiceRecording } from "@/lib/types";
+import type { ChatReaction, ConversationRow, DirectMessage, VoiceRecording } from "@/lib/types";
 
 /** One rendered line: a message, a call-log entry, or a day divider. */
 type Row =
@@ -172,7 +174,6 @@ export default function ConversationScreen() {
   const [pinCursor, setPinCursor] = useState(0);
 
   const listRef = useRef<FlatList<Row>>(null);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const recorder = useVoiceRecorder();
 
   /* Stopping is asynchronous (and the five-minute safety cap can stop it
@@ -186,10 +187,20 @@ export default function ConversationScreen() {
     if (finished) setPendingVoice(finished);
   }, [recorder.completed, recorder.consumeCompleted]);
 
+  /* The bubble palette is a device-local preference, read once on mount. A
+     storage hiccup must never take the thread down with it — the fallback is
+     simply the theme gradient — and the value is validated against
+     BUBBLE_STYLES so anything stale or foreign is ignored. */
   useEffect(() => {
-    void AsyncStorage.getItem(BUBBLE_STYLE_KEY).then((value) => {
-      if (value && BUBBLE_STYLES.some((entry) => entry.id === value)) setBubbleStyleId(value);
-    });
+    let alive = true;
+    AsyncStorage.getItem(BUBBLE_STYLE_KEY)
+      .then((value) => {
+        if (alive && value && BUBBLE_STYLES.some((entry) => entry.id === value)) setBubbleStyleId(value);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
 
   /* WHOSE CHAT THIS IS
@@ -307,7 +318,7 @@ export default function ConversationScreen() {
   useEffect(() => {
     if (!conversationId) return;
     const channel = supabase
-      .channel(`call-logs-screen-${conversationId}`)
+      .channel(subscriptionTopic(`call-logs-screen-${conversationId}`))
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "call_logs", filter: `conversation_id=eq.${conversationId}` },
@@ -367,14 +378,14 @@ export default function ConversationScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, messages.length]);
 
-  /* Realtime: new messages, the read/delivered edits the other side makes, and
-     typing. Typing is presence rather than a row — it should evaporate when
-     somebody closes the app, and a database row cannot do that. */
+  /* Realtime: new messages, and the read/delivered edits the other side
+     makes. The topic is unique to this mount — see lib/realtime.ts for why a
+     fixed topic here is a fatal crash on any duplicate subscribe. */
   useEffect(() => {
     if (!userId || !conversationId) return;
 
     const channel = supabase
-      .channel(`chat-${conversationId}`)
+      .channel(subscriptionTopic(`chat-${conversationId}`))
       .on(
         "postgres_changes",
         {
@@ -428,35 +439,41 @@ export default function ConversationScreen() {
           return next;
         });
       })
-      .on("presence", { event: "sync" }, () => {
-        const state = channel.presenceState() as Record<string, { user_id?: string; typing?: boolean }[]>;
-        const typing = Object.values(state)
-          .flat()
-          .some((entry) => entry.user_id === otherId && entry.typing);
-        setOtherTyping(typing);
-      })
       .subscribe();
 
-    channelRef.current = channel;
-
     return () => {
-      channelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [conversationId, otherId, userId]);
+  }, [conversationId, userId]);
 
-  /* Announce typing on the same channel. Debounced on the way out — one
-     presence update per burst of keystrokes, not one per character. */
+  /* Typing: the same broadcast dialect the web chat speaks (lib/typing.ts) —
+     a native user types to a web reader through the exact same topic and
+     payload, and the manager owns the only channel on that topic. */
   useEffect(() => {
-    if (!userId) return;
-    const channel = channelRef.current;
-    if (!channel) return;
-
-    void channel.track({ user_id: userId, typing: draft.trim().length > 0 }).catch(() => {});
+    if (!userId || !conversationId) return;
+    const unsubscribe = typingManager.subscribe(conversationId, userId, setOtherTyping);
     return () => {
-      void channelRef.current?.track({ user_id: userId, typing: false }).catch(() => {});
+      unsubscribe();
+      void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+      setOtherTyping(false);
     };
-  }, [draft, userId]);
+  }, [conversationId, userId]);
+
+  /* Announce typing. The web's cadence, kept: a burst sends "typing" once and
+     falls silent 1.4s after the last keystroke; an empty composer retracts
+     immediately. */
+  useEffect(() => {
+    if (!userId || !conversationId) return;
+    if (!draft.trim()) {
+      void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+      return;
+    }
+    void typingManager.setTyping(conversationId, userId, true).catch(() => {});
+    const timeout = setTimeout(() => {
+      void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+    }, 1400);
+    return () => clearTimeout(timeout);
+  }, [conversationId, draft, userId]);
 
   /* -----------------------------------------------------------------------
      Sending
@@ -1164,7 +1181,7 @@ export default function ConversationScreen() {
         }}
         onBubbleStyle={(id) => {
           setBubbleStyleId(id);
-          void AsyncStorage.setItem(BUBBLE_STYLE_KEY, id);
+          void AsyncStorage.setItem(BUBBLE_STYLE_KEY, id).catch(() => {});
         }}
         onDelete={() => {
           setDeleteTarget(menuMessage);

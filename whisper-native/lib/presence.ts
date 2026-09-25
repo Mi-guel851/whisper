@@ -112,6 +112,18 @@ class PresenceManager {
     const userId = this.userId;
     if (!userId) return;
 
+    /* A rebuild creates a second channel on this fixed topic, and realtime-js
+       dedupes channels by topic: so long as any predecessor still sits in the
+       client's channel list, `channel(whisper-presence)` returns that
+       already-joined channel and the `.on("presence")` below throws. The
+       predecessor leaves the list when its adapter closes — which is exactly
+       what removeChannel awaits. */
+    if (this.channel) {
+      const stale = this.channel;
+      this.channel = null;
+      await supabase.removeChannel(stale);
+    }
+
     await new Promise<void>((settle) => {
       const channel = supabase.channel(CHANNEL_TOPIC, { config: { presence: { key: userId } } });
 

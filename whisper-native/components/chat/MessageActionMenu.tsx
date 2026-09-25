@@ -20,6 +20,13 @@ export const BUBBLE_STYLES: { id: string; label: string; colors: [string, string
   { id: "night", label: "Night", colors: ["#312E81", "#1E1B4B"] },
 ];
 
+/* Where the picked palette lives between launches. It sits next to
+   BUBBLE_STYLES because the two only make sense together: the stored value is
+   an id from that list, and the conversation screen validates it against the
+   list before applying it. Versioned like the other local keys so a future
+   change to the ids cannot resurrect a stale choice. */
+export const BUBBLE_STYLE_KEY = "whisper:bubble-style:v1";
+
 type Action = {
   key: string;
   label: string;

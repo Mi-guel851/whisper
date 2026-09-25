@@ -120,7 +120,7 @@ export default function Signup() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: COLORS.bg },
+    root: { flex: 1, backgroundColor: COLORS.background },
     scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, gap: 18 },
     cardWrap: { width: "100%", maxWidth: 440, alignSelf: "center" },
     brand: { marginBottom: 18 },

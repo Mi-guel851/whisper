@@ -31,6 +31,7 @@ const CALLS_UNAVAILABLE_MESSAGE =
 import { callSignaling, type CallSignal, type CallSignalPayload } from "./signaling";
 import { getIceServers, type NativeIceServer } from "./iceServers";
 import { startRingTone, stopRingTone } from "./ringTone";
+import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -369,7 +370,7 @@ class CallSession {
        ending — it is the opposite (the DB commit can beat the answer
        broadcast); only a terminal status stands the surface down. */
     const logChannel = supabase
-      .channel(`call-logs-${conversationId}-${this.myId ?? "anon"}`)
+      .channel(subscriptionTopic(`call-logs-${conversationId}-${this.myId ?? "anon"}`))
       .on(
         "postgres_changes",
         {

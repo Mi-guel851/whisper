@@ -15,6 +15,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -116,6 +117,39 @@ export function SendWhisperCard({
   const placeholderIndexRef = useRef(Math.floor(Math.random() * ANON_MESSAGE_SUGGESTIONS.length));
   const [placeholderIndex, setPlaceholderIndex] = useState(placeholderIndexRef.current);
   const placeholderOpacity = useRef(new Animated.Value(1)).current;
+  /* The web pop-up's dice, ported: tapped it inserts a suggestion into the box
+     (never the one currently written, never the last one rolled) and jumps the
+     caret in so the visitor can edit or send straight away. */
+  const fieldRef = useRef<TextInput | null>(null);
+  const lastSuggestionRef = useRef<string | null>(null);
+  const diceWiggle = useRef(new Animated.Value(0)).current;
+
+  const rollSuggestion = useCallback(() => {
+    vibrate("tap");
+    const total = ANON_MESSAGE_SUGGESTIONS.length;
+    const exclude = message.trim() || lastSuggestionRef.current;
+    let next = ANON_MESSAGE_SUGGESTIONS[placeholderIndexRef.current];
+    let attempts = 0;
+    while (total > 1 && next === exclude && attempts < 20) {
+      next = ANON_MESSAGE_SUGGESTIONS[Math.floor(Math.random() * total)];
+      attempts += 1;
+    }
+    if (next === exclude) {
+      next = ANON_MESSAGE_SUGGESTIONS[(placeholderIndexRef.current + 1) % total];
+    }
+    placeholderIndexRef.current = ANON_MESSAGE_SUGGESTIONS.indexOf(next);
+    if (placeholderIndexRef.current < 0) placeholderIndexRef.current = 0;
+    setPlaceholderIndex(placeholderIndexRef.current);
+    lastSuggestionRef.current = next;
+    setMessage(next);
+    /* Drop the caret in, like the web's focus-after-roll. */
+    requestAnimationFrame(() => fieldRef.current?.focus());
+
+    /* A quick wiggle so the tap is felt — the site's dice-wiggle keyframe. */
+    diceWiggle.stopAnimation();
+    diceWiggle.setValue(0);
+    Animated.timing(diceWiggle, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+  }, [message, diceWiggle]);
 
   const contextRef = useRef<Promise<SenderContext> | null>(null);
   useEffect(() => {
@@ -142,12 +176,10 @@ export function SendWhisperCard({
   }, []);
 
   const rotatePlaceholder = useCallback(
-    (randomize = false) => {
+    () => {
       if (message) return;
       const total = ANON_MESSAGE_SUGGESTIONS.length;
-      let next = randomize
-        ? Math.floor(Math.random() * total)
-        : (placeholderIndexRef.current + 1) % total;
+      let next = (placeholderIndexRef.current + 1) % total;
       if (total > 1 && next === placeholderIndexRef.current) next = (next + 1) % total;
 
       placeholderOpacity.stopAnimation();
@@ -293,7 +325,8 @@ export function SendWhisperCard({
             {/* ── IDENTITY ── */}
             <View style={styles.identity}>
               <View style={styles.avatarRing}>
-                <Avatar authorId={subject.id} size={52} imageUrl={subject.avatar_url} />
+                {/* h-14 w-14 on the web sheet is 56pt. */}
+                <Avatar authorId={subject.id} size={56} imageUrl={subject.avatar_url} />
               </View>
               <View style={styles.identityText}>
                 <View style={styles.identityNameRow}>
@@ -324,6 +357,7 @@ export function SendWhisperCard({
             {/* ── WRITE BOX ── */}
             <View style={styles.fieldWrap}>
               <SparkTextInput
+                ref={fieldRef}
                 value={message}
                 onChangeText={setMessage}
                 placeholder=""
@@ -340,17 +374,29 @@ export function SendWhisperCard({
                   {ANON_MESSAGE_SUGGESTIONS[placeholderIndex]}
                 </Animated.Text>
               ) : null}
+              {/* The dice is a feature, not a decoration: clearly visible, and a
+                  tap TYPES a suggestion into the box (the web behaviour). */}
               <Pressable
-                onPress={() => {
-                  vibrate("tap");
-                  rotatePlaceholder(true);
-                }}
-                style={styles.diceButton}
-                hitSlop={6}
+                onPress={rollSuggestion}
+                style={({ pressed }) => [styles.diceButton, pressed && styles.diceButtonPressed]}
+                hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Random suggestion"
+                accessibilityLabel="Insert a random suggestion"
               >
-                <Ionicons name="dice-outline" size={16} color={COLORS.violet} />
+                <Animated.View
+                  style={{
+                    transform: [
+                      {
+                        rotate: diceWiggle.interpolate({
+                          inputRange: [0, 0.25, 0.5, 0.75, 1],
+                          outputRange: ["0deg", "-15deg", "14deg", "-8deg", "0deg"],
+                        }),
+                      },
+                    ],
+                  }}
+                >
+                  <Ionicons name="dice" size={17} color={COLORS.violet} />
+                </Animated.View>
               </Pressable>
             </View>
 
@@ -364,7 +410,7 @@ export function SendWhisperCard({
               </View>
             ) : (
               <Pressable style={styles.attach} onPress={() => void pickImage()} accessibilityRole="button" accessibilityLabel="Attach an image">
-                <Ionicons name="image-outline" size={18} color={COLORS.muted} />
+                <Ionicons name="image-outline" size={20} color={COLORS.muted} />
                 <Text style={styles.attachText}>Attach an image (optional)</Text>
                 {uploading ? <Spinner size="small" color={COLORS.cyan} /> : null}
               </Pressable>
@@ -476,7 +522,15 @@ export function SendWhisperSheet({
           pointerEvents="box-none"
         >
           <KeyboardShift ownsModal active={visible} style={styles.centerWrap}>
+          {/*
+            The width here MATTERS: the modal chain (KeyboardShift centres its
+            child) shrink-wraps a width-less ScrollView to the card's intrinsic
+            content, which is why the pop-up used to collapse into a tall,
+            narrow strip. `width: 100%` pins the scroll area to the screen, and
+            `centerScroll` caps the card at the web sheet's max-w-lg.
+          */}
           <ScrollView
+            style={styles.fillWidth}
             contentContainerStyle={styles.centerScroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -562,9 +616,15 @@ const makeStyles = () =>
   StyleSheet.create({
     overlay: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.44)" : "rgba(22,23,44,0.18)" },
     centerWrap: { flex: 1 },
+    fillWidth: { width: "100%" },
     centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },
 
+    /* The web sheet is Modal size="lg" (max-w-lg, 512px) with 20px chrome on a
+       phone — an exact port of that is a full-bleed card capped at 512. */
     card: {
+      width: "100%",
+      maxWidth: 512,
+      alignSelf: "center",
       borderRadius: 28,
       borderWidth: 1,
       borderColor: GLASS.card.border,
@@ -572,93 +632,102 @@ const makeStyles = () =>
       ...CARD_SHADOW,
     },
     cardInner: {
-      padding: 16,
-      gap: 10,
+      padding: 20,
+      gap: 14,
       backgroundColor: GLASS.card.bg,
     },
 
-    identity: { flexDirection: "row", alignItems: "center", gap: 12 },
+    identity: { flexDirection: "row", alignItems: "center", gap: 14 },
     avatarRing: {
       borderRadius: 30,
       borderWidth: 2,
-      borderColor: COLORS.violet,
+      /* The web ring is the accent purple at 55%, no glow. */
+      borderColor: "rgba(139,92,246,0.55)",
       overflow: "hidden",
     },
-    identityText: { flex: 1, gap: 1, minWidth: 0 },
+    identityText: { flex: 1, gap: 2, minWidth: 0 },
     identityNameRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
-    identityName: { color: COLORS.text, fontSize: 20, fontWeight: "800", flexShrink: 1 },
-    identityHandle: { color: COLORS.violet, fontSize: 13, fontWeight: "600" },
+    identityName: { color: COLORS.text, fontSize: 21, fontWeight: "700", letterSpacing: -0.2, flexShrink: 1 },
+    identityHandle: { color: COLORS.violet, fontSize: 13.5, fontWeight: "500" },
     close: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 15 },
 
-    bio: { color: COLORS.text, fontSize: 14, lineHeight: 20 },
-    label: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
+    bio: { color: COLORS.text, fontSize: 14.5, lineHeight: 21 },
+    label: { color: COLORS.muted, fontSize: 14, fontWeight: "400" },
 
     fieldWrap: {
       position: "relative",
-      borderRadius: 18,
+      /* rounded-2xl on the web write box is 16pt of corner. */
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: GLASS.border,
       backgroundColor: GLASS.buttonSecondary.bg,
       overflow: "hidden",
     },
     field: {
-      minHeight: 132,
-      padding: 14,
-      paddingRight: 52,
+      /* The web textarea is min-h-[168px] with p-4 / pr-12. */
+      minHeight: 168,
+      paddingTop: 16,
+      paddingBottom: 16,
+      paddingLeft: 16,
+      paddingRight: 56,
       color: COLORS.text,
-      fontSize: 15,
-      lineHeight: 21,
+      fontSize: 16,
+      lineHeight: 24,
       textAlignVertical: "top",
     },
     fieldPlaceholder: {
       position: "absolute",
-      top: 14,
-      left: 14,
-      right: 52,
+      top: 16,
+      left: 16,
+      right: 56,
       color: COLORS.violet,
-      opacity: 0.48,
+      opacity: 0.45,
       fontSize: 13,
       fontStyle: "italic",
       lineHeight: 19,
     },
+    /* A visible button, like the site: violet film, violet hairline, bottom-3
+       right-3 of the box. Tapping it types a suggestion, it does not just jog
+       the placeholder. */
     diceButton: {
       position: "absolute",
-      right: 10,
-      bottom: 10,
-      width: 30,
-      height: 30,
-      borderRadius: 15,
+      right: 12,
+      bottom: 12,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: GLASS.buttonSecondary.bg,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.16)" : "rgba(109,63,224,0.12)",
       borderWidth: 1,
-      borderColor: GLASS.border,
+      borderColor: "rgba(139,92,246,0.32)",
     },
+    diceButtonPressed: { opacity: 0.85 },
 
-    imageRow: { alignSelf: "flex-start" },
-    imageThumb: { width: 96, height: 96, borderRadius: 16 },
-    imageRemove: { position: "absolute", top: -8, right: -8 },
+    imageRow: { alignSelf: "stretch", position: "relative" },
+    imageThumb: { width: "100%", height: 180, borderRadius: 16 },
+    imageRemove: { position: "absolute", top: 8, right: 8, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 12 },
 
     attach: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      borderRadius: 18,
+      borderRadius: 16,
       borderWidth: 1,
       borderStyle: "dashed",
       borderColor: GLASS.borderStrong,
-      paddingVertical: 14,
+      paddingVertical: 16,
     },
-    attachText: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
+    attachText: { color: COLORS.muted, fontSize: 14, fontWeight: "400" },
 
     sendPill: {
       borderRadius: 999,
       overflow: "hidden",
     },
-    sendPress: { paddingVertical: 15, alignItems: "center", justifyContent: "center" },
-    sendText: { color: COLORS.contrast, fontSize: 15.5, fontWeight: "800" },
-    sendNote: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 17, textAlign: "center" },
+    sendPress: { paddingVertical: 16, alignItems: "center", justifyContent: "center" },
+    sendText: { color: COLORS.contrast, fontSize: 16, fontWeight: "700" },
+    sendNote: { color: COLORS.subtle, fontSize: 12, lineHeight: 17, textAlign: "center" },
 
     done: { alignItems: "center", gap: 10, paddingVertical: 8 },
     doneMark: {
