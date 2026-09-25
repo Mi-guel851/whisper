@@ -5,13 +5,14 @@ import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 
+import { GradientText } from "@/components/GradientText";
 import { BLUR_METHOD } from "@/lib/blur";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
 
 /**
  * YOUR WHISPER LINK — the share card, ported from the web's `LinkCard`.
@@ -94,8 +95,8 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
 
         <View style={styles.actions}>
           <Pressable style={styles.copyBtn} onPress={() => void copyLink()} disabled={!link} accessibilityRole="button" accessibilityLabel="Copy whisper link">
-            <Ionicons name={copied ? "checkmark" : "copy-outline"} size={15} color={COLORS.text} />
-            <Text style={styles.copyText}>{copied ? "Copied" : "Copy"}</Text>
+            <Ionicons name={copied ? "checkmark" : "copy-outline"} size={15} color={GRADIENT_TEXT[0]} />
+            <GradientText style={styles.copyText}>{copied ? "Copied" : "Copy"}</GradientText>
           </Pressable>
           <Pressable style={styles.shareBtn} onPress={() => void shareLink()} disabled={!link} accessibilityRole="button" accessibilityLabel="Share whisper link">
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
@@ -139,8 +140,8 @@ const makeStyles = () =>
       height: 46,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: GLASS.buttonSecondary.border,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",

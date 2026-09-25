@@ -4,7 +4,7 @@ import { TextInput, type TextInputProps } from "react-native";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitTypingSpark } from "@/lib/typingSparks";
 import { AUTH } from "./tokens";
-import { COLORS, GLASS } from "@/lib/theme";
+import { COLORS, FLAT_TEXT, GLASS } from "@/lib/theme";
 
 /**
  * Drop-in TextInput for the few native composers that intentionally do not use
@@ -34,6 +34,7 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
     <TextInput
       {...props}
       ref={setRefs}
+      style={[props.style, FLAT_TEXT]}
       secureTextEntry={secureTextEntry}
       selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
       cursorColor={COLORS.text}

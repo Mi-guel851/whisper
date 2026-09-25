@@ -1,66 +1,101 @@
+import { useIsFocused } from "@react-navigation/native";
 import { usePathname } from "expo-router";
-import React from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { WhispersAi } from "@/components/WhispersAi";
+import { WhispersAiLauncher } from "@/components/WhispersAiLauncher";
 import { useSession } from "@/lib/session";
 import { TAB_BAR_SPACE } from "@/lib/theme";
 
 /**
- * The one app-wide Whispers AI launcher — the native twin of the web's
- * `<WhispersAiAssistant />` mounted once in `app/layout.tsx`.
- *
- * It renders for signed-in users only and follows the web's
- * `assistantHiddenOn` list: off the launch / auth / setup screens, off public
- * `/u/…` profiles, and off live conversations and calls where a floating
- * sparkle would sit on the composer. The compose modal is excluded for the
- * same reason. Everywhere else it is simply there — no screen has to remember
- * to mount it.
- *
- * Over the tab bar it lifts clear of the dock; on the feed it lifts further so
- * it never stacks on the compose "+" that shares the corner.
+ * The panel is mounted once at the root and keeps its transcript across routes.
+ * Native-stack screens can cover root siblings, so the actual button belongs
+ * inside each screen's `screenLayout` instead of next to the navigator. Only
+ * the focused, signed-in screen renders it; all buttons open the same panel.
  */
+const OpenAssistantContext = createContext<(() => void) | null>(null);
+
 const HIDDEN_EXACT = new Set([
-  "/",
-  "/index",
-  "/login",
-  "/signup",
-  "/forgot-password",
-  "/setup",
-  "/complete-profile",
-  "/banned",
-  "/choose-platform",
-  "/create-whisper",
-  "/conversation",
-  "/call",
-  "/picker-test",
+  "/", "/index", "/login", "/signup", "/forgot-password", "/onboarding",
+  "/setup", "/complete-profile", "/banned", "/choose-platform",
+  "/create-whisper", "/conversation", "/call", "/picker-test",
 ]);
-
 const HIDDEN_PREFIXES = ["/(auth)", "/u/", "/chat/", "/call/"];
-
-/** Routes whose screens draw the bottom tab dock. */
 const TAB_ROUTES = new Set(["/feed", "/discover", "/dms", "/notifications", "/profile", "/(tabs)"]);
 
-export function assistantHiddenOn(pathname: string | null): boolean {
-  if (!pathname) return true;
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "").toLowerCase() : pathname;
-  if (HIDDEN_EXACT.has(path)) return true;
-  return HIDDEN_PREFIXES.some((prefix) => path.startsWith(prefix));
+function normalizedPath(pathname: string | null): string {
+  if (!pathname) return "";
+  return pathname.length > 1 ? pathname.replace(/\/+$/, "").toLowerCase() : pathname;
 }
 
-export function GlobalWhispersAi() {
+/** Follow the web's signed-out and full-screen-composer exclusions. */
+export function assistantHiddenOn(pathname: string | null): boolean {
+  const path = normalizedPath(pathname);
+  return !path || HIDDEN_EXACT.has(path) || HIDDEN_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+// Never send route params, usernames or conversation IDs to the AI. These
+// fixed labels mirror the web page-context vocabulary; unknown pages send {}.
+const PAGE_CONTEXT: Record<string, string> = {
+  "/feed": "feed", "/discover": "discover", "/dms": "chats",
+  "/notifications": "whispers", "/profile": "profile", "/u": "profile",
+  "/coins": "coins", "/premium": "coins", "/wallet": "coins",
+  "/friends": "friends", "/analytics": "analytics", "/saved": "feed",
+  "/appearance": "appearance", "/settings": "settings",
+  "/feedback": "support", "/contact-support": "support",
+  "/community-guidelines": "support", "/privacy": "settings", "/terms": "settings",
+};
+
+export function GlobalWhispersAiProvider({ children }: { children: React.ReactNode }) {
   const { userId } = useSession();
   const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const active = Boolean(userId) && !assistantHiddenOn(pathname);
+  const openAssistant = useCallback(() => setOpen(true), []);
 
-  if (!userId || assistantHiddenOn(pathname)) return null;
+  useEffect(() => {
+    if (!active) setOpen(false);
+  }, [active]);
 
-  const path = pathname.replace(/\/+$/, "").toLowerCase();
+  const path = normalizedPath(pathname).replace(/^\/\(tabs\)/, "") || "/feed";
+  return (
+    <OpenAssistantContext.Provider value={openAssistant}>
+      {children}
+      {userId ? (
+        <WhispersAi
+          key={userId}
+          showLauncher={false}
+          open={open && active}
+          onOpenChange={setOpen}
+          contextPage={PAGE_CONTEXT[path]}
+        />
+      ) : null}
+    </OpenAssistantContext.Provider>
+  );
+}
+
+/** Rendered inside each root native-stack screen, above its tab bar/content. */
+export function GlobalWhispersAiScreen({ children }: { children: React.ReactElement }) {
+  const { userId } = useSession();
+  const pathname = usePathname();
+  const focused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const openAssistant = useContext(OpenAssistantContext);
+  const path = normalizedPath(pathname);
   const onTabs = TAB_ROUTES.has(path) || path.startsWith("/(tabs)");
   const onFeed = path === "/feed" || path === "/(tabs)/feed" || path === "/(tabs)";
-  /* Profile opens the panel from its own account menu, so the corner stays
-     free there — exactly as before. */
-  if (path === "/profile" || path === "/(tabs)/profile") return null;
+  const bottomOffset = onFeed ? TAB_BAR_SPACE + 64 : onTabs ? TAB_BAR_SPACE + 16 : Math.max(24, insets.bottom + 16);
 
-  const bottomOffset = onFeed ? TAB_BAR_SPACE + 64 : onTabs ? TAB_BAR_SPACE + 16 : 24;
-
-  return <WhispersAi bottomOffset={bottomOffset} />;
+  return (
+    <View style={styles.screen}>
+      {children}
+      {focused && userId && openAssistant && !assistantHiddenOn(pathname) ? (
+        <WhispersAiLauncher bottomOffset={bottomOffset} onOpen={openAssistant} />
+      ) : null}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({ screen: { flex: 1 } });

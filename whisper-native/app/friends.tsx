@@ -13,6 +13,7 @@ import FriendRequestsCard from "@/components/friends/FriendRequestsCard";
 import OnlineNowRail from "@/components/friends/OnlineNowRail";
 import { VerifiedBadge } from "@/components/profile/CoverBanner";
 import { GradientButton } from "@/components/GradientButton";
+import { GradientText } from "@/components/GradientText";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
 import { GhostMark } from "@/components/Logo";
@@ -48,7 +49,7 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { CARD_SHADOW, COLORS, GLASS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { CARD_SHADOW, COLORS, GLASS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 
@@ -727,8 +728,8 @@ export default function Friends() {
             accessibilityRole="button"
             accessibilityLabel="Invite someone to Whisper"
           >
-            <Ionicons name="person-add-outline" size={15} color={COLORS.text} />
-            <Text style={styles.inviteText}>Invite</Text>
+            <Ionicons name="person-add-outline" size={15} color={GRADIENT_COLORS[0]} />
+            <GradientText style={styles.inviteText}>Invite</GradientText>
           </Pressable>
           {myBlocked.length > 0 ? (
             <Pressable
@@ -750,7 +751,7 @@ export default function Friends() {
 
         <View style={styles.heroIdentity}>
           <LinearGradient
-            colors={["#7C3AED", "#A855F7", "#DB2777"]}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.heroIcon}
@@ -777,8 +778,8 @@ export default function Friends() {
               accessibilityState={{ selected: tab === stat.tab }}
             >
               <View style={[styles.statDot, { backgroundColor: stat.color }]} />
-              <Text style={styles.statValue}>{stat.value}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>{stat.label}</Text>
+              <GradientText style={styles.statValue}>{String(stat.value)}</GradientText>
+              <GradientText style={styles.statLabel} numberOfLines={1}>{stat.label}</GradientText>
             </Pressable>
           ))}
         </View>
@@ -825,18 +826,22 @@ export default function Friends() {
               >
                 {on ? (
                   <LinearGradient
-                    colors={["#7C3AED", "#DB2777"]}
+                    colors={GRADIENT_COLORS}
                     start={{ x: 0, y: 0.5 }}
                     end={{ x: 1, y: 0.5 }}
                     style={styles.tabGradient}
                   />
                 ) : null}
-                <Ionicons name={icon} size={14} color={on ? "#ffffff" : COLORS.subtle} />
-                <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
+                <Ionicons name={icon} size={14} color={on ? COLORS.contrast : COLORS.subtle} />
+                {on ? (
+                  <Text style={[styles.tabLabel, styles.tabLabelOn]} numberOfLines={1}>{label}</Text>
+                ) : (
+                  <GradientText style={styles.tabLabel} numberOfLines={1}>{label}</GradientText>
+                )}
                 {key === "requests" && requestCount > 0 ? (
-                  <View style={styles.tabBadge}>
+                  <LinearGradient colors={GRADIENT_COLORS} style={styles.tabBadge}>
                     <Text style={styles.tabBadgeText}>{requestCount}</Text>
-                  </View>
+                  </LinearGradient>
                 ) : null}
               </Pressable>
             );
@@ -868,7 +873,7 @@ export default function Friends() {
                 accessibilityRole="button"
                 accessibilityLabel={manageMode ? "Done managing friends" : "Manage friends"}
               >
-                <Text style={styles.manageText}>{manageMode ? "Done" : "Manage"}</Text>
+                <GradientText style={styles.manageText}>{manageMode ? "Done" : "Manage"}</GradientText>
               </Pressable>
             ) : null}
           </View>
@@ -891,7 +896,7 @@ export default function Friends() {
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  <Text style={[styles.filterText, selected && styles.filterTextOn]}>{option.label}</Text>
+                  <GradientText style={styles.filterText}>{option.label}</GradientText>
                 </Pressable>
               );
             })}
@@ -958,7 +963,7 @@ export default function Friends() {
                         accessibilityLabel={`Remove ${anonymousDisplayName(item.friend_id)}`}
                       >
                         <Ionicons name="person-remove-outline" size={15} color={COLORS.danger} />
-                        <Text style={styles.removeFriendText}>Remove</Text>
+                        <GradientText style={styles.removeFriendText}>Remove</GradientText>
                       </Pressable>
                     ) : (
                       <View style={styles.friendRowActions}>
@@ -970,7 +975,7 @@ export default function Friends() {
                           accessibilityLabel={`Message ${anonymousDisplayName(item.friend_id)}`}
                         >
                           <LinearGradient
-                            colors={["#A855F7", "#DB2777"]}
+                            colors={GRADIENT_COLORS}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                             style={styles.messageCircleGradient}
@@ -1138,7 +1143,7 @@ export default function Friends() {
                 accessibilityLabel="Find a Match"
               >
                 <Ionicons name="scan-outline" size={15} color={COLORS.cyan} />
-                <Text style={styles.findMatchLinkText}>Find a Match</Text>
+                <GradientText style={styles.findMatchLinkText}>Find a Match</GradientText>
               </Pressable>
             </View>
           }
@@ -1338,7 +1343,7 @@ export default function Friends() {
                     accessibilityLabel={`Add ${anonymousDisplayName(item.id)} as a friend`}
                   >
                     <LinearGradient
-                      colors={["#C54AF2", "#6B68F6"]}
+                      colors={GRADIENT_COLORS}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}
@@ -1540,7 +1545,7 @@ export default function Friends() {
               accessibilityLabel="Manage blocked users"
             >
               <Ionicons name="shield-outline" size={15} color={COLORS.muted} />
-              <Text style={styles.menuFooterText}>Manage blocked users</Text>
+              <GradientText style={styles.menuFooterText}>Manage blocked users</GradientText>
             </Pressable>
           </>
         ) : null}
@@ -1745,7 +1750,7 @@ function FindMatchSection({
       {hasMore ? (
         <Pressable onPress={onScanAgain} style={styles.scanAgain} accessibilityRole="button">
           <Ionicons name="scan-outline" size={15} color={COLORS.cyan} />
-          <Text style={styles.scanAgainText}>Scan again</Text>
+          <GradientText style={styles.scanAgainText}>Scan again</GradientText>
         </Pressable>
       ) : null}
     </BlurView>
@@ -1796,12 +1801,12 @@ function FriendsDock() {
               {item.ghost ? <GhostMark size={21} /> : <Ionicons name={item.icon} size={21} color={item.active ? COLORS.purple : COLORS.muted} />}
               {item.label === "Whispers" && !item.badge ? <View style={styles.dockPersistentDot} /> : null}
               {item.badge ? (
-                <View style={styles.dockBadge}>
+                <LinearGradient colors={GRADIENT_COLORS} style={styles.dockBadge}>
                   <Text style={styles.dockBadgeText}>{item.badge > 9 ? "9+" : item.badge}</Text>
-                </View>
+                </LinearGradient>
               ) : null}
             </View>
-            <Text style={[styles.dockLabel, item.active && styles.dockLabelActive]}>{item.label}</Text>
+            <GradientText style={[styles.dockLabel, !item.active && styles.dockLabelIdle]}>{item.label}</GradientText>
             {item.active ? <View style={styles.dockActiveLine} /> : null}
           </Pressable>
         ))}
@@ -1843,9 +1848,9 @@ const makeStyles = () => {
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.1)" : GLASS.buttonSecondary.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
   inviteButton: {
     height: 38,
@@ -1854,11 +1859,11 @@ const makeStyles = () => {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: isDark ? "rgba(139,92,246,0.12)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(168,85,247,0.32)" : GLASS.border,
+    borderColor: GRADIENT_COLORS[0],
   },
-  inviteText: { color: COLORS.text, fontSize: 12.5, fontWeight: "800" },
+  inviteText: { fontSize: 12.5, fontWeight: "800" },
   heroBlockedButton: {
     width: 39,
     height: 39,
@@ -1895,7 +1900,7 @@ const makeStyles = () => {
     borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
   },
   statChipActive: { backgroundColor: "rgba(139,92,246,0.14)", borderColor: "rgba(168,85,247,0.45)" },
-  statDot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  statDot: { width: 7, height: 7, borderRadius: 4 },
   statValue: { color: COLORS.text, fontSize: 13.5, lineHeight: 16, fontWeight: "800" },
   statLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
   controlDeck: {
@@ -1934,7 +1939,7 @@ const makeStyles = () => {
   tabOn: { paddingHorizontal: 14 },
   tabGradient: { ...StyleSheet.absoluteFillObject, borderRadius: 999 },
   tabLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "700" },
-  tabLabelOn: { color: COLORS.text },
+  tabLabelOn: { color: COLORS.contrast },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 10, paddingHorizontal: 2 },
   sectionTitleWrap: { flexDirection: "row", alignItems: "baseline", gap: 8, flex: 1, minWidth: 0 },
   sectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
@@ -1951,13 +1956,12 @@ const makeStyles = () => {
     alignItems: "center",
     paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
-  filterPillOn: { backgroundColor: "rgba(168,85,247,0.14)", borderColor: "rgba(168,85,247,0.4)" },
-  filterText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
-  filterTextOn: { color: COLORS.text },
+  filterPillOn: { borderColor: GRADIENT_COLORS[0] },
+  filterText: { fontSize: 11, fontWeight: "700" },
   filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
   filterDotOn: { backgroundColor: COLORS.success },
   friendScroll: { flex: 1, minHeight: 0 },
@@ -2021,12 +2025,12 @@ const makeStyles = () => {
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
-  removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: COLORS.dangerSoft },
-  removeFriendText: { color: COLORS.danger, fontSize: 11.5, fontWeight: "800" },
+  removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: GLASS.buttonSecondary.bg },
+  removeFriendText: { fontSize: 11.5, fontWeight: "800" },
   rosterEmpty: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 9 },
   rosterEmptyIcon: { width: 49, height: 49, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   rosterEmptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
@@ -2037,12 +2041,12 @@ const makeStyles = () => {
   dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center", position: "relative" },
   dockItemActive: { backgroundColor: "rgba(139,92,246,0.05)" },
   dockIconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
-  dockLabel: { marginTop: 2, color: COLORS.muted, fontSize: 9.5, fontWeight: "700" },
-  dockLabelActive: { color: COLORS.purple },
+  dockLabel: { marginTop: 2, fontSize: 9.5, fontWeight: "700" },
+  dockLabelIdle: { opacity: 0.7 },
   dockActiveLine: { position: "absolute", bottom: 5, width: 27, height: 3, borderRadius: 2, backgroundColor: COLORS.cyan },
-  dockPersistentDot: { position: "absolute", top: -1, right: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
-  dockBadge: { position: "absolute", top: -7, right: -8, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.pink, borderWidth: 1, borderColor: COLORS.background },
-  dockBadgeText: { color: COLORS.text, fontSize: 8, fontWeight: "900" },
+  dockPersistentDot: { position: "absolute", top: -1, right: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: GRADIENT_COLORS[1] },
+  dockBadge: { position: "absolute", top: -7, right: -8, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.background },
+  dockBadgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
   tabBadge: {
     minWidth: 16,
     height: 16,
@@ -2050,7 +2054,6 @@ const makeStyles = () => {
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.cyan,
   },
   tabBadgeText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
 
@@ -2123,7 +2126,7 @@ const makeStyles = () => {
   activeHeaderTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
   activeHeaderSub: { color: COLORS.muted, fontSize: 12, fontWeight: "700", marginTop: 2 },
   findMatchLink: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong, backgroundColor: COLORS.cyanSoft },
-  findMatchLinkText: { color: COLORS.cyan, fontSize: 12, fontWeight: "800" },
+  findMatchLinkText: { fontSize: 12, fontWeight: "800" },
   findPeopleHeader: { paddingHorizontal: 2, marginBottom: 2 },
   requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
   requestSectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
@@ -2166,9 +2169,9 @@ const makeStyles = () => {
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
   discoverOnlineDot: { position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.success },
 
@@ -2229,6 +2232,6 @@ const makeStyles = () => {
   matchEmpty: { alignItems: "center", justifyContent: "center", minWidth: 220, gap: 5, paddingVertical: 10 },
   matchEmptyDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", maxWidth: 240 },
   scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
-  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+  scanAgainText: { fontSize: 13, fontWeight: "700" },
   });
 };

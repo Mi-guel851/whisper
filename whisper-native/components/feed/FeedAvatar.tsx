@@ -4,7 +4,8 @@ import { View } from "react-native";
 
 import { generatedAvatarUrl } from "@/lib/identity";
 
-import { CssBoxShadow, CssLinearGradient } from "./cssPaint";
+import { CssLinearGradient } from "./cssPaint";
+import { GRADIENT_COLORS } from "@/lib/theme";
 import { snapBorder, type DrawerTokens } from "./drawerTokens";
 
 /** The ring: `.feed-avatar-ring { padding: 1.5px }`. A padding, so not snapped. */
@@ -35,14 +36,13 @@ export function FeedAvatar({
   const face = inner - 2 * GAP;
   return (
     <View style={{ width: size, height: size }} testID={testID}>
-      {/* `box-shadow: var(--elev-1)` */}
-      <CssBoxShadow shadows={tokens.elev1} width={size} height={size} radius={size / 2} />
+      {/* The account trigger's avatar has a flat native blue-to-purple ring. */}
       <CssLinearGradient
         angle={140}
         radius={size / 2}
         stops={[
-          { offset: 0, color: tokens.accentFrom },
-          { offset: 1, color: tokens.accentTo },
+          { offset: 0, color: GRADIENT_COLORS[0] },
+          { offset: 1, color: GRADIENT_COLORS[1] },
         ]}
       />
       <View

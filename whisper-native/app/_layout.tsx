@@ -31,7 +31,7 @@ import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing"
 import { SessionProvider, useSession } from "@/lib/session";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
-import { GlobalWhispersAi } from "@/components/GlobalWhispersAi";
+import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { GhostMark } from "@/components/Logo";
 
@@ -171,32 +171,32 @@ export default function RootLayout() {
               <SessionProvider>
                 <ToastProvider>
                   <KeyboardShift>
-                  {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
-                  {paystackActive ? (
-                    <PaystackProvider publicKey={paystackKey} currency="NGN">
-                      <RootShell />
-                      <TypingSparks />
-                      <GlobalWhispersAi />
-                      <TermsGate />
-                      <SocialFollowPrompt />
-                      <AppBackToastRegistrar />
-                      <BanGate />
-                      <AnnouncementPrompt />
-                      <CallSessionProvider />
-                    </PaystackProvider>
-                  ) : (
-                    <>
-                      <RootShell />
-                      <TypingSparks />
-                      <GlobalWhispersAi />
-                      <TermsGate />
-                      <SocialFollowPrompt />
-                      <AppBackToastRegistrar />
-                      <BanGate />
-                      <AnnouncementPrompt />
-                      <CallSessionProvider />
-                    </>
-                  )}
+                    <GlobalWhispersAiProvider>
+                      {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
+                      {paystackActive ? (
+                        <PaystackProvider publicKey={paystackKey} currency="NGN">
+                          <RootShell />
+                          <TypingSparks />
+                          <TermsGate />
+                          <SocialFollowPrompt />
+                          <AppBackToastRegistrar />
+                          <BanGate />
+                          <AnnouncementPrompt />
+                          <CallSessionProvider />
+                        </PaystackProvider>
+                      ) : (
+                        <>
+                          <RootShell />
+                          <TypingSparks />
+                          <TermsGate />
+                          <SocialFollowPrompt />
+                          <AppBackToastRegistrar />
+                          <BanGate />
+                          <AnnouncementPrompt />
+                          <CallSessionProvider />
+                        </>
+                      )}
+                    </GlobalWhispersAiProvider>
                   </KeyboardShift>
                 </ToastProvider>
               </SessionProvider>
@@ -206,6 +206,10 @@ export default function RootLayout() {
       </GestureHandlerRootView>
     </RootErrorBoundary>
   );
+}
+
+function screenWithAssistant({ children }: { children: React.ReactElement }) {
+  return <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>;
 }
 
 function RootShell() {
@@ -309,6 +313,7 @@ function RootShell() {
 
   return (
     <Stack
+      screenLayout={screenWithAssistant}
       screenOptions={{
         headerShown: false,
         contentStyle: [rootBackground, styles.content],

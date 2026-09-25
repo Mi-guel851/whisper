@@ -38,7 +38,7 @@ import { Spinner } from "@/components/Spinner";
  */
 
 const DEFAULT_PROMPT = "send me anonymous messages!";
-const DEFAULT_ACCENT = ["#22d3ee", "#8b5cf6", "#ec4899"] as const;
+const DEFAULT_ACCENT = ["#38BDF8", "#6366F1", "#8B5CF6"] as const;
 const STORY_WIDTH = 1080;
 const STORY_HEIGHT = 1920;
 const STORY_PREVIEW_WIDTH = 280;
@@ -512,7 +512,7 @@ const makeStyles = () =>
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
     closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-    glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.background, shadowColor: "#000000", shadowOpacity: GLASS.tint === "dark" ? 0.42 : 0.18, shadowRadius: 30, shadowOffset: { width: 0, height: 20 }, elevation: 12 },
+    glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.background },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
     platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 10, marginTop: 15 },

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /** The discover-page request summary from the web Friends hub. */
 export default function FriendRequestsCard({
@@ -60,11 +60,11 @@ export default function FriendRequestsCard({
         </View>
         <Text style={styles.detail} numberOfLines={2}>{detail}</Text>
       </View>
-      <View style={styles.review}>
+      <LinearGradient colors={GRADIENT_COLORS} style={styles.review}>
         <Ionicons name="person-add-outline" size={14} color={COLORS.contrast} />
         <Text style={styles.reviewText}>Review</Text>
         <Ionicons name="chevron-forward" size={14} color={COLORS.contrast} />
-      </View>
+      </LinearGradient>
     </Pressable>
   );
 }
@@ -91,7 +91,7 @@ const makeStyles = () =>
     copy: { flex: 1, minWidth: 0, gap: 3 },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     title: { color: COLORS.text, fontSize: 13.5, fontWeight: "900" },
-    pulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
+    pulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: GRADIENT_COLORS[1] },
     detail: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16 },
     review: {
       flexDirection: "row",
@@ -100,7 +100,6 @@ const makeStyles = () =>
       paddingHorizontal: 9,
       paddingVertical: 8,
       borderRadius: 999,
-      backgroundColor: COLORS.violet,
     },
     reviewText: { color: COLORS.contrast, fontSize: 11.5, fontWeight: "800" },
   });

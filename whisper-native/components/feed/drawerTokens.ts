@@ -23,16 +23,14 @@ export function snapBorder(width: number): number {
 export const BORDER = snapBorder(1);
 
 /**
- * The website's theme tokens, as the feed drawer and its button use them.
+ * The website's theme tokens, used for the drawer's non-interactive paint.
  *
- * The drawer is a port of the web one — `components/feed/FeedDrawer.tsx`,
- * `FeedDiscovery.tsx` and `FeedQuestionSparks.tsx` in the web app — and has to
- * read the same on both. The native palette in `lib/theme.ts` has drifted from
- * the web tokens (native `muted` is a 60% white where the site uses #7a7a8a,
- * its solid surface is #13131A against #17171e, its gradient is purple→pink
- * where the site's accent runs cyan→violet), so painting the drawer from
- * `COLORS` would put every label, border and icon a shade off the site. These
- * are the literal values of the CSS custom properties in `app/globals.css`
+ * The drawer ports the web's `FeedDrawer`, `FeedDiscovery`, and
+ * `FeedQuestionSparks`. Its body-copy and card colours follow the site while
+ * native buttons, avatar rings and interactive labels deliberately use their
+ * own accessible blue→purple gradient without the web's button shadows.
+ * The native palette differs from the site's muted and surface tokens, so
+ * these literal values still track CSS custom properties in `app/globals.css`
  * (`:root` for dark, `:root[data-theme="light"]` for light), including the
  * `color-mix()` results the browser computes.
  *

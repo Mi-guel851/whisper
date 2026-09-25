@@ -19,13 +19,14 @@ import { GradientText } from "@/components/GradientText";
 import { Screen } from "@/components/Screen";
 import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
-import { FEED_TOPICS, createFeedPost } from "@/lib/feed";
+import { FEED_TOPICS, createFeedPost, sanitizePost } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
+import { emitOwnPost } from "@/lib/ownPosts";
 import { fetchProfile } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
@@ -233,6 +234,10 @@ export default function CreateWhisper() {
 
     vibrate("success");
     showToast(isReply ? "Reply posted" : "Whisper posted", { variant: "success" });
+    /* The web's composer puts the post first in the timeline as it closes; the
+       feed under this screen does the same with the confirmed row. Replies
+       belong to their thread, not the top of the feed. */
+    if (!isReply && result.post) emitOwnPost(sanitizePost(result.post));
     if (userId) void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
 
     router.back();
@@ -389,7 +394,7 @@ export default function CreateWhisper() {
                   style={styles.replaceYes}
                 >
                   <LinearGradient
-                    colors={["#7C3AED", "#DB2777"]}
+                    colors={GRADIENT_COLORS}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.replaceYesFill}
@@ -439,7 +444,7 @@ export default function CreateWhisper() {
                   >
                     {on ? (
                       <LinearGradient
-                        colors={["#7C3AED", "#DB2777"]}
+                        colors={GRADIENT_COLORS}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={styles.topicChipOn}
@@ -575,7 +580,7 @@ export default function CreateWhisper() {
               style={[styles.postHit, postDisabled && styles.disabled]}
             >
               <LinearGradient
-                colors={["#7C3AED", "#DB2777"]}
+                colors={GRADIENT_COLORS}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.postBtn}

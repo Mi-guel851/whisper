@@ -26,7 +26,7 @@ import { useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
 
-import { CssBoxShadow, CssLinearGradient, InsetRim, useBoxSize } from "./cssPaint";
+import { CssLinearGradient, InsetRim } from "./cssPaint";
 import { DrawerText, PressFeedback } from "./drawerPrimitives";
 import {
   BORDER,
@@ -36,22 +36,23 @@ import {
   drawerTokens,
   type DrawerTokens,
 } from "./drawerTokens";
+import { GradientText } from "@/components/GradientText";
+import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
 
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
  *
- * Same panel, same order, same cards, icons and alignment: the identity row
- * and coin balance, "Today's question" (FeedDiscovery), the poll and creator
- * cards, the six destinations and the two quiet account rows. Every size,
- * colour and spacing comes from the web rules in globals.css (named beside
- * each style below), with the site's theme tokens from `drawerTokens.ts`.
+ * The web's content and order remain: the identity row and coin balance,
+ * "Today's question" (FeedDiscovery), poll and creator cards, six destinations
+ * and two quiet account rows. Their non-interactive paint and spacing follow
+ * globals.css via drawerTokens; native controls use matte blue→purple ink.
  *
- * Motion is the site's too: the panel springs in from the left with
- * `spring.gentle` while the scrim fades over 260ms, drags left to dismiss
- * (with the same elastic, distance and velocity thresholds), and swaps the
- * spring for a 140ms tween when the OS asks for reduced motion.
+ * Native-specific geometry/motion: a compact 232pt rail keeps a tappable scrim
+ * visible even on a 320pt phone, and the 140ms slide begins on the opening tap
+ * rather than waiting for the modal's onShow. Swipe-to-dismiss and reduced-motion
+ * behaviour are retained; the web drawer's dimensions and styling stay intact.
  *
  * Deliberately absent, as on the web: a title, a close button, and the
  * compose button (the feed hides its own while the drawer is open).
@@ -80,21 +81,16 @@ const FOOTER_ROWS: readonly NavRow[] = [
 /** `CREATOR_ROUTE` in the web lib/creator.ts. */
 const CREATOR_ROUTE: Route = "/creator";
 
-/** `spring.gentle`, with Framer's rest thresholds for pixel values. */
-const GENTLE = {
-  stiffness: 220,
-  damping: 30,
-  mass: 1,
-  restDisplacementThreshold: 0.5,
-  restSpeedThreshold: 2,
-  reduceMotion: ReduceMotion.Never,
-};
+const ENTER = { duration: 140, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
+const EXIT = { duration: 150, easing: Easing.in(Easing.quad), reduceMotion: ReduceMotion.Never };
+const SCRIM_FADE = { duration: 150, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
 
-/** Reduced motion: `{ duration: 0.14 }`, which Framer eases with `easeInOut`. */
-const REDUCED_PANEL = { duration: 140, easing: Easing.bezier(0.42, 0, 0.58, 1), reduceMotion: ReduceMotion.Never };
-
-/** `tween.base`: the scrim, in and out, reduced motion or not. */
-const SCRIM_FADE = { duration: 260, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
+// The compose FAB is hidden while the drawer is open; its old seat still sets
+// the minimum visible scrim so a thumb can dismiss the drawer on small phones.
+const FAB_RIGHT = 18;
+const FAB_SIZE = 56;
+const DRAWER_MAX_WIDTH = 232;
+const DRAWER_EDGE_GAP = FAB_RIGHT + FAB_SIZE + 36;
 
 /**
  * A drag released short of the threshold settles back the way Framer returns
@@ -121,16 +117,12 @@ const DISMISS_VELOCITY = 420;
  */
 const BADGE_BASELINE_NUDGE = Platform.select({ ios: 1.5, default: 1.2 });
 
-/** `0 1px 6px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)`. */
-const badgeGlow = (tokens: DrawerTokens) => [{ x: 0, y: 1, blur: 6, color: tokens.purple, opacity: 0.35 }];
-
 export function FeedDrawer({
   visible,
   onClose,
   userId,
   question,
   spotlight,
-  onAnswerQuestion,
   onOpenPost,
 }: {
   visible: boolean;
@@ -138,7 +130,6 @@ export function FeedDrawer({
   userId: string | null;
   question: string;
   spotlight: FeedPost | null;
-  onAnswerQuestion?: () => void;
   /**
    * Whisper of the day and Surprise me hand their post here — the web's
    * `focusPost`, which scrolls the feed to it and marks it. Without one, the
@@ -153,13 +144,21 @@ export function FeedDrawer({
   const reducedMotion = useReducedMotion();
   const { showToast } = useToast();
 
-  // `.feed-drawer { width: min(22rem, calc(100vw - 0.75rem)) }`, full width at ≤24rem.
-  const compact = windowWidth <= COMPACT_MAX_WIDTH;
-  const panelWidth = compact ? windowWidth : Math.min(352, windowWidth - 12);
+  // Native-only rail: never cover the compose button's seat / dismissal strip.
+  const panelWidth = Math.max(0, Math.min(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP));
+  // The discovery CTA needs the web's stacked compact layout even on tablets:
+  // this native rail never has the web panel's 384pt for two pills in one row.
+  const compact = panelWidth <= COMPACT_MAX_WIDTH;
 
   const [mounted, setMounted] = useState(visible);
   const mountedRef = useRef(mounted);
   mountedRef.current = mounted;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const finishClose = useCallback(() => {
+    // A queued close callback must not unmount a newly reopened modal.
+    if (!visibleRef.current) setMounted(false);
+  }, []);
   const translateX = useSharedValue(-panelWidth);
   const scrim = useSharedValue(0);
 
@@ -186,47 +185,31 @@ export function FeedDrawer({
   const seenRandom = useRef<string[]>([]);
   const name = useAnonName(userId);
 
-  const entered = useRef(false);
   const enter = useCallback(() => {
-    entered.current = true;
-    translateX.value = reducedMotion ? withTiming(0, REDUCED_PANEL) : withSpring(0, GENTLE);
+    translateX.value = withTiming(0, ENTER);
     scrim.value = withTiming(1, SCRIM_FADE);
-  }, [reducedMotion, scrim, translateX]);
-
-  // The slide starts from the Modal's onShow, so no frame of it is spent
-  // before the modal is on screen. Should a platform not report the show,
-  // start anyway rather than leave the panel parked offscreen.
-  useEffect(() => {
-    if (!mounted || !visible) return;
-    const fallback = setTimeout(() => {
-      if (!entered.current) enter();
-    }, 250);
-    return () => clearTimeout(fallback);
-  }, [mounted, visible, enter]);
+  }, [scrim, translateX]);
 
   useEffect(() => {
     if (visible) {
-      if (mountedRef.current) {
-        // Reopened while still leaving: turn around from where it is.
-        enter();
-      } else {
-        entered.current = false;
+      if (!mountedRef.current) {
         translateX.value = -panelWidth;
         scrim.value = 0;
-        setMounted(true); // `enter` runs from the Modal's onShow
+        setMounted(true);
       }
+      // Kick off the slide on the tap (including reversal during a close).
+      // Waiting for Modal.onShow made the UI feel unresponsive on slower phones.
+      enter();
       return;
     }
     if (!mountedRef.current) return;
     const unmount = (finished?: boolean) => {
       "worklet";
-      if (finished) runOnJS(setMounted)(false);
+      if (finished) runOnJS(finishClose)();
     };
-    translateX.value = reducedMotion
-      ? withTiming(-panelWidth, REDUCED_PANEL, unmount)
-      : withSpring(-panelWidth, GENTLE, unmount);
+    translateX.value = withTiming(-panelWidth, EXIT, unmount);
     scrim.value = withTiming(0, SCRIM_FADE);
-    // Only the open state drives this; width and motion settings are read as they are.
+    // The open state drives this; a mount-state change must not restart it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
@@ -260,11 +243,10 @@ export function FeedDrawer({
   const answer = useCallback(() => {
     vibrate("select");
     requestClose();
-    onAnswerQuestion?.();
     requestAnimationFrame(() =>
       router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } }),
     );
-  }, [onAnswerQuestion, question, requestClose]);
+  }, [question, requestClose]);
 
   const openSpotlight = useCallback(
     (post: FeedPost) => {
@@ -335,7 +317,6 @@ export function FeedDrawer({
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
   const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateX: translateX.value }] }));
-  const [panel, onPanelLayout] = useBoxSize();
 
   if (!mounted) return null;
 
@@ -347,7 +328,6 @@ export function FeedDrawer({
       presentationStyle="overFullScreen"
       statusBarTranslucent
       navigationBarTranslucent
-      onShow={enter}
       onRequestClose={requestClose}
     >
       <GestureHandlerRootView style={styles.layer}>
@@ -367,22 +347,10 @@ export function FeedDrawer({
             accessibilityViewIsModal
             accessibilityLabel="Menu"
             onAccessibilityEscape={requestClose}
-            onLayout={onPanelLayout}
             style={[styles.panel, { width: panelWidth }, panelStyle]}
             testID="panel"
           >
-            {/* `box-shadow: var(--elev-5)` — only the strip past the right edge is ever on screen. */}
-            {panel && !compact ? (
-              <CssBoxShadow
-                shadows={t.elev5}
-                width={panel.width}
-                height={panel.height}
-                radius={0}
-                clip={{ x: panel.width, y: 0, width: 320, height: panel.height }}
-              />
-            ) : null}
-            <View style={[styles.surface, compact && compactStyles.surface]}>
-              {/* `var(--elev-rim)` along the top edge */}
+            <View style={styles.surface}>
               <InsetRim color={t.rim} radius={0} />
               <ScrollView
                 style={styles.scroll}
@@ -494,9 +462,9 @@ export function FeedDrawer({
                       <View testID={`row${index}Icon`}>
                         <LucideIcon name={row.icon} size={19} color={t.textSecondary} />
                       </View>
-                      <DrawerText style={styles.rowLabel} testID={`row${index}Label`}>
+                      <GradientText style={styles.rowLabel} numberOfLines={1} allowFontScaling={false} testID={`row${index}Label`}>
                         {row.label}
-                      </DrawerText>
+                      </GradientText>
                     </PressFeedback>
                   ))}
                 </View>
@@ -516,9 +484,9 @@ export function FeedDrawer({
                       <View testID={`foot${index}Icon`}>
                         <LucideIcon name={row.icon} size={18} color={t.textMuted} />
                       </View>
-                      <DrawerText style={styles.quietLabel} testID={`foot${index}Label`}>
+                      <GradientText style={styles.quietLabel} numberOfLines={1} allowFontScaling={false} testID={`foot${index}Label`}>
                         {row.label}
-                      </DrawerText>
+                      </GradientText>
                     </PressFeedback>
                   ))}
                 </View>
@@ -534,18 +502,14 @@ export function FeedDrawer({
 /** `<OfficialBadge label="Creator" />`: gradient pill, BadgeCheck at stroke 2.6. */
 function CreatorBadge({ tokens }: { tokens: DrawerTokens }) {
   const styles = useStyles(makeStyles);
-  const [size, onLayout] = useBoxSize();
   return (
-    <View style={styles.badge} onLayout={onLayout} testID="badge">
-      {size ? (
-        <CssBoxShadow shadows={badgeGlow(tokens)} width={size.width} height={size.height} radius={size.height / 2} />
-      ) : null}
+    <View style={styles.badge} testID="badge">
       <CssLinearGradient
         angle={135}
         radius="pill"
         stops={[
-          { offset: 0, color: tokens.accentFrom },
-          { offset: 1, color: tokens.accentTo },
+          { offset: 0, color: GRADIENT_COLORS[0] },
+          { offset: 1, color: GRADIENT_COLORS[1] },
         ]}
       />
       {/* In a view, like every icon here, so it stacks above the gradient on every renderer. */}
@@ -595,9 +559,9 @@ function ActionCard({
         <LucideIcon name={icon} size={16} color={iconColor} />
       </View>
       <View style={styles.actionText} testID={`${testID}Text`}>
-        <DrawerText style={styles.actionTitle} testID={`${testID}Title`}>
+        <GradientText style={styles.actionTitle} allowFontScaling={false} testID={`${testID}Title`}>
           {title}
-        </DrawerText>
+        </GradientText>
         <DrawerText style={styles.actionSubtitle} testID={`${testID}Sub`}>
           {subtitle}
         </DrawerText>
@@ -743,8 +707,7 @@ const makeStyles = () => {
   });
 };
 
-/** `@media (max-width: 24rem)`: the panel takes the full width and drops its border. */
+/** On small native screens the narrow rail keeps compact actions tappable. */
 const compactStyles = StyleSheet.create({
-  surface: { borderRightWidth: 0 },
   actionCard: { minHeight: 46 },
 });

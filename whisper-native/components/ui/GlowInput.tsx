@@ -14,7 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { COLORS, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
+import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
 import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitTypingSpark } from "@/lib/typingSparks";
@@ -204,7 +204,7 @@ export function GlowInput({
               selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
               cursorColor={COLORS.text}
               accessibilityLabel={rest.accessibilityLabel ?? label}
-              style={[styles.input, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle]}
+              style={[styles.input, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle, FLAT_TEXT]}
               {...rest}
             />
 

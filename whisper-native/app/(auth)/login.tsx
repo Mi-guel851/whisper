@@ -144,7 +144,7 @@ export default function Login() {
                       hitSlop={8}
                       accessibilityRole="link"
                     >
-                      <Text style={styles.forgotText}>Forgot password?</Text>
+                      <GradientText style={styles.forgotText}>Forgot password?</GradientText>
                     </Pressable>
                   </View>
                 </View>

@@ -3,8 +3,8 @@ import { BLUR_METHOD } from "@/lib/blur";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { GLASS, useStyles } from "@/lib/theme";
-import { AUTH, AUTH_SHADOW } from "./tokens";
+import { FLAT_CONTROL, GLASS, useStyles } from "@/lib/theme";
+import { AUTH } from "./tokens";
 
 /**
  * GLASS CARD — the liquid-glass panel every auth form sits on.
@@ -18,7 +18,7 @@ import { AUTH, AUTH_SHADOW } from "./tokens";
  *   `radial-gradient(circle at 50% 0%, rgba(139,92,246,.16), transparent 60%)`
  *                                                 → glass fill and border only; the violet sheen is retired
  *   the 1px light along the top edge              → the hairline
- *   the card's lift                               → the purple drop shadow
+ *   card separation                               → the fill and a quiet hairline, never a shadow
  *
  * Blur is what makes it read as glass rather than as a dark rectangle, so it is
  * on by default; on the Android versions expo-blur cannot blur, the fill and the
@@ -53,6 +53,7 @@ type GlassCardProps = {
   background?: string;
   borderColor?: string;
   noBorder?: boolean;
+  /** @deprecated Cards have no shadow in either theme. Kept for callers. */
   noShadow?: boolean;
   noBlur?: boolean;
   /** The violet wash at the top of the panel. */
@@ -71,7 +72,6 @@ export function GlassCard({
   background,
   borderColor,
   noBorder = false,
-  noShadow = false,
   noBlur = false,
 }: GlassCardProps) {
   const styles = useStyles(makeStyles);
@@ -83,11 +83,7 @@ export function GlassCard({
 
   return (
     <View
-      style={[
-        !noShadow && (isDark ? AUTH_SHADOW : styles.shadowLight),
-        { borderRadius: radius },
-        style,
-      ]}
+      style={[{ borderRadius: radius }, style, FLAT_CONTROL]}
     >
       <BlurView
         intensity={noBlur ? 0 : intensity}
@@ -125,12 +121,5 @@ const makeStyles = () =>
   StyleSheet.create({
     panel: {
       overflow: "hidden",
-    },
-    shadowLight: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.12,
-      shadowRadius: 18,
-      elevation: 2,
     },
   });

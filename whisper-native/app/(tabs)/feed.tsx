@@ -31,11 +31,13 @@ import Animated, {
 
 import * as Clipboard from "expo-clipboard";
 
+import { GradientText } from "@/components/GradientText";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
+import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { SearchField } from "@/components/Input";
@@ -69,9 +71,9 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import {
   COLORS,
-  FILLS,
   GLASS,
   GRADIENT_COLORS,
+  GRADIENT_TEXT,
   RADIUS,
   TAB_BAR_SPACE,
   useStyles,
@@ -138,6 +140,7 @@ function FeedEmptyPanel({
         }}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
       >
+        <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
         <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
       </Pressable>
     </View>
@@ -201,14 +204,29 @@ export default function Feed() {
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
-  /* The X-style drawer the avatar opens: the feed's own question + spotlight are
-     passed straight in, so nothing refetches on open. The dot shows while the
-     Daily Question is still unanswered and out of sight. */
+  /* The drawer the avatar opens: the feed's own question + spotlight are passed
+     straight in, so nothing refetches on open. */
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [homeOpen, setHomeOpen] = useState(false);
-  const [questionAnswered, setQuestionAnswered] = useState(false);
-  const questionAnsweredUser = useRef<string | null>(null);
-  const discoveryDot = Boolean(spotlight) || !questionAnswered;
+  /* The web's `answeredToday`: whether this user has already answered today's
+     question, so the drawer button only carries a dot while there is genuinely
+     something new behind it. Derived from what is already loaded — no extra
+     query — by looking for one of their own posts on today's question topic
+     since the question rolled over at 00:00 UTC. An answer is in `posts` as
+     soon as it is published (`subscribeOwnPosts`). */
+  const answeredToday = useMemo(() => {
+    if (!userId) return false;
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const cutoff = dayStart.getTime();
+    return posts.some(
+      (post) =>
+        post.author_id === userId &&
+        post.topic === "question" &&
+        new Date(post.created_at).getTime() >= cutoff
+    );
+  }, [posts, userId]);
+  const discoveryDot = Boolean(spotlight) || !answeredToday;
 
   const reducedMotion = useReducedMotion();
   // The web's `FeedFab hidden={drawerOpen}`: the compose button steps out of
@@ -225,30 +243,6 @@ export default function Feed() {
     opacity: 1 - fabHidden.value,
     transform: [{ scale: 1 - 0.15 * fabHidden.value }],
   }));
-
-  useEffect(() => {
-    if (questionAnsweredUser.current !== userId) {
-      questionAnsweredUser.current = userId;
-      setQuestionAnswered(false);
-    }
-    if (!userId) return;
-
-    const dayStart = new Date();
-    dayStart.setUTCHours(0, 0, 0, 0);
-    const cutoff = dayStart.getTime();
-    if (posts.some(
-      (post) =>
-        post.author_id === userId &&
-        post.topic === "question" &&
-        new Date(post.created_at).getTime() >= cutoff
-    )) {
-      setQuestionAnswered(true);
-    }
-  }, [posts, userId]);
-
-  const markQuestionAnswered = useCallback(() => {
-    if (userId) setQuestionAnswered(true);
-  }, [userId]);
 
   const query = useMemo(() => ({ sort, topic, search: search.trim() }), [sort, topic, search]);
   const filtering = Boolean(topic || search.trim());
@@ -323,6 +317,17 @@ export default function Feed() {
     focusRetries.current = 0;
     requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
   }, [focusTarget, posts]);
+
+  // A whisper the user just published goes first in the timeline, where the
+  // web's composer puts it. No scroll: the web leaves the reader where they are.
+  useEffect(
+    () =>
+      subscribeOwnPosts((post) => {
+        applyRows([post], false, true);
+        void markSaved([post]);
+      }),
+    [applyRows, markSaved],
+  );
 
   const load = useCallback(async (options: { reset?: boolean } = {}) => {
     const reset = options.reset ?? true;
@@ -504,7 +509,7 @@ export default function Feed() {
             <Ionicons
               name={resolvedTheme === "dark" ? "sunny-outline" : "moon-outline"}
               size={18}
-              color={COLORS.text}
+              color={GRADIENT_TEXT[0]}
             />
           </Pressable>
           <Pressable
@@ -521,7 +526,7 @@ export default function Feed() {
               pressed && { opacity: 0.82, transform: [{ scale: 0.94 }] },
             ]}
           >
-            <Text allowFontScaling={false} style={[styles.searchLabel, searchOpen && styles.searchLabelActive]}>Search</Text>
+            <GradientText allowFontScaling={false} style={styles.searchLabel}>Search</GradientText>
           </Pressable>
         </View>
       </View>
@@ -733,11 +738,9 @@ export default function Feed() {
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
-          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
-            <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
-              <Ionicons name="add" size={24} color={COLORS.contrast} />
-            </LinearGradient>
-          </BlurView>
+          <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
+            <Ionicons name="add" size={24} color={COLORS.contrast} />
+          </LinearGradient>
         </Pressable>
       </Animated.View>
       </View>
@@ -749,7 +752,6 @@ export default function Feed() {
         userId={userId}
         question={dailyQuestion}
         spotlight={spotlight}
-        onAnswerQuestion={markQuestionAnswered}
         onOpenPost={focusPost}
       />
 
@@ -934,7 +936,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: FILLS[1],
+    backgroundColor: COLORS.card,
   },
   searchControl: {
     height: 32,
@@ -943,16 +945,12 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: FILLS[1],
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
     zIndex: 2,
   },
-  searchControlActive: {
-    backgroundColor: "rgba(139,92,246,0.16)",
-    borderColor: "rgba(139,92,246,0.38)",
-  },
-  searchLabel: { color: COLORS.textSoft, fontSize: 12, fontWeight: "800" },
-  searchLabelActive: { color: COLORS.purple },
+  searchControlActive: { borderColor: GRADIENT_COLORS[0] },
+  searchLabel: { fontSize: 12, fontWeight: "800" },
   searchWrap: { paddingHorizontal: 16, marginTop: 10, marginBottom: 2 },
   search: { backgroundColor: GLASS.card.bg, borderRadius: RADIUS.pill },
   tabsWrap: {
@@ -1001,11 +999,6 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: `${COLORS.purple}1C`,
     borderWidth: 1,
     borderColor: `${COLORS.purple}38`,
-    shadowColor: "#000000",
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
   },
   emptyMedallionGlow: {
     position: "absolute",
@@ -1040,15 +1033,9 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.purple,
-    /* No coloured drop shadow — dark-theme text must not pick up a halo. */
-    shadowColor: "#000000",
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    // The static blue/purple fill is a child, never a shadowed button layer.
   },
-  emptyCtaText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  emptyCtaText: { color: COLORS.contrast, fontSize: 13, fontWeight: "700" },
   emptyCtaPressed: { transform: [{ scale: 0.97 }] },
   spotlight: { paddingHorizontal: 16, marginBottom: 16 },
   spotlightBorder: { borderRadius: RADIUS.xl, padding: 1 },
@@ -1112,6 +1099,5 @@ const makeStyles = () => StyleSheet.create({
   publicHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   viewAll: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "800" },
   fabPrimary: { width: 48, height: 48, borderRadius: 24, overflow: "hidden" },
-  fabBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.card.bg },
-  fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", opacity: 0.9 },
+  fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
 });

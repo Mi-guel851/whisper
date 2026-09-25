@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -24,11 +23,9 @@ import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "reac
 
 import { Avatar } from "@/components/Avatar";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
-import { SoftGlow } from "@/components/discover/SoftGlow";
-import { GlassCard } from "@/components/GlassCard";
+import { GradientText } from "@/components/GradientText";
 import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
-import { BLUR_METHOD } from "@/lib/blur";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
@@ -36,16 +33,16 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_TEXT, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
 /**
  * Discover — native copy of the web hub (`app/discover/page.tsx`).
  *
  * Same blocks, same hrefs, same Lucide marks, same 16px page inset. The three
- * featured tiles are glass panes (the web's `HeroTileCard`), not gradient
- * billboards. Section icons sit naked beside the label. "See all" is a purple
- * text link, not a pill. People cards carry the scalloped verification seal
+ * featured tiles keep the web's geometry but use matte, opaque surfaces
+ * instead of frosted or glowing button faces. Section icons sit naked beside the label.
+ * "See all" is a blue-to-purple text link, not a pill. People cards carry the scalloped verification seal
  * and a real mutual count.
  */
 
@@ -120,7 +117,7 @@ const HERO_TILES: HeroTile[] = [
     title: "Public Feed",
     desc: "Whispers from across Whisper.",
     icon: "newspaper",
-    accent: "#EC4899",
+    accent: "#A78BFA",
   },
 ];
 
@@ -138,15 +135,9 @@ const LEGAL_ROWS: LegalRow[] = [
   { href: "/terms", label: "Terms of Service", desc: "Read the app terms", icon: "file-text", tint: "#38bdf8" },
 ];
 
-/** `--theme-accent-from` → `--theme-accent-purple`, both themes. */
+/** The native-only sky-blue → purple control ramp, in both themes. */
 function accentRamp(): [string, string] {
-  const from = COLORS.cyan;
-  const purple = GLASS.tint === "light" ? COLORS.violet : COLORS.purple;
-  return [from, purple];
-}
-
-function accentPurple(): string {
-  return GLASS.tint === "light" ? COLORS.violet : COLORS.purple;
+  return GRADIENT_COLORS;
 }
 
 function pageTokens() {
@@ -156,11 +147,6 @@ function pageTokens() {
     fill1: dark ? "rgba(255,255,255,0.04)" : "rgba(22,23,44,0.035)",
     fill2: dark ? "rgba(255,255,255,0.07)" : "rgba(22,23,44,0.06)",
     hairline: dark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.1)",
-    tileFilm: dark ? "rgba(17,17,24,0.82)" : "rgba(255,255,255,0.84)",
-    tileBorder: dark ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.11)",
-    tileGloss: (dark
-      ? ["rgba(255,255,255,0.13)", "rgba(255,255,255,0.02)"]
-      : ["rgba(255,255,255,0.95)", "rgba(255,255,255,0.32)"]) as [string, string],
     rowFill: dark ? "rgba(15,15,21,0.58)" : "rgba(255,255,255,0.68)",
     rowBorder: dark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.09)",
     successSoft: dark ? "rgba(34,197,94,0.12)" : "rgba(18,161,80,0.10)",
@@ -203,7 +189,6 @@ export default function Discover() {
   const { userId } = useSession();
   const tokens = pageTokens();
   const ramp = accentRamp();
-  const purple = accentPurple();
 
   /* Locked to the phone screenshot. A wider device centers the frame; it does
      not grow the tiles, the type, or the buttons. A narrower phone only
@@ -223,7 +208,7 @@ export default function Discover() {
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
-  const ringColors: [string, string, string] = [ramp[0], ramp[1], COLORS.pink];
+  const ringColors: [string, string, string] = [ramp[0], ramp[1], GRADIENT_COLORS[1]];
 
   useFocusEffect(
     useCallback(() => {
@@ -398,8 +383,8 @@ export default function Discover() {
               onPress={() => openHref("/friends?tab=discover")}
               style={({ pressed }) => [styles.seeAll, pressed && styles.pressedLink]}
             >
-              <Text style={[styles.seeAllText, { color: purple }]}>See all</Text>
-              <LucideIcon name="arrow-right" size={13} color={purple} strokeWidth={2.6} />
+              <GradientText style={styles.seeAllText} allowFontScaling={false}>See all</GradientText>
+              <LucideIcon name="arrow-right" size={13} color={GRADIENT_TEXT[0]} strokeWidth={2.6} />
             </Pressable>
           </View>
 
@@ -527,8 +512,7 @@ export default function Discover() {
           )}
         </View>
 
-        {/* ── SUPPORT — web `grid grid-cols-2 gap-3`: fill-1 cards, tint icon
-            squares, a chevron under the label — flat like the web, not glass ── */}
+        {/* ── SUPPORT — web `grid grid-cols-2 gap-3`, as expo glass cards ── */}
         <View style={styles.supportSection}>
           <View style={styles.sectionLabel}>
             <LucideIcon name="headphones" size={15} color={COLORS.subtle} />
@@ -543,16 +527,20 @@ export default function Discover() {
                     accessibilityRole="button"
                     accessibilityLabel={card.label}
                     onPress={() => openHref(card.href)}
-                    style={({ pressed }) => [styles.supportCard, pressed && styles.supportSlotPressed]}
+                    style={({ pressed }) => [styles.supportSlot, pressed && styles.supportSlotPressed]}
                   >
-                    <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
-                      <LucideIcon name={card.icon} size={20} color={card.tint} strokeWidth={2.1} />
-                    </View>
-                    <View style={styles.supportMeta}>
-                      <Text style={styles.supportLabel} numberOfLines={1}>
-                        {card.label}
-                      </Text>
-                      <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.4} />
+                    <View style={styles.supportGlass}>
+                      <View style={styles.supportBody}>
+                        <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
+                          <LucideIcon name={card.icon} size={24} color={card.tint} strokeWidth={2.1} />
+                        </View>
+                        <View style={styles.supportMeta}>
+                          <GradientText style={styles.supportLabel} numberOfLines={1} allowFontScaling={false}>
+                            {card.label}
+                          </GradientText>
+                          <LucideIcon name="chevron-right" size={13} color={COLORS.subtle} strokeWidth={2.4} />
+                        </View>
+                      </View>
                     </View>
                   </Pressable>
                 ))}
@@ -576,28 +564,22 @@ export default function Discover() {
                 onPress={() => openHref(row.href)}
                 style={({ pressed }) => [styles.legalRow, pressed && styles.legalRowPressed]}
               >
-                <GlassCard
-                  level="subtle"
-                  radius={18}
-                  padded={false}
-                  edgeLight={false}
-                  style={styles.legalGlass}
-                >
+                <View style={styles.legalGlass}>
                   <View style={styles.legalInner}>
                     <View style={[styles.legalIcon, { backgroundColor: withAlpha(row.tint, 0.13) }]}>
-                      <LucideIcon name={row.icon} size={18} color={row.tint} strokeWidth={2.1} />
+                      <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
                     </View>
                     <View style={styles.legalText}>
-                      <Text style={styles.legalLabel} numberOfLines={1}>
+                      <GradientText style={styles.legalLabel} numberOfLines={1} allowFontScaling={false}>
                         {row.label}
-                      </Text>
+                      </GradientText>
                       <Text style={styles.legalDesc} numberOfLines={1}>
                         {row.desc}
                       </Text>
                     </View>
-                      <LucideIcon name="chevron-right" size={16} color={COLORS.subtle} strokeWidth={2.4} />
+                    <LucideIcon name="chevron-right" size={14} color={COLORS.subtle} strokeWidth={2.4} />
                   </View>
-                </GlassCard>
+                </View>
               </Pressable>
             ))}
           </View>
@@ -641,16 +623,7 @@ function HeroTileCard({
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).springify().damping(16)}
-      style={[
-        { width: TILE_WIDTH },
-        {
-          shadowColor: "#000000",
-          shadowOpacity: 0.2,
-          shadowRadius: 14,
-          shadowOffset: { width: 0, height: 8 },
-          elevation: 3,
-        },
-      ]}
+      style={{ width: TILE_WIDTH }}
     >
       <Pressable
         accessibilityRole="button"
@@ -659,25 +632,11 @@ function HeroTileCard({
         onPress={() => openHref(tile.href)}
         style={({ pressed }) => [
           styles.featureCard,
-          { width: TILE_WIDTH, backgroundColor: tokens.tileFilm },
+          { width: TILE_WIDTH, backgroundColor: COLORS.card },
           pressed && styles.pressedTile,
         ]}
       >
-        <BlurView
-          intensity={GLASS_LEVELS.medium.blurIntensity}
-          tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
-          style={[styles.featureGlass, { backgroundColor: tokens.tileFilm, borderColor: tokens.tileBorder }]}
-        >
-          <LinearGradient
-            pointerEvents="none"
-            colors={tokens.tileGloss}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0.85, y: 0.85 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <SoftGlow color={tile.accent} size={128} peak={0.34} style={styles.featureGlow} />
-
+        <View style={styles.featureGlass}>
           <View style={styles.featureRow}>
             <View style={styles.featureMain}>
               <View
@@ -693,7 +652,7 @@ function HeroTileCard({
               </View>
               <View style={styles.featureText}>
                 <View style={styles.featureTitleRow}>
-                  <Text style={styles.featureLabel}>{tile.title}</Text>
+                  <GradientText style={styles.featureLabel} numberOfLines={1} allowFontScaling={false}>{tile.title}</GradientText>
                   {badge ? (
                     <View style={styles.featureBadge}>
                       <PulseDot color={COLORS.success} size={6} />
@@ -710,7 +669,7 @@ function HeroTileCard({
               </View>
             </View>
           </View>
-        </BlurView>
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -830,8 +789,9 @@ const makeStyles = () => {
       overflow: "hidden",
       height: TILE_HEIGHT,
       width: TILE_WIDTH,
+      backgroundColor: COLORS.card,
+      borderColor: COLORS.border,
     },
-    featureGlow: { position: "absolute", right: -40, top: -56 },
     featureRow: { flex: 1, flexDirection: "row", alignItems: "flex-start", padding: 16 },
     featureMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 12 },
     featureIcon: {
@@ -1021,62 +981,57 @@ const makeStyles = () => {
     skeletonMeta: { width: 56, height: 12, borderRadius: 999, backgroundColor: tokens.fill2 },
     skeletonButton: { width: "100%", height: 32, borderRadius: 10, backgroundColor: tokens.fill2, marginTop: 4 },
 
-    /* Web: `mt-8` (32) before both lower sections. */
-    supportSection: { marginTop: 32 },
+    supportSection: { marginTop: 24 },
     supportGrid: { gap: 12, paddingHorizontal: PAGE_INSET },
     supportRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-    /* Web support card: plain `fill-1` + hairline, radius 18 — no glass. */
-    supportCard: {
-      flex: 1,
-      minWidth: 0,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: tokens.hairline,
-      backgroundColor: tokens.fill1,
-      padding: 16,
-      gap: 12,
-      alignItems: "flex-start",
-    },
+    supportSlot: { flex: 1, minWidth: 0, borderRadius: 16 },
     supportSlotPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
+    supportGlass: { width: "100%", minHeight: 124, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card },
+    supportBody: {
+      width: "100%",
+      minHeight: 124,
+      padding: 16,
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
     supportIcon: {
-      /* Web: h-[44px] w-[44px] rounded-[12px] with a 20px mark. */
-      width: 44,
-      height: 44,
+      width: 48,
+      height: 48,
       borderRadius: 12,
       alignItems: "center",
       justifyContent: "center",
     },
-    supportMeta: { gap: 12, alignSelf: "stretch", alignItems: "flex-start" },
+    supportMeta: { gap: 6, alignSelf: "stretch" },
     supportLabel: {
       color: COLORS.text,
-      fontSize: 13,
-      fontWeight: "700",
+      fontSize: 15,
+      fontWeight: "600",
       letterSpacing: -0.15,
     },
 
-    legalSection: { marginTop: 32 },
-    /* Web `gap-2.5` between the two legal rows. */
-    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 10 },
-    legalRow: { alignSelf: "stretch", borderRadius: 18 },
+    legalSection: { marginTop: 24 },
+    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 8 },
+    legalRow: { alignSelf: "stretch", borderRadius: 14 },
     legalRowPressed: { opacity: 0.88 },
-    legalGlass: { width: "100%" },
+    legalGlass: { width: "100%", borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card },
     legalInner: {
       width: "100%",
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
       padding: 16,
+      minHeight: 76,
     },
     legalIcon: {
-      /* Web: h-10 w-10 (40) rounded-[12px] with an 18px mark. */
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       borderRadius: 12,
       alignItems: "center",
       justifyContent: "center",
     },
     legalText: { flex: 1, minWidth: 0, gap: 2 },
-    legalLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    legalLabel: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
     legalDesc: { color: COLORS.muted, fontSize: 12, fontWeight: "400" },
 
     footer: {

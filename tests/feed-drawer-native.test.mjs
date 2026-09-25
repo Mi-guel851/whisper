@@ -7,23 +7,23 @@
  * Copies drift silently when the original changes, so each copied value is
  * checked against its source here:
  *
- *   1. the theme tokens the drawer paints with equal the CSS custom properties
- *      in globals.css, both themes, including the elevation shadows, the rim
- *      and the discovery card's color-mix border;
- *   2. the scrim is the web's native-shell scrim;
+ *   1. shared theme tokens still match globals.css, both themes; native button
+ *      paint deliberately uses its own blue→purple ink, without button glow;
+ *   2. the scrim matches the web's native-shell scrim, but the Expo rail is
+ *      narrower and opens on tap rather than matching the web's 22rem spring;
  *   3. the rows, their order, icons and destinations match the web's
  *      PRIMARY_ROWS / FOOTER_ROWS, and the footer group follows the nav
  *      directly, as it does on the web (margin-top: auto in a block container);
  *   4. the sparks' slots — position, size, colour, delay, glyphs — match;
  *   5. every Lucide glyph the port draws is lucide-react's own path data;
- *   6. the motion constants — spring.gentle, the drag elastic and dismiss
- *      thresholds, spring.bouncy for the die — match;
+ *   6. native entry starts promptly with a 140ms tween, while drag/dismiss
+ *      thresholds and the die's pressed animation still match the web;
  *   7. the copy matches, nothing the web drawer does not have (a title, a
  *      close button, the compose button) has crept back in, Surprise me draws
  *      from the same pool the same way, and Whisper of the day and Surprise
  *      me put the reader on the post in the feed with the web's highlight;
- *   8. the button that opens the drawer is the web top bar's account button:
- *      the same generated avatar and ring, glyph, dot, size and press.
+ *   8. the account button keeps the web's generated avatar, glyph, ring and
+ *      press geometry, but native flattens its shadow and paints the dot blue.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -189,7 +189,17 @@ console.log("the scrim and the panel");
 
 const nativeScrim = css.match(/\[data-native="true"\] \.feed-drawer-scrim \{[^}]*background: rgb\(0 0 0 \/ ([\d.]+)\)/);
 ok("the scrim is the web's native-shell scrim", nativeScrim && sameColor(nativeTokens.match(/DRAWER_SCRIM = "([^"]+)"/)[1], `rgba(0, 0, 0, ${nativeScrim[1]})`));
-ok("the panel is 22rem, full width at ≤24rem", /width: min\(22rem, calc\(100vw - 0\.75rem\)\)/.test(css) && /Math\.min\(352, windowWidth - 12\)/.test(nativeDrawer) && /COMPACT_MAX_WIDTH = 384/.test(nativeTokens) && /@media \(max-width: 24rem\)/.test(css));
+// Web geometry stays untouched. Expo always leaves a reachable dismissal strip
+// instead of taking over a narrow phone (e.g. 210pt panel at 320pt width).
+ok("web is 22rem; native caps the panel at 232pt with at least 110pt of scrim",
+  /width: min\(22rem, calc\(100vw - 0\.75rem\)\)/.test(css) &&
+  /@media \(max-width: 24rem\)/.test(css) &&
+  /const DRAWER_MAX_WIDTH = 232;/.test(nativeDrawer) &&
+  /const FAB_RIGHT = 18;/.test(nativeDrawer) && /const FAB_SIZE = 56;/.test(nativeDrawer) &&
+  /const DRAWER_EDGE_GAP = FAB_RIGHT \+ FAB_SIZE \+ 36;/.test(nativeDrawer) &&
+  /const panelWidth = Math\.max\(0, Math\.min\(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP\)\);/.test(nativeDrawer) &&
+  /const compact = panelWidth <= COMPACT_MAX_WIDTH;/.test(nativeDrawer) &&
+  /COMPACT_MAX_WIDTH = 384/.test(nativeTokens));
 
 /* ------------------------------------------------------------------------ */
 console.log("the same rows, in the same order, to the same places");
@@ -272,8 +282,11 @@ for (const name of glyphNames) {
 /* ------------------------------------------------------------------------ */
 console.log("the motion");
 
-const gentle = webMotion.match(/gentle: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
-ok("the panel springs with spring.gentle", gentle && new RegExp(`stiffness: ${gentle[1]},\\s*damping: ${gentle[2]},\\s*mass: ${gentle[3]},`).test(nativeDrawer));
+ok("Expo's 140ms entry starts on the opening tap, not Modal.onShow",
+  /const ENTER = \{ duration: 140,/.test(nativeDrawer) &&
+  /translateX\.value = withTiming\(0, ENTER\);/.test(nativeDrawer) &&
+  /if \(visible\) \{[\s\S]*?setMounted\(true\);[\s\S]*?enter\(\);/.test(nativeDrawer) &&
+  !/onShow=\{enter\}/.test(nativeDrawer));
 const bouncy = webMotion.match(/bouncy: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
 ok("the die turns with spring.bouncy", bouncy && new RegExp(`stiffness: ${bouncy[1]}, damping: ${bouncy[2]}, mass: ${bouncy[3]}`).test(nativeDiscovery));
 const drag = webDrawer.match(/dragElastic=\{\{ left: ([\d.]+), right: 0 \}\}[\s\S]*?info\.offset\.x < -(\d+) \|\| info\.velocity\.x < -(\d+)/);
@@ -284,7 +297,10 @@ ok(
     new RegExp(`DISMISS_DISTANCE = ${drag[2]};`).test(nativeDrawer) &&
     new RegExp(`DISMISS_VELOCITY = ${drag[3]};`).test(nativeDrawer),
 );
-ok("reduced motion: the web's 0.14s tween", /reducedMotion \? \{ duration: 0\.14 \} : spring\.gentle/.test(webDrawer) && /REDUCED_PANEL = \{ duration: 140,/.test(nativeDrawer));
+ok("reduced motion uses a short tween on both; native drag is disabled",
+  /reducedMotion \? \{ duration: 0\.14 \} : spring\.gentle/.test(webDrawer) &&
+  /const ENTER = \{ duration: 140,/.test(nativeDrawer) &&
+  /Gesture\.Pan\(\)\s*\.enabled\(!reducedMotion\)/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */
 console.log("the copy, and nothing extra");
@@ -344,6 +360,30 @@ ok(
   /className="feed-drawer-scrim"\s+initial=\{\{ opacity: 0 \}\}\s+animate=\{\{ opacity: 1 \}\}\s+exit=\{\{ opacity: 0 \}\}\s+transition=\{tween\.base\}\s+onClick=\{onClose\}\s+\/>/.test(webDrawer) &&
     /accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s*>\s*<Pressable style=\{StyleSheet\.absoluteFill\} onPress=\{requestClose\} accessible=\{false\} \/>/.test(nativeDrawer),
 );
+const nativeCompose = read("whisper-native/app/create-whisper.tsx");
+const answeredRule = (src, me) =>
+  new RegExp(
+    `if \\(!${me}\\) return false;\\s*const dayStart = new Date\\(\\);\\s*dayStart\\.setUTCHours\\(0, 0, 0, 0\\);\\s*const cutoff = dayStart\\.getTime\\(\\);\\s*` +
+      `return posts\\.some\\(\\s*\\(post\\) =>\\s*post\\.author_id === ${me} &&\\s*post\\.topic === "question" &&\\s*new Date\\(post\\.created_at\\)\\.getTime\\(\\) >= cutoff\\s*\\);`,
+  ).test(src);
+ok(
+  "the drawer button's dot is the web's answeredToday, worked out from the loaded posts",
+  answeredRule(webPage, "myId") && answeredRule(nativeFeed, "userId") &&
+    /hasDiscovery=\{Boolean\(spotlight\) \|\| !answeredToday\}/.test(webPage) &&
+    /const discoveryDot = Boolean\(spotlight\) \|\| !answeredToday;/.test(nativeFeed) &&
+    !/markQuestionAnswered|onAnswerQuestion=\{/.test(nativeFeed),
+);
+ok(
+  "a published whisper goes first in the timeline, as the web's composer puts it",
+  /setRootOrder\(\(current\) => \[tempIdValue, \.\.\.current\]\);/.test(webPage) &&
+    /if \(!isReply && result\.post\) emitOwnPost\(sanitizePost\(result\.post\)\);/.test(nativeCompose) &&
+    /subscribeOwnPosts\(\(post\) => \{\s*applyRows\(\[post\], false, true\);/.test(nativeFeed),
+);
+ok(
+  "a fresh row is kept the way the web's sanitize keeps it",
+  /delete copy\.image_path;\s*copy\.has_image = row\.has_image \?\? Boolean\(row\.image_preview\);/.test(webPage) &&
+    /delete copy\.image_path;\s*copy\.has_image = row\.has_image \?\? Boolean\(row\.image_preview\);/.test(nativeFeedLib),
+);
 ok("no compose button, close button or title in the native drawer", !/Write a whisper/.test(nativeDrawer) && !/name="x"|"close"/i.test(nativeDrawer) && !/Ionicons/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */
@@ -367,10 +407,12 @@ ok(
     !/imageUrl|avatar_url/.test(nativeAvatar + nativeButton),
 );
 ok(
-  "the avatar ring: 1.5px of the 140deg accent, a 1.5px card-coloured gap",
-  /padding: 1\.5px;/.test(ring) && /linear-gradient\(140deg, var\(--theme-accent-from\), var\(--theme-accent-to\)\)/.test(ring) && /box-shadow: var\(--elev-1\)/.test(ring) &&
+  "avatar: web-sized ring and gap, but native uses a flat blue→purple ramp without its web shadow",
+  /padding: 1\.5px;/.test(ring) && /linear-gradient\(140deg, var\(--theme-accent-from\), var\(--theme-accent-to\)\)/.test(ring) &&
     /border: 1\.5px solid var\(--theme-card\)/.test(face) &&
-    /const RING = 1\.5;/.test(nativeAvatar) && /const GAP = snapBorder\(1\.5\);/.test(nativeAvatar) && /angle=\{140\}/.test(nativeAvatar) && /shadows=\{tokens\.elev1\}/.test(nativeAvatar),
+    /const RING = 1\.5;/.test(nativeAvatar) && /const GAP = snapBorder\(1\.5\);/.test(nativeAvatar) &&
+    /angle=\{140\}/.test(nativeAvatar) && /color: GRADIENT_COLORS\[0\]/.test(nativeAvatar) &&
+    /color: GRADIENT_COLORS\[1\]/.test(nativeAvatar) && !/CssBoxShadow/.test(nativeAvatar),
 );
 ok(
   "the menu glyph: lucide Menu at 9px, stroke 3.5, surface on text",
@@ -383,12 +425,24 @@ ok(
     /const GLYPH = 14;/.test(nativeButton) && /const GLYPH_RING = 1\.5;/.test(nativeButton) && /right: -2 - /.test(nativeButton) && /bottom: -2 - /.test(nativeButton),
 );
 ok(
-  "the dot: 0.5rem of pink at −1px, ringed 2px in --theme-surface",
-  /top: -1px;/.test(dot) && /right: -1px;/.test(dot) && /height: 0\.5rem;/.test(dot) && /background: var\(--theme-accent-pink\);/.test(dot) && /box-shadow: 0 0 0 2px var\(--theme-surface\);/.test(dot) &&
-    /const DOT = 8;/.test(nativeButton) && /const DOT_RING = 2;/.test(nativeButton) && /top: -1 - DOT_RING,/.test(nativeButton) && /right: -1 - DOT_RING,/.test(nativeButton) && /backgroundColor: t\.pink/.test(nativeButton),
+  "the discovery dot keeps the web's size/placement, but native paints it blue",
+  /top: -1px;/.test(dot) && /right: -1px;/.test(dot) && /height: 0\.5rem;/.test(dot) &&
+    /const DOT = 8;/.test(nativeButton) && /const DOT_RING = 2;/.test(nativeButton) &&
+    /top: -1 - DOT_RING,/.test(nativeButton) && /right: -1 - DOT_RING,/.test(nativeButton) &&
+    /backgroundColor: GRADIENT_COLORS\[0\]/.test(nativeButton),
 );
 ok("\"Open menu\" on both", /aria-label="Open menu"/.test(webTopBar) && /accessibilityLabel="Open menu"/.test(nativeButton));
 ok("the feed opens the drawer from this button", /<FeedDrawerButton\b/.test(nativeFeed) && /onPress=\{\(\) => setDrawerVisible\(true\)\}/.test(nativeFeed));
 
-console.log(failures === 0 ? "FEED DRAWER PARITY GUARDS PASSED" : `${failures} GUARD(S) FAILED`);
+const nativeAnswer = nativeDiscovery.slice(nativeDiscovery.indexOf("function AnswerButton"), nativeDiscovery.indexOf("function SurpriseButton"));
+ok("native drawer controls have no painted glow or shadow; the question's decorative sparks stay intact",
+  !/CssBoxShadow|badgeGlow/.test(nativeDrawer + nativeAnswer + nativeAvatar + nativeButton) &&
+  /CssLinearGradient/.test(nativeAnswer) &&
+  /<GradientText style=\{styles\.rowLabel\}/.test(nativeDrawer) &&
+  /<GradientText style=\{styles\.quietLabel\}/.test(nativeDrawer) &&
+  /<GradientText style=\{styles\.actionTitle\}/.test(nativeDrawer) &&
+  /<GradientText style=\{styles\.surpriseLabel\}/.test(nativeDiscovery) &&
+  /FeedQuestionSparks tokens=\{t\}/.test(nativeDiscovery));
+
+console.log(failures === 0 ? "FEED DRAWER PARITY GUARDS PASSED (Expo-specific width, speed and matte controls)" : `${failures} GUARD(S) FAILED`);
 if (failures > 0) process.exit(1);
