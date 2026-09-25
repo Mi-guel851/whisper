@@ -33,7 +33,7 @@ import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant 
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
@@ -1039,7 +1039,7 @@ const makeStyles = () =>
 
     /* long-press menu — web InboxChatMenu card (w-48, p-1, min-h-44 rows) */
     menuRoot: { flex: 1 },
-    menuScrim: { backgroundColor: "rgba(0,0,0,0.3)" },
+    menuScrim: { backgroundColor: popupScrim(GLASS.tint === "dark") },
     menuCard: { position: "absolute", borderRadius: 16 },
     menuDepth: { ...StyleSheet.absoluteFillObject, borderRadius: 16, backgroundColor: COLORS.surfaceSolid },
     menuSurface: {

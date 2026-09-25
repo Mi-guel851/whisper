@@ -5,7 +5,7 @@ import { useState } from "react";
 import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { supabase } from "@/lib/supabase";
@@ -129,7 +129,7 @@ const makeStyles = () =>
     },
     scrimShade: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.78)" : "rgba(22,23,44,0.28)",
+      backgroundColor: popupScrim(GLASS.tint === "dark"),
     },
     card: {
       width: "92%",

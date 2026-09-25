@@ -20,7 +20,7 @@ import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -507,7 +507,7 @@ function ShareFrame({
 
 const makeStyles = () =>
   StyleSheet.create({
-    modalRoot: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(6,8,24,0.88)" : "rgba(22,23,44,0.22)" },
+    modalRoot: { flex: 1, backgroundColor: popupScrim(GLASS.tint === "dark") },
     scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.26)" : "rgba(109,63,224,0.12)" },
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },

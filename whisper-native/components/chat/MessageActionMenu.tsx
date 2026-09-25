@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -286,7 +286,7 @@ const makeStyles = () =>
     root: { flex: 1, justifyContent: "flex-end" },
     /* the web context layer dims AND desaturates; blur + this wash is the
        closest native gets. */
-    scrimTint: { backgroundColor: "rgba(8,8,16,0.3)" },
+    scrimTint: { backgroundColor: popupScrim(GLASS.tint === "dark") },
     stack: { width: CARD_WIDTH, maxWidth: "78%", gap: 10, paddingHorizontal: 16, zIndex: 2 },
     clone: { position: "absolute" },
     pillAnchored: { position: "absolute", maxWidth: "78%" },

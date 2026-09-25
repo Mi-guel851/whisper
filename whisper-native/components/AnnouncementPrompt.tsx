@@ -6,7 +6,7 @@ import { router, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -187,7 +187,7 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.52)" : "rgba(22,23,44,0.24)",
+      backgroundColor: popupScrim(GLASS.tint === "dark"),
       alignItems: "center",
       justifyContent: "center",
       padding: 24,

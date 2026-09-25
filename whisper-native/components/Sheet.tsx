@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { SHEET_BLUR_METHOD } from "@/lib/blur";
+import { SHEET_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import React, { useEffect } from "react";
 import {
   Modal,
@@ -118,7 +118,7 @@ export function Sheet({
       <View style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
           <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={SHEET_BLUR_METHOD} style={StyleSheet.absoluteFill} />
-          <View style={[StyleSheet.absoluteFill, isDark ? { backgroundColor: "rgba(2,2,10,0.52)" } : { backgroundColor: "rgba(22,23,44,0.38)" }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: popupScrim(isDark) }]} />
           <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
         </Animated.View>
 

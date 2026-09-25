@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -280,7 +280,7 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
-    backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.62)" : "rgba(22,23,44,0.28)",
+    backgroundColor: popupScrim(GLASS.tint === "dark"),
   },
   card: {
     width: "100%",

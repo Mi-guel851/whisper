@@ -8,7 +8,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
@@ -64,7 +64,9 @@ export function HomeWindow({
     progress.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
   }, [mounted, visible, progress]);
 
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.45 }));
+  /* The global recipe carries the final alpha, so the fade runs 0 → 1 —
+     the old ×0.45 multiplier left the scrim nearly invisible. */
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: (1 - progress.value) * panelWidth }],
   }), [panelWidth]);
@@ -154,7 +156,7 @@ export function HomeWindow({
 const makeStyles = () =>
   StyleSheet.create({
     root: { ...StyleSheet.absoluteFillObject, zIndex: 40 },
-    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
+    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
     panel: {
       position: "absolute",
       top: 0,

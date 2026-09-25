@@ -2,7 +2,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD, POPUP_BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -614,7 +614,7 @@ export function SendWhisperScreen({ username, userId }: { username?: string; use
 
 const makeStyles = () =>
   StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.44)" : "rgba(22,23,44,0.18)" },
+    overlay: { flex: 1, backgroundColor: popupScrim(GLASS.tint === "dark") },
     centerWrap: { flex: 1 },
     fillWidth: { width: "100%" },
     centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },

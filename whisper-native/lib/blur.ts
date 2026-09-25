@@ -1,4 +1,5 @@
 import type { StyleProp, ViewStyle } from "react-native";
+import { Platform } from "react-native";
 
 /**
  * THE ONE BLUR METHOD, FOR EVERY GLASS SURFACE
@@ -61,6 +62,30 @@ export const NAV_BLUR_METHOD = "dimezisBlurView" as const;
 export const SHEET_BLUR_METHOD = "dimezisBlurView" as const;
 export const POPUP_BLUR_METHOD = "dimezisBlurView" as const;
 export const MODAL_BLUR_METHOD = "dimezisBlurView" as const;
+
+/**
+ * THE GLOBAL POPUP SCRIM — the dim every popup backdrop paints over its
+ * BlurView. One recipe, one file, every popup.
+ *
+ * Why the dim matters more than the blur: on Android a React Native Modal is
+ * a separate native window, and the Dimezis engine can only sample its own
+ * window — it cannot blur the app behind the Modal. Inside a Modal the
+ * BlurView therefore contributes almost no opacity on Android, and whatever
+ * dim sits over it IS the backdrop. A 0.2–0.3 dim over a sharp feed reads as
+ * a transparent popup, which is exactly the reported defect.
+ *
+ * So on Android the scrim carries the frosted look on its own (strong enough
+ * that content behind reads as muted glass, never as clear pass-through),
+ * while on iOS — where UIVisualEffectView truly blurs across windows — the
+ * scrim stays lighter and lets the real blur do the work. Either way no
+ * popup can ever render transparent again.
+ */
+export function popupScrim(isDark: boolean): string {
+  if (Platform.OS === "android") {
+    return isDark ? "rgba(2,2,10,0.68)" : "rgba(22,23,44,0.52)";
+  }
+  return isDark ? "rgba(2,2,10,0.52)" : "rgba(22,23,44,0.30)";
+}
 
 /** Blur props merged into any BlurView's spread. */
 export function blurProps(): { experimentalBlurMethod: "none" } {
