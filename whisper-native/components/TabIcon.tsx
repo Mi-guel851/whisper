@@ -33,7 +33,10 @@ export function TabIcon({
   const { on, off } = glyph[name];
 
   /* The web tab's active state is `scale-105` on a 300ms ease; the native
-     read of that is a spring to 1.05 that settles where the CSS lands. */
+     read of that is a spring to 1.05 that settles where the CSS lands. The
+     active colour is `--theme-accent-purple` — the web paints the active icon
+     with `color: var(--theme-accent-purple)`, never with the button ink, so
+     the glyph stays readable on the bar's own surface. */
   const scale = useSharedValue(focused ? 1.05 : 1);
   useEffect(() => {
     scale.value = withSpring(focused ? 1.05 : 1, SPRINGS.smooth);
@@ -46,7 +49,7 @@ export function TabIcon({
       <Ionicons
         name={focused ? on : off}
         size={22}
-        color={focused ? COLORS.contrast : COLORS.muted}
+        color={focused ? COLORS.purple : COLORS.muted}
       />
     </Animated.View>
   );

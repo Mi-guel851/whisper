@@ -1,11 +1,10 @@
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
-import { Gesture, GestureDetector, GestureHandlerRootView, ScrollView } from "react-native-gesture-handler";
+import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   ReduceMotion,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -22,7 +21,7 @@ import { fetchRandomPost } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { fetchProfile } from "@/lib/profile";
-import { useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
 
@@ -36,7 +35,6 @@ import {
   drawerTokens,
   type DrawerTokens,
 } from "./drawerTokens";
-import { GradientText } from "@/components/GradientText";
 import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
@@ -44,15 +42,20 @@ import { FeedDiscovery } from "./FeedDiscovery";
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
  *
- * The web's content and order remain: the identity row and coin balance,
- * "Today's question" (FeedDiscovery), poll and creator cards, six destinations
- * and two quiet account rows. Their non-interactive paint and spacing follow
- * globals.css via drawerTokens; native controls use matte blue→purple ink.
+ * Content, order and paint are the web's: the identity row and coin balance,
+ * "Today's question" (FeedDiscovery), the poll and creator cards, six
+ * destinations and two quiet account rows, all sized from globals.css through
+ * `drawerTokens`, all labels flat ink because the site's are flat
+ * (`.feed-drawer-row { color: var(--theme-text) }`).
  *
- * Native-specific geometry/motion: a compact 232pt rail keeps a tappable scrim
- * visible even on a 320pt phone, and the 140ms slide begins on the opening tap
- * rather than waiting for the modal's onShow. Swipe-to-dismiss and reduced-motion
- * behaviour are retained; the web drawer's dimensions and styling stay intact.
+ * Motion is the web's too. `motion.aside` opens with `spring.gentle` and closes
+ * the same way, dragged only leftwards with 35% elastic; that is `ENTRY_SPRING`
+ * here, on the UI thread, from a panel that is *already mounted*. A drawer is a
+ * thing you tap while the timeline is busy, so nothing may be built in the frame
+ * after the tap: no `Modal` (a native window appearing costs 50–150ms and is why
+ * this panel used to crawl out a third of the way), no mount, no first layout.
+ * `OverlayPortal` hands the always-mounted layer to the tab shell, which is what
+ * the web's `createPortal(…, document.body)` + `z-index: 60` are for.
  *
  * Deliberately absent, as on the web: a title, a close button, and the
  * compose button (the feed hides its own while the drawer is open).
@@ -81,16 +84,35 @@ const FOOTER_ROWS: readonly NavRow[] = [
 /** `CREATOR_ROUTE` in the web lib/creator.ts. */
 const CREATOR_ROUTE: Route = "/creator";
 
-const ENTER = { duration: 140, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
-const EXIT = { duration: 150, easing: Easing.in(Easing.quad), reduceMotion: ReduceMotion.Never };
-const SCRIM_FADE = { duration: 150, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
+/**
+ * `.feed-drawer { width: min(22rem, calc(100vw - 0.75rem)) }` — 352pt, with a
+ * 12pt gutter that stays tappable on the smallest phone. The old native rail
+ * capped itself at 232pt to dodge the compose button's seat; that was the
+ * drawer looking like it had only come out "a quarter of the way", so the panel
+ * is the site's width and the feed's own FAB steps aside for it, as it does on
+ * the web.
+ */
+export const DRAWER_MAX_WIDTH = 352;
+export const DRAWER_EDGE_GAP = 12;
 
-// The compose FAB is hidden while the drawer is open; its old seat still sets
-// the minimum visible scrim so a thumb can dismiss the drawer on small phones.
-const FAB_RIGHT = 18;
-const FAB_SIZE = 56;
-const DRAWER_MAX_WIDTH = 232;
-const DRAWER_EDGE_GAP = FAB_RIGHT + FAB_SIZE + 36;
+/**
+ * `transition={reducedMotion ? { duration: 0.14 } : spring.gentle}` on the web's
+ * `motion.aside` — `stiffness: 220, damping: 30, mass: 1` from lib/motion.ts,
+ * the same spring in both directions so a drawer dismissed by the scrim leaves
+ * the way it came.
+ */
+const ENTRY_SPRING = {
+  stiffness: 220,
+  damping: 30,
+  mass: 1,
+  restDisplacementThreshold: 0.6,
+  restSpeedThreshold: 0.6,
+  reduceMotion: ReduceMotion.Never,
+};
+/** The reduced-motion `{ duration: 0.14 }`. */
+const REDUCED = { duration: 140, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
+/** `transition={tween.base}` on the scrim: 260ms, `--ease-out-quint`. */
+const SCRIM_FADE = { duration: 260, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
 
 /**
  * A drag released short of the threshold settles back the way Framer returns
@@ -144,23 +166,28 @@ export function FeedDrawer({
   const reducedMotion = useReducedMotion();
   const { showToast } = useToast();
 
-  // Native-only rail: never cover the compose button's seat / dismissal strip.
+  // `.feed-drawer { width: min(22rem, calc(100vw − 0.75rem)) }`, exactly.
   const panelWidth = Math.max(0, Math.min(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP));
   // The discovery CTA needs the web's stacked compact layout even on tablets:
   // this native rail never has the web panel's 384pt for two pills in one row.
   const compact = panelWidth <= COMPACT_MAX_WIDTH;
 
-  const [mounted, setMounted] = useState(visible);
-  const mountedRef = useRef(mounted);
-  mountedRef.current = mounted;
-  const visibleRef = useRef(visible);
-  visibleRef.current = visible;
-  const finishClose = useCallback(() => {
-    // A queued close callback must not unmount a newly reopened modal.
-    if (!visibleRef.current) setMounted(false);
-  }, []);
-  const translateX = useSharedValue(-panelWidth);
+  // The panel keeps its shared values between opens, so a tap retargets a
+  // flight instead of starting one: a spring that is interrupted mid-slide
+  // continues from where the finger left it, which is what `AnimatePresence`
+  // plus `dragMomentum={false}` give the web.
+  const slide = useSharedValue(-panelWidth);
   const scrim = useSharedValue(0);
+  /** This swipe only. Rests at 0; combined with `slide` in the panel's style. */
+  const dragOffset = useSharedValue(0);
+
+  // Rotating or resizing a window while the drawer is shut must not leave the
+  // resting place set for the old geometry — that is how a drawer opens
+  // showing a stub of itself.
+  useEffect(() => {
+    if (!visible) slide.value = -panelWidth;
+    dragOffset.value = 0;
+  }, [panelWidth, visible, slide, dragOffset]);
 
   // The feed passes a fresh `onClose` on every render; route every close
   // through one stable function so the gesture and handlers are built once.
@@ -185,32 +212,51 @@ export function FeedDrawer({
   const seenRandom = useRef<string[]>([]);
   const name = useAnonName(userId);
 
-  const enter = useCallback(() => {
-    translateX.value = withTiming(0, ENTER);
-    scrim.value = withTiming(1, SCRIM_FADE);
-  }, [scrim, translateX]);
-
+  /**
+   * Open and close are one animation with two directions. The panel is mounted
+   * and laid out long before the tap, so the frame after `openFeedDrawer()`
+   * is already the frame the spring starts in — no modal window, no mount, no
+   * first layout, which is what makes it feel instant on a slow phone.
+   */
   useEffect(() => {
     if (visible) {
-      if (!mountedRef.current) {
-        translateX.value = -panelWidth;
-        scrim.value = 0;
-        setMounted(true);
-      }
-      // Kick off the slide on the tap (including reversal during a close).
-      // Waiting for Modal.onShow made the UI feel unresponsive on slower phones.
-      enter();
+      slide.value = reducedMotion ? withTiming(0, REDUCED) : withSpring(0, ENTRY_SPRING);
+      scrim.value = withTiming(1, SCRIM_FADE);
       return;
     }
-    if (!mountedRef.current) return;
-    const unmount = (finished?: boolean) => {
-      "worklet";
-      if (finished) runOnJS(finishClose)();
-    };
-    translateX.value = withTiming(-panelWidth, EXIT, unmount);
+    // Closed before it ever opened: nothing to animate back out.
+    if (slide.value === -panelWidth) {
+      scrim.value = 0;
+      return;
+    }
+    slide.value = reducedMotion
+      ? withTiming(-panelWidth, REDUCED)
+      : withSpring(-panelWidth, ENTRY_SPRING);
     scrim.value = withTiming(0, SCRIM_FADE);
-    // The open state drives this; a mount-state change must not restart it.
+    // The open state drives this; nothing else may restart it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  /** Android's Back closes the panel, the way Escape does on the web. */
+  useEffect(() => {
+    if (!visible) return undefined;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      requestClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, requestClose]);
+
+  /**
+   * The card's sparks and live dot run off a shared clock that starts with the
+   * card (`feed-spark-pop` restarts whenever the drawer re-renders the panel on
+   * the web). Keeping the card mounted needs the same restart, so a fresh key
+   * per open gives it one — remounting an already-mounted subtree costs nothing
+   * at the moment of the tap, which is the frame that matters.
+   */
+  const [openId, setOpenId] = useState(0);
+  useEffect(() => {
+    if (visible) setOpenId((id) => id + 1);
   }, [visible]);
 
   useEffect(() => {
@@ -295,6 +341,14 @@ export function FeedDrawer({
   }, [requestClose, showPost, showToast]);
   const onSurprise = useCallback(() => void surprise(), [surprise]);
 
+  /**
+   * `drag="x"` + `dragConstraints={{ left: 0, right: 0 }}` +
+   * `dragElastic={{ left: 0.35, right: 0 }}`: the panel follows the thumb only
+   * left of its resting place, at 35% of the travel, and the swipe is a
+   * *separate* offset from the open/close spring so a release always lands the
+   * panel somewhere sensible (a drawer that drags the slide value itself is a
+   * drawer that can be left standing a quarter of the way out).
+   */
   const pan = useMemo(
     () =>
       Gesture.Pan()
@@ -302,200 +356,199 @@ export function FeedDrawer({
         .activeOffsetX([-10, 10])
         .failOffsetY([-10, 10])
         .onUpdate((event) => {
-          // Only left of its resting place, at the elastic's 35%.
-          translateX.value = Math.min(0, event.translationX) * DRAG_ELASTIC;
+          dragOffset.value = event.translationX < 0 ? event.translationX * DRAG_ELASTIC : 0;
         })
         .onEnd((event) => {
           if (event.translationX < -DISMISS_DISTANCE || event.velocityX < -DISMISS_VELOCITY) {
-            runOnJS(requestClose)();
+            // The close spring starts from where the thumb let go, as Framer's
+            // `dragControls` do when `onDragEnd` calls `close()`.
+            slide.value = slide.value + dragOffset.value;
+            dragOffset.value = 0;
+            requestClose();
           } else {
-            translateX.value = withSpring(0, SNAP_BACK);
+            dragOffset.value = withSpring(0, SNAP_BACK);
           }
         }),
-    [reducedMotion, requestClose, translateX],
+    [reducedMotion, requestClose, slide, dragOffset],
   );
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
-  const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateX: translateX.value }] }));
-
-  if (!mounted) return null;
+  const panelStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: slide.value + dragOffset.value }],
+  }));
 
   return (
-    <Modal
-      transparent
-      visible
-      animationType="none"
-      presentationStyle="overFullScreen"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={requestClose}
-    >
-      <GestureHandlerRootView style={styles.layer}>
-        {/* The web's scrim is a bare `div` a screen reader passes over; closing
-            is Escape — VoiceOver's escape scrub below, and Android's Back or
-            Escape key through `onRequestClose`. */}
-        <Animated.View
-          style={[styles.scrim, scrimStyle]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessible={false} />
-        </Animated.View>
+    // Mounted by the root layout inside `OverlayLayer` (see components/OverlayHost.tsx),
+    // which is the native stand-in for the web's `createPortal(…, document.body)`.
+    <Animated.View pointerEvents={visible ? "auto" : "none"} style={styles.layer}>
+      {/* The web's scrim is a bare `div` a screen reader passes over; closing
+          is Escape — VoiceOver's escape scrub below, and Android's Back, which
+          `BackHandler` routes to the same `requestClose`. */}
+      <Animated.View
+        style={[styles.scrim, scrimStyle]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessible={false} />
+      </Animated.View>
 
-        <GestureDetector gesture={pan}>
-          <Animated.View
-            accessibilityViewIsModal
-            accessibilityLabel="Menu"
-            onAccessibilityEscape={requestClose}
-            style={[styles.panel, { width: panelWidth }, panelStyle]}
-            testID="panel"
-          >
-            <View style={styles.surface}>
-              <InsetRim color={t.rim} radius={0} />
-              <ScrollView
-                style={styles.scroll}
-                contentContainerStyle={{
-                  paddingTop: insets.top + 18,
-                  paddingBottom: insets.bottom + 24,
-                  paddingLeft: Math.max(14, insets.left),
-                  paddingRight: Math.max(14, insets.right),
-                }}
-                showsVerticalScrollIndicator={false}
-              >
-                <View style={styles.head} testID="head">
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          accessibilityViewIsModal={visible}
+          accessibilityElementsHidden={!visible}
+          importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+          accessibilityLabel="Menu"
+          onAccessibilityEscape={requestClose}
+          style={[styles.panel, { width: panelWidth }, panelStyle]}
+          testID="panel"
+        >
+          <View style={styles.surface}>
+            <InsetRim color={t.rim} radius={0} />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={styles.scroll}
+              contentContainerStyle={{
+                paddingTop: insets.top + 18,
+                paddingBottom: insets.bottom + 24,
+                paddingLeft: Math.max(14, insets.left),
+                paddingRight: Math.max(14, insets.right),
+              }}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.head} testID="head">
+                <PressFeedback
+                  accessibilityRole="link"
+                  accessibilityLabel="Open your profile"
+                  pressedBackground={t.fill2}
+                  onPress={() => go("/profile")}
+                  style={styles.identity}
+                  testID="identity"
+                >
+                  <FeedAvatar userId={userId} size={48} tokens={t} testID="avatar" />
+                  <View style={styles.names}>
+                    <View style={styles.nameLine} testID="name">
+                      <DrawerText style={styles.name} numberOfLines={1} testID="nameText">
+                        {name}
+                      </DrawerText>
+                      {creator ? <CreatorBadge tokens={t} /> : null}
+                    </View>
+                    {handle ? (
+                      <DrawerText style={styles.handle} numberOfLines={1} testID="handle">
+                        @{handle}
+                      </DrawerText>
+                    ) : null}
+                  </View>
+                </PressFeedback>
+
+                {/* Real numbers or nothing: the balance shows once it has loaded. */}
+                {coins !== null ? (
                   <PressFeedback
                     accessibilityRole="link"
-                    accessibilityLabel="Open your profile"
+                    accessibilityLabel={`${coins} Whisper ${coins === 1 ? "coin" : "coins"}, open Whisper+`}
                     pressedBackground={t.fill2}
-                    onPress={() => go("/profile")}
-                    style={styles.identity}
-                    testID="identity"
+                    onPress={() => go("/premium")}
+                    style={styles.stats}
+                    testID="stats"
                   >
-                    <FeedAvatar userId={userId} size={48} tokens={t} testID="avatar" />
-                    <View style={styles.names}>
-                      <View style={styles.nameLine} testID="name">
-                        <DrawerText style={styles.name} numberOfLines={1} testID="nameText">
-                          {name}
-                        </DrawerText>
-                        {creator ? <CreatorBadge tokens={t} /> : null}
-                      </View>
-                      {handle ? (
-                        <DrawerText style={styles.handle} numberOfLines={1} testID="handle">
-                          @{handle}
-                        </DrawerText>
-                      ) : null}
+                    <View testID="statsIcon">
+                      <WhisperCoinIcon size={14} />
                     </View>
+                    <DrawerText style={styles.statsValue} testID="statsValue">
+                      {coins}
+                    </DrawerText>
+                    <DrawerText style={styles.statsLabel} testID="statsLabel">
+                      {coins === 1 ? "coin" : "coins"}
+                    </DrawerText>
                   </PressFeedback>
+                ) : null}
+              </View>
 
-                  {/* Real numbers or nothing: the balance shows once it has loaded. */}
-                  {coins !== null ? (
-                    <PressFeedback
-                      accessibilityRole="link"
-                      accessibilityLabel={`${coins} Whisper ${coins === 1 ? "coin" : "coins"}, open Whisper+`}
-                      pressedBackground={t.fill2}
-                      onPress={() => go("/premium")}
-                      style={styles.stats}
-                      testID="stats"
-                    >
-                      <View testID="statsIcon">
-                        <WhisperCoinIcon size={14} />
-                      </View>
-                      <DrawerText style={styles.statsValue} testID="statsValue">
-                        {coins}
-                      </DrawerText>
-                      <DrawerText style={styles.statsLabel} testID="statsLabel">
-                        {coins === 1 ? "coin" : "coins"}
-                      </DrawerText>
-                    </PressFeedback>
-                  ) : null}
-                </View>
+              <View style={styles.discovery} testID="discovery">
+                <FeedDiscovery
+                  key={openId}
+                  question={question}
+                  spotlight={spotlight}
+                  surprising={surprising}
+                  reducedMotion={reducedMotion}
+                  compact={compact}
+                  onAnswerQuestion={answer}
+                  onSurprise={onSurprise}
+                  onOpenSpotlight={openSpotlight}
+                />
+              </View>
 
-                <View style={styles.discovery} testID="discovery">
-                  <FeedDiscovery
-                    question={question}
-                    spotlight={spotlight}
-                    surprising={surprising}
-                    reducedMotion={reducedMotion}
-                    compact={compact}
-                    onAnswerQuestion={answer}
-                    onSurprise={onSurprise}
-                    onOpenSpotlight={openSpotlight}
-                  />
-                </View>
+              <ActionCard
+                tokens={t}
+                compact={compact}
+                icon="bar-chart-3"
+                iconColor={t.purple}
+                title="Start a poll"
+                subtitle="Ask the feed to pick a side"
+                onPress={startPoll}
+                testID="poll"
+              />
 
+              {creator ? (
                 <ActionCard
                   tokens={t}
                   compact={compact}
-                  icon="bar-chart-3"
-                  iconColor={t.purple}
-                  title="Start a poll"
-                  subtitle="Ask the feed to pick a side"
-                  onPress={startPoll}
-                  testID="poll"
+                  icon="megaphone"
+                  iconColor={t.accentFrom}
+                  title="Create official post"
+                  subtitle="Publish an announcement as Whisper"
+                  onPress={() => go(CREATOR_ROUTE)}
+                  testID="official"
+                  link
                 />
+              ) : null}
 
-                {creator ? (
-                  <ActionCard
-                    tokens={t}
-                    compact={compact}
-                    icon="megaphone"
-                    iconColor={t.accentFrom}
-                    title="Create official post"
-                    subtitle="Publish an announcement as Whisper"
-                    onPress={() => go(CREATOR_ROUTE)}
-                    testID="official"
-                    link
-                  />
-                ) : null}
+              <View style={styles.nav} testID="nav">
+                {PRIMARY_ROWS.map((row, index) => (
+                  <PressFeedback
+                    key={row.label}
+                    accessibilityRole="link"
+                    accessibilityLabel={row.label}
+                    pressedBackground={t.fill2}
+                    onPress={() => go(row.route)}
+                    style={styles.row}
+                    testID={`row${index}`}
+                  >
+                    <View testID={`row${index}Icon`}>
+                      <LucideIcon name={row.icon} size={19} color={t.textSecondary} />
+                    </View>
+                    <DrawerText style={styles.rowLabel} numberOfLines={1} testID={`row${index}Label`}>
+                      {row.label}
+                    </DrawerText>
+                  </PressFeedback>
+                ))}
+              </View>
 
-                <View style={styles.nav} testID="nav">
-                  {PRIMARY_ROWS.map((row, index) => (
-                    <PressFeedback
-                      key={row.label}
-                      accessibilityRole="link"
-                      accessibilityLabel={row.label}
-                      pressedBackground={t.fill2}
-                      onPress={() => go(row.route)}
-                      style={styles.row}
-                      testID={`row${index}`}
-                    >
-                      <View testID={`row${index}Icon`}>
-                        <LucideIcon name={row.icon} size={19} color={t.textSecondary} />
-                      </View>
-                      <GradientText style={styles.rowLabel} numberOfLines={1} allowFontScaling={false} testID={`row${index}Label`}>
-                        {row.label}
-                      </GradientText>
-                    </PressFeedback>
-                  ))}
-                </View>
-
-                {/* `margin-top: auto` in a block container is 0: the group follows the nav directly. */}
-                <View style={[styles.nav, styles.footer]} testID="footer">
-                  {FOOTER_ROWS.map((row, index) => (
-                    <PressFeedback
-                      key={row.label}
-                      accessibilityRole="link"
-                      accessibilityLabel={row.label}
-                      pressedBackground={t.fill2}
-                      onPress={() => go(row.route)}
-                      style={[styles.row, styles.quietRow]}
-                      testID={`foot${index}`}
-                    >
-                      <View testID={`foot${index}Icon`}>
-                        <LucideIcon name={row.icon} size={18} color={t.textMuted} />
-                      </View>
-                      <GradientText style={styles.quietLabel} numberOfLines={1} allowFontScaling={false} testID={`foot${index}Label`}>
-                        {row.label}
-                      </GradientText>
-                    </PressFeedback>
-                  ))}
-                </View>
-              </ScrollView>
-            </View>
-          </Animated.View>
-        </GestureDetector>
-      </GestureHandlerRootView>
-    </Modal>
+              {/* `margin-top: auto` in a block container is 0: the group follows the nav directly. */}
+              <View style={[styles.nav, styles.footer]} testID="footer">
+                {FOOTER_ROWS.map((row, index) => (
+                  <PressFeedback
+                    key={row.label}
+                    accessibilityRole="link"
+                    accessibilityLabel={row.label}
+                    pressedBackground={t.fill2}
+                    onPress={() => go(row.route)}
+                    style={[styles.row, styles.quietRow]}
+                    testID={`foot${index}`}
+                  >
+                    <View testID={`foot${index}Icon`}>
+                      <LucideIcon name={row.icon} size={18} color={t.textMuted} />
+                    </View>
+                    <DrawerText style={styles.quietLabel} numberOfLines={1} testID={`foot${index}Label`}>
+                      {row.label}
+                    </DrawerText>
+                  </PressFeedback>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </Animated.View>
   );
 }
 
@@ -514,7 +567,7 @@ function CreatorBadge({ tokens }: { tokens: DrawerTokens }) {
       />
       {/* In a view, like every icon here, so it stacks above the gradient on every renderer. */}
       <View>
-        <LucideIcon name="badge-check" size={12} color={tokens.contrast} strokeWidth={2.6} />
+        <LucideIcon name="badge-check" size={12} color={tokens.brandInk} strokeWidth={2.6} />
       </View>
       <DrawerText style={styles.badgeText}>Creator</DrawerText>
     </View>
@@ -559,9 +612,9 @@ function ActionCard({
         <LucideIcon name={icon} size={16} color={iconColor} />
       </View>
       <View style={styles.actionText} testID={`${testID}Text`}>
-        <GradientText style={styles.actionTitle} allowFontScaling={false} testID={`${testID}Title`}>
+        <DrawerText style={styles.actionTitle} testID={`${testID}Title`}>
           {title}
-        </GradientText>
+        </DrawerText>
         <DrawerText style={styles.actionSubtitle} testID={`${testID}Sub`}>
           {subtitle}
         </DrawerText>
@@ -637,13 +690,14 @@ const makeStyles = () => {
       borderRadius: 9999,
       transform: [{ translateY: BADGE_BASELINE_NUDGE }],
     },
+    // `.official-badge { color: var(--theme-accent-contrast) }` — flat ink on the ramp.
     badgeText: {
       fontSize: 10,
       lineHeight: 12,
       fontWeight: "800",
       letterSpacing: 0.2,
       textTransform: "uppercase",
-      color: t.contrast,
+      color: t.brandInk,
     },
     // `.feed-drawer-handle`
     handle: { fontSize: 13, lineHeight: BODY_LINE, fontWeight: "600", color: t.textMuted },

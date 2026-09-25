@@ -13,8 +13,7 @@ import {
 } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FLAT_CONTROL, FLAT_TEXT, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
-import { GradientText } from "@/components/GradientText";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH } from "./tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -113,9 +112,9 @@ export function AuthButton({
       <View style={[styles.fill, styles.google, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
         {loading ? <Spinner size="small" color={spinnerColor} /> : <GoogleMark size={20} />}
         {!loading ? (
-          <GradientText style={[styles.label, styles.googleLabel]} numberOfLines={1} onLightSurface>
+          <Text style={[styles.label, styles.googleLabel]} numberOfLines={1}>
             {label}
-          </GradientText>
+          </Text>
         ) : null}
       </View>
     ) : variant === "ghost" ? (
@@ -125,9 +124,9 @@ export function AuthButton({
         ) : (
           <>
             {icon ? <Ionicons name={icon} size={17} color={textColor} /> : null}
-            <GradientText style={[styles.label, styles.ghostLabel]} numberOfLines={1}>
+            <Text style={[styles.label, styles.ghostLabel]} numberOfLines={1}>
               {label}
-            </GradientText>
+            </Text>
           </>
         )}
         <Animated.View pointerEvents="none" style={[styles.overlay, { borderRadius: radius, opacity: overlay }]} />
@@ -135,8 +134,8 @@ export function AuthButton({
     ) : (
       <LinearGradient
         colors={inactive ? ["#6B7280", "#4B5563"] : GRADIENT_COLORS}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
+        start={GRADIENT_START}
+        end={GRADIENT_END}
         style={[styles.fill, { height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}
       >
         {loading ? (

@@ -17,18 +17,22 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
-import { GradientText } from "@/components/GradientText";
 
 /**
- * The primary button.
+ * The primary button — `.premium-button.premium-button-primary`.
  *
- * `#22d3ee → #a855f7`, left to right, white bold text, fully rounded — the one
- * button in the app. Three variants, because the app needs exactly three and a
- * fourth would mean a screen had invented its own emphasis:
+ * The web paints it `linear-gradient(135deg, var(--theme-accent-purple),
+ * var(--theme-accent-pink))` with `color: #ffffff`, and that violet→magenta
+ * pair *is* the brand (`--brand-purple` / `--brand-pink`). Native reads the same
+ * two stops from `GRADIENT_COLORS`, so the app and the site carry one gradient,
+ * and the label is flat white rather than gradient ink because the site's is.
  *
- *   primary   the gradient. One per screen wherever possible.
+ * Three variants, because the app needs exactly three and a fourth would mean a
+ * screen had invented its own emphasis:
+ *
+ *   primary   the brand gradient, white ink. One per screen wherever possible.
  *   glass     a solid, matte pill for secondary actions ("Cancel", "Share").
  *   ghost     bare text for tertiary actions inside a card.
  *
@@ -92,15 +96,15 @@ export function GradientButton({
               color={variant === "primary" ? COLORS.contrast : COLORS.text}
             />
           )}
-          {variant === "primary" ? (
-            <Text style={[styles.label, { fontSize: fontSizes[size], color: COLORS.contrast }, FLAT_TEXT]}>
-              {label}
-            </Text>
-          ) : (
-            <GradientText style={[styles.label, { fontSize: fontSizes[size] }]} numberOfLines={1}>
-              {label}
-            </GradientText>
-          )}
+          {/* One label, two inks: `#ffffff` on the brand ramp (the web's
+              `.premium-button-primary { color: #ffffff }`), the theme's own text
+              everywhere else. Never a gradient, in either case. */}
+          <Text
+            numberOfLines={1}
+            style={[styles.label, { fontSize: fontSizes[size], color: variant === "primary" ? COLORS.contrast : COLORS.text }, FLAT_TEXT]}
+          >
+            {label}
+          </Text>
           {iconRight && (
             <Ionicons
               name={iconRight}
@@ -140,10 +144,11 @@ export function GradientButton({
         }}
       >
         {variant === "primary" ? (
+          /* `linear-gradient(135deg, …)`, the web's angle for a button. */
           <LinearGradient
             colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
+            start={GRADIENT_START}
+            end={GRADIENT_END}
             style={styles.gradient}
           >
             <Animated.View style={[styles.overlay, overlayStyle]} />

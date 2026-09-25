@@ -9,7 +9,6 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
-import { GradientText } from "@/components/GradientText";
 import { Screen } from "@/components/Screen";
 import { SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
@@ -270,7 +269,7 @@ export default function Settings() {
                 </View>
                 <View style={styles.themeLabelSlot}>
                   {active ? (
-                    <GradientText style={styles.themeLabel}>{choice.name}</GradientText>
+                    <Text style={styles.themeLabel}>{choice.name}</Text>
                   ) : (
                     <Text style={styles.themeLabel}>{choice.name}</Text>
                   )}

@@ -14,10 +14,9 @@ import Animated, {
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { LucideIcon } from "@/components/icons/Lucide";
-import { GradientText } from "@/components/GradientText";
 import { shareExcerpt } from "@/lib/feed";
 import { formatCount } from "@/lib/formatCount";
-import { GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
+import { GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 import { CssBoxShadow, CssLinearGradient, InsetRim, cssGradientLine, useBoxSize, useSvgId } from "./cssPaint";
@@ -113,6 +112,7 @@ function FeedDiscoveryBase({
         <View style={[styles.actions, compact && compactStyles.actions]} testID="actions">
           <AnswerButton tokens={t} compact={compact} onPress={onAnswerQuestion} />
           <SurpriseButton
+            tokens={t}
             compact={compact}
             surprising={surprising}
             reducedMotion={reducedMotion}
@@ -131,9 +131,9 @@ function FeedDiscoveryBase({
           >
             <View style={styles.spotBadge} testID="spotBadge">
               <View testID="spotIcon">
-                <LucideIcon name="crown" size={12} color={GRADIENT_TEXT[0]} />
+                <LucideIcon name="crown" size={12} color={t.pink} />
               </View>
-              <GradientText style={styles.spotBadgeText} allowFontScaling={false}>Whisper of the day</GradientText>
+              <DrawerText style={styles.spotBadgeText}>Whisper of the day</DrawerText>
             </View>
             <ClampedText text={shareExcerpt(spotlight.body, 120)} style={styles.spotBody} lines={2} testID="spotBody" />
             {heat > 0 ? (
@@ -257,12 +257,15 @@ function AnswerButton({ tokens, compact, onPress }: { tokens: DrawerTokens; comp
   );
 }
 
+/** `.feed-discovery-surprise { color: var(--theme-text-secondary) }` — glyph and label. */
 function SurpriseButton({
+  tokens,
   compact,
   surprising,
   reducedMotion,
   onPress,
 }: {
+  tokens: DrawerTokens;
   compact: boolean;
   surprising: boolean;
   reducedMotion: boolean;
@@ -304,16 +307,16 @@ function SurpriseButton({
     >
       {surprising ? (
         <Animated.View style={spinStyle} testID="surpriseIcon">
-          <LucideIcon name="loader-2" size={14} color={GRADIENT_TEXT[0]} />
+          <LucideIcon name="loader-2" size={14} color={tokens.textSecondary} />
         </Animated.View>
       ) : (
         <Animated.View style={diceStyle} testID="surpriseIcon">
-          <LucideIcon name="dices" size={14} color={GRADIENT_TEXT[0]} />
+          <LucideIcon name="dices" size={14} color={tokens.textSecondary} />
         </Animated.View>
       )}
-      <GradientText style={styles.surpriseLabel} allowFontScaling={false} testID="surpriseLabel">
+      <DrawerText style={styles.surpriseLabel} testID="surpriseLabel">
         Surprise me
-      </GradientText>
+      </DrawerText>
     </PressFeedback>
   );
 }

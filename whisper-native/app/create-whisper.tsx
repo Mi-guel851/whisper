@@ -15,7 +15,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
-import { GradientText } from "@/components/GradientText";
 import { Screen } from "@/components/Screen";
 import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
@@ -379,9 +378,9 @@ export default function CreateWhisper() {
               style={({ pressed }) => [styles.aiWrite, pressed && styles.pressed]}
             >
               <Ionicons name="sparkles" size={12} color="#22d3ee" />
-              <GradientText style={styles.aiWriteText} colors={["#22d3ee", "#a855f7"]}>
+              <Text style={styles.aiWriteText}>
                 AI Write
-              </GradientText>
+              </Text>
             </Pressable>
 
             {showReplaceConfirm ? (

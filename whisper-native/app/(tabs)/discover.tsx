@@ -23,7 +23,6 @@ import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "reac
 
 import { Avatar } from "@/components/Avatar";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
-import { GradientText } from "@/components/GradientText";
 import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
@@ -33,7 +32,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_TEXT, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
 /**
@@ -135,7 +134,8 @@ const LEGAL_ROWS: LegalRow[] = [
   { href: "/terms", label: "Terms of Service", desc: "Read the app terms", icon: "file-text", tint: "#38bdf8" },
 ];
 
-/** The native-only sky-blue → purple control ramp, in both themes. */
+/** The brand ramp — the site's `--theme-accent-purple → --theme-accent-pink`,
+    read at render so a theme flip repaints it. */
 function accentRamp(): [string, string] {
   return GRADIENT_COLORS;
 }
@@ -383,8 +383,8 @@ export default function Discover() {
               onPress={() => openHref("/friends?tab=discover")}
               style={({ pressed }) => [styles.seeAll, pressed && styles.pressedLink]}
             >
-              <GradientText style={styles.seeAllText} allowFontScaling={false}>See all</GradientText>
-              <LucideIcon name="arrow-right" size={13} color={GRADIENT_TEXT[0]} strokeWidth={2.6} />
+              <Text style={styles.seeAllText} allowFontScaling={false}>See all</Text>
+              <LucideIcon name="arrow-right" size={13} color={COLORS.muted} strokeWidth={2.6} />
             </Pressable>
           </View>
 
@@ -535,9 +535,9 @@ export default function Discover() {
                           <LucideIcon name={card.icon} size={24} color={card.tint} strokeWidth={2.1} />
                         </View>
                         <View style={styles.supportMeta}>
-                          <GradientText style={styles.supportLabel} numberOfLines={1} allowFontScaling={false}>
+                          <Text style={styles.supportLabel} numberOfLines={1} allowFontScaling={false}>
                             {card.label}
-                          </GradientText>
+                          </Text>
                           <LucideIcon name="chevron-right" size={13} color={COLORS.subtle} strokeWidth={2.4} />
                         </View>
                       </View>
@@ -570,9 +570,9 @@ export default function Discover() {
                       <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
                     </View>
                     <View style={styles.legalText}>
-                      <GradientText style={styles.legalLabel} numberOfLines={1} allowFontScaling={false}>
+                      <Text style={styles.legalLabel} numberOfLines={1} allowFontScaling={false}>
                         {row.label}
-                      </GradientText>
+                      </Text>
                       <Text style={styles.legalDesc} numberOfLines={1}>
                         {row.desc}
                       </Text>
@@ -652,7 +652,7 @@ function HeroTileCard({
               </View>
               <View style={styles.featureText}>
                 <View style={styles.featureTitleRow}>
-                  <GradientText style={styles.featureLabel} numberOfLines={1} allowFontScaling={false}>{tile.title}</GradientText>
+                  <Text style={styles.featureLabel} numberOfLines={1} allowFontScaling={false}>{tile.title}</Text>
                   {badge ? (
                     <View style={styles.featureBadge}>
                       <PulseDot color={COLORS.success} size={6} />

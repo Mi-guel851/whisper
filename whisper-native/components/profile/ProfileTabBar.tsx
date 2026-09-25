@@ -3,7 +3,6 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
-import { GradientText } from "@/components/GradientText";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
@@ -63,9 +62,9 @@ export function ProfileTabBar({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
           >
-            <GradientText style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
+            <Text style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
               {tab.label}
-            </GradientText>
+            </Text>
           </Pressable>
         );
       })}
@@ -213,8 +212,11 @@ const makeStyles = () =>
       fontSize: 11,
       fontWeight: "600",
     },
+    // The active chip keeps the theme's own ink and only gains weight — the web
+    // never paints a tab label with the ramp.
     tabTextActive: {
       fontWeight: "800",
+      color: COLORS.text,
     },
 
     card: {

@@ -196,8 +196,8 @@ export default function Saved() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            tintColor={COLORS.cyan}
-            colors={[COLORS.cyan, COLORS.purple]}
+            tintColor={COLORS.purple}
+            colors={[...GRADIENT_COLORS] as [string, string]}
             progressBackgroundColor={COLORS.surface}
             onRefresh={() => {
               setRefreshing(true);

@@ -1,7 +1,6 @@
 import { Image } from "expo-image";
 import { StyleSheet, Text, View } from "react-native";
 
-import { GradientText } from "./GradientText";
 import { COLORS, useStyles } from "@/lib/theme";
 
 /**
@@ -36,11 +35,9 @@ export function Logo({
       />
 
       <View style={styles.textColumn}>
-        <GradientText
-          style={[styles.wordmark, compact ? { fontSize: 19 } : { fontSize: 30 }]}
-        >
+        <Text style={[styles.wordmark, compact ? { fontSize: 19 } : { fontSize: 30 }]}>
           Whisper
-        </GradientText>
+        </Text>
 
         {showTagline && (
           <Text style={[styles.tagline, compact && { fontSize: 11 }]}>Anonymous Messaging</Text>

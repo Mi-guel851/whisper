@@ -34,6 +34,9 @@ import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { GhostMark } from "@/components/Logo";
+import { FeedDrawer } from "@/components/feed/FeedDrawer";
+import { OverlayLayer } from "@/components/OverlayHost";
+import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 
 // Keep native splash visible until JS is ready — prevents white flash
 try {
@@ -183,6 +186,7 @@ export default function RootLayout() {
                           <BanGate />
                           <AnnouncementPrompt />
                           <CallSessionProvider />
+                          <FeedDrawerOverlay />
                         </PaystackProvider>
                       ) : (
                         <>
@@ -194,6 +198,7 @@ export default function RootLayout() {
                           <BanGate />
                           <AnnouncementPrompt />
                           <CallSessionProvider />
+                          <FeedDrawerOverlay />
                         </>
                       )}
                     </GlobalWhispersAiProvider>
@@ -205,6 +210,31 @@ export default function RootLayout() {
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </RootErrorBoundary>
+  );
+}
+
+/**
+ * The feed drawer, mounted once at the top of the app.
+ *
+ * This is the native reading of the web's `createPortal(…, document.body)`:
+ * the panel belongs to no screen, so it can cover the bottom navigation and the
+ * timeline at once. It is *always mounted* — `visible` only drives a shared
+ * value now — because a drawer that builds its subtree in the frame after the
+ * tap is a drawer that arrives late and stops half way.
+ */
+function FeedDrawerOverlay() {
+  const { visible, payload } = useFeedDrawer();
+  return (
+    <OverlayLayer>
+      <FeedDrawer
+        visible={visible}
+        onClose={closeFeedDrawer}
+        userId={payload.userId}
+        question={payload.question}
+        spotlight={payload.spotlight}
+        onOpenPost={payload.onOpenPost}
+      />
+    </OverlayLayer>
   );
 }
 

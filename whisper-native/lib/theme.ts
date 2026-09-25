@@ -41,7 +41,10 @@ export interface ThemeColors {
   dangerSoft: string;
   rose: string;
   hoverPink: string;
+  /** Ink on a brand-gradient fill — the web's `--theme-accent-contrast`. */
   contrast: string;
+  /** Ink painted *on* a brand ramp, where the web uses `color: var(--theme-accent-contrast)`. */
+  brandInk: string;
   green400: string;
   emerald500: string;
   teal300: string;
@@ -49,6 +52,36 @@ export interface ThemeColors {
   sky500: string;
   indigo500: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* The brand ramp — one ramp for the web app and this one            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The one brand ramp. The web paints its primary button with
+ * `.premium-button-primary { background: linear-gradient(135deg,
+ * var(--theme-accent-purple), var(--theme-accent-pink)) }` — #8b5cf6 → #ec4899
+ * on the dark theme, #6d3fe0 → #d33d92 on the light one — and that same
+ * violet→magenta pair is `--brand-purple` / `--brand-pink`, the two brand
+ * colours declared at the top of globals.css. Native uses *one* ramp for every
+ * branded surface (buttons, the compose FAB, tab and unread badges, the
+ * avatar ring, accent pills), so the two apps carry the same gradient.
+ */
+export const BRAND_GRADIENT: [string, string] = ["#8B5CF6", "#EC4899"];
+
+/** The light theme's `.premium-button-primary` stops. */
+export const BRAND_GRADIENT_LIGHT: [string, string] = ["#6D3FE0", "#D33D92"];
+
+/**
+ * The only gradient ink allowed on native: the web's `.theme-accent-text` /
+ * landing `.special-text` treatment, `linear-gradient(115deg, from 0%,
+ * purple 52%, pink 100%)` — where a single marketing word is painted with the
+ * ramp. `BRAND_LANDING_GRADIENT` is the landing's darker
+ * `linear-gradient(95deg, #6c3bff, #d946ef 55%, #f97316)`. Everything else the
+ * site renders in a flat colour is flat here too.
+ */
+export const BRAND_INK_GRADIENT = ["#22D3EE", "#8B5CF6", "#EC4899"] as const;
+export const BRAND_LANDING_GRADIENT = ["#6C3BFF", "#D946EF", "#F97316"] as const;
 
 /** Chat surfaces — the conversation screen's own palette, theme-aware. */
 export interface ChatColors {
@@ -108,7 +141,6 @@ export interface Palette {
   doodles: DoodleColors;
   gradient: [string, string];
   gradientPrimary: [string, string];
-  gradientText: [string, string];
 }
 
 /* ------------------------------------------------------------------ */
@@ -146,10 +178,16 @@ export const DARK: Palette = {
     warningSoft: "rgba(245,158,11,0.12)",
     danger: "#EF4444",
     dangerSoft: "rgba(239,68,68,0.12)",
-    rose: "#EC4899",
-    hoverPink: "#F472B6",
-    contrast: "#05050A",
-    green400: "#4ADE80",
+  rose: "#EC4899",
+  hoverPink: "#F472B6",
+  // The web's button ink: `.premium-button-primary { color: #ffffff }` and
+  // `--theme-accent-contrast: #ffffff` in light. Native button labels, badge
+  // counts and button icons all read this, so ink on a brand ramp is white in
+  // both themes — exactly as on the site.
+  contrast: "#FFFFFF",
+  /** Ink painted *on* a brand-gradient badge, where the web uses `--theme-accent-contrast`. */
+  brandInk: "#FFFFFF",
+  green400: "#4ADE80",
     emerald500: "#10B981",
     teal300: "#6EE7B7",
     amber400: "#FBBF24",
@@ -201,10 +239,11 @@ export const DARK: Palette = {
     // An opaque control face; glass remains reserved for non-button surfaces.
     buttonSecondary: { intensity: 0, bg: "#111114", border: "rgba(255,255,255,0.13)" },
   },
-  gradient: ["#38BDF8", "#8B5CF6"],
-  // Expo controls and interactive ink: cool sky blue into purple, never pink.
-  gradientPrimary: ["#38BDF8", "#8B5CF6"],
-  gradientText: ["#7DD3FC", "#A78BFA"],
+  // The one brand ramp: `--theme-accent-from` → `--theme-accent-to`, which is
+  // also what `.premium-button-primary`, `.feed-fab` and the drawer's answer
+  // pill paint themselves with on the web.
+  gradient: BRAND_GRADIENT,
+  gradientPrimary: BRAND_GRADIENT,
 };
 
 /* ------------------------------------------------------------------ */
@@ -245,6 +284,7 @@ export const LIGHT: Palette = {
     rose: "#D33D92",
     hoverPink: "#BD2F7F",
     contrast: "#FFFFFF",
+    brandInk: "#FFFFFF",
     green400: "#12A150",
     emerald500: "#12A150",
     teal300: "#0D74D4",
@@ -296,10 +336,12 @@ export const LIGHT: Palette = {
     sheet: { intensity: 85, bg: "rgba(255,255,255,0.96)", radius: 28 },
     buttonSecondary: { intensity: 0, bg: "#FFFFFF", border: "rgba(22,23,44,0.08)" },
   },
-  gradient: ["#0369A1", "#6D3FE0"],
-  // Darker sky blue meets normal-text contrast with white on light controls.
-  gradientPrimary: ["#0369A1", "#6D3FE0"],
-  gradientText: ["#0369A1", "#6D3FE0"],
+  // The web keeps one accent ramp across both themes: `.premium-button-primary`
+  // is `--theme-accent-purple` → `--theme-accent-pink`, i.e. #6d3fe0 → #d33d92
+  // here, with #ffffff on it. Native uses the site's values rather than
+  // darkening its own copy for light mode.
+  gradient: BRAND_GRADIENT_LIGHT,
+  gradientPrimary: BRAND_GRADIENT_LIGHT,
 };
 
 /* ------------------------------------------------------------------ */
@@ -315,10 +357,24 @@ export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark" | "li
   border: DARK.glass.card.border,
   borderStrong: DARK.colors.borderStrong,
 };
+/** The brand ramp every control fill, badge and accent icon reads from. */
 export let GRADIENT_COLORS: [string, string] = DARK.gradientPrimary;
-export let GRADIENT_TEXT: [string, string] = DARK.gradientText;
+/**
+ * Retired as *ink*: no native text is painted with a ramp any more — the site
+ * only does that for one marketing word, and that one call site reads
+ * `BRAND_INK_GRADIENT` directly. Kept as an alias of the brand ramp so accent
+ * icons (`GRADIENT_TEXT[0]`) follow whatever the buttons do.
+ */
+export let GRADIENT_TEXT: [string, string] = DARK.gradientPrimary;
+/**
+ * The web's `linear-gradient(135deg, …)` — top-left to bottom-right — which is
+ * what every button, pill and badge in the site is painted with. Reading the
+ * ramp across the diagonal instead of horizontally is the difference between
+ * "the web's button" and a different button; expo takes the two corner points
+ * of that line directly.
+ */
 export const GRADIENT_START = { x: 0, y: 0 };
-export const GRADIENT_END = { x: 1, y: 0 };
+export const GRADIENT_END = { x: 1, y: 1 };
 
 export let CHAT: ChatColors = DARK.chat;
 export let BLOBS: BlobColors = DARK.blobs;
@@ -382,7 +438,7 @@ export function applyPalette(palette: Palette): void {
         "rgba(22,23,44,0.14)",
       ];
   GRADIENT_COLORS = palette.gradientPrimary;
-  GRADIENT_TEXT = palette.gradientText;
+  GRADIENT_TEXT = palette.gradientPrimary;
   paletteVersion += 1;
   for (const listener of [...listeners]) listener();
 }

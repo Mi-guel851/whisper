@@ -30,7 +30,7 @@ import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
-import { CARD_SHADOW, COLORS, GLASS, useStyles } from "@/lib/theme";
+import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { fetchProfileVerified } from "@/lib/profile";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
 import { sendWhisper, type SenderContext } from "@/lib/whispers";
@@ -418,9 +418,9 @@ export function SendWhisperCard({
 
             {/* ── GRADIENT PILL ── */}
             <LinearGradient
-              colors={["#22d3ee", "#a855f7"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
+              colors={GRADIENT_COLORS}
+              start={GRADIENT_START}
+              end={GRADIENT_END}
               style={styles.sendPill}
             >
               <Pressable
@@ -726,7 +726,8 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     sendPress: { paddingVertical: 16, alignItems: "center", justifyContent: "center" },
-    sendText: { color: COLORS.contrast, fontSize: 16, fontWeight: "700" },
+    // Flat white ink on the brand ramp — what `.premium-button-primary` says.
+    sendText: { color: COLORS.contrast, fontSize: 16, fontWeight: "700" }, FLAT_TEXT,
     sendNote: { color: COLORS.subtle, fontSize: 12, lineHeight: 17, textAlign: "center" },
 
     done: { alignItems: "center", gap: 10, paddingVertical: 8 },

@@ -179,7 +179,8 @@ const makeStyles = () => StyleSheet.create({
     width: 15,
     height: 15,
     borderRadius: 8,
-    backgroundColor: COLORS.cyan,
+    // `.official-badge`: the brand ramp, not a flat cyan disc.
+    backgroundColor: COLORS.purple,
     alignItems: "center",
     justifyContent: "center",
   },

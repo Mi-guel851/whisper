@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * The old home — the web dashboard's hero, glance stats and whisper link —
@@ -139,7 +139,7 @@ export function HomeWindow({
               }}
               style={({ pressed }) => [styles.promptButton, pressed && { transform: [{ scale: 0.97 }] }]}
             >
-              <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
               <Text style={styles.promptButtonText}>Whisper it</Text>
             </Pressable>
           </View>

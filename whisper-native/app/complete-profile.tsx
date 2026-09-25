@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { Sheet } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
@@ -212,7 +211,7 @@ export default function CompleteProfile() {
           <View style={styles.signedOutMark}>
             <GhostMark size={30} />
           </View>
-          <GradientText style={styles.signedOutWordmark}>Whisper</GradientText>
+          <Text style={styles.signedOutWordmark}>Whisper</Text>
           <Text style={styles.signedOutText}>Sign in to finish setting up your profile.</Text>
           <AuthButton label="Sign in" onPress={() => router.replace("/(auth)/login")} style={styles.signedOutCta} />
         </View>
@@ -230,7 +229,7 @@ export default function CompleteProfile() {
             <View style={styles.mark}>
               <GhostMark size={26} />
             </View>
-            <GradientText style={styles.wordmark}>Whisper</GradientText>
+            <Text style={styles.wordmark}>Whisper</Text>
             <Text style={styles.title}>
               {step === 1 ? "Finish setting up" : "Save your recovery phrase"}
             </Text>

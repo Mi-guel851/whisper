@@ -14,7 +14,6 @@ import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "reac
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "../Avatar";
-import { GradientText } from "../GradientText";
 import { Poll } from "./Poll";
 import { PhotoWhisper } from "./PhotoWhisper";
 import { HIGHLIGHT_RADIUS, PostHighlight } from "./PostHighlight";
@@ -23,7 +22,7 @@ import { formatCount, timeAgo } from "@/lib/format";
 import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
-import { COLORS, FILLS, RADIUS, useStyles, GRADIENT_COLORS, SPRINGS } from "@/lib/theme";
+import { COLORS, FILLS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -210,6 +209,7 @@ export function FeedCard({
             </Text>
             {official ? (
               <View style={styles.official}>
+                <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.officialFill} />
                 <Ionicons name="checkmark" size={10} color={COLORS.contrast} />
                 <Text style={styles.officialText}>Official</Text>
               </View>
@@ -328,7 +328,7 @@ export function FeedCard({
                   </Animated.View>
                   {likeCount > 0 ? (
                     liked ? (
-                      <GradientText style={styles.actionLabel}>{formatCount(likeCount)}</GradientText>
+                      <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>
                     ) : (
                       <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>
                     )
@@ -395,8 +395,8 @@ export function TopicChip({ label, active }: { label: string; active: boolean })
   return (
     <LinearGradient
       colors={active ? GRADIENT_COLORS : [FILLS[1], FILLS[1]]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 0 }}
+      start={GRADIENT_START}
+      end={GRADIENT_END}
       style={styles.topicChipLarge}
     >
       <Text style={[styles.topicChipText, active && { color: COLORS.contrast }]}>{label}</Text>
@@ -438,8 +438,13 @@ const makeStyles = () =>
       paddingHorizontal: 6,
       height: 18,
       borderRadius: RADIUS.pill,
-      backgroundColor: COLORS.cyan,
       flexShrink: 0,
+      overflow: "hidden",
+    },
+    // `.official-badge`: the brand ramp as the pill's fill, white label.
+    officialFill: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: RADIUS.pill,
     },
     officialText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatVerifiedUntil, type VerificationSummary } from "@/screens/profile/AccountOptionsSheet";
 import { Sheet } from "@/components/Sheet";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { vibrate } from "@/lib/haptics";
 
 /**
@@ -44,9 +44,9 @@ export function VerificationStatusSheet({
     <Sheet visible={visible} onClose={onClose} title={title} subtitle={subtitle} scroll={false}>
       <View style={styles.lead}>
         <LinearGradient
-          colors={verified ? ["#22d3ee", "#a855f7"] : ["rgba(245,158,11,0.24)", "rgba(168,85,247,0.24)"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          colors={verified ? GRADIENT_COLORS : ["rgba(245,158,11,0.24)", "rgba(168,85,247,0.24)"]}
+          start={GRADIENT_START}
+          end={GRADIENT_END}
           style={styles.seal}
         >
           <Ionicons
@@ -127,9 +127,9 @@ export function VerificationStatusSheet({
           accessibilityLabel="Open Whisper Coins"
         >
           <LinearGradient
-            colors={["#22d3ee", "#a855f7"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            colors={GRADIENT_COLORS}
+            start={GRADIENT_START}
+            end={GRADIENT_END}
             style={StyleSheet.absoluteFill}
           />
           <Ionicons name="diamond-outline" size={15} color="#ffffff" />

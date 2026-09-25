@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { AccentText } from "@/components/GradientText";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
@@ -15,12 +16,11 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Background } from "@/components/Background";
-import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { EdgeGlow, GlassCard } from "@/components/ui";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * Onboarding — the native port of the web landing page (`app/page.tsx` +
@@ -143,7 +143,15 @@ function HeroWord({ word, index, accent }: { word: string; index: number; accent
 
   return (
     <Animated.View style={style as unknown as StyleProp<ViewStyle>}>
-      {accent ? <GradientText style={styles.headline}>{word}</GradientText> : <Text style={styles.headline}>{word}</Text>}
+      {/* `AnimatedHeading`: five flat words and one painted with the landing's
+          marketing ramp — the web's only gradient text, so the only one here. */}
+      {accent ? (
+        <AccentText landing style={styles.headline}>
+          {word}
+        </AccentText>
+      ) : (
+        <Text style={styles.headline}>{word}</Text>
+      )}
     </Animated.View>
   );
 }
@@ -235,7 +243,7 @@ export default function Onboarding() {
             <View style={styles.navMarkCircle}>
               <GhostMark size={17} />
             </View>
-            <GradientText style={styles.navMark}>Whisper</GradientText>
+            <Text style={styles.navMark}>Whisper</Text>
           </View>
           <View style={styles.navActions}>
             <Pressable
@@ -248,7 +256,7 @@ export default function Onboarding() {
               accessibilityLabel="Login"
               style={({ pressed }) => [styles.navGhost, pressed && styles.ctaPressed]}
             >
-              <GradientText style={styles.navGhostText}>Login</GradientText>
+              <Text style={styles.navGhostText}>Login</Text>
             </Pressable>
             <Pressable
               onPress={start}
@@ -258,8 +266,8 @@ export default function Onboarding() {
             >
               <LinearGradient
                 colors={GRADIENT_COLORS}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
+                start={GRADIENT_START}
+                end={GRADIENT_END}
                 style={styles.navCtaFill}
               >
                 <Text style={styles.navCtaText}>Start</Text>
@@ -297,8 +305,8 @@ export default function Onboarding() {
           >
             <LinearGradient
               colors={GRADIENT_COLORS}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
+              start={GRADIENT_START}
+              end={GRADIENT_END}
               style={styles.primaryCtaFill}
             >
               <Text style={styles.primaryCtaText}>Create My Link</Text>
@@ -313,7 +321,7 @@ export default function Onboarding() {
             style={({ pressed }) => [styles.outlineCta, pressed && styles.ctaPressed]}
           >
             <Ionicons name="play" size={13} color={COLORS.text} />
-            <GradientText style={styles.outlineCtaText}>See how it works</GradientText>
+            <Text style={styles.outlineCtaText}>See how it works</Text>
           </Pressable>
         </View>
 
@@ -371,8 +379,8 @@ export default function Onboarding() {
         <Pressable onPress={start} accessibilityRole="button" style={styles.closing}>
           <LinearGradient
             colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
+            start={GRADIENT_START}
+            end={GRADIENT_END}
             style={styles.closingFill}
           >
             <Text style={styles.closingText}>Create My Link</Text>
@@ -518,7 +526,8 @@ const makeStyles = () =>
       justifyContent: "center",
       backgroundColor: COLORS.violet,
     },
-    stepBadgeText: { color: COLORS.text, fontSize: 10.5, fontWeight: "900" },
+    // A solid accent chip: the theme's `--…-contrast` ink, i.e. white here.
+    stepBadgeText: { color: COLORS.contrast, fontSize: 10.5, fontWeight: "900" },
     stepTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800", marginTop: 4 },
     stepDesc: { color: COLORS.muted, fontSize: 13, lineHeight: 19 },
 

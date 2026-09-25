@@ -21,7 +21,6 @@ import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
 import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
-import { GradientText } from "@/components/GradientText";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { GhostMark } from "@/components/Logo";
 import {
@@ -206,7 +205,7 @@ export default function CreatorConsole() {
               <View style={styles.mark}>
                 <GhostMark size={20} />
               </View>
-              <GradientText style={styles.title}>Creator console</GradientText>
+              <Text style={styles.title}>Creator console</Text>
             </View>
           </View>
 

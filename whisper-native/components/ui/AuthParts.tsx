@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { GradientText } from "@/components/GradientText";
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 import { AUTH } from "./tokens";
 
@@ -91,9 +90,9 @@ export function AuthSwap({
     <View style={[styles.swapRow, style]}>
       <Text style={styles.swapText}>{text}</Text>
       <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={linkLabel}>
-        <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.swapLink}>
+        <Text style={styles.swapLink}>
           {linkLabel}
-        </GradientText>
+        </Text>
       </Pressable>
     </View>
   );
@@ -131,15 +130,15 @@ export function TermsLine({
     <View style={[styles.termsRow, style]}>
       <Text style={styles.termsText}>{lead}</Text>
       <Pressable onPress={onTerms} hitSlop={6} accessibilityRole="link" accessibilityLabel={termsLabel}>
-        <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.termsLink}>
+        <Text style={styles.termsLink}>
           {termsLabel}
-        </GradientText>
+        </Text>
       </Pressable>
       <Text style={styles.termsText}> and </Text>
       <Pressable onPress={onPrivacy} hitSlop={6} accessibilityRole="link" accessibilityLabel={privacyLabel}>
-        <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.termsLink}>
+        <Text style={styles.termsLink}>
           {privacyLabel}
-        </GradientText>
+        </Text>
       </Pressable>
     </View>
   );

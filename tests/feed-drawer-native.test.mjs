@@ -7,17 +7,17 @@
  * Copies drift silently when the original changes, so each copied value is
  * checked against its source here:
  *
- *   1. shared theme tokens still match globals.css, both themes; native button
- *      paint deliberately uses its own blue→purple ink, without button glow;
- *   2. the scrim matches the web's native-shell scrim, but the Expo rail is
- *      narrower and opens on tap rather than matching the web's 22rem spring;
+ *   1. shared theme tokens still match globals.css, both themes; native labels
+ *      use the site's flat ink, native controls skip only the button glow;
+ *   2. the scrim matches the web's native-shell scrim, and the panel takes the
+ *      site's own `min(22rem, 100vw − 0.75rem)`, opening on the tap itself;
  *   3. the rows, their order, icons and destinations match the web's
  *      PRIMARY_ROWS / FOOTER_ROWS, and the footer group follows the nav
  *      directly, as it does on the web (margin-top: auto in a block container);
  *   4. the sparks' slots — position, size, colour, delay, glyphs — match;
  *   5. every Lucide glyph the port draws is lucide-react's own path data;
- *   6. native entry starts promptly with a 140ms tween, while drag/dismiss
- *      thresholds and the die's pressed animation still match the web;
+ *   6. native entry runs the web's `spring.gentle` on an always-mounted panel,
+ *      while drag/dismiss thresholds and the die's pressed animation match;
  *   7. the copy matches, nothing the web drawer does not have (a title, a
  *      close button, the compose button) has crept back in, Surprise me draws
  *      from the same pool the same way, and Whisper of the day and Surprise
@@ -191,12 +191,15 @@ const nativeScrim = css.match(/\[data-native="true"\] \.feed-drawer-scrim \{[^}]
 ok("the scrim is the web's native-shell scrim", nativeScrim && sameColor(nativeTokens.match(/DRAWER_SCRIM = "([^"]+)"/)[1], `rgba(0, 0, 0, ${nativeScrim[1]})`));
 // Web geometry stays untouched. Expo always leaves a reachable dismissal strip
 // instead of taking over a narrow phone (e.g. 210pt panel at 320pt width).
-ok("web is 22rem; native caps the panel at 232pt with at least 110pt of scrim",
+// The panel is the site's width, to the point: 22rem with the web's 0.75rem
+// gutter, so the strip left for a dismissal tap is the same 12pt the browser
+// leaves. (It used to be capped at 232pt to dodge the compose button — which is
+// what made it look like it had only come out a quarter of the way.)
+ok("web is 22rem; native is 22rem too, minus the same 12pt gutter",
   /width: min\(22rem, calc\(100vw - 0\.75rem\)\)/.test(css) &&
   /@media \(max-width: 24rem\)/.test(css) &&
-  /const DRAWER_MAX_WIDTH = 232;/.test(nativeDrawer) &&
-  /const FAB_RIGHT = 18;/.test(nativeDrawer) && /const FAB_SIZE = 56;/.test(nativeDrawer) &&
-  /const DRAWER_EDGE_GAP = FAB_RIGHT \+ FAB_SIZE \+ 36;/.test(nativeDrawer) &&
+  /const DRAWER_MAX_WIDTH = 352;/.test(nativeDrawer) &&
+  /const DRAWER_EDGE_GAP = 12;/.test(nativeDrawer) &&
   /const panelWidth = Math\.max\(0, Math\.min\(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP\)\);/.test(nativeDrawer) &&
   /const compact = panelWidth <= COMPACT_MAX_WIDTH;/.test(nativeDrawer) &&
   /COMPACT_MAX_WIDTH = 384/.test(nativeTokens));
@@ -282,11 +285,17 @@ for (const name of glyphNames) {
 /* ------------------------------------------------------------------------ */
 console.log("the motion");
 
-ok("Expo's 140ms entry starts on the opening tap, not Modal.onShow",
-  /const ENTER = \{ duration: 140,/.test(nativeDrawer) &&
-  /translateX\.value = withTiming\(0, ENTER\);/.test(nativeDrawer) &&
-  /if \(visible\) \{[\s\S]*?setMounted\(true\);[\s\S]*?enter\(\);/.test(nativeDrawer) &&
-  !/onShow=\{enter\}/.test(nativeDrawer));
+// `transition={reducedMotion ? { duration: 0.14 } : spring.gentle}` on the web's
+// `motion.aside`; native runs the same spring on a panel that is already mounted,
+// so the tap retargets a shared value instead of building a subtree in a Modal.
+const gentle = webMotion.match(/gentle: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
+ok("entry is the web's spring.gentle, on the opening tap, with no Modal in the way",
+  gentle &&
+    /const ENTRY_SPRING = \{\s*stiffness: 220,\s*damping: 30,\s*mass: 1,/.test(nativeDrawer) &&
+    new RegExp(`stiffness: ${gentle[1]}, damping: ${gentle[2]}, mass: ${gentle[3]}`).test(nativeDrawer) &&
+    /slide\.value = reducedMotion \? withTiming\(0, REDUCED\) : withSpring\(0, ENTRY_SPRING\);/.test(nativeDrawer) &&
+    /const \[openId, setOpenId\]/.test(nativeDrawer) &&
+    !/<Modal|onShow=|setMounted|mountedRef/.test(nativeDrawer));
 const bouncy = webMotion.match(/bouncy: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
 ok("the die turns with spring.bouncy", bouncy && new RegExp(`stiffness: ${bouncy[1]}, damping: ${bouncy[2]}, mass: ${bouncy[3]}`).test(nativeDiscovery));
 const drag = webDrawer.match(/dragElastic=\{\{ left: ([\d.]+), right: 0 \}\}[\s\S]*?info\.offset\.x < -(\d+) \|\| info\.velocity\.x < -(\d+)/);
@@ -299,7 +308,8 @@ ok(
 );
 ok("reduced motion uses a short tween on both; native drag is disabled",
   /reducedMotion \? \{ duration: 0\.14 \} : spring\.gentle/.test(webDrawer) &&
-  /const ENTER = \{ duration: 140,/.test(nativeDrawer) &&
+  /const REDUCED = \{ duration: 140,/.test(nativeDrawer) &&
+  /withTiming\(-panelWidth, REDUCED\)/.test(nativeDrawer) &&
   /Gesture\.Pan\(\)\s*\.enabled\(!reducedMotion\)/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */
@@ -330,7 +340,10 @@ const nativeHighlight = read("whisper-native/components/feed/PostHighlight.tsx")
 ok(
   "Whisper of the day and Surprise me hand their post to the feed, as the web's focusPost does",
   /onOpenSpotlight=\{\(post\) => void focusPost\(post\.id, post\)\}/.test(webPage) && /await focusPost\(row\.id, row\)/.test(webPage) &&
-    /onOpenPost=\{focusPost\}/.test(nativeFeed) && /requestClose\(\);\s*showPost\(post\);/.test(nativeDrawer) && /showPost\(row\);/.test(nativeDrawer) &&
+    /openFeedDrawer\(\{ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost \}\)/.test(nativeFeed) &&
+    /onOpenPost\?: \(post: FeedPost\) => void;/.test(nativeDrawer) &&
+    /onOpenPostRef\.current = onOpenPost;/.test(nativeDrawer) &&
+    /requestClose\(\);\s*showPost\(post\);/.test(nativeDrawer) && /showPost\(row\);/.test(nativeDrawer) &&
     /applyRows\(\[post\], false, true\)/.test(nativeFeed) && /scrollToIndex\(\{ index, viewPosition: 0\.5, animated: true \}\)/.test(nativeFeed),
 );
 const highlightRule = cssBlock(".feed-post.is-highlighted");
@@ -351,9 +364,11 @@ ok(
 );
 ok("the highlight clears after 2.6s on both", /setTimeout\(\(\) => setHighlight\(null\), 2600\)/.test(webPage) && /setTimeout\(\(\) => setHighlight\(null\), HIGHLIGHT_MS\)/.test(nativeFeed));
 ok(
-  "closing without a row: the web's Escape is VoiceOver's escape scrub and Android's Back/Escape key",
+  "closing without a row: the web's Escape is VoiceOver's escape scrub and Android's Back key",
   /if \(event\.key === "Escape"\) \{\s*event\.stopPropagation\(\);\s*onClose\(\);/.test(webDrawer) &&
-    /onAccessibilityEscape=\{requestClose\}/.test(nativeDrawer) && /onRequestClose=\{requestClose\}/.test(nativeDrawer),
+    /onAccessibilityEscape=\{requestClose\}/.test(nativeDrawer) &&
+    /BackHandler\.addEventListener\("hardwareBackPress"/.test(nativeDrawer) &&
+    /if \(!visible\) return undefined;/.test(nativeDrawer),
 );
 ok(
   "the scrim is invisible to screen readers on both (a bare div on the web)",
@@ -432,17 +447,27 @@ ok(
     /backgroundColor: GRADIENT_COLORS\[0\]/.test(nativeButton),
 );
 ok("\"Open menu\" on both", /aria-label="Open menu"/.test(webTopBar) && /accessibilityLabel="Open menu"/.test(nativeButton));
-ok("the feed opens the drawer from this button", /<FeedDrawerButton\b/.test(nativeFeed) && /onPress=\{\(\) => setDrawerVisible\(true\)\}/.test(nativeFeed));
+ok("the feed opens the drawer from this button", /<FeedDrawerButton\b/.test(nativeFeed) && /onPress=\{showDrawer\}/.test(nativeFeed) &&
+  /const showDrawer = useCallback\(\(\) => \{\s*openFeedDrawer\(\{/.test(nativeFeed) &&
+  /\<FeedDrawer\b/.test(read("whisper-native/app/_layout.tsx")) &&
+  !/<FeedDrawer\b/.test(nativeFeed));
 
 const nativeAnswer = nativeDiscovery.slice(nativeDiscovery.indexOf("function AnswerButton"), nativeDiscovery.indexOf("function SurpriseButton"));
-ok("native drawer controls have no painted glow or shadow; the question's decorative sparks stay intact",
+ok("native drawer controls have no painted glow or shadow; drawer labels are flat ink; the question's decorative sparks stay intact",
+  // `nativeAnswer` is the pills only, so the discovery card's own `--elev-2`
+  // `CssBoxShadow` — which the web does paint on `.feed-discovery` — is not
+  // mistaken for a glowing control.
   !/CssBoxShadow|badgeGlow/.test(nativeDrawer + nativeAnswer + nativeAvatar + nativeButton) &&
   /CssLinearGradient/.test(nativeAnswer) &&
-  /<GradientText style=\{styles\.rowLabel\}/.test(nativeDrawer) &&
-  /<GradientText style=\{styles\.quietLabel\}/.test(nativeDrawer) &&
-  /<GradientText style=\{styles\.actionTitle\}/.test(nativeDrawer) &&
-  /<GradientText style=\{styles\.surpriseLabel\}/.test(nativeDiscovery) &&
+  !/<GradientText/.test(nativeDrawer + nativeDiscovery) &&
+  /<DrawerText style=\{styles\.rowLabel\}/.test(nativeDrawer) &&
+  /rowLabel: \{[^}]*color: t\.text \}/.test(nativeDrawer) &&
+  /<DrawerText style=\{styles\.quietLabel\}/.test(nativeDrawer) &&
+  /quietLabel: \{[^}]*color: t\.textSecondary \}/.test(nativeDrawer) &&
+  /<DrawerText style=\{styles\.actionTitle\}/.test(nativeDrawer) &&
+  /<DrawerText style=\{styles\.surpriseLabel\}/.test(nativeDiscovery) &&
+  /surpriseLabel: \{[^}]*color: t\.textSecondary \}/.test(nativeDiscovery) &&
   /FeedQuestionSparks tokens=\{t\}/.test(nativeDiscovery));
 
-console.log(failures === 0 ? "FEED DRAWER PARITY GUARDS PASSED (Expo-specific width, speed and matte controls)" : `${failures} GUARD(S) FAILED`);
+console.log(failures === 0 ? "FEED DRAWER PARITY GUARDS PASSED (web width, spring entry, flat labels, matte controls)" : `${failures} GUARD(S) FAILED`);
 if (failures > 0) process.exit(1);

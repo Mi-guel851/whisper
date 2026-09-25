@@ -43,7 +43,7 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 /**
@@ -72,8 +72,13 @@ const HISTORY_PAGE_SIZE = 4;
 const COIN_YELLOW = "#FDE047"; // lucide Coins, text-yellow-200
 const EYEBROW_PURPLE = "#D8B4FE"; // text-purple-300
 const BALANCE_LABEL = "rgba(254,243,199,0.8)"; // text-yellow-100/80
-const POPULAR_GRADIENT = ["#22D3EE", "#C084FC"] as const; // cyan-400 → purple-400
-const BUY_GRADIENT = ["#22D3EE", "#D8B4FE", "#9333EA"] as const; // cyan-400 → purple-300 → purple-600
+/* The coins screen used to carry its own cyan→purple ramps (a `MOST POPULAR`
+   ribbon in cyan→purple-400, a buy button in cyan→purple-300→purple-600).
+   Under one brand both read the app's ramp — the same `GRADIENT_COLORS` every
+   other button here and `.premium-button-primary` on the site use, so buying
+   coins and sending a whisper are the same colour at the same angle. Read at
+   render, never hoisted to a module const: `applyPalette` rebinds the palette
+   when the theme flips. */
 const EYEBROW_PURPLE_RIM = "rgba(192,132,252,0.3)"; // border-purple-400/30
 const EYEBROW_PURPLE_BG = "rgba(192,132,252,0.1)"; // bg-purple-400/10
 
@@ -671,7 +676,7 @@ function PackageCard({
         />
         {pkg.popular ? (
           <View style={styles.popularBadge}>
-            <LinearGradient colors={[...POPULAR_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={[...GRADIENT_COLORS]} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Text style={styles.popularText}>MOST POPULAR</Text>
           </View>
         ) : null}
@@ -699,7 +704,7 @@ function PackageCard({
             accessibilityRole="button"
             accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
           >
-            <LinearGradient colors={[...BUY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={[...GRADIENT_COLORS]} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Text style={styles.buyText}>{busy ? "Processing..." : "Buy"}</Text>
           </Pressable>
         </Animated.View>
@@ -938,7 +943,8 @@ const makeStyles = () =>
       paddingHorizontal: 12,
       paddingVertical: 4,
     },
-    popularText: { color: "#000000", fontSize: 10, fontWeight: "900" },
+    // `--theme-accent-contrast` on the brand ramp: flat white, never black.
+    popularText: { color: COLORS.contrast, fontSize: 10, fontWeight: "900" },
     packageAmount: { color: COLORS.text, fontSize: 36, fontWeight: "800", letterSpacing: -0.94, marginTop: 16 },
     packageUnit: { color: COLORS.textSoft, fontSize: 14, marginTop: 2 },
     packagePrice: { color: COLORS.cyan, fontSize: 18, fontWeight: "900", marginTop: 12 },
@@ -946,7 +952,7 @@ const makeStyles = () =>
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
     buyButtonWrap: { alignSelf: "stretch", marginTop: 20 },
     buyButton: { height: 48, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-    buyText: { color: "#000000", fontSize: 16, fontWeight: "900" },
+    buyText: { color: COLORS.contrast, fontSize: 16, fontWeight: "900" },
     chargeNote: { color: COLORS.subtle, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 12 },
 
     /* --- WALLET HISTORY --- */

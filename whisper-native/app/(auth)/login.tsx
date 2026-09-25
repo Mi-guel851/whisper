@@ -21,7 +21,6 @@ import {
   GlassCard,
   GlowInput,
 } from "@/components/ui";
-import { GradientText } from "@/components/GradientText";
 import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
@@ -144,7 +143,7 @@ export default function Login() {
                       hitSlop={8}
                       accessibilityRole="link"
                     >
-                      <GradientText style={styles.forgotText}>Forgot password?</GradientText>
+                      <Text style={styles.forgotText}>Forgot password?</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -165,9 +164,7 @@ export default function Login() {
                     accessibilityRole="link"
                     accessibilityLabel="Sign Up"
                   >
-                    <GradientText colors={[AUTH.cyan, AUTH.purple]} style={styles.footerLink}>
-                      Sign Up
-                    </GradientText>
+                    <Text style={styles.footerLink}>Sign Up</Text>
                   </Pressable>
                 </View>
               </GlassCard>
@@ -196,7 +193,8 @@ const makeStyles = () =>
     brand: { marginBottom: 24 },
     fields: { gap: 16, marginTop: 26 },
     forgot: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
-    forgotText: { color: COLORS.purple, fontSize: 13, fontWeight: "700" },
+    // `.auth-link` — the web's flat lavender, not a gradient and not the theme purple.
+    forgotText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     cta: { marginTop: 24 },
     footer: {
       flexDirection: "row",
@@ -206,5 +204,5 @@ const makeStyles = () =>
       marginTop: 24,
     },
     footerText: { color: COLORS.muted, fontSize: 14 },
-    footerLink: { fontSize: 14, fontWeight: "700" },
+    footerLink: { fontSize: 14, fontWeight: "700", color: AUTH.link },
   });
