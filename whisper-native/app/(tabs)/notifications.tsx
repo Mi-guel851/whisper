@@ -337,7 +337,7 @@ export default function Notifications() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            tintColor={COLORS.cyan}
+            tintColor={COLORS.purple}
             onRefresh={() => {
               setRefreshing(true);
               void load();

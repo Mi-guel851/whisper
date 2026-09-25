@@ -4,10 +4,9 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ConfirmSheet } from "@/components/Sheet";
-import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
 import { useWhisperStreak } from "@/lib/streak";
-import { COLORS, GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
  * STREAK CHIP — the daily check-in, as on the dashboard hero.
@@ -47,8 +46,8 @@ export function StreakChip() {
         }
       >
         {pending ? <View style={styles.pendingDot} /> : null}
-        <Ionicons name="flame" size={15} color={lit ? GRADIENT_TEXT[0] : COLORS.subtle} />
-        <GradientText style={styles.count}>{String(streak.cycleDay)}</GradientText>
+        <Ionicons name="flame" size={15} color={lit ? COLORS.purple : COLORS.subtle} />
+        <Text style={styles.count}>{String(streak.cycleDay)}</Text>
         <View style={[styles.checkWrap, streak.checkedInToday && styles.checkDone]}>
           {streak.checkedInToday ? (
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
@@ -56,7 +55,7 @@ export function StreakChip() {
           {streak.checkedInToday ? (
             <Text style={[styles.checkText, { color: COLORS.contrast }]}>Done</Text>
           ) : (
-            <GradientText style={styles.checkText}>{checkingIn ? "…" : "Check in"}</GradientText>
+            <Text style={styles.checkText}>{checkingIn ? "…" : "Check in"}</Text>
           )}
         </View>
       </Pressable>

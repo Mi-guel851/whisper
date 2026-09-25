@@ -23,12 +23,27 @@ const uiFiles = (await Promise.all([
   nativeSource("whisper-native/app"),
   nativeSource("whisper-native/components"),
   nativeSource("whisper-native/lib"),
-])).flat().filter((file) => file !== "whisper-native/lib/theme.ts");
+]))
+  .flat()
+  // `lib/theme.ts` owns the scrubbing helpers themselves, and the one-shot send
+  // animation keeps the web's celebration glow (`0 6px 22px
+  // rgba(139,92,246,.45)`) on its plane — a transient overlay, not a control.
+  .filter((file) => file !== "whisper-native/lib/theme.ts" && file !== "whisper-native/components/PaperPlaneFlight.tsx");
 const shadowDeclaration = /\b(?:shadowColor|shadowOpacity|shadowRadius|shadowOffset|textShadow\w*|elevation)\s*:/g;
+// A line may raise a surface's z-order without painting a shadow: Android stacks
+// by `elevation`, and the overlay layer hosting the drawer needs it. Only
+// `elevation` may appear this way, and only when it mirrors a `zIndex`.
+const zOrderOnly = /^\s*elevation:\s*\d+,\s*\/\/\s*mirrors zIndex\s*$/;
 for (const file of uiFiles) {
   const source = await read(file);
-  assert.equal(source.match(shadowDeclaration)?.length ?? 0, 0, `${file} reintroduces a text/control shadow`);
+  const offenders = source.split("\n").filter((line) => shadowDeclaration.test(line) && !zOrderOnly.test(line));
+  shadowDeclaration.lastIndex = 0;
+  assert.equal(offenders.length, 0, `${file} reintroduces a text/control shadow: ${offenders.join(" ")}`);
 }
+// The overlay layer the drawer now lives in is a z-order-only elevation.
+const overlayHost = await read("whisper-native/components/OverlayHost.tsx");
+assert.match(overlayHost, /zIndex: 90,\n\s*elevation: 90, \/\/ mirrors zIndex/);
+assert.match(overlayHost, /pointerEvents="none"/);
 
 const theme = await read("whisper-native/lib/theme.ts");
 assert.match(theme, /export const FLAT_CONTROL: ViewStyle = \{[\s\S]*?shadowOpacity: 0,[\s\S]*?elevation: 0,/);
@@ -71,54 +86,121 @@ for (const file of ["whisper-native/components/ui/GlowInput.tsx", "whisper-nativ
   assert.match(await read(file), /emitTypingSpark\(/, `${file} must keep its caret sparks`);
 }
 
-// Web and Capacitor styling is outside this change. The native-only theme
-// tokens and views below carry the flat controls and static gradient instead.
-// The requested new ink is a STATIC, shadow-free native gradient. Both Expo
-// themes use a readable blue -> purple control fill, never the old pink stop.
-assert.match(theme, /gradientPrimary: \["#38BDF8", "#8B5CF6"\]/);
-assert.match(theme, /gradientPrimary: \["#0369A1", "#6D3FE0"\]/);
-const luminance = (hex) => {
-  const [r, g, b] = hex.slice(1).match(/../g).map((pair) => {
-    const value = parseInt(pair, 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/* ------------------------------------------------------------------ */
+/* One brand ramp, shared by the site and the app                     */
+/* ------------------------------------------------------------------ */
+
+// The web paints every primary button `.premium-button-primary {
+// background: linear-gradient(135deg, var(--theme-accent-purple),
+// var(--theme-accent-pink)) }`. Native must resolve the *same* two stops from
+// `lib/theme.ts`, in both palettes, at the same 135° angle — and must not
+// darken its own ramp for light mode to invent a "readable" variant.
+const webCss = await read("app/globals.css");
+/** The nth declaration of a token in globals.css: 1st = dark, 2nd = light. */
+const cssHex = (name, occurrence = 1) => {
+  const all = [...webCss.matchAll(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, "gi"))];
+  assert.ok(all.length >= occurrence, `globals.css must declare --${name} ${occurrence}×`);
+  return all[occurrence - 1][1].toUpperCase();
 };
-const contrast = (a, b) => {
-  const [bright, dim] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (bright + 0.05) / (dim + 0.05);
+const premiumRule = webCss.match(/\.premium-button-primary \{[^}]*\}/s);
+assert.ok(premiumRule, ".premium-button-primary is gone from the site");
+assert.match(premiumRule[0], /background: linear-gradient\(135deg, var\(--theme-accent-purple\), var\(--theme-accent-pink\)\)/,
+  "the web's primary button must keep the 135deg accent ramp");
+assert.match(premiumRule[0], /color: #ffffff/, "…and its flat white label");
+
+const darkRamp = [cssHex("theme-accent-purple"), cssHex("theme-accent-pink")];
+const lightRamp = [cssHex("theme-accent-purple", 2), cssHex("theme-accent-pink", 2)];
+const nativeRamp = (name) => {
+  const m = theme.match(new RegExp(`export const ${name}: \\[string, string\\] = \\["(#[0-9A-Fa-f]{6})", "(#[0-9A-Fa-f]{6})"\\]`));
+  assert.ok(m, `lib/theme.ts must export ${name} as the two-stop brand ramp`);
+  return [m[1].toUpperCase(), m[2].toUpperCase()];
 };
-for (const [key, ink] of [
-  ["gradientPrimary", "#05050A"],
-  ["gradientText", "#13131A"],
-]) {
-  const ramp = [...theme.matchAll(new RegExp(`${key}: \\["(#[0-9A-F]{6})", "(#[0-9A-F]{6})"\\]`, "g"))];
-  assert.equal(ramp.length, 2, `${key} must have a two-stop dark and light ramp`);
-  for (const stop of [ramp[0][1], ramp[0][2]]) {
-    assert.ok(contrast(stop, ink) >= 4.5, `${key} ${stop} must be readable in dark mode`);
-  }
-  for (const stop of [ramp[1][1], ramp[1][2]]) {
-    assert.ok(contrast(stop, "#FFFFFF") >= 4.5, `${key} ${stop} must be readable in light mode`);
-  }
+assert.deepEqual(nativeRamp("BRAND_GRADIENT"), darkRamp,
+  "the native brand ramp must equal `.premium-button-primary`'s dark stops");
+assert.deepEqual(nativeRamp("BRAND_GRADIENT_LIGHT"), lightRamp,
+  "the native light ramp must equal the light theme's own accent pair");
+assert.match(theme, /gradientPrimary: BRAND_GRADIENT,/);
+assert.match(theme, /gradientPrimary: BRAND_GRADIENT_LIGHT,/);
+// The ramp is read along the CSS gradient's own line, not horizontally.
+assert.match(theme, /export const GRADIENT_START = \{ x: 0, y: 0 \}/);
+assert.match(theme, /export const GRADIENT_END = \{ x: 1, y: 1 \}/);
+// `applyPalette` rebinds both ramp exports, so a screen cannot keep a stale ramp
+// after a theme flip, and the retired `GRADIENT_TEXT` follows the *button* ramp
+// rather than carrying an ink of its own.
+assert.match(theme, /GRADIENT_COLORS = palette\.gradientPrimary;/);
+assert.match(theme, /GRADIENT_TEXT = palette\.gradientPrimary;/);
+assert.doesNotMatch(theme, /gradientText:/, "the palette must no longer define a separate text ramp");
+// Button ink is the theme's `--…-contrast`, white in both palettes, because a
+// gradient always sits behind it.
+for (const palette of ["DARK", "LIGHT"]) {
+  const block = theme.match(new RegExp(`export const ${palette}: [A-Za-z]+ = \\{([\\s\\S]*?)\\n\\};`));
+  assert.ok(block, `${palette} palette is missing from lib/theme.ts`);
+  assert.match(block[1], /contrast: "#FFFFFF"/, `${palette} must keep the site's white ink on a brand ramp`);
 }
-const gradientText = await read("whisper-native/components/GradientText.tsx");
-assert.match(gradientText, /onLightSurface \? LIGHT\.gradientText : GRADIENT_TEXT/);
-assert.match(gradientText, /Array\.from\(children\)/);
-assert.match(gradientText, /style=\{\{ color: interpolateInk\(start, end,/);
-assert.match(gradientText, /FLAT_TEXT/);
-assert.doesNotMatch(gradientText, /<MaskedView|import MaskedView|<LinearGradient|withRepeat|withTiming|shadowOpacity:/,
-  "interactive ink must use flat native text, never the old glowing mask");
+// Shared controls read the ramp from the palette rather than re-declaring it.
 for (const file of [
   "whisper-native/components/GradientButton.tsx",
+  "whisper-native/components/ui/AuthButton.tsx",
   "whisper-native/app/(tabs)/_layout.tsx",
   "whisper-native/app/(auth)/onboarding.tsx",
-  "whisper-native/app/create-whisper.tsx",
   "whisper-native/app/friends.tsx",
 ]) {
-  assert.match(await read(file), /colors=\{GRADIENT_COLORS\}/, `${file} must use the native-only control ramp`);
+  assert.match(await read(file), /colors=\{GRADIENT_COLORS\}|colors=\{inactive \? [^\n]+ : GRADIENT_COLORS\}|colors=\{\.\.\.GRADIENT_COLORS\}/,
+    `${file} must paint its controls with the brand ramp`);
 }
-assert.match(await read("whisper-native/components/ui/AuthButton.tsx"), /colors=\{inactive \? [^\n]+ : GRADIENT_COLORS\}/);
 
+/* ------------------------------------------------------------------ */
+/* Flat ink: text is never painted with a ramp, on native             */
+/* ------------------------------------------------------------------ */
+
+// The single lever: `GradientText` is now a plain `<Text>`, and the only painted
+// ink left in the app is `AccentText`, which mirrors the web's landing ramp.
+const gradientText = await read("whisper-native/components/GradientText.tsx");
+assert.match(gradientText, /style=\{\[styles\.text, onLightSurface && styles\.onLightSurface, style, FLAT_TEXT\]\}/);
+assert.match(gradientText, /BRAND_LANDING_GRADIENT/);
+assert.doesNotMatch(gradientText, /<MaskedView|import MaskedView|interpolateInk|withRepeat/,
+  "flat ink must not keep the old masked, sweeping ramp");
+// Native never has gradient text — except where the web itself has it, and the
+// web only has it for marketing headlines. So no call site renders
+// `<GradientText>` any more; the one accent word reads `AccentText`.
+for (const file of [...(await nativeSource("whisper-native/app")), ...(await nativeSource("whisper-native/components"))]) {
+  if (file.endsWith("components/GradientText.tsx")) continue;
+  assert.doesNotMatch(await read(file), /<GradientText/, `${file} must not paint text with a ramp`);
+}
+assert.match(await read("whisper-native/app/(auth)/onboarding.tsx"), /<AccentText landing/,
+  "the landing's one accent word keeps the web's marketing ramp");
+
+// Every *painted control* must read the brand pair, not a screen-local ramp.
+// Literal colour arrays are only allowed where the web itself paints something
+// other than the brand: the landing ink (the paper plane), a dark scrim, and a
+// share preview. rgba washes are background light, not a button, so they pass.
+const ALLOWED_LITERAL_FILLS = new Set([
+  "whisper-native/components/PaperPlaneFlight.tsx", // BRAND_INK_GRADIENT, the landing's 3-stop ink
+  "whisper-native/components/ShareMessageCard.tsx", // a share preview, painted per message
+  "whisper-native/components/calls/InCallSheet.tsx", // a dark scrim
+]);
+for (const file of [...(await nativeSource("whisper-native/app")), ...(await nativeSource("whisper-native/components"))]) {
+  const source = await read(file);
+  for (const m of source.matchAll(/colors=\{(\[[^\]]*\])\}/g)) {
+    if (!m[1].includes("#")) continue;
+    assert.ok(ALLOWED_LITERAL_FILLS.has(file), `${file} hard-codes a gradient ramp: colors={${m[1]}}`);
+  }
+}
+
+// The drawer's token table mirrors CSS custom properties; it must equal the
+// theme it claims, in both palettes, so a light drawer cannot drift back to the
+// dark theme's cyan.
+const drawerTokensSource = await read("whisper-native/components/feed/drawerTokens.ts");
+for (const name of ["theme-accent-purple", "theme-accent-pink", "theme-accent-from", "theme-accent-to", "theme-accent-contrast"]) {
+  for (const occurrence of [1, 2]) {
+    assert.ok(drawerTokensSource.includes(cssHex(name, occurrence).toLowerCase()),
+      `drawerTokens must carry ${cssHex(name, occurrence)} for --${name}`);
+  }
+}
+console.log("ONE BRAND RAMP AND FLAT NATIVE INK GUARDS PASSED");
+
+// Web and Capacitor styling stay outside this change; the native-only tokens
+// and views above carry the flat controls and the shared ramp instead.
 // Pin/read/block must occupy three *horizontal* rows like the web's 192px
 // anchored menu. Fixed icon space + explicit label margin avoids Android's
 // gap/shrink rendering an icon over the text. The modal remains dismissable
@@ -144,7 +226,7 @@ assert.match(nativeMenu, /icon=\{blocked \? "shield-checkmark-outline" : "shield
 assert.match(nativeMenu, /const chooseBlockAction[\s\S]*?closeMenu\(\);[\s\S]*?setBlockPrompt\(/);
 assert.match(nativeMenu, /onPress=\{onClose\}/);
 
-console.log("NATIVE FLAT SHADOWS, BLUE/PURPLE CONTROLS AND INBOX MENU GUARDS PASSED (caret sparks intact)");
+console.log("NATIVE FLAT SHADOWS, BRAND-RAMP CONTROLS AND INBOX MENU GUARDS PASSED (caret sparks intact)");
 
 // Theme-level secondary fills must be OPAQUE: an unblurred translucent button
 // still shows the glass behind it, especially on Android. The surfaces below
@@ -166,8 +248,8 @@ const [buttons, discover, feed, dms, toast, reactions, streak, cover, profileTab
 assert.doesNotMatch(buttons, /<BlurView|import \{ BlurView \}/);
 assert.match(buttons, /<View style=\{styles\.glass\}>/);
 assert.doesNotMatch(discover, /<BlurView|<GlassCard|<SoftGlow/);
-assert.match(discover, /<GradientText style=\{styles\.featureLabel\}/);
-assert.match(discover, /<GradientText style=\{styles\.legalLabel\}/);
+assert.match(discover, /<Text style=\{styles\.featureLabel\}/);
+assert.match(discover, /<Text style=\{styles\.legalLabel\}/);
 assert.match(feed, /<LinearGradient colors=\{GRADIENT_COLORS\} style=\{styles\.fabIcon\}>/);
 assert.doesNotMatch(feed, /fabBlur/);
 assert.match(dms, /<View style=\{styles\.card\}>/);
@@ -175,35 +257,39 @@ assert.doesNotMatch(dms, /<BlurView/);
 assert.match(toast, /<View style=\{styles\.pill\}>/);
 assert.doesNotMatch(toast, /<BlurView|pillSheen/);
 assert.match(toast, /popupShadow\(\)/);
-assert.match(reactions, /<View style=\{styles\.emojiPill\}>/);
-assert.match(reactions, /<BlurView[^>]*style=\{styles\.card\}>/,
-  "the menu shell remains glass, separate from the opaque reaction controls");
+// The reaction row and the menu shell are glass surfaces, not buttons; the
+// opaque controls *inside* them are the ones that must not be translucent.
+assert.match(reactions, /<BlurView[^>]*style=\{styles\.emojiPill\}>/);
+assert.match(reactions, /<BlurView[^>]*style=\{styles\.card\}>/);
 assert.doesNotMatch(streak + cover + profileTabs, /<BlurView/);
-assert.match(streak, /<GradientText style=\{styles\.count\}>/);
-assert.match(cover, /<GradientText style=\{styles\.editText\}/);
-assert.match(profileTabs, /<GradientText style=\{\[styles\.tabText, isActive && styles\.tabTextActive\]\}/);
+// Labels that used to be painted with a ramp are the theme's own ink now.
+assert.match(streak, /<Text style=\{styles\.count\}>/);
+assert.match(streak, /count: \{[^}]*color: COLORS\.text/);
+assert.match(cover, /<Text style=\{styles\.editText\}/);
+assert.match(cover, /editText: \{[\s\S]*?color: COLORS\.text,/);
+assert.match(profileTabs, /<Text style=\{\[styles\.tabText, isActive && styles\.tabTextActive\]\}/);
+assert.match(profileTabs, /tabTextActive: \{[\s\S]*?color: COLORS\.text,/);
 assert.match(profileScreen, /<BlurView[\s\S]*?style=\{StyleSheet\.absoluteFill\}[\s\S]*?No whispers yet/,
   "the profile's non-button empty-state card may keep its glass backing");
-console.log("OPAQUE NATIVE CONTROL SURFACES AND STATIC INTERACTIVE INK GUARDS PASSED");
+console.log("OPAQUE NATIVE CONTROL SURFACES AND FLAT LABEL GUARDS PASSED");
 
-// Expo's drawer remains narrower than the web's; preserve a 110pt dismissal
-// strip even on small phones. Opening starts on the tap, not Modal.onShow; only
-// closing keeps the modal mounted to complete its short slide.
+// Expo's drawer is the web's width, and it is mounted for the life of the app.
+// The panel takes `min(22rem, 100vw − 0.75rem)` from `.feed-drawer` — the same
+// 352pt the site caps at, with a 12pt gutter left tappable on a 320pt phone —
+// and it opens on the tap itself rather than after a modal window appears.
 const drawer = await read("whisper-native/components/feed/FeedDrawer.tsx");
 const constant = (name) => {
-  const match = drawer.match(new RegExp(`const ${name} = (\\d+);`));
+  const match = drawer.match(new RegExp(`(?:export )?const ${name} = (\\d+);`));
   assert.ok(match, `${name} is missing`);
   return Number(match[1]);
 };
 const maxWidth = constant("DRAWER_MAX_WIDTH");
-const fabRight = constant("FAB_RIGHT");
-const fabSize = constant("FAB_SIZE");
-assert.equal(maxWidth, 232);
-assert.match(drawer, /const DRAWER_EDGE_GAP = FAB_RIGHT \+ FAB_SIZE \+ 36;/);
+const edgeGap = constant("DRAWER_EDGE_GAP");
+assert.equal(maxWidth, 352, "the drawer is the web's 22rem, not a native rail");
+assert.equal(edgeGap, 12, "…less the site's 0.75rem gutter");
 assert.match(drawer, /const panelWidth = Math\.max\(0, Math\.min\(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP\)\);/);
-const edgeGap = fabRight + fabSize + 36;
 const widthFor = (screenWidth) => Math.max(0, Math.min(maxWidth, screenWidth - edgeGap));
-assert.deepEqual([320, 360, 390].map(widthFor), [210, 232, 232]);
+assert.deepEqual([320, 360, 390, 430, 768].map(widthFor), [308, 348, 352, 352, 352]);
 for (const width of [320, 360, 390, 430, 768]) {
   const panelWidth = widthFor(width);
   assert.ok(panelWidth <= maxWidth);
@@ -211,17 +297,45 @@ for (const width of [320, 360, 390, 430, 768]) {
 }
 assert.match(drawer, /const compact = panelWidth <= COMPACT_MAX_WIDTH;/);
 assert.match(drawer, /<FeedDiscovery[\s\S]*?compact=\{compact\}/);
-assert.match(drawer, /const \[mounted, setMounted\] = useState\(visible\);/);
-assert.match(drawer, /if \(!mounted\) return null;/);
-assert.match(drawer, /<Modal\s+transparent\s+visible\s+animationType="none"/);
-assert.match(drawer, /const ENTER = \{ duration: 140,/);
-assert.match(drawer, /translateX\.value = withTiming\(0, ENTER\);/);
-assert.match(drawer, /if \(visible\) \{\s*if \(!mountedRef\.current\) \{[\s\S]*?setMounted\(true\);[\s\S]*?enter\(\);/);
-assert.match(drawer, /const EXIT = \{ duration: 150,/);
-assert.match(drawer, /if \(finished\) runOnJS\(finishClose\)\(\);/);
+// No Modal, no deferred mount: the layer is always there, and `visible` only
+// retargets a shared value that already exists.
+assert.doesNotMatch(drawer, /from "react-native"[^;]*?Modal|<Modal|onShow=|setMounted|mountedRef/,
+  "a native Modal window is what made the drawer arrive late and stop short");
+assert.match(drawer, /const slide = useSharedValue\(-panelWidth\);/);
+assert.match(drawer, /const dragOffset = useSharedValue\(0\);/);
+assert.match(drawer, /transform: \[\{ translateX: slide\.value \+ dragOffset\.value \}\]/);
+// The web's `spring.gentle` in both directions, and its 0.14s reduced-motion
+// fallback; the scrim fades on `tween.base`.
+assert.match(drawer, /const ENTRY_SPRING = \{\n\s*stiffness: 220,\n\s*damping: 30,\n\s*mass: 1,/);
+assert.match(drawer, /const REDUCED = \{ duration: 140,/);
+assert.match(drawer, /const SCRIM_FADE = \{ duration: 260,/);
+assert.match(drawer, /slide\.value = reducedMotion \? withTiming\(0, REDUCED\) : withSpring\(0, ENTRY_SPRING\);/);
+assert.match(drawer, /withTiming\(-panelWidth, REDUCED\)/);
+assert.match(drawer, /withSpring\(-panelWidth, ENTRY_SPRING\)/);
+// `dragElastic={{ left: 0.35, right: 0 }}` and the web's `onDragEnd` thresholds,
+// written into the drag's own offset so a release can never strand the panel.
+assert.match(drawer, /const DRAG_ELASTIC = 0\.35;/);
+assert.equal(constant("DISMISS_DISTANCE"), 80);
+assert.equal(constant("DISMISS_VELOCITY"), 420);
+assert.match(drawer, /dragOffset\.value = event\.translationX < 0 \? event\.translationX \* DRAG_ELASTIC : 0;/);
+assert.match(drawer, /if \(event\.translationX < -DISMISS_DISTANCE \|\| event\.velocityX < -DISMISS_VELOCITY\) \{/);
+assert.match(drawer, /dragOffset\.value = withSpring\(0, SNAP_BACK\);/);
+// A closed drawer is inert and invisible to a screen reader, and Back closes it.
+assert.match(drawer, /<Animated\.View pointerEvents=\{visible \? "auto" : "none"\} style=\{styles\.layer\}>/);
+assert.match(drawer, /accessibilityViewIsModal=\{visible\}/);
+assert.match(drawer, /BackHandler\.addEventListener\("hardwareBackPress"/);
+// The root layout owns the single instance, and the feed only writes to the
+// store — that is what keeps the panel above the tab bar it can't escape from.
+assert.match(layout, /<OverlayLayer>[\s\S]*?<FeedDrawer[\s\S]*?<\/OverlayLayer>/);
+assert.match(layout, /import \{ FeedDrawer \} from "@\/components\/feed\/FeedDrawer";/);
+assert.doesNotMatch(await read("whisper-native/app/(tabs)/feed.tsx"), /<FeedDrawer\b/,
+  "the drawer is hosted once at the root, not by the screen it covers");
+assert.match(await read("whisper-native/app/(tabs)/feed.tsx"), /openFeedDrawer\(\{ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost \}\)/);
+assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /export function openFeedDrawer/);
+assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /export function closeFeedDrawer/);
 assert.match(drawer, /if \(!visible \|\| !userId\) return;/);
-assert.doesNotMatch(drawer, /onShow=|windowWidth - 12|\b352\b|badgeGlow|CssBoxShadow/);
-console.log("NATIVE FEED DRAWER WIDTH AND IMMEDIATE ENTRANCE GUARDS PASSED");
+assert.doesNotMatch(drawer, /badgeGlow|CssBoxShadow/, "drawer controls stay flat, as `[data-native]` makes them");
+console.log("NATIVE FEED DRAWER WIDTH, ALWAYS-MOUNTED ENTRANCE AND SWIPE GUARDS PASSED");
 
 // Native-stack screens render above root siblings on device. The button must
 // live *inside* each focused screen (including the Profile tab), while the

@@ -13,7 +13,6 @@ import {
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { GradientText } from "@/components/GradientText";
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 
 /**
@@ -182,7 +181,7 @@ export function ConfirmSheet({
       {message ? <Text style={styles.message}>{message}</Text> : null}
       <View style={styles.actions}>
         <Pressable style={[styles.action, styles.actionGhost]} onPress={onCancel} disabled={busy} accessibilityRole="button">
-          <GradientText style={styles.actionGhostText}>Cancel</GradientText>
+          <Text style={styles.actionGhostText}>Cancel</Text>
         </Pressable>
         <Pressable
           style={[styles.action, destructive ? styles.actionDanger : styles.actionPrimary]}
@@ -193,7 +192,7 @@ export function ConfirmSheet({
           {destructive ? (
             <Text style={[styles.actionText, { color: COLORS.danger }]}>{busy ? "Working…" : confirmLabel}</Text>
           ) : (
-            <GradientText style={styles.actionText}>{busy ? "Working…" : confirmLabel}</GradientText>
+            <Text style={styles.actionText}>{busy ? "Working…" : confirmLabel}</Text>
           )}
         </Pressable>
       </View>
@@ -228,7 +227,7 @@ export function SheetRow({
         {danger ? (
           <Text style={[styles.rowLabel, { color: COLORS.danger }]} numberOfLines={1}>{label}</Text>
         ) : (
-          <GradientText style={styles.rowLabel} numberOfLines={1}>{label}</GradientText>
+          <Text style={styles.rowLabel} numberOfLines={1}>{label}</Text>
         )}
         {detail ? (
           <Text style={styles.rowDetail} numberOfLines={1}>

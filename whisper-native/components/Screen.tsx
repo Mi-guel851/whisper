@@ -5,7 +5,6 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background, FadeIn } from "./Background";
 import { GlassCard } from "./GlassCard";
-import { GradientText } from "./GradientText";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
@@ -104,7 +103,7 @@ export function EmptyState({
           {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
           {actionLabel && onAction ? (
             <Pressable onPress={onAction} style={styles.emptyAction} accessibilityRole="button">
-              <GradientText style={styles.emptyActionText}>{actionLabel}</GradientText>
+              <Text style={styles.emptyActionText}>{actionLabel}</Text>
             </Pressable>
           ) : null}
         </View>

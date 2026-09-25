@@ -92,6 +92,9 @@ export const AUTH = {
   markSize: 80,
 
   /* ---- text on the dark shell ---- */
+  /** `.auth-link { color: #b69bff }` — flat lavender ink for every auth link. */
+  link: "#b69bff",
+  linkHover: "#d6c6ff",
   textOnAuth: "#ffffff",
   mutedOnAuth: "rgba(255,255,255,0.6)",
   faintOnAuth: "rgba(255,255,255,0.5)",

@@ -5,10 +5,9 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StreakChip } from "@/components/home/StreakChip";
-import { GradientText } from "@/components/GradientText";
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 
 /**
  * THE HERO — "Your little corner of Whisper", ported from the web's
@@ -65,14 +64,14 @@ export function HomeHero({ displayName, username }: { displayName?: string | nul
             accessibilityRole="button"
             accessibilityLabel="Open whispers"
           >
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Ionicons name="mail-outline" size={15} color={COLORS.contrast} />
             <Text style={styles.openText}>Open whispers</Text>
             <Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
           </Pressable>
           <Pressable style={styles.shareBtn} onPress={() => void share()} accessibilityRole="button" accessibilityLabel="Share my link">
-            <Ionicons name="share-social-outline" size={15} color={GRADIENT_TEXT[0]} />
-            <GradientText style={styles.shareText}>Share my link</GradientText>
+            <Ionicons name="share-social-outline" size={15} color={COLORS.textSoft} />
+            <Text style={styles.shareText}>Share my link</Text>
           </Pressable>
         </View>
       </View>

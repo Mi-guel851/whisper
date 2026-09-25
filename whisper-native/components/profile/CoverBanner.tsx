@@ -1,10 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
  * The profile's cover banner.
@@ -91,8 +90,8 @@ export function CoverBanner({
           accessibilityRole="button"
           accessibilityLabel="Edit profile"
         >
-          <Ionicons name="pencil-outline" size={13} color={GRADIENT_TEXT[0]} />
-          <GradientText style={styles.editText} numberOfLines={1}>{editLabel}</GradientText>
+          <Ionicons name="pencil-outline" size={13} color={COLORS.textSoft} />
+          <Text style={styles.editText} numberOfLines={1}>{editLabel}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -111,7 +110,7 @@ export function EdgeGlow({ radius: _radius = 0 }: { radius?: number }) {
 }
 
 /**
- * The small gradient tick beside a verified name — 18×18, cyan→purple, white
+ * The small gradient tick beside a verified name — 18×18, the brand ramp, white
  * check. Only ever rendered from server-computed verification state; nothing
  * on the client can set it (see `my_verification_status`).
  */
@@ -119,7 +118,7 @@ export function VerifiedBadge({ size = 18 }: { size?: number }) {
   const styles = useStyles(makeStyles);
   return (
     <LinearGradient
-      colors={["#22d3ee", "#a855f7"]}
+      colors={GRADIENT_COLORS}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.verifyBadge, { width: size, height: size, borderRadius: size / 2 }]}
@@ -161,9 +160,11 @@ const makeStyles = () =>
       paddingVertical: 7,
       zIndex: 3,
     },
+    // A solid control with the theme's own ink — no gradient text, no ramp icon.
     editText: {
       fontSize: 12,
       fontWeight: "600",
+      color: COLORS.text,
     },
     verifyBadge: {
       alignItems: "center",

@@ -44,7 +44,7 @@ import { useAnonName } from "@/lib/identity";
 import { BIO_LIMIT, fetchProfile, invalidateIdentity, saveProfile, whisperLink, whisperLinkLabel } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
@@ -753,9 +753,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         >
           <View style={styles.avatarRingWrap}>
             <LinearGradient
-              colors={["#22d3ee", "#a855f7"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              colors={GRADIENT_COLORS}
+              start={GRADIENT_START}
+              end={GRADIENT_END}
               style={styles.avatarRing}
             >
               <View style={styles.avatarInner}>
@@ -764,9 +764,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             </LinearGradient>
             {mode === "own" ? (
               <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                colors={GRADIENT_COLORS}
+                start={GRADIENT_START}
+                end={GRADIENT_END}
                 style={styles.cameraBadge}
               >
                 <Ionicons
@@ -829,9 +829,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           accessibilityLabel="View Whisper Verified status"
         >
           <LinearGradient
-            colors={["#22d3ee", "#a855f7"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            colors={GRADIENT_COLORS}
+            start={GRADIENT_START}
+            end={GRADIENT_END}
             style={styles.verifyRowIcon}
           >
             <Ionicons name="checkmark-circle" size={16} color={COLORS.contrast} />
@@ -874,9 +874,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityLabel="My analytics"
             >
               <LinearGradient
-                colors={["#22d3ee", "#a855f7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                colors={GRADIENT_COLORS}
+                start={GRADIENT_START}
+                end={GRADIENT_END}
                 style={styles.analyticsBorder}
               >
                 <View style={styles.analyticsInner}>
@@ -935,9 +935,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             ) : (
               <Pressable style={styles.ctaButton} onPress={sendAnonymous} accessibilityRole="button" accessibilityLabel="Send an anonymous whisper">
                 <LinearGradient
-                  colors={["#22d3ee", "#a855f7"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
+                  colors={GRADIENT_COLORS}
+                  start={GRADIENT_START}
+                  end={GRADIENT_END}
                   style={styles.ctaFill}
                 >
                   <View style={styles.ctaContent}>
@@ -1069,9 +1069,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              tintColor="#22d3ee"
-              colors={["#22d3ee", "#a855f7"]}
-              progressBackgroundColor="#0f0a2e"
+              tintColor={COLORS.purple}
+              colors={[...GRADIENT_COLORS] as [string, string]}
+              progressBackgroundColor={COLORS.surface}
               onRefresh={() => {
                 setRefreshing(true);
                 void load();

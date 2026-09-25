@@ -13,7 +13,6 @@ import {
   EdgeGlow,
   GlassCard,
 } from "@/components/ui";
-import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
 import { signInWithGoogle } from "@/lib/googleAuth";
 import { useToast } from "@/lib/toast";
@@ -111,7 +110,7 @@ export default function Signup() {
 
         <Pressable onPress={() => router.replace("/login")} style={styles.switchRow} hitSlop={10}>
           <Text style={styles.switchText}>Already have an account? </Text>
-          <GradientText style={styles.switchLink}>Login</GradientText>
+          <Text style={styles.switchLink}>Login</Text>
         </Pressable>
       </ScrollView>
     </View>
@@ -144,5 +143,6 @@ const makeStyles = () =>
     link: { color: COLORS.cyan, fontWeight: "700" },
     switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
     switchText: { color: COLORS.muted, fontSize: 14 },
-    switchLink: { fontSize: 14, fontWeight: "800" },
+    // `.auth-link`: flat lavender ink.
+    switchLink: { fontSize: 14, fontWeight: "800", color: AUTH.link },
   });

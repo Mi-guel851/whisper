@@ -6,7 +6,6 @@ import { router, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
-import { GradientText } from "@/components/GradientText";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
@@ -174,7 +173,7 @@ export default function AnnouncementPrompt() {
               accessibilityRole="button"
               accessibilityLabel="Dismiss announcement"
             >
-              <GradientText style={styles.dismissText}>Got it</GradientText>
+              <Text style={styles.dismissText}>Got it</Text>
             </Pressable>
           </View>
         </Animated.View>

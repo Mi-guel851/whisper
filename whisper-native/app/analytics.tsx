@@ -6,7 +6,6 @@ import Svg, { Path } from "react-native-svg";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GlassCard } from "@/components/GlassCard";
-import { GradientText } from "@/components/GradientText";
 import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
@@ -232,7 +231,7 @@ export default function AnalyticsScreen() {
                   onPress={() => router.push("/(tabs)/notifications")}
                   style={styles.linkButton}
                 >
-                  <GradientText style={styles.link}>View all</GradientText>
+                  <Text style={styles.link}>View all</Text>
                   <Ionicons name="arrow-forward" size={14} color={COLORS.cyan} />
                 </Pressable>
               </View>

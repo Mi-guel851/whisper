@@ -14,7 +14,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
-import { GradientText } from "@/components/GradientText";
 import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
 
 /**
@@ -188,9 +187,9 @@ function TabButton({
           {item.persistentDot && badge === 0 ? <View style={styles.persistentDot} /> : null}
         </View>
 
-        <GradientText style={[styles.label, !focused && styles.labelIdle]} numberOfLines={1}>
+        <Text style={[styles.label, !focused && styles.labelIdle]} numberOfLines={1}>
           {item.label}
-        </GradientText>
+        </Text>
 
         <Animated.View style={[styles.indicator, indicatorStyle]}>
           <LinearGradient
@@ -202,10 +201,10 @@ function TabButton({
         </Animated.View>
 
         {badge > 0 && (
+          // `.app-tabbar-count`: a solid accent-pink chip with white digits.
+          // A ramp belongs to the app's buttons, not to a counter.
           <View style={styles.badge}>
-            <LinearGradient colors={GRADIENT_COLORS} style={styles.badgeGradient}>
-              <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
-            </LinearGradient>
+            <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
           </View>
         )}
       </Animated.View>
@@ -248,8 +247,10 @@ const makeStyles = () =>
       borderWidth: 1.5,
       borderColor: GLASS.border,
     },
-    label: { fontSize: 9, fontWeight: "700" },
-    labelIdle: { opacity: 0.65 },
+    // `.app-tabbar-label`: purple when the tab is active, muted text otherwise —
+    // the web paints both with a flat colour, never with a ramp.
+    label: { fontSize: 9, fontWeight: "700", color: COLORS.purple },
+    labelIdle: { color: COLORS.muted },
     indicator: {
       position: "absolute",
       bottom: -8,
@@ -268,7 +269,10 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1.5,
       borderColor: GLASS.border,
+      backgroundColor: COLORS.pink,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 3,
     },
-    badgeGradient: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
-    badgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
+    badgeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },
   });

@@ -26,9 +26,11 @@ export const BORDER = snapBorder(1);
  * The website's theme tokens, used for the drawer's non-interactive paint.
  *
  * The drawer ports the web's `FeedDrawer`, `FeedDiscovery`, and
- * `FeedQuestionSparks`. Its body-copy and card colours follow the site while
- * native buttons, avatar rings and interactive labels deliberately use their
- * own accessible blue→purple gradient without the web's button shadows.
+ * `FeedQuestionSparks`. Its body-copy and card colours follow the site, and so
+ * do its controls: the brand ramp is the app's one gradient (`GRADIENT_COLORS`
+ * in lib/theme.ts, i.e. the site's `--theme-accent-purple` → `--theme-accent-pink`
+ * button fill) and every label is the site's flat ink. Only the web's button
+ * *glow* stays behind — native controls are flat by design.
  * The native palette differs from the site's muted and surface tokens, so
  * these literal values still track CSS custom properties in `app/globals.css`
  * (`:root` for dark, `:root[data-theme="light"]` for light), including the
@@ -70,6 +72,12 @@ export type DrawerTokens = {
   accentTo: string;
   /** `--theme-accent-contrast` — text on the accent gradient. */
   contrast: string;
+  /**
+   * `--theme-accent-contrast` as the web's badges use it — the ink on a
+   * brand-gradient pill. `.premium-button-primary` says `#ffffff` outright, so
+   * labels and glyphs inside a gradient control read white in both themes.
+   */
+  brandInk: string;
   /** `--fill-1` / `--fill-2` — resting and pressed tints. */
   fill1: string;
   fill2: string;
@@ -99,6 +107,7 @@ const DARK_TOKENS: DrawerTokens = {
   accentFrom: "#22d3ee",
   accentTo: "#a855f7",
   contrast: "#05050a",
+  brandInk: "#ffffff",
   fill1: "rgba(255, 255, 255, 0.04)",
   fill2: "rgba(255, 255, 255, 0.07)",
   hairline: "rgba(255, 255, 255, 0.1)",
@@ -129,9 +138,11 @@ const LIGHT_TOKENS: DrawerTokens = {
   textMuted: "#767d9d",
   purple: "#6d3fe0",
   pink: "#d33d92",
+  // `--theme-accent-from` / `--theme-accent-to` in the light block.
   accentFrom: "#6d3fe0",
   accentTo: "#2563eb",
   contrast: "#ffffff",
+  brandInk: "#ffffff",
   fill1: "rgba(22, 23, 44, 0.035)",
   fill2: "rgba(22, 23, 44, 0.06)",
   hairline: "rgba(22, 23, 44, 0.1)",

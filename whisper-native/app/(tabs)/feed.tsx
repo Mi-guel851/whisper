@@ -31,11 +31,10 @@ import Animated, {
 
 import * as Clipboard from "expo-clipboard";
 
-import { GradientText } from "@/components/GradientText";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
-import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
+import { closeFeedDrawer, openFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { HomeWindow } from "@/components/feed/HomeWindow";
@@ -73,7 +72,6 @@ import {
   COLORS,
   GLASS,
   GRADIENT_COLORS,
-  GRADIENT_TEXT,
   RADIUS,
   TAB_BAR_SPACE,
   useStyles,
@@ -204,9 +202,10 @@ export default function Feed() {
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
-  /* The drawer the avatar opens: the feed's own question + spotlight are passed
-     straight in, so nothing refetches on open. */
-  const [drawerVisible, setDrawerVisible] = useState(false);
+  /* The drawer the avatar opens lives at the top of the app (the web's
+     `document.body` portal), and the feed's own question + spotlight are handed
+     to it, so nothing refetches on open. */
+  const { visible: drawerVisible } = useFeedDrawer();
   const [homeOpen, setHomeOpen] = useState(false);
   /* The web's `answeredToday`: whether this user has already answered today's
      question, so the drawer button only carries a dot while there is genuinely
@@ -308,6 +307,12 @@ export default function Feed() {
     setHighlight(post.id);
     setFocusTarget({ id: post.id });
   }, [applyRows, markSaved]);
+
+  /** Hand the drawer this feed's data and put it up. Idempotent, so a repeated
+      tap (or a re-render with the same inputs) costs the overlay nothing. */
+  const showDrawer = useCallback(() => {
+    openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
+  }, [userId, dailyQuestion, spotlight, focusPost]);
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -488,7 +493,7 @@ export default function Feed() {
         <FeedDrawerButton
           userId={userId}
           hasDiscovery={discoveryDot}
-          onPress={() => setDrawerVisible(true)}
+          onPress={showDrawer}
           style={styles.drawerButton}
         />
 
@@ -509,7 +514,7 @@ export default function Feed() {
             <Ionicons
               name={resolvedTheme === "dark" ? "sunny-outline" : "moon-outline"}
               size={18}
-              color={GRADIENT_TEXT[0]}
+              color={COLORS.textSoft}
             />
           </Pressable>
           <Pressable
@@ -526,7 +531,12 @@ export default function Feed() {
               pressed && { opacity: 0.82, transform: [{ scale: 0.94 }] },
             ]}
           >
-            <GradientText allowFontScaling={false} style={styles.searchLabel}>Search</GradientText>
+            <Text
+              allowFontScaling={false}
+              style={[styles.searchLabel, searchOpen && styles.searchLabelActive]}
+            >
+              Search
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -604,7 +614,7 @@ export default function Feed() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            tintColor={COLORS.cyan}
+            tintColor={COLORS.purple}
             onRefresh={() => {
               setRefreshing(true);
               setHasMore(true);
@@ -745,15 +755,6 @@ export default function Feed() {
       </Animated.View>
       </View>
       </View>
-
-      <FeedDrawer
-        visible={drawerVisible}
-        onClose={() => setDrawerVisible(false)}
-        userId={userId}
-        question={dailyQuestion}
-        spotlight={spotlight}
-        onOpenPost={focusPost}
-      />
 
       <FeedPostMenuSheet
         visible={Boolean(menuPost)}
@@ -949,8 +950,10 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.card,
     zIndex: 2,
   },
-  searchControlActive: { borderColor: GRADIENT_COLORS[0] },
-  searchLabel: { fontSize: 12, fontWeight: "800" },
+  // `.feed-topbar-search.is-active`: the accent tints the border *and* the label.
+  searchControlActive: { borderColor: COLORS.purple },
+  searchLabel: { fontSize: 12, fontWeight: "800", color: COLORS.textSoft },
+  searchLabelActive: { color: COLORS.purple },
   searchWrap: { paddingHorizontal: 16, marginTop: 10, marginBottom: 2 },
   search: { backgroundColor: GLASS.card.bg, borderRadius: RADIUS.pill },
   tabsWrap: {

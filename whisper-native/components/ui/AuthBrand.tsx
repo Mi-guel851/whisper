@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
-import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { AUTH } from "./tokens";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
@@ -70,7 +69,7 @@ export function AuthBrand({
     return (
       <Animated.View style={[styles.compactHost, { opacity, transform: [{ translateY }] }, style]}>
         <GhostMark size={26} />
-        <GradientText style={styles.compactWordmark}>Whisper</GradientText>
+        <Text style={styles.compactWordmark}>Whisper</Text>
       </Animated.View>
     );
   }
@@ -95,12 +94,9 @@ export function AuthBrand({
         <GhostMark size={Math.round(markSize * 0.5)} />
       </View>
 
-      <GradientText
-        colors={[AUTH.cyan, AUTH.purple]}
-        style={[styles.wordmark, { fontSize: wordmarkSize, marginTop: markSize * 0.18 }]}
-      >
+      <Text style={[styles.wordmark, { fontSize: wordmarkSize, marginTop: markSize * 0.18 }]}>
         Whisper
-      </GradientText>
+      </Text>
 
       {tagline ? <Text style={styles.tagline}>{tagline}</Text> : null}
     </Animated.View>
