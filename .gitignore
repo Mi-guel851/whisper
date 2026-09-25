@@ -53,3 +53,6 @@ supabase/migrations/.env
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Expo dev-server state (contains loaded env values — never commit)
+.expo/

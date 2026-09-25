@@ -158,12 +158,188 @@ export function walletAddressGroups(address: string | null | undefined): string[
   return parts.length === 5 ? parts.slice(1) : [address];
 }
 
+/* ---------------------------------------------------------------------------
+ * Transfer receipts — the exact contract of `transfer_whisper_coins` and
+ * `get_transfer_receipt`, ported from the web's lib/wallet.ts.
+ *
+ * The RPC never raises for a *business* failure: an invalid address, a
+ * self-transfer, an impossible amount and insufficient funds all come back as
+ * a receipt with `status: "failed"` and a `failure_reason`. Only a transport
+ * or permission problem surfaces as a PostgREST error. (An earlier reader of
+ * this contract checked a `success` key the function never returns, which
+ * meant every failed transfer reported as sent.)
+ * ------------------------------------------------------------------------- */
+
+export type TransferStatus = "completed" | "failed";
+
+export type TransferReceipt = {
+  status: TransferStatus;
+  reference: string;
+  amount: number;
+  fee: number;
+  /** Already masked by the database. */
+  sender_address: string | null;
+  /** Already masked by the database. Null when the address never resolved. */
+  recipient_address: string | null;
+  created_at: string;
+  balance?: number;
+  failure_reason: string | null;
+  /** Present when an idempotent retry returned the original receipt. */
+  replayed?: boolean;
+  direction?: "in" | "out";
+};
+
+/**
+ * A receipt for any wallet movement, not just a transfer — the web's
+ * `WalletReceipt` superset. Transfers add a counterparty, a fee and a failure
+ * state; every other row is described by the ledger row alone. One shape means
+ * one receipt sheet, exactly like the web's one receipt modal.
+ */
+export type WalletReceipt = TransferReceipt & {
+  /** The "Transaction type" row. Defaults to "Coin Transfer" when absent. */
+  type_label?: string;
+  /** The ledger row's own wording — "Unlock Chat", "7-day streak reward". */
+  detail?: string | null;
+  /** False for ledger rows: they have no fee, so the row is hidden entirely. */
+  has_fee?: boolean;
+};
+
 export type TransferResult = {
   ok: boolean;
   balance?: number;
   recipientMasked?: string;
   error?: string;
+  /** The raw RPC receipt, for callers that render it (the coins page). */
+  receipt?: TransferReceipt;
 };
+
+/** The example shown as the address input's placeholder — web lib/wallet.ts. */
+export const WALLET_ADDRESS_EXAMPLE = "WHISPERS-XXXX-XXXX-XXXX-XXXX";
+
+/* The web's TRANSFER_FEE: 0 today, debited alongside the amount the day it
+   isn't. The "no fee" line on the sheet is conditional on this exact value. */
+export const TRANSFER_FEE = 0;
+
+export type AmountValidation = { valid: boolean; error: string | null };
+
+/**
+ * Client-side amount check, ported word-for-word from the web's
+ * `validateTransferAmount`. Coins are whole numbers everywhere — the messages
+ * below are the strings both apps show, so they live in one shape.
+ */
+export function validateTransferAmount(raw: string, balance: number): AmountValidation {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, error: null };
+
+  if (!/^\d+$/.test(trimmed)) {
+    return { valid: false, error: "Whole coins only — no decimals." };
+  }
+
+  const amount = Number(trimmed);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    return { valid: false, error: "Enter an amount greater than zero." };
+  }
+  if (amount > balance) {
+    return {
+      valid: false,
+      error: `You only have ${balance.toLocaleString()} coin${balance === 1 ? "" : "s"}.`,
+    };
+  }
+
+  return { valid: true, error: null };
+}
+
+/**
+ * Human wording for each `transaction_type` the database writes — the same map
+ * the web ships. An unrecognised type becomes a missing label shaped from the
+ * value ("some_new_type" → "Some New Type"), never a crash: the live table's
+ * type list is rebuilt from production data and can hold values no client has
+ * heard of.
+ */
+export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
+  purchase: "Coin Purchase",
+  spend: "Coin Spend",
+  refund: "Refund",
+  reward: "Streak Reward",
+  grant: "Coin Grant",
+  transfer_in: "Coin Transfer",
+  transfer_out: "Coin Transfer",
+};
+
+export function transactionTypeLabel(type: string): string {
+  return (
+    TRANSACTION_TYPE_LABELS[type] ??
+    type
+      .split("_")
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ")
+  );
+}
+
+/**
+ * A receipt built entirely from a ledger row — the web's
+ * `receiptFromTransaction`. Used for everything that is not a transfer:
+ * nothing is fetched, nothing is invented, and `status` is always "completed"
+ * because a row only exists once the balance actually moved.
+ */
+export function receiptFromTransaction(tx: CoinTransaction): WalletReceipt {
+  return {
+    status: "completed",
+    reference: tx.reference || tx.id,
+    amount: tx.amount,
+    fee: 0,
+    has_fee: false,
+    sender_address: null,
+    recipient_address: null,
+    created_at: tx.created_at,
+    failure_reason: null,
+    direction: tx.amount >= 0 ? "in" : "out",
+    type_label: transactionTypeLabel(tx.transaction_type),
+    /* Suppressed when it would just repeat the type label — "Refund / Refund"
+       is noise on a receipt. */
+    detail:
+      tx.description && tx.description !== transactionTypeLabel(tx.transaction_type)
+        ? tx.description
+        : null,
+  };
+}
+
+/** True for the rows `get_transfer_receipt` can describe. */
+export function isTransferTransaction(tx: CoinTransaction): boolean {
+  return (
+    (tx.transaction_type === "transfer_in" || tx.transaction_type === "transfer_out") &&
+    Boolean(tx.reference)
+  );
+}
+
+/**
+ * The one history row that costs a round trip: a transfer. The masked wallet
+ * addresses on its receipt are only ever produced by the database, so
+ * `get_transfer_receipt` is the sole source for them — the same call the web's
+ * premium page makes.
+ */
+export async function fetchTransferReceipt(reference: string): Promise<WalletReceipt | null> {
+  const { data, error } = await supabase.rpc("get_transfer_receipt", {
+    transfer_reference: reference,
+  });
+  if (error || !data) return null;
+  return data as WalletReceipt;
+}
+
+/** The web's formatTransferTimestamp — "Sep 25, 2026, 3:45 PM". */
+export function formatTransferTimestamp(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 
 /**
  * Sends coins to an address.
@@ -194,21 +370,25 @@ export async function transferCoins(
 
   if (error) return { ok: false, error: error.message };
 
-  const payload = (data ?? {}) as {
-    success?: boolean;
-    balance?: number;
-    recipient_address?: string;
-    error?: string;
-  };
+  /* The function speaks in receipts: `status`, not a `success` flag. A failed
+     validation is a 200 with `status: "failed"` and a `failure_reason` — see
+     202608110001_coin_wallet_transfers.sql. */
+  const receipt = (data ?? {}) as TransferReceipt;
 
-  if (payload.success === false) {
-    return { ok: false, error: payload.error ?? "The transfer didn't go through." };
+  if (receipt.status === "failed") {
+    return {
+      ok: false,
+      error: receipt.failure_reason ?? "The transfer didn't go through.",
+      balance: typeof receipt.balance === "number" ? receipt.balance : undefined,
+      receipt,
+    };
   }
 
   return {
     ok: true,
-    balance: Number(payload.balance ?? 0),
-    recipientMasked: payload.recipient_address ?? maskAddress(address),
+    balance: Number(receipt.balance ?? 0),
+    recipientMasked: receipt.recipient_address ?? maskAddress(address),
+    receipt,
   };
 }
 
