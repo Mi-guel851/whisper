@@ -25,6 +25,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
@@ -78,6 +79,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
+import { useReducedMotion } from "@/components/ui/useReducedMotion";
 
 /**
  * WHISPER NATIVE 3.0 — Feed Screen Premium Rebuild
@@ -208,6 +210,22 @@ export default function Feed() {
   const [questionAnswered, setQuestionAnswered] = useState(false);
   const questionAnsweredUser = useRef<string | null>(null);
   const discoveryDot = Boolean(spotlight) || !questionAnswered;
+
+  const reducedMotion = useReducedMotion();
+  // The web's `FeedFab hidden={drawerOpen}`: the compose button steps out of
+  // the way (fade, 0.85 scale, `spring.snappy`) while the drawer is up, rather
+  // than sitting dimmed under the scrim.
+  const fabHidden = useSharedValue(0);
+  useEffect(() => {
+    const target = drawerVisible ? 1 : 0;
+    fabHidden.value = reducedMotion
+      ? withTiming(target, { duration: 120, easing: Easing.bezier(0.42, 0, 0.58, 1) })
+      : withSpring(target, { stiffness: 520, damping: 34, mass: 0.7 });
+  }, [drawerVisible, reducedMotion, fabHidden]);
+  const fabStyle = useAnimatedStyle(() => ({
+    opacity: 1 - fabHidden.value,
+    transform: [{ scale: 1 - 0.15 * fabHidden.value }],
+  }));
 
   useEffect(() => {
     if (questionAnsweredUser.current !== userId) {
@@ -692,7 +710,7 @@ export default function Feed() {
         onEndReached={() => { if (!loadingMore && hasMore && !loading && posts.length > 0) { setLoadingMore(true); void load({ reset: false }); } }}
       />
 
-      <View style={styles.fabContainer}>
+      <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
           <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
@@ -700,7 +718,7 @@ export default function Feed() {
             </LinearGradient>
           </BlurView>
         </Pressable>
-      </View>
+      </Animated.View>
       </View>
       </View>
 

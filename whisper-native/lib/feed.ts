@@ -543,6 +543,17 @@ export function stripLinks(value: string): string {
     .trim();
 }
 
+/**
+ * A post body as one line of plain text, cut to `limit` characters with an
+ * ellipsis. Mirrors `shareExcerpt` in the web app's lib/feed.ts — the feed
+ * drawer's "Whisper of the day" quotes the post through it on both.
+ */
+export function shareExcerpt(body: string, limit = 160): string {
+  const clean = stripLinks(body).replace(/\s+/g, " ").trim();
+  if (clean.length <= limit) return clean;
+  return `${clean.slice(0, limit - 1).trimEnd()}…`;
+}
+
 /* --------------------------------------------------------------------------
  * Saved posts
  *
