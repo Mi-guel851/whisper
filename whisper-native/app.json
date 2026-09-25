@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#050508"
+      "backgroundColor": "#634BFF"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -35,7 +35,7 @@
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#050508"
+        "backgroundColor": "#000000"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -103,10 +103,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#050508",
+          "backgroundColor": "#634BFF",
           "image": "./assets/splash.png",
           "dark": {
-            "backgroundColor": "#050508",
+            "backgroundColor": "#634BFF",
             "image": "./assets/splash.png"
           }
         }

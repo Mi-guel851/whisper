@@ -43,7 +43,7 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 /**
@@ -69,7 +69,7 @@ const FETCH_SIZE = 20;
 const HISTORY_PAGE_SIZE = 4;
 
 /** Fixed web identity marks from /premium. */
-const COIN_YELLOW = "#FDE047"; // lucide Coins, text-yellow-200
+const COIN_YELLOW = "#FEF08A"; // lucide Coins, text-yellow-200
 const EYEBROW_PURPLE = "#D8B4FE"; // text-purple-300
 const BALANCE_LABEL = "rgba(254,243,199,0.8)"; // text-yellow-100/80
 /* The coins screen used to carry its own cyan→purple ramps (a `MOST POPULAR`
@@ -81,6 +81,12 @@ const BALANCE_LABEL = "rgba(254,243,199,0.8)"; // text-yellow-100/80
    when the theme flips. */
 const EYEBROW_PURPLE_RIM = "rgba(192,132,252,0.3)"; // border-purple-400/30
 const EYEBROW_PURPLE_BG = "rgba(192,132,252,0.1)"; // bg-purple-400/10
+/* The Buy button's own ramp — `from-cyan-400 via-purple-300 to-purple-600`,
+   left to right, with black ink. It is deliberately not the brand ramp: the
+   site buys coins in cyan and sends whispers in purple. */
+const BUY_GRADIENT: [string, string, string] = ["#22D3EE", "#D8B4FE", "#9333EA"];
+/* `MOST POPULAR`: `from-cyan-400 to-purple-400`, left to right, black ink. */
+const POPULAR_GRADIENT: [string, string] = ["#22D3EE", "#A855F7"];
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
@@ -349,7 +355,7 @@ export default function CoinsScreen() {
         {/* The web page starts with <BackButton /> — the same ghost chip. */}
         <Pressable onPress={goBack} style={styles.backBtn} hitSlop={10} accessibilityRole="button" accessibilityLabel="Go back">
           <BlurView intensity={40} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
-            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+            <Ionicons name="chevron-back" size={18} color={COLORS.text} />
           </BlurView>
         </Pressable>
 
@@ -494,7 +500,7 @@ export default function CoinsScreen() {
             />
             <View style={styles.historyHead}>
               <View style={styles.historyTitleRow}>
-                <Ionicons name="card-outline" size={24} color={sectionAccent()} />
+                <Ionicons name="wallet-outline" size={24} color={sectionAccent()} />
                 <Text style={styles.historyTitle}>Wallet History</Text>
               </View>
               {transactions.length > 0 ? (
@@ -676,7 +682,7 @@ function PackageCard({
         />
         {pkg.popular ? (
           <View style={styles.popularBadge}>
-            <LinearGradient colors={[...GRADIENT_COLORS]} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={[...POPULAR_GRADIENT]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
             <Text style={styles.popularText}>MOST POPULAR</Text>
           </View>
         ) : null}
@@ -704,7 +710,7 @@ function PackageCard({
             accessibilityRole="button"
             accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
           >
-            <LinearGradient colors={[...GRADIENT_COLORS]} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={[...BUY_GRADIENT]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
             <Text style={styles.buyText}>{busy ? "Processing..." : "Buy"}</Text>
           </Pressable>
         </Animated.View>
@@ -808,11 +814,11 @@ function formatTxDate(value: string) {
 
 const makeStyles = () =>
   StyleSheet.create({
-    page: { paddingHorizontal: 16, paddingTop: 12 },
+    page: { paddingHorizontal: 16, paddingTop: 32 }, // web: px-4 py-8
     backBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 36, // web BackButton: h-9 w-9
+      height: 36,
+      borderRadius: 18,
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.buttonSecondary.border,
@@ -844,9 +850,9 @@ const makeStyles = () =>
       marginBottom: 12,
     },
     eyebrowCyan: { borderColor: "rgba(34,211,238,0.25)", backgroundColor: "rgba(34,211,238,0.1)", marginBottom: 0 },
-    eyebrowText: { color: EYEBROW_PURPLE, fontSize: 11, fontWeight: "700", letterSpacing: 2.75, textTransform: "uppercase" },
+    eyebrowText: { color: EYEBROW_PURPLE, fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: 2.75, textTransform: "uppercase" },
     heroTitleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-    heroTitle: { color: COLORS.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.46 },
+    heroTitle: { color: COLORS.text, fontSize: 24, lineHeight: 31, fontWeight: "800", letterSpacing: -0.46 }, // .page-title
     heroSubtitle: { color: COLORS.muted, fontSize: 13, lineHeight: 19, marginTop: 12 },
     balanceCard: {
       marginTop: 24,
@@ -858,8 +864,8 @@ const makeStyles = () =>
       padding: 24,
       alignItems: "center",
     },
-    balanceValue: { color: COLORS.text, fontSize: 36, fontWeight: "800", letterSpacing: -0.94, marginTop: 12 },
-    balanceLabel: { color: BALANCE_LABEL, fontSize: 11, fontWeight: "700", letterSpacing: 2.2, textTransform: "uppercase", marginTop: 4 },
+    balanceValue: { color: COLORS.text, fontSize: 30, lineHeight: 30, fontWeight: "800", letterSpacing: -0.66, marginTop: 12, fontVariant: ["tabular-nums"] }, // .stat-value
+    balanceLabel: { color: BALANCE_LABEL, fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: 2.2, textTransform: "uppercase", marginTop: 4 },
 
     /* --- WALLET ADDRESS --- */
     section: { marginTop: 24 },
@@ -883,14 +889,14 @@ const makeStyles = () =>
     },
     addressShimmer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
     addressRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4 },
-    addressPrefix: { color: "#C4B5FD", fontFamily: MONO, fontSize: 13, fontWeight: "600", letterSpacing: 0.65 },
+    addressPrefix: { color: "#D8B4FE", fontFamily: MONO, fontSize: 13, fontWeight: "600", letterSpacing: 0.65 }, // text-purple-300
     addressChunk: { flexDirection: "row", alignItems: "center", columnGap: 6 },
     addressDash: { color: COLORS.muted, fontFamily: MONO, fontSize: 13, fontWeight: "600" },
     addressGroup: { color: COLORS.text, fontFamily: MONO, fontSize: 13, fontWeight: "600", letterSpacing: 0.65 },
-    addressActions: { flexDirection: "row", gap: 10, marginTop: 16 },
+    // Web: `flex-col gap-2.5 sm:flex-row` — stacked full-width on phones.
+    addressActions: { flexDirection: "column", gap: 10, marginTop: 16 },
     /* premium-button-secondary: accent-purple wash over the card, accent rim. */
     copyButton: {
-      flex: 1,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -902,9 +908,8 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: GLASS.tint === "light" ? "rgba(109,63,224,0.26)" : "rgba(139,92,246,0.26)",
     },
-    copyText: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
+    copyText: { color: COLORS.text, fontSize: 15, lineHeight: 23, fontWeight: "700" },
     transferButton: {
-      flex: 1,
       overflow: "hidden",
       flexDirection: "row",
       alignItems: "center",
@@ -914,8 +919,8 @@ const makeStyles = () =>
       paddingHorizontal: 20,
       borderRadius: 16,
     },
-    transferText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-    shortForm: { color: COLORS.muted, fontSize: 11, textAlign: "center", marginTop: 12 },
+    transferText: { color: "#FFFFFF", fontSize: 15, lineHeight: 23, fontWeight: "700" },
+    shortForm: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 12 },
     shortMono: { fontFamily: MONO },
     pressed: { opacity: 0.85 },
     disabled: { opacity: 0.5 },
@@ -923,7 +928,7 @@ const makeStyles = () =>
     /* --- BUY COINS --- */
     buySection: { marginTop: 32 },
     sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 },
-    sectionTitle: { color: COLORS.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.3 },
+    sectionTitle: { color: COLORS.text, fontSize: 18, lineHeight: 27, fontWeight: "700", letterSpacing: -0.2 }, // .section-title
     packageList: { gap: 20 },
     packageCard: {
       borderRadius: 24,
@@ -943,16 +948,16 @@ const makeStyles = () =>
       paddingHorizontal: 12,
       paddingVertical: 4,
     },
-    // `--theme-accent-contrast` on the brand ramp: flat white, never black.
-    popularText: { color: COLORS.contrast, fontSize: 10, fontWeight: "900" },
-    packageAmount: { color: COLORS.text, fontSize: 36, fontWeight: "800", letterSpacing: -0.94, marginTop: 16 },
-    packageUnit: { color: COLORS.textSoft, fontSize: 14, marginTop: 2 },
-    packagePrice: { color: COLORS.cyan, fontSize: 18, fontWeight: "900", marginTop: 12 },
+    // `text-black` on the cyan→purple ribbon.
+    popularText: { color: "#000000", fontSize: 10, fontWeight: "900" },
+    packageAmount: { color: COLORS.text, fontSize: 30, lineHeight: 30, fontWeight: "800", letterSpacing: -0.66, marginTop: 16, fontVariant: ["tabular-nums"] }, // .stat-value
+    packageUnit: { color: GLASS.tint === "light" ? COLORS.textSoft : "#D1D5DB", fontSize: 13, lineHeight: 19, marginTop: 2 }, // text-sm text-gray-300
+    packagePrice: { color: COLORS.cyan, fontSize: 18, lineHeight: 27, fontWeight: "900", marginTop: 12 }, // text-lg text-cyan-400
     packagePriceLoader: { marginTop: 12, height: 22 },
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
     buyButtonWrap: { alignSelf: "stretch", marginTop: 20 },
-    buyButton: { height: 48, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-    buyText: { color: COLORS.contrast, fontSize: 16, fontWeight: "900" },
+    buyButton: { borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", paddingVertical: 12 }, // web: rounded-2xl px-4 py-3
+    buyText: { color: "#000000", fontSize: 15, lineHeight: 23, fontWeight: "900" }, // web: text-base font-black text-black
     chargeNote: { color: COLORS.subtle, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 12 },
 
     /* --- WALLET HISTORY --- */
@@ -968,8 +973,8 @@ const makeStyles = () =>
     historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 },
     historyTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     historyTitle: { color: COLORS.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.3 },
-    historyCount: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
-    historyEmpty: { paddingVertical: 24, textAlign: "center", color: COLORS.muted, fontSize: 14 },
+    historyCount: { color: COLORS.muted, fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
+    historyEmpty: { paddingVertical: 24, textAlign: "center", color: COLORS.muted, fontSize: 13 }, // web: text-sm
     historyRows: { gap: 12 },
     txRow: {
       flexDirection: "row",
@@ -984,8 +989,8 @@ const makeStyles = () =>
     },
     txIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     txCopy: { flex: 1, minWidth: 0 },
-    txTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700" }, // web: base-size font-bold
-    txDate: { color: COLORS.subtle, fontSize: 12, marginTop: 1 },
+    txTitle: { color: COLORS.text, fontSize: 15, lineHeight: 23, fontWeight: "700" }, // web: base-size font-bold
+    txDate: { color: COLORS.subtle, fontSize: 12, lineHeight: 17 }, // web: text-xs, no gap above
     txAmount: { flexShrink: 0, fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
     txChevronSlot: { width: 14, height: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     moreButton: {

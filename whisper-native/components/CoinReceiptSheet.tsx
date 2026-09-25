@@ -9,7 +9,7 @@ import { ArrowDownLeftGlyph, ArrowUpRightGlyph } from "@/components/CoinsGlyph";
 import { formatTransferTimestamp } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE — wallet receipt
@@ -94,7 +94,7 @@ export function CoinReceiptSheet({
     }
   };
 
-  const success = receipt?.status !== "failed";
+  const success = receipt?.status === "completed";
   /* A transfer receipt fetched from history can be either side of the
      transfer, and a fresh one is always outgoing since only the sender
      initiates. A ledger receipt sets this from the sign of the amount. */
@@ -105,6 +105,29 @@ export function CoinReceiptSheet({
   /* Transfers only. A ledger row has no fee, and a "Fee: None" line on a
      streak reward is a question the user never asked. */
   const showFee = receipt?.hasFee === true;
+
+  /* Built as data so the first visible row can skip the divider — the web's
+     `divide-y` draws between rows, never above the first. */
+  const rows: { label: string; value: string; mono?: boolean; emphasis?: boolean }[] = receipt
+    ? [
+        { label: "Transaction type", value: receipt.typeLabel || "Coin Transfer" },
+        ...(receipt.detail ? [{ label: "Details", value: receipt.detail }] : []),
+        ...(receipt.senderAddress ? [{ label: "From", value: receipt.senderAddress, mono: true }] : []),
+        ...(receipt.recipientAddress ? [{ label: "To", value: receipt.recipientAddress, mono: true }] : []),
+        ...(showFee
+          ? [
+              {
+                label: "Fee",
+                value: (receipt.fee ?? 0) > 0 ? `${(receipt.fee ?? 0).toLocaleString()} coins` : "None",
+              },
+            ]
+          : []),
+        { label: "Date", value: formatTransferTimestamp(receipt.createdAt) },
+        ...(typeof receipt.newBalance === "number" && success && !incoming
+          ? [{ label: "New balance", value: `${receipt.newBalance.toLocaleString()} coins`, emphasis: true }]
+          : []),
+      ]
+    : [];
 
   return (
     <Sheet visible={Boolean(receipt)} onClose={onClose} scroll={false}>
@@ -138,17 +161,16 @@ export function CoinReceiptSheet({
           <View style={styles.tear} />
 
           <View style={styles.rows}>
-            <ReceiptRow label="Transaction type" value={receipt.typeLabel || "Coin Transfer"} />
-            {receipt.detail ? <ReceiptRow label="Details" value={receipt.detail} /> : null}
-            {receipt.senderAddress ? <ReceiptRow label="From" value={receipt.senderAddress} mono /> : null}
-            {receipt.recipientAddress ? <ReceiptRow label="To" value={receipt.recipientAddress} mono /> : null}
-            {showFee ? (
-              <ReceiptRow label="Fee" value={(receipt.fee ?? 0) > 0 ? `${(receipt.fee ?? 0).toLocaleString()} coins` : "None"} />
-            ) : null}
-            <ReceiptRow label="Date" value={formatTransferTimestamp(receipt.createdAt)} />
-            {typeof receipt.newBalance === "number" && success && !incoming ? (
-              <ReceiptRow label="New balance" value={`${receipt.newBalance.toLocaleString()} coins`} emphasis />
-            ) : null}
+            {rows.map((row, index) => (
+              <ReceiptRow
+                key={row.label}
+                label={row.label}
+                value={row.value}
+                mono={row.mono}
+                emphasis={row.emphasis}
+                first={index === 0}
+              />
+            ))}
           </View>
 
           {/* Reference sits apart from the rows — it's the one value a user
@@ -209,15 +231,17 @@ function ReceiptRow({
   value,
   mono = false,
   emphasis = false,
+  first = false,
 }: {
   label: string;
   value: string;
   mono?: boolean;
   emphasis?: boolean;
+  first?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, first ? styles.rowFirst : undefined]}>
       <Text style={styles.rowLabel}>{label}</Text>
       <Text
         style={[styles.rowValue, mono && styles.rowMono, emphasis ? styles.rowEmphasis : styles.rowNormal]}
@@ -234,12 +258,19 @@ const makeStyles = () =>
     body: { paddingTop: 6, paddingBottom: 2 },
     statusBlock: { alignItems: "center" },
     statusSeal: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", borderWidth: 1 },
-    successSeal: { backgroundColor: COLORS.successSoft, borderColor: COLORS.success },
-    failureSeal: { backgroundColor: COLORS.dangerSoft, borderColor: COLORS.danger },
+    /* Web receipt seal: soft 16% wash, 45% ring — the theme's own softs are fainter. */
+    successSeal: {
+      backgroundColor: GLASS.tint === "light" ? "rgba(18,161,80,0.16)" : "rgba(34,197,94,0.16)",
+      borderColor: GLASS.tint === "light" ? "rgba(18,161,80,0.45)" : "rgba(34,197,94,0.45)",
+    },
+    failureSeal: {
+      backgroundColor: GLASS.tint === "light" ? "rgba(217,45,32,0.16)" : "rgba(239,68,68,0.16)",
+      borderColor: GLASS.tint === "light" ? "rgba(217,45,32,0.45)" : "rgba(239,68,68,0.45)",
+    },
     /* Web eyebrow: uppercase, tracking 0.28em. */
-    statusText: { fontSize: 11, fontWeight: "900", letterSpacing: 2.8, textTransform: "uppercase", marginTop: 16 },
+    statusText: { fontSize: 11, lineHeight: 15, fontWeight: "700", letterSpacing: 3.08, textTransform: "uppercase", marginTop: 16 },
     amountRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 8 },
-    amount: { fontSize: 32, lineHeight: 36, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    amount: { fontSize: 32, lineHeight: 32, fontWeight: "900", fontVariant: ["tabular-nums"] }, // leading-none
     coins: { color: COLORS.muted, fontSize: 13, fontWeight: "700", marginBottom: 4 },
     failureBanner: {
       marginTop: 12,
@@ -263,6 +294,7 @@ const makeStyles = () =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: GLASS.border,
     },
+    rowFirst: { borderTopWidth: 0 }, // divide-y: no divider above the first row
     rowLabel: { flexShrink: 0, color: COLORS.muted, fontSize: 13 },
     rowValue: { flex: 1, color: COLORS.text, fontSize: 13, textAlign: "right" },
     rowMono: { fontFamily: MONO },
@@ -279,10 +311,10 @@ const makeStyles = () =>
       borderRadius: RADIUS.lg,
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      backgroundColor: FILLS[1], // web: bg-[color:var(--theme-chip)] at 16px/12px padding
     },
     referenceCopy: { flex: 1, minWidth: 0 },
-    referenceLabel: { color: COLORS.muted, fontSize: 11, letterSpacing: 1.8, fontWeight: "700", textTransform: "uppercase" },
+    referenceLabel: { color: COLORS.muted, fontSize: 11, letterSpacing: 1.98, fontWeight: "400", textTransform: "uppercase" }, // tracking-[0.18em]
     referenceValue: {
       color: COLORS.text,
       fontSize: 13,
@@ -302,7 +334,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: GLASS.tint === "light" ? "rgba(109,63,224,0.26)" : "rgba(139,92,246,0.26)",
     },
-    retryText: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+    retryText: { color: COLORS.text, fontSize: 15, fontWeight: "700" }, // .premium-button: 0.9375rem
     doneButton: {
       flex: 1,
       overflow: "hidden",
@@ -311,7 +343,7 @@ const makeStyles = () =>
       paddingVertical: 10,
       borderRadius: RADIUS.lg,
     },
-    doneText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+    doneText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" }, // text-[0.9375rem] font-bold
     pressed: { opacity: 0.85 },
   });
 

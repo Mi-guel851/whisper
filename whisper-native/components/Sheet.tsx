@@ -10,6 +10,8 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type StyleProp,
+  type TextStyle,
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { KeyboardShift } from "@/components/KeyboardShift";
@@ -33,6 +35,8 @@ export function Sheet({
   onClose,
   title,
   subtitle,
+  titleStyle,
+  subtitleStyle,
   children,
   dismissable = true,
   showClose = dismissable,
@@ -44,6 +48,9 @@ export function Sheet({
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  /** Lets a ported sheet match its web modal's header type exactly. */
+  titleStyle?: StyleProp<TextStyle>;
+  subtitleStyle?: StyleProp<TextStyle>;
   children: React.ReactNode;
   dismissable?: boolean;
   showClose?: boolean;
@@ -128,7 +135,7 @@ export function Sheet({
                 <View style={styles.headerBlock}>
                   <View style={styles.header}>
                     {title ? (
-                      <Text style={styles.title} numberOfLines={2}>
+                      <Text style={[styles.title, titleStyle]} numberOfLines={2}>
                         {title}
                       </Text>
                     ) : (
@@ -140,7 +147,7 @@ export function Sheet({
                       </Pressable>
                     ) : null}
                   </View>
-                  {subtitle ? <Text style={styles.subtitleText}>{subtitle}</Text> : null}
+                  {subtitle ? <Text style={[styles.subtitleText, subtitleStyle]}>{subtitle}</Text> : null}
                 </View>
               ) : null}
 
