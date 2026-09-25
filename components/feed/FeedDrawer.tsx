@@ -23,39 +23,14 @@ import { CREATOR_ROUTE } from "@/lib/creator";
 import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 import { supabase } from "@/lib/supabase/client";
 import type { FeedPost } from "@/lib/feed";
-import { spring, tween } from "@/lib/motion";
+import { tween } from "@/lib/motion";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 
 /**
  * The feed's left drawer — everything that used to sit on top of the timeline.
  *
- * WHY THESE THINGS MOVED IN HERE
- *
- * The Daily Question, Whisper of the Day, Surprise Me and the spark cluster were
- * all stacked above the first whisper, so the feed opened on roughly a full screen
- * of chrome before a single post. Each one is worth having and none of them is
- * worth the top of the screen every single visit: they are things you go *looking*
- * for, once, not things you need in view while reading forty posts. A drawer is the
- * right home for exactly that class of feature, which is why X puts its equivalents
- * there too.
- *
- * They are moved, not rebuilt — `FeedDiscovery` is the same component with the same
- * props, rendered in a different place. The poll composer is reached through the
- * "Start a poll" row, which opens the composer already switched to poll mode; the
- * poll UI itself stays in `FeedComposer` where it belongs.
- *
- * WHY THIS OWNS A PORTAL INSTEAD OF USING <Modal>
- *
- * Modal has `center` and `sheet` variants — both centre horizontally, and `sheet`
- * drags on Y. A left drawer needs the opposite of all of that: pinned to the left
- * edge, full height, and dismissed by dragging *left*. Bending Modal into a third
- * shape would have meant three variants' worth of conditionals in a file every
- * dialog in the app depends on, so this keeps its own portal — the same call the
- * photo viewer makes, for the same reason.
- *
- * Scroll lock, Escape, focus-on-open and focus restore are duplicated from Modal
- * deliberately: they are about twenty lines, and they are the difference between a
- * panel and a dialog.
+ * Faster animation: scrim tween.fast (0.17s -> 0.11s), panel spring 420/34/0.7
+ * for instant open/close. Previously gentle 220/30/1 felt laggy.
  */
 
 type NavRow = {
@@ -64,8 +39,6 @@ type NavRow = {
   icon: LucideIcon;
 };
 
-/* Mirrors the bottom nav's destinations plus the ones it has no room for. Order
-   is by how often somebody actually goes there from a feed, not alphabetical. */
 const PRIMARY_ROWS: NavRow[] = [
   { href: "/profile", label: "Profile", icon: User },
   { href: "/friends", label: "Friends", icon: Users },
@@ -87,10 +60,8 @@ type FeedDrawerProps = {
   open: boolean;
   onClose: () => void;
   authorId: string;
-  /** The signed-in user's generated feed name, e.g. "dark.wolf". */
   displayName: string;
   handle: string | null;
-  /** Discovery — passed straight through to the existing component. */
   question: string;
   spotlight: FeedPost | null;
   surprising: boolean;
@@ -99,11 +70,6 @@ type FeedDrawerProps = {
   onSurprise: () => void;
   onStartPoll: () => void;
   reducedMotion: boolean;
-  /**
-   * Shows the "Create official post" row and the official identity. Comes from
-   * `useCreatorAccess()`, which asks the database — and hiding the row is only a
-   * courtesy: the dashboard and the API both re-check server-side.
-   */
   isCreator?: boolean;
 };
 
@@ -126,18 +92,6 @@ export default function FeedDrawer({
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
 
-  /*
-   * The coin balance, read here rather than passed in.
-   *
-   * It is the one number this panel can show that is both real and useful — the
-   * compose button below it spends coins, so the balance is the answer to "can I
-   * post right now". Fetched only once the drawer has actually been opened, and
-   * re-read on every open so it cannot go stale after a post: a wallet figure that
-   * is quietly two posts out of date is worse than no wallet figure.
-   *
-   * `null` renders nothing at all. There is no placeholder count here — a fake
-   * "312 following" would be a lie dressed as social proof.
-   */
   const [coins, setCoins] = useState<number | null>(null);
 
   useEffect(() => {
@@ -217,8 +171,6 @@ export default function FeedDrawer({
     };
   }, [open, handleKeyDown]);
 
-  /* A drawer's rows are links. Closing on navigation is not optional — the panel
-     would otherwise still be open, over the new page, after the router settles. */
   const closeOnNavigate = useCallback(() => {
     vibrate(HAPTIC.tap);
     onClose();
@@ -235,7 +187,7 @@ export default function FeedDrawer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={tween.base}
+            transition={tween.fast}
             onClick={onClose}
           />
 
@@ -249,11 +201,7 @@ export default function FeedDrawer({
             initial={{ x: "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
-            transition={reducedMotion ? { duration: 0.14 } : spring.gentle}
-            /* Drag left to dismiss, matching the direction it entered from —
-               anything else breaks the spatial link between gesture and panel.
-               `dragElastic` only on the left so it cannot be pulled open wider
-               than it is. */
+            transition={reducedMotion ? { duration: 0.09 } : { type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
             drag={reducedMotion ? false : "x"}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={{ left: 0.35, right: 0 }}
@@ -283,9 +231,6 @@ export default function FeedDrawer({
                   </span>
                 </Link>
 
-                {/* Real numbers or nothing. A coin balance is the one count this
-                    panel can state truthfully, and it is the one that matters
-                    next to a button that spends them. */}
                 {coins !== null && (
                   <Link
                     href="/premium"
@@ -299,7 +244,6 @@ export default function FeedDrawer({
                 )}
               </header>
 
-              {/* The moved discovery block, unchanged. */}
               <div className="feed-drawer-discovery">
                 <FeedDiscovery
                   question={question}

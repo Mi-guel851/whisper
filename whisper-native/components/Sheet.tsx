@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { SHEET_BLUR_METHOD } from "@/lib/blur";
 import React, { useEffect } from "react";
 import {
   Modal,
@@ -18,17 +18,24 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 
 /**
- * WHISPER NATIVE — centered popup
+ * WHISPER NATIVE — centered popup with liquid glass
  *
  * Pops in the middle and stays there. The card sizes to its children so every
  * row and button is on screen — no inner 420px scroller, no clipped last row.
  * Pass `scroll` only for long lists / forms that can actually overflow.
+ *
+ * LIQUID GLASS: Uses dimezisBlurView for real backdrop blur, high intensity
+ * (80) for the card, and a dimmed blurred backdrop (36). The previous
+ * transparent look came from BLUR_METHOD="none" which gave only a tint.
+ * Now all popups use SHEET_BLUR_METHOD globally.
+ *
+ * ANIMATION: Reduced to 110ms in / 90ms out for instant feel.
  */
 
-const OPEN_MS = 210;
-const CLOSE_MS = 170;
-const BEZIER = Easing.bezier(0.22, 1, 0.36, 1);
-const BEZIER_OUT = Easing.bezier(0.65, 0, 0.35, 1);
+const OPEN_MS = 110;
+const CLOSE_MS = 90;
+const BEZIER = Easing.out(Easing.cubic);
+const BEZIER_OUT = Easing.in(Easing.cubic);
 
 export function Sheet({
   visible,
@@ -78,15 +85,16 @@ export function Sheet({
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ scale: 0.92 + progress.value * 0.08 }],
+    transform: [{ scale: 0.96 + progress.value * 0.04 }],
   }));
 
   if (!mounted) return null;
 
   const strong = GLASS_LEVELS.strong;
   const isDark = GLASS.tint === "dark";
-  const surfaceBackground = isDark ? strong.backgroundDark : strong.backgroundLight;
-  const surfaceBorder = isDark ? strong.borderDark : strong.borderLight;
+  // More opaque for liquid glass - avoid transparency complaint
+  const surfaceBackground = isDark ? "rgba(22,22,32,0.94)" : "rgba(255,255,255,0.96)";
+  const surfaceBorder = isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.14)";
   /* Pixel cap, not a percentage — Android percentage maxHeight on an
      un-sized parent is what used to squash the card and clip the last row. */
   const maxCardHeight = Math.round(windowHeight * 0.9);
@@ -109,8 +117,8 @@ export function Sheet({
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-          <View style={[StyleSheet.absoluteFill, isDark ? { backgroundColor: "rgba(2,2,10,0.44)" } : { backgroundColor: "rgba(22,23,44,0.32)" }]} />
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={SHEET_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, isDark ? { backgroundColor: "rgba(2,2,10,0.52)" } : { backgroundColor: "rgba(22,23,44,0.38)" }]} />
           <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
         </Animated.View>
 
@@ -121,15 +129,17 @@ export function Sheet({
             <View pointerEvents="none" style={[styles.dialogDepth, popupShadow()]} />
             <View style={[styles.dialog, {
               maxHeight: maxCardHeight,
-              backgroundColor: surfaceBackground,
               borderColor: surfaceBorder,
+              backgroundColor: surfaceBackground,
             }]}>
               <BlurView
-                intensity={strong.blurIntensity}
+                intensity={80}
                 tint={GLASS.tint}
-                experimentalBlurMethod={BLUR_METHOD}
+                experimentalBlurMethod={SHEET_BLUR_METHOD}
                 style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, overflow: "hidden" }]}
               />
+              {/* Extra solid wash to prevent full transparency while keeping blur */}
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, backgroundColor: surfaceBackground, opacity: 0.92 }]} />
 
               {title || subtitle || showClose ? (
                 <View style={styles.headerBlock}>

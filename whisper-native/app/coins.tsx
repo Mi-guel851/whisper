@@ -21,6 +21,7 @@ import { ArrowDownLeftGlyph, ArrowUpRightGlyph, CoinsGlyph } from "@/components/
 import { ConfirmSheet } from "@/components/Sheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
+import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -352,12 +353,8 @@ export default function CoinsScreen() {
         contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* The web page starts with <BackButton /> — the same ghost chip. */}
-        <Pressable onPress={goBack} style={styles.backBtn} hitSlop={10} accessibilityRole="button" accessibilityLabel="Go back">
-          <BlurView intensity={40} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
-            <Ionicons name="chevron-back" size={18} color={COLORS.text} />
-          </BlurView>
-        </Pressable>
+        {/* Minimal back arrow — no card */}
+        <BackButton onPress={goBack} />
 
         {/* --- HERO: eyebrow, title, subtitle, floating balance card ------- */}
         <Animated.View entering={FadeInDown.springify()} style={styles.heroWrap}>

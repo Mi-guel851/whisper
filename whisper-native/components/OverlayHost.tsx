@@ -40,11 +40,10 @@ export function OverlayLayer({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFillObject,
-    // Android stacks by elevation as well as sibling order, so the layer needs
-    // both numbers to sit above the tab bar and below the dialogs — exactly
-    // where `z-index: 60` sits in the web's `.feed-drawer-layer`. It paints no
-    // shadow: `elevation` here is z-order and nothing more.
-    zIndex: 90,
-    elevation: 90, // mirrors zIndex
+    // Must sit above the tab bar (zIndex 100) so the drawer covers the dock
+    // and any tap outside the panel — including on the tab bar — hits the
+    // scrim and closes it. Modals use native windows, so they stay above.
+    zIndex: 120,
+    elevation: 120,
   },
 });

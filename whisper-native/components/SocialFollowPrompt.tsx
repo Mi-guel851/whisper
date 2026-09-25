@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -214,7 +214,7 @@ export default function SocialFollowPrompt() {
     <Modal transparent visible={open} animationType="fade" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
         <PopCard style={styles.card}>
-          <BlurView intensity={GLASS_LEVELS.strong.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.glass} />
+          <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
           <View style={styles.heroWash} />
           <View style={styles.brandTile}>
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -260,15 +260,15 @@ export default function SocialFollowPrompt() {
   );
 }
 
-/** Centred pop-in: fade + a short 0.94→1 settle. Same feel as the app's other dialogs — no bounce, no slide. */
+/** Centred pop-in: fade + a short 0.96→1 settle — faster for instant feel. */
 function PopCard({ style, children }: { style: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
+    progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
   }, [progress]);
   const animated = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ scale: 0.94 + 0.06 * progress.value }],
+    transform: [{ scale: 0.96 + 0.04 * progress.value }],
   }));
   return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }

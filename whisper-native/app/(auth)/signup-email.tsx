@@ -287,7 +287,7 @@ export default function SignupEmail() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: AUTH.backgroundTop },
+    root: { flex: 1, backgroundColor: \"transparent\" },
     flex: { flex: 1 },
     scroll: { paddingHorizontal: 18, flexGrow: 1, justifyContent: "center" },
 

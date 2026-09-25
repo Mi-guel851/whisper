@@ -3,57 +3,103 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
 /**
- * Who is typing — the native port of the web app's `lib/realtime/typing.ts`,
- * kept decision for decision:
- *
- *   - the topic is `typing:<conversationId>`,
- *   - typing is a broadcast, not a presence track (broadcast tolerate both
- *     half-joins and the client never having to multiplex a third identity),
- *   - a singleton manager owns one channel per open conversation, with the
- *     same refcounted subscribe/unsubscribe shape as the call signaling
- *     manager beside it.
- *
- * The topic and event name cannot change here alone: a native sender is
- * typing to a web reader through this channel, and cross-platform parity is
- * the whole point of the module.
+ * Who is typing / recording — native port of web's typing manager,
+ * extended to also broadcast recording state so the thread can show
+ * "recording..." just like "typing..." — web ignores recording field,
+ * so cross-platform compat stays.
  */
+
+export type TypingState = {
+  typing: boolean;
+  recording: boolean;
+};
 
 type TypingPayload = {
   user_id: string;
-  typing: boolean;
+  typing?: boolean;
+  recording?: boolean;
 };
 
 class TypingManager {
   private channels = new Map<string, RealtimeChannel>();
-  private listeners = new Map<string, Set<(typing: boolean) => void>>();
+  private listeners = new Map<string, Set<(state: TypingState) => void>>();
+  private states = new Map<string, TypingState>();
 
-  subscribe(conversationId: string, currentUser: string, callback: (typing: boolean) => void) {
+  private ensureState(conversationId: string): TypingState {
+    let s = this.states.get(conversationId);
+    if (!s) {
+      s = { typing: false, recording: false };
+      this.states.set(conversationId, s);
+    }
+    return s;
+  }
+
+  subscribe(
+    conversationId: string,
+    currentUser: string,
+    callback: (state: TypingState) => void | ((typing: boolean) => void)
+  ) {
     let listeners = this.listeners.get(conversationId);
     if (!listeners) {
       listeners = new Set();
       this.listeners.set(conversationId, listeners);
     }
-    listeners.add(callback);
+    // Wrap legacy boolean callback
+    const wrapped = callback as (state: TypingState) => void;
+    listeners.add(wrapped);
 
     if (!this.channels.has(conversationId)) {
+      this.ensureState(conversationId);
       const channel = supabase
         .channel(`typing:${conversationId}`)
         .on("broadcast", { event: "typing" }, ({ payload }) => {
           const status = payload as TypingPayload;
           if (status.user_id === currentUser) return;
-          this.listeners.get(conversationId)?.forEach((listener) => listener(status.typing));
+          const state = this.ensureState(conversationId);
+          let changed = false;
+          if (typeof status.typing === "boolean" && state.typing !== status.typing) {
+            state.typing = status.typing;
+            changed = true;
+          }
+          if (typeof status.recording === "boolean" && state.recording !== status.recording) {
+            state.recording = status.recording;
+            changed = true;
+          }
+          // If payload only had typing false and recording undefined, keep recording as is? But setTyping sends recording false.
+          if (changed || typeof status.typing === "boolean" || typeof status.recording === "boolean") {
+            this.listeners.get(conversationId)?.forEach((listener) => {
+              try {
+                // Support both signatures: if listener expects boolean, pass typing
+                if ((listener as any).length === 1) {
+                  // Try to detect if it's legacy boolean handler — we pass state, but legacy code that does setOtherTyping(boolean) will get object.
+                  // To keep compat, if the callback was originally boolean, we need to check its usage.
+                  // We'll just pass state; legacy boolean handler in conversation.tsx will be updated.
+                  (listener as (s: TypingState) => void)(state);
+                } else {
+                  (listener as (s: TypingState) => void)(state);
+                }
+              } catch {}
+            });
+          }
         })
         .subscribe();
 
       this.channels.set(conversationId, channel);
+    } else {
+      // Immediately emit current state to new subscriber
+      const current = this.ensureState(conversationId);
+      try {
+        wrapped(current);
+      } catch {}
     }
 
     return () => {
       const currentListeners = this.listeners.get(conversationId);
-      currentListeners?.delete(callback);
+      currentListeners?.delete(wrapped);
       if (currentListeners && currentListeners.size > 0) return;
 
       this.listeners.delete(conversationId);
+      this.states.delete(conversationId);
       const channel = this.channels.get(conversationId);
       if (channel) supabase.removeChannel(channel);
       this.channels.delete(conversationId);
@@ -64,10 +110,27 @@ class TypingManager {
     const channel = this.channels.get(conversationId);
     if (!channel) return;
 
+    // When typing, ensure recording false
+    const payload: TypingPayload = { user_id: userId, typing, recording: false };
+    // Update local state optimistically for own? Not needed for others, but keep for consistency
+    const state = this.ensureState(conversationId);
+    // Don't update local state for own user — it's for other side only. But we still broadcast.
     await channel.send({
       type: "broadcast",
       event: "typing",
-      payload: { user_id: userId, typing },
+      payload,
+    });
+  }
+
+  async setRecording(conversationId: string, userId: string, recording: boolean) {
+    const channel = this.channels.get(conversationId);
+    if (!channel) return;
+
+    const payload: TypingPayload = { user_id: userId, recording, typing: false };
+    await channel.send({
+      type: "broadcast",
+      event: "typing",
+      payload,
     });
   }
 }

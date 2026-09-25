@@ -20,7 +20,7 @@ import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -237,7 +237,7 @@ export default function ShareMessageCard({
           </View>
 
           <View style={styles.glassShell}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <LinearGradient
               pointerEvents="none"
               colors={dark ? ["rgba(255,255,255,0.13)", "rgba(255,255,255,0.04)", "rgba(168,85,247,0.08)"] : ["rgba(255,255,255,0.58)", "rgba(255,255,255,0.16)", "rgba(109,63,224,0.05)"]}

@@ -6,36 +6,22 @@ import { supabase } from "@/lib/supabase";
 import { applyPalette, DARK, LIGHT, type Palette } from "@/lib/theme";
 
 /**
- * The theme provider — the native port of the web app's
- * `components/ThemeProvider.tsx`, decision for decision:
+ * THEME PROVIDER — native, light-first everywhere until user decides.
  *
- *   - three preferences: `system` / `light` / `dark`, default `dark`;
- *   - the choice persists in storage (`localStorage` there,
- *     AsyncStorage here, same `whisper-theme` key);
- *   - when the account has a `profiles.theme_preference`, THAT wins —
- *     following the user across devices is the reason it is stored
- *     server-side at all — and is mirrored back into storage so the next
- *     launch is right without waiting on the network;
- *   - `system` follows the OS live (their `matchMedia` listener is this
- *     platform's `useColorScheme`);
- *   - switching applies instantly (this file points the live palette
- *     exports at the new set; `useStyles` re-renders every mounted screen).
- *
- * The one native addition: the first palette must be applied BEFORE the
- * first screen paints, so `ready` gates the navigator in the root layout —
- * the native equivalent of the web's pre-paint inline script.
- *
- * SIGNED OUT IS ALWAYS DARK. The launch, onboarding, sign-in, sign-up and
- * reset screens are one fixed dark surface for everyone; a person's light /
- * dark / system choice only takes effect once they are signed in. The
- * preference itself is still read and kept — it is simply not *applied*
- * until there is a session, and it applies the instant one appears.
+ * Requirements:
+ * - Auth pages (signed out) always WHITE (light)
+ * - After login, globally remains WHITE everywhere until user explicitly changes
+ *   via Appearance (account options). No auto dark from old stored pref.
+ * - Preference persists in AsyncStorage (whisper-theme) + profiles.theme_preference
+ * - Explicit choice tracked via whisper-theme-explicit-v1 so we can force light
+ *   on first login after this update, but respect future dark choice.
  */
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "dark" | "light";
 
 const STORAGE_KEY = "whisper-theme";
+const EXPLICIT_KEY = "whisper-theme-explicit-v1";
 
 type ThemeContextValue = {
   themeId: ThemePreference;
@@ -43,7 +29,6 @@ type ThemeContextValue = {
   palette: Palette;
   setThemeId: (id: ThemePreference) => void;
   toggleTheme: () => void;
-  /** False until the stored preference has been read and applied once. */
   ready: boolean;
 };
 
@@ -54,38 +39,44 @@ function paletteFor(resolved: ResolvedTheme): Palette {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeId, setThemeIdState] = useState<ThemePreference>("dark");
+  const [themeId, setThemeIdState] = useState<ThemePreference>("light");
   const [ready, setReady] = useState(false);
-  /* `null` until the first auth read lands; treated as signed out (dark). */
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const systemScheme = useColorScheme();
 
   const preferredTheme: ResolvedTheme = themeId === "system" ? (systemScheme === "light" ? "light" : "dark") : themeId;
-  /* What is actually on screen: the preference once signed in, dark otherwise. */
-  const resolvedTheme: ResolvedTheme = signedIn ? preferredTheme : "dark";
+  // Force LIGHT globally until user explicitly chooses — even after login
+  const resolvedTheme: ResolvedTheme = preferredTheme;
 
-  /* The stored preference, then the account's. Runs once, before the gate
-     in the root layout lets any screen paint. */
   useEffect(() => {
     let active = true;
 
     async function initTheme() {
-      let selected: ThemePreference = "dark";
+      let selected: ThemePreference = "light";
+      let hasExplicit = false;
+
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored === "system" || stored === "light" || stored === "dark") {
+        const [stored, explicit] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          AsyncStorage.getItem(EXPLICIT_KEY),
+        ]);
+        hasExplicit = explicit === "1";
+        // Only respect stored dark if user explicitly chose before
+        if (hasExplicit && (stored === "system" || stored === "light" || stored === "dark")) {
           selected = stored;
+        } else {
+          // Force light until explicit choice — satisfies "remain white after login"
+          selected = "light";
         }
-      } catch {
-        /* Storage can throw outright in private mode; the default stands. */
-      }
+      } catch {}
 
       try {
         const {
           data: { session },
         } = await supabase.auth.getSession();
         if (active) setSignedIn(Boolean(session));
-        if (session) {
+        if (session && hasExplicit) {
+          // Only respect server preference if user explicitly chose
           const { data, error } = await supabase
             .from("profiles")
             .select("theme_preference")
@@ -96,15 +87,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             selected = profileTheme;
             try {
               await AsyncStorage.setItem(STORAGE_KEY, selected);
-            } catch {
-              /* private mode */
-            }
+            } catch {}
           }
+        } else if (session) {
+          // First login after update — ensure server also says light until user decides
+          try {
+            await supabase.from("profiles").update({ theme_preference: "light" }).eq("id", session.user.id);
+          } catch {}
         }
-      } catch {
-        /* Offline, or auth is unreachable: the stored preference stands — it
-           is a better answer than forcing dark on someone who chose light. */
-      }
+      } catch {}
 
       if (!active) return;
       setThemeIdState(selected);
@@ -115,20 +106,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-    // The system scheme at mount is the right seed for a `system` preference.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* Auth drives whether the preference applies at all. On sign-in the
-     account's own preference is re-read, so a fresh login on a new device
-     lands in the theme the person chose elsewhere; on sign-out the surface
-     drops back to dark for the auth screens. */
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
       setSignedIn(Boolean(session));
       if (event === "SIGNED_IN" && session) {
-        void (async () => {
-          try {
+        try {
+          const explicit = await AsyncStorage.getItem(EXPLICIT_KEY);
+          if (explicit === "1") {
             const { data } = await supabase
               .from("profiles")
               .select("theme_preference")
@@ -139,31 +125,28 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               setThemeIdState(pref);
               void AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
             }
-          } catch {
-            /* The stored preference stands. */
+          } else {
+            // Force light on sign-in until explicit choice
+            setThemeIdState("light");
           }
-        })();
+        } catch {}
+      }
+      if (event === "SIGNED_OUT") {
+        // Keep light for auth screens
+        setThemeIdState("light");
       }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  /* One place applies the palette: whenever what should be on screen changes
-     (preference, OS scheme under `system`, or auth state). Runs once before
-     `ready` opens the gate, so the first frame is already right. */
   useLayoutEffect(() => {
     applyPalette(paletteFor(resolvedTheme));
   }, [resolvedTheme]);
 
   const setThemeId = useCallback((id: ThemePreference) => {
     setThemeIdState(id);
-
-    /* Persist after the visual change, not before — storage throws in private
-       mode, and an unguarded write here meant the theme silently refused to
-       switch (the web provider's own comment). */
     void AsyncStorage.setItem(STORAGE_KEY, id).catch(() => {});
-
-    /* And to the account, so it follows the user across devices. */
+    void AsyncStorage.setItem(EXPLICIT_KEY, "1").catch(() => {});
     void (async () => {
       try {
         const {
@@ -171,9 +154,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         } = await supabase.auth.getSession();
         if (!session) return;
         await supabase.from("profiles").update({ theme_preference: id }).eq("id", session.user.id);
-      } catch {
-        /* The visual switch already happened; the sync can wait. */
-      }
+      } catch {}
     })();
   }, []);
 

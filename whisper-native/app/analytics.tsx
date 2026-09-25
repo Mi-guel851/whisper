@@ -7,6 +7,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GlassCard } from "@/components/GlassCard";
 import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
+import { BackButton } from "@/components/ui/BackButton";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -173,9 +174,7 @@ export default function AnalyticsScreen() {
   return (
     <Screen padded={false}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={22} color={COLORS.text} />
-        </Pressable>
+        <BackButton onPress={() => router.back()} />
         <View style={styles.headerCopy}>
           <Text style={styles.title}>Analytics</Text>
           <Text style={styles.subtitle}>Your activity and engagement overview</Text>

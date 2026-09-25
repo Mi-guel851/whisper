@@ -2,7 +2,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -102,12 +102,12 @@ export function WhispersAi({
   useEffect(() => {
     if (open) {
       setMounted(true);
-      progress.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+      progress.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) });
       return;
     }
 
-    progress.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) });
-    const timer = setTimeout(() => setMounted(false), 220);
+    progress.value = withTiming(0, { duration: 90, easing: Easing.in(Easing.cubic) });
+    const timer = setTimeout(() => setMounted(false), 100);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -191,7 +191,7 @@ export function WhispersAi({
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={styles.root}>
           <Animated.View style={[styles.backdrop, backdropStyle]}>
-            <BlurView intensity={24} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
 
@@ -201,7 +201,7 @@ export function WhispersAi({
           >
             <KeyboardShift ownsModal active={mounted} style={styles.avoider}>
             <Animated.View style={[styles.panel, panelStyle, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
 
               <View style={styles.header}>
                 <LinearGradient
