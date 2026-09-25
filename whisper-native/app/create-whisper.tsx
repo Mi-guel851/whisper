@@ -25,7 +25,7 @@ import { fetchProfile } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
@@ -389,7 +389,7 @@ export default function CreateWhisper() {
                   style={styles.replaceYes}
                 >
                   <LinearGradient
-                    colors={["#7C3AED", "#DB2777"]}
+                    colors={GRADIENT_COLORS}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.replaceYesFill}
@@ -439,7 +439,7 @@ export default function CreateWhisper() {
                   >
                     {on ? (
                       <LinearGradient
-                        colors={["#7C3AED", "#DB2777"]}
+                        colors={GRADIENT_COLORS}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={styles.topicChipOn}
@@ -575,7 +575,7 @@ export default function CreateWhisper() {
               style={[styles.postHit, postDisabled && styles.disabled]}
             >
               <LinearGradient
-                colors={["#7C3AED", "#DB2777"]}
+                colors={GRADIENT_COLORS}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.postBtn}

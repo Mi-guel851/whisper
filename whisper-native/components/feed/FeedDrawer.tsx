@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -12,11 +12,12 @@ import {
   useWindowDimensions,
   type TextProps,
 } from "react-native";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
 import { Avatar } from "@/components/Avatar";
+import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import { fetchWallet } from "@/lib/coins";
 import { checkCreatorAccess } from "@/lib/creator";
@@ -25,7 +26,7 @@ import { compactCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { fetchProfile } from "@/lib/profile";
-import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost, Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
@@ -63,6 +64,10 @@ const FOOTER_ROWS: NavRow[] = [
 /** Web `.feed-fab` seat: right edge, above the dimmed tab bar. */
 const FAB_RIGHT = 18;
 const FAB_SIZE = 56;
+// Keep the drawer closer to a compact navigation rail than a half-screen page.
+const DRAWER_MAX_WIDTH = 232;
+// Leave the compose FAB and a real scrim tap target unobstructed on narrow phones.
+const DRAWER_EDGE_GAP = FAB_RIGHT + FAB_SIZE + 36;
 
 function Text(props: TextProps) {
   return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
@@ -101,31 +106,40 @@ export function FeedDrawer({
 }) {
   const styles = useStyles(makeStyles);
   const { width: windowWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.max(windowWidth - 12, 0), 352);
+  const drawerWidth = Math.max(0, Math.min(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP));
+  const compact = drawerWidth < DRAWER_MAX_WIDTH;
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const progress = useSharedValue(0);
-  const [mounted, setMounted] = useState(visible);
+  const openingStarted = useRef(false);
+  const [mounted, setMounted] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [coins, setCoins] = useState<number | null>(null);
   const [creator, setCreator] = useState(false);
   const [surprising, setSurprising] = useState(false);
   const anonymousName = useAnonName(userId);
-  const accent = [COLORS.cyan, COLORS.purple] as const;
+  const accent = GRADIENT_COLORS;
 
   useEffect(() => {
     if (visible) {
-      setMounted(true);
-      progress.value = withSpring(1, { damping: 22, stiffness: 220 });
+      // Start on the tap, not after Modal.onShow: native window presentation
+      // should never add another round trip before the drawer begins sliding.
+      if (!openingStarted.current) {
+        openingStarted.current = true;
+        progress.value = withTiming(1, { duration: 140, easing: Easing.out(Easing.cubic) });
+      }
       return;
     }
-    progress.value = withTiming(0, { duration: 190, easing: Easing.in(Easing.quad) }, (finished) => {
+    openingStarted.current = false;
+    if (!mounted) return;
+    progress.value = withTiming(0, { duration: 150, easing: Easing.in(Easing.quad) }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
-  }, [visible, progress]);
+  }, [visible, mounted, progress]);
 
   useEffect(() => {
-    if (!visible || !userId) return;
+    // The panel opens first; account requests must not delay its first frame.
+    if (!visible || !mounted || !userId) return;
     let alive = true;
     void fetchProfile(userId).then((row) => {
       if (alive) setProfile(row);
@@ -139,7 +153,7 @@ export function FeedDrawer({
     return () => {
       alive = false;
     };
-  }, [visible, userId]);
+  }, [visible, mounted, userId]);
 
   const go = (route: Parameters<typeof router.push>[0]) => {
     vibrate("tap");
@@ -176,15 +190,20 @@ export function FeedDrawer({
     transform: [{ translateX: (1 - progress.value) * -drawerWidth }],
   }), [drawerWidth]);
 
-  if (!mounted) return null;
+  // Render the modal on the same press that sets `visible`; `mounted` only
+  // keeps it around long enough to finish the closing slide.
+  if (!visible && !mounted) return null;
 
   const spotlightHeat = spotlight ? (spotlight.like_count ?? 0) + (spotlight.reply_count ?? 0) : 0;
 
   return (
     <Modal
       transparent
-      visible={mounted}
+      visible={visible || mounted}
       animationType="none"
+      onShow={() => {
+        if (visible) setMounted(true);
+      }}
       onRequestClose={onClose}
       statusBarTranslucent
       presentationStyle="overFullScreen"
@@ -199,6 +218,7 @@ export function FeedDrawer({
             style={styles.scroll}
             contentContainerStyle={[
               styles.content,
+              compact && styles.contentCompact,
               {
                 paddingTop: insets.top + 18,
                 paddingBottom: Math.max(insets.bottom, 16) + 24,
@@ -212,12 +232,12 @@ export function FeedDrawer({
                 accessibilityRole="button"
                 accessibilityLabel="Open your profile"
                 onPress={() => go("/profile")}
-                style={({ pressed }) => [styles.identity, pressed && styles.rowPressed]}
+                style={({ pressed }) => [styles.identity, compact && styles.identityCompact, pressed && styles.rowPressed]}
               >
-                <View style={styles.avatarWrap}>
+                <View style={[styles.avatarWrap, compact && styles.avatarWrapCompact]}>
                   <Avatar
                     authorId={userId ?? undefined}
-                    size={48}
+                    size={compact ? 40 : 48}
                     imageUrl={profile?.avatar_url ?? undefined}
                     ring
                   />
@@ -259,7 +279,7 @@ export function FeedDrawer({
             </View>
 
             <View style={styles.discoveryWrap}>
-              <View style={styles.discoveryCard}>
+              <View style={[styles.discoveryCard, compact && styles.discoveryCardCompact]}>
                 {/* Lavender → white wash on light. Dark mode paints nothing
                     extra: the radial glow washes are retired app-wide. */}
                 {GLASS.tint === "light" ? (
@@ -273,19 +293,23 @@ export function FeedDrawer({
                   />
                 ) : null}
 
-                {/* Decorative cluster, top-right: pink sparkle + ghost mark. */}
+                {/* Decorative cluster, top-right: purple sparkle + ghost mark. */}
                 <View pointerEvents="none" style={styles.sparkStar}>
-                  <Ionicons name="sparkles" size={18} color={COLORS.pink} />
+                  <Ionicons name="sparkles" size={18} color={GRADIENT_COLORS[1]} />
                 </View>
-                <View pointerEvents="none" style={styles.sparkGhost}>
-                  <GhostMark size={16} tintColor={COLORS.violet} />
-                </View>
+                {!compact ? (
+                  <View pointerEvents="none" style={styles.sparkGhost}>
+                    <GhostMark size={16} tintColor={COLORS.violet} />
+                  </View>
+                ) : null}
 
-                <View style={styles.discoveryHead}>
+                <View style={[styles.discoveryHead, compact && styles.discoveryHeadCompact]}>
                   <Text style={styles.discoveryEyebrow}>Today's question</Text>
                   <View style={styles.liveDot} />
                 </View>
-                <Text style={styles.discoveryQuestion}>{question ?? "Say the first thing."}</Text>
+                <Text style={[styles.discoveryQuestion, compact && styles.discoveryQuestionCompact]}>
+                  {question ?? "Say the first thing."}
+                </Text>
 
                 <View style={styles.actions}>
                   <Pressable
@@ -315,7 +339,7 @@ export function FeedDrawer({
                     ) : (
                       <GhostMark size={14} tintColor={COLORS.textSoft} />
                     )}
-                    <Text style={styles.surpriseText}>Surprise me</Text>
+                    <GradientText style={styles.surpriseText}>Surprise me</GradientText>
                   </Pressable>
                 </View>
 
@@ -327,8 +351,8 @@ export function FeedDrawer({
                     style={styles.spotlight}
                   >
                     <View style={styles.spotlightBadge}>
-                      <CrownIcon size={12} color={COLORS.pink} />
-                      <Text style={styles.spotlightLabel}>Whisper of the day</Text>
+                      <CrownIcon size={12} color={COLORS.violet} />
+                      <GradientText style={styles.spotlightLabel}>Whisper of the day</GradientText>
                     </View>
                     <Text style={styles.spotlightBody} numberOfLines={2}>
                       {spotlight.body}
@@ -345,11 +369,11 @@ export function FeedDrawer({
               accessibilityRole="button"
               accessibilityLabel="Start a poll"
               onPress={() => go({ pathname: "/create-whisper", params: { poll: "1" } })}
-              style={({ pressed }) => [styles.actionCard, pressed && styles.actionCardPressed]}
+              style={({ pressed }) => [styles.actionCard, compact && styles.actionCardCompact, pressed && styles.actionCardPressed]}
             >
               <Ionicons name="stats-chart" size={20} color={COLORS.violet} />
               <View style={styles.actionText}>
-                <Text style={styles.actionTitle}>Start a poll</Text>
+                <GradientText style={styles.actionTitle}>Start a poll</GradientText>
                 <Text style={styles.actionSubtitle}>Ask the feed to pick a side</Text>
               </View>
             </Pressable>
@@ -359,11 +383,11 @@ export function FeedDrawer({
                 accessibilityRole="button"
                 accessibilityLabel="Create an official post"
                 onPress={() => go("/creator")}
-                style={({ pressed }) => [styles.actionCard, pressed && styles.actionCardPressed]}
+                style={({ pressed }) => [styles.actionCard, compact && styles.actionCardCompact, pressed && styles.actionCardPressed]}
               >
                 <Ionicons name="megaphone-outline" size={20} color={COLORS.cyan} />
                 <View style={styles.actionText}>
-                  <Text style={styles.actionTitle}>Create official post</Text>
+                  <GradientText style={styles.actionTitle}>Create official post</GradientText>
                   <Text style={styles.actionSubtitle}>Publish an announcement as Whisper</Text>
                 </View>
               </Pressable>
@@ -379,7 +403,7 @@ export function FeedDrawer({
                   style={({ pressed }) => [styles.navRow, pressed && styles.rowPressed]}
                 >
                   <Ionicons name={row.icon} size={22} color={COLORS.textSoft} />
-                  <Text style={styles.navLabel}>{row.label}</Text>
+                  <GradientText style={styles.navLabel}>{row.label}</GradientText>
                 </Pressable>
               ))}
             </View>
@@ -398,14 +422,14 @@ export function FeedDrawer({
                   ) : (
                     <Ionicons name={row.icon} size={20} color={COLORS.muted} />
                   )}
-                  <Text style={row.crown ? styles.quietLabelTint : styles.quietLabel}>{row.label}</Text>
+                  <GradientText style={row.crown ? styles.quietLabelTint : styles.quietLabel}>{row.label}</GradientText>
                 </Pressable>
               ))}
             </View>
           </ScrollView>
         </Animated.View>
 
-        {/* Web `.feed-fab`, seated over the scrim: purple circle, white sparkle. */}
+        {/* Web `.feed-fab`, seated over the scrim, with the native blue→purple fill. */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Write a whisper"
@@ -416,7 +440,8 @@ export function FeedDrawer({
             pressed && styles.fabPressed,
           ]}
         >
-          <Ionicons name="sparkles" size={26} color="#FFFFFF" />
+          <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <Ionicons name="sparkles" size={26} color={COLORS.contrast} />
         </Pressable>
       </View>
     </Modal>
@@ -436,14 +461,10 @@ const makeStyles = () =>
       borderRightWidth: 1,
       borderRightColor: COLORS.border,
       overflow: "hidden",
-      shadowColor: "#000000",
-      shadowOpacity: 0.28,
-      shadowRadius: 24,
-      shadowOffset: { width: 8, height: 0 },
-      elevation: 24,
     },
     scroll: { flex: 1 },
     content: { flexGrow: 1, paddingHorizontal: 16 },
+    contentCompact: { paddingHorizontal: 12 },
     head: {
       gap: 8,
       paddingBottom: 16,
@@ -459,7 +480,9 @@ const makeStyles = () =>
       padding: 8,
       borderRadius: RADIUS.xxl,
     },
+    identityCompact: { gap: 8 },
     avatarWrap: { width: 48, height: 48, flexShrink: 0 },
+    avatarWrapCompact: { width: 40, height: 40 },
     identityText: { flex: 1, minWidth: 0, gap: 2 },
     nameLine: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
     identityName: {
@@ -520,15 +543,12 @@ const makeStyles = () =>
       borderColor: GLASS.tint === "light" ? "rgba(109,63,224,0.22)" : `${COLORS.violet}3D`,
       backgroundColor: COLORS.card,
       padding: 16,
-      shadowColor: "#000000",
-      shadowOpacity: 0.08,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
-      elevation: 2,
     },
+    discoveryCardCompact: { padding: 12 },
     sparkStar: { position: "absolute", right: 10, top: 10 },
     sparkGhost: { position: "absolute", right: 12, top: 34 },
     discoveryHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8, paddingRight: 44 },
+    discoveryHeadCompact: { paddingRight: 24 },
     discoveryEyebrow: {
       color: COLORS.violet,
       fontSize: 11,
@@ -536,7 +556,7 @@ const makeStyles = () =>
       letterSpacing: 0.99,
       textTransform: "uppercase",
     },
-    liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
+    liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: GRADIENT_COLORS[0] },
     discoveryQuestion: {
       maxWidth: 270,
       paddingRight: 44,
@@ -547,6 +567,7 @@ const makeStyles = () =>
       fontWeight: "700",
       letterSpacing: -0.26,
     },
+    discoveryQuestionCompact: { paddingRight: 8, fontSize: 16, lineHeight: 21 },
     actions: { width: "100%", flexDirection: "column", gap: 8, alignItems: "flex-start" },
     answerButton: {
       width: "100%",
@@ -559,8 +580,8 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 7,
-      paddingHorizontal: 14,
+      gap: 5,
+      paddingHorizontal: 8,
       paddingVertical: 10,
     },
     answerText: { color: COLORS.contrast, fontSize: 13, fontWeight: "700" },
@@ -590,7 +611,6 @@ const makeStyles = () =>
     },
     spotlightBadge: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7 },
     spotlightLabel: {
-      color: COLORS.pink,
       fontSize: 11,
       fontWeight: "700",
       letterSpacing: 0.66,
@@ -609,12 +629,8 @@ const makeStyles = () =>
       alignItems: "center",
       gap: 12,
       padding: 16,
-      shadowColor: "#000000",
-      shadowOpacity: 0.08,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
-      elevation: 2,
     },
+    actionCardCompact: { padding: 12, gap: 8 },
     actionCardPressed: { transform: [{ scale: 0.98 }], backgroundColor: FILLS[2] },
     actionText: { flex: 1, minWidth: 0, gap: 2 },
     actionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
@@ -633,7 +649,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       flexDirection: "row",
       alignItems: "center",
-      gap: 14,
+      gap: 10,
     },
     navLabel: { color: COLORS.text, fontSize: 15, fontWeight: "500" },
     quietRow: { minHeight: 52 },
@@ -648,14 +664,9 @@ const makeStyles = () =>
       width: FAB_SIZE,
       height: FAB_SIZE,
       borderRadius: FAB_SIZE / 2,
-      backgroundColor: "#5B4FD9",
+      overflow: "hidden",
       alignItems: "center",
       justifyContent: "center",
-      shadowColor: "#000000",
-      shadowOpacity: 0.25,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 8,
     },
     fabPressed: { transform: [{ scale: 0.94 }] },
   });

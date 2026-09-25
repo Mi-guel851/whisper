@@ -36,7 +36,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
 /**
@@ -120,7 +120,7 @@ const HERO_TILES: HeroTile[] = [
     title: "Public Feed",
     desc: "Whispers from across Whisper.",
     icon: "newspaper",
-    accent: "#EC4899",
+    accent: "#A78BFA",
   },
 ];
 
@@ -138,11 +138,9 @@ const LEGAL_ROWS: LegalRow[] = [
   { href: "/terms", label: "Terms of Service", desc: "Read the app terms", icon: "file-text", tint: "#38bdf8" },
 ];
 
-/** `--theme-accent-from` → `--theme-accent-purple`, both themes. */
+/** The native-only sky-blue → purple control ramp, in both themes. */
 function accentRamp(): [string, string] {
-  const from = COLORS.cyan;
-  const purple = GLASS.tint === "light" ? COLORS.violet : COLORS.purple;
-  return [from, purple];
+  return GRADIENT_COLORS;
 }
 
 function accentPurple(): string {
@@ -223,7 +221,7 @@ export default function Discover() {
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
-  const ringColors: [string, string, string] = [ramp[0], ramp[1], COLORS.pink];
+  const ringColors: [string, string, string] = [ramp[0], ramp[1], GRADIENT_COLORS[1]];
 
   useFocusEffect(
     useCallback(() => {
@@ -650,16 +648,7 @@ function HeroTileCard({
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).springify().damping(16)}
-      style={[
-        { width: TILE_WIDTH },
-        {
-          shadowColor: "#000000",
-          shadowOpacity: 0.2,
-          shadowRadius: 14,
-          shadowOffset: { width: 0, height: 8 },
-          elevation: 3,
-        },
-      ]}
+      style={{ width: TILE_WIDTH }}
     >
       <Pressable
         accessibilityRole="button"

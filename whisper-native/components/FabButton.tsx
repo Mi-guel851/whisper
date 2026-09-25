@@ -2,7 +2,7 @@ import { Pressable, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { SPRINGS } from "@/lib/theme";
+import { FLAT_CONTROL, SPRINGS } from "@/lib/theme";
 
 /**
  * The floating action button's behaviour, from the web app's
@@ -27,7 +27,7 @@ export function FabButton({
   const styleAnim = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
 
   return (
-    <Animated.View entering={FadeIn.springify().stiffness(520).damping(34).mass(0.7)} style={style}>
+    <Animated.View entering={FadeIn.springify().stiffness(520).damping(34).mass(0.7)} style={[style, FLAT_CONTROL]}>
       <Pressable
         onPress={() => {
           vibrate("select");

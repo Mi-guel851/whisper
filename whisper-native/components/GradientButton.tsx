@@ -19,8 +19,9 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
+import { GradientText } from "@/components/GradientText";
 
 /**
  * The primary button.
@@ -33,7 +34,7 @@ import { Spinner } from "@/components/Spinner";
  *   glass     a dark frosted pill for secondary actions ("Cancel", "Share").
  *   ghost     bare text for tertiary actions inside a card.
  *
- * Press state is a small scale plus a brightness shift, driven on the UI thread
+ * Press state is a small scale plus a darkening overlay, driven on the UI thread
  * by reanimated so it keeps up with the thumb even while the JS thread is busy
  * rendering a list.
  */
@@ -93,17 +94,15 @@ export function GradientButton({
               color={variant === "primary" ? COLORS.contrast : COLORS.text}
             />
           )}
-          <Text
-            style={[
-              styles.label,
-              {
-                fontSize: fontSizes[size],
-                color: variant === "primary" ? COLORS.contrast : COLORS.text,
-              },
-            ]}
-          >
-            {label}
-          </Text>
+          {variant === "primary" ? (
+            <Text style={[styles.label, { fontSize: fontSizes[size], color: COLORS.contrast }, FLAT_TEXT]}>
+              {label}
+            </Text>
+          ) : (
+            <GradientText style={[styles.label, { fontSize: fontSizes[size] }]} numberOfLines={1}>
+              {label}
+            </GradientText>
+          )}
           {iconRight && (
             <Ionicons
               name={iconRight}
@@ -122,6 +121,7 @@ export function GradientButton({
         fullWidth && styles.fullWidth,
         style,
         animatedStyle,
+        FLAT_CONTROL,
       ]}
     >
       <Pressable
@@ -206,7 +206,7 @@ export function IconButton({
       />
       {badge !== undefined && badge > 0 && (
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
+          <Text style={[styles.badgeText, FLAT_TEXT]}>{badge > 9 ? "9+" : badge}</Text>
         </View>
       )}
     </View>
@@ -280,7 +280,7 @@ const makeStyles = () => StyleSheet.create({
   label: { fontWeight: "800", letterSpacing: 0.2 },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: COLORS.text,
+    backgroundColor: "#000000", // press darkens instead of lighting up the control
   },
   iconInner: { alignItems: "center", justifyContent: "center" },
   badge: {

@@ -136,6 +136,7 @@ function FeedEmptyPanel({
         }}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
       >
+        <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
         <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
       </Pressable>
     </View>
@@ -904,7 +905,7 @@ const makeStyles = () => StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.pink,
+    backgroundColor: GRADIENT_COLORS[0],
     borderWidth: 2,
     borderColor: COLORS.background,
   },
@@ -994,11 +995,6 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: `${COLORS.purple}1C`,
     borderWidth: 1,
     borderColor: `${COLORS.purple}38`,
-    shadowColor: "#000000",
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
   },
   emptyMedallionGlow: {
     position: "absolute",
@@ -1033,15 +1029,9 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.purple,
-    /* No coloured drop shadow — dark-theme text must not pick up a halo. */
-    shadowColor: "#000000",
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    // The static blue/purple fill is a child, never a shadowed button layer.
   },
-  emptyCtaText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  emptyCtaText: { color: COLORS.contrast, fontSize: 13, fontWeight: "700" },
   emptyCtaPressed: { transform: [{ scale: 0.97 }] },
   spotlight: { paddingHorizontal: 16, marginBottom: 16 },
   spotlightBorder: { borderRadius: RADIUS.xl, padding: 1 },

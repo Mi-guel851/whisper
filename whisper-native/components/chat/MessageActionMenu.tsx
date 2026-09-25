@@ -13,7 +13,7 @@ import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 export const REACTION_EMOJIS = ["😂", "❤️", "😭", "👍", "😠", "🤔", "😮", "🙏", "😍", "🔥"];
 
 export const BUBBLE_STYLES: { id: string; label: string; colors: [string, string] }[] = [
-  { id: "default", label: "Theme", colors: ["#8B5CF6", "#EC4899"] },
+  { id: "default", label: "Theme", colors: ["#38BDF8", "#8B5CF6"] },
   { id: "violet", label: "Violet", colors: ["#8B5CF6", "#6D28D9"] },
   { id: "ocean", label: "Ocean", colors: ["#22D3EE", "#2563EB"] },
   { id: "rose", label: "Rose", colors: ["#EC4899", "#BE185D"] },

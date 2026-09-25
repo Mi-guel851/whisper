@@ -3,7 +3,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import React from "react";
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, FLAT_CONTROL, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
 import { EdgeGlow } from "@/components/ui/EdgeGlow";
 
 /**
@@ -61,7 +61,7 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
   const blurSupported = Platform.OS === "ios" || Platform.OS === "android";
 
   const card = (
-    <View style={[!noShadow && shadow, { borderRadius: radius }, style]}>
+    <View style={[!noShadow && shadow, { borderRadius: radius }, style, FLAT_CONTROL]}>
       <BlurView
         intensity={blurSupported ? glass.intensity : 0}
         experimentalBlurMethod={BLUR_METHOD}

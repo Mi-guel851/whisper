@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { Platform, StyleSheet } from "react-native";
+import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
 
 /**
  * WHISPER NATIVE 3.0 — MASTER CRAFT DESIGN TOKENS
@@ -108,7 +108,7 @@ export interface Palette {
   doodles: DoodleColors;
   gradient: [string, string];
   gradientPrimary: [string, string];
-  gradientText: [string, string, string];
+  gradientText: [string, string];
 }
 
 /* ------------------------------------------------------------------ */
@@ -200,9 +200,10 @@ export const DARK: Palette = {
     sheet: { intensity: 85, bg: "rgba(0,0,0,0.7)", radius: 28 },
     buttonSecondary: { intensity: 40, bg: "rgba(255,255,255,0.1)", border: "rgba(255,255,255,0.2)" },
   },
-  gradient: ["#22D3EE", "#A855F7"],
-  gradientPrimary: ["#8B5CF6", "#EC4899"], // From web: purple to pink
-  gradientText: ["#22D3EE", "#8B5CF6", "#EC4899"], // Cyan -> Purple -> Pink
+  gradient: ["#38BDF8", "#8B5CF6"],
+  // Expo controls and interactive ink: cool sky blue into purple, never pink.
+  gradientPrimary: ["#38BDF8", "#8B5CF6"],
+  gradientText: ["#7DD3FC", "#A78BFA"],
 };
 
 /* ------------------------------------------------------------------ */
@@ -294,9 +295,10 @@ export const LIGHT: Palette = {
     sheet: { intensity: 85, bg: "rgba(255,255,255,0.96)", radius: 28 },
     buttonSecondary: { intensity: 40, bg: "rgba(22,23,44,0.06)", border: "rgba(22,23,44,0.1)" },
   },
-  gradient: ["#6D3FE0", "#2563EB"],
-  gradientPrimary: ["#6D3FE0", "#D33D92"],
-  gradientText: ["#6D3FE0", "#D33D92", "#2563EB"],
+  gradient: ["#0369A1", "#6D3FE0"],
+  // Darker sky blue meets normal-text contrast with white on light controls.
+  gradientPrimary: ["#0369A1", "#6D3FE0"],
+  gradientText: ["#0369A1", "#6D3FE0"],
 };
 
 /* ------------------------------------------------------------------ */
@@ -313,7 +315,7 @@ export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark" | "li
   borderStrong: DARK.colors.borderStrong,
 };
 export let GRADIENT_COLORS: [string, string] = DARK.gradientPrimary;
-export let GRADIENT_TEXT: [string, string, string] = DARK.gradientText;
+export let GRADIENT_TEXT: [string, string] = DARK.gradientText;
 export const GRADIENT_START = { x: 0, y: 0 };
 export const GRADIENT_END = { x: 1, y: 0 };
 
@@ -390,16 +392,12 @@ export function useStyles<T>(make: () => T): T {
 }
 
 /**
- * NO GLOW, APP-WIDE, NO EXCEPTIONS.
- *
- * iOS renders a view's shadow as a soft bloom of whatever the layer draws —
- * on white text that bloom is a white halo, on a dark screen it is the dirty
- * ring the theme was deleting one component at a time without ever outrunning
- * the next screen. The funnel is the exit: every screen builds its styles
- * through this hook, so shadows, elevation and any future text-shadow die
- * here, for all styles, everywhere, with no screen ever able to reintroduce
- * one. The shared shadow tokens (CARD_SHADOW, SHADOWS, AUTH_SHADOW) carry `{}`
- * for the same reason — the few JSX arrays that spread them bypass this hook.
+ * Flat by default on BOTH themes. An iOS view shadow can reproduce its entire
+ * contents, making even shadow-free text and buttons look backlit. Scrub screen
+ * style sheets here; inline styles and caller-supplied styles bypass this hook,
+ * so shared controls also apply FLAT_CONTROL / FLAT_TEXT as their last style.
+ * The ONLY opt-in depth is a small, neutral shadow on a non-interactive popup
+ * shell (popupShadow), never on its text or buttons.
  */
 const GLOW_STYLE_KEYS = [
   "shadowColor",
@@ -415,19 +413,48 @@ const GLOW_STYLE_KEYS = [
 
 function scrubGlow<T>(styles: T): T {
   if (styles === null || typeof styles !== "object") return styles;
-  for (const value of Object.values(styles as Record<string, unknown>)) {
-    if (value === null || typeof value !== "object") continue;
-    for (const key of GLOW_STYLE_KEYS) {
-      if (key in (value as Record<string, unknown>)) {
-        delete (value as Record<string, unknown>)[key];
-      }
-    }
-  }
-  return styles;
+  // Do not mutate StyleSheet.create's result (RN freezes styles in dev).
+  return Object.fromEntries(Object.entries(styles as Record<string, unknown>).map(([name, value]) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return [name, value];
+    const clean = { ...value } as Record<string, unknown>;
+    for (const key of GLOW_STYLE_KEYS) delete clean[key];
+    return [name, clean];
+  })) as T;
+}
+
+/** Put LAST in a control's style array, after any external `style` prop. */
+export const FLAT_CONTROL: ViewStyle = {
+  shadowColor: "transparent",
+  shadowOpacity: 0,
+  shadowRadius: 0,
+  shadowOffset: { width: 0, height: 0 },
+  elevation: 0,
+};
+
+/** Put LAST on text / inputs, including externally styled ones. */
+export const FLAT_TEXT: TextStyle = {
+  ...FLAT_CONTROL,
+  textShadowColor: "transparent",
+  textShadowRadius: 0,
+  textShadowOffset: { width: 0, height: 0 },
+};
+
+/** The only native shadow: a quiet, neutral lift on the OUTER popup shell.
+ * Never apply this to a text node, icon, button, or glowing/gradient rim. */
+export function popupShadow(): ViewStyle {
+  return {
+    shadowColor: "#000000",
+    shadowOpacity: GLASS.tint === "dark" ? 0.14 : 0.09,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    // Android elevation would paint the opaque backing ABOVE the menu actions.
+    // The hairline and scrim separate popups there without a cast shadow.
+    elevation: 0,
+  };
 }
 
 /* ------------------------------------------------------------------ */
-/* Design Tokens                                                      */
+/* Design Tokens                                                       */
 /* ------------------------------------------------------------------ */
 
 export const RADIUS = {

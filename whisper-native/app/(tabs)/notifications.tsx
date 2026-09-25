@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { IconButton } from "@/components/GradientButton";
+import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet } from "@/components/Sheet";
@@ -254,7 +255,7 @@ export default function Notifications() {
         style={styles.selectAllButton}
         accessibilityRole="button"
       >
-        <Text style={styles.selectAllText}>{allSelected ? "Clear all" : "Select all"}</Text>
+        <GradientText style={styles.selectAllText}>{allSelected ? "Clear all" : "Select all"}</GradientText>
       </Pressable>
       <Pressable
         onPress={() => setDeleteTarget(whispers.filter((item) => selectedIds.has(item.id)))}
@@ -279,7 +280,7 @@ export default function Notifications() {
       />
       <View style={styles.headingRow}>
         <View style={styles.headingIcon}>
-          <GhostMark size={26} tintColor={COLORS.pink} />
+          <GhostMark size={26} tintColor={COLORS.violet} />
         </View>
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Activity</Text>
@@ -423,10 +424,10 @@ function WhisperCardItem({
 
         <View style={styles.cardTopRow}>
           <LinearGradient
-            colors={read ? ["rgba(236,72,153,0.45)", "rgba(239,68,68,0.45)"] : ["#ec4899", "#ef4444"]}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.heartAvatar}
+            style={[styles.heartAvatar, read && styles.heartAvatarRead]}
           >
             <Ionicons name="heart" size={23} color={COLORS.contrast} />
             {!read ? <View style={styles.unreadDot} /> : null}
@@ -609,7 +610,7 @@ const makeStyles = () =>
     alertTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
     alertBody: { color: COLORS.subtle, fontSize: 11.5, marginTop: 1 },
     alertWhen: { color: COLORS.subtle, fontSize: 10, marginTop: 2 },
-    alertUnread: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.pink },
+    alertUnread: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple },
     list: { paddingHorizontal: 16, paddingTop: 6, gap: 12 },
     loading: { gap: 12, paddingTop: 16 },
     card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, marginBottom: 12 },
@@ -621,7 +622,8 @@ const makeStyles = () =>
     checkbox: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: GLASS.borderStrong, alignItems: "center", justifyContent: "center" },
     checkboxSelected: { backgroundColor: COLORS.success, borderColor: COLORS.success },
     heartAvatar: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", position: "relative" },
-    unreadDot: { position: "absolute", top: -2, right: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: COLORS.pink, borderWidth: 2, borderColor: COLORS.card },
+    heartAvatarRead: { opacity: 0.45 },
+    unreadDot: { position: "absolute", top: -2, right: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: COLORS.purple, borderWidth: 2, borderColor: COLORS.card },
     cardCopy: { flex: 1, minWidth: 0 },
     cardLabel: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
     cardBody: { color: COLORS.textSoft, fontSize: 13.5, marginTop: 3 },

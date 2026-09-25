@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -8,6 +9,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
+import { GradientText } from "@/components/GradientText";
 import { Screen } from "@/components/Screen";
 import { SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
@@ -25,7 +27,7 @@ import {
 import { useSession } from "@/lib/session";
 import { useTheme, type ThemePreference } from "@/lib/ThemeProvider";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
@@ -266,11 +268,17 @@ export default function Settings() {
                     <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
                   ))}
                 </View>
-                <Text style={[styles.themeLabel, active && { color: COLORS.text }]}>{choice.name}</Text>
+                <View style={styles.themeLabelSlot}>
+                  {active ? (
+                    <GradientText style={styles.themeLabel}>{choice.name}</GradientText>
+                  ) : (
+                    <Text style={styles.themeLabel}>{choice.name}</Text>
+                  )}
+                </View>
                 {active ? (
-                  <View style={styles.themeCheck}>
+                  <LinearGradient colors={GRADIENT_COLORS} style={styles.themeCheck}>
                     <Ionicons name="checkmark" size={15} color={COLORS.contrast} />
-                  </View>
+                  </LinearGradient>
                 ) : null}
               </Pressable>
             );
@@ -457,10 +465,10 @@ function SettingRow({
   );
 }
 
-/** The web app's `lib/themes.ts` swatches, one for one. */
+/** Native-only swatches: light mode previews the sky-blue end of its control ramp. */
 const THEME_CHOICES: { id: string; name: string; swatch: [string, string, string] }[] = [
   { id: "system", name: "System", swatch: ["#FFFFFF", "#8B5CF6", "#000000"] },
-  { id: "light", name: "Light", swatch: ["#FFFFFF", "#F5F5F5", "#EC4899"] },
+  { id: "light", name: "Light", swatch: ["#FFFFFF", "#F5F5F5", "#0369A1"] },
   { id: "dark", name: "Dark", swatch: ["#000000", "#111111", "#8B5CF6"] },
 ];
 
@@ -487,14 +495,14 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
   swatch: { width: 44 / 3, height: "100%" },
-  themeLabel: { flex: 1, color: COLORS.muted, fontSize: 14.5, fontWeight: "700" },
+  themeLabelSlot: { flex: 1 },
+  themeLabel: { color: COLORS.muted, fontSize: 14.5, fontWeight: "700" },
   themeCheck: {
     width: 24,
     height: 24,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.violet,
   },
   header: {
     flexDirection: "row",

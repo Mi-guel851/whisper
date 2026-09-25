@@ -34,7 +34,6 @@ import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { WhispersAi } from "@/components/WhispersAi";
 import { VerificationStatusSheet } from "@/screens/profile/VerificationStatusSheet";
 import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
@@ -147,7 +146,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Sheets. */
   const [accountSheet, setAccountSheet] = useState(false);
   const [verificationSheet, setVerificationSheet] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -1113,23 +1111,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ListEmptyComponent={emptyState}
         />
 
-        {/* The profile's floating sparkle shortcut opens Whispers AI, matching
-            the authenticated profile artwork while compose remains available
-            from the account actions and feed. */}
-        {mode === "own" ? (
-          <View style={[styles.fab, { bottom: TAB_BAR_SPACE + 4 }]}>
-            <IconButton
-              icon="sparkles"
-              gradient
-              size={54}
-              onPress={() => setAiOpen(true)}
-              accessibilityLabel="Open Whispers AI"
-            />
-          </View>
-        ) : null}
       </View>
 
-      {/* --- OWN: account sheet + AI + edit + post menu ------------------ */}
+      {/* --- OWN: account sheet + edit + post menu ---------------------- */}
       {mode === "own" ? (
         <>
           <AccountOptionsSheet
@@ -1137,7 +1121,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             onClose={() => setAccountSheet(false)}
             profile={profile}
             verification={verification}
-            onAskAi={() => setAiOpen(true)}
             onOpenVerification={() => setVerificationSheet(true)}
           />
 
@@ -1147,10 +1130,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             verification={verification}
             onOpenCoins={() => router.push("/coins")}
           />
-
-          {/* The old floating sparkle button's replacement: the AI panel,
-              opened from the sheet, with no launcher of its own here. */}
-          <WhispersAi showLauncher={false} open={aiOpen} onOpenChange={setAiOpen} />
 
           <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Your whisper">
             {menuPost && (
@@ -1567,7 +1546,6 @@ const makeProfileStyles = () => StyleSheet.create({
 
   tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
 
-  fab: { position: "absolute", right: 18 },
   counter: { color: COLORS.subtle, fontSize: 11.5, textAlign: "right" },
 
   /* --- Edit profile dialog (centered, per the web modal) -------------- */

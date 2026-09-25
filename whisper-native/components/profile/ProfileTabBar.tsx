@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { GradientText } from "@/components/GradientText";
 import { BLUR_METHOD } from "@/lib/blur";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
@@ -13,7 +14,7 @@ import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
  * The profile content chrome: the tab bar and the compact card the tabs render.
  *
  * THE TAB BAR — a single pill with four segments (Whispers / Replies / Saved /
- * Media). The active segment is the violet tint; switching is a press, not a
+ * Media). The active segment has blue/purple ink; switching is a press, not a
  * navigation, so content swaps in place under the same scroll position root.
  *
  * THE GRID CARD — the profile's compact rendering of a whisper: the body at
@@ -70,9 +71,11 @@ export function ProfileTabBar({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
           >
-            <Text style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
-              {tab.label}
-            </Text>
+            {isActive ? (
+              <GradientText style={[styles.tabText, styles.tabTextActive]} numberOfLines={1}>{tab.label}</GradientText>
+            ) : (
+              <Text style={styles.tabText} numberOfLines={1}>{tab.label}</Text>
+            )}
           </Pressable>
         );
       })}
@@ -233,7 +236,7 @@ const makeStyles = () =>
       fontWeight: "600",
     },
     tabTextActive: {
-      color: COLORS.violet,
+      fontWeight: "800",
     },
 
     card: {

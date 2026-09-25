@@ -14,6 +14,7 @@ import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "reac
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "../Avatar";
+import { GradientText } from "../GradientText";
 import { Poll } from "./Poll";
 import { PhotoWhisper } from "./PhotoWhisper";
 import type { FeedImageState } from "@/lib/feedState";
@@ -321,10 +322,14 @@ export function FeedCard({
                   accessibilityLabel={liked ? "Remove like" : "Like"}
                 >
                   <Animated.View style={heartStyle}>
-                    <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.pink : COLORS.muted} />
+                    <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.violet : COLORS.muted} />
                   </Animated.View>
                   {likeCount > 0 ? (
-                    <Text style={[styles.actionLabel, liked && { color: COLORS.pink }]}>{formatCount(likeCount)}</Text>
+                    liked ? (
+                      <GradientText style={styles.actionLabel}>{formatCount(likeCount)}</GradientText>
+                    ) : (
+                      <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>
+                    )
                   ) : null}
                 </Pressable>
               ) : (
