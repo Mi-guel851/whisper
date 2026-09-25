@@ -5,6 +5,7 @@ import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handl
 import Animated, {
   Easing,
   ReduceMotion,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -220,15 +221,17 @@ export function FeedDrawer({
    */
   useEffect(() => {
     if (visible) {
+      // A swipe interrupted mid-flight must not offset the next open.
+      dragOffset.value = 0;
       slide.value = reducedMotion ? withTiming(0, REDUCED) : withSpring(0, ENTRY_SPRING);
       scrim.value = withTiming(1, SCRIM_FADE);
       return;
     }
-    // Closed before it ever opened: nothing to animate back out.
-    if (slide.value === -panelWidth) {
-      scrim.value = 0;
-      return;
-    }
+    // Always animate home — even from rest, where the spring is a no-op.
+    // (Reading `slide.value` here to skip that no-op is a trap: the JS mirror
+    // of a shared value can lag the UI thread, and a skipped close is a drawer
+    // that stays painted open while the app beneath takes the taps.)
+    dragOffset.value = 0;
     slide.value = reducedMotion
       ? withTiming(-panelWidth, REDUCED)
       : withSpring(-panelWidth, ENTRY_SPRING);
@@ -348,12 +351,17 @@ export function FeedDrawer({
    * *separate* offset from the open/close spring so a release always lands the
    * panel somewhere sensible (a drawer that drags the slide value itself is a
    * drawer that can be left standing a quarter of the way out).
+   *
+   * The activation is left-only, as the web's zero right-elasticity is: a
+   * rightward-first touch is a scroll finding its line, and activating the pan
+   * for it would steal the ScrollView's gesture to move nothing. Failing past
+   * ±10pt of vertical travel hands every genuine scroll back the same way.
    */
   const pan = useMemo(
     () =>
       Gesture.Pan()
         .enabled(!reducedMotion)
-        .activeOffsetX([-10, 10])
+        .activeOffsetX(-12)
         .failOffsetY([-10, 10])
         .onUpdate((event) => {
           dragOffset.value = event.translationX < 0 ? event.translationX * DRAG_ELASTIC : 0;
@@ -364,7 +372,9 @@ export function FeedDrawer({
             // `dragControls` do when `onDragEnd` calls `close()`.
             slide.value = slide.value + dragOffset.value;
             dragOffset.value = 0;
-            requestClose();
+            // `onEnd` runs on the UI thread: a plain call would never reach
+            // JS, which is a swipe that visibly drags and then refuses to go.
+            runOnJS(requestClose)();
           } else {
             dragOffset.value = withSpring(0, SNAP_BACK);
           }
@@ -406,6 +416,7 @@ export function FeedDrawer({
             <InsetRim color={t.rim} radius={0} />
             <ScrollView
               keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
               style={styles.scroll}
               contentContainerStyle={{
                 paddingTop: insets.top + 18,

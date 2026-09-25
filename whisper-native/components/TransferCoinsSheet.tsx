@@ -145,6 +145,8 @@ export function TransferCoinsSheet({
       onClose={submitting ? () => {} : onClose}
       title="Transfer Whisper Coins"
       subtitle="Send coins straight to another Whispers wallet."
+      titleStyle={styles.sheetTitle}
+      subtitleStyle={styles.sheetSubtitle}
       dismissable={!submitting}
       showClose={!submitting}
       scroll
@@ -290,6 +292,9 @@ export function TransferCoinsSheet({
 
 const makeStyles = () =>
   StyleSheet.create({
+    // The web Modal's header: 20px/700 title, 14px secondary description.
+    sheetTitle: { fontSize: 20, fontWeight: "700", letterSpacing: -0.28 },
+    sheetSubtitle: { fontSize: 14, fontWeight: "400", color: COLORS.textSoft, paddingTop: 6 },
     body: { paddingTop: 2, paddingBottom: 8 },
     balanceCard: {
       flexDirection: "row",
@@ -302,22 +307,23 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: GLASS.border,
     },
-    fieldLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "600" }, // text-[0.8125rem] text-secondary
+    fieldLabel: { color: COLORS.textSoft, fontSize: 13, fontWeight: "600" }, // text-[0.8125rem] text-secondary
     balanceValue: { flexDirection: "row", alignItems: "center", gap: 6 },
     balanceNumber: { color: COIN_YELLOW, fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
     recipientLabel: { marginTop: 20 }, // mt-5
     inputWrap: { marginTop: 8, justifyContent: "center" },
     input: {
-      borderRadius: 16,
+      borderRadius: 16, // .premium-input
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: FILLS[1],
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      backgroundColor: COLORS.card,
+      minHeight: 48,
+      paddingHorizontal: 15,
+      paddingVertical: 13,
       color: COLORS.text,
       fontSize: 16,
     },
-    addressInput: { fontFamily: MONO, letterSpacing: -0.3, paddingRight: 50 }, // premium-input-action room for Paste
+    addressInput: { fontFamily: MONO, fontSize: 15, letterSpacing: -0.3, paddingRight: 52 }, // .premium-input-action
     pasteButton: {
       position: "absolute",
       right: 8,
@@ -335,7 +341,7 @@ const makeStyles = () =>
     msgRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     msgError: { color: ERROR_RED, fontSize: 12, fontWeight: "500", flexShrink: 1 },
     msgOk: { color: SUCCESS_GREEN, fontSize: 12, fontFamily: MONO, flexShrink: 1 },
-    amountHead: { marginTop: 4, flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
+    amountHead: { marginTop: 16, flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }, // web: mt-4
     sendMax: {
       borderRadius: 999,
       paddingHorizontal: 10,
@@ -344,7 +350,7 @@ const makeStyles = () =>
     },
     sendMaxText: { color: SEND_MAX_CYAN, fontSize: 12, fontWeight: "700" },
     amountLead: { position: "absolute", left: 14, top: "50%", marginTop: -9, zIndex: 1 },
-    amountInput: { paddingLeft: 40, fontSize: 18, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    amountInput: { paddingLeft: 44, fontSize: 18, fontWeight: "900", fontVariant: ["tabular-nums"] }, // .premium-input-lead
     feeNote: { color: COLORS.subtle, fontSize: 12, marginTop: 4 },
     submit: {
       marginTop: 20, // mt-5
@@ -356,8 +362,8 @@ const makeStyles = () =>
       gap: 8,
       paddingVertical: 12,
     },
-    submitText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" }, // text-[0.9375rem]
-    legalNote: { marginTop: 12, textAlign: "center", fontSize: 11, lineHeight: 15, color: COLORS.subtle },
+    submitText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" }, // .premium-button: 650 → closest native weight
+    legalNote: { marginTop: 12, textAlign: "center", fontSize: 11, lineHeight: 18, color: COLORS.subtle }, // leading-relaxed
   });
 
 export default TransferCoinsSheet;

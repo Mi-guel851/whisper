@@ -7,17 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from "react-native-reanimated";
 import * as SplashScreen from "expo-splash-screen";
-import { LinearGradient } from "expo-linear-gradient";
-
-import { SplashBackground } from "@/components/Background";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
 import { handleNotificationResponse } from "@/lib/push";
@@ -33,7 +23,7 @@ import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { GhostMark } from "@/components/Logo";
+import { BootSplash } from "@/components/BootSplash";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
@@ -334,11 +324,9 @@ function RootShell() {
   }, [userId]);
 
   if (loading || !themeReady || !launchReady) {
-    return (
-      <View style={[rootBackground, styles.center]}>
-        <PremiumLaunch />
-      </View>
-    );
+    /* The Capacitor launch screen, unbroken: the OS splash is this same
+       purple field with this same wordmark, so the handoff is invisible. */
+    return <BootSplash />;
   }
 
   return (
@@ -382,138 +370,11 @@ function RootShell() {
   );
 }
 
-/**
- * Premium Launch — Spec §10
- * Near-black, subtle ambient glow, ghost/logo fade/scale, glass orb, light sweep, wordmark, tagline.
- * ~1.2s choreography, never blocking startup, no expensive blur animation.
- */
-function PremiumLaunch() {
-  const styles = useStyles(makeLaunchStyles);
-  const orbScale = useSharedValue(0.86);
-  const orbOpacity = useSharedValue(0);
-  const logoScale = useSharedValue(0.84);
-  const logoOpacity = useSharedValue(0);
-  const wordOpacity = useSharedValue(0);
-  const wordY = useSharedValue(8);
-  const sweepX = useSharedValue(-1);
-  const glowOpacity = useSharedValue(0);
-
-  useEffect(() => {
-    orbOpacity.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) });
-    orbScale.value = withTiming(1, { duration: 720, easing: Easing.out(Easing.cubic) });
-    glowOpacity.value = withDelay(120, withTiming(1, { duration: 600, easing: Easing.out(Easing.cubic) }));
-    logoOpacity.value = withDelay(220, withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }));
-    logoScale.value = withDelay(220, withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) }));
-    wordOpacity.value = withDelay(520, withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }));
-    wordY.value = withDelay(520, withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) }));
-    sweepX.value = withDelay(680, withTiming(1, { duration: 820, easing: Easing.inOut(Easing.cubic) }));
-  }, [glowOpacity, logoOpacity, logoScale, orbOpacity, orbScale, sweepX, wordOpacity, wordY]);
-
-  const orbStyle = useAnimatedStyle(() => ({
-    opacity: orbOpacity.value,
-    transform: [{ scale: orbScale.value }],
-  }));
-  const logoStyle = useAnimatedStyle(() => ({
-    opacity: logoOpacity.value,
-    transform: [{ scale: logoScale.value }],
-  }));
-  const wordStyle = useAnimatedStyle(() => ({
-    opacity: wordOpacity.value,
-    transform: [{ translateY: wordY.value }],
-  }));
-  const sweepStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: sweepX.value * 160 - 80 }],
-    opacity: sweepX.value > 0 && sweepX.value < 1 ? 0.9 : 0,
-  }));
-  const glowStyle = useAnimatedStyle(() => ({ opacity: glowOpacity.value }));
-
-  return (
-    <View style={styles.wrap}>
-      <SplashBackground />
-      <Animated.View style={[styles.ambientGlow, glowStyle]} />
-
-      {/* Glass orb behind logo — subtle, premium, not neon */}
-      <Animated.View style={[styles.orb, orbStyle]}>
-        <LinearGradient
-          colors={["rgba(34,211,238,0.18)", "rgba(139,92,246,0.16)"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.orbGradient}
-        />
-        {/* Light sweep */}
-        <Animated.View style={[styles.sweep, sweepStyle]}>
-          <LinearGradient
-            colors={["transparent", "rgba(255,255,255,0.38)", "transparent"]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-      </Animated.View>
-
-      <Animated.View style={[styles.logoWrap, logoStyle]}>
-        <View style={styles.mark}>
-          <GhostMark size={38} />
-        </View>
-      </Animated.View>
-
-      <Animated.View style={[styles.wordWrap, wordStyle]}>
-        <Text style={styles.wordmark}>Whisper</Text>
-        <Text style={styles.tagline}>Anonymous. Connected.</Text>
-      </Animated.View>
-    </View>
-  );
-}
-
-const makeLaunchStyles = () =>
-  StyleSheet.create({
-    wrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 0 },
-    ambientGlow: {
-      position: "absolute",
-      top: 160,
-      width: 420,
-      height: 420,
-      borderRadius: 210,
-      backgroundColor: "rgba(99,75,255,0.06)",
-    },
-    orb: {
-      width: 112,
-      height: 112,
-      borderRadius: 56,
-      overflow: "hidden",
-      borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.10)",
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(20,20,30,0.72)",
-    },
-    orbGradient: { ...StyleSheet.absoluteFillObject, borderRadius: 56, opacity: 0.9 },
-    sweep: {
-      position: "absolute",
-      top: -20,
-      bottom: -20,
-      width: 56,
-      transform: [{ skewX: "-14deg" }],
-    },
-    logoWrap: { marginTop: -58, zIndex: 2 },
-    mark: {
-      width: 112,
-      height: 112,
-      borderRadius: 56,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    wordWrap: { alignItems: "center", marginTop: 18, gap: 6 },
-    wordmark: { color: COLORS.text, fontSize: 32, fontWeight: "900", letterSpacing: -1, textAlign: "center" },
-    tagline: { color: COLORS.muted, fontSize: 12.5, fontWeight: "600", letterSpacing: 1.6, textTransform: "uppercase", opacity: 0.9 },
-  });
-
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: COLORS.background },
     rootLight: { flex: 1, backgroundColor: COLORS.background },
     content: { backgroundColor: COLORS.background },
-    center: { flex: 1, alignItems: "center", justifyContent: "center" },
   });
 
 function ErrorFallback({ message, onRetry }: { message: string; onRetry: () => void }) {
