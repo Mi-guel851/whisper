@@ -46,6 +46,8 @@ const RECENT_ID = "recent";
 /** Web `.emoji-grid` tile size, and the minimum column width. */
 const TILE = 40;
 const RECENT_CAP = 40;
+/** Horizontal padding of the grid (styles.gridPad). */
+const GRID_PAD_X = 12;
 
 type Section = {
   key: string;
@@ -61,6 +63,17 @@ function chunk(entries: EmojiEntry[], size: number): EmojiEntry[][] {
     rows.push(entries.slice(index, index + size));
   }
   return rows;
+}
+
+/**
+ * Row keys. VirtualizedSectionList also runs the key extractor over section
+ * headers/footers when it reports viewability, and for those the "item" is
+ * undefined — `row.map` on it was the "row.map is not a function" red screen
+ * that fired as soon as the grid was scrolled. Guard it.
+ */
+function rowKey(row: EmojiEntry[] | undefined | null, index: number): string {
+  if (!Array.isArray(row)) return `row-${index}`;
+  return `${index}-${row.map((entry) => entry[0]).join("")}`;
 }
 
 function hexSoft(hex: string, alpha: number): string {
@@ -79,6 +92,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
   const [activeCategory, setActiveCategory] = useState<string>(RECENT_ID);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const listRef = useRef<SectionList<EmojiEntry[], Section> | null>(null);
+  const pendingJumpRef = useRef<number | null>(null);
 
   /* The web reads recents from localStorage in a lazy initializer; storage
      here is asynchronous, so the first paint still mounts "Recently used"
@@ -98,14 +112,17 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
 
   /* How many 40px columns fit — the web's `auto-fill, minmax(40px, 1fr)`,
      with the same fractional first column stretching to the row edge. */
-  const cols = Math.max(1, Math.floor(layout.width / TILE));
-  const tileWidth = cols > 0 ? layout.width / cols : TILE;
+  /* The grid's own width is the panel minus `gridPad`'s horizontal padding —
+     measuring the outer frame and dividing that is what used to leave the
+     rows short of (or past) the right edge. */
+  const gridWidth = Math.max(0, layout.width - GRID_PAD_X * 2);
+  const cols = gridWidth > 0 ? Math.max(1, Math.floor(gridWidth / TILE)) : 0;
 
   const hits = useMemo(
     () => (categories && query.trim() ? searchEmojis(categories, query) : null),
     [categories, query]
   );
-  const hitRows = useMemo(() => (hits ? chunk(hits, cols) : []), [hits, cols]);
+  const hitRows = useMemo(() => (hits && cols > 0 ? chunk(hits, cols) : []), [hits, cols]);
 
   const sections = useMemo<Section[]>(() => {
     if (!categories || cols === 0) return [];
@@ -140,6 +157,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
     setActiveCategory(key);
     const index = sections.findIndex((section) => section.key === key);
     if (index >= 0) {
+      pendingJumpRef.current = index;
       listRef.current?.scrollToLocation({ sectionIndex: index, itemIndex: 0, animated: false });
     }
   }
@@ -202,10 +220,10 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
       {hits ? (
         <FlatList
           data={hitRows}
-          keyExtractor={(row) => row.map((entry) => entry[0]).join("")}
+          keyExtractor={rowKey}
           contentContainerStyle={styles.gridPad}
           keyboardShouldPersistTaps="always"
-          renderItem={({ item }) => <EmojiRow entries={item} tileWidth={tileWidth} onPick={pick} />}
+          renderItem={({ item }) => <EmojiRow entries={item} cols={cols} onPick={pick} />}
           ListEmptyComponent={
             <Text style={styles.empty}>No emoji found for “{query.trim()}”</Text>
           }
@@ -216,9 +234,23 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
             ref={listRef}
             sections={sections}
             stickySectionHeadersEnabled
-            keyExtractor={(row, index) => `${index}-${row.map((entry) => entry[0]).join("")}`}
+            keyExtractor={rowKey}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
+            /* A jump to a category that hasn't been rendered yet can't be
+               measured; land near it by estimate, then settle exactly. */
+            onScrollToIndexFailed={(info) => {
+              const pending = pendingJumpRef.current;
+              listRef.current
+                ?.getScrollResponder()
+                ?.scrollTo?.({ y: info.averageItemLength * info.index, animated: false });
+              if (pending === null) return;
+              setTimeout(() => {
+                if (pendingJumpRef.current !== pending) return;
+                pendingJumpRef.current = null;
+                listRef.current?.scrollToLocation({ sectionIndex: pending, itemIndex: 0, animated: false });
+              }, 80);
+            }}
             contentContainerStyle={styles.gridPad}
             keyboardShouldPersistTaps="always"
             initialNumToRender={24}
@@ -227,7 +259,7 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
             renderSectionHeader={({ section }) => (
               <Text style={styles.sectionTitle}>{section.title}</Text>
             )}
-            renderItem={({ item }) => <EmojiRow entries={item} tileWidth={tileWidth} onPick={pick} />}
+            renderItem={({ item }) => <EmojiRow entries={item} cols={cols} onPick={pick} />}
           />
 
           {/* Category strip — web: the border-t row under the grid. */}
@@ -282,13 +314,19 @@ function CategoryTab({
     them, the same economy the web buys with content-visibility. */
 const EmojiRow = memo(function EmojiRow({
   entries,
-  tileWidth,
+  cols,
   onPick,
 }: {
   entries: EmojiEntry[];
-  tileWidth: number;
+  cols: number;
   onPick: (emoji: string) => void;
 }) {
+  if (!Array.isArray(entries)) return null;
+  /* Every tile is `flex: 1` of a full-width row, so the grid always spans the
+     panel edge to edge (the web's `repeat(auto-fill, minmax(40px, 1fr))`).
+     A short last row is padded with empty cells so its tiles keep the same
+     width as the rows above instead of stretching. */
+  const fillers = Math.max(0, cols - entries.length);
   return (
     <View style={stylesRow.row}>
       {entries.map(([emoji, name], index) => (
@@ -297,14 +335,16 @@ const EmojiRow = memo(function EmojiRow({
           onPress={() => onPick(emoji)}
           accessibilityRole="button"
           accessibilityLabel={name}
-          style={({ pressed }) => [
-            stylesRow.tile,
-            { width: tileWidth },
-            pressed && stylesRow.tilePressed,
-          ]}
+          android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: true, radius: TILE / 2 }}
+          style={stylesRow.tile}
         >
-          <Text style={stylesRow.glyph}>{emoji}</Text>
+          <Text style={stylesRow.glyph} allowFontScaling={false}>
+            {emoji}
+          </Text>
         </Pressable>
+      ))}
+      {Array.from({ length: fillers }).map((_, index) => (
+        <View key={`fill-${index}`} style={stylesRow.tile} />
       ))}
     </View>
   );
@@ -328,14 +368,15 @@ function LoadingDot({ delay }: { delay: number }) {
 }
 
 const stylesRow = StyleSheet.create({
-  row: { flexDirection: "row" },
+  row: { flexDirection: "row", width: "100%" },
   tile: {
+    flex: 1,
+    minWidth: 0,
     height: TILE,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 8,
   },
-  tilePressed: { transform: [{ scale: 0.9 }] },
   glyph: { fontSize: 24, lineHeight: 30 },
 });
 
@@ -394,7 +435,7 @@ const makeStyles = () =>
       justifyContent: "center",
     },
 
-    gridPad: { paddingHorizontal: 12, paddingBottom: 12, paddingTop: 8 },
+    gridPad: { paddingHorizontal: GRID_PAD_X, paddingBottom: 12, paddingTop: 8 },
     sectionTitle: {
       /* Web: `chat-meta ... sticky top-0 bg-[var(--chat-chrome)] py-1.5
          text-[11px] font-bold uppercase tracking-wider`. The opaque chrome
