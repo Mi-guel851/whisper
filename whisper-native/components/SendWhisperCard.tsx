@@ -2,7 +2,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, POPUP_BLUR_METHOD } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -291,7 +291,7 @@ export function SendWhisperCard({
 
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={styles.cardInner}>
         {sent ? (
           <View style={styles.done}>
@@ -461,7 +461,7 @@ export function SendWhisperBlockedPanel({
   const name = subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account");
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={[styles.cardInner, { alignItems: "center" }]}>
         {onDismiss ? (
           <Pressable onPress={onDismiss} hitSlop={12} style={[styles.close, { position: "absolute", right: 14, top: 14 }]} accessibilityLabel="Close">
@@ -514,7 +514,7 @@ export function SendWhisperSheet({
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <KeyboardAvoidingView
           behavior="padding"
@@ -538,14 +538,14 @@ export function SendWhisperSheet({
           >
             {loading ? (
               <View style={styles.card}>
-                <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center", paddingVertical: 34 }]}>
                   <Spinner color={COLORS.cyan} />
                 </View>
               </View>
             ) : !subject ? (
               <View style={styles.card}>
-                <BlurView intensity={42} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center" }]}>
                   <Ionicons name="person-circle-outline" size={44} color={COLORS.muted} />
                   <Text style={styles.blockTitle}>No such user</Text>

@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
 import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -24,38 +23,19 @@ import {
   type NotificationPrefs,
 } from "@/lib/profile";
 import { useSession } from "@/lib/session";
-import { useTheme, type ThemePreference } from "@/lib/ThemeProvider";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
- * Settings.
- *
- * The web app's `/settings` plus `NotificationSettingsCard`: the push master
- * switch, the five per-category switches the profile table stores, the wallet
- * address, and the way out of the account.
- *
- * WHY THE SWITCHES ARE WORTH THE SCREEN
- *
- * `profiles` carries six boolean columns, and NULL means on — the SQL reads
- * `is distinct from false`, so a row that predates the columns is opted in. The
- * toggles write `true` or `false` explicitly and never NULL, which is what lets
- * a user say no to one category without touching the others.
- *
- * Push itself is registered once per session by the session provider. Turning
- * the master switch off here only clears local notification state — revoking a
- * device token server-side would need the service role, and
- * `register_device_token` is the only endpoint the app is allowed to call. The
- * root response router stays attached so a user can turn push back on without
- * losing deep-link handling; the profile column is what actually stops pushes
- * from being sent.
+ * Settings — Appearance removed (now only in AccountOptionsSheet).
+ * Light theme is default globally after login until user explicitly changes
+ * via account > Appearance.
  */
 export default function Settings() {
   const styles = useStyles(makeStyles);
   const { session, userId, refreshPush } = useSession();
   const { showToast } = useToast();
-  const { themeId, setThemeId } = useTheme();
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -83,13 +63,6 @@ export default function Settings() {
     void load();
   }, [load]);
 
-  /* The complete-profile gate, checked once per visit. An account that signed
-     up on the website may already be complete; the flag only reroutes people
-     who still owe the profile step — username, country and recovery phrase —
-     because without them the database blocks messaging and forgot-password
-     has nothing to verify. Same redirect target as the web app's
-     `/complete-profile`; here it replaces settings so back cannot land on a
-     screen whose account is not usable yet. */
   const routedToCompletion = React.useRef(false);
   useEffect(() => {
     if (!profile || routedToCompletion.current) return;
@@ -108,9 +81,6 @@ export default function Settings() {
 
     try {
       await saveNotificationPref(userId, key, value);
-
-      /* Turning push back on has to re-register the token, or the switch would
-         be a promise the device cannot keep. */
       if (key === "push_notifications" && value) await refreshPush();
       if (key === "push_notifications" && !value) await detachNotifications();
     } catch (error) {
@@ -173,7 +143,6 @@ export default function Settings() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Wallet */}
         <Section title="Wallet">
           <View style={styles.walletRow}>
             <CoinBadge balance={balance} variant="prominent" />
@@ -199,7 +168,6 @@ export default function Settings() {
           )}
         </Section>
 
-        {/* Notifications */}
         <Section title="Notifications" subtitle="What reaches your phone">
           {rows.map((row) => (
             <SettingRow
@@ -214,7 +182,6 @@ export default function Settings() {
           ))}
         </Section>
 
-        {/* Feel */}
         <Section title="Discoverability">
           <SettingRow
             icon="scan-outline"
@@ -226,7 +193,6 @@ export default function Settings() {
           />
         </Section>
 
-        {/* Feel */}
         <Section title="Feel">
           <SettingRow
             icon="pulse-outline"
@@ -241,50 +207,6 @@ export default function Settings() {
           />
         </Section>
 
-        {/* Appearance — the web app's /appearance page, in place: three
-            choices, each with the same three-swatch preview, check on the
-            active one. `system` follows the OS live. */}
-        <Section title="Appearance" subtitle="Matches the website's themes">
-          {THEME_CHOICES.map((choice) => {
-            const active = choice.id === themeId;
-            return (
-              <Pressable
-                key={choice.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Theme: ${choice.name}`}
-                onPress={() => {
-                  vibrate("tap");
-                  setThemeId(choice.id as ThemePreference);
-                }}
-                style={({ pressed }) => [
-                  styles.themeRow,
-                  active && styles.themeRowActive,
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <View style={styles.swatchStack}>
-                  {choice.swatch.map((c) => (
-                    <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
-                  ))}
-                </View>
-                <View style={styles.themeLabelSlot}>
-                  {active ? (
-                    <Text style={styles.themeLabel}>{choice.name}</Text>
-                  ) : (
-                    <Text style={styles.themeLabel}>{choice.name}</Text>
-                  )}
-                </View>
-                {active ? (
-                  <LinearGradient colors={GRADIENT_COLORS} style={styles.themeCheck}>
-                    <Ionicons name="checkmark" size={15} color={COLORS.contrast} />
-                  </LinearGradient>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </Section>
-
-        {/* Account */}
         <Section title="Account">
           <SheetRow
             icon="bar-chart-outline"
@@ -359,7 +281,6 @@ export default function Settings() {
           />
         </Section>
 
-        {/* About */}
         <Section title="About">
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>Version</Text>
@@ -393,10 +314,6 @@ export default function Settings() {
     </Screen>
   );
 }
-
-/* ---------------------------------------------------------------------------
- * Pieces
- * ------------------------------------------------------------------------ */
 
 function Section({
   title,
@@ -464,112 +381,75 @@ function SettingRow({
   );
 }
 
-/** Native-only swatches: light mode previews the sky-blue end of its control ramp. */
-const THEME_CHOICES: { id: string; name: string; swatch: [string, string, string] }[] = [
-  { id: "system", name: "System", swatch: ["#FFFFFF", "#8B5CF6", "#000000"] },
-  { id: "light", name: "Light", swatch: ["#FFFFFF", "#F5F5F5", "#0369A1"] },
-  { id: "dark", name: "Dark", swatch: ["#000000", "#111111", "#8B5CF6"] },
-];
+const makeStyles = () =>
+  StyleSheet.create({
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingTop: 14,
+      paddingBottom: 10,
+    },
+    headerTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
+    headerSpacer: { width: 24 },
 
-const makeStyles = () => StyleSheet.create({
-  themeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  themeRowActive: {
-    borderColor: GLASS.borderStrong,
-    backgroundColor: FILLS[1],
-  },
-  swatchStack: {
-    flexDirection: "row",
-    width: 44,
-    height: 26,
-    borderRadius: RADIUS.sm,
-    overflow: "hidden",
-  },
-  swatch: { width: 44 / 3, height: "100%" },
-  themeLabelSlot: { flex: 1 },
-  themeLabel: { color: COLORS.muted, fontSize: 14.5, fontWeight: "700" },
-  themeCheck: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
-  },
-  headerTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
-  headerSpacer: { width: 24 },
+    scroll: { paddingHorizontal: 16, paddingBottom: 40, gap: 18 },
 
-  scroll: { paddingHorizontal: 16, paddingBottom: 40, gap: 18 },
+    section: { gap: 8 },
+    sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+    sectionTitle: {
+      color: COLORS.muted,
+      fontSize: 11.5,
+      fontWeight: "800",
+      letterSpacing: 0.7,
+      textTransform: "uppercase",
+    },
+    sectionSub: { color: COLORS.subtle, fontSize: 11 },
+    sectionCard: {
+      borderRadius: RADIUS.xl,
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: GLASS.card.bg,
+      overflow: "hidden",
+    },
+    sectionInner: { paddingHorizontal: 14, paddingVertical: 4 },
 
-  section: { gap: 8 },
-  sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
-  sectionTitle: {
-    color: COLORS.muted,
-    fontSize: 11.5,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-  },
-  sectionSub: { color: COLORS.subtle, fontSize: 11 },
-  sectionCard: {
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: GLASS.card.bg,
-    overflow: "hidden",
-  },
-  sectionInner: { paddingHorizontal: 14, paddingVertical: 4 },
+    walletRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
+    addressRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 12,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: GLASS.border,
+    },
+    addressText: { flex: 1 },
+    addressLabel: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+    addressValue: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", marginTop: 2, letterSpacing: 0.4 },
 
-  walletRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-  addressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: GLASS.border,
-  },
-  addressText: { flex: 1 },
-  addressLabel: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
-  addressValue: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", marginTop: 2, letterSpacing: 0.4 },
+    settingRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
+    settingIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 12,
+      backgroundColor: COLORS.cyanSoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    settingText: { flex: 1 },
+    settingLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
+    settingDetail: { color: COLORS.muted, fontSize: 11.5, marginTop: 2, lineHeight: 16 },
 
-  settingRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-  settingIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: COLORS.cyanSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  settingText: { flex: 1 },
-  settingLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
-  settingDetail: { color: COLORS.muted, fontSize: 11.5, marginTop: 2, lineHeight: 16 },
+    aboutRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingVertical: 12,
+    },
+    aboutLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+    aboutValue: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
 
-  aboutRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingVertical: 12,
-  },
-  aboutLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
-  aboutValue: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
-
-  footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
-});
+    footer: { color: COLORS.subtle, fontSize: 11, textAlign: "center", lineHeight: 16, paddingHorizontal: 12, marginTop: 8 },
+  });

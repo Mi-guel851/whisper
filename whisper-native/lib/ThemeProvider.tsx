@@ -6,23 +6,22 @@ import { supabase } from "@/lib/supabase";
 import { applyPalette, DARK, LIGHT, type Palette } from "@/lib/theme";
 
 /**
- * THEME PROVIDER — native, light-first for auth.
+ * THEME PROVIDER — native, light-first everywhere until user decides.
  *
- * Requirement: app starts with WHITE theme from auth pages through login.
- * User decides after sign-up / login whether they want full dark or light.
- *
- * - Signed OUT (launch, onboarding, login, signup, reset): always LIGHT
- * - Signed IN: uses stored preference (system/light/dark), default LIGHT
- * - Preference persists in AsyncStorage (whisper-theme) and profiles.theme_preference
- * - `system` follows OS via useColorScheme
- *
- * Previous implementation forced dark when signed out. Now light-first.
+ * Requirements:
+ * - Auth pages (signed out) always WHITE (light)
+ * - After login, globally remains WHITE everywhere until user explicitly changes
+ *   via Appearance (account options). No auto dark from old stored pref.
+ * - Preference persists in AsyncStorage (whisper-theme) + profiles.theme_preference
+ * - Explicit choice tracked via whisper-theme-explicit-v1 so we can force light
+ *   on first login after this update, but respect future dark choice.
  */
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "dark" | "light";
 
 const STORAGE_KEY = "whisper-theme";
+const EXPLICIT_KEY = "whisper-theme-explicit-v1";
 
 type ThemeContextValue = {
   themeId: ThemePreference;
@@ -46,18 +45,28 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
 
   const preferredTheme: ResolvedTheme = themeId === "system" ? (systemScheme === "light" ? "light" : "dark") : themeId;
-  // Auth screens are LIGHT, app after login follows preference (default light)
-  const resolvedTheme: ResolvedTheme = signedIn ? preferredTheme : "light";
+  // Force LIGHT globally until user explicitly chooses — even after login
+  const resolvedTheme: ResolvedTheme = preferredTheme;
 
   useEffect(() => {
     let active = true;
 
     async function initTheme() {
       let selected: ThemePreference = "light";
+      let hasExplicit = false;
+
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored === "system" || stored === "light" || stored === "dark") {
+        const [stored, explicit] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          AsyncStorage.getItem(EXPLICIT_KEY),
+        ]);
+        hasExplicit = explicit === "1";
+        // Only respect stored dark if user explicitly chose before
+        if (hasExplicit && (stored === "system" || stored === "light" || stored === "dark")) {
           selected = stored;
+        } else {
+          // Force light until explicit choice — satisfies "remain white after login"
+          selected = "light";
         }
       } catch {}
 
@@ -66,7 +75,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           data: { session },
         } = await supabase.auth.getSession();
         if (active) setSignedIn(Boolean(session));
-        if (session) {
+        if (session && hasExplicit) {
+          // Only respect server preference if user explicitly chose
           const { data, error } = await supabase
             .from("profiles")
             .select("theme_preference")
@@ -79,6 +89,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               await AsyncStorage.setItem(STORAGE_KEY, selected);
             } catch {}
           }
+        } else if (session) {
+          // First login after update — ensure server also says light until user decides
+          try {
+            await supabase.from("profiles").update({ theme_preference: "light" }).eq("id", session.user.id);
+          } catch {}
         }
       } catch {}
 
@@ -94,11 +109,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
       setSignedIn(Boolean(session));
       if (event === "SIGNED_IN" && session) {
-        void (async () => {
-          try {
+        try {
+          const explicit = await AsyncStorage.getItem(EXPLICIT_KEY);
+          if (explicit === "1") {
             const { data } = await supabase
               .from("profiles")
               .select("theme_preference")
@@ -109,8 +125,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               setThemeIdState(pref);
               void AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
             }
-          } catch {}
-        })();
+          } else {
+            // Force light on sign-in until explicit choice
+            setThemeIdState("light");
+          }
+        } catch {}
+      }
+      if (event === "SIGNED_OUT") {
+        // Keep light for auth screens
+        setThemeIdState("light");
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -123,6 +146,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setThemeId = useCallback((id: ThemePreference) => {
     setThemeIdState(id);
     void AsyncStorage.setItem(STORAGE_KEY, id).catch(() => {});
+    void AsyncStorage.setItem(EXPLICIT_KEY, "1").catch(() => {});
     void (async () => {
       try {
         const {
