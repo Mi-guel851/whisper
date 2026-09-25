@@ -351,14 +351,22 @@ export function FeedDrawer({
       onRequestClose={requestClose}
     >
       <GestureHandlerRootView style={styles.layer}>
-        <Animated.View style={[styles.scrim, scrimStyle]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessibilityLabel="Close menu" />
+        {/* The web's scrim is a bare `div` a screen reader passes over; closing
+            is Escape — VoiceOver's escape scrub below, and Android's Back or
+            Escape key through `onRequestClose`. */}
+        <Animated.View
+          style={[styles.scrim, scrimStyle]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessible={false} />
         </Animated.View>
 
         <GestureDetector gesture={pan}>
           <Animated.View
             accessibilityViewIsModal
             accessibilityLabel="Menu"
+            onAccessibilityEscape={requestClose}
             onLayout={onPanelLayout}
             style={[styles.panel, { width: panelWidth }, panelStyle]}
             testID="panel"

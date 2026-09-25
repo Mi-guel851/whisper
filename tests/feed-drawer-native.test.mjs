@@ -334,6 +334,16 @@ ok(
     /backgroundColor: t\.purple/.test(nativeHighlight),
 );
 ok("the highlight clears after 2.6s on both", /setTimeout\(\(\) => setHighlight\(null\), 2600\)/.test(webPage) && /setTimeout\(\(\) => setHighlight\(null\), HIGHLIGHT_MS\)/.test(nativeFeed));
+ok(
+  "closing without a row: the web's Escape is VoiceOver's escape scrub and Android's Back/Escape key",
+  /if \(event\.key === "Escape"\) \{\s*event\.stopPropagation\(\);\s*onClose\(\);/.test(webDrawer) &&
+    /onAccessibilityEscape=\{requestClose\}/.test(nativeDrawer) && /onRequestClose=\{requestClose\}/.test(nativeDrawer),
+);
+ok(
+  "the scrim is invisible to screen readers on both (a bare div on the web)",
+  /className="feed-drawer-scrim"\s+initial=\{\{ opacity: 0 \}\}\s+animate=\{\{ opacity: 1 \}\}\s+exit=\{\{ opacity: 0 \}\}\s+transition=\{tween\.base\}\s+onClick=\{onClose\}\s+\/>/.test(webDrawer) &&
+    /accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s*>\s*<Pressable style=\{StyleSheet\.absoluteFill\} onPress=\{requestClose\} accessible=\{false\} \/>/.test(nativeDrawer),
+);
 ok("no compose button, close button or title in the native drawer", !/Write a whisper/.test(nativeDrawer) && !/name="x"|"close"/i.test(nativeDrawer) && !/Ionicons/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */
