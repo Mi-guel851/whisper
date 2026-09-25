@@ -8,7 +8,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
@@ -54,17 +54,19 @@ export function HomeWindow({
       setMounted(true);
       return;
     }
-    progress.value = withTiming(0, { duration: 220, easing: Easing.in(Easing.cubic) }, (finished) => {
+    progress.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
   }, [visible, progress]);
 
   useEffect(() => {
     if (!mounted || !visible) return;
-    progress.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+    progress.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
   }, [mounted, visible, progress]);
 
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.45 }));
+  /* The global recipe carries the final alpha, so the fade runs 0 → 1 —
+     the old ×0.45 multiplier left the scrim nearly invisible. */
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: (1 - progress.value) * panelWidth }],
   }), [panelWidth]);
@@ -75,6 +77,7 @@ export function HomeWindow({
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View style={styles.root} pointerEvents="box-none">
       <Animated.View style={[styles.scrim, scrimStyle]}>
+        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close home" />
       </Animated.View>
       <Animated.View
@@ -91,7 +94,7 @@ export function HomeWindow({
         <BlurView
           intensity={GLASS_LEVELS.strong.blurIntensity}
           tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
+          experimentalBlurMethod={POPUP_BLUR_METHOD}
           style={[
             StyleSheet.absoluteFill,
             {
@@ -153,7 +156,7 @@ export function HomeWindow({
 const makeStyles = () =>
   StyleSheet.create({
     root: { ...StyleSheet.absoluteFillObject, zIndex: 40 },
-    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
+    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
     panel: {
       position: "absolute",
       top: 0,

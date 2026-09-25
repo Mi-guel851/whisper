@@ -3,10 +3,11 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, usePathname } from "expo-router";
-import { useEffect, useState } from "react";
-import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
+import { useEffect, useRef, useState } from "react";
+import Animated from "react-native-reanimated";
 
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { usePopupFade } from "@/lib/popupAnim";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -19,8 +20,8 @@ import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
  * One at a time (the queue in `useAnnouncements`), a small modal that names
  * its kind, carries the message — and for a poll, the voting UI with the
  * viewer's option highlighted and live counts. A CTA opens its destination
- * (internal routes navigate; web links open in the browser), and the dismiss
- * is a real button, never a backdrop tap the user could hit by accident.
+ * (internal routes navigate; web links open in the browser). Dismiss is the
+ * button or a backdrop tap, like every other popup, over the global scrim.
  */
 
 const KIND_META: Record<
@@ -36,7 +37,7 @@ const KIND_META: Record<
 export default function AnnouncementPrompt() {
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
-  const { current, voting, dismiss, vote } = useAnnouncements();
+  const { current: queued, voting, dismiss, vote } = useAnnouncements();
   const [error, setError] = useState<string | null>(null);
   const [introPending, setIntroPending] = useState(isIntroPromptPending());
 
@@ -45,15 +46,22 @@ export default function AnnouncementPrompt() {
   /* A ban route is a hard stop. Keep the queued announcement in memory so it
      can be offered after an allowed return, but never stack it over the ban
      explanation or its support actions. */
-  if (!current || introPending || pathname === "/banned") return null;
+  const fadeVisible = !!queued && !introPending && pathname !== "/banned";
+  const { mounted, backdropStyle, popStyle } = usePopupFade(fadeVisible);
+  /* The 90ms fade-out renders after the queue has already moved on — hold
+     the last announcement so the closing frame never goes blank. */
+  const staleRef = useRef<Announcement | null>(null);
+  if (queued) staleRef.current = queued;
+  const shown = queued ?? staleRef.current;
+  if (!mounted || !shown) return null;
 
-  const meta = KIND_META[current.kind] ?? KIND_META.info;
-  const voted = current.my_vote !== null && current.my_vote !== undefined;
-  const total = Math.max(current.total_votes ?? 0, 0);
+  const meta = KIND_META[shown.kind] ?? KIND_META.info;
+  const voted = shown.my_vote !== null && shown.my_vote !== undefined;
+  const total = Math.max(shown.total_votes ?? 0, 0);
 
   const handleCta = () => {
-    const href = current.cta_href;
-    dismiss(current.id);
+    const href = shown.cta_href;
+    dismiss(shown.id);
     if (!href) return;
     if (href.startsWith("/")) {
       router.push(href as never);
@@ -65,14 +73,18 @@ export default function AnnouncementPrompt() {
   const handleVote = async (optionIndex: number) => {
     setError(null);
     vibrate("tap");
-    const result = await vote(current.id, optionIndex);
+    const result = await vote(shown.id, optionIndex);
     if (!result.ok) setError(result.error ?? "Couldn't record that vote.");
   };
 
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => dismiss(current.id)}>
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
       <View style={styles.scrim}>
-        <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} layout={Layout.springify().damping(22).stiffness(420)} style={styles.card}>
+        <Animated.View style={[styles.backdrop, backdropStyle]}>
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />
+        </Animated.View>
+        <Animated.View style={[styles.card, popStyle]}>
           <BlurView
             intensity={80}
             tint={GLASS.tint}
@@ -86,19 +98,19 @@ export default function AnnouncementPrompt() {
             <Text style={[styles.accentLabel, { color: meta.color }]}>{meta.label}</Text>
           </View>
 
-          <Text style={styles.title}>{current.title}</Text>
-          <Text style={styles.body}>{current.body}</Text>
+          <Text style={styles.title}>{shown.title}</Text>
+          <Text style={styles.body}>{shown.body}</Text>
 
-          {current.image_url ? (
-            <Image source={{ uri: current.image_url }} style={styles.image} resizeMode="cover" />
+          {shown.image_url ? (
+            <Image source={{ uri: shown.image_url }} style={styles.image} resizeMode="cover" />
           ) : null}
 
-          {current.kind === "poll" && current.poll_options.length > 0 ? (
+          {shown.kind === "poll" && shown.poll_options.length > 0 ? (
             <View style={styles.poll}>
-              {current.poll_options.map((option, index) => {
-                const count = current.vote_counts?.[index] ?? 0;
+              {shown.poll_options.map((option, index) => {
+                const count = shown.vote_counts?.[index] ?? 0;
                 const share = total > 0 ? count / total : 0;
-                const mine = current.my_vote === index;
+                const mine = shown.my_vote === index;
                 return (
                   <Pressable
                     key={index}
@@ -147,7 +159,7 @@ export default function AnnouncementPrompt() {
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actions}>
-            {current.kind === "cta" && current.cta_label ? (
+            {shown.kind === "cta" && shown.cta_label ? (
               <Pressable
                 onPress={() => {
                   vibrate("tap");
@@ -155,10 +167,10 @@ export default function AnnouncementPrompt() {
                 }}
                 style={({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }]}
                 accessibilityRole="button"
-                accessibilityLabel={current.cta_label}
+                accessibilityLabel={shown.cta_label}
               >
                 <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-                <Text style={styles.ctaText}>{current.cta_label}</Text>
+                <Text style={styles.ctaText}>{shown.cta_label}</Text>
                 <Ionicons name="arrow-forward" size={15} color={COLORS.contrast} />
               </Pressable>
             ) : (
@@ -167,7 +179,7 @@ export default function AnnouncementPrompt() {
             <Pressable
               onPress={() => {
                 vibrate("tap");
-                dismiss(current.id);
+                dismiss(shown.id);
               }}
               style={({ pressed }) => [styles.dismiss, pressed && { opacity: 0.85 }]}
               accessibilityRole="button"
@@ -186,10 +198,13 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.52)" : "rgba(22,23,44,0.24)",
       alignItems: "center",
       justifyContent: "center",
       padding: 24,
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: popupScrim(GLASS.tint === "dark"),
     },
     card: {
       width: "100%",

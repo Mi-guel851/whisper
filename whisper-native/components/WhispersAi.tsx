@@ -2,7 +2,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -337,7 +337,7 @@ export function WhispersAi({
 
 const makeStyles = () => StyleSheet.create({
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.55)" : "rgba(22,23,44,0.24)" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },
   panel: {
     width: "100%",

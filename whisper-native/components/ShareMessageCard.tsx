@@ -18,9 +18,11 @@ import {
 } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { POPUP_CLOSE_MS, POPUP_OPEN_MS } from "@/lib/popupAnim";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -226,12 +228,39 @@ export default function ShareMessageCard({
     }
   };
 
+  /* Mount-driven (parents render this conditionally), so the fade-out runs
+     inside: every close path funnels through `requestClose`, which plays the
+     global 90ms fade and only then tells the parent to unmount. */
+  const progress = useSharedValue(0);
+  const closingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    progress.value = withTiming(1, { duration: POPUP_OPEN_MS, easing: Easing.out(Easing.cubic) });
+  }, [progress]);
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    progress.value = withTiming(0, { duration: POPUP_CLOSE_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
+      if (finished) runOnJS(() => onCloseRef.current())();
+    });
+  }, [progress]);
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const popStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: 0.96 + progress.value * 0.04 }],
+  }));
+
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <View style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <View style={styles.modalColumn}>
+        <Animated.View style={[styles.backdrop, backdropStyle]}>
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessibilityRole="button" accessibilityLabel="Close share message card" />
+        </Animated.View>
+        <Animated.View style={[styles.modalColumn, popStyle]}>
           <View style={styles.closeRow}>
-            <Pressable onPress={onClose} hitSlop={12} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close share message card">
+            <Pressable onPress={requestClose} hitSlop={12} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close share message card">
               <Ionicons name="close" size={19} color={COLORS.text} />
             </Pressable>
           </View>
@@ -291,7 +320,7 @@ export default function ShareMessageCard({
               {status ? <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text> : null}
             </ScrollView>
           </View>
-        </View>
+        </Animated.View>
 
         {/* This is the story file the web card downloads: glossy black canvas,
             accent ambient wash, the prompt/message card, and the Whisper mark. It
@@ -506,7 +535,8 @@ function ShareFrame({
 
 const makeStyles = () =>
   StyleSheet.create({
-    modalRoot: { flex: 1, backgroundColor: GLASS.tint === "dark" ? "rgba(6,8,24,0.88)" : "rgba(22,23,44,0.22)" },
+    modalRoot: { flex: 1 },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
     scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.26)" : "rgba(109,63,224,0.12)" },
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },

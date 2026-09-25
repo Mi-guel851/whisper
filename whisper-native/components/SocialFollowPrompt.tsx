@@ -1,12 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { Linking, Modal, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { usePopupFade } from "@/lib/popupAnim";
 
 import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
@@ -208,12 +209,18 @@ export default function SocialFollowPrompt() {
     void Linking.openURL(link.url);
   };
 
-  if (links.length === 0) return null;
+  const { mounted, backdropStyle, popStyle } = usePopupFade(open);
+
+  if (links.length === 0 || !mounted) return null;
 
   return (
-    <Modal transparent visible={open} animationType="fade" onRequestClose={close} statusBarTranslucent>
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
-        <PopCard style={styles.card}>
+        <Animated.View style={[styles.backdrop, backdropStyle]}>
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
+        </Animated.View>
+        <Animated.View style={[styles.card, popStyle]}>
           <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
           <View style={styles.heroWash} />
           <View style={styles.brandTile}>
@@ -254,23 +261,10 @@ export default function SocialFollowPrompt() {
             <Ionicons name="heart-outline" size={12} color={COLORS.subtle} />
             <Text style={styles.footnoteText}>One tap and we&apos;ll stop asking</Text>
           </View>
-        </PopCard>
+        </Animated.View>
       </View>
     </Modal>
   );
-}
-
-/** Centred pop-in: fade + a short 0.96→1 settle — faster for instant feel. */
-function PopCard({ style, children }: { style: StyleProp<ViewStyle>; children: React.ReactNode }) {
-  const progress = useSharedValue(0);
-  useEffect(() => {
-    progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
-  }, [progress]);
-  const animated = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ scale: 0.96 + 0.04 * progress.value }],
-  }));
-  return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
 
 const makeStyles = () => StyleSheet.create({
@@ -279,7 +273,10 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
-    backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.62)" : "rgba(22,23,44,0.28)",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: popupScrim(GLASS.tint === "dark"),
   },
   card: {
     width: "100%",

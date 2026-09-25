@@ -32,6 +32,7 @@ import { Avatar } from "@/components/Avatar";
 import { GhostMark } from "@/components/Logo";
 import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
+import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationStatusSheet } from "@/screens/profile/VerificationStatusSheet";
@@ -729,14 +730,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           insetTop={insets.top + 8}
           onEditPress={() => setEditing(true)}
           overlay={
-            <IconButton
-              icon="chevron-back"
-              size={40}
+            <BackButton
               onPress={() => {
                 if (router.canGoBack()) router.back();
                 else router.replace("/(tabs)/feed");
               }}
-              accessibilityLabel="Go back"
+              /* The banner is always dark, so the plain arrow is always white. */
+              color="#FFFFFF"
             />
           }
         />
@@ -1042,7 +1042,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       <View style={styles.base}>
         {mode === "user" ? (
           <View style={styles.topBar}>
-            <IconButton icon="chevron-back" size={40} onPress={() => router.back()} accessibilityLabel="Go back" />
+            <BackButton onPress={() => router.back()} />
             <Text style={styles.topTitle} numberOfLines={1}>
               @{profile?.username ?? fallbackName}
             </Text>

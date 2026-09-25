@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +33,7 @@ import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant 
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
@@ -533,17 +535,24 @@ function InboxChatMenuOverlay({
   const top = flipUp || !point ? undefined : Math.max(8, point.y);
   const bottom = flipUp && point ? Math.max(8, height - point.y) : undefined;
   const pop = useRef(new RNAnimated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) {
+      setMounted(true);
       pop.setValue(0);
-      RNAnimated.timing(pop, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      RNAnimated.timing(pop, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     } else {
-      pop.setValue(0);
+      /* Stay mounted for the fade-out — the menu used to vanish instantly. */
+      RNAnimated.timing(pop, { toValue: 0, duration: 90, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
+        ({ finished }) => {
+          if (finished) setMounted(false);
+        }
+      );
     }
   }, [visible, pop]);
 
-  if (!visible || !point) return null;
+  if (!mounted) return null;
 
   const cardAnim = {
     opacity: pop,
@@ -555,14 +564,17 @@ function InboxChatMenuOverlay({
   };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
-        <Pressable
-          style={[StyleSheet.absoluteFill, styles.menuScrim]}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss chat actions"
-        />
+        <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <Pressable
+            style={[StyleSheet.absoluteFill, styles.menuScrim]}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss chat actions"
+          />
+        </RNAnimated.View>
         <RNAnimated.View
           accessibilityViewIsModal
           style={[
@@ -573,7 +585,7 @@ function InboxChatMenuOverlay({
         >
           {/* Shadow the opaque backing only, never the menu's labels or actions. */}
           <View pointerEvents="none" style={[styles.menuDepth, popupShadow()]} />
-          <View style={styles.menuSurface}>
+          <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.menuSurface}>
             <InboxMenuOption
               icon={pinned ? "pin" : "pin-outline"}
               label={pinned ? "Unpin chat" : "Pin chat"}
@@ -591,7 +603,7 @@ function InboxChatMenuOverlay({
               danger={!blocked}
               onPress={onBlock}
             />
-          </View>
+          </BlurView>
         </RNAnimated.View>
       </View>
     </Modal>
@@ -1036,7 +1048,7 @@ const makeStyles = () =>
 
     /* long-press menu — web InboxChatMenu card (w-48, p-1, min-h-44 rows) */
     menuRoot: { flex: 1 },
-    menuScrim: { backgroundColor: "rgba(0,0,0,0.3)" },
+    menuScrim: { backgroundColor: popupScrim(GLASS.tint === "dark") },
     menuCard: { position: "absolute", borderRadius: 16 },
     menuDepth: { ...StyleSheet.absoluteFillObject, borderRadius: 16, backgroundColor: COLORS.surfaceSolid },
     menuSurface: {
@@ -1046,7 +1058,7 @@ const makeStyles = () =>
       borderColor: COLORS.borderStrong,
       padding: 4,
       overflow: "hidden",
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
     },
     /* Same row geometry as the web. The icon keeps its own 16pt column, and
        the text takes the remaining width instead of shrinking under it. */

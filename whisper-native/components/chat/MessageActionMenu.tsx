@@ -1,9 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
@@ -103,14 +103,19 @@ export function MessageActionMenu({
   const { width: screenW, height: screenH } = useWindowDimensions();
   const progress = useSharedValue(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) {
       setPaletteOpen(false);
+      setMounted(true);
       progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
       return;
     }
-    progress.value = withTiming(0, { duration: 80, easing: Easing.in(Easing.cubic) });
+    /* Stay mounted for the fade-out — the menu used to vanish instantly. */
+    progress.value = withTiming(0, { duration: 80, easing: Easing.in(Easing.cubic) }, (finished) => {
+      if (finished) runOnJS(setMounted)(false);
+    });
   }, [visible, progress]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
@@ -125,7 +130,7 @@ export function MessageActionMenu({
     transform: [{ scale: 0.98 + progress.value * 0.04 }],
   }));
 
-  if (!visible) return null;
+  if (!mounted) return null;
 
   const actions: Action[] = [
     { key: "reply", label: "Reply", icon: "arrow-undo-outline", onPress: onReply },
@@ -240,7 +245,7 @@ export function MessageActionMenu({
   }
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
       <View style={styles.root}>
         {/* The context backdrop: expo-blur over the whole chat, then the dim.
             Everything interactive underneath stops existing for the touch
@@ -286,7 +291,7 @@ const makeStyles = () =>
     root: { flex: 1, justifyContent: "flex-end" },
     /* the web context layer dims AND desaturates; blur + this wash is the
        closest native gets. */
-    scrimTint: { backgroundColor: "rgba(8,8,16,0.3)" },
+    scrimTint: { backgroundColor: popupScrim(GLASS.tint === "dark") },
     stack: { width: CARD_WIDTH, maxWidth: "78%", gap: 10, paddingHorizontal: 16, zIndex: 2 },
     clone: { position: "absolute" },
     pillAnchored: { position: "absolute", maxWidth: "78%" },
