@@ -130,7 +130,6 @@ export function FeedDrawer({
   userId,
   question,
   spotlight,
-  onAnswerQuestion,
   onOpenPost,
 }: {
   visible: boolean;
@@ -138,7 +137,6 @@ export function FeedDrawer({
   userId: string | null;
   question: string;
   spotlight: FeedPost | null;
-  onAnswerQuestion?: () => void;
   /**
    * Whisper of the day and Surprise me hand their post here — the web's
    * `focusPost`, which scrolls the feed to it and marks it. Without one, the
@@ -260,11 +258,10 @@ export function FeedDrawer({
   const answer = useCallback(() => {
     vibrate("select");
     requestClose();
-    onAnswerQuestion?.();
     requestAnimationFrame(() =>
       router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } }),
     );
-  }, [onAnswerQuestion, question, requestClose]);
+  }, [question, requestClose]);
 
   const openSpotlight = useCallback(
     (post: FeedPost) => {

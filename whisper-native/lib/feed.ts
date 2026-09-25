@@ -399,6 +399,18 @@ export type CreatePostInput = {
 };
 
 /**
+ * The web feed's `sanitize`: a row as the client keeps it. The private photo
+ * path never lingers in client state, and `has_image` — which the reader RPCs
+ * return but a fresh insert does not — is read off the preview.
+ */
+export function sanitizePost(row: FeedPost): FeedPost {
+  const copy: Record<string, unknown> = { ...row };
+  delete copy.image_path;
+  copy.has_image = row.has_image ?? Boolean(row.image_preview);
+  return copy as unknown as FeedPost;
+}
+
+/**
  * Creates a post or reply through `/api/coins/feed-post`.
  *
  * THE ONE ROUTE, NOT A CLIENT INSERT. That endpoint charges the 2-coin post fee
