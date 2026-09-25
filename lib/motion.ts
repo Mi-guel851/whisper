@@ -105,24 +105,24 @@ export const scaleIn: Variants = {
   exit: { opacity: 0, scale: 0.96, transition: tween.fast },
 };
 
-/** Modal/dialog entrance — slightly heavier than a popover. */
+/** Modal/dialog entrance — faster for instant feel: 110ms in, 90ms out */
 export const modalIn: Variants = {
-  hidden: { opacity: 0, scale: 0.95, y: 12 },
-  visible: { opacity: 1, scale: 1, y: 0, transition: spring.smooth },
-  exit: { opacity: 0, scale: 0.97, y: 6, transition: tween.fast },
+  hidden: { opacity: 0, scale: 0.96, y: 8 },
+  visible: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.11, ease: ease.outQuint } },
+  exit: { opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.09, ease: ease.soft } },
 };
 
-/** Bottom sheet — premium native-feel: open 210ms, close 170ms, transform+opacity only. */
+/** Bottom sheet — faster: open 120ms, close 100ms */
 export const sheetUp: Variants = {
   hidden: { y: "100%", opacity: 0.98 },
-  visible: { y: 0, opacity: 1, transition: { duration: 0.21, ease: ease.outQuint } },
-  exit: { y: "100%", opacity: 0, transition: { duration: 0.17, ease: ease.soft } },
+  visible: { y: 0, opacity: 1, transition: { duration: 0.12, ease: ease.outQuint } },
+  exit: { y: "100%", opacity: 0, transition: { duration: 0.10, ease: ease.soft } },
 };
 
 export const backdrop: Variants = {
   hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { duration: 0.21, ease: ease.soft } },
-  exit: { opacity: 0, transition: { duration: 0.15, ease: ease.soft } },
+  visible: { opacity: 1, transition: { duration: 0.12, ease: ease.soft } },
+  exit: { opacity: 0, transition: { duration: 0.09, ease: ease.soft } },
 };
 
 /** Toast — slides in from the edge with a spring. */

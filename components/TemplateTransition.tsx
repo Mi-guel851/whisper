@@ -55,7 +55,7 @@ export default function TemplateTransition({
       ref={nodeRef}
       initial={shouldAnimate ? { opacity: 0 } : false}
       animate={{ opacity: 1 }}
-      transition={{ duration: duration.base, ease: ease.outQuint }}
+      transition={{ duration: duration.fast, ease: ease.outQuint }}
       onAnimationComplete={() => setSettled(true)}
       // Dropped once the fade lands: a permanent compositing hint keeps the
       // subtree on its own layer and can leave text rendering off the

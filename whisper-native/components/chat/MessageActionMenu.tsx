@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -107,10 +107,10 @@ export function MessageActionMenu({
   useEffect(() => {
     if (visible) {
       setPaletteOpen(false);
-      progress.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+      progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
       return;
     }
-    progress.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) });
+    progress.value = withTiming(0, { duration: 80, easing: Easing.in(Easing.cubic) });
   }, [visible, progress]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
@@ -140,7 +140,7 @@ export function MessageActionMenu({
   ];
 
   const pill = (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.emojiPill}>
+    <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.emojiPill}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
         {REACTION_EMOJIS.map((emoji) => {
           const selected = myEmoji === emoji;
@@ -164,14 +164,14 @@ export function MessageActionMenu({
   );
 
   const card = (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+    <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.card}>
       {paletteOpen ? (
         <View>
           <Pressable onPress={() => setPaletteOpen(false)} style={styles.action} accessibilityRole="button">
             <Ionicons name="chevron-back" size={20} color={COLORS.text} />
             <Text style={styles.actionLabel}>Bubble style</Text>
           </Pressable>
-          <View style={styles.paletteRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.paletteRow} bounces={false}>
             {BUBBLE_STYLES.map((entry) => (
               <Pressable
                 key={entry.id}
@@ -183,9 +183,10 @@ export function MessageActionMenu({
                 accessibilityLabel={entry.label}
               >
                 <View style={[styles.swatch, { backgroundColor: entry.colors[0] }]} />
+                <Text style={styles.swatchLabel} numberOfLines={1}>{entry.label}</Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         </View>
       ) : (
         actions.map((action, index) => (
@@ -245,7 +246,7 @@ export function MessageActionMenu({
             Everything interactive underneath stops existing for the touch
             system, which is the web's `pointer-events: none` on the chrome. */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
-          <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
         </Animated.View>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close message menu" />
@@ -294,8 +295,8 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: GLASS.background,
+      borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
     },
     emojiRow: { paddingHorizontal: 8, paddingVertical: 8, gap: 4, alignItems: "center" },
     emojiHit: {
@@ -311,8 +312,8 @@ const makeStyles = () =>
       borderRadius: 22,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: GLASS.background,
+      borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
     },
     action: {
       minHeight: ROW_HEIGHT,
@@ -324,8 +325,9 @@ const makeStyles = () =>
     actionRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border },
     actionLabel: { color: COLORS.text, fontSize: 16, fontWeight: "600" },
     danger: { color: COLORS.danger },
-    paletteRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 },
-    swatchWrap: { padding: 3, borderRadius: 18, borderWidth: 2, borderColor: "transparent" },
+    paletteRow: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: "center" },
+    swatchWrap: { padding: 3, borderRadius: 18, borderWidth: 2, borderColor: "transparent", alignItems: "center", gap: 4, minWidth: 48 },
     swatchOn: { borderColor: COLORS.purple },
-    swatch: { width: 28, height: 28, borderRadius: 14 },
+    swatch: { width: 32, height: 32, borderRadius: 16 },
+    swatchLabel: { color: COLORS.muted, fontSize: 10, fontWeight: "600", textAlign: "center", marginTop: 2 },
   });

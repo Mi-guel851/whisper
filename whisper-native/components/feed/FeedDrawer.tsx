@@ -97,34 +97,32 @@ export const DRAWER_MAX_WIDTH = 352;
 export const DRAWER_EDGE_GAP = 12;
 
 /**
- * `transition={reducedMotion ? { duration: 0.14 } : spring.gentle}` on the web's
- * `motion.aside` — `stiffness: 220, damping: 30, mass: 1` from lib/motion.ts,
- * the same spring in both directions so a drawer dismissed by the scrim leaves
- * the way it came.
+ * Faster entry for instant feel — was gentle 220/30/1 which felt laggy.
+ * Now snappy: stiffness 420, damping 34, mass 0.7 — drawer appears immediately
+ * when tapped, and closes just as fast.
  */
 const ENTRY_SPRING = {
-  stiffness: 220,
-  damping: 30,
-  mass: 1,
-  restDisplacementThreshold: 0.6,
-  restSpeedThreshold: 0.6,
+  stiffness: 420,
+  damping: 34,
+  mass: 0.7,
+  restDisplacementThreshold: 0.4,
+  restSpeedThreshold: 0.4,
   reduceMotion: ReduceMotion.Never,
 };
-/** The reduced-motion `{ duration: 0.14 }`. */
-const REDUCED = { duration: 140, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
-/** `transition={tween.base}` on the scrim: 260ms, `--ease-out-quint`. */
-const SCRIM_FADE = { duration: 260, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
+/** Reduced-motion now 90ms for instant close */
+const REDUCED = { duration: 90, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
+/** Scrim fade 150ms — was 260ms which made drawer feel slow */
+const SCRIM_FADE = { duration: 150, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
 
 /**
- * A drag released short of the threshold settles back the way Framer returns
- * an elastic drag to its constraint: `bounceStiffness: 200, bounceDamping: 40`.
+ * Snap back when drag released short of threshold — faster bounce.
  */
 const SNAP_BACK = {
-  stiffness: 200,
-  damping: 40,
-  mass: 1,
-  restDisplacementThreshold: 1,
-  restSpeedThreshold: 10,
+  stiffness: 380,
+  damping: 38,
+  mass: 0.7,
+  restDisplacementThreshold: 0.8,
+  restSpeedThreshold: 8,
   reduceMotion: ReduceMotion.Never,
 };
 

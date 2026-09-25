@@ -50,6 +50,18 @@ export const BLUR_METHOD = "none" as const;
  */
 export const NAV_BLUR_METHOD = "dimezisBlurView" as const;
 
+/**
+ * Liquid glass for centered popups/modals.
+ * Popups are small, centered, and sit above a dimmed backdrop — the self-copy
+ * halo that plagued full-screen cards is invisible here because the content
+ * behind the popup is already dimmed and blurred, and the popup's own children
+ * are inset with padding. Using dimezis gives real backdrop blur, which is
+ * what "liquid glass" means.
+ */
+export const SHEET_BLUR_METHOD = "dimezisBlurView" as const;
+export const POPUP_BLUR_METHOD = "dimezisBlurView" as const;
+export const MODAL_BLUR_METHOD = "dimezisBlurView" as const;
+
 /** Blur props merged into any BlurView's spread. */
 export function blurProps(): { experimentalBlurMethod: "none" } {
   return { experimentalBlurMethod: BLUR_METHOD };

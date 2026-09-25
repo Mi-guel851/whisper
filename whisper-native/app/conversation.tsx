@@ -202,6 +202,10 @@ export default function ConversationScreen() {
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
   const [bubbleStyleId, setBubbleStyleId] = useState("default");
+  const currentBubbleColors = useMemo(
+    () => BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS,
+    [bubbleStyleId]
+  );
   /* Pins: which messages in this thread are pinned, the message awaiting a
      duration pick, and where the header bar's cycle is. The bar advances only
      when there is more than one pin — a single pin that cycles is a glitch,
@@ -1365,7 +1369,7 @@ export default function ConversationScreen() {
           >
             <Ionicons name="chevron-down" size={22} color={COLORS.text} />
             {newBelow > 0 ? (
-              <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.jumpBadge}>
+              <LinearGradient colors={currentBubbleColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.jumpBadge}>
                 <Text style={styles.jumpBadgeText}>{newBelow > 99 ? "99+" : newBelow}</Text>
               </LinearGradient>
             ) : null}
@@ -1488,7 +1492,7 @@ export default function ConversationScreen() {
                   {draft.trim().length > 0 ? (
                     <Pressable ref={sendButtonRef} onPress={() => void send()} disabled={sending} accessibilityLabel="Send message">
                       <LinearGradient
-                        colors={GRADIENT_COLORS}
+                        colors={currentBubbleColors}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={styles.sendButton}
@@ -1506,10 +1510,16 @@ export default function ConversationScreen() {
                         setEmojiOpen(false);
                         void recorder.start();
                       }}
-                      style={styles.micButton}
+                      style={[styles.micButton, { backgroundColor: `${currentBubbleColors[0]}22` }]}
                       accessibilityLabel={`Record a voice note, ${SEND_VOICE_COST} coins`}
                     >
-                      <Ionicons name="mic" size={20} color={COLORS.cyan} />
+                      <LinearGradient
+                        colors={currentBubbleColors}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={[StyleSheet.absoluteFill, { borderRadius: 20, opacity: 0.18 }]}
+                      />
+                      <Ionicons name="mic" size={20} color={currentBubbleColors[0]} />
                     </Pressable>
                   )}
                 </View>
@@ -2491,7 +2501,7 @@ const makeStyles = () => StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 10,
   },
-  sendButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  sendButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   micButton: {
     width: 40,
     height: 40,
@@ -2499,6 +2509,7 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: CHAT.ctrl,
+    overflow: "hidden",
   },
   recorderError: { color: COLORS.danger, fontSize: 12, marginTop: 6, paddingHorizontal: 6 },
   composerHint: { color: COLORS.subtle, fontSize: 10.5, textAlign: "center", marginTop: 6 },

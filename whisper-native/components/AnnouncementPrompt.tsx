@@ -6,7 +6,7 @@ import { router, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -72,11 +72,11 @@ export default function AnnouncementPrompt() {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => dismiss(current.id)}>
       <View style={styles.scrim}>
-        <Animated.View entering={FadeIn.duration(210)} exiting={FadeOut.duration(170)} layout={Layout.springify().damping(18)} style={styles.card}>
+        <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} layout={Layout.springify().damping(22).stiffness(420)} style={styles.card}>
           <BlurView
-            intensity={GLASS_LEVELS.strong.blurIntensity}
+            intensity={80}
             tint={GLASS.tint}
-            experimentalBlurMethod={BLUR_METHOD}
+            experimentalBlurMethod={POPUP_BLUR_METHOD}
             style={styles.glass}
           />
           <View style={styles.accentHead}>

@@ -5,7 +5,7 @@ import { useState } from "react";
 import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { supabase } from "@/lib/supabase";
@@ -66,21 +66,21 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
     <Modal transparent visible animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
       <View style={styles.scrim}>
         <BlurView
-          intensity={24}
+          intensity={36}
           tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
+          experimentalBlurMethod={POPUP_BLUR_METHOD}
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={styles.scrimShade} />
         <Animated.View
-          entering={SlideInDown.duration(210)}
-          exiting={SlideOutDown.duration(170)}
+          entering={SlideInDown.duration(110)}
+          exiting={SlideOutDown.duration(80)}
           style={[styles.card, { paddingBottom: Math.max(insets.bottom, 14) }]}
         >
           <BlurView
-            intensity={GLASS_LEVELS.strong.blurIntensity}
+            intensity={80}
             tint={GLASS.tint}
-            experimentalBlurMethod={BLUR_METHOD}
+            experimentalBlurMethod={POPUP_BLUR_METHOD}
             style={styles.glass}
           />
           <View style={styles.head}>
