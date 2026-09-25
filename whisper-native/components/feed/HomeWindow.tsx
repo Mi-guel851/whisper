@@ -54,14 +54,14 @@ export function HomeWindow({
       setMounted(true);
       return;
     }
-    progress.value = withTiming(0, { duration: 220, easing: Easing.in(Easing.cubic) }, (finished) => {
+    progress.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
   }, [visible, progress]);
 
   useEffect(() => {
     if (!mounted || !visible) return;
-    progress.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+    progress.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
   }, [mounted, visible, progress]);
 
   /* The global recipe carries the final alpha, so the fade runs 0 → 1 —

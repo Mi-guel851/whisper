@@ -535,17 +535,24 @@ function InboxChatMenuOverlay({
   const top = flipUp || !point ? undefined : Math.max(8, point.y);
   const bottom = flipUp && point ? Math.max(8, height - point.y) : undefined;
   const pop = useRef(new RNAnimated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) {
+      setMounted(true);
       pop.setValue(0);
-      RNAnimated.timing(pop, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      RNAnimated.timing(pop, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     } else {
-      pop.setValue(0);
+      /* Stay mounted for the fade-out — the menu used to vanish instantly. */
+      RNAnimated.timing(pop, { toValue: 0, duration: 90, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
+        ({ finished }) => {
+          if (finished) setMounted(false);
+        }
+      );
     }
   }, [visible, pop]);
 
-  if (!visible || !point) return null;
+  if (!mounted) return null;
 
   const cardAnim = {
     opacity: pop,
@@ -557,15 +564,17 @@ function InboxChatMenuOverlay({
   };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
-        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
-        <Pressable
-          style={[StyleSheet.absoluteFill, styles.menuScrim]}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss chat actions"
-        />
+        <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <Pressable
+            style={[StyleSheet.absoluteFill, styles.menuScrim]}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss chat actions"
+          />
+        </RNAnimated.View>
         <RNAnimated.View
           accessibilityViewIsModal
           style={[

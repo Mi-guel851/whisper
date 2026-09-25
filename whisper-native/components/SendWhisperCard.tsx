@@ -3,9 +3,11 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { usePopupFade } from "@/lib/popupAnim";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Reanimated from "react-native-reanimated";
 import {
   Animated,
   KeyboardAvoidingView,
@@ -510,12 +512,18 @@ export function SendWhisperSheet({
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { subject, loading } = useSendSubject(visible ? username : undefined, visible ? userId : undefined);
+  const { mounted, backdropStyle, popStyle } = usePopupFade(visible);
+
+  if (!mounted) return null;
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Reanimated.View style={[styles.backdrop, backdropStyle]}>
+          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        </Reanimated.View>
+        <Reanimated.View style={[styles.centerWrap, popStyle]}>
         <KeyboardAvoidingView
           behavior="padding"
           style={styles.centerWrap}
@@ -568,6 +576,7 @@ export function SendWhisperSheet({
           </ScrollView>
           </KeyboardShift>
         </KeyboardAvoidingView>
+        </Reanimated.View>
       </View>
     </Modal>
   );
@@ -614,7 +623,8 @@ export function SendWhisperScreen({ username, userId }: { username?: string; use
 
 const makeStyles = () =>
   StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: popupScrim(GLASS.tint === "dark") },
+    overlay: { flex: 1 },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
     centerWrap: { flex: 1 },
     fillWidth: { width: "100%" },
     centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },
