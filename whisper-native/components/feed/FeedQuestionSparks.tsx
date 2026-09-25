@@ -78,6 +78,8 @@ function sampleTrack(progress: number, at: readonly number[], values: readonly n
  * in both themes, they minimise the per-pixel difference and leave no overall
  * bias in brightness.
  */
+/** All glow is off app-wide — the sparks draw as plain glyphs. */
+const GLOW_ENABLED = false;
 const GLOW_SIGMA = 3;
 const GLOW_GAIN = 1.1;
 /** Canvas margin around the glyph for the halo — 3σ, rounded up. */
@@ -127,18 +129,22 @@ const SparkGlyph = memo(function SparkGlyph({ name, size, color }: { name: Lucid
     <Svg width={canvas} height={canvas} viewBox={`0 0 ${canvas} ${canvas}`}>
       <G transform={`translate(${GLOW_PAD} ${GLOW_PAD}) scale(${scale})`}>
         {/* The glyph as a single outline, so crossing strokes glow once, as a blur of the glyph does. */}
-        {layers.map((layer) => (
-          <Path
-            key={layer.halfWidth}
-            d={outline}
-            fill="none"
-            stroke={color}
-            strokeOpacity={layer.opacity}
-            strokeWidth={(2 * layer.halfWidth) / scale}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
+        {/* Glow halo retired: nothing on native glows. The layers are kept
+            computed-but-unused only so the canvas geometry stays identical. */}
+        {GLOW_ENABLED
+          ? layers.map((layer) => (
+              <Path
+                key={layer.halfWidth}
+                d={outline}
+                fill="none"
+                stroke={color}
+                strokeOpacity={layer.opacity}
+                strokeWidth={(2 * layer.halfWidth) / scale}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))
+          : null}
         <LucideNodes nodes={nodes} color={color} strokeWidth={STROKE} />
       </G>
     </Svg>

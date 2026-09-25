@@ -175,12 +175,7 @@ const styles = StyleSheet.create({
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
-    /* The web's glow: `0 6px 22px rgba(139,92,246,0.45)`. */
-    shadowColor: "#8b5cf6",
-    shadowOpacity: 0.45,
-    shadowRadius: 11,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    /* No glow: all coloured shadows are off app-wide. */
   },
   gradient: {
     width: SIZE,

@@ -1,10 +1,9 @@
 const { getDefaultConfig } = require("expo/metro-config");
-const { withNativeWind } = require("nativewind/metro");
 
 /**
- * Standard Expo metro config, wrapped so NativeWind can compile `global.css`.
- * Also configured for expo-router.
+ * Standard Expo metro config (expo-router). NativeWind's metro wrapper was
+ * removed with its Babel preset — nothing in the app uses `className`, and
+ * the CSS interop runtime it pulled in was breaking Pressable styles. See
+ * babel.config.js.
  */
-const config = getDefaultConfig(__dirname);
-
-module.exports = withNativeWind(config, { input: "./global.css" });
+module.exports = getDefaultConfig(__dirname);

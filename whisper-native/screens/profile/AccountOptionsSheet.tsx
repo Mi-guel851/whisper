@@ -155,7 +155,8 @@ export function AccountOptionsSheet({
             <Pressable
               key={row.title}
               onPress={() => go(row.route)}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              style={styles.row}
+              android_ripple={{ color: FILLS[1] }}
               accessibilityRole="button"
               accessibilityLabel={row.title}
             >
@@ -184,7 +185,8 @@ export function AccountOptionsSheet({
       <View style={styles.logoutBlock}>
         <Pressable
           onPress={confirmSignOut}
-          style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutPressed]}
+          style={styles.logoutButton}
+          android_ripple={{ color: logoutRim() }}
           accessibilityRole="button"
           accessibilityLabel="Logout"
         >
@@ -236,7 +238,7 @@ const makeStyles = () =>
       gap: 8, // web: gap-2
       paddingVertical: 9, // web: 9px 20px
       paddingHorizontal: 20,
-      borderRadius: 9999, // web: rounded-full
+      borderRadius: 12, // a small-radius rounded rectangle
       borderWidth: 1,
       borderColor: logoutRim(),
     },

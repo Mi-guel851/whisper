@@ -175,11 +175,9 @@ function PulseDot() {
     );
   }, [opacity, scale]);
 
-  const halo = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }], opacity: opacity.value }));
 
   return (
     <View style={styles.dotWrap}>
-      <Animated.View style={[styles.dotHalo, halo]} />
       <View style={styles.dot} />
     </View>
   );
