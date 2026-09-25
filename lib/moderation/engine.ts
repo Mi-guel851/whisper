@@ -420,6 +420,7 @@ function keywordHits(rule: KeywordRule, forms: MatchForms): boolean {
   if (!keyword.isPhrase && keyword.spelled.length >= 4 && forms.obfuscated.includes(keyword.packed)) {
     return true;
   }
+
   return false;
 }
 
