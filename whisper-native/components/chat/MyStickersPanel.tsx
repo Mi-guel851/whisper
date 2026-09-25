@@ -536,7 +536,9 @@ const makeStyles = () =>
       justifyContent: "flex-end",
       alignItems: "center",
     },
-    /* WhatsApp-style caption: bold white with a dark outline, bottom-centred. */
+    /* WhatsApp-style caption: bold white, bottom-centred. The dark outline
+       was a declared textShadow — useStyles scrubs glow keys at runtime, so
+       it never rendered; the declaration is gone with it. */
     canvasCaption: {
       color: "#fff",
       fontSize: 20,
@@ -544,9 +546,6 @@ const makeStyles = () =>
       textAlign: "center",
       paddingHorizontal: 8,
       marginBottom: 10,
-      textShadowColor: "rgba(0,0,0,0.9)",
-      textShadowOffset: { width: 0, height: 0 },
-      textShadowRadius: 6,
     },
     captionInput: {
       width: "100%",

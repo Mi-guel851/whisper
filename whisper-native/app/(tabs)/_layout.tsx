@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { NAV_BLUR_METHOD } from "@/lib/blur";
 import { router, withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
@@ -86,7 +86,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
       <BlurView
         intensity={GLASS.tabBar.intensity}
         tint={GLASS.tint}
-        experimentalBlurMethod={BLUR_METHOD}
+        experimentalBlurMethod={NAV_BLUR_METHOD}
         style={[styles.bar, { paddingBottom: insets.bottom }]}
       >
         <View style={[styles.overlay, { backgroundColor: GLASS.tabBar.bg }]} />

@@ -2323,11 +2323,8 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CHAT.chrome,
     borderWidth: 1,
     borderColor: CHAT.chromeBorder,
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
+    // Flat like every other control: useStyles' scrub strips glow keys at
+    // runtime, so declaring them here only tripped the static audit.
   },
   jumpBadge: {
     position: "absolute",
