@@ -26,7 +26,7 @@ import {
   searchEmojis,
   type EmojiCategory,
   type EmojiEntry,
-} from "@/lib/emoji";
+} from "@/lib/emoji/index";
 import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**

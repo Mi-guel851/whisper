@@ -12,21 +12,49 @@ the coin ledger, the whisks, the conversations and the notification rows.
 
 ## Run it
 
+For JavaScript-only work, start Metro from this directory:
+
 ```bash
 cd whisper-native
 npm install
-npx expo start
+npx expo start --clear
 ```
 
-Then press `a` (Android), `i` (iOS) or scan the QR with Expo Go. Voice recording,
-WebRTC voice calls and push need a custom development build rather than Expo Go.
-The WebRTC config plugin is already included in `app.json`; prebuild applies it
-before the native project is compiled:
+**Google Sign-In does not work in Expo Go.** Expo Go does not contain the
+`RNGoogleSignin` native module. Voice calls and push also need a custom native
+development build. On Android, with an emulator running and the Android SDK
+installed, generate and install that build with:
 
 ```bash
-npx expo run:android      # requires the Android SDK + a device/emulator
-npx expo run:ios          # requires Xcode (macOS)
+npx expo prebuild --clean --platform android
+npx expo run:android
 ```
+
+`prebuild --clean --platform android` regenerates the ignored Android project
+from `app.json`, including the Google Sign-In config plugin and Expo development
+client. Rebuild this way after adding or changing a native dependency; a JS
+reload cannot add a native module to an already-installed app. Open the installed **Whisper** development
+build, not Expo Go. For later Metro sessions, use:
+
+```bash
+npx expo start --dev-client --clear
+```
+
+On iOS, run `npx expo prebuild --clean --platform ios` then
+`npx expo run:ios` instead (requires Xcode on macOS).
+
+### Android troubleshooting
+
+- **`RNGoogleSignin` could not be found:** the emulator is running Expo Go or a
+  development binary built before the Google Sign-In package was added. Run the
+  clean prebuild and `expo run:android` commands above, then launch the new
+  Whisper app. Google OAuth client/SHA-1 setup is a separate step, but missing
+  OAuth configuration causes a sign-in failure after the native module loads;
+  it does not cause this TurboModule error.
+- **Metro cannot resolve `@/lib/emoji`:** the chat imports the local
+  `lib/emoji/index.ts`. Confirm that file exists in this checkout, then restart
+  from `whisper-native` with `npx expo start --dev-client --clear` to rebuild
+  Metro's file map and bundle cache.
 
 ## Configure it
 

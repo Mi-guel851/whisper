@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Platform, TurboModuleRegistry } from "react-native";
 
 import { supabase } from "@/lib/supabase";
 
@@ -27,13 +27,21 @@ import { supabase } from "@/lib/supabase";
 const WEB_CLIENT_ID_FALLBACK = "226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5.apps.googleusercontent.com";
 
 const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || WEB_CLIENT_ID_FALLBACK;
+const GOOGLE_SIGN_IN_NATIVE_MODULE_ERROR =
+  "Google Sign-In's native module is missing from this app build. Expo Go does not include it. From whisper-native, run `npx expo prebuild --clean --platform android` and `npx expo run:android`, then open the installed Whisper development build.";
 
 let configured = false;
 
 type GoogleSigninApi = typeof import("@react-native-google-signin/google-signin").GoogleSignin;
 
 function getGoogleSignin(): GoogleSigninApi | null {
+  if (Platform.OS === "web") return null;
+
   try {
+    /* The package calls getEnforcing("RNGoogleSignin") at import time. Check
+       non-throwingly first so Expo Go / an old development binary can show a
+       useful action instead of surfacing a TurboModule invariant. */
+    if (!TurboModuleRegistry.get("RNGoogleSignin")) return null;
     return require("@react-native-google-signin/google-signin").GoogleSignin as GoogleSigninApi;
   } catch {
     return null;
@@ -44,21 +52,18 @@ export function isGoogleSignInAvailable() {
   return getGoogleSignin() !== null;
 }
 
-function ensureConfigured() {
-  if (configured) return;
-  try {
-    const GoogleSignin = getGoogleSignin();
-    if (!GoogleSignin) return false;
-    GoogleSignin.configure({
-      webClientId,
-      scopes: ["profile", "email"],
-      offlineAccess: false,
-    });
-    configured = true;
-    return true;
-  } catch {
-    return false;
-  }
+function getConfiguredGoogleSignin(): GoogleSigninApi | null {
+  const GoogleSignin = getGoogleSignin();
+  if (!GoogleSignin) return null;
+  if (configured) return GoogleSignin;
+
+  GoogleSignin.configure({
+    webClientId,
+    scopes: ["profile", "email"],
+    offlineAccess: false,
+  });
+  configured = true;
+  return GoogleSignin;
 }
 
 export type GoogleSignInResult =
@@ -94,12 +99,9 @@ export const SIGNUP_GATE_COPY = {
  */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
   try {
-    if (!ensureConfigured()) {
-      return { cancelled: false, error: "Google sign-in is unavailable. Use email login instead." };
-    }
-    const GoogleSignin = getGoogleSignin();
+    const GoogleSignin = getConfiguredGoogleSignin();
     if (!GoogleSignin) {
-      return { cancelled: false, error: "Google sign-in is unavailable. Use email login instead." };
+      return { cancelled: false, error: GOOGLE_SIGN_IN_NATIVE_MODULE_ERROR };
     }
     if (Platform.OS === "android") {
       /* Throws if Play Services are missing/outdated unless we allow the
