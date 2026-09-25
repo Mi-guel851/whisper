@@ -670,7 +670,7 @@ function emptyAccent(): string {
 
 const makeStyles = () =>
   StyleSheet.create({
-    heading: { paddingHorizontal: 16, paddingBottom: 10, gap: 16 },
+    heading: { paddingHorizontal: 16, paddingBottom: 10, gap: 26 },
     headingRow: { flexDirection: "row", alignItems: "center", gap: 12 },
     /* Web: h-11 w-11 rounded-2xl pink-13% well with a 24% rim. */
     headingIcon: { width: 44, height: 44, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(236,72,153,0.13)", borderWidth: 1, borderColor: "rgba(236,72,153,0.25)" },
