@@ -1,11 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
-import { BLUR_METHOD } from "@/lib/blur";
+import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
-import { GLASS, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
 
 /**
  * The profile's cover banner.
@@ -16,7 +15,7 @@ import { GLASS, useStyles } from "@/lib/theme";
  * (1.0 → 1.12 → 1.0), phase-offset so they never pulse in lockstep —
  * two blobs in unison read as a bug, two blobs breathing apart read as light.
  *
- * The top-right glass "Edit profile" pill opens the profile editor. The banner
+ * The top-right matte "Edit profile" pill opens the profile editor. The banner
  * body itself is tappable: cover photos are on the roadmap, and a placeholder
  * that says so beats a surface that looks broken because it does nothing.
  *
@@ -92,14 +91,8 @@ export function CoverBanner({
           accessibilityRole="button"
           accessibilityLabel="Edit profile"
         >
-          <BlurView
-            intensity={GLASS.blurIntensity}
-            tint={GLASS.tint}
-            experimentalBlurMethod={BLUR_METHOD}
-            style={StyleSheet.absoluteFill}
-          />
-          <Ionicons name="pencil-outline" size={13} color="rgba(255,255,255,0.92)" />
-          <Text style={styles.editText}>{editLabel}</Text>
+          <Ionicons name="pencil-outline" size={13} color={GRADIENT_TEXT[0]} />
+          <GradientText style={styles.editText} numberOfLines={1}>{editLabel}</GradientText>
         </Pressable>
       ) : null}
     </View>
@@ -160,9 +153,9 @@ const makeStyles = () =>
       alignItems: "center",
       gap: 6,
       overflow: "hidden",
-      backgroundColor: "rgba(10,8,20,0.38)",
+      backgroundColor: COLORS.surfaceSolid,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.18)",
+      borderColor: COLORS.border,
       borderRadius: 20,
       paddingHorizontal: 14,
       paddingVertical: 7,
@@ -170,7 +163,6 @@ const makeStyles = () =>
     },
     editText: {
       fontSize: 12,
-      color: "rgba(255,255,255,0.85)",
       fontWeight: "600",
     },
     verifyBadge: {

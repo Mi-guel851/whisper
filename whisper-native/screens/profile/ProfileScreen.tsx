@@ -828,7 +828,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           accessibilityRole="button"
           accessibilityLabel="View Whisper Verified status"
         >
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <LinearGradient
             colors={["#22d3ee", "#a855f7"]}
             start={{ x: 0, y: 0 }}
@@ -895,7 +894,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="Notification settings"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="notifications-outline" size={17} color={COLORS.muted} />
             </Pressable>
             <Pressable
@@ -907,7 +905,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="More options"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
           </>
@@ -921,7 +918,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             accessibilityRole="button"
             accessibilityLabel="This is you"
           >
-            <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={styles.selfButtonContent}>
               <Ionicons name="person-outline" size={15} color={COLORS.textSoft} />
               <Text style={styles.selfButtonText}>This is you — open your profile</Text>
@@ -960,7 +956,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 friendState === "friends" ? "Friends" : friendState === "pending" ? "Request sent" : "Add friend"
               }
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons
                 name={
                   friendState === "friends"
@@ -982,7 +977,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="More options"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
           </>
@@ -996,7 +990,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
       >
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <LinearGradient
           colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
           start={{ x: 0, y: 0 }}
@@ -1482,7 +1475,7 @@ const makeProfileStyles = () => StyleSheet.create({
     height: 38,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
@@ -1502,7 +1495,7 @@ const makeProfileStyles = () => StyleSheet.create({
     height: 38,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
@@ -1517,7 +1510,7 @@ const makeProfileStyles = () => StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginTop: 10,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     borderRadius: 12,
@@ -1535,7 +1528,7 @@ const makeProfileStyles = () => StyleSheet.create({
   },
   linkText: { flex: 1, color: COLORS.violet, fontSize: 12, fontWeight: "600" },
   copyPill: {
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.border,
     borderRadius: 9,
@@ -1579,7 +1572,7 @@ const makeProfileStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     borderRadius: 18,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     paddingHorizontal: 16,
     minHeight: 52,
     justifyContent: "center",

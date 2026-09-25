@@ -728,8 +728,8 @@ export default function Friends() {
             accessibilityRole="button"
             accessibilityLabel="Invite someone to Whisper"
           >
-            <Ionicons name="person-add-outline" size={15} color={COLORS.text} />
-            <Text style={styles.inviteText}>Invite</Text>
+            <Ionicons name="person-add-outline" size={15} color={GRADIENT_COLORS[0]} />
+            <GradientText style={styles.inviteText}>Invite</GradientText>
           </Pressable>
           {myBlocked.length > 0 ? (
             <Pressable
@@ -896,7 +896,7 @@ export default function Friends() {
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  <Text style={[styles.filterText, selected && styles.filterTextOn]}>{option.label}</Text>
+                  <GradientText style={styles.filterText}>{option.label}</GradientText>
                 </Pressable>
               );
             })}
@@ -963,7 +963,7 @@ export default function Friends() {
                         accessibilityLabel={`Remove ${anonymousDisplayName(item.friend_id)}`}
                       >
                         <Ionicons name="person-remove-outline" size={15} color={COLORS.danger} />
-                        <Text style={styles.removeFriendText}>Remove</Text>
+                        <GradientText style={styles.removeFriendText}>Remove</GradientText>
                       </Pressable>
                     ) : (
                       <View style={styles.friendRowActions}>
@@ -1545,7 +1545,7 @@ export default function Friends() {
               accessibilityLabel="Manage blocked users"
             >
               <Ionicons name="shield-outline" size={15} color={COLORS.muted} />
-              <Text style={styles.menuFooterText}>Manage blocked users</Text>
+              <GradientText style={styles.menuFooterText}>Manage blocked users</GradientText>
             </Pressable>
           </>
         ) : null}
@@ -1848,9 +1848,9 @@ const makeStyles = () => {
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: isDark ? "rgba(255,255,255,0.06)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.1)" : GLASS.buttonSecondary.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
   inviteButton: {
     height: 38,
@@ -1859,11 +1859,11 @@ const makeStyles = () => {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: isDark ? "rgba(139,92,246,0.12)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(168,85,247,0.32)" : GLASS.border,
+    borderColor: GRADIENT_COLORS[0],
   },
-  inviteText: { color: COLORS.text, fontSize: 12.5, fontWeight: "800" },
+  inviteText: { fontSize: 12.5, fontWeight: "800" },
   heroBlockedButton: {
     width: 39,
     height: 39,
@@ -1956,13 +1956,12 @@ const makeStyles = () => {
     alignItems: "center",
     paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
-  filterPillOn: { backgroundColor: "rgba(168,85,247,0.14)", borderColor: "rgba(168,85,247,0.4)" },
-  filterText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
-  filterTextOn: { color: COLORS.text },
+  filterPillOn: { borderColor: GRADIENT_COLORS[0] },
+  filterText: { fontSize: 11, fontWeight: "700" },
   filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
   filterDotOn: { backgroundColor: COLORS.success },
   friendScroll: { flex: 1, minHeight: 0 },
@@ -2026,12 +2025,12 @@ const makeStyles = () => {
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
-  removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: COLORS.dangerSoft },
-  removeFriendText: { color: COLORS.danger, fontSize: 11.5, fontWeight: "800" },
+  removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: GLASS.buttonSecondary.bg },
+  removeFriendText: { fontSize: 11.5, fontWeight: "800" },
   rosterEmpty: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 9 },
   rosterEmptyIcon: { width: 49, height: 49, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   rosterEmptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
@@ -2170,9 +2169,9 @@ const makeStyles = () => {
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: isDark ? "rgba(255,255,255,0.05)" : GLASS.buttonSecondary.bg,
+    backgroundColor: GLASS.buttonSecondary.bg,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(255,255,255,0.08)" : GLASS.border,
+    borderColor: GLASS.buttonSecondary.border,
   },
   discoverOnlineDot: { position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.success },
 

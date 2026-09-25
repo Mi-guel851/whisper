@@ -5,9 +5,10 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StreakChip } from "@/components/home/StreakChip";
+import { GradientText } from "@/components/GradientText";
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
 
 /**
  * THE HERO — "Your little corner of Whisper", ported from the web's
@@ -70,8 +71,8 @@ export function HomeHero({ displayName, username }: { displayName?: string | nul
             <Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
           </Pressable>
           <Pressable style={styles.shareBtn} onPress={() => void share()} accessibilityRole="button" accessibilityLabel="Share my link">
-            <Ionicons name="share-social-outline" size={15} color={COLORS.textSoft} />
-            <Text style={styles.shareText}>Share my link</Text>
+            <Ionicons name="share-social-outline" size={15} color={GRADIENT_TEXT[0]} />
+            <GradientText style={styles.shareText}>Share my link</GradientText>
           </Pressable>
         </View>
       </View>
@@ -105,6 +106,10 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     openText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
-    shareBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8 },
-    shareText: { color: COLORS.textSoft, fontSize: 13.5, fontWeight: "700" },
+    shareBtn: {
+      flexDirection: "row", alignItems: "center", gap: 6,
+      minHeight: 44, paddingHorizontal: 12, borderRadius: 999,
+      borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card,
+    },
+    shareText: { fontSize: 13.5, fontWeight: "700" },
   });

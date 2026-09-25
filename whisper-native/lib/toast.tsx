@@ -1,6 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -13,7 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, GLASS_LEVELS, popupShadow } from "./theme";
+import { COLORS, GLASS, popupShadow } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
@@ -121,8 +119,6 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
 
   const visual = VISUALS[toast.variant];
 
-  const isDark = GLASS.tint === "dark";
-
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
       <Animated.View style={style}>
@@ -133,23 +129,12 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
           onPress={dismiss}
           style={({ pressed }) => [styles.toastPressable, pressed && styles.pressed]}
         >
-          {/* Neutral hairline rather than a bright gradient ring around text. */}
+          {/* The dismissible toast is a matte pill on both themes. Its only
+              depth is the neutral, minimal shadow on the separate popup shell. */}
           <View style={styles.ring}>
-            {isDark ? (
-              <BlurView
-                intensity={GLASS_LEVELS.strong.blurIntensity}
-                tint="dark"
-                experimentalBlurMethod={BLUR_METHOD}
-                style={[styles.pill, styles.pillDark]}
-              >
-                <View pointerEvents="none" style={styles.pillSheen} />
-                <ToastBody visual={visual} message={toast.message} />
-              </BlurView>
-            ) : (
-              <View style={[styles.pill, styles.pillLight]}>
-                <ToastBody visual={visual} message={toast.message} />
-              </View>
-            )}
+            <View style={styles.pill}>
+              <ToastBody visual={visual} message={toast.message} />
+            </View>
           </View>
         </Pressable>
       </Animated.View>
@@ -200,12 +185,8 @@ const makeStyles = () => StyleSheet.create({
     paddingRight: 16,
     paddingVertical: 6,
     overflow: "hidden",
+    backgroundColor: COLORS.surfaceSolid,
   },
-  /* Light theme: a clean white pill. */
-  pillLight: { backgroundColor: "#FFFFFF" },
-  /* Dark theme: frosted glass; the fill is only a base tint under the blur. */
-  pillDark: { backgroundColor: "rgba(12,12,20,0.55)" },
-  pillSheen: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.05)" },
   iconWrap: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   message: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", flexShrink: 1, lineHeight: 18 },
   pressed: { opacity: 0.84, transform: [{ scale: 0.985 }] },

@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -112,7 +113,7 @@ export function MessageActionMenu({
             },
           ]}
         >
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.emojiPill}>
+          <View style={styles.emojiPill}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
               {REACTION_EMOJIS.map((emoji) => {
                 const selected = myEmoji === emoji;
@@ -132,14 +133,14 @@ export function MessageActionMenu({
                 );
               })}
             </ScrollView>
-          </BlurView>
+          </View>
 
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
             {paletteOpen ? (
               <View>
                 <Pressable onPress={() => setPaletteOpen(false)} style={styles.action} accessibilityRole="button">
                   <Ionicons name="chevron-back" size={20} color={COLORS.text} />
-                  <Text style={styles.actionLabel}>Bubble style</Text>
+                  <GradientText style={styles.actionLabel}>Bubble style</GradientText>
                 </Pressable>
                 <View style={styles.paletteRow}>
                   {BUBBLE_STYLES.map((entry) => (
@@ -170,7 +171,7 @@ export function MessageActionMenu({
                   accessibilityLabel={action.label}
                 >
                   <Ionicons name={action.icon} size={20} color={action.danger ? COLORS.danger : COLORS.text} />
-                  <Text style={[styles.actionLabel, action.danger && styles.danger]}>{action.label}</Text>
+                  <GradientText style={styles.actionLabel}>{action.label}</GradientText>
                 </Pressable>
               ))
             )}
@@ -190,8 +191,8 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.border,
-      backgroundColor: GLASS.background,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surfaceSolid,
     },
     emojiRow: { paddingHorizontal: 8, paddingVertical: 8, gap: 4, alignItems: "center" },
     emojiHit: {
@@ -219,7 +220,6 @@ const makeStyles = () =>
     },
     actionRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border },
     actionLabel: { color: COLORS.text, fontSize: 16, fontWeight: "600" },
-    danger: { color: COLORS.danger },
     paletteRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 },
     swatchWrap: { padding: 3, borderRadius: 18, borderWidth: 2, borderColor: "transparent" },
     swatchOn: { borderColor: COLORS.purple },

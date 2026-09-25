@@ -30,6 +30,7 @@ import { CssLinearGradient, InsetRim } from "./cssPaint";
 import { DrawerText, PressFeedback } from "./drawerPrimitives";
 import {
   BORDER,
+  COMPACT_MAX_WIDTH,
   DRAWER_SCRIM,
   EASE_OUT_QUINT,
   drawerTokens,
@@ -43,11 +44,10 @@ import { FeedDiscovery } from "./FeedDiscovery";
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
  *
- * Same panel, same order, same cards, icons and alignment: the identity row
- * and coin balance, "Today's question" (FeedDiscovery), the poll and creator
- * cards, the six destinations and the two quiet account rows. Every size,
- * colour and spacing comes from the web rules in globals.css (named beside
- * each style below), with the site's theme tokens from `drawerTokens.ts`.
+ * The web's content and order remain: the identity row and coin balance,
+ * "Today's question" (FeedDiscovery), poll and creator cards, six destinations
+ * and two quiet account rows. Their non-interactive paint and spacing follow
+ * globals.css via drawerTokens; native controls use matte blue→purple ink.
  *
  * Native-specific geometry/motion: a compact 232pt rail keeps a tappable scrim
  * visible even on a 320pt phone, and the 140ms slide begins on the opening tap
@@ -146,7 +146,9 @@ export function FeedDrawer({
 
   // Native-only rail: never cover the compose button's seat / dismissal strip.
   const panelWidth = Math.max(0, Math.min(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP));
-  const compact = panelWidth < DRAWER_MAX_WIDTH;
+  // The discovery CTA needs the web's stacked compact layout even on tablets:
+  // this native rail never has the web panel's 384pt for two pills in one row.
+  const compact = panelWidth <= COMPACT_MAX_WIDTH;
 
   const [mounted, setMounted] = useState(visible);
   const mountedRef = useRef(mounted);

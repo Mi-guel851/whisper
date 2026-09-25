@@ -1,14 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ConfirmSheet } from "@/components/Sheet";
-import { BLUR_METHOD } from "@/lib/blur";
+import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
 import { useWhisperStreak } from "@/lib/streak";
-import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
 
 /**
  * STREAK CHIP — the daily check-in, as on the dashboard hero.
@@ -47,17 +46,18 @@ export function StreakChip() {
             : `Check in — day ${streak.cycleDay} of this cycle`
         }
       >
-        <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         {pending ? <View style={styles.pendingDot} /> : null}
-        <Ionicons name="flame" size={15} color={lit ? "#FB923C" : COLORS.subtle} />
-        <Text style={styles.count}>{streak.cycleDay}</Text>
+        <Ionicons name="flame" size={15} color={lit ? GRADIENT_TEXT[0] : COLORS.subtle} />
+        <GradientText style={styles.count}>{String(streak.cycleDay)}</GradientText>
         <View style={[styles.checkWrap, streak.checkedInToday && styles.checkDone]}>
           {streak.checkedInToday ? (
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
           ) : null}
-          <Text style={[styles.checkText, streak.checkedInToday && { color: COLORS.contrast }]}>
-            {checkingIn ? "…" : streak.checkedInToday ? "Done" : "Check in"}
-          </Text>
+          {streak.checkedInToday ? (
+            <Text style={[styles.checkText, { color: COLORS.contrast }]}>Done</Text>
+          ) : (
+            <GradientText style={styles.checkText}>{checkingIn ? "…" : "Check in"}</GradientText>
+          )}
         </View>
       </Pressable>
 
@@ -90,9 +90,9 @@ const makeStyles = () =>
       paddingVertical: 6,
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: GLASS.card.border,
+      borderColor: COLORS.border,
       overflow: "hidden",
-      backgroundColor: GLASS.input.bg,
+      backgroundColor: COLORS.card,
     },
     pendingDot: {
       position: "absolute",
@@ -101,7 +101,7 @@ const makeStyles = () =>
       width: 7,
       height: 7,
       borderRadius: 4,
-      backgroundColor: "#FB923C",
+      backgroundColor: GRADIENT_COLORS[0],
     },
     count: { color: COLORS.text, fontSize: 13, fontWeight: "800", minWidth: 10, textAlign: "center" },
     checkWrap: {
@@ -110,8 +110,8 @@ const makeStyles = () =>
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderWidth: 1,
-      borderColor: GLASS.buttonSecondary.border,
-      backgroundColor: GLASS.buttonSecondary.bg,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surfaceSolid,
     },
     checkDone: { borderColor: "transparent" },
     checkText: { color: COLORS.textSoft, fontSize: 11.5, fontWeight: "800" },

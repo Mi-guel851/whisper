@@ -1,11 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { GradientText } from "@/components/GradientText";
-import { BLUR_METHOD } from "@/lib/blur";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
@@ -14,7 +12,7 @@ import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
  * The profile content chrome: the tab bar and the compact card the tabs render.
  *
  * THE TAB BAR — a single pill with four segments (Whispers / Replies / Saved /
- * Media). The active segment has blue/purple ink; switching is a press, not a
+ * Media). Each segment has flat blue/purple ink; switching is a press, not a
  * navigation, so content swaps in place under the same scroll position root.
  *
  * THE GRID CARD — the profile's compact rendering of a whisper: the body at
@@ -51,12 +49,6 @@ export function ProfileTabBar({
 
   return (
     <View style={styles.wrap}>
-      <BlurView
-        intensity={GLASS.blurIntensity}
-        tint={GLASS.tint}
-        experimentalBlurMethod={BLUR_METHOD}
-        style={StyleSheet.absoluteFill}
-      />
       {tabs.map((tab) => {
         const isActive = tab.key === active;
         return (
@@ -71,11 +63,9 @@ export function ProfileTabBar({
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
           >
-            {isActive ? (
-              <GradientText style={[styles.tabText, styles.tabTextActive]} numberOfLines={1}>{tab.label}</GradientText>
-            ) : (
-              <Text style={styles.tabText} numberOfLines={1}>{tab.label}</Text>
-            )}
+            <GradientText style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
+              {tab.label}
+            </GradientText>
           </Pressable>
         );
       })}
@@ -133,12 +123,6 @@ export function ProfileGridCard({
       accessibilityRole="button"
       accessibilityLabel={header ? `${header}. ${body}` : body}
     >
-      <BlurView
-        intensity={GLASS.blurIntensity}
-        tint={GLASS.tint}
-        experimentalBlurMethod={BLUR_METHOD}
-        style={StyleSheet.absoluteFill}
-      />
       <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
         {header ? (
           <View style={styles.replyHeaderRow}>
@@ -186,12 +170,6 @@ export function MediaCell({ uri, onPress }: { uri: string | null; onPress: () =>
       accessibilityRole="button"
       accessibilityLabel="Open whisper"
     >
-      <BlurView
-        intensity={GLASS.blurIntensity}
-        tint={GLASS.tint}
-        experimentalBlurMethod={BLUR_METHOD}
-        style={StyleSheet.absoluteFill}
-      />
       <Animated.View style={[{ flex: 1 }, animatedStyle]}>
         {uri ? (
           <Image source={{ uri }} style={styles.mediaImage} contentFit="cover" transition={140} />
@@ -209,9 +187,9 @@ const makeStyles = () =>
   StyleSheet.create({
     wrap: {
       flexDirection: "row",
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.card,
       borderWidth: 1,
-      borderColor: GLASS.card.border,
+      borderColor: COLORS.border,
       borderRadius: 14,
       overflow: "hidden",
       padding: 4,
@@ -241,9 +219,9 @@ const makeStyles = () =>
 
     card: {
       flex: 1,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.card,
       borderWidth: 1,
-      borderColor: GLASS.card.border,
+      borderColor: COLORS.border,
       borderRadius: 14,
       padding: 14,
       gap: 8,
@@ -289,9 +267,9 @@ const makeStyles = () =>
       aspectRatio: 1,
       borderRadius: 12,
       overflow: "hidden",
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.card,
       borderWidth: 1,
-      borderColor: GLASS.card.border,
+      borderColor: COLORS.border,
     },
     mediaImage: {
       ...StyleSheet.absoluteFillObject,

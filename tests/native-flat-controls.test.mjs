@@ -146,6 +146,46 @@ assert.match(nativeMenu, /onPress=\{onClose\}/);
 
 console.log("NATIVE FLAT SHADOWS, BLUE/PURPLE CONTROLS AND INBOX MENU GUARDS PASSED (caret sparks intact)");
 
+// Theme-level secondary fills must be OPAQUE: an unblurred translucent button
+// still shows the glass behind it, especially on Android. The surfaces below
+// are controls; retain blur on separate, non-interactive cards and popups.
+assert.match(theme, /buttonSecondary: \{ intensity: 0, bg: "#111114", border:/);
+assert.match(theme, /buttonSecondary: \{ intensity: 0, bg: "#FFFFFF", border:/);
+const [buttons, discover, feed, dms, toast, reactions, streak, cover, profileTabs, profileScreen] = await Promise.all([
+  read("whisper-native/components/GradientButton.tsx"),
+  read("whisper-native/app/(tabs)/discover.tsx"),
+  read("whisper-native/app/(tabs)/feed.tsx"),
+  read("whisper-native/app/(tabs)/dms.tsx"),
+  read("whisper-native/lib/toast.tsx"),
+  read("whisper-native/components/chat/MessageActionMenu.tsx"),
+  read("whisper-native/components/home/StreakChip.tsx"),
+  read("whisper-native/components/profile/CoverBanner.tsx"),
+  read("whisper-native/components/profile/ProfileTabBar.tsx"),
+  read("whisper-native/screens/profile/ProfileScreen.tsx"),
+]);
+assert.doesNotMatch(buttons, /<BlurView|import \{ BlurView \}/);
+assert.match(buttons, /<View style=\{styles\.glass\}>/);
+assert.doesNotMatch(discover, /<BlurView|<GlassCard|<SoftGlow/);
+assert.match(discover, /<GradientText style=\{styles\.featureLabel\}/);
+assert.match(discover, /<GradientText style=\{styles\.legalLabel\}/);
+assert.match(feed, /<LinearGradient colors=\{GRADIENT_COLORS\} style=\{styles\.fabIcon\}>/);
+assert.doesNotMatch(feed, /fabBlur/);
+assert.match(dms, /<View style=\{styles\.card\}>/);
+assert.doesNotMatch(dms, /<BlurView/);
+assert.match(toast, /<View style=\{styles\.pill\}>/);
+assert.doesNotMatch(toast, /<BlurView|pillSheen/);
+assert.match(toast, /popupShadow\(\)/);
+assert.match(reactions, /<View style=\{styles\.emojiPill\}>/);
+assert.match(reactions, /<BlurView[^>]*style=\{styles\.card\}>/,
+  "the menu shell remains glass, separate from the opaque reaction controls");
+assert.doesNotMatch(streak + cover + profileTabs, /<BlurView/);
+assert.match(streak, /<GradientText style=\{styles\.count\}>/);
+assert.match(cover, /<GradientText style=\{styles\.editText\}/);
+assert.match(profileTabs, /<GradientText style=\{\[styles\.tabText, isActive && styles\.tabTextActive\]\}/);
+assert.match(profileScreen, /<BlurView[\s\S]*?style=\{StyleSheet\.absoluteFill\}[\s\S]*?No whispers yet/,
+  "the profile's non-button empty-state card may keep its glass backing");
+console.log("OPAQUE NATIVE CONTROL SURFACES AND STATIC INTERACTIVE INK GUARDS PASSED");
+
 // Expo's drawer remains narrower than the web's; preserve a 110pt dismissal
 // strip even on small phones. Opening starts on the tap, not Modal.onShow; only
 // closing keeps the modal mounted to complete its short slide.
@@ -169,7 +209,7 @@ for (const width of [320, 360, 390, 430, 768]) {
   assert.ok(panelWidth <= maxWidth);
   assert.ok(width - panelWidth >= edgeGap, `${width}pt needs a tappable dismissal strip`);
 }
-assert.match(drawer, /const compact = panelWidth < DRAWER_MAX_WIDTH;/);
+assert.match(drawer, /const compact = panelWidth <= COMPACT_MAX_WIDTH;/);
 assert.match(drawer, /<FeedDiscovery[\s\S]*?compact=\{compact\}/);
 assert.match(drawer, /const \[mounted, setMounted\] = useState\(visible\);/);
 assert.match(drawer, /if \(!mounted\) return null;/);

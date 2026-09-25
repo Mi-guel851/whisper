@@ -1,5 +1,4 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +26,6 @@ import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
-import { BLUR_METHOD } from "@/lib/blur";
 import { useChatListActions } from "@/lib/chatListActions";
 import { UNLOCK_CHAT_COST } from "@/lib/coins";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
@@ -54,8 +52,8 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
  *      ("DarkComet" / ".6596") with a 10pt presence dot bordered in the panel's
  *      own blue.
  *   4. "RECENT" — 12/600, 40% white, +0.5 tracking.
- *   5. The list — one frosted card per chat: `BlurView` 18/dark, radius 18,
- *      0.5pt `rgba(255,255,255,0.14)` border, 14×16 padding. A 46pt generated
+ *   5. The list — one matte card per chat: radius 18,
+ *      a quiet half-point border and 14×16 padding. A 46pt generated
  *      anonymous avatar with a 10pt presence dot punched in the page black, then
  *      name 15/600 + stamp 12 at 35% white on the first line, preview / ticks /
  *      lock + the solid-blue unread badge on the second.
@@ -767,8 +765,7 @@ function ChatCard({
         delayLongPress={420}
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
-        <BlurView intensity={18} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
-          <View pointerEvents="none" style={styles.cardFill} />
+        <View style={styles.card}>
           <View style={styles.cardInner}>
             {/* LEFT: generated avatar + presence dot */}
             <View style={styles.rowAvatarWrap}>
@@ -817,7 +814,7 @@ function ChatCard({
               </View>
             </View>
           </View>
-        </BlurView>
+        </View>
       </Pressable>
     </View>
   );
@@ -967,11 +964,9 @@ const makeStyles = () =>
       borderRadius: 18,
       overflow: "hidden",
       borderWidth: 0.5,
-      borderColor: GLASS.border,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
     },
-    /* A whisper of fill so the card still reads as a surface where the
-       platform blur is unavailable (older Android). */
-    cardFill: { ...StyleSheet.absoluteFillObject, backgroundColor: FILLS[1] },
     cardInner: {
       flexDirection: "row",
       alignItems: "center",

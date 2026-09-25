@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -15,7 +14,6 @@ import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { BLUR_METHOD } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
 import {
@@ -26,7 +24,7 @@ import {
   type NotificationTarget,
 } from "@/lib/notifications";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
-import { GRADIENT_COLORS, GLASS, COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { GRADIENT_COLORS, GRADIENT_TEXT, GLASS, COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -414,7 +412,7 @@ function WhisperCardItem({
       accessibilityRole="button"
       accessibilityLabel={`${whisper.message || "Photo whisper"}. ${selectionMode ? selected ? "Selected" : "Not selected" : "Press and hold to select"}`}
     >
-      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+
       <View style={styles.cardInner}>
         {selectionMode ? (
           <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
@@ -476,9 +474,9 @@ function WhisperCardItem({
             accessibilityState={{ expanded }}
             accessibilityLabel="Hint"
           >
-            <Ionicons name="bulb-outline" size={15} color={COLORS.warning} />
-            <Text style={styles.hintText}>Hint</Text>
-            <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={COLORS.violet} />
+            <Ionicons name="bulb-outline" size={15} color={GRADIENT_TEXT[0]} />
+            <GradientText style={styles.hintText}>Hint</GradientText>
+            <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={GRADIENT_TEXT[1]} />
           </Pressable>
 
           {expanded ? (
@@ -613,7 +611,7 @@ const makeStyles = () =>
     alertUnread: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple },
     list: { paddingHorizontal: 16, paddingTop: 6, gap: 12 },
     loading: { gap: 12, paddingTop: 16 },
-    card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, marginBottom: 12 },
+    card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: COLORS.card, marginBottom: 12 },
     cardRead: { opacity: 0.72, borderColor: "transparent" },
     cardUnread: { borderColor: GLASS.card.border },
     cardSelected: { opacity: 1, borderColor: COLORS.success, backgroundColor: COLORS.successSoft },
@@ -634,8 +632,8 @@ const makeStyles = () =>
     messageImage: { width: "100%", height: 170, borderRadius: RADIUS.lg, marginTop: 14, backgroundColor: GLASS.input.bg },
     hintArea: { marginTop: 14 },
     hintDisabled: { opacity: 0.4 },
-    hintButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-    hintText: { color: COLORS.violet, fontSize: 13, fontWeight: "900" },
+    hintButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+    hintText: { fontSize: 13, fontWeight: "900" },
     hintPanel: { marginTop: 10, padding: 13, borderRadius: RADIUS.lg, backgroundColor: GLASS.input.bg, borderWidth: 1, borderColor: GLASS.border },
     unlockRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     unlockCopy: { flex: 1 },

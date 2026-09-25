@@ -198,7 +198,8 @@ export const DARK: Palette = {
     tabBar: { intensity: 90, bg: "rgba(0,0,0,0.55)", radius: 28, margin: 14 },
     input: { intensity: 50, bg: "rgba(255,255,255,0.06)", border: "rgba(255,255,255,0.15)", radius: 14 },
     sheet: { intensity: 85, bg: "rgba(0,0,0,0.7)", radius: 28 },
-    buttonSecondary: { intensity: 40, bg: "rgba(255,255,255,0.1)", border: "rgba(255,255,255,0.2)" },
+    // An opaque control face; glass remains reserved for non-button surfaces.
+    buttonSecondary: { intensity: 0, bg: "#111114", border: "rgba(255,255,255,0.13)" },
   },
   gradient: ["#38BDF8", "#8B5CF6"],
   // Expo controls and interactive ink: cool sky blue into purple, never pink.
@@ -293,7 +294,7 @@ export const LIGHT: Palette = {
     tabBar: { intensity: 90, bg: "rgba(255,255,255,0.94)", radius: 28, margin: 14 },
     input: { intensity: 50, bg: "rgba(22,23,44,0.04)", border: "rgba(22,23,44,0.08)", radius: 14 },
     sheet: { intensity: 85, bg: "rgba(255,255,255,0.96)", radius: 28 },
-    buttonSecondary: { intensity: 40, bg: "rgba(22,23,44,0.06)", border: "rgba(22,23,44,0.1)" },
+    buttonSecondary: { intensity: 0, bg: "#FFFFFF", border: "rgba(22,23,44,0.08)" },
   },
   gradient: ["#0369A1", "#6D3FE0"],
   // Darker sky blue meets normal-text contrast with white on light controls.

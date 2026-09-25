@@ -22,8 +22,8 @@
  *      close button, the compose button) has crept back in, Surprise me draws
  *      from the same pool the same way, and Whisper of the day and Surprise
  *      me put the reader on the post in the feed with the web's highlight;
- *   8. the button that opens the drawer is the web top bar's account button:
- *      the same generated avatar and ring, glyph, dot, size and press.
+ *   8. the account button keeps the web's generated avatar, glyph, ring and
+ *      press geometry, but native flattens its shadow and paints the dot blue.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -198,7 +198,8 @@ ok("web is 22rem; native caps the panel at 232pt with at least 110pt of scrim",
   /const FAB_RIGHT = 18;/.test(nativeDrawer) && /const FAB_SIZE = 56;/.test(nativeDrawer) &&
   /const DRAWER_EDGE_GAP = FAB_RIGHT \+ FAB_SIZE \+ 36;/.test(nativeDrawer) &&
   /const panelWidth = Math\.max\(0, Math\.min\(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP\)\);/.test(nativeDrawer) &&
-  /const compact = panelWidth < DRAWER_MAX_WIDTH;/.test(nativeDrawer));
+  /const compact = panelWidth <= COMPACT_MAX_WIDTH;/.test(nativeDrawer) &&
+  /COMPACT_MAX_WIDTH = 384/.test(nativeTokens));
 
 /* ------------------------------------------------------------------------ */
 console.log("the same rows, in the same order, to the same places");

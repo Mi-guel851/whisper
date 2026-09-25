@@ -31,6 +31,7 @@ import Animated, {
 
 import * as Clipboard from "expo-clipboard";
 
+import { GradientText } from "@/components/GradientText";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
@@ -70,9 +71,9 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import {
   COLORS,
-  FILLS,
   GLASS,
   GRADIENT_COLORS,
+  GRADIENT_TEXT,
   RADIUS,
   TAB_BAR_SPACE,
   useStyles,
@@ -508,7 +509,7 @@ export default function Feed() {
             <Ionicons
               name={resolvedTheme === "dark" ? "sunny-outline" : "moon-outline"}
               size={18}
-              color={COLORS.text}
+              color={GRADIENT_TEXT[0]}
             />
           </Pressable>
           <Pressable
@@ -525,7 +526,7 @@ export default function Feed() {
               pressed && { opacity: 0.82, transform: [{ scale: 0.94 }] },
             ]}
           >
-            <Text allowFontScaling={false} style={[styles.searchLabel, searchOpen && styles.searchLabelActive]}>Search</Text>
+            <GradientText allowFontScaling={false} style={styles.searchLabel}>Search</GradientText>
           </Pressable>
         </View>
       </View>
@@ -737,11 +738,9 @@ export default function Feed() {
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
-          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
-            <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
-              <Ionicons name="add" size={24} color={COLORS.contrast} />
-            </LinearGradient>
-          </BlurView>
+          <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
+            <Ionicons name="add" size={24} color={COLORS.contrast} />
+          </LinearGradient>
         </Pressable>
       </Animated.View>
       </View>
@@ -937,7 +936,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: FILLS[1],
+    backgroundColor: COLORS.card,
   },
   searchControl: {
     height: 32,
@@ -946,16 +945,12 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: FILLS[1],
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
     zIndex: 2,
   },
-  searchControlActive: {
-    backgroundColor: "rgba(139,92,246,0.16)",
-    borderColor: "rgba(139,92,246,0.38)",
-  },
-  searchLabel: { color: COLORS.textSoft, fontSize: 12, fontWeight: "800" },
-  searchLabelActive: { color: COLORS.purple },
+  searchControlActive: { borderColor: GRADIENT_COLORS[0] },
+  searchLabel: { fontSize: 12, fontWeight: "800" },
   searchWrap: { paddingHorizontal: 16, marginTop: 10, marginBottom: 2 },
   search: { backgroundColor: GLASS.card.bg, borderRadius: RADIUS.pill },
   tabsWrap: {
@@ -1104,6 +1099,5 @@ const makeStyles = () => StyleSheet.create({
   publicHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   viewAll: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "800" },
   fabPrimary: { width: 48, height: 48, borderRadius: 24, overflow: "hidden" },
-  fabBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.card.bg },
-  fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", opacity: 0.9 },
+  fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
 });
