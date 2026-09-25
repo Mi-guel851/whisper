@@ -29,6 +29,27 @@ import type { StyleProp, ViewStyle } from "react-native";
  */
 export const BLUR_METHOD = "none" as const;
 
+/*
+ * 2026-09-25, later the same day: the bottom nav opts back in, per-call.
+ *
+ * The dock's whole job is to sit over a scrolling timeline and hide it, and
+ * with the Dimezis path off it does neither: the feed slid sharp behind the
+ * bar, the system gesture strip the dock pads over went with it, and the
+ * surface read as a bare translucent film instead of the solid black sheet it
+ * had been. "none" is right for glass that carries its own copy (cards, auth,
+ * sheets — the halos above); it is wrong for glass whose job is to eat the
+ * content behind it.
+ *
+ * So `NAV_BLUR_METHOD` is what the two bottom docks — the tab bar and the
+ * friends dock — pass to `experimentalBlurMethod`: the same "dimezisBlurView"
+ * rendering they had before the global switch. The halo defect above is worst
+ * on big bright glyphs over a light film; the dock's children are small icons
+ * behind two dark layers (the dark tint and `GLASS.tabBar.bg`), where the
+ * sampled self-copy lands as depth rather than as a glow — which is why this
+ * bar read as solid black rather than haloed for as long as it ran.
+ */
+export const NAV_BLUR_METHOD = "dimezisBlurView" as const;
+
 /** Blur props merged into any BlurView's spread. */
 export function blurProps(): { experimentalBlurMethod: "none" } {
   return { experimentalBlurMethod: BLUR_METHOD };

@@ -382,3 +382,55 @@ for (const route of ["/feed", "/discover", "/dms", "/profile", "/(tabs)/profile"
   assert.equal(hiddenOn(route), false, `${route} must allow a signed-in launcher`);
 }
 console.log("SIGNED-IN GLOBAL NATIVE WHISPERS AI SCREEN LAYER AND PROFILE DEDUP GUARDS PASSED");
+
+/* ------------------------------------------------------------------ */
+/* Bottom docks keep the frosted backdrop; every other glass is flat   */
+/* ------------------------------------------------------------------ */
+
+// 2026-09-25: BLUR_METHOD went to "none" to kill the Dimezis self-copy
+// halos, but with no sampling at all the bottom nav stopped hiding what
+// scrolls under it — the dock read as a bare transparent film instead of
+// the solid sheet it had been. The two docks opt back into the real blur
+// per-call via NAV_BLUR_METHOD; everything else stays on the flat tint.
+const blurLib = await read("whisper-native/lib/blur.ts");
+assert.match(blurLib, /export const BLUR_METHOD = "none" as const;/,
+  "the global glass method must stay on the flat tint (halo fix)");
+assert.match(blurLib, /export const NAV_BLUR_METHOD = "dimezisBlurView" as const;/,
+  "the docks must be able to opt into the frosted backdrop");
+const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
+assert.match(tabLayout, /import \{ NAV_BLUR_METHOD \} from "@\/lib\/blur";/);
+assert.match(tabLayout, /experimentalBlurMethod=\{NAV_BLUR_METHOD\}/,
+  "the tab bar must blur whatever scrolls under it");
+assert.doesNotMatch(tabLayout, /\{BLUR_METHOD\}/,
+  "the tab bar must not fall back to the global flat tint");
+const friendsSource = await read("whisper-native/app/friends.tsx");
+assert.match(friendsSource, /import \{ BLUR_METHOD, NAV_BLUR_METHOD \} from "@\/lib\/blur";/);
+assert.equal((friendsSource.match(/experimentalBlurMethod=\{NAV_BLUR_METHOD\}/g) ?? []).length, 1,
+  "the friends dock must blur the backdrop — exactly once");
+assert.equal((friendsSource.match(/experimentalBlurMethod=\{BLUR_METHOD\}/g) ?? []).length, 8,
+  "the friends screen's non-dock glass must stay on the flat tint");
+// No call site smuggles the method back as an inline string: the literal
+// lives only in lib/blur.ts, so the two exports stay the single decision.
+for (const file of [
+  ...(await nativeSource("whisper-native/app")),
+  ...(await nativeSource("whisper-native/components")),
+  ...(await nativeSource("whisper-native/screens")),
+]) {
+  const source = await read(file);
+  assert.doesNotMatch(source, /experimentalBlurMethod=(?!\{)/,
+    `${file} must read the blur method from @/lib/blur, not inline it`);
+}
+// The frosted opt-in is exactly the two bottom docks — nowhere else.
+const navBlurUsers = [];
+for (const file of [
+  ...(await nativeSource("whisper-native/app")),
+  ...(await nativeSource("whisper-native/components")),
+  ...(await nativeSource("whisper-native/screens")),
+]) {
+  if (/experimentalBlurMethod=\{NAV_BLUR_METHOD\}/.test(await read(file))) navBlurUsers.push(file);
+}
+assert.deepEqual(navBlurUsers.sort(), [
+  "whisper-native/app/(tabs)/_layout.tsx",
+  "whisper-native/app/friends.tsx",
+], "only the tab bar and the friends dock may sample the backdrop");
+console.log("NATIVE BOTTOM DOCK BLUR OPT-IN AND FLAT-GLASS SCOPE GUARDS PASSED");
