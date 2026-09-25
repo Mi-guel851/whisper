@@ -6,9 +6,10 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
  * This module is imported ONLY from API route handlers (never from a client
  * component), and it runs in three layers:
  *
- *   1. Normalization — unicode fold, case fold, leetspeak map, separator
- *      stripping — so "f.u.c.k", "F U C K", "fuuuck" and "fvck" all land on
- *      the same canonical form as the plain word.
+ *   1. Normalization — unicode fold, case fold, leetspeak map, repeated-letter
+ *      collapse and separator handling, so "f.u.c.k", "F U C K", "fuuuck",
+ *      "fvck" and "k-i-l-l" all land on the same canonical form as the plain
+ *      word. See the Normalization section below for the four forms.
  *   2. The moderator-managed blocklist (`public.blocked_keywords`, cached for
  *      60 seconds). Loaded with the service role because the table is
  *      unreadable by clients by design — the list is part of the moderation
@@ -26,6 +27,12 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
  * Callers must never surface the matched term, the category or the rules to
  * the posting user: they get one safe sentence ("...violates Whisper's
  * community guidelines") and the detail goes to moderation_events.
+ *
+ * THIS IS NOT THE LAST LINE OF DEFENCE. The same algorithm is enforced by the
+ * BEFORE INSERT OR UPDATE trigger on `public_feed_posts`
+ * (supabase/migrations/202609250001_strict_blocked_keyword_enforcement.sql),
+ * because a signed-in client can INSERT into that table directly and never
+ * call an API route at all. Keep the two in step.
  */
 
 export type ModerationVerdict = {
@@ -37,13 +44,40 @@ export type ModerationVerdict = {
 };
 
 type KeywordRule = {
-  keyword: string;
+  keyword: CanonicalKeyword;
   category: string;
   severity: "block" | "review";
 };
 
 /* --------------------------------------------------------------------------
  * Normalization
+ *
+ * The same four canonical forms are computed for the user's text and for every
+ * keyword, and the four matching tests below compare them. Nothing here knows
+ * what any particular keyword is — the pipeline is data-driven, so a one-word
+ * term and a whole phrase go through exactly the same rules.
+ *
+ * This is a mirror of the SQL in
+ * supabase/migrations/202609250001_strict_blocked_keyword_enforcement.sql.
+ * The two layers must agree: the TypeScript engine runs first (so a blocked
+ * post never costs the author a coin), and the database trigger runs last (so
+ * a client that skips the API entirely is still refused). If they disagree,
+ * one of them is a hole.
+ *
+ *   folded     unicode-folded, case-folded, leet-folded. Separators intact.
+ *              "Kï.LL 1" -> "ki.ll i"
+ *   collapsed  folded, with every run of a repeated letter reduced to one.
+ *              "kkiiillll" -> "kil", "killllll" -> "kill"
+ *   bounded    collapsed, every run of non-letters replaced by one space, and
+ *              a space on each end. Whole-word / whole-phrase matching with no
+ *              regex and therefore no metacharacter surprises.
+ *              "I will kill you" -> " i wil kil you "
+ *   obfuscated the letters-only form, computed ONLY over letters the user
+ *              typed one at a time; every run of two or more letters is
+ *              blanked first. That is what makes "k i l l" -> "kil" without
+ *              turning the whole paragraph into one giant letter blob in
+ *              which every four-letter sequence is a coincidence.
+ *              "ok ill" -> "", "look ill" -> "", "k i l l" -> "kil"
  * ------------------------------------------------------------------------ */
 
 /** Leetspeak and lookalike folds. Applied after unicode normalization. */
@@ -64,52 +98,137 @@ const LEET_MAP: Record<string, string> = {
 };
 
 /**
- * Canonical form used for word-boundary matching. Lowercased, accent-folded,
- * leet-folded, with runs of 3+ repeated letters collapsed to two
- * ("fuuuuuck" -> "fuuck") so crude elongation is not an evasion.
+ * Stage 1 — case, unicode and leet folding. Separators are deliberately kept:
+ * they are what stage 3 needs to see.
  */
-function normalizeText(input: string): string {
-  let text = input.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
+function foldText(input: string): string {
+  const decomposed = String(input ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "");
   let folded = "";
-  for (const ch of text) {
+  for (const ch of decomposed.toLowerCase()) {
     folded += LEET_MAP[ch] ?? ch;
   }
-  text = folded;
-
-  text = text.replace(/([a-z])\1{2,}/g, "$1$1");
-
-  return text;
+  return folded;
 }
 
 /**
- * The aggressive variant: ALL repeated letters collapse to one
- * ("kyyyyss" -> "kys", "shhit" -> "shit"). Applied to a SECOND set of
- * word/packed forms so stubborn elongation cannot evade, while the gentler
- * forms above keep ordinary double-letter words intact for phrase matching.
+ * Stage 2 — every run of the same letter collapses to a single letter. This is
+ * the anti-elongation form: "kiiiill", "kkkiiillllll" and "kill" all become
+ * "kil". Applied to BOTH the keyword and the text, so both sides of every
+ * comparison share one canonical spelling.
  */
-function collapseFully(normalized: string): string {
-  return normalized.replace(/([a-z])\1+/g, "$1");
+function collapseLetters(text: string): string {
+  return text.replace(/([a-z])\1+/g, "$1");
+}
+
+/** Letters only. */
+function packText(text: string): string {
+  return text.replace(/[^a-z]/g, "");
 }
 
 /**
- * Letter-only "packed" form: "f.u.c.k", "f u c k" and "fuck" all become
- * "fuck". Used for matching obfuscated single terms; deliberately NOT used for
- * multi-word phrases, where stripping everything mints false positives.
+ * Stage 4 — the obfuscation form. Every run of two or more letters is blanked
+ * first, so only letters the user actually typed one at a time survive; then
+ * the separators go and repeats collapse.
+ *
+ *   "k i l l"   -> "kil"
+ *   "k-i-l-l"   -> "kil"
+ *   "k-i-l-li"  -> "kili"   (the leet-folded "!" becomes a trailing i)
+ *   "ok ill"    -> ""       — two real words, not a spelled-out term
+ *   "look ill"  -> ""
+ *   "skill"     -> ""
+ *
+ * Without the blanking step this would concatenate an entire paragraph into
+ * one string and match four-letter keywords by pure coincidence; blanking
+ * only single letters is what keeps it honest. The multi-letter-run spellings
+ * ("kk ii ll") are test 3's job, not this one's.
  */
-function packText(normalized: string): string {
-  return normalized.replace(/[^a-z]/g, "");
+function obfuscatedForm(folded: string): string {
+  return collapseLetters(packText(folded.replace(/[a-z]{2,}/g, " ")));
 }
 
-/** Separate words on anything that is not a letter. */
-function wordsOf(normalized: string): string[] {
-  return normalized.split(/[^a-z]+/).filter(Boolean);
+/**
+ * Stage 3 — the stretch/separator tolerant pattern.
+ *
+ * Every letter of the keyword becomes `x+` (one or more, so "killllll",
+ * "kiiiill" and "kkkiiillllll" are absorbed) and every gap between letters
+ * becomes `[^a-z]*` (so "k-i-l-l", "k.i.l.l" and "k i l l" are absorbed). The
+ * whole span must sit on a letter boundary at both ends, which is what stops
+ * "look ill" and "skill" from being read as "kill": the k inside those words is
+ * glued to the letters around it.
+ *
+ * The input is already letters-only (packText), so no escaping is needed — but
+ * an empty keyword yields no pattern at all.
+ */
+function stretchPattern(packedKeyword: string): RegExp | null {
+  if (!packedKeyword) return null;
+  const body = packedKeyword
+    .split("")
+    .map((ch) => `${ch}+`)
+    .join("[^a-z]*");
+  return new RegExp(`(?:^|[^a-z])${body}(?:$|[^a-z])`);
 }
 
-/** The same collapse the text gets, applied to a rule's keyword so both
- *  sides of every comparison share one canonical form. */
-function canonicalKeyword(keyword: string): string {
-  return normalizeText(keyword);
+/** Every run of non-letters becomes one space, with a space on each end. */
+function boundedForm(text: string): string {
+  return ` ${text.replace(/[^a-z]+/g, " ")} `;
+}
+
+/** The canonical forms of one piece of text, computed once per call. */
+type MatchForms = {
+  /** Unicode + case + leet folded. Separators intact. */
+  folded: string;
+  /** All repeats collapsed to one letter — the anti-elongation form. */
+  collapsed: string;
+  /** Word-bounded form of `collapsed`. */
+  bounded: string;
+  /** Short-run clusters only — see obfuscatedForm. */
+  obfuscated: string;
+};
+
+function buildForms(input: string): MatchForms {
+  const folded = foldText(input);
+  const collapsed = collapseLetters(folded);
+  return {
+    folded,
+    collapsed,
+    bounded: boundedForm(collapsed),
+    obfuscated: obfuscatedForm(folded),
+  };
+}
+
+/** A keyword canonicalized the same way the text is. */
+type CanonicalKeyword = {
+  folded: string;
+  collapsed: string;
+  bounded: string;
+  /** Letters only, repeats collapsed. Empty for a keyword with no letters. */
+  packed: string;
+  /** Letters only, repeats intact — the real spelling of the term. */
+  spelled: string;
+  /** A phrase keeps separators after folding; a single word does not. */
+  isPhrase: boolean;
+  stretch: RegExp | null;
+};
+
+function canonicalKeyword(keyword: string): CanonicalKeyword {
+  const folded = foldText(String(keyword ?? "").trim());
+  const collapsed = collapseLetters(folded);
+  const spelled = packText(folded);
+  return {
+    folded,
+    collapsed,
+    bounded: boundedForm(collapsed),
+    packed: collapseLetters(spelled),
+    spelled,
+    isPhrase: /[^a-z]/.test(folded),
+    /* Built from the UNCOLLAPSED letters. The keyword "free vbucks" is two
+       e's; a user who spells it "f r e e" writes two e's too. Collapsing the
+       keyword first would leave one `e+` in the pattern and that spacing
+       would sail straight through. */
+    stretch: stretchPattern(spelled),
+  };
 }
 
 /* --------------------------------------------------------------------------
@@ -125,8 +244,8 @@ type PatternRule = {
 
 /**
  * Patterns rather than keywords: threats with verb-object structure and the
- * classic self-harm directives. Evaluated against the normalized (NOT packed)
- * text so they keep their word boundaries.
+ * classic self-harm directives. Evaluated against the folded and collapsed
+ * forms (never the packed one) so they keep their word boundaries.
  */
 const BUILT_IN_PATTERNS: PatternRule[] = [
   {
@@ -217,7 +336,7 @@ async function loadRules(): Promise<KeywordRule[]> {
         category: String(row.category ?? "abuse"),
         severity: row.severity === "review" ? ("review" as const) : ("block" as const),
       }))
-      .filter((rule) => rule.keyword.length > 0);
+      .filter((rule) => rule.keyword.collapsed.length > 0);
 
     if (rules.length > 0) {
       cachedRules = rules;
@@ -246,67 +365,61 @@ export function invalidateKeywordCache() {
 
 /* --------------------------------------------------------------------------
  * Matching
+ *
+ * One rule, four tests, in cost order. Every test runs against forms the
+ * keyword was canonicalized into by the SAME pipeline, so "kill" and "KiLl"
+ * and "kkkiiillllll" and "k-i-l-l" are all the same string by the time they
+ * meet. No test is an exact string equality — that is the whole point.
+ *
+ * These four tests are the same four the database trigger runs, in the same
+ * order, on the same forms. Keep them in step.
  * ------------------------------------------------------------------------ */
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-type MatchForms = {
-  normalized: string;
-  /** All repeats collapsed to one letter — the anti-elongation form. */
-  full: string;
-  packed: string;
-  packedFull: string;
-  words: Set<string>;
-  wordsFull: Set<string>;
-};
-
 /**
- * A keyword matches when it appears as a whole word/phrase in the normalized
- * text, OR when a single-word keyword survives separator-stripping ("f u c k"
- * -> the packed form contains it), OR when the fully-collapsed forms agree
- * ("kyyyyss" -> "kys"). Packed matching is only applied to single-word
- * keywords: packing a whole paragraph and searching for a phrase of two+
- * words would produce nonsense matches.
+ * A keyword hits when:
+ *
+ *   1. it appears as a whole word or whole phrase in the collapsed text
+ *      ("this sentence contains kill", "I will KiLl you"), or
+ *   2. it appears anywhere inside the collapsed text as a substring, which is
+ *      what catches a keyword welded to other letters, or
+ *   3. its letters appear in order, each stretched and separated by any
+ *      non-letters, on a letter boundary — "killllll", "kiiiill",
+ *      "kkkiiillllll", "k-i-l-l", "k.i.l.l", "k i l l", or
+ *   4. (single words of four letters or more) it survives in the obfuscation
+ *      form, i.e. the user really did space the letters out.
+ *
+ * Test 2 is the safety net the previous version relied on alone; tests 1, 3
+ * and 4 are what make the repeated-character and separator variants land.
  */
 function keywordHits(rule: KeywordRule, forms: MatchForms): boolean {
   const keyword = rule.keyword;
-  const isPhrase = keyword.includes(" ");
 
-  if (isPhrase) {
-    const boundary = new RegExp(`(?:^|[^a-z])${escapeRegExp(keyword)}(?:$|[^a-z])`);
-    if (boundary.test(forms.normalized) || boundary.test(forms.full)) return true;
-    // Fallback: direct case-insensitive substring for phrases anywhere in content
-    if (forms.normalized.includes(keyword) || forms.full.includes(keyword)) return true;
-    return false;
-  }
+  /* 1. Whole word / whole phrase. Both sides are collapsed, so a doubled
+        letter in either is invisible here, and both are space-bounded, so the
+        match cannot start or end in the middle of a word. */
+  if (forms.bounded.includes(keyword.bounded)) return true;
 
-  const keywordFull = collapseFully(keyword);
+  /* 2. Substring anywhere. "akillb", "skillet", "pornography". */
+  if (forms.collapsed.includes(keyword.collapsed)) return true;
 
-  if (forms.words.has(keyword) || forms.wordsFull.has(keywordFull)) return true;
-
-  /* Short initialisms ("kys") are routinely dotted or spaced ("k.y.s",
-     "k y s"). The letters separated by non-letters is an exact test for
-     THAT spelling — unlike the packed scan below, it cannot fire from a
-     coincidental run inside a long word. */
-  if (keyword.length >= 2 && keyword.length <= 4) {
-    const separated = new RegExp(keyword.split("").map(escapeRegExp).join("[^a-z]+"));
-    if (separated.test(forms.normalized) || separated.test(forms.full)) return true;
-  }
-
-  /* Only short-to-medium single words get the packed scan; a 3-letter word
-     packed-matched inside a 300-letter blob is a false-positive factory. */
-  if (keyword.length >= 4 && (forms.packed.includes(keyword) || forms.packedFull.includes(keywordFull))) {
+  /* 3. Stretch + separator tolerant, on both the folded and the collapsed
+        text. The folded form absorbs "k-i-l-l" and "f r e e"; the collapsed
+        form absorbs a letter the user inserted in the middle ("kiiiiys"),
+        because collapsing leaves the keyword's own letters in order with
+        nothing extra between them. */
+  if (keyword.stretch && (keyword.stretch.test(forms.folded) || keyword.stretch.test(forms.collapsed))) {
     return true;
   }
 
-  // Final safety net: fully case-insensitive substring anywhere inside content
-  // Guarantees "kill" is caught in "I will kill you", "please KILL this", etc.
-  // Both sides are already lowercased via normalizeText/canonicalKeyword.
-  if (forms.normalized.includes(keyword) || forms.full.includes(keyword)) return true;
-  if (forms.packed.includes(keyword) || forms.packedFull.includes(keywordFull)) return true;
-
+  /* 4. Short-run cluster packing. Only single words, and only four letters or
+        more — a two-letter keyword packed into a blob of short words is a
+        false-positive factory, and a phrase has no business being packed. The
+        length guard reads the real spelling ("kill" is four letters) because
+        it is a statement about how specific the term is, not about its
+        canonical form; the comparison itself is collapsed-to-collapsed. */
+  if (!keyword.isPhrase && keyword.spelled.length >= 4 && forms.obfuscated.includes(keyword.packed)) {
+    return true;
+  }
   return false;
 }
 
@@ -320,21 +433,12 @@ export async function moderateText(rawInput: string): Promise<ModerationVerdict>
     return { verdict: "allow", category: null, reason: null, confidence: 1 };
   }
 
-  const normalized = normalizeText(input);
-  const full = collapseFully(normalized);
-  const forms: MatchForms = {
-    normalized,
-    full,
-    packed: packText(normalized),
-    packedFull: packText(full),
-    words: new Set(wordsOf(normalized)),
-    wordsFull: new Set(wordsOf(full)),
-  };
+  const forms = buildForms(input);
 
-  /* Layer 1: built-in patterns (highest confidence). Tested against both
-     forms so elongation cannot dodge them either. */
+  /* Layer 1: built-in patterns (highest confidence). Tested against both the
+     folded and the collapsed form so elongation cannot dodge them either. */
   for (const rule of BUILT_IN_PATTERNS) {
-    if (rule.pattern.test(normalized) || rule.pattern.test(full)) {
+    if (rule.pattern.test(forms.folded) || rule.pattern.test(forms.collapsed)) {
       return {
         verdict: rule.severity === "block" ? "block" : "review",
         category: rule.category,
@@ -354,7 +458,7 @@ export async function moderateText(rawInput: string): Promise<ModerationVerdict>
         return {
           verdict: "block",
           category: rule.category,
-          reason: `Matched blocklist term [${rule.keyword.length} chars]`,
+          reason: `Matched blocklist term [${rule.keyword.collapsed.length} chars]`,
           confidence: 0.85,
         };
       }
