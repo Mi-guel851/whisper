@@ -146,10 +146,9 @@ assert.match(nativeMenu, /onPress=\{onClose\}/);
 
 console.log("NATIVE FLAT SHADOWS, BLUE/PURPLE CONTROLS AND INBOX MENU GUARDS PASSED (caret sparks intact)");
 
-// Expo's feed drawer is narrower than the website's. Reserve an uncovered
-// strip for the floating compose FAB, while retaining smaller gutters for its
-// contents on narrow phones. The first press must render the Modal immediately;
-// only the close animation is allowed to keep it mounted after `visible` drops.
+// Expo's drawer remains narrower than the web's; preserve a 110pt dismissal
+// strip even on small phones. Opening starts on the tap, not Modal.onShow; only
+// closing keeps the modal mounted to complete its short slide.
 const drawer = await read("whisper-native/components/feed/FeedDrawer.tsx");
 const constant = (name) => {
   const match = drawer.match(new RegExp(`const ${name} = (\\d+);`));
@@ -161,27 +160,27 @@ const fabRight = constant("FAB_RIGHT");
 const fabSize = constant("FAB_SIZE");
 assert.equal(maxWidth, 232);
 assert.match(drawer, /const DRAWER_EDGE_GAP = FAB_RIGHT \+ FAB_SIZE \+ 36;/);
-assert.match(drawer, /const drawerWidth = Math\.max\(0, Math\.min\(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP\)\);/);
+assert.match(drawer, /const panelWidth = Math\.max\(0, Math\.min\(DRAWER_MAX_WIDTH, windowWidth - DRAWER_EDGE_GAP\)\);/);
 const edgeGap = fabRight + fabSize + 36;
 const widthFor = (screenWidth) => Math.max(0, Math.min(maxWidth, screenWidth - edgeGap));
 assert.deepEqual([320, 360, 390].map(widthFor), [210, 232, 232]);
 for (const width of [320, 360, 390, 430, 768]) {
   const panelWidth = widthFor(width);
   assert.ok(panelWidth <= maxWidth);
-  assert.ok(width - panelWidth >= edgeGap, `${width}pt needs a tappable scrim and visible FAB`);
+  assert.ok(width - panelWidth >= edgeGap, `${width}pt needs a tappable dismissal strip`);
 }
-assert.match(drawer, /const compact = drawerWidth < DRAWER_MAX_WIDTH;/);
-assert.match(drawer, /compact && styles\.contentCompact/);
-assert.match(drawer, /compact && styles\.discoveryCardCompact/);
-assert.match(drawer, /const \[mounted, setMounted\] = useState\(false\);/);
-assert.match(drawer, /if \(!visible && !mounted\) return null;/);
-assert.match(drawer, /visible=\{visible \|\| mounted\}/);
-assert.match(drawer, /onShow=\{\(\) => \{\s*if \(visible\) setMounted\(true\);/);
-assert.match(drawer, /if \(visible\) \{[\s\S]*?if \(!openingStarted\.current\) \{\s*openingStarted\.current = true;\s*progress\.value = withTiming\(1, \{ duration: 140,/);
-assert.match(drawer, /openingStarted\.current = false;\s*if \(!mounted\) return;/);
-assert.doesNotMatch(drawer, /onShow=\{[\s\S]*?duration: 210,/, "first-slide animation must not wait for native onShow");
-assert.match(drawer, /if \(!visible \|\| !mounted \|\| !userId\) return;/);
-assert.doesNotMatch(drawer, /withSpring\(|windowWidth - 12|\b352\b/);
+assert.match(drawer, /const compact = panelWidth < DRAWER_MAX_WIDTH;/);
+assert.match(drawer, /<FeedDiscovery[\s\S]*?compact=\{compact\}/);
+assert.match(drawer, /const \[mounted, setMounted\] = useState\(visible\);/);
+assert.match(drawer, /if \(!mounted\) return null;/);
+assert.match(drawer, /<Modal\s+transparent\s+visible\s+animationType="none"/);
+assert.match(drawer, /const ENTER = \{ duration: 140,/);
+assert.match(drawer, /translateX\.value = withTiming\(0, ENTER\);/);
+assert.match(drawer, /if \(visible\) \{\s*if \(!mountedRef\.current\) \{[\s\S]*?setMounted\(true\);[\s\S]*?enter\(\);/);
+assert.match(drawer, /const EXIT = \{ duration: 150,/);
+assert.match(drawer, /if \(finished\) runOnJS\(finishClose\)\(\);/);
+assert.match(drawer, /if \(!visible \|\| !userId\) return;/);
+assert.doesNotMatch(drawer, /onShow=|windowWidth - 12|\b352\b|badgeGlow|CssBoxShadow/);
 console.log("NATIVE FEED DRAWER WIDTH AND IMMEDIATE ENTRANCE GUARDS PASSED");
 
 // Native-stack screens render above root siblings on device. The button must

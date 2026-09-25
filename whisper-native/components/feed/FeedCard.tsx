@@ -17,6 +17,7 @@ import { Avatar } from "../Avatar";
 import { GradientText } from "../GradientText";
 import { Poll } from "./Poll";
 import { PhotoWhisper } from "./PhotoWhisper";
+import { HIGHLIGHT_RADIUS, PostHighlight } from "./PostHighlight";
 import type { FeedImageState } from "@/lib/feedState";
 import { formatCount, timeAgo } from "@/lib/format";
 import { isCreatorPost, topicMeta } from "@/lib/feed";
@@ -180,6 +181,7 @@ export function FeedCard({
       entering={enteringIndex !== undefined ? FadeInDown.delay(enteringIndex * 50).springify() : undefined}
       style={[styles.post, !isRoot && styles.replyPost, highlight && styles.highlighted]}
     >
+      {highlight ? <PostHighlight /> : null}
       {isRoot && reposted ? (
         <View style={styles.repostContext}>
           <Ionicons name="repeat-outline" size={14} color={COLORS.info} />
@@ -413,7 +415,8 @@ const makeStyles = () =>
       backgroundColor: "transparent",
     },
     replyPost: { paddingTop: 10, paddingBottom: 8 },
-    highlighted: { backgroundColor: COLORS.cyanSoft },
+    // `.feed-post.is-highlighted` rounds the row while the mark is on it.
+    highlighted: { borderRadius: HIGHLIGHT_RADIUS },
     repostContext: {
       flexDirection: "row",
       alignItems: "center",

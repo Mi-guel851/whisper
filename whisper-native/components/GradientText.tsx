@@ -23,6 +23,8 @@ export function GradientText({
   colors: _colors,
   numberOfLines,
   onLightSurface = false,
+  testID,
+  allowFontScaling,
 }: {
   children: string;
   style?: StyleProp<TextStyle>;
@@ -31,6 +33,9 @@ export function GradientText({
   numberOfLines?: number;
   /** For always-white controls such as Google, even when the app is dark. */
   onLightSurface?: boolean;
+  testID?: string;
+  /** The feed drawer matches its web-sized labels; other native ink can scale. */
+  allowFontScaling?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const [start, end] = onLightSurface ? LIGHT.gradientText : GRADIENT_TEXT;
@@ -40,6 +45,8 @@ export function GradientText({
     <Text
       accessible
       accessibilityLabel={children}
+      testID={testID}
+      allowFontScaling={allowFontScaling}
       numberOfLines={numberOfLines}
       style={[styles.text, onLightSurface && styles.onLightSurface, style, FLAT_TEXT]}
     >
