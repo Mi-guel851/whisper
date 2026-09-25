@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
+import * as FileSystem from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useState } from "react";
@@ -12,7 +14,7 @@ import { IconButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet } from "@/components/Sheet";
-import { EmptyState, ErrorState, Screen } from "@/components/Screen";
+import { ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { BLUR_METHOD } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
@@ -25,7 +27,7 @@ import {
   type NotificationTarget,
 } from "@/lib/notifications";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
-import { GRADIENT_COLORS, GLASS, COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { GRADIENT_COLORS, GLASS, COLORS, FILLS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -67,6 +69,7 @@ export default function Notifications() {
   const [deleteTarget, setDeleteTarget] = useState<Whisper[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [viewer, setViewer] = useState<Viewer>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -223,6 +226,30 @@ export default function Notifications() {
     }
   };
 
+  /**
+   * The web row's Save chip (downloadImage): pull the attachment down, then
+   * put it in the photo library — the same two steps ShareMessageCard uses.
+   */
+  const saveImage = async (url: string, id: string) => {
+    if (savingId) return;
+    setSavingId(id);
+    try {
+      if (!FileSystem.cacheDirectory) throw new Error("Local photo storage is unavailable.");
+      const target = `${FileSystem.cacheDirectory}whisper-image-${id}.jpg`;
+      const result = await FileSystem.downloadAsync(url, target);
+      const permission = await MediaLibrary.requestPermissionsAsync(true);
+      if (!permission.granted) {
+        throw new Error("Photo access is off. Turn it on in your settings to save this image.");
+      }
+      await MediaLibrary.createAssetAsync(result.uri);
+      showToast("Saved to your photos.", { variant: "subtle" });
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : "Couldn't save that image.", { variant: "error" });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget || !userId) return;
     setDeleting(true);
@@ -247,7 +274,7 @@ export default function Notifications() {
 
   const selectionToolbar = selectionMode ? (
     <View style={[styles.selectionToolbar, { paddingTop: insets.top + 12 }]}>
-      <IconButton icon="close" size={42} onPress={exitSelection} accessibilityLabel="Cancel selection" />
+      <IconButton icon="close" size={40} onPress={exitSelection} accessibilityLabel="Cancel selection" />
       <Text style={styles.selectionTitle}>{selectedIds.size} selected</Text>
       <Pressable
         onPress={() => setSelectedIds(allSelected ? new Set() : new Set(whispers.map((item) => item.id)))}
@@ -268,9 +295,11 @@ export default function Notifications() {
     </View>
   ) : (
     <View style={[styles.heading, { paddingTop: insets.top + 12 }]}>
+      {/* The web page leads with <BackButton /> — a small ghost chip, then
+          the pink-well Ghost heading below it. */}
       <IconButton
         icon="chevron-back"
-        size={48}
+        size={40}
         onPress={() => {
           if (router.canGoBack()) router.back();
           else router.replace("/(tabs)/feed");
@@ -279,7 +308,7 @@ export default function Notifications() {
       />
       <View style={styles.headingRow}>
         <View style={styles.headingIcon}>
-          <GhostMark size={26} tintColor={COLORS.pink} />
+          <GhostMark size={21} tintColor={COLORS.pink} />
         </View>
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Activity</Text>
@@ -327,6 +356,8 @@ export default function Notifications() {
               unlocking={unlockingHintId === item.id}
               selectionMode={selectionMode}
               selected={selectedIds.has(item.id)}
+              saving={savingId === item.id}
+              onSave={() => (item.image_url ? void saveImage(item.image_url, item.id) : undefined)}
               onPress={() => void openWhisper(item)}
               onLongPress={() => {
                 if (selectionMode) return;
@@ -340,13 +371,24 @@ export default function Notifications() {
         )}
         ListEmptyComponent={
           loading ? (
+            /* Skeleton rows in the shape of the real list — web: three
+               h-[84px] rounded-2xl rows. */
             <View style={styles.loading}>
-              {[0, 1, 2].map((item) => <Shimmer key={item} height={150} borderRadius={26} />)}
+              {[0, 1, 2].map((item) => <Shimmer key={item} height={84} borderRadius={16} />)}
             </View>
           ) : loadError ? (
             <ErrorState title="Couldn't load your whispers" body={loadError} onRetry={() => void load()} />
           ) : (
-            <EmptyState icon="notifications-outline" title="No notifications yet" body="You'll see new anonymous messages here." />
+            /* Web empty state: a glass panel, the Ghost medallion, then the
+               title/body — not an icon in a frame. */
+            <View style={styles.emptyCard}>
+              <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+              <View style={styles.emptyMedallion}>
+                <GhostMark size={26} tintColor={emptyAccent()} />
+              </View>
+              <Text style={styles.emptyTitle}>No notifications yet</Text>
+              <Text style={styles.emptyBody}>You&apos;ll see new anonymous messages here.</Text>
+            </View>
           )
         }
       />
@@ -363,7 +405,7 @@ export default function Notifications() {
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
         title={deleteTarget && deleteTarget.length > 1 ? `Delete ${deleteTarget.length} whispers?` : "Delete this whisper?"}
-        message={deleteTarget && deleteTarget.length > 1 ? "This can't be undone. Every selected whisper will be permanently removed." : "This can't be undone. The whisper will be permanently removed."}
+        message={deleteTarget && deleteTarget.length > 1 ? "This can't be undone. Every selected whisper and its attached image will be permanently removed." : "This can't be undone. The whisper and any attached image will be permanently removed."}
         confirmLabel="Delete"
         destructive
         busy={deleting}
@@ -384,6 +426,8 @@ function WhisperCardItem({
   unlocking,
   selectionMode,
   selected,
+  saving,
+  onSave,
   onPress,
   onLongPress,
   onDelete,
@@ -397,6 +441,8 @@ function WhisperCardItem({
   unlocking: boolean;
   selectionMode: boolean;
   selected: boolean;
+  saving: boolean;
+  onSave: () => void;
   onPress: () => void;
   onLongPress: () => void;
   onDelete: () => void;
@@ -416,8 +462,9 @@ function WhisperCardItem({
       <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={styles.cardInner}>
         {selectionMode ? (
+          /* Web: emerald-500 well with a white tick when ticked. */
           <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
-            {selected ? <Ionicons name="checkmark" size={15} color={COLORS.contrast} /> : null}
+            {selected ? <Ionicons name="checkmark" size={15} color="#FFFFFF" /> : null}
           </View>
         ) : null}
 
@@ -428,7 +475,8 @@ function WhisperCardItem({
             end={{ x: 1, y: 1 }}
             style={styles.heartAvatar}
           >
-            <Ionicons name="heart" size={23} color={COLORS.contrast} />
+            {/* Web: a white heart on the pink→red gradient in both themes. */}
+            <Ionicons name="heart" size={20} color="#FFFFFF" />
             {!read ? <View style={styles.unreadDot} /> : null}
           </LinearGradient>
 
@@ -455,12 +503,31 @@ function WhisperCardItem({
               accessibilityRole="button"
               accessibilityLabel="Delete message"
             >
-              <Ionicons name="trash-outline" size={17} color={read ? COLORS.subtle : COLORS.muted} />
+              <Ionicons name="trash-outline" size={16} color={read ? COLORS.subtle : COLORS.muted} />
             </Pressable>
           ) : null}
         </View>
 
-        {whisper.image_url ? <Image source={{ uri: whisper.image_url }} style={styles.messageImage} contentFit="cover" /> : null}
+        {whisper.image_url ? (
+          <View style={styles.imageWrap}>
+            <Image source={{ uri: whisper.image_url }} style={styles.messageImage} contentFit="cover" />
+            {/* The web row's Save chip — a dark scrim pill over the photo. */}
+            <Pressable
+              onPress={(event) => {
+                event.stopPropagation();
+                onSave();
+              }}
+              onLongPress={(event) => event.stopPropagation()}
+              disabled={saving}
+              style={styles.saveChip}
+              accessibilityRole="button"
+              accessibilityLabel="Save image"
+            >
+              <Ionicons name={saving ? "hourglass-outline" : "download-outline"} size={14} color="#FFFFFF" />
+              <Text style={styles.saveText}>{saving ? "Saving..." : "Save"}</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={[styles.hintArea, selectionMode && styles.hintDisabled]}>
           <Pressable
@@ -475,7 +542,7 @@ function WhisperCardItem({
             accessibilityState={{ expanded }}
             accessibilityLabel="Hint"
           >
-            <Ionicons name="bulb-outline" size={15} color={COLORS.warning} />
+            <Ionicons name="bulb-outline" size={14} color={COLORS.warning} />
             <Text style={styles.hintText}>Hint</Text>
             <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={COLORS.violet} />
           </Pressable>
@@ -485,10 +552,13 @@ function WhisperCardItem({
               {hint ? (
                 <HintDetails hint={hint} fallbackDate={whisper.created_at} />
               ) : (
-                <View style={styles.unlockRow}>
+                /* Web mobile: the copy block, then the unlock button under it. */
+                <View style={styles.unlockColumn}>
                   <View style={styles.unlockCopy}>
                     <Text style={styles.unlockTitle}>{unlocked ? "Load unlocked hint" : `Unlock hint for ${HINT_UNLOCK_COST} coins`}</Text>
-                    <Text style={styles.unlockBody}>Reveals approximate sender location, device and time.</Text>
+                    <Text style={styles.unlockBody}>
+                      Reveals sender metadata like approximate location and time of whisper.
+                    </Text>
                   </View>
                   <Pressable
                     onPress={(event) => {
@@ -500,8 +570,8 @@ function WhisperCardItem({
                     accessibilityRole="button"
                   >
                     <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
-                    <Ionicons name={unlocking ? "hourglass-outline" : unlocked ? "refresh-outline" : "lock-closed-outline"} size={14} color={COLORS.contrast} />
-                    <Text style={styles.unlockText}>{unlocking ? "Loading" : unlocked ? "Load" : "Unlock"}</Text>
+                    <Ionicons name={unlocking ? "hourglass-outline" : unlocked ? "refresh-outline" : "lock-closed-outline"} size={16} color="#FFFFFF" />
+                    <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load" : "Unlock"}</Text>
                   </Pressable>
                 </View>
               )}
@@ -518,21 +588,22 @@ function HintDetails({ hint, fallbackDate }: { hint: WhisperHint; fallbackDate: 
   const location = [hint.sender_city, hint.sender_state, hint.sender_country].filter(Boolean).join(", ") || "Unknown";
   const sentAt = hint.sent_at ?? fallbackDate;
   const device = (hint.sender_device ?? "Unknown Device • Unknown Browser").split("•").map((part) => part.trim());
+  /* Web hintContent: a success-tinted panel, hairlines between the facts. */
   return (
     <View style={styles.hintDetails}>
       <DetailRow label="Location" value={location} />
       <DetailRow label="Time sent" value={formatTime(sentAt)} />
       <DetailRow label="Device" value={device[0] || "Unknown device"} />
-      <DetailRow label="Browser" value={device[1] || "Unknown browser"} />
+      <DetailRow label="Browser" value={device[1] || "Unknown browser"} last />
     </View>
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
   const styles = useStyles(makeStyles);
   return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
+    <View style={[styles.detailRow, last && styles.detailRowLast]}>
+      <Text style={styles.detailLabel} numberOfLines={1}>{label}</Text>
       <Text style={styles.detailValue} numberOfLines={1}>{value}</Text>
     </View>
   );
@@ -587,19 +658,42 @@ function formatWhen(value: string) {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** The web's rose-500 unread dot — fixed, on both themes. */
+const UNREAD_DOT = "#F43F5E";
+
+/** color-mix success tints — `--theme-success` on each side of the bridge. */
+function successTint(alpha: number): string {
+  return GLASS.tint === "light" ? `rgba(18,161,80,${alpha})` : `rgba(34,197,94,${alpha})`;
+}
+
+/** `--theme-accent-purple`, for the empty-state medallion. */
+function emptyAccent(): string {
+  return GLASS.tint === "light" ? "#6D3FE0" : "#8B5CF6";
+}
+
 const makeStyles = () =>
   StyleSheet.create({
-    heading: { paddingHorizontal: 16, paddingBottom: 10, gap: 20 },
-    headingRow: { flexDirection: "row", alignItems: "center", gap: 13, paddingHorizontal: 14 },
-    headingIcon: { width: 56, height: 56, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(236,72,153,0.13)", borderWidth: 1, borderColor: "rgba(236,72,153,0.25)" },
+    heading: { paddingHorizontal: 16, paddingBottom: 10, gap: 16 },
+    headingRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    /* Web: h-11 w-11 rounded-2xl pink-13% well with a 24% rim. */
+    headingIcon: { width: 44, height: 44, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(236,72,153,0.13)", borderWidth: 1, borderColor: "rgba(236,72,153,0.25)" },
     headingCopy: { flex: 1 },
-    title: { color: COLORS.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.5 },
-    subtitle: { color: COLORS.subtle, fontSize: 12.5, lineHeight: 18, marginTop: 2 },
+    /* Web .page-title: text-2xl (24px), 800, -0.019em. */
+    title: { color: COLORS.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.46 },
+    subtitle: { color: COLORS.subtle, fontSize: 12, lineHeight: 17, marginTop: 2 },
     selectionToolbar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 14 },
     selectionTitle: { flex: 1, color: COLORS.text, fontSize: 18, fontWeight: "900" },
     selectAllButton: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
     selectAllText: { color: COLORS.violet, fontSize: 12, fontWeight: "900" },
-    selectionDelete: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.dangerSoft, borderWidth: 1, borderColor: COLORS.borderStrong },
+    /* Web: h-10 w-10, bg error-16% — no rim. */
+    selectionDelete: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: GLASS.tint === "light" ? "rgba(217,45,32,0.16)" : "rgba(239,68,68,0.16)",
+    },
     disabled: { opacity: 0.4 },
     alertSection: { marginHorizontal: 16, marginBottom: 10, gap: 7 },
     alertHeading: { color: COLORS.subtle, fontSize: 11, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase", marginBottom: 1 },
@@ -612,37 +706,88 @@ const makeStyles = () =>
     alertUnread: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.pink },
     list: { paddingHorizontal: 16, paddingTop: 6, gap: 12 },
     loading: { gap: 12, paddingTop: 16 },
-    card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, marginBottom: 12 },
+    /* Web .whisper-row: rounded-2xl (16), p-4 (16). */
+    card: { overflow: "hidden", borderRadius: 16, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg },
     cardRead: { opacity: 0.72, borderColor: "transparent" },
     cardUnread: { borderColor: GLASS.card.border },
-    cardSelected: { opacity: 1, borderColor: COLORS.success, backgroundColor: COLORS.successSoft },
-    cardInner: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
-    cardTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    /* Web .whisper-row-selected: success 11% fill, 42% border. */
+    cardSelected: { opacity: 1, borderColor: successTint(0.42), backgroundColor: successTint(0.11) },
+    cardInner: { padding: 16 },
+    cardTopRow: { flexDirection: "row", alignItems: "center", gap: 16 }, // web: gap-4
     checkbox: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: GLASS.borderStrong, alignItems: "center", justifyContent: "center" },
     checkboxSelected: { backgroundColor: COLORS.success, borderColor: COLORS.success },
-    heartAvatar: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", position: "relative" },
-    unreadDot: { position: "absolute", top: -2, right: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: COLORS.pink, borderWidth: 2, borderColor: COLORS.card },
+    heartAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", position: "relative" }, // web: h-12 w-12
+    /* Web: h-3.5 w-3.5, border-2, rose-500 on the card colour. */
+    unreadDot: { position: "absolute", top: -2, right: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: UNREAD_DOT, borderWidth: 2, borderColor: COLORS.card },
     cardCopy: { flex: 1, minWidth: 0 },
-    cardLabel: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-    cardBody: { color: COLORS.textSoft, fontSize: 13.5, marginTop: 3 },
+    cardLabel: { color: COLORS.text, fontSize: 16, fontWeight: "600" }, // web: font-semibold
+    cardBody: { color: COLORS.textSoft, fontSize: 14, marginTop: 3 }, // web: text-sm
     cardDate: { color: COLORS.muted, fontSize: 12, marginLeft: 3 },
     readText: { color: COLORS.muted },
     readBody: { color: COLORS.subtle },
-    deleteButton: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-    messageImage: { width: "100%", height: 170, borderRadius: RADIUS.lg, marginTop: 14, backgroundColor: GLASS.input.bg },
-    hintArea: { marginTop: 14 },
+    /* Web .whisper-row-delete: h-9 w-9 over fill-1, no rim. */
+    deleteButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.input.bg },
+    imageWrap: { marginTop: 12 },
+    /* Web: w-full max-h-72 rounded-2xl. */
+    messageImage: { width: "100%", height: 288, borderRadius: 16, backgroundColor: GLASS.input.bg },
+    saveChip: {
+      position: "absolute",
+      top: 8,
+      right: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(0,0,0,0.7)",
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+    },
+    saveText: { color: "#FFFFFF", fontSize: 12, fontWeight: "600" },
+    hintArea: { marginTop: 12 },
     hintDisabled: { opacity: 0.4 },
-    hintButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-    hintText: { color: COLORS.violet, fontSize: 13, fontWeight: "900" },
-    hintPanel: { marginTop: 10, padding: 13, borderRadius: RADIUS.lg, backgroundColor: GLASS.input.bg, borderWidth: 1, borderColor: GLASS.border },
-    unlockRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    unlockCopy: { flex: 1 },
-    unlockTitle: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
-    unlockBody: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 17, marginTop: 3 },
-    unlockButton: { overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS.md, paddingHorizontal: 11, paddingVertical: 9 },
-    unlockText: { color: "#ffffff", fontSize: 12, fontWeight: "900" },
-    hintDetails: { gap: 7 },
-    detailRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border },
-    detailLabel: { color: COLORS.muted, fontSize: 12 },
-    detailValue: { flex: 1, color: COLORS.text, fontSize: 12, fontWeight: "800", textAlign: "right" },
+    /* Web: glass-button pill, px-3 py-2, text-xs font-black. */
+    hintButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+    hintText: { color: COLORS.violet, fontSize: 12, fontWeight: "900" },
+    /* Web: mt-3 rounded-2xl p-4 over fill-1 with the hairline. */
+    hintPanel: { marginTop: 12, padding: 16, borderRadius: 16, backgroundColor: FILLS[0], borderWidth: 1, borderColor: GLASS.border },
+    unlockColumn: { gap: 12, alignItems: "flex-start" }, // web mobile: flex-col gap-3
+    unlockCopy: { alignSelf: "stretch" },
+    unlockTitle: { color: COLORS.text, fontSize: 14, fontWeight: "900" }, // web: text-sm font-black
+    unlockBody: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginTop: 4 }, // web: text-xs
+    unlockButton: { overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 8, borderRadius: RADIUS.md, paddingHorizontal: 16, paddingVertical: 8 }, // web: rounded-xl px-4 py-2
+    unlockText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
+    /* Web hintContent: success 10% fill, 26% rim, gap-2 p-3 rounded-2xl. */
+    hintDetails: {
+      gap: 8,
+      borderRadius: 16,
+      padding: 12,
+      backgroundColor: successTint(0.1),
+      borderWidth: 1,
+      borderColor: successTint(0.26),
+    },
+    detailRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: successTint(0.16) },
+    detailRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
+    detailLabel: { color: COLORS.textSoft, fontSize: 14, flexShrink: 0 },
+    detailValue: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "700", textAlign: "right" },
+    /* Web empty state: GlassPanel rounded-3xl p-8, centred. */
+    emptyCard: {
+      borderRadius: 24,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.card.bg,
+      padding: 32,
+      alignItems: "center",
+    },
+    emptyMedallion: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 16,
+      backgroundColor: GLASS.tint === "light" ? "rgba(109,63,224,0.11)" : "rgba(139,92,246,0.11)",
+    },
+    emptyTitle: { color: COLORS.text, fontSize: 21, fontWeight: "700" }, // web: text-xl font-bold
+    emptyBody: { color: COLORS.textSoft, fontSize: 15, marginTop: 8, textAlign: "center" },
   });

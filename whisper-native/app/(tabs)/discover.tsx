@@ -527,7 +527,8 @@ export default function Discover() {
           )}
         </View>
 
-        {/* ── SUPPORT — web `grid grid-cols-2 gap-3`, as expo glass cards ── */}
+        {/* ── SUPPORT — web `grid grid-cols-2 gap-3`: fill-1 cards, tint icon
+            squares, a chevron under the label — flat like the web, not glass ── */}
         <View style={styles.supportSection}>
           <View style={styles.sectionLabel}>
             <LucideIcon name="headphones" size={15} color={COLORS.subtle} />
@@ -542,27 +543,17 @@ export default function Discover() {
                     accessibilityRole="button"
                     accessibilityLabel={card.label}
                     onPress={() => openHref(card.href)}
-                    style={({ pressed }) => [styles.supportSlot, pressed && styles.supportSlotPressed]}
+                    style={({ pressed }) => [styles.supportCard, pressed && styles.supportSlotPressed]}
                   >
-                    <GlassCard
-                      level="subtle"
-                      radius={16}
-                      padded={false}
-                      edgeLight={false}
-                      style={styles.supportGlass}
-                    >
-                      <View style={styles.supportBody}>
-                        <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
-                          <LucideIcon name={card.icon} size={24} color={card.tint} strokeWidth={2.1} />
-                        </View>
-                        <View style={styles.supportMeta}>
-                          <Text style={styles.supportLabel} numberOfLines={1}>
-                            {card.label}
-                          </Text>
-                          <LucideIcon name="chevron-right" size={13} color={COLORS.subtle} strokeWidth={2.4} />
-                        </View>
-                      </View>
-                    </GlassCard>
+                    <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
+                      <LucideIcon name={card.icon} size={20} color={card.tint} strokeWidth={2.1} />
+                    </View>
+                    <View style={styles.supportMeta}>
+                      <Text style={styles.supportLabel} numberOfLines={1}>
+                        {card.label}
+                      </Text>
+                      <LucideIcon name="chevron-right" size={15} color={COLORS.subtle} strokeWidth={2.4} />
+                    </View>
                   </Pressable>
                 ))}
               </View>
@@ -587,14 +578,14 @@ export default function Discover() {
               >
                 <GlassCard
                   level="subtle"
-                  radius={14}
+                  radius={18}
                   padded={false}
                   edgeLight={false}
                   style={styles.legalGlass}
                 >
                   <View style={styles.legalInner}>
                     <View style={[styles.legalIcon, { backgroundColor: withAlpha(row.tint, 0.13) }]}>
-                      <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
+                      <LucideIcon name={row.icon} size={18} color={row.tint} strokeWidth={2.1} />
                     </View>
                     <View style={styles.legalText}>
                       <Text style={styles.legalLabel} numberOfLines={1}>
@@ -604,7 +595,7 @@ export default function Discover() {
                         {row.desc}
                       </Text>
                     </View>
-                    <LucideIcon name="chevron-right" size={14} color={COLORS.subtle} strokeWidth={2.4} />
+                      <LucideIcon name="chevron-right" size={16} color={COLORS.subtle} strokeWidth={2.4} />
                   </View>
                 </GlassCard>
               </Pressable>
@@ -1030,38 +1021,43 @@ const makeStyles = () => {
     skeletonMeta: { width: 56, height: 12, borderRadius: 999, backgroundColor: tokens.fill2 },
     skeletonButton: { width: "100%", height: 32, borderRadius: 10, backgroundColor: tokens.fill2, marginTop: 4 },
 
-    supportSection: { marginTop: 24 },
+    /* Web: `mt-8` (32) before both lower sections. */
+    supportSection: { marginTop: 32 },
     supportGrid: { gap: 12, paddingHorizontal: PAGE_INSET },
     supportRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-    supportSlot: { flex: 1, minWidth: 0, borderRadius: 16 },
-    supportSlotPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
-    supportGlass: { width: "100%", minHeight: 124 },
-    supportBody: {
-      width: "100%",
-      minHeight: 124,
+    /* Web support card: plain `fill-1` + hairline, radius 18 — no glass. */
+    supportCard: {
+      flex: 1,
+      minWidth: 0,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: tokens.hairline,
+      backgroundColor: tokens.fill1,
       padding: 16,
-      alignItems: "flex-start",
-      justifyContent: "space-between",
       gap: 12,
+      alignItems: "flex-start",
     },
+    supportSlotPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
     supportIcon: {
-      width: 48,
-      height: 48,
+      /* Web: h-[44px] w-[44px] rounded-[12px] with a 20px mark. */
+      width: 44,
+      height: 44,
       borderRadius: 12,
       alignItems: "center",
       justifyContent: "center",
     },
-    supportMeta: { gap: 6, alignSelf: "stretch" },
+    supportMeta: { gap: 12, alignSelf: "stretch", alignItems: "flex-start" },
     supportLabel: {
       color: COLORS.text,
-      fontSize: 15,
-      fontWeight: "600",
+      fontSize: 13,
+      fontWeight: "700",
       letterSpacing: -0.15,
     },
 
-    legalSection: { marginTop: 24 },
-    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 8 },
-    legalRow: { alignSelf: "stretch", borderRadius: 14 },
+    legalSection: { marginTop: 32 },
+    /* Web `gap-2.5` between the two legal rows. */
+    legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 10 },
+    legalRow: { alignSelf: "stretch", borderRadius: 18 },
     legalRowPressed: { opacity: 0.88 },
     legalGlass: { width: "100%" },
     legalInner: {
@@ -1070,17 +1066,17 @@ const makeStyles = () => {
       alignItems: "center",
       gap: 12,
       padding: 16,
-      minHeight: 76,
     },
     legalIcon: {
-      width: 44,
-      height: 44,
+      /* Web: h-10 w-10 (40) rounded-[12px] with an 18px mark. */
+      width: 40,
+      height: 40,
       borderRadius: 12,
       alignItems: "center",
       justifyContent: "center",
     },
     legalText: { flex: 1, minWidth: 0, gap: 2 },
-    legalLabel: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
+    legalLabel: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
     legalDesc: { color: COLORS.muted, fontSize: 12, fontWeight: "400" },
 
     footer: {

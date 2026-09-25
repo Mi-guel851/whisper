@@ -1,0 +1,425 @@
+import { Ionicons } from "@expo/vector-icons";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  SectionList,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ViewToken,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+
+import {
+  loadEmojiCategories,
+  readRecentEmojis,
+  searchEmojis,
+  type EmojiCategory,
+  type EmojiEntry,
+} from "@/lib/emoji";
+import { CHAT, COLORS, GLASS, useStyles } from "@/lib/theme";
+
+/**
+ * The emoji tab of the chat composer — a one-for-one port of the web repo's
+ * `components/chat/EmojiPanel.tsx`: full Unicode set in CLDR categories,
+ * search, recently-used first, and a category strip along the bottom, drawn
+ * from the device's own emoji font.
+ *
+ * The web version renders ~1,900 buttons and leans on `content-visibility`
+ * to stay cheap; the equivalent here is a `SectionList` with the rows
+ * pre-chunked, sticky section headers included. Category tracking is the
+ * list's first viewable row, the equivalent of the web's
+ * IntersectionObserver with a huge bottom margin.
+ */
+
+const RECENT_ID = "recent";
+/** Web `.emoji-grid` tile size, and the minimum column width. */
+const TILE = 40;
+const RECENT_CAP = 40;
+
+type Section = {
+  key: string;
+  title: string;
+  icon: string;
+  /** Rows of the grid, each `cols` wide. */
+  data: EmojiEntry[][];
+};
+
+function chunk(entries: EmojiEntry[], size: number): EmojiEntry[][] {
+  const rows: EmojiEntry[][] = [];
+  for (let index = 0; index < entries.length; index += size) {
+    rows.push(entries.slice(index, index + size));
+  }
+  return rows;
+}
+
+function hexSoft(hex: string, alpha: number): string {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
+  const styles = useStyles(makeStyles);
+  const [categories, setCategories] = useState<EmojiCategory[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [recents, setRecents] = useState<string[]>([]);
+  const [activeCategory, setActiveCategory] = useState<string>(RECENT_ID);
+  const [layout, setLayout] = useState({ width: 0, height: 0 });
+  const listRef = useRef<SectionList<EmojiEntry[], Section> | null>(null);
+
+  /* The web reads recents from localStorage in a lazy initializer; storage
+     here is asynchronous, so the first paint still mounts "Recently used"
+     the moment the values land, before the user can scroll past them. */
+  useEffect(() => {
+    let cancelled = false;
+    void loadEmojiCategories().then((data) => {
+      if (!cancelled) setCategories(data);
+    });
+    void readRecentEmojis().then((values) => {
+      if (!cancelled) setRecents(values);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /* How many 40px columns fit — the web's `auto-fill, minmax(40px, 1fr)`,
+     with the same fractional first column stretching to the row edge. */
+  const cols = Math.max(1, Math.floor(layout.width / TILE));
+  const tileWidth = cols > 0 ? layout.width / cols : TILE;
+
+  const hits = useMemo(
+    () => (categories && query.trim() ? searchEmojis(categories, query) : null),
+    [categories, query]
+  );
+  const hitRows = useMemo(() => (hits ? chunk(hits, cols) : []), [hits, cols]);
+
+  const sections = useMemo<Section[]>(() => {
+    if (!categories || cols === 0) return [];
+    const output: Section[] = [];
+    if (recents.length > 0) {
+      output.push({
+        key: RECENT_ID,
+        title: "Recently used",
+        icon: "🕘",
+        data: chunk(recents.map((glyph) => [glyph, glyph] as EmojiEntry), cols),
+      });
+    }
+    for (const category of categories) {
+      output.push({
+        key: category.id,
+        title: category.label,
+        icon: category.icon,
+        data: chunk(category.emojis, cols),
+      });
+    }
+    return output;
+  }, [categories, cols, recents]);
+
+  function pick(emoji: string) {
+    onPick(emoji);
+    /* Local echo so the Recents row updates without a re-read — the web's
+       own `setRecents` line. The caller pushes it through AsyncStorage. */
+    setRecents((prev) => [emoji, ...prev.filter((entry) => entry !== emoji)].slice(0, RECENT_CAP));
+  }
+
+  function jumpTo(key: string) {
+    setActiveCategory(key);
+    const index = sections.findIndex((section) => section.key === key);
+    if (index >= 0) {
+      listRef.current?.scrollToLocation({ sectionIndex: index, itemIndex: 0, animated: false });
+    }
+  }
+
+  /* First fully-visible row owns the strip's active indicator. */
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 1 }).current;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const first = viewableItems.find((token) => token.isViewable && token.section);
+    const key = (first?.section as Section | undefined)?.key;
+    if (key) setActiveCategory(key);
+  }).current;
+
+  if (!categories) {
+    return (
+      <View style={styles.loading} accessibilityLabel="Loading emojis">
+        {[0, 1, 2].map((index) => (
+          <LoadingDot key={index} delay={index * 100} />
+        ))}
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={styles.wrap}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setLayout((current) => (current.width === width && current.height === height ? current : { width, height }));
+      }}
+    >
+      {/* Search — web: a `.chat-field` pill above the grid. */}
+      <View style={styles.searchWrap}>
+        <View style={styles.searchField}>
+          <Ionicons name="search" size={15} color={CHAT.meta} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search emoji"
+            placeholderTextColor={CHAT.meta}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+            accessibilityLabel="Search emoji"
+            style={styles.searchInput}
+          />
+          {query ? (
+            <Pressable
+              onPress={() => setQuery("")}
+              accessibilityRole="button"
+              accessibilityLabel="Clear emoji search"
+              style={styles.searchClear}
+              hitSlop={6}
+            >
+              <Ionicons name="close" size={13} color={CHAT.meta} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      {hits ? (
+        <FlatList
+          data={hitRows}
+          keyExtractor={(row) => row.map((entry) => entry[0]).join("")}
+          contentContainerStyle={styles.gridPad}
+          keyboardShouldPersistTaps="always"
+          renderItem={({ item }) => <EmojiRow entries={item} tileWidth={tileWidth} onPick={pick} />}
+          ListEmptyComponent={
+            <Text style={styles.empty}>No emoji found for “{query.trim()}”</Text>
+          }
+        />
+      ) : (
+        <View style={styles.main}>
+          <SectionList
+            ref={listRef}
+            sections={sections}
+            stickySectionHeadersEnabled
+            keyExtractor={(row, index) => `${index}-${row.map((entry) => entry[0]).join("")}`}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            contentContainerStyle={styles.gridPad}
+            keyboardShouldPersistTaps="always"
+            initialNumToRender={24}
+            maxToRenderPerBatch={16}
+            windowSize={11}
+            renderSectionHeader={({ section }) => (
+              <Text style={styles.sectionTitle}>{section.title}</Text>
+            )}
+            renderItem={({ item }) => <EmojiRow entries={item} tileWidth={tileWidth} onPick={pick} />}
+          />
+
+          {/* Category strip — web: the border-t row under the grid. */}
+          <View style={styles.strip}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.stripContent}
+              bounces={false}
+            >
+              {sections.map((section) => (
+                <CategoryTab
+                  key={section.key}
+                  icon={section.icon}
+                  label={section.title}
+                  active={activeCategory === section.key}
+                  onPress={() => jumpTo(section.key)}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function CategoryTab({
+  icon,
+  label,
+  active,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[stylesTab.tab, active && stylesTab.tabActive, !active && stylesTab.tabIdle]}
+    >
+      <Text style={stylesTab.tabIcon}>{icon}</Text>
+    </Pressable>
+  );
+}
+
+/** One grid row — memoised so scrolling past ~1,900 tiles does not re-render
+    them, the same economy the web buys with content-visibility. */
+const EmojiRow = memo(function EmojiRow({
+  entries,
+  tileWidth,
+  onPick,
+}: {
+  entries: EmojiEntry[];
+  tileWidth: number;
+  onPick: (emoji: string) => void;
+}) {
+  return (
+    <View style={stylesRow.row}>
+      {entries.map(([emoji, name], index) => (
+        <Pressable
+          key={`${emoji}-${index}`}
+          onPress={() => onPick(emoji)}
+          accessibilityRole="button"
+          accessibilityLabel={name}
+          style={({ pressed }) => [
+            stylesRow.tile,
+            { width: tileWidth },
+            pressed && stylesRow.tilePressed,
+          ]}
+        >
+          <Text style={stylesRow.glyph}>{emoji}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+});
+
+/** The web's three `animate-bounce` dots, staggered 100ms apart. */
+function LoadingDot({ delay }: { delay: number }) {
+  const translateY = useSharedValue(0);
+  useEffect(() => {
+    translateY.value = withDelay(
+      delay,
+      withRepeat(
+        withTiming(-6, { duration: 300, easing: Easing.out(Easing.quad) }),
+        -1,
+        true
+      )
+    );
+  }, [delay, translateY]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
+  return <Animated.View style={[stylesDot.dot, style]} />;
+}
+
+const stylesRow = StyleSheet.create({
+  row: { flexDirection: "row" },
+  tile: {
+    height: TILE,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+  },
+  tilePressed: { transform: [{ scale: 0.9 }] },
+  glyph: { fontSize: 24, lineHeight: 30 },
+});
+
+const stylesTab = StyleSheet.create({
+  tab: {
+    height: 36,
+    minWidth: 36,
+    borderRadius: 18,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  /* Web `.media-tab-active`: 16% purple fill inside a 30% purple ring. */
+  tabActive: {
+    backgroundColor: hexSoft(COLORS.purple, 0.16),
+    borderWidth: 1,
+    borderColor: hexSoft(COLORS.purple, 0.3),
+  },
+  tabIdle: { opacity: 0.55 },
+  tabIcon: { fontSize: 16, lineHeight: 20 },
+});
+
+const stylesDot = StyleSheet.create({
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: CHAT.meta,
+  },
+});
+
+const makeStyles = () =>
+  StyleSheet.create({
+    wrap: { flex: 1, minHeight: 0 },
+    main: { flex: 1, minHeight: 0 },
+    loading: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+
+    searchWrap: { paddingHorizontal: 12, paddingTop: 8 },
+    searchField: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: CHAT.field,
+      borderWidth: 1,
+      borderColor: CHAT.chromeBorder,
+    },
+    searchInput: { flex: 1, minWidth: 0, color: CHAT.bubbleText, fontSize: 14, paddingVertical: 0 },
+    searchClear: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    gridPad: { paddingHorizontal: 12, paddingBottom: 12, paddingTop: 8 },
+    sectionTitle: {
+      /* Web: `chat-meta ... sticky top-0 bg-[var(--chat-chrome)] py-1.5
+         text-[11px] font-bold uppercase tracking-wider`. The opaque chrome
+         background is what lets the sticky header cover the rows beneath. */
+      color: CHAT.meta,
+      backgroundColor: CHAT.chrome,
+      paddingVertical: 6,
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.9,
+      textTransform: "uppercase",
+    },
+    empty: {
+      color: CHAT.meta,
+      marginTop: 32,
+      textAlign: "center",
+      fontSize: 14,
+    },
+
+    strip: {
+      flexShrink: 0,
+      borderTopWidth: 1,
+      borderTopColor: CHAT.chromeBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+    },
+    stripContent: { flexDirection: "row", alignItems: "center", gap: 2 },
+  });

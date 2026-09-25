@@ -1,41 +1,98 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 
-import { CoinBadge } from "@/components/CoinBadge";
 import { CoinReceiptSheet, type CoinReceipt } from "@/components/CoinReceiptSheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { ArrowDownLeftGlyph, ArrowUpRightGlyph, CoinsGlyph } from "@/components/CoinsGlyph";
 import { ConfirmSheet } from "@/components/Sheet";
 import { Screen } from "@/components/Screen";
+import { Shimmer } from "@/components/ui/Shimmer";
+import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { BLUR_METHOD } from "@/lib/blur";
 import {
   COIN_PACKAGES,
-  FEED_POST_COST,
-  HINT_UNLOCK_COST,
-  SEND_IMAGE_COST,
-  SEND_VOICE_COST,
-  UNLOCK_CHAT_COST,
+  ensureWallet,
   fetchTransactions,
   fetchWallet,
+  maskAddress,
+  walletAddressGroups,
   type CoinPackage,
 } from "@/lib/coins";
-import { formatCoins, timeAgo } from "@/lib/format";
+import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
+import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 /**
- * WHISPER NATIVE 3.0 — Coin Store Premium Rebuild
- * Root modal route: pushed via /coins from the feed badge and settings.
+ * WHISPER NATIVE — Coin Store
+ *
+ * Pixel port of the web /premium page (app/premium/page.tsx), so the wallet
+ * reads exactly the same on both apps:
+ *
+ *   back chip → PREMIUM WALLET eyebrow → "Whisper Coins" hero with the brand
+ *   coin and the floating balance card → the wallet-address card with
+ *   Copy address / Transfer coins → the Buy Coins package grid with the
+ *   MOST POPULAR badge → Wallet History with per-type icon wells and
+ *   Show more / Show less pagination.
+ *
+ * Accent marks the web hardcodes (the yellow Coins glyph, the purple eyebrow,
+ * the cyan→purple Buy gradient) keep their exact web hexes; body ink stays on
+ * theme tokens so the page still reads in the light theme.
  */
+
+/* Web premium/page.tsx: rows fetched per round trip (FETCH_SIZE) vs rows
+   revealed per Show more tap (HISTORY_PAGE_SIZE). */
+const FETCH_SIZE = 20;
+const HISTORY_PAGE_SIZE = 4;
+
+/** Fixed web identity marks from /premium. */
+const COIN_YELLOW = "#FDE047"; // lucide Coins, text-yellow-200
+const EYEBROW_PURPLE = "#D8B4FE"; // text-purple-300
+const BALANCE_LABEL = "rgba(254,243,199,0.8)"; // text-yellow-100/80
+const POPULAR_GRADIENT = ["#22D3EE", "#C084FC"] as const; // cyan-400 → purple-400
+const BUY_GRADIENT = ["#22D3EE", "#D8B4FE", "#9333EA"] as const; // cyan-400 → purple-300 → purple-600
+const EYEBROW_PURPLE_RIM = "rgba(192,132,252,0.3)"; // border-purple-400/30
+const EYEBROW_PURPLE_BG = "rgba(192,132,252,0.1)"; // bg-purple-400/10
+
+const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+
+/** Credit/debit amount ink — web emerald-300 / pink-300 on the dark card. */
+function amountInk(credit: boolean): string {
+  if (GLASS.tint === "light") return credit ? "#059669" : "#DB2777";
+  return credit ? "#6EE7B7" : "#F9A8D4";
+}
+
+function creditWell(): string {
+  return GLASS.tint === "light" ? "rgba(18,161,80,0.14)" : "rgba(34,197,94,0.14)";
+}
+
+function debitWell(): string {
+  return GLASS.tint === "light" ? "rgba(211,61,146,0.14)" : "rgba(236,72,153,0.14)";
+}
+
+function sectionAccent(): string {
+  return GLASS.tint === "light" ? "#6D3FE0" : "#D8B4FE";
+}
+
 export default function CoinsScreen() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -46,149 +103,497 @@ export default function CoinsScreen() {
 
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transactions, setTransactions] = useState<CoinTransaction[]>([]);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<CoinPackage | null>(null);
   const [buying, setBuying] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
   const [cancelNotice, setCancelNotice] = useState(false);
   const [receipt, setReceipt] = useState<CoinReceipt | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const [row, history] = await Promise.all([fetchWallet(userId), fetchTransactions(userId, 20)]);
+    await ensureWallet(userId);
+    const [row, history] = await Promise.all([fetchWallet(userId), fetchTransactions(userId, FETCH_SIZE, 0)]);
     setWallet(row);
     setTransactions(history);
+    setHasMore(history.length === FETCH_SIZE);
   }, [userId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const buy = useCallback(async (pkg: CoinPackage) => {
-    if (!userId || buying) return;
-    if (!ready) { showToast(unavailableReason ?? "Payments not configured.", { variant: "warning" }); return; }
-    setBuying(true); setSelected(pkg);
-    const outcome = await purchase(pkg, { country: pricing.country, rates: pricing.rates });
-    setBuying(false); setSelected(null);
-    if (outcome.kind === "credited") {
-      vibrate("success"); showToast(`Added ${formatCoins(pkg.coins)} coins`, { variant: "success" });
-      await load(); return;
+  /* Coins can arrive while the page is open — someone transfers to this
+     wallet, or a purchase settles on another device. The web page subscribes
+     to the same `coins` update; both stay pinned to the live balance. */
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`wallet:${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "coins", filter: `user_id=eq.${userId}` },
+        () => {
+          void load();
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, load]);
+
+  const buy = useCallback(
+    async (pkg: CoinPackage) => {
+      if (!userId || buying) return;
+      if (!ready) {
+        showToast(unavailableReason ?? "Payments not configured.", { variant: "warning" });
+        return;
+      }
+      setBuying(true);
+      setSelected(pkg);
+      const outcome = await purchase(pkg, { country: pricing.country, rates: pricing.rates });
+      setBuying(false);
+      setSelected(null);
+      if (outcome.kind === "credited") {
+        vibrate("success");
+        showToast(`Added ${formatCoins(pkg.coins)} coins`, { variant: "success" });
+        await load();
+        return;
+      }
+      if (outcome.kind === "cancelled") {
+        setCancelNotice(true);
+        return;
+      }
+      const described = describeOutcome(outcome, pkg.coins);
+      showToast(described.message, { variant: described.tone === "error" ? "error" : "subtle" });
+    },
+    [buying, load, pricing.country, pricing.rates, purchase, ready, showToast, unavailableReason, userId]
+  );
+
+  /** Web WalletAddressCard handleCopy — clipboard, haptic, 2s confirmation. */
+  const copyAddress = async () => {
+    const address = wallet?.wallet_address;
+    if (!address) return;
+    await Clipboard.setStringAsync(address);
+    vibrate("tap");
+    setCopied(true);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(false), 2000);
+  };
+
+  /** Web handleShowMore: reveal the next batch, fetching only when empty. */
+  const showMore = useCallback(async () => {
+    const next = visibleCount + HISTORY_PAGE_SIZE;
+    if (next <= transactions.length || !hasMore || !userId) {
+      setVisibleCount(Math.min(next, transactions.length));
+      return;
     }
-    if (outcome.kind === "cancelled") { setCancelNotice(true); return; }
-    const described = describeOutcome(outcome, pkg.coins);
-    showToast(described.message, { variant: described.tone === "error" ? "error" : "subtle" });
-  }, [buying, load, pricing.country, pricing.rates, purchase, ready, showToast, unavailableReason, userId]);
+    setLoadingMore(true);
+    try {
+      const page = await fetchTransactions(userId, FETCH_SIZE, transactions.length);
+      setTransactions((current) => {
+        const seen = new Set(current.map((tx) => tx.id));
+        return [...current, ...page.filter((tx) => !seen.has(tx.id))];
+      });
+      setHasMore(page.length === FETCH_SIZE);
+      setVisibleCount(next);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [visibleCount, transactions.length, hasMore, userId]);
+
+  const showLess = useCallback(() => {
+    setVisibleCount(HISTORY_PAGE_SIZE);
+  }, []);
+
+  const openReceipt = useCallback((tx: CoinTransaction) => {
+    setReceipt({
+      status: "completed",
+      amount: tx.amount,
+      typeLabel: transactionTypeLabel(tx.transaction_type, tx.amount),
+      detail: tx.description || "Wallet activity",
+      createdAt: tx.created_at,
+      reference: tx.reference || tx.id,
+    });
+  }, []);
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/feed");
+  };
+
+  const visible = transactions.slice(0, visibleCount);
+  const expanded = visibleCount > HISTORY_PAGE_SIZE;
+  const canExpand = hasMore || transactions.length > visibleCount;
+  const showMoreButton = canExpand || expanded;
+
+  const address = wallet?.wallet_address ?? null;
 
   return (
     <Screen padded={false} edges={["top", "left", "right"]}>
-      <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={24} color={COLORS.text} /></Pressable>
-        <Text style={styles.headerTitle}>Coin Store</Text>
-        <CoinBadge balance={wallet?.balance ?? null} />
-      </BlurView>
-
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
-        <Animated.View entering={FadeInDown.springify()}>
-          <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.infoCard}>
-             <View style={styles.infoHead}>
-                <Ionicons name="diamond" size={20} color={COLORS.cyan} />
-                <Text style={styles.infoTitle}>Whisper Coins</Text>
-             </View>
-             <Text style={styles.infoBody}>Buy coins for whisper hints, image sends, and one-time inbox chat access from one premium wallet.</Text>
-             <View style={styles.costGrid}>
-                {[
-                  { label: "Chat unlock", value: UNLOCK_CHAT_COST },
-                  { label: "Photo", value: SEND_IMAGE_COST },
-                  { label: "Voice note", value: SEND_VOICE_COST },
-                  { label: "Hint", value: HINT_UNLOCK_COST },
-                  { label: "Post", value: FEED_POST_COST },
-                ].map((item) => (
-                  <View key={item.label} style={styles.costChip}>
-                    <Text style={styles.costValue}>{item.value}</Text>
-                    <Text style={styles.costLabel}>{item.label}</Text>
-                  </View>
-                ))}
-             </View>
-             <Pressable
-               onPress={() => setTipOpen(true)}
-               style={styles.transferButton}
-               accessibilityRole="button"
-               accessibilityLabel="Transfer coins to another Whispers wallet"
-             >
-               <Ionicons name="paper-plane-outline" size={17} color={COLORS.cyan} />
-               <Text style={styles.transferText}>Transfer coins</Text>
-               <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
-             </Pressable>
+      <ScrollView
+        contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* The web page starts with <BackButton /> — the same ghost chip. */}
+        <Pressable onPress={goBack} style={styles.backBtn} hitSlop={10} accessibilityRole="button" accessibilityLabel="Go back">
+          <BlurView intensity={40} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
+            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
           </BlurView>
+        </Pressable>
+
+        {/* --- HERO: eyebrow, title, subtitle, floating balance card ------- */}
+        <Animated.View entering={FadeInDown.springify()} style={styles.heroWrap}>
+          <View style={styles.heroCard}>
+            <BlurView
+              intensity={GLASS.card.intensity}
+              tint={GLASS.tint}
+              experimentalBlurMethod={BLUR_METHOD}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.eyebrowPill}>
+              <Ionicons name="sparkles" size={14} color={EYEBROW_PURPLE} />
+              <Text style={styles.eyebrowText}>Premium Wallet</Text>
+            </View>
+            <View style={styles.heroTitleRow}>
+              <WhisperCoinIcon size={36} />
+              <Text style={styles.heroTitle}>Whisper Coins</Text>
+            </View>
+            <Text style={styles.heroSubtitle}>
+              Buy coins for whisper hints, image sends, and one-time inbox chat access from one premium wallet.
+            </Text>
+            <FloatingBalanceCard balance={wallet?.balance ?? 0} />
+          </View>
         </Animated.View>
 
-        <Text style={styles.sectionLabel}>PACKAGES</Text>
+        {/* --- WALLET ADDRESS ---------------------------------------------- */}
+        <Animated.View entering={FadeInDown.delay(60).springify()} style={styles.section}>
+          <View style={styles.addressCard}>
+            <BlurView
+              intensity={GLASS.card.intensity}
+              tint={GLASS.tint}
+              experimentalBlurMethod={BLUR_METHOD}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={[styles.eyebrowPill, styles.eyebrowCyan]}>
+              <Ionicons name="wallet-outline" size={13} color="#A5F3FC" />
+              <Text style={[styles.eyebrowText, { color: "#A5F3FC", letterSpacing: 2.42 }]}>Wallet Address</Text>
+            </View>
+            <Text style={styles.addressBody}>Share this to receive Whisper Coins from anyone in the app.</Text>
 
-        <View style={styles.packagesContainer}>
-          {COIN_PACKAGES.map((pkg, idx) => (
-            <PackageCardItem key={pkg.coins} pkg={pkg} price={pricing.priceFor(pkg)} busy={buying && selected?.coins === pkg.coins} onBuy={() => void buy(pkg)} index={idx} />
-          ))}
+            <View style={styles.addressBox}>
+              {!address ? (
+                <View style={styles.addressShimmer}>
+                  <Shimmer width={88} height={20} borderRadius={6} />
+                  {[0, 1, 2, 3].map((item) => (
+                    <Shimmer key={item} width={44} height={20} borderRadius={6} />
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.addressRow}>
+                  <Text style={styles.addressPrefix}>WHISPERS</Text>
+                  {walletAddressGroups(address).map((group, index) => (
+                    <View key={index} style={styles.addressChunk}>
+                      <Text style={styles.addressDash}>-</Text>
+                      <Text style={styles.addressGroup}>{group}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            <View style={styles.addressActions}>
+              <Pressable
+                onPress={() => void copyAddress()}
+                disabled={!address}
+                style={({ pressed }) => [styles.copyButton, pressed && styles.pressed, !address && styles.disabled]}
+                accessibilityRole="button"
+                accessibilityLabel={copied ? "Address copied" : "Copy wallet address"}
+              >
+                {copied ? (
+                  <>
+                    <Ionicons name="checkmark" size={15} color="#34D399" />
+                    <Text style={[styles.copyText, { color: "#34D399" }]}>Copied</Text>
+                  </>
+                ) : (
+                  <>
+                    <Ionicons name="copy-outline" size={15} color={COLORS.text} />
+                    <Text style={styles.copyText}>Copy address</Text>
+                  </>
+                )}
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  vibrate("tap");
+                  setTipOpen(true);
+                }}
+                disabled={!address}
+                style={({ pressed }) => [styles.transferButton, pressed && styles.pressed, !address && styles.disabled]}
+                accessibilityRole="button"
+                accessibilityLabel="Transfer coins"
+              >
+                {/* premium-button-primary: accent-purple → accent-pink, white ink. */}
+                <LinearGradient colors={[...GRADIENT_COLORS]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                <Ionicons name="send-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.transferText}>Transfer coins</Text>
+              </Pressable>
+            </View>
+
+            {address ? (
+              <Text style={styles.shortForm}>
+                Short form: <Text style={styles.shortMono}>{maskAddress(address)}</Text>
+              </Text>
+            ) : null}
+          </View>
+        </Animated.View>
+
+        {/* --- BUY COINS ----------------------------------------------------- */}
+        <View style={styles.buySection}>
+          <View style={styles.sectionTitleRow}>
+            <Ionicons name="diamond-outline" size={24} color={COLORS.cyan} />
+            <Text style={styles.sectionTitle}>Buy Coins</Text>
+          </View>
+          <View style={styles.packageList}>
+            {COIN_PACKAGES.map((pkg, index) => (
+              <PackageCard
+                key={pkg.coins}
+                pkg={pkg}
+                price={pricing.ready ? pricing.priceFor(pkg) : null}
+                busy={buying && selected?.coins === pkg.coins}
+                onBuy={() => void buy(pkg)}
+                index={index}
+              />
+            ))}
+          </View>
+          <Text style={styles.chargeNote}>
+            Charged securely via Paystack — your card network converts automatically, so the amount shown is your
+            local equivalent.
+          </Text>
         </View>
 
-        <Text style={styles.sectionLabel}>RECENT ACTIVITY</Text>
-        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.activityCard}>
-          {transactions.length === 0 ? (
-            <View style={styles.emptyHistory}><Text style={styles.emptyText}>No activity yet</Text></View>
-          ) : (
-            transactions.map((row) => (
-              <TransactionRowItem
-                key={row.id}
-                row={row}
-                onPress={() => setReceipt({
-                  status: "completed",
-                  amount: row.amount,
-                  typeLabel: transactionTypeLabel(row.transaction_type, row.amount),
-                  detail: row.description || "Wallet activity",
-                  createdAt: row.created_at,
-                  reference: row.reference || row.id,
-                })}
-              />
-            ))
-          )}
-        </BlurView>
+        {/* --- WALLET HISTORY ----------------------------------------------- */}
+        <View style={styles.historySection}>
+          <View style={styles.historyCard}>
+            <BlurView
+              intensity={GLASS.card.intensity}
+              tint={GLASS.tint}
+              experimentalBlurMethod={BLUR_METHOD}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.historyHead}>
+              <View style={styles.historyTitleRow}>
+                <Ionicons name="card-outline" size={24} color={sectionAccent()} />
+                <Text style={styles.historyTitle}>Wallet History</Text>
+              </View>
+              {transactions.length > 0 ? (
+                <Text style={styles.historyCount}>
+                  {visible.length} of {transactions.length}
+                  {hasMore ? "+" : ""}
+                </Text>
+              ) : null}
+            </View>
+
+            {transactions.length === 0 ? (
+              <Text style={styles.historyEmpty}>No transactions yet.</Text>
+            ) : (
+              <>
+                <View style={styles.historyRows}>
+                  {visible.map((tx) => (
+                    <HistoryRow key={tx.id} tx={tx} onPress={() => openReceipt(tx)} />
+                  ))}
+                </View>
+                {showMoreButton ? (
+                  <Pressable
+                    onPress={() => (canExpand ? void showMore() : showLess())}
+                    disabled={loadingMore}
+                    style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <ActivityIndicator size="small" color={COLORS.muted} />
+                        <Text style={styles.moreText}>Loading…</Text>
+                      </>
+                    ) : canExpand ? (
+                      <>
+                        <Text style={styles.moreText}>Show more</Text>
+                        <Ionicons name="chevron-down" size={15} color={COLORS.muted} />
+                      </>
+                    ) : (
+                      <>
+                        <Text style={styles.moreText}>Show less</Text>
+                        <Ionicons
+                          name="chevron-down"
+                          size={15}
+                          color={COLORS.muted}
+                          style={{ transform: [{ rotate: "180deg" }] }}
+                        />
+                      </>
+                    )}
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+          </View>
+        </View>
       </ScrollView>
 
-      <CoinTipSheet
-        visible={tipOpen}
-        onClose={() => setTipOpen(false)}
-        balance={wallet?.balance ?? null}
-        onDone={() => void load()}
-      />
+      <CoinTipSheet visible={tipOpen} onClose={() => setTipOpen(false)} balance={wallet?.balance ?? null} onDone={() => void load()} />
       <ConfirmSheet visible={cancelNotice} title="Cancelled" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
       <CoinReceiptSheet receipt={receipt} onClose={() => setReceipt(null)} />
     </Screen>
   );
 }
 
-function PackageCardItem({ pkg, price, busy, onBuy, index }: { pkg: CoinPackage; price: string; busy: boolean; onBuy: () => void; index: number }) {
+/** The web hero's floating balance card — the same gentle 4s bob. */
+function FloatingBalanceCard({ balance }: { balance: number }) {
+  const styles = useStyles(makeStyles);
+  const lift = useSharedValue(0);
+
+  useEffect(() => {
+    lift.value = withRepeat(withTiming(-8, { duration: 2000, easing: Easing.inOut(Easing.quad) }), -1, true);
+  }, [lift]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <View style={styles.balanceCard}>
+        <BlurView
+          intensity={GLASS.card.intensity}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={StyleSheet.absoluteFill}
+        />
+        <CoinsGlyph size={56} color={COIN_YELLOW} />
+        <Text style={styles.balanceValue}>{formatCoins(balance)}</Text>
+        <Text style={styles.balanceLabel}>Current balance</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+function PackageCard({
+  pkg,
+  price,
+  busy,
+  onBuy,
+  index,
+}: {
+  pkg: CoinPackage;
+  /** Null while live FX is still loading — the web shows its spinner then. */
+  price: string | null;
+  busy: boolean;
+  onBuy: () => void;
+  index: number;
+}) {
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
-    <Animated.View entering={FadeInDown.delay(index * 100).springify()} style={animatedStyle}>
-      <Pressable onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }} onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }} onPress={onBuy}>
-        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.packageCard}>
-           <View style={styles.packageHead}>
-             <View style={styles.packageCoins}>
-                <Ionicons name="diamond" size={24} color={COLORS.cyan} />
-                <View>
-                  <Text style={styles.packageAmount}>{formatCoins(pkg.coins)}</Text>
-                  <Text style={styles.packageSub}>{pkg.label}</Text>
-                </View>
-             </View>
-             <Text style={styles.packagePrice}>{price}</Text>
-           </View>
-           <Text style={styles.packageDesc}>Instantly credited to your wallet after secure payment.</Text>
-           <View style={styles.buyButton}>
-              <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-              <Text style={styles.buyText}>{busy ? "Processing..." : "Buy Now"}</Text>
-           </View>
-        </BlurView>
-      </Pressable>
+    <Animated.View entering={FadeInDown.delay(Math.min(index, 4) * 100).springify()}>
+      <View style={styles.packageCard}>
+        <BlurView
+          intensity={GLASS.card.intensity}
+          tint={GLASS.tint}
+          experimentalBlurMethod={BLUR_METHOD}
+          style={StyleSheet.absoluteFill}
+        />
+        {pkg.popular ? (
+          <View style={styles.popularBadge}>
+            <LinearGradient colors={[...POPULAR_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <Text style={styles.popularText}>MOST POPULAR</Text>
+          </View>
+        ) : null}
+        <CoinsGlyph size={40} color={COIN_YELLOW} />
+        <Text style={styles.packageAmount}>{formatCoins(pkg.coins)}</Text>
+        <Text style={styles.packageUnit}>Whisper Coins</Text>
+        <Text style={styles.packagePrice}>{price ?? "…"}</Text>
+        <Animated.View style={[styles.buyButtonWrap, animatedStyle]}>
+          <Pressable
+            onPressIn={() => {
+              scale.value = withSpring(0.96, SPRINGS.snappy);
+            }}
+            onPressOut={() => {
+              scale.value = withSpring(1, SPRINGS.snappy);
+            }}
+            onPress={onBuy}
+            disabled={busy}
+            style={styles.buyButton}
+            accessibilityRole="button"
+            accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
+          >
+            <LinearGradient colors={[...BUY_GRADIENT]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <Text style={styles.buyText}>{busy ? "Processing..." : "Buy"}</Text>
+          </Pressable>
+        </Animated.View>
+      </View>
     </Animated.View>
+  );
+}
+
+/** One icon per `transaction_type`, receipts as the fallback — the web's map. */
+function typeGlyph(type: string, color: string): React.ReactNode {
+  const size = 16;
+  switch (type) {
+    case "purchase":
+      return <Ionicons name="bag-handle-outline" size={size} color={color} />;
+    case "refund":
+      return <Ionicons name="arrow-undo-outline" size={size} color={color} />;
+    case "transfer_in":
+      return <ArrowDownLeftGlyph size={size} color={color} />;
+    case "transfer_out":
+      return <ArrowUpRightGlyph size={size} color={color} />;
+    case "spend":
+      return <CoinsGlyph size={size} color={color} strokeWidth={2.2} />;
+    case "reward":
+      return <Ionicons name="flame-outline" size={size} color={color} />;
+    case "grant":
+      return <Ionicons name="gift-outline" size={size} color={color} />;
+    default:
+      return <Ionicons name="receipt-outline" size={size} color={color} />;
+  }
+}
+
+function HistoryRow({ tx, onPress }: { tx: CoinTransaction; onPress: () => void }) {
+  const styles = useStyles(makeStyles);
+  const credit = tx.amount > 0;
+  const ink = credit ? COLORS.success : COLORS.pink;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.txRow, pressed && styles.txRowPressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`View receipt for ${tx.description ?? "wallet activity"}`}
+    >
+      <View style={[styles.txIcon, { backgroundColor: credit ? creditWell() : debitWell() }]}>{typeGlyph(tx.transaction_type, ink)}</View>
+      <View style={styles.txCopy}>
+        <Text style={styles.txTitle} numberOfLines={1}>
+          {tx.description || "Wallet activity"}
+        </Text>
+        <Text style={styles.txDate} numberOfLines={1}>
+          {formatTxDate(tx.created_at)}
+        </Text>
+      </View>
+      <Text style={[styles.txAmount, { color: amountInk(credit) }]}>
+        {credit ? "+" : ""}
+        {tx.amount.toLocaleString()}
+      </Text>
+      <Ionicons name="chevron-forward" size={14} color={COLORS.muted} />
+    </Pressable>
   );
 }
 
@@ -199,54 +604,202 @@ function transactionTypeLabel(type: string, amount: number) {
   return "Coin Transfer";
 }
 
-function TransactionRowItem({ row, onPress }: { row: any; onPress: () => void }) {
-  const styles = useStyles(makeStyles);
-  const incoming = row.amount > 0;
-  return (
-    <Pressable onPress={onPress} style={styles.transaction} accessibilityRole="button" accessibilityLabel="Open transaction receipt">
-       <View style={[styles.transIcon, { backgroundColor: incoming ? COLORS.successSoft : COLORS.dangerSoft }]}>
-          <Ionicons name={incoming ? "arrow-down" : "arrow-up"} size={14} color={incoming ? COLORS.success : COLORS.danger} />
-       </View>
-       <View style={{ flex: 1 }}>
-          <Text style={styles.transTitle}>{row.description || "Activity"}</Text>
-          <Text style={styles.transTime}>{timeAgo(row.created_at)}</Text>
-       </View>
-       <Text style={[styles.transAmount, { color: incoming ? COLORS.success : COLORS.muted }]}>{incoming ? "+" : "-"}{formatCoins(Math.abs(row.amount))}</Text>
-    </Pressable>
-  );
+/** The web row renders `new Date(tx.created_at).toLocaleString()`. */
+function formatTxDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString();
 }
 
-const makeStyles = () => StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: GLASS.header.bg },
-  headerTitle: { color: COLORS.text, fontSize: 20, fontWeight: "900" },
-  scroll: { padding: 16, gap: 16 },
-  infoCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 20, gap: 12 },
-  infoHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  infoTitle: { color: COLORS.text, fontSize: 20, fontWeight: "900" },
-  infoBody: { color: COLORS.muted, fontSize: 14, lineHeight: 20 },
-  costGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  costChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: FILLS[1], alignItems: "center", minWidth: 80 },
-  costValue: { color: COLORS.cyan, fontSize: 16, fontWeight: "900" },
-  costLabel: { color: COLORS.subtle, fontSize: 10, fontWeight: "700" },
-  transferButton: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
-  transferText: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "800" },
-  sectionLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "900", letterSpacing: 1, marginTop: 8 },
-  packagesContainer: { gap: 12 },
-  packageCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 16, gap: 12 },
-  packageHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  packageCoins: { flexDirection: "row", alignItems: "center", gap: 10 },
-  packageAmount: { color: COLORS.text, fontSize: 24, fontWeight: "900" },
-  packageSub: { color: COLORS.subtle, fontSize: 12, fontWeight: "600" },
-  packagePrice: { color: COLORS.cyan, fontSize: 20, fontWeight: "900" },
-  packageDesc: { color: COLORS.muted, fontSize: 13 },
-  buyButton: { height: 48, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  buyText: { color: COLORS.contrast, fontSize: 15, fontWeight: "800" },
-  activityCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 4 },
-  emptyHistory: { padding: 40, alignItems: "center" },
-  emptyText: { color: COLORS.muted, fontSize: 14 },
-  transaction: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
-  transIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  transTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
-  transTime: { color: COLORS.subtle, fontSize: 11 },
-  transAmount: { fontSize: 15, fontWeight: "800" },
-});
+const makeStyles = () =>
+  StyleSheet.create({
+    page: { paddingHorizontal: 16, paddingTop: 12 },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.buttonSecondary.border,
+      marginBottom: 24, // web BackButton mb-6
+    },
+    backBlur: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg },
+
+    /* --- HERO --- */
+    heroWrap: { marginTop: 0 },
+    heroCard: {
+      borderRadius: 32, // rounded-[2rem]
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.card.bg,
+      padding: 24, // p-6
+    },
+    eyebrowPill: {
+      alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 4,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: EYEBROW_PURPLE_RIM,
+      backgroundColor: EYEBROW_PURPLE_BG,
+      marginBottom: 12,
+    },
+    eyebrowCyan: { borderColor: "rgba(34,211,238,0.25)", backgroundColor: "rgba(34,211,238,0.1)", marginBottom: 0 },
+    eyebrowText: { color: EYEBROW_PURPLE, fontSize: 11, fontWeight: "700", letterSpacing: 2.75, textTransform: "uppercase" },
+    heroTitleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    heroTitle: { color: COLORS.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.46 },
+    heroSubtitle: { color: COLORS.muted, fontSize: 13, lineHeight: 19, marginTop: 12 },
+    balanceCard: {
+      marginTop: 24,
+      borderRadius: 32,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.card.bg,
+      padding: 24,
+      alignItems: "center",
+    },
+    balanceValue: { color: COLORS.text, fontSize: 36, fontWeight: "800", letterSpacing: -0.94, marginTop: 12 },
+    balanceLabel: { color: BALANCE_LABEL, fontSize: 11, fontWeight: "700", letterSpacing: 2.2, textTransform: "uppercase", marginTop: 4 },
+
+    /* --- WALLET ADDRESS --- */
+    section: { marginTop: 24 },
+    addressCard: {
+      borderRadius: 28, // rounded-[1.75rem]
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.card.bg,
+      padding: 20,
+    },
+    addressBody: { color: COLORS.textSoft, fontSize: 13, lineHeight: 18, marginTop: 12 },
+    addressBox: {
+      marginTop: 16,
+      borderRadius: 16,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      backgroundColor: FILLS[1], // var(--fill-2)
+      borderWidth: 1,
+      borderColor: GLASS.border,
+    },
+    addressShimmer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+    addressRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4 },
+    addressPrefix: { color: "#C4B5FD", fontFamily: MONO, fontSize: 13, fontWeight: "600", letterSpacing: 0.65 },
+    addressChunk: { flexDirection: "row", alignItems: "center", columnGap: 6 },
+    addressDash: { color: COLORS.muted, fontFamily: MONO, fontSize: 13, fontWeight: "600" },
+    addressGroup: { color: COLORS.text, fontFamily: MONO, fontSize: 13, fontWeight: "600", letterSpacing: 0.65 },
+    addressActions: { flexDirection: "row", gap: 10, marginTop: 16 },
+    /* premium-button-secondary: accent-purple wash over the card, accent rim. */
+    copyButton: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 10,
+      paddingHorizontal: 20,
+      borderRadius: 16, // --radius-lg
+      backgroundColor: GLASS.tint === "light" ? "rgba(109,63,224,0.10)" : "rgba(139,92,246,0.12)",
+      borderWidth: 1,
+      borderColor: GLASS.tint === "light" ? "rgba(109,63,224,0.26)" : "rgba(139,92,246,0.26)",
+    },
+    copyText: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
+    transferButton: {
+      flex: 1,
+      overflow: "hidden",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 10,
+      paddingHorizontal: 20,
+      borderRadius: 16,
+    },
+    transferText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+    shortForm: { color: COLORS.muted, fontSize: 11, textAlign: "center", marginTop: 12 },
+    shortMono: { fontFamily: MONO },
+    pressed: { opacity: 0.85 },
+    disabled: { opacity: 0.5 },
+
+    /* --- BUY COINS --- */
+    buySection: { marginTop: 32 },
+    sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 },
+    sectionTitle: { color: COLORS.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.3 },
+    packageList: { gap: 20 },
+    packageCard: {
+      borderRadius: 24,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.card.bg,
+      padding: 24,
+      alignItems: "center",
+    },
+    popularBadge: {
+      position: "absolute",
+      top: 16,
+      right: 16,
+      overflow: "hidden",
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 4,
+    },
+    popularText: { color: "#000000", fontSize: 10, fontWeight: "900" },
+    packageAmount: { color: COLORS.text, fontSize: 36, fontWeight: "800", letterSpacing: -0.94, marginTop: 16 },
+    packageUnit: { color: COLORS.textSoft, fontSize: 14, marginTop: 2 },
+    packagePrice: { color: COLORS.cyan, fontSize: 18, fontWeight: "900", marginTop: 12 },
+    buyButtonWrap: { alignSelf: "stretch", marginTop: 20 },
+    buyButton: { height: 48, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+    buyText: { color: "#000000", fontSize: 16, fontWeight: "900" },
+    chargeNote: { color: COLORS.subtle, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 12 },
+
+    /* --- WALLET HISTORY --- */
+    historySection: { marginTop: 32 },
+    historyCard: {
+      borderRadius: 24,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.card.bg,
+      padding: 20,
+    },
+    historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 },
+    historyTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    historyTitle: { color: COLORS.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.3 },
+    historyCount: { color: COLORS.muted, fontSize: 12, fontWeight: "600" },
+    historyEmpty: { paddingVertical: 24, textAlign: "center", color: COLORS.muted, fontSize: 14 },
+    historyRows: { gap: 12 },
+    txRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 12,
+      borderRadius: 16,
+      backgroundColor: GLASS.tint === "light" ? "rgba(22,23,44,0.045)" : "rgba(255,255,255,0.05)", // bg-white/[0.05]
+    },
+    txRowPressed: {
+      backgroundColor: GLASS.tint === "light" ? "rgba(22,23,44,0.07)" : "rgba(255,255,255,0.08)", // hover:bg-white/[0.08]
+    },
+    txIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    txCopy: { flex: 1, minWidth: 0 },
+    txTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700" }, // web: base-size font-bold
+    txDate: { color: COLORS.subtle, fontSize: 12, marginTop: 1 },
+    txAmount: { flexShrink: 0, fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    moreButton: {
+      marginTop: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 10,
+      borderRadius: 16,
+      backgroundColor: FILLS[1],
+      borderWidth: 1,
+      borderColor: GLASS.border,
+    },
+    moreText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
+  });

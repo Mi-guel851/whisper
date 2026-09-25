@@ -85,13 +85,18 @@ export async function ensureWallet(userId: string): Promise<void> {
 }
 
 /** Recent ledger rows, newest first. */
-export async function fetchTransactions(userId: string, limit = 40): Promise<CoinTransaction[]> {
+export async function fetchTransactions(userId: string, limit = 40, offset = 0): Promise<CoinTransaction[]> {
   const { data, error } = await supabase
     .from("coin_transactions")
     .select("id,amount,description,transaction_type,created_at,reference")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
-    .limit(limit);
+    /* The secondary key matters: two rows written in the same transaction
+       share a timestamp, and without a tiebreaker Postgres is free to order
+       them differently between requests, which would let a row appear on two
+       pages. Mirrors the web premium page's pagination query. */
+    .order("id", { ascending: false })
+    .range(offset, offset + limit - 1);
 
   if (error) {
     console.warn("[coins] transaction fetch failed:", error.message);
@@ -139,6 +144,18 @@ export function maskAddress(address: string | null | undefined): string {
   if (!address) return "";
   if (address.length <= 18) return address;
   return `${address.slice(0, 13)}…${address.slice(-4)}`;
+}
+
+/**
+ * Splits a canonical address into its display groups so the wallet card can
+ * lay out `WHISPERS` and the four four-character chunks without re-parsing.
+ * Returns a single group for anything non-canonical. Mirrors the web
+ * `walletAddressGroups` in lib/wallet.ts.
+ */
+export function walletAddressGroups(address: string | null | undefined): string[] {
+  if (!address) return [];
+  const parts = address.split("-");
+  return parts.length === 5 ? parts.slice(1) : [address];
 }
 
 export type TransferResult = {

@@ -1,4 +1,5 @@
 import * as FileSystem from "expo-file-system";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { safeErrorMessage } from "./errors";
 import { supabase } from "./supabase";
@@ -729,4 +730,51 @@ export async function blobToDataUri(blob: Blob, mimeType?: string): Promise<stri
     reader.onload = () => resolve(String(reader.result ?? `data:${mimeType};base64,`));
     reader.readAsDataURL(blob);
   });
+}
+
+/* ===========================================================================
+ * Delete for me
+ *
+ * The web chat only knows "delete for everyone" (the sender taking a message
+ * back through /api/chat/delete-message). A per-account hide has no column on
+ * `direct_messages`, so the native "Delete for me" is a device-local tombstone:
+ * the message id is recorded here and filtered from the thread before it is
+ * built. Honest scope: it survives app restarts on this phone, and the other
+ * person — like a web session of the same account — keeps the message. The
+ * set is capped so a chat-hoarder cannot grow AsyncStorage without bound.
+ * ======================================================================== */
+
+const HIDDEN_MESSAGES_CAP = 1000;
+const hiddenMessagesKey = (userId: string) => `whisper:hidden-messages:v1:${userId}`;
+
+async function readHiddenMessages(userId: string): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(hiddenMessagesKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Every message this device has "deleted for me", newest first. */
+export async function fetchHiddenMessageIds(userId: string): Promise<Set<string>> {
+  return new Set(await readHiddenMessages(userId));
+}
+
+/** Tombstones one message for this device; a repeated hide is a no-op. */
+export async function hideMessageForMe(userId: string, messageId: string): Promise<Set<string>> {
+  const current = await readHiddenMessages(userId);
+  if (current.includes(messageId)) return new Set(current);
+  const next = [messageId, ...current].slice(0, HIDDEN_MESSAGES_CAP);
+  try {
+    await AsyncStorage.setItem(hiddenMessagesKey(userId), JSON.stringify(next));
+  } catch {
+    /* Storage refusing the tombstone only means the message reappears on the
+       next launch; the in-memory hide for this session still stands. */
+  }
+  return new Set(next);
 }

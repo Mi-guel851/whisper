@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
@@ -9,15 +10,23 @@ import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/ThemeProvider";
-import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /**
  * The account options sheet — the profile tab's "⋯" menu.
  *
- * Native port of the web `ProfileOptionsSheet` own-mode: the seven links the
- * old profile page listed (Appearance → Terms of Service), each a 36pt purple
- * icon well + label/subtitle + right chevron, then a quiet red Logout pill.
+ * Pixel port of the web `components/profile/ProfileOptionsSheet.tsx` own-mode,
+ * so the hierarchy reads exactly the same on both apps:
+ *
+ *   - the seven account links (Appearance → Terms of Service), each a flush
+ *     row with a 1px hairline *below the full row* (never an inset divider,
+ *     never a right chevron — the web rows have neither),
+ *   - a 36×36 rounded-10 purple-tinted icon well with a 17px purple glyph,
+ *     then a 14/600 label over a 12 muted detail line,
+ *   - a hairline gap, then the compact centred Logout pill — red-tinted rim,
+ *     frosted fill, 12.5px semibold label with a 13px log-out glyph.
+ *
  * No Coin Store banner, no AI/analytics/share shortcuts — those live elsewhere.
  */
 
@@ -41,22 +50,49 @@ export function formatVerifiedUntil(iso: string | null | undefined): string {
 }
 
 type AccountRow = {
+  /** The ionicon chosen to read as the web row's lucide glyph. */
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle: string;
   route: Parameters<typeof router.push>[0];
 };
 
-/** Web `ACCOUNT_LINKS`, same order and copy. */
+/** Web `ACCOUNT_LINKS` — same order, same copy, matching icons. */
 const ACCOUNT_ROWS: AccountRow[] = [
-  { icon: "color-palette", title: "Appearance", subtitle: "", route: "/appearance" },
+  { icon: "color-palette-outline", title: "Appearance", subtitle: "", route: "/appearance" },
   { icon: "settings-outline", title: "Settings", subtitle: "Adjust account preferences", route: "/settings" },
   { icon: "bulb-outline", title: "Feedback", subtitle: "Share your thoughts", route: "/feedback" },
-  { icon: "headset-outline", title: "Contact Support", subtitle: "Get help with your account", route: "/contact-support" },
-  { icon: "document-text-outline", title: "Community Guidelines", subtitle: "Read the rules", route: "/community-guidelines" },
-  { icon: "shield-outline", title: "Privacy Policy", subtitle: "How your data is handled", route: "/privacy" },
-  { icon: "reader-outline", title: "Terms of Service", subtitle: "Read the app terms", route: "/terms" },
+  { icon: "help-buoy-outline", title: "Contact Support", subtitle: "Get help with your account", route: "/contact-support" },
+  { icon: "reader-outline", title: "Community Guidelines", subtitle: "Read the rules", route: "/community-guidelines" },
+  { icon: "shield-checkmark-outline", title: "Privacy Policy", subtitle: "How your data is handled", route: "/privacy" },
+  { icon: "document-text-outline", title: "Terms of Service", subtitle: "Read the app terms", route: "/terms" },
 ];
+
+/** `color-mix(in srgb, var(--theme-accent-purple) *, transparent)` on the web. */
+function accentPurple(): string {
+  return GLASS.tint === "light" ? "#6D3FE0" : "#8B5CF6";
+}
+
+function accentWell(): string {
+  return GLASS.tint === "light" ? "rgba(109,63,224,0.14)" : "rgba(139,92,246,0.14)";
+}
+
+/** `var(--hairline)` — the line under every row and above the logout pill. */
+function hairline(): string {
+  return GLASS.tint === "light" ? "rgba(22,23,44,0.1)" : "rgba(255,255,255,0.1)";
+}
+
+/** `color-mix(in srgb, var(--theme-error) 28%, var(--theme-border))`. */
+function logoutRim(): string {
+  return GLASS.tint === "light" ? "rgba(217,45,32,0.28)" : "rgba(239,68,68,0.28)";
+}
+
+/** The pill's frosted fill — a text-tinted falloff over the sheet surface. */
+function logoutFill(): [string, string] {
+  return GLASS.tint === "light"
+    ? ["rgba(22,23,44,0.07)", "rgba(22,23,44,0.02)"]
+    : ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.02)"];
+}
 
 export function AccountOptionsSheet({
   visible,
@@ -101,23 +137,6 @@ export function AccountOptionsSheet({
     ]);
   };
 
-  const footer = (
-    <View style={styles.footerBlock}>
-      <View style={styles.footerDivider} />
-      <View style={styles.logoutWrap}>
-        <Pressable
-          onPress={confirmSignOut}
-          style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Logout"
-        >
-          <Ionicons name="log-out-outline" size={16} color={COLORS.danger} />
-          <Text style={styles.logoutText}>Logout</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-
   return (
     <Sheet
       visible={visible}
@@ -126,51 +145,56 @@ export function AccountOptionsSheet({
       subtitle="Everything the old profile page listed, in one place."
       showClose
       scroll
-      footer={footer}
     >
+      {/* Every row is flush (p-3 in the web sheet body), with the hairline
+          under the full width of the row — the last row included. */}
       <View style={styles.list}>
-        {ACCOUNT_ROWS.map((row, index) => {
+        {ACCOUNT_ROWS.map((row) => {
           const subtitle = row.title === "Appearance" ? themeLabel : row.subtitle;
-          const isLast = index === ACCOUNT_ROWS.length - 1;
           return (
-            <View key={row.title}>
-              <Pressable
-                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                onPress={() => go(row.route)}
-                accessibilityRole="button"
-                accessibilityLabel={row.title}
-              >
-                <View style={styles.rowIcon}>
-                  <Ionicons name={row.icon} size={18} color={iconFg()} />
-                </View>
-                <View style={styles.rowText}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {row.title}
+            <Pressable
+              key={row.title}
+              onPress={() => go(row.route)}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={row.title}
+            >
+              <View style={styles.rowIcon}>
+                <Ionicons name={row.icon} size={17} color={accentPurple()} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {row.title}
+                </Text>
+                {subtitle ? (
+                  <Text style={styles.rowSubtitle} numberOfLines={1}>
+                    {subtitle}
                   </Text>
-                  {subtitle ? (
-                    <Text style={styles.rowSubtitle} numberOfLines={1}>
-                      {subtitle}
-                    </Text>
-                  ) : null}
-                </View>
-                <Ionicons name="chevron-forward" size={14} color="#BBBBBB" style={styles.rowChevron} />
-                {isLast ? null : <View style={styles.rowDivider} />}
-              </Pressable>
-            </View>
+                ) : null}
+              </View>
+            </Pressable>
           );
         })}
       </View>
+
+      {/* mt-4 divider, then the quiet logout — a compact pill contained in a
+          frosted chip with a red-tinted rim, never a full-width red slab. */}
+      <View style={styles.divider} />
+
+      <View style={styles.logoutBlock}>
+        <Pressable
+          onPress={confirmSignOut}
+          style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Logout"
+        >
+          <LinearGradient colors={logoutFill()} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <Ionicons name="log-out-outline" size={13} color={COLORS.danger} />
+          <Text style={styles.logoutText}>Logout</Text>
+        </Pressable>
+      </View>
     </Sheet>
   );
-}
-
-/** Spec's #7C5CFC / #EDE9FF on light; a dark-safe violet pair on dark. */
-function iconFg(): string {
-  return GLASS.tint === "light" ? "#7C5CFC" : "#C4B5FD";
-}
-
-function iconBg(): string {
-  return GLASS.tint === "light" ? "#EDE9FF" : "rgba(139,92,246,0.20)";
 }
 
 const makeStyles = () =>
@@ -178,58 +202,49 @@ const makeStyles = () =>
     list: { paddingTop: 4 },
     row: {
       flexDirection: "row",
-      flexWrap: "nowrap",
       alignItems: "center",
-      gap: 12,
-      minHeight: 64,
-      paddingVertical: 10,
+      gap: 14, // web: gap-3.5
+      padding: 12, // web: p-3
+      borderBottomWidth: 1, // web: border-bottom: 1px solid var(--hairline)
+      borderBottomColor: hairline(),
     },
-    rowPressed: { opacity: 0.72 },
+    /* hover:bg-[var(--fill-2)] — the web row's only press response. */
+    rowPressed: { backgroundColor: FILLS[1] },
     rowIcon: {
-      width: 36,
+      width: 36, // web: h-9 w-9
       height: 36,
-      borderRadius: 10,
+      borderRadius: 10, // web: rounded-[10px]
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
-      backgroundColor: iconBg(),
+      backgroundColor: accentWell(),
     },
     rowText: { flex: 1, minWidth: 0, gap: 2 },
-    rowTitle: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
+    rowTitle: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
     rowSubtitle: { color: COLORS.muted, fontSize: 12, fontWeight: "400" },
-    rowChevron: { flexShrink: 0, marginRight: 2 },
-    /* Inset hairline: starts after the icon well (36 + 12 gap), not the edge. */
-    rowDivider: {
-      position: "absolute",
-      left: 48,
-      right: 0,
-      bottom: 0,
-      height: 1,
-      backgroundColor: GLASS.tint === "light" ? "#E5E5EA" : GLASS.border,
-    },
-    footerBlock: { paddingTop: 0 },
-    footerDivider: {
-      height: 1,
-      backgroundColor: GLASS.tint === "light" ? "#E5E5EA" : GLASS.border,
-      marginVertical: 8,
-    },
-    logoutWrap: {
+    divider: { height: 1, backgroundColor: hairline(), marginTop: 16 }, // web: mt-4 + borderTop
+    logoutBlock: {
       alignItems: "center",
-      paddingBottom: 24,
-      paddingTop: 4,
+      paddingHorizontal: 24, // web: px-6
+      paddingTop: 16 + 24, // web wrapper mt-4 + the button's own pt-6
+      paddingBottom: 8, // web: pb-2
     },
     logoutButton: {
-      width: 160,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: GLASS.tint === "light" ? "#FFFFFF" : "rgba(255,255,255,0.06)",
-      borderWidth: 1,
-      borderColor: GLASS.tint === "light" ? "#EEEEEE" : GLASS.border,
-      alignItems: "center",
-      justifyContent: "center",
+      overflow: "hidden",
       flexDirection: "row",
-      gap: 8,
+      alignItems: "center",
+      gap: 8, // web: gap-2
+      paddingVertical: 9, // web: 9px 20px
+      paddingHorizontal: 20,
+      borderRadius: 9999, // web: rounded-full
+      borderWidth: 1,
+      borderColor: logoutRim(),
     },
-    logoutPressed: { opacity: 0.85 },
-    logoutText: { color: COLORS.danger, fontSize: 15, fontWeight: "600" },
+    logoutPressed: { transform: [{ scale: 0.97 }] }, // web: active:scale-[0.97]
+    logoutText: {
+      color: COLORS.danger, // ≈ color-mix(error 82%, text)
+      fontSize: 12.5,
+      fontWeight: "600",
+      letterSpacing: 0.25, // web: 0.02em
+    },
   });
