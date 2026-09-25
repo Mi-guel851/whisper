@@ -60,7 +60,7 @@ import {
   unpinMessage,
   unlockChat,
 } from "@/lib/dms";
-import { pushRecentEmoji } from "@/lib/emoji";
+import { pushRecentEmoji } from "@/lib/emoji/index";
 import { safeErrorMessage } from "@/lib/errors";
 import { subscriptionTopic } from "@/lib/realtime";
 import { typingManager } from "@/lib/typing";
