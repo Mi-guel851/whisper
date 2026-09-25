@@ -9,6 +9,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { GradientButton } from "@/components/GradientButton";
 import ShareMessageCard from "@/components/ShareMessageCard";
+import { BackButton } from "@/components/ui/BackButton";
 import { Screen } from "@/components/Screen";
 import { supabase } from "@/lib/supabase";
 import { WHISPER_GAMES, type WhisperGame } from "@/lib/games";
@@ -19,20 +20,7 @@ import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
- * Whisper Games — the native port of the web app's `/games` page.
- *
- * The screen exists to answer "what do I even ask people?" — so every card is
- * one tap from being sent, and Share is the primary action on each rather than
- * a detail view being the primary action. There is deliberately no per-game
- * page: an extra navigation step between "that one looks fun" and "sent" is
- * exactly where this kind of feature loses people.
- *
- * The web's share flow opens its own story-card sheet and then the browser's
- * share sheet. Native uses the same story-card sheet through
- * `components/ShareMessageCard`; it still opens when a profile has no public
- * link yet, using the setup destination instead of downgrading to plain text.
- * Both paths keep the web's message shape: prompt, a nudge, then the link on
- * its own line.
+ * Whisper Games — minimal back arrow, no card
  */
 export default function Games() {
   const styles = useStyles(makeStyles);
@@ -42,8 +30,6 @@ export default function Games() {
 
   const [username, setUsername] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  /* Which card just confirmed a copy. Held per-id rather than as a boolean so
-     two quick copies on different cards don't tick the wrong one. */
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareGame, setShareGame] = useState<WhisperGame | null>(null);
 
@@ -71,8 +57,6 @@ export default function Games() {
     };
   }, [userId]);
 
-  /* The card can resolve a username after it opens, so a missing profile link
-     never downgrades the visual share flow into a plain OS text share. */
   const link = username ? whisperLink(username) : null;
 
   const composeMessage = useCallback(
@@ -83,10 +67,6 @@ export default function Games() {
   const handleShare = useCallback(
     (game: WhisperGame) => {
       vibrate();
-      /* This is the native equivalent of the web game's ShareMessageCard. The
-         tapped game's accent is passed into the shared card every time, even
-         before a username has loaded, so Share never silently becomes a plain
-         OS text action. */
       setShareGame(game);
     },
     []
@@ -103,9 +83,6 @@ export default function Games() {
       vibrate();
       setCopiedId(game.id);
       showToast("Prompt and link copied", { variant: "subtle" });
-      /* No cleanup ref: this only ever schedules a state reset that is harmless
-         after unmount, and a per-card timer map would be more machinery than
-         the tick is worth. */
       setTimeout(() => {
         setCopiedId((current) => (current === game.id ? null : current));
       }, 1600);
@@ -116,19 +93,7 @@ export default function Games() {
   return (
     <Screen edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* The same ghost back chip the web pages lead with
-            (components/BackButton). */}
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/feed"))}
-          style={styles.backBtn}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <BlurView intensity={40} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
-            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
-          </BlurView>
-        </Pressable>
+        <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/feed"))} />
         <View style={styles.header}>
           <Ionicons name="game-controller-outline" size={22} color={COLORS.purple} />
           <Text style={styles.eyebrow}>Whisper Games</Text>
@@ -223,8 +188,6 @@ export default function Games() {
 
 const makeStyles = () => StyleSheet.create({
   scroll: { padding: 18, paddingBottom: 48, gap: 14 },
-  backBtn: { borderRadius: 20, overflow: "hidden", alignSelf: "flex-start", borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-  backBlur: { width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg },
 
   header: { flexDirection: "row", alignItems: "center", gap: 7 },
   eyebrow: { color: COLORS.purple, fontSize: 12, fontWeight: "900", letterSpacing: 1.2, textTransform: "uppercase" },

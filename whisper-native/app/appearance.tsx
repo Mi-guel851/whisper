@@ -7,6 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Screen } from "@/components/Screen";
+import { BackButton } from "@/components/ui/BackButton";
 import { COLORS, RADIUS, useStyles, GRADIENT_COLORS } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
 
@@ -29,11 +30,7 @@ export default function Appearance() {
     <Screen edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-            <View style={styles.backBlur}>
-              <Ionicons name="chevron-back" size={20} color={COLORS.text} />
-            </View>
-          </Pressable>
+          <BackButton onPress={() => router.back()} />
           <Text style={styles.headerTitle}>APPEARANCE</Text>
         </View>
 
@@ -71,8 +68,6 @@ export default function Appearance() {
 const makeStyles = () => StyleSheet.create({
   scroll: { padding: 24, paddingBottom: 120 },
   header: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 32 },
-  backBtn: { borderRadius: 20, overflow: "hidden" },
-  backBlur: { width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.card },
   headerTitle: { color: COLORS.text, fontSize: 13, fontWeight: "900", letterSpacing: 1.5 },
   sectionTitle: { color: COLORS.muted, fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1, marginBottom: 16 },
   list: { gap: 12 },

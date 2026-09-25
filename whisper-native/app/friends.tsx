@@ -39,6 +39,7 @@ import {
   type MatchCandidate,
 } from "@/lib/friends";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
+import { BackButton } from "@/components/ui/BackButton";
 import { countryNameFromCode } from "@/lib/countries";
 import { useBadges } from "@/lib/badges";
 import { useAnonName, anonymousDisplayName } from "@/lib/identity";
@@ -705,18 +706,12 @@ export default function Friends() {
     <Screen edges={["top", "left", "right"]} ambient={<FriendsAurora />}>
       <View style={styles.hero}>
         <View style={styles.heroTop}>
-          <Pressable
+          <BackButton
             onPress={() => {
-              vibrate();
               if (router.canGoBack()) router.back();
               else router.replace("/(tabs)/feed" as never);
             }}
-            style={styles.backButton}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Ionicons name="chevron-back" size={22} color={COLORS.text} />
-          </Pressable>
+          />
           <View style={styles.heroTopSpacer} />
           <Pressable
             onPress={() => {
