@@ -213,6 +213,7 @@ export default function SocialFollowPrompt() {
   return (
     <Modal transparent visible={open} animationType="fade" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
+        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <PopCard style={styles.card}>
           <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
           <View style={styles.heroWash} />

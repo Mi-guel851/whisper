@@ -72,6 +72,7 @@ export default function AnnouncementPrompt() {
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => dismiss(current.id)}>
       <View style={styles.scrim}>
+        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} layout={Layout.springify().damping(22).stiffness(420)} style={styles.card}>
           <BlurView
             intensity={80}

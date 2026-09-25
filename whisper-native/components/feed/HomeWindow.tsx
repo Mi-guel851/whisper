@@ -8,7 +8,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
-import { BLUR_METHOD } from "@/lib/blur";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
@@ -75,6 +75,7 @@ export function HomeWindow({
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View style={styles.root} pointerEvents="box-none">
       <Animated.View style={[styles.scrim, scrimStyle]}>
+        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close home" />
       </Animated.View>
       <Animated.View
@@ -91,7 +92,7 @@ export function HomeWindow({
         <BlurView
           intensity={GLASS_LEVELS.strong.blurIntensity}
           tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
+          experimentalBlurMethod={POPUP_BLUR_METHOD}
           style={[
             StyleSheet.absoluteFill,
             {

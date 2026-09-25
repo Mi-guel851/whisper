@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +33,7 @@ import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant 
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
+import { POPUP_BLUR_METHOD } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
@@ -557,6 +559,7 @@ function InboxChatMenuOverlay({
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
+        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable
           style={[StyleSheet.absoluteFill, styles.menuScrim]}
           onPress={onClose}
@@ -573,7 +576,7 @@ function InboxChatMenuOverlay({
         >
           {/* Shadow the opaque backing only, never the menu's labels or actions. */}
           <View pointerEvents="none" style={[styles.menuDepth, popupShadow()]} />
-          <View style={styles.menuSurface}>
+          <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.menuSurface}>
             <InboxMenuOption
               icon={pinned ? "pin" : "pin-outline"}
               label={pinned ? "Unpin chat" : "Pin chat"}
@@ -591,7 +594,7 @@ function InboxChatMenuOverlay({
               danger={!blocked}
               onPress={onBlock}
             />
-          </View>
+          </BlurView>
         </RNAnimated.View>
       </View>
     </Modal>
@@ -1046,7 +1049,7 @@ const makeStyles = () =>
       borderColor: COLORS.borderStrong,
       padding: 4,
       overflow: "hidden",
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
     },
     /* Same row geometry as the web. The icon keeps its own 16pt column, and
        the text takes the remaining width instead of shrinking under it. */
