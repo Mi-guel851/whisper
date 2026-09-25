@@ -276,8 +276,33 @@ export async function sendPhotoMessage(input: {
 }): Promise<{ ok: true; message: DirectMessage } | { ok: false; error: string }> {
   let uploaded: UploadedAsset;
 
+  // Fast path: compress aggressively for view-once to reduce upload time (1280px, 0.65 quality)
+  let imageToUpload = input.image;
   try {
-    uploaded = await uploadImage(input.image, `${CLOUDINARY_FOLDERS.viewOnce}/${input.senderId}`, input.accessToken);
+    // @ts-ignore optional dep
+    const Manipulator = await import("expo-image-manipulator");
+    if (Manipulator.manipulateAsync) {
+      const manipResult = await Manipulator.manipulateAsync(
+        input.image.uri,
+        [{ resize: { width: 1280 } }],
+        { compress: 0.65, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
+      );
+      if (manipResult?.uri) {
+        imageToUpload = {
+          uri: manipResult.uri,
+          mimeType: "image/jpeg",
+          fileName: `viewonce-${Date.now()}.jpg`,
+          width: (manipResult as any).width,
+          height: (manipResult as any).height,
+        };
+      }
+    }
+  } catch {
+    // compression is best-effort — fall back to original
+  }
+
+  try {
+    uploaded = await uploadImage(imageToUpload, `${CLOUDINARY_FOLDERS.viewOnce}/${input.senderId}`, input.accessToken);
   } catch (cause) {
     return { ok: false, error: safeErrorMessage(cause, "Couldn't upload that photo.") };
   }
@@ -711,16 +736,34 @@ async function claimViewOnce(
 
     const contentType = res.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
-      /* A deployment that answers with a short-lived URL instead of streaming.
-         Either way there is something to render or play. */
       const json = (await res.json()) as { url?: string; error?: string };
       if (json.error) return { error: json.error };
       if (json.url) return { uri: json.url };
       return { error: `That ${label} is no longer available.` };
     }
 
+    // Fast path: if server streams bytes, write to cache file instead of huge data URI
+    // This is much faster to render and avoids memory bloat on large view-once photos
     const blob = await res.blob();
-    return { uri: await blobToDataUri(blob, contentType || undefined) };
+    try {
+      const dataUri = await blobToDataUri(blob, contentType || undefined);
+      // Extract base64 part
+      const commaIndex = dataUri.indexOf(",");
+      const base64 = commaIndex >= 0 ? dataUri.slice(commaIndex + 1) : "";
+      if (base64 && FileSystem.cacheDirectory) {
+        const ext = contentType.includes("audio") ? "m4a" : contentType.includes("png") ? "png" : "jpg";
+        const fileName = `${FileSystem.cacheDirectory}viewonce-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        await FileSystem.writeAsStringAsync(fileName, base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        return { uri: fileName };
+      }
+      // Fallback to data URI if file write fails
+      return { uri: dataUri };
+    } catch {
+      // Fallback to data URI on any file error
+      return { uri: await blobToDataUri(blob, contentType || undefined) };
+    }
   } catch {
     return { error: "Couldn't open that. Check your connection." };
   }

@@ -75,10 +75,14 @@ export function refreshBadges(userId: string): Promise<void> {
       const conversationIds = (conversations.data ?? []).map((row) => (row as { id: string }).id);
       const unread = await fetchUnreadCounts(conversationIds, userId);
 
+      // FIX: badge = number of conversations with unread, not total messages.
+      // Web's navBadges.ts does distinct conversation count to avoid 15 badge from one user.
+      const distinctUnread = Object.values(unread).filter((count) => (Number(count) || 0) > 0).length;
+
       setBadges({
         unreadWhispers: whispers.count ?? 0,
         unreadAlerts: alerts,
-        unreadMessages: Object.values(unread).reduce((total, value) => total + value, 0),
+        unreadMessages: distinctUnread,
       });
     } catch (error) {
       /* A badge is not worth an error banner. The next refresh — a realtime

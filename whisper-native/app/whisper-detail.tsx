@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
+import { BackButton } from "@/components/ui/BackButton";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen, Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
@@ -353,7 +354,7 @@ export default function WhisperDetail() {
   return (
     <Screen padded={false}>
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
-        <IconButton icon="chevron-back" size={40} onPress={() => router.back()} accessibilityLabel="Go back" />
+        <BackButton onPress={() => router.back()} />
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>Whisper</Text>
           <Text style={styles.headerSub}>

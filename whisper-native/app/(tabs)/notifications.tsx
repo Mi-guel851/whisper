@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { IconButton } from "@/components/GradientButton";
+import { BackButton } from "@/components/ui/BackButton";
 import { GhostMark } from "@/components/Logo";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet } from "@/components/Sheet";
@@ -295,16 +296,12 @@ export default function Notifications() {
     </View>
   ) : (
     <View style={[styles.heading, { paddingTop: insets.top + 12 }]}>
-      {/* The web page leads with <BackButton /> — a small ghost chip, then
-          the pink-well Ghost heading below it. */}
-      <IconButton
-        icon="chevron-back"
-        size={40}
+      {/* Minimal back arrow — no card, blends on all themes */}
+      <BackButton
         onPress={() => {
           if (router.canGoBack()) router.back();
           else router.replace("/(tabs)/feed");
         }}
-        accessibilityLabel="Go back"
       />
       <View style={styles.headingRow}>
         <View style={styles.headingIcon}>

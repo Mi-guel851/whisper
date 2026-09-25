@@ -21,12 +21,14 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import { BackButton } from "@/components/ui/BackButton";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
@@ -172,6 +174,7 @@ export default function ConversationScreen() {
   const [claiming, setClaiming] = useState<Record<string, true>>({});
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
+  const [otherRecording, setOtherRecording] = useState(false);
   const [menuMessage, setMenuMessage] = useState<DirectMessage | null>(null);
   /* The pressed bubble's window rect, captured by the long-press so the
      menu can park a sharp copy of it exactly where the blur hides the real
@@ -553,16 +556,26 @@ export default function ConversationScreen() {
     };
   }, [conversationId, userId, dissolveOut]);
 
-  /* Typing: the same broadcast dialect the web chat speaks (lib/typing.ts) —
-     a native user types to a web reader through the exact same topic and
-     payload, and the manager owns the only channel on that topic. */
+  /* Typing + Recording: same broadcast dialect as web, extended with recording flag.
+     Shows "typing..." or "recording..." in header and in-thread bubble. */
   useEffect(() => {
     if (!userId || !conversationId) return;
-    const unsubscribe = typingManager.subscribe(conversationId, userId, setOtherTyping);
+    const unsubscribe = typingManager.subscribe(conversationId, userId, (state: any) => {
+      if (typeof state === "boolean") {
+        // Legacy fallback
+        setOtherTyping(state);
+        setOtherRecording(false);
+      } else {
+        setOtherTyping(Boolean(state.typing));
+        setOtherRecording(Boolean(state.recording));
+      }
+    });
     return () => {
       unsubscribe();
       void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+      void typingManager.setRecording(conversationId, userId, false).catch(() => {});
       setOtherTyping(false);
+      setOtherRecording(false);
     };
   }, [conversationId, userId]);
 
@@ -581,6 +594,16 @@ export default function ConversationScreen() {
     }, 1400);
     return () => clearTimeout(timeout);
   }, [conversationId, draft, userId]);
+
+  /* Announce recording — so other side sees "recording..." like web shows typing */
+  useEffect(() => {
+    if (!userId || !conversationId) return;
+    if (recorder.isRecording) {
+      void typingManager.setRecording(conversationId, userId, true).catch(() => {});
+    } else {
+      void typingManager.setRecording(conversationId, userId, false).catch(() => {});
+    }
+  }, [conversationId, userId, recorder.isRecording]);
 
   /* -----------------------------------------------------------------------
      Sending
@@ -1135,12 +1158,7 @@ export default function ConversationScreen() {
     <View style={styles.root}>
       <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
-          <IconButton
-            icon="chevron-back"
-            size={40}
-            onPress={() => router.back()}
-            accessibilityLabel="Go back"
-          />
+          <BackButton onPress={() => router.back()} />
 
           <Pressable
             style={styles.headerWho}
@@ -1153,7 +1171,7 @@ export default function ConversationScreen() {
                 {name}
               </Text>
               <Text style={styles.headerStatus}>
-                {otherTyping ? "typing…" : locked ? `Locked · ${UNLOCK_CHAT_COST} coins` : "Anonymous"}
+                {otherRecording ? "recording…" : otherTyping ? "typing…" : locked ? `Locked · ${UNLOCK_CHAT_COST} coins` : "Anonymous"}
               </Text>
             </View>
           </Pressable>
@@ -1318,6 +1336,7 @@ export default function ConversationScreen() {
                         return next;
                       })
                     }
+                    onReply={() => setReplyingTo(item.message)}
                     onLongPress={() => {
                       vibrate("select");
                       const node = bubbleRefs.current.get(item.message.id);
@@ -1354,6 +1373,9 @@ export default function ConversationScreen() {
                 </Text>
               </View>
             )
+          }
+          ListFooterComponent={
+            otherTyping || otherRecording ? <TypingBubble recording={otherRecording} /> : null
           }
         />
 
@@ -1845,6 +1867,7 @@ function MessageBubble({
   onOpenPhoto,
   onAudioConsumed,
   onLongPress,
+  onReply,
 }: {
   message: DirectMessage;
   mine: boolean;
@@ -1860,12 +1883,10 @@ function MessageBubble({
   onOpenPhoto: (uri: string) => void;
   onAudioConsumed: () => void;
   onLongPress: () => void;
+  onReply?: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
-  /* `image_viewed_at` counts as evidence a photo was here, not just
-     `image_path`: a spent view-once photo has no path any more — the route
-     nulls it — and without this the bubble would collapse to nothing. */
   const hasPhoto = Boolean(message.image_path) || Boolean(message.image_viewed_at);
   const isSticker = message.media_kind === "sticker" || message.media_kind === "gif";
   const viewed = Boolean(message.image_viewed_at || message.audio_viewed_at);
@@ -1897,56 +1918,125 @@ function MessageBubble({
 
   const reactionEntries = Object.entries(reactions);
 
+  // Swipe to reply — web uses framer-motion drag x threshold 80
+  const translateX = useSharedValue(0);
+  const iconOpacity = useSharedValue(0);
+  const iconScale = useSharedValue(0.6);
+
+  const pan = Gesture.Pan()
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-18, 18])
+    .onUpdate((e) => {
+      if (mine) {
+        if (e.translationX < 0) {
+          const clamped = Math.max(e.translationX, -90);
+          translateX.value = clamped;
+          iconOpacity.value = Math.min(Math.abs(clamped) / 60, 1);
+          iconScale.value = 0.6 + Math.min(Math.abs(clamped) / 60, 1) * 0.4;
+        }
+      } else {
+        if (e.translationX > 0) {
+          const clamped = Math.min(e.translationX, 90);
+          translateX.value = clamped;
+          iconOpacity.value = Math.min(clamped / 60, 1);
+          iconScale.value = 0.6 + Math.min(clamped / 60, 1) * 0.4;
+        }
+      }
+    })
+    .onEnd((e) => {
+      const shouldReply = mine ? e.translationX < -70 : e.translationX > 70;
+      if (shouldReply && onReply) {
+        runOnJS(vibrate)("tap");
+        runOnJS(onReply)();
+      }
+      translateX.value = withSpring(0, { damping: 18, stiffness: 220 });
+      iconOpacity.value = withTiming(0, { duration: 180 });
+      iconScale.value = withTiming(0.6, { duration: 180 });
+    });
+
+  const longPress = Gesture.LongPress()
+    .minDuration(280)
+    .onStart(() => {
+      runOnJS(onLongPress)();
+    });
+
+  const composed = Gesture.Simultaneous(pan, longPress);
+
+  const animatedRowStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
+  const animatedIconStyle = useAnimatedStyle(() => ({
+    opacity: iconOpacity.value,
+    transform: [{ scale: iconScale.value }],
+  }));
+
   return (
-    <Pressable
-      onLongPress={onLongPress}
-      delayLongPress={280}
-      style={[styles.bubbleRow, mine && styles.bubbleRowMine]}
-      accessibilityLabel={mine ? "Your message" : "Their message"}
-    >
-      {isSticker && !message.content ? (
-        /* A sticker has no bubble — the artwork stands on the wallpaper, as
-           on the web and in every messenger. */
-        <View style={styles.stickerBare}>{body}</View>
-      ) : mine ? (
-        <LinearGradient
-          colors={bubbleColors ?? GRADIENT_COLORS}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.bubble, styles.bubbleMine]}
-        >
-          {body}
-        </LinearGradient>
-      ) : (
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.bubble, styles.bubbleTheirs]}>
-          {body}
-        </BlurView>
-      )}
-
-      {reactionEntries.length > 0 ? (
-        <View style={[styles.reactionRow, mine && styles.reactionRowMine]}>
-          {reactionEntries.map(([emoji, count]) => (
-            <View key={emoji} style={styles.reactionChip}>
-              <Text style={styles.reactionEmoji}>{emoji}</Text>
-              {count > 1 ? <Text style={styles.reactionCount}>{count}</Text> : null}
-            </View>
-          ))}
+    <View style={[styles.swipeOuter, mine && styles.swipeOuterMine]}>
+      {/* Reply icon that fades in as you swipe */}
+      <Animated.View
+        style={[
+          styles.replySwipeIcon,
+          mine ? styles.replySwipeIconMine : styles.replySwipeIconTheirs,
+          animatedIconStyle,
+        ]}
+        pointerEvents="none"
+      >
+        <View style={styles.replySwipeCircle}>
+          <Ionicons name="arrow-undo" size={16} color={COLORS.purple} />
         </View>
-      ) : null}
+      </Animated.View>
 
-      <View style={[styles.metaRow, mine && styles.metaRowMine]}>
-        {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
-        <Text style={styles.meta}>{clockTime(message.created_at)}</Text>
-        {mine && (
-          <Ionicons
-            name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
-            size={13}
-            color={message.read_at ? COLORS.cyan : COLORS.subtle}
-          />
-        )}
-        {pending && <Text style={styles.meta}>sending…</Text>}
-      </View>
-    </Pressable>
+      <GestureDetector gesture={composed}>
+        <Animated.View style={[styles.bubbleRow, mine && styles.bubbleRowMine, animatedRowStyle]}>
+          {isSticker && !message.content ? (
+            <View style={styles.stickerBare}>{body}</View>
+          ) : mine ? (
+            <LinearGradient
+              colors={bubbleColors ?? GRADIENT_COLORS}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.bubble, styles.bubbleMine]}
+            >
+              {body}
+            </LinearGradient>
+          ) : (
+            <BlurView
+              intensity={GLASS.blurIntensity}
+              tint={GLASS.tint}
+              experimentalBlurMethod={BLUR_METHOD}
+              style={[styles.bubble, styles.bubbleTheirs]}
+            >
+              {body}
+            </BlurView>
+          )}
+
+          {reactionEntries.length > 0 ? (
+            <View style={[styles.reactionRow, mine && styles.reactionRowMine]}>
+              {reactionEntries.map(([emoji, count]) => (
+                <View key={emoji} style={styles.reactionChip}>
+                  <Text style={styles.reactionEmoji}>{emoji}</Text>
+                  {count > 1 ? <Text style={styles.reactionCount}>{count}</Text> : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          <View style={[styles.metaRow, mine && styles.metaRowMine]}>
+            {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
+            <Text style={styles.meta}>{clockTime(message.created_at)}</Text>
+            {mine && (
+              <Ionicons
+                name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
+                size={13}
+                color={message.read_at ? COLORS.cyan : COLORS.subtle}
+              />
+            )}
+            {pending && <Text style={styles.meta}>sending…</Text>}
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </View>
   );
 }
 
@@ -2180,6 +2270,29 @@ function DayDivider({ label }: { label: string }) {
   );
 }
 
+function TypingBubble({ recording }: { recording: boolean }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.typingRow}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.typingBubble}>
+        {recording ? (
+          <View style={styles.typingRecording}>
+            <View style={styles.recordingDot} />
+            <Text style={styles.typingText}>recording…</Text>
+            <Ionicons name="mic" size={12} color={COLORS.cyan} />
+          </View>
+        ) : (
+          <View style={styles.typingDots}>
+            <View style={[styles.typingDot, { opacity: 0.9 }]} />
+            <View style={[styles.typingDot, { opacity: 0.6 }]} />
+            <View style={[styles.typingDot, { opacity: 0.3 }]} />
+          </View>
+        )}
+      </BlurView>
+    </View>
+  );
+}
+
 /** The 40-coin gate, as a card rather than an error. */
 function LockedBanner({
   cost,
@@ -2380,7 +2493,30 @@ const makeStyles = () => StyleSheet.create({
   },
   emojiSheetInner: { width: "100%" },
 
-  bubbleRow: { marginBottom: 8, alignItems: "flex-start", maxWidth: "86%" },
+  swipeOuter: { position: "relative", marginBottom: 8, maxWidth: "86%", alignSelf: "flex-start" },
+  swipeOuterMine: { alignSelf: "flex-end" },
+  replySwipeIcon: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -16,
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  replySwipeIconTheirs: { left: -44 },
+  replySwipeIconMine: { right: -44, left: undefined },
+  replySwipeCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.cyanSoft,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bubbleRow: { alignItems: "flex-start", maxWidth: "100%" },
   bubbleRowMine: { alignSelf: "flex-end", alignItems: "flex-end" },
   bubble: {
     borderRadius: RADIUS.lg,
@@ -2541,4 +2677,22 @@ const makeStyles = () => StyleSheet.create({
   unlockText: { color: COLORS.contrast, fontSize: 15, fontWeight: "900" },
   lockedHint: { color: COLORS.subtle, fontSize: 12 },
   disabled: { opacity: 0.55 },
+
+  // Typing / recording in-thread bubble — web shows 3 bouncing dots
+  typingRow: { alignSelf: "flex-start", marginTop: 6, marginBottom: 8, maxWidth: "86%" },
+  typingBubble: {
+    borderRadius: RADIUS.lg,
+    borderBottomLeftRadius: RADIUS.sm,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: CHAT.bubbleInBorder,
+    backgroundColor: CHAT.bubbleIn,
+    overflow: "hidden",
+  },
+  typingDots: { flexDirection: "row", alignItems: "center", gap: 5 },
+  typingDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: COLORS.subtle },
+  typingRecording: { flexDirection: "row", alignItems: "center", gap: 8 },
+  recordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.danger },
+  typingText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "700" },
 });
