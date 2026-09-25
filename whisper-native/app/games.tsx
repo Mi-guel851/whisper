@@ -116,6 +116,19 @@ export default function Games() {
   return (
     <Screen edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* The same ghost back chip the web pages lead with
+            (components/BackButton). */}
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/feed"))}
+          style={styles.backBtn}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <BlurView intensity={40} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.backBlur}>
+            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+          </BlurView>
+        </Pressable>
         <View style={styles.header}>
           <Ionicons name="game-controller-outline" size={22} color={COLORS.purple} />
           <Text style={styles.eyebrow}>Whisper Games</Text>
@@ -210,6 +223,8 @@ export default function Games() {
 
 const makeStyles = () => StyleSheet.create({
   scroll: { padding: 18, paddingBottom: 48, gap: 14 },
+  backBtn: { borderRadius: 20, overflow: "hidden", alignSelf: "flex-start", borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
+  backBlur: { width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg },
 
   header: { flexDirection: "row", alignItems: "center", gap: 7 },
   eyebrow: { color: COLORS.purple, fontSize: 12, fontWeight: "900", letterSpacing: 1.2, textTransform: "uppercase" },

@@ -8,9 +8,10 @@ import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,14 +19,17 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
-import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu } from "@/components/chat/MessageActionMenu";
+import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import EmojiPanel from "@/components/chat/EmojiPanel";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
+import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
@@ -38,7 +42,9 @@ import {
   claimAudio,
   claimPhoto,
   fetchConversation,
+  fetchHiddenMessageIds,
   fetchMessages,
+  hideMessageForMe,
   isChatUnlocked,
   markDelivered,
   markRead,
@@ -54,6 +60,7 @@ import {
   unpinMessage,
   unlockChat,
 } from "@/lib/dms";
+import { pushRecentEmoji } from "@/lib/emoji";
 import { safeErrorMessage } from "@/lib/errors";
 import { subscriptionTopic } from "@/lib/realtime";
 import { typingManager } from "@/lib/typing";
@@ -156,7 +163,31 @@ export default function ConversationScreen() {
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
   const [menuMessage, setMenuMessage] = useState<DirectMessage | null>(null);
+  /* The pressed bubble's window rect, captured by the long-press so the
+     menu can park a sharp copy of it exactly where the blur hides the real
+     one. `menuMessage` and `menuAnchor` always move together. */
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DirectMessage | null>(null);
+  const [deleteForMeTarget, setDeleteForMeTarget] = useState<DirectMessage | null>(null);
+  /* Delete-for-me tombstones for this device, and the ids currently playing
+     the dissolve-out animation before they leave the list. */
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const [dissolvingIds, setDissolvingIds] = useState<Set<string>>(new Set());
+  /* Composer emoji panel: open state plus the keyboard swap the web's
+     MediaPicker does (tapping the input closes it — see the input onFocus). */
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  /* The send-plane celebration. The origin is measured in the send handler —
+     clearing the composer swaps the send circle for the mic in the same
+     frame, so a measurement taken afterwards would land on the top-left of
+     the screen (the web repo documents the same trap verbatim). */
+  const [flightId, setFlightId] = useState(0);
+  const [flightOrigin, setFlightOrigin] = useState<{ x: number; y: number } | null>(null);
+  const pendingFlightRef = useRef<{ x: number; y: number } | null>(null);
+  const sendButtonRef = useRef<View | null>(null);
+  const photoButtonRef = useRef<View | null>(null);
+  /* Live nodes for every mounted bubble row, so a long-press can measure the
+     exact rect the context menu has to highlight. */
+  const bubbleRefs = useRef(new Map<string, View>());
   const [reactions, setReactions] = useState<ChatReaction[]>([]);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
@@ -201,6 +232,37 @@ export default function ConversationScreen() {
     return () => {
       alive = false;
     };
+  }, []);
+
+  /* Delete-for-me tombstones: one set per account on this device, loaded
+     with the screen. The filter itself lives in `visibleMessages` below. */
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void fetchHiddenMessageIds(userId).then((ids) => {
+      if (alive) setHiddenIds(ids);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  /* The Telegram-kind dissolve: a deleted row shrinks and fades out over
+     ~300ms before the space collapses, rather than blinking out of the
+     list. The removal itself always runs here, after the animation, so the
+     caller is the same for "delete for me", "delete for everyone", and a
+     realtime delete from the other side. Declared before the realtime
+     effect — the effect's subscription references it by name. */
+  const dissolveOut = useCallback((messageId: string, after: () => void) => {
+    setDissolvingIds((current) => new Set(current).add(messageId));
+    setTimeout(() => {
+      after();
+      setDissolvingIds((current) => {
+        const next = new Set(current);
+        next.delete(messageId);
+        return next;
+      });
+    }, 320);
   }, []);
 
   /* WHOSE CHAT THIS IS
@@ -418,7 +480,15 @@ export default function ConversationScreen() {
           }
 
           const removed = payload.old as { id?: string };
-          if (removed?.id) setMessages((current) => current.filter((message) => message.id !== removed.id));
+          if (removed?.id) {
+            /* The other side's delete-for-everyone lands here — the row
+               dissolves out rather than vanishing between frames. (My own
+               deletes trigger this too; the set-filter below is idempotent,
+               so a delete already animating is undisturbed.) */
+            dissolveOut(removed.id, () =>
+              setMessages((current) => current.filter((message) => message.id !== removed.id))
+            );
+          }
         }
       )
       .on(
@@ -444,7 +514,7 @@ export default function ConversationScreen() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [conversationId, userId]);
+  }, [conversationId, userId, dissolveOut]);
 
   /* Typing: the same broadcast dialect the web chat speaks (lib/typing.ts) —
      a native user types to a web reader through the exact same topic and
@@ -503,6 +573,15 @@ export default function ConversationScreen() {
       return;
     }
 
+    /* The paper plane's launch point, measured before the input clears:
+       clearing swaps the send circle for the mic in the same frame, and a
+       rect read after that boat has sailed is all zeros. The callback lands
+       within a frame, long before the insert resolves. */
+    pendingFlightRef.current = null;
+    sendButtonRef.current?.measureInWindow((x, y, width, height) => {
+      pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
+    });
+
     setSending(true);
     setDraft("");
     vibrate("tap");
@@ -513,6 +592,7 @@ export default function ConversationScreen() {
     setSending(false);
 
     if (!result.ok) {
+      pendingFlightRef.current = null;
       setDraft(body);
       /* The insert policy refuses message FREE_MESSAGE_COUNT+1 without an
          unlock; if the local counter was behind, show the paywall now. */
@@ -537,8 +617,40 @@ export default function ConversationScreen() {
       if (next >= FREE_MESSAGE_COUNT) setLocked(true);
       return next;
     });
+    /* The celebration fires on success, not on the tap — the web repo's own
+       rule, kept: a click that then failed must never fly. */
+    const origin = pendingFlightRef.current;
+    pendingFlightRef.current = null;
+    if (origin) {
+      setFlightOrigin(origin);
+      setFlightId((n) => n + 1);
+    }
     showToast("Message sent", { variant: "subtle" });
   }, [conversationId, draft, locked, sending, showToast, userId, blockState.either, replyingTo]);
+
+  /* -----------------------------------------------------------------------
+     Emoji composer — the web MediaPicker's keyboard swap
+     -------------------------------------------------------------------- */
+
+  /* The web's `togglePicker`: one button trades the OS keyboard for the
+     panel and back. Tapping the input trades back — see the onFocus prop. */
+  const toggleEmojiPanel = useCallback(() => {
+    vibrate("tap");
+    if (emojiOpen) {
+      setEmojiOpen(false);
+      return;
+    }
+    Keyboard.dismiss();
+    setEmojiOpen(true);
+  }, [emojiOpen]);
+
+  /* Web `insertEmoji`: append the glyph to the draft and book it into
+     recents. The dataset's glyphs render in the device's own emoji font, so
+     nothing else about the message changes. */
+  const insertEmoji = useCallback((emoji: string) => {
+    setDraft((current) => current + emoji);
+    void pushRecentEmoji(emoji).catch(() => {});
+  }, []);
 
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
@@ -568,6 +680,13 @@ export default function ConversationScreen() {
 
     if (picked.canceled || !picked.assets[0]) return;
 
+    /* The web's photo send flies the plane from the button that started it;
+       the native equivalent of that circle is the photo icon. */
+    pendingFlightRef.current = null;
+    photoButtonRef.current?.measureInWindow((x, y, width, height) => {
+      pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
+    });
+
     const asset = picked.assets[0];
     setSending(true);
 
@@ -586,6 +705,7 @@ export default function ConversationScreen() {
     setSending(false);
 
     if (!result.ok) {
+      pendingFlightRef.current = null;
       showToast(result.error, { variant: "error" });
       return;
     }
@@ -593,6 +713,12 @@ export default function ConversationScreen() {
     setDraft("");
     setMessages((current) => [...current, result.message]);
     vibrate("success");
+    const photoOrigin = pendingFlightRef.current;
+    pendingFlightRef.current = null;
+    if (photoOrigin) {
+      setFlightOrigin(photoOrigin);
+      setFlightId((n) => n + 1);
+    }
     showToast(`Photo sent · ${SEND_IMAGE_COST} coins`, { variant: "subtle" });
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
   }, [balance, conversationId, draft, sending, session?.access_token, showToast, userId]);
@@ -693,6 +819,15 @@ export default function ConversationScreen() {
     [claiming, session?.access_token, showToast]
   );
 
+  /* The transcript the screen actually renders: delete-for-me hides are a
+     display filter only — the server copy is untouched and read stamps still
+     run against `messages`, so the other side never sees a hint of the
+     hide. */
+  const visibleMessages = useMemo(
+    () => (hiddenIds.size === 0 ? messages : messages.filter((message) => !hiddenIds.has(message.id))),
+    [messages, hiddenIds]
+  );
+
   /* -----------------------------------------------------------------------
      Rows
      -------------------------------------------------------------------- */
@@ -706,7 +841,7 @@ export default function ConversationScreen() {
        it interrupted, exactly as the web chat renders it. */
     const entries: { at: number; row: Row }[] = [];
 
-    for (const message of messages) {
+    for (const message of visibleMessages) {
       entries.push({
         at: Date.parse(message.created_at),
         row: { kind: "message", id: message.id, message },
@@ -736,14 +871,14 @@ export default function ConversationScreen() {
     }
 
     return output;
-  }, [callEntries, messages]);
+  }, [callEntries, visibleMessages]);
 
   /* The pinned bar's data: pinned messages in transcript order, the one the
      bar is showing, and the cycle. Only live messages count — a pin on a
      deleted row would point at nothing. */
   const pinnedMessages = useMemo(
-    () => messages.filter((message) => pinnedIds.has(message.id)),
-    [messages, pinnedIds]
+    () => visibleMessages.filter((message) => pinnedIds.has(message.id)),
+    [visibleMessages, pinnedIds]
   );
   const activePin = pinnedMessages.length > 0 ? pinnedMessages[pinCursor % pinnedMessages.length] : null;
 
@@ -772,6 +907,7 @@ export default function ConversationScreen() {
       /* No duration yet — the sheet asks how long, exactly as the web chat's
          own pin flow does before it writes the row. */
       setMenuMessage(null);
+      setMenuAnchor(null);
       setPinDurationFor(message);
     },
     [conversationId, pinnedIds, showToast]
@@ -781,6 +917,7 @@ export default function ConversationScreen() {
     async (messageId: string, emoji: string) => {
       if (!userId) return;
       setMenuMessage(null);
+      setMenuAnchor(null);
       let wasSame = false;
       setReactions((prev) => {
         const existing = prev.find((r) => r.message_id === messageId && r.user_id === userId);
@@ -811,9 +948,9 @@ export default function ConversationScreen() {
 
   const messagesById = useMemo(() => {
     const index = new Map<string, DirectMessage>();
-    for (const message of messages) index.set(message.id, message);
+    for (const message of visibleMessages) index.set(message.id, message);
     return index;
-  }, [messages]);
+  }, [visibleMessages]);
 
   const confirmPin = useCallback(
     (message: DirectMessage, durationHours: number | null) => {
@@ -963,36 +1100,58 @@ export default function ConversationScreen() {
             }
 
             return (
-              <MessageBubble
-                message={item.message}
-                mine={item.message.sender_id === userId}
-                claimedPhotoUri={claimedPhotos[item.message.id]}
-                claimedAudioUri={claimedAudio[item.message.id]}
-                audioConsumed={playedAudio.has(item.message.id)}
-                claiming={Boolean(claiming[item.message.id])}
-                pinned={pinnedIds.has(item.message.id)}
-                reactions={reactionsByMessage.get(item.message.id) ?? {}}
-                replyPreview={item.message.reply_to_id ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message) : null}
-                bubbleColors={
-                  item.message.sender_id === userId
-                    ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS)
-                    : undefined
-                }
-                onClaim={() => void openViewOnce(item.message)}
-                onOpenPhoto={(uri) => setPhotoViewer({ uri, caption: item.message.content })}
-                onAudioConsumed={() =>
-                  setPlayedAudio((current) => {
-                    if (current.has(item.message.id)) return current;
-                    const next = new Set(current);
-                    next.add(item.message.id);
-                    return next;
-                  })
-                }
-                onLongPress={() => {
-                  vibrate("select");
-                  setMenuMessage(item.message);
-                }}
-              />
+              <DissolveRow dissolving={dissolvingIds.has(item.message.id)}>
+                <View
+                  collapsable={false}
+                  ref={(node) => {
+                    if (node) bubbleRefs.current.set(item.message.id, node);
+                    else bubbleRefs.current.delete(item.message.id);
+                  }}
+                  /* The menu shows a sharp clone above the blur; the real row
+                     goes transparent while it's up so the two never stack. */
+                  style={menuMessage?.id === item.message.id ? styles.menuGhost : undefined}
+                >
+                  <MessageBubble
+                    message={item.message}
+                    mine={item.message.sender_id === userId}
+                    claimedPhotoUri={claimedPhotos[item.message.id]}
+                    claimedAudioUri={claimedAudio[item.message.id]}
+                    audioConsumed={playedAudio.has(item.message.id)}
+                    claiming={Boolean(claiming[item.message.id])}
+                    pinned={pinnedIds.has(item.message.id)}
+                    reactions={reactionsByMessage.get(item.message.id) ?? {}}
+                    replyPreview={item.message.reply_to_id ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message) : null}
+                    bubbleColors={
+                      item.message.sender_id === userId
+                        ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS)
+                        : undefined
+                    }
+                    onClaim={() => void openViewOnce(item.message)}
+                    onOpenPhoto={(uri) => setPhotoViewer({ uri, caption: item.message.content })}
+                    onAudioConsumed={() =>
+                      setPlayedAudio((current) => {
+                        if (current.has(item.message.id)) return current;
+                        const next = new Set(current);
+                        next.add(item.message.id);
+                        return next;
+                      })
+                    }
+                    onLongPress={() => {
+                      vibrate("select");
+                      const node = bubbleRefs.current.get(item.message.id);
+                      if (!node) {
+                        setMenuAnchor(null);
+                        setMenuMessage(item.message);
+                        return;
+                      }
+                      node.measureInWindow((x, y, width, height) => {
+                        setMenuAnchor({ x, y, width, height });
+                        setMenuMessage(item.message);
+                      });
+                    }}
+                  />
+                </View>
+              </DissolveRow>
             );
           }}
           ListHeaderComponent={
@@ -1015,6 +1174,16 @@ export default function ConversationScreen() {
             )
           }
         />
+
+        {/* The emoji panel — the web chat's in-flow MediaPicker sibling:
+            opening it shrinks the thread exactly the way the keyboard does,
+            and the composer never moves. The keyboard swap lives in the two
+            composer handlers (smile toggles, focusing the input closes). */}
+        {!locked && !blockState.either ? (
+          <EmojiPanelSheet visible={emojiOpen}>
+            <EmojiPanel onPick={insertEmoji} />
+          </EmojiPanelSheet>
+        ) : null}
 
         {blockState.either ? (
           <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
@@ -1076,6 +1245,21 @@ export default function ConversationScreen() {
               ) : null}
                 <View style={styles.composerRow}>
                   <Pressable
+                    onPress={toggleEmojiPanel}
+                    style={styles.composerIcon}
+                    disabled={sending}
+                    accessibilityLabel={emojiOpen ? "Close emoji panel" : "Open emoji panel"}
+                    accessibilityState={{ expanded: emojiOpen }}
+                  >
+                    <Ionicons
+                      name={emojiOpen ? "close" : "happy-outline"}
+                      size={21}
+                      color={emojiOpen ? COLORS.purple : COLORS.muted}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    ref={photoButtonRef}
                     onPress={() => void sendPhoto()}
                     style={styles.composerIcon}
                     disabled={sending}
@@ -1087,6 +1271,9 @@ export default function ConversationScreen() {
                   <SparkTextInput
                     value={draft}
                     onChangeText={setDraft}
+                    /* Tapping the input hands the space back to the OS
+                       keyboard — the same swap the web chat's onFocus does. */
+                    onFocus={() => setEmojiOpen(false)}
                     placeholder="Message…"
                     placeholderTextColor={COLORS.subtle}
                     multiline
@@ -1095,7 +1282,7 @@ export default function ConversationScreen() {
                   />
 
                   {draft.trim().length > 0 ? (
-                    <Pressable onPress={() => void send()} disabled={sending} accessibilityLabel="Send message">
+                    <Pressable ref={sendButtonRef} onPress={() => void send()} disabled={sending} accessibilityLabel="Send message">
                       <LinearGradient
                         colors={GRADIENT_COLORS}
                         start={{ x: 0, y: 0 }}
@@ -1109,6 +1296,10 @@ export default function ConversationScreen() {
                     <Pressable
                       onPress={() => {
                         vibrate("select");
+                        /* The voice panel takes the composer's whole row, so
+                           the emoji sheet closes first — two panels stacked
+                           under one row would read as a bug. */
+                        setEmojiOpen(false);
                         void recorder.start();
                       }}
                       style={styles.micButton}
@@ -1142,23 +1333,59 @@ export default function ConversationScreen() {
         mine={menuMessage?.sender_id === userId}
         pinned={menuMessage ? pinnedIds.has(menuMessage.id) : false}
         canDelete={menuMessage?.sender_id === userId}
+        anchor={menuAnchor}
+        /* The sharp copy floating above the blur — the same presentational
+           bubble the row renders, replayed with the same props, frozen. */
+        clone={
+          menuMessage ? (
+            <MessageBubble
+              message={menuMessage}
+              mine={menuMessage.sender_id === userId}
+              claimedPhotoUri={claimedPhotos[menuMessage.id]}
+              claimedAudioUri={claimedAudio[menuMessage.id]}
+              audioConsumed={playedAudio.has(menuMessage.id)}
+              claiming={Boolean(claiming[menuMessage.id])}
+              pinned={pinnedIds.has(menuMessage.id)}
+              reactions={reactionsByMessage.get(menuMessage.id) ?? {}}
+              replyPreview={
+                menuMessage.reply_to_id
+                  ? messagePreview(messagesById.get(menuMessage.reply_to_id) ?? menuMessage)
+                  : null
+              }
+              bubbleColors={
+                menuMessage.sender_id === userId
+                  ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS)
+                  : undefined
+              }
+              onClaim={() => {}}
+              onOpenPhoto={() => {}}
+              onAudioConsumed={() => {}}
+              onLongPress={() => {}}
+            />
+          ) : undefined
+        }
         myEmoji={
           menuMessage && userId
             ? reactions.find((r) => r.message_id === menuMessage.id && r.user_id === userId)?.emoji
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        onClose={() => setMenuMessage(null)}
+        onClose={() => {
+          setMenuMessage(null);
+          setMenuAnchor(null);
+        }}
         onReact={(emoji) => {
           if (menuMessage) void toggleReaction(menuMessage.id, emoji);
         }}
         onReply={() => {
           if (menuMessage) setReplyingTo(menuMessage);
           setMenuMessage(null);
+          setMenuAnchor(null);
         }}
         onForward={() => {
           const text = menuMessage?.content?.trim();
           setMenuMessage(null);
+          setMenuAnchor(null);
           if (!text) {
             showToast("Nothing to forward.", { variant: "subtle" });
             return;
@@ -1168,6 +1395,7 @@ export default function ConversationScreen() {
         onCopy={() => {
           const text = menuMessage?.content?.trim();
           setMenuMessage(null);
+          setMenuAnchor(null);
           if (!text) {
             showToast("Nothing to copy.", { variant: "subtle" });
             return;
@@ -1177,15 +1405,22 @@ export default function ConversationScreen() {
         onPin={() => {
           const target = menuMessage;
           setMenuMessage(null);
+          setMenuAnchor(null);
           if (target) togglePin(target);
         }}
         onBubbleStyle={(id) => {
           setBubbleStyleId(id);
           void AsyncStorage.setItem(BUBBLE_STYLE_KEY, id).catch(() => {});
         }}
-        onDelete={() => {
+        onDeleteForMe={() => {
+          setDeleteForMeTarget(menuMessage);
+          setMenuMessage(null);
+          setMenuAnchor(null);
+        }}
+        onDeleteForEveryone={() => {
           setDeleteTarget(menuMessage);
           setMenuMessage(null);
+          setMenuAnchor(null);
         }}
       />
 
@@ -1215,10 +1450,13 @@ export default function ConversationScreen() {
         ) : null}
       </Sheet>
 
+      {/* Delete for everyone — the web chat's exact wording and the same
+          authorized route, which also reaps unopened view-once media. Only
+          the sender ever sees this option (the route enforces the same). */}
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title="Delete this message?"
-        message="It disappears for both of you."
+        title="Delete message?"
+        message="This will be removed for everyone."
         confirmLabel="Delete"
         destructive
         onConfirm={() => {
@@ -1237,14 +1475,129 @@ export default function ConversationScreen() {
           })
             .then((res) => {
               if (!res.ok) throw new Error("delete failed");
-              setMessages((current) => current.filter((message) => message.id !== target.id));
+              dissolveOut(target.id, () =>
+                setMessages((current) => current.filter((message) => message.id !== target.id))
+              );
               showToast("Message deleted", { variant: "subtle" });
             })
             .catch(() => showToast("Couldn't delete that message.", { variant: "error" }));
         }}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {/* Delete for me — device-local tombstone (no server column exists for
+          a per-user hide; lib/dms.ts documents the scope). Any message can
+          carry this option, theirs included. */}
+      <ConfirmSheet
+        visible={Boolean(deleteForMeTarget)}
+        title="Delete for me?"
+        message="Only you lose this message — it stays in their chat."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          const target = deleteForMeTarget;
+          setDeleteForMeTarget(null);
+          if (!target || !userId) return;
+          void hideMessageForMe(userId, target.id).catch(() => {});
+          dissolveOut(target.id, () =>
+            setHiddenIds((current) => new Set(current).add(target.id))
+          );
+          showToast("Deleted for you", { variant: "subtle" });
+        }}
+        onCancel={() => setDeleteForMeTarget(null)}
+      />
+
+      {/* The send celebration, mounted outside the composer so an input
+          clear never takes it down mid-flight (the web mounts it the same
+          way, for the same reason). */}
+      <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
     </View>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * More pieces: the dissolve wrapper, the emoji sheet, then the bubbles
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The Telegram-kind dissolve, as a row wrapper. While idle it is invisible;
+ * when `dissolving` flips, the bubble shrinks and fades over 300ms while the
+ * frame's measured height collapses to zero, so the list gives the space
+ * back smoothly instead of the row blinking out. The caller removes the row
+ * from state when its 320ms timer lands — the conversation screen owns that
+ * clock (`dissolveOut`).
+ */
+function DissolveRow({ dissolving, children }: { dissolving: boolean; children: ReactNode }) {
+  const progress = useSharedValue(0);
+  /* The collapsed-frame height, captured from the idle row. It is a ref by
+     design: the measurement must not re-render anything, only the launch of
+     the dissolve needs it, and by then last layout has long happened. */
+  const measured = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!dissolving) return;
+    progress.value = withTiming(1, { duration: 300, easing: Easing.in(Easing.cubic) });
+  }, [dissolving, progress]);
+
+  const frameStyle = useAnimatedStyle(() => {
+    if (measured.current === null) return { opacity: 1 - progress.value };
+    return {
+      height: Math.max((1 - progress.value) * measured.current, 0),
+      opacity: 1 - progress.value,
+      overflow: "hidden" as const,
+    };
+  });
+
+  const bubbleStyle = useAnimatedStyle(() => ({
+    opacity: 1 - progress.value,
+    transform: [{ scale: 1 - progress.value * 0.2 }],
+  }));
+
+  return (
+    <Animated.View
+      style={frameStyle}
+      onLayout={(event) => {
+        if (!dissolving) measured.current = event.nativeEvent.layout.height;
+      }}
+    >
+      <Animated.View collapsable={false} style={bubbleStyle}>
+        {children}
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/**
+ * The emoji panel's container — the web MediaPicker's in-flow row. The web
+ * animates max-height with a spring (stiffness 480, damping 42, mass 0.7)
+ * against a panel of `min(46vh, 340px)`; here the outer frame springs
+ * between 0 and the same target while the inner pane keeps the panel at a
+ * constant height, so the grid is revealed, not squished. The panel stays
+ * mounted while hidden so recents and the 50KB dataset stay warm — the web
+ * unmounts it, but recents there are a synchronous storage read and the
+ * dataset arrives per dynamic import; both are pricier here, and an idle
+ * zero-height pane costs nothing.
+ */
+function EmojiPanelSheet({ visible, children }: { visible: boolean; children: ReactNode }) {
+  const styles = useStyles(makeStyles);
+  const { height: windowHeight } = useWindowDimensions();
+  /* Web: `height: min(46vh, 340px)`. */
+  const target = Math.min(windowHeight * 0.46, 340);
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    progress.value = withSpring(visible ? 1 : 0, { stiffness: 480, damping: 42, mass: 0.7 });
+  }, [visible, progress]);
+
+  const style = useAnimatedStyle(() => ({
+    height: progress.value * target,
+    opacity: progress.value,
+  }));
+
+  return (
+    <Animated.View pointerEvents={visible ? "auto" : "none"} style={[styles.emojiSheet, style]}>
+      <View style={[styles.emojiSheetInner, { height: target }]}>{children}</View>
+    </Animated.View>
   );
 }
 
@@ -1704,6 +2057,22 @@ const makeStyles = () => StyleSheet.create({
   intro: { alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 24 },
   introName: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
   introText: { color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19 },
+
+  /* The real row disappears while the menu displays its sharp clone above
+     the blur backdrop — two copies stacked is a ghost, not a highlight. */
+  menuGhost: { opacity: 0 },
+
+  /* The emoji sheet: the web MediaPicker's rounded-t-2xl chrome pane, taking
+     the keyboard's slot between thread and composer. */
+  emojiSheet: {
+    overflow: "hidden",
+    backgroundColor: CHAT.chrome,
+    borderTopWidth: 1,
+    borderTopColor: CHAT.chromeBorder,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+  },
+  emojiSheetInner: { width: "100%" },
 
   bubbleRow: { marginBottom: 8, alignItems: "flex-start", maxWidth: "86%" },
   bubbleRowMine: { alignSelf: "flex-end", alignItems: "flex-end" },

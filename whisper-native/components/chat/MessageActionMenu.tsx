@@ -1,12 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import React, { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState, type ReactNode } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GradientText } from "@/components/GradientText";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -14,7 +13,7 @@ import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 export const REACTION_EMOJIS = ["😂", "❤️", "😭", "👍", "😠", "🤔", "😮", "🙏", "😍", "🔥"];
 
 export const BUBBLE_STYLES: { id: string; label: string; colors: [string, string] }[] = [
-  { id: "default", label: "Theme", colors: ["#38BDF8", "#8B5CF6"] },
+  { id: "default", label: "Theme", colors: ["#8B5CF6", "#EC4899"] },
   { id: "violet", label: "Violet", colors: ["#8B5CF6", "#6D28D9"] },
   { id: "ocean", label: "Ocean", colors: ["#22D3EE", "#2563EB"] },
   { id: "rose", label: "Rose", colors: ["#EC4899", "#BE185D"] },
@@ -28,6 +27,9 @@ export const BUBBLE_STYLES: { id: string; label: string; colors: [string, string
    change to the ids cannot resurrect a stale choice. */
 export const BUBBLE_STYLE_KEY = "whisper:bubble-style:v1";
 
+/** The pressed bubble's rect, measured in window coordinates. */
+export type MenuAnchor = { x: number; y: number; width: number; height: number };
+
 type Action = {
   key: string;
   label: string;
@@ -36,6 +38,24 @@ type Action = {
   onPress: () => void;
 };
 
+/* Popover geometry, in dp. The emoji pill is the web pill drawn natively:
+   36px glyph hits inside a BlurView capsule with 8dp of padding. */
+const PILL_HEIGHT = 52;
+const CARD_WIDTH = 252;
+const ROW_HEIGHT = 48;
+const GAP = 10;
+const EDGE = 12;
+
+/**
+ * The chat's long-press context menu — the native take on the web chat's
+ * `.chat-context-active` frame. Everything behind it is a full-bleed expo
+ * BlurView plus a dim wash (the web's blur(3.5px) + opacity 0.5 on every
+ * sibling); a sharp copy of the pressed bubble floats above the blur at the
+ * exact coordinates the real row occupies, scaled 1.02 like the web's
+ * `.chat-msg-focused`. The reaction pill sits just above the bubble (the
+ * web's -top-16 pill) and the action card just below it, flipping upward
+ * when the bottom edge would clip.
+ */
 export function MessageActionMenu({
   visible,
   mine,
@@ -43,6 +63,8 @@ export function MessageActionMenu({
   canDelete,
   myEmoji,
   bubbleStyleId,
+  anchor,
+  clone,
   onClose,
   onReact,
   onReply,
@@ -50,14 +72,20 @@ export function MessageActionMenu({
   onCopy,
   onPin,
   onBubbleStyle,
-  onDelete,
+  onDeleteForMe,
+  onDeleteForEveryone,
 }: {
   visible: boolean;
   mine: boolean;
   pinned: boolean;
+  /** Sender-only: whether "Delete for everyone" is offered. */
   canDelete: boolean;
   myEmoji?: string | null;
   bubbleStyleId: string;
+  /** Where the real bubble sits, in window coordinates. */
+  anchor?: MenuAnchor | null;
+  /** A static copy of the pressed bubble, rendered sharp above the blur. */
+  clone?: ReactNode;
   onClose: () => void;
   onReact: (emoji: string) => void;
   onReply: () => void;
@@ -65,10 +93,14 @@ export function MessageActionMenu({
   onCopy: () => void;
   onPin: () => void;
   onBubbleStyle: (id: string) => void;
-  onDelete: () => void;
+  /** Works for any message: hides it on this device only. */
+  onDeleteForMe: () => void;
+  /** The message leaves the conversation for both participants. */
+  onDeleteForEveryone: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { width: screenW, height: screenH } = useWindowDimensions();
   const progress = useSharedValue(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -81,9 +113,16 @@ export function MessageActionMenu({
     progress.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) });
   }, [visible, progress]);
 
-  const cardStyle = useAnimatedStyle(() => ({
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+
+  const popStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ scale: 0.94 + progress.value * 0.06 }, { translateY: (1 - progress.value) * 10 }],
+  }));
+
+  /* The focused bubble's own entrance (web: scale 1.02 once focused). */
+  const cloneStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 0.98 + progress.value * 0.04 }],
   }));
 
   if (!visible) return null;
@@ -94,89 +133,148 @@ export function MessageActionMenu({
     { key: "copy", label: "Copy", icon: "copy-outline", onPress: onCopy },
     { key: "pin", label: pinned ? "Unpin message" : "Pin message", icon: pinned ? "pin" : "pin-outline", onPress: onPin },
     { key: "bubble", label: "Bubble style", icon: "color-palette-outline", onPress: () => setPaletteOpen(true) },
+    { key: "delete-me", label: "Delete for me", icon: "trash-outline", danger: true, onPress: onDeleteForMe },
     ...(canDelete
-      ? [{ key: "delete", label: "Delete for me", icon: "trash-outline" as const, danger: true, onPress: onDelete }]
+      ? [{ key: "delete-everyone", label: "Delete for everyone", icon: "trash-bin-outline" as const, danger: true, onPress: onDeleteForEveryone }]
       : []),
   ];
+
+  const pill = (
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.emojiPill}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
+        {REACTION_EMOJIS.map((emoji) => {
+          const selected = myEmoji === emoji;
+          return (
+            <Pressable
+              key={emoji}
+              onPress={() => {
+                vibrate("tap");
+                onReact(emoji);
+              }}
+              style={[styles.emojiHit, selected && styles.emojiSelected]}
+              accessibilityRole="button"
+              accessibilityLabel={`React ${emoji}`}
+            >
+              <Text style={styles.emoji}>{emoji}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </BlurView>
+  );
+
+  const card = (
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+      {paletteOpen ? (
+        <View>
+          <Pressable onPress={() => setPaletteOpen(false)} style={styles.action} accessibilityRole="button">
+            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+            <Text style={styles.actionLabel}>Bubble style</Text>
+          </Pressable>
+          <View style={styles.paletteRow}>
+            {BUBBLE_STYLES.map((entry) => (
+              <Pressable
+                key={entry.id}
+                onPress={() => {
+                  vibrate("tap");
+                  onBubbleStyle(entry.id);
+                }}
+                style={[styles.swatchWrap, bubbleStyleId === entry.id && styles.swatchOn]}
+                accessibilityLabel={entry.label}
+              >
+                <View style={[styles.swatch, { backgroundColor: entry.colors[0] }]} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : (
+        actions.map((action, index) => (
+          <Pressable
+            key={action.key}
+            onPress={() => {
+              vibrate("tap");
+              action.onPress();
+            }}
+            style={[styles.action, index < actions.length - 1 && styles.actionRule]}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+          >
+            <Ionicons name={action.icon} size={20} color={action.danger ? COLORS.danger : COLORS.text} />
+            <Text style={[styles.actionLabel, action.danger && styles.danger]}>{action.label}</Text>
+          </Pressable>
+        ))
+      )}
+    </BlurView>
+  );
+
+  /* Anchored layout: sharp bubble clone at its measured rect, pill above it,
+     card below — flipping above when the bottom edge would clip. */
+  const anchored = Boolean(anchor && clone);
+  let cloneFrame: ViewStyle = {};
+  let pillFrame: ViewStyle = {};
+  let cardFrame: ViewStyle = {};
+
+  if (anchored && anchor) {
+    const topLimit = insets.top + 6;
+    const bottomLimit = screenH - Math.max(insets.bottom, EDGE) - 8;
+    const cardHeight = Math.min(actions.length, 8) * ROW_HEIGHT + 2;
+
+    let pillTop = anchor.y - PILL_HEIGHT - 8;
+    if (pillTop < topLimit) pillTop = topLimit;
+
+    let cardTop = anchor.y + anchor.height + GAP;
+    if (cardTop + cardHeight > bottomLimit) {
+      /* No room below the bubble: the card parks above the pill. */
+      cardTop = Math.max(topLimit, pillTop - GAP - cardHeight);
+    }
+
+    const cardLeft = Math.max(EDGE, Math.min(mine ? anchor.x + anchor.width - CARD_WIDTH : anchor.x, screenW - CARD_WIDTH - EDGE));
+    const pillSide: ViewStyle = mine
+      ? { right: screenW - anchor.x - anchor.width }
+      : { left: Math.min(anchor.x, screenW - EDGE - 160) };
+
+    cloneFrame = { left: anchor.x, top: anchor.y, width: anchor.width };
+    pillFrame = { top: pillTop, ...pillSide };
+    cardFrame = { top: cardTop, left: cardLeft, width: CARD_WIDTH };
+  }
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
       <View style={styles.root}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close message menu" />
-        <Animated.View
-          style={[
-            styles.stack,
-            cardStyle,
-            {
-              alignSelf: mine ? "flex-end" : "flex-start",
-              paddingBottom: Math.max(insets.bottom, 12) + 8,
-            },
-          ]}
-        >
-          <View style={styles.emojiPill}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
-              {REACTION_EMOJIS.map((emoji) => {
-                const selected = myEmoji === emoji;
-                return (
-                  <Pressable
-                    key={emoji}
-                    onPress={() => {
-                      vibrate("tap");
-                      onReact(emoji);
-                    }}
-                    style={[styles.emojiHit, selected && styles.emojiSelected]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`React ${emoji}`}
-                  >
-                    <Text style={styles.emoji}>{emoji}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
-            {paletteOpen ? (
-              <View>
-                <Pressable onPress={() => setPaletteOpen(false)} style={styles.action} accessibilityRole="button">
-                  <Ionicons name="chevron-back" size={20} color={COLORS.text} />
-                  <GradientText style={styles.actionLabel}>Bubble style</GradientText>
-                </Pressable>
-                <View style={styles.paletteRow}>
-                  {BUBBLE_STYLES.map((entry) => (
-                    <Pressable
-                      key={entry.id}
-                      onPress={() => {
-                        vibrate("tap");
-                        onBubbleStyle(entry.id);
-                      }}
-                      style={[styles.swatchWrap, bubbleStyleId === entry.id && styles.swatchOn]}
-                      accessibilityLabel={entry.label}
-                    >
-                      <View style={[styles.swatch, { backgroundColor: entry.colors[0] }]} />
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            ) : (
-              actions.map((action, index) => (
-                <Pressable
-                  key={action.key}
-                  onPress={() => {
-                    vibrate("tap");
-                    action.onPress();
-                  }}
-                  style={[styles.action, index < actions.length - 1 && styles.actionRule]}
-                  accessibilityRole="button"
-                  accessibilityLabel={action.label}
-                >
-                  <Ionicons name={action.icon} size={20} color={action.danger ? COLORS.danger : COLORS.text} />
-                  <GradientText style={styles.actionLabel}>{action.label}</GradientText>
-                </Pressable>
-              ))
-            )}
-          </BlurView>
+        {/* The context backdrop: expo-blur over the whole chat, then the dim.
+            Everything interactive underneath stops existing for the touch
+            system, which is the web's `pointer-events: none` on the chrome. */}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
+          <BlurView intensity={20} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
         </Animated.View>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close message menu" />
+
+        {anchored && anchor ? (
+          <>
+            {/* The sharp bubble — the only thing left in focus once the
+                backdrop blurs. The real row hides itself while this copy is
+                up, so there is never a ghost under the clone. */}
+            <Animated.View pointerEvents="none" style={[styles.clone, cloneFrame, cloneStyle]}>
+              {clone}
+            </Animated.View>
+            <Animated.View style={[styles.pillAnchored, pillFrame, popStyle]}>{pill}</Animated.View>
+            <Animated.View style={[styles.cardAnchored, cardFrame, popStyle]}>{card}</Animated.View>
+          </>
+        ) : (
+          /* No measurement (e.g. an off-screen pin-bar tap): the pre-anchor
+             bottom sheet behaviour is still a perfectly good menu. */
+          <Animated.View
+            style={[
+              styles.stack,
+              popStyle,
+              { alignSelf: mine ? "flex-end" : "flex-start", paddingBottom: Math.max(insets.bottom, 12) + 8 },
+            ]}
+          >
+            {pill}
+            {card}
+          </Animated.View>
+        )}
       </View>
     </Modal>
   );
@@ -185,14 +283,19 @@ export function MessageActionMenu({
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, justifyContent: "flex-end" },
-    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(8,8,16,0.28)" },
-    stack: { width: 252, maxWidth: "78%", gap: 10, paddingHorizontal: 16, zIndex: 2 },
+    /* the web context layer dims AND desaturates; blur + this wash is the
+       closest native gets. */
+    scrimTint: { backgroundColor: "rgba(8,8,16,0.3)" },
+    stack: { width: CARD_WIDTH, maxWidth: "78%", gap: 10, paddingHorizontal: 16, zIndex: 2 },
+    clone: { position: "absolute" },
+    pillAnchored: { position: "absolute", maxWidth: "78%" },
+    cardAnchored: { position: "absolute", maxWidth: "78%" },
     emojiPill: {
       borderRadius: RADIUS.pill,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.surfaceSolid,
+      borderColor: GLASS.border,
+      backgroundColor: GLASS.background,
     },
     emojiRow: { paddingHorizontal: 8, paddingVertical: 8, gap: 4, alignItems: "center" },
     emojiHit: {
@@ -212,7 +315,7 @@ const makeStyles = () =>
       backgroundColor: GLASS.background,
     },
     action: {
-      minHeight: 48,
+      minHeight: ROW_HEIGHT,
       flexDirection: "row",
       alignItems: "center",
       gap: 14,
@@ -220,6 +323,7 @@ const makeStyles = () =>
     },
     actionRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border },
     actionLabel: { color: COLORS.text, fontSize: 16, fontWeight: "600" },
+    danger: { color: COLORS.danger },
     paletteRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 },
     swatchWrap: { padding: 3, borderRadius: 18, borderWidth: 2, borderColor: "transparent" },
     swatchOn: { borderColor: COLORS.purple },
