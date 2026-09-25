@@ -70,7 +70,7 @@ export function AuthBrand({
     return (
       <Animated.View style={[styles.compactHost, { opacity, transform: [{ translateY }] }, style]}>
         <GhostMark size={26} />
-        <Text style={styles.compactWordmark}>Whisper</Text>
+        <GradientText style={styles.compactWordmark}>Whisper</GradientText>
       </Animated.View>
     );
   }

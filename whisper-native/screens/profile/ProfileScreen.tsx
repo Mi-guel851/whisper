@@ -34,7 +34,6 @@ import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { WhispersAi } from "@/components/WhispersAi";
 import { VerificationStatusSheet } from "@/screens/profile/VerificationStatusSheet";
 import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
@@ -147,7 +146,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Sheets. */
   const [accountSheet, setAccountSheet] = useState(false);
   const [verificationSheet, setVerificationSheet] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -830,7 +828,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           accessibilityRole="button"
           accessibilityLabel="View Whisper Verified status"
         >
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <LinearGradient
             colors={["#22d3ee", "#a855f7"]}
             start={{ x: 0, y: 0 }}
@@ -897,7 +894,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="Notification settings"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="notifications-outline" size={17} color={COLORS.muted} />
             </Pressable>
             <Pressable
@@ -909,7 +905,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="More options"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
           </>
@@ -923,7 +918,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             accessibilityRole="button"
             accessibilityLabel="This is you"
           >
-            <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={styles.selfButtonContent}>
               <Ionicons name="person-outline" size={15} color={COLORS.textSoft} />
               <Text style={styles.selfButtonText}>This is you — open your profile</Text>
@@ -962,7 +956,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 friendState === "friends" ? "Friends" : friendState === "pending" ? "Request sent" : "Add friend"
               }
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons
                 name={
                   friendState === "friends"
@@ -984,7 +977,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               accessibilityRole="button"
               accessibilityLabel="More options"
             >
-              <BlurView intensity={GLASS.buttonSecondary.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <Ionicons name="ellipsis-horizontal" size={17} color={COLORS.muted} />
             </Pressable>
           </>
@@ -998,7 +990,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
       >
-        <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <LinearGradient
           colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
           start={{ x: 0, y: 0 }}
@@ -1113,23 +1104,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ListEmptyComponent={emptyState}
         />
 
-        {/* The profile's floating sparkle shortcut opens Whispers AI, matching
-            the authenticated profile artwork while compose remains available
-            from the account actions and feed. */}
-        {mode === "own" ? (
-          <View style={[styles.fab, { bottom: TAB_BAR_SPACE + 4 }]}>
-            <IconButton
-              icon="sparkles"
-              gradient
-              size={54}
-              onPress={() => setAiOpen(true)}
-              accessibilityLabel="Open Whispers AI"
-            />
-          </View>
-        ) : null}
       </View>
 
-      {/* --- OWN: account sheet + AI + edit + post menu ------------------ */}
+      {/* --- OWN: account sheet + edit + post menu ---------------------- */}
       {mode === "own" ? (
         <>
           <AccountOptionsSheet
@@ -1137,7 +1114,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             onClose={() => setAccountSheet(false)}
             profile={profile}
             verification={verification}
-            onAskAi={() => setAiOpen(true)}
             onOpenVerification={() => setVerificationSheet(true)}
           />
 
@@ -1147,10 +1123,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             verification={verification}
             onOpenCoins={() => router.push("/coins")}
           />
-
-          {/* The old floating sparkle button's replacement: the AI panel,
-              opened from the sheet, with no launcher of its own here. */}
-          <WhispersAi showLauncher={false} open={aiOpen} onOpenChange={setAiOpen} />
 
           <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Your whisper">
             {menuPost && (
@@ -1503,7 +1475,7 @@ const makeProfileStyles = () => StyleSheet.create({
     height: 38,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
@@ -1523,7 +1495,7 @@ const makeProfileStyles = () => StyleSheet.create({
     height: 38,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     alignItems: "center",
@@ -1538,7 +1510,7 @@ const makeProfileStyles = () => StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginTop: 10,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     borderRadius: 12,
@@ -1556,7 +1528,7 @@ const makeProfileStyles = () => StyleSheet.create({
   },
   linkText: { flex: 1, color: COLORS.violet, fontSize: 12, fontWeight: "600" },
   copyPill: {
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: GLASS.border,
     borderRadius: 9,
@@ -1567,7 +1539,6 @@ const makeProfileStyles = () => StyleSheet.create({
 
   tabBarWrap: { marginHorizontal: 16, marginTop: 14 },
 
-  fab: { position: "absolute", right: 18 },
   counter: { color: COLORS.subtle, fontSize: 11.5, textAlign: "right" },
 
   /* --- Edit profile dialog (centered, per the web modal) -------------- */
@@ -1601,7 +1572,7 @@ const makeProfileStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     borderRadius: 18,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    backgroundColor: COLORS.card,
     paddingHorizontal: 16,
     minHeight: 52,
     justifyContent: "center",

@@ -14,7 +14,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useBadges } from "@/lib/badges";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
-import { COLORS, RADIUS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
+import { GradientText } from "@/components/GradientText";
+import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE 3.0 — Full-bleed Glass Tab Bar
@@ -46,8 +47,6 @@ export default function TabsLayout() {
    exception: its resting state is the app's own ghost mark (the same rule
    `components/TabIcon.tsx` documents), so it carries an Ionicon only for the
    focused, gradient-masked state. */
-const TAB_ACTIVE_GRADIENT = ["#EC4899", "#67E8F9"] as const;
-
 const ITEMS: {
   name: string;
   label: string;
@@ -172,7 +171,7 @@ function TabButton({
                 maskElement={<Ionicons name={item.iconOn} size={22} color="black" />}
               >
                 <LinearGradient
-                  colors={TAB_ACTIVE_GRADIENT}
+                  colors={GRADIENT_COLORS}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -189,13 +188,13 @@ function TabButton({
           {item.persistentDot && badge === 0 ? <View style={styles.persistentDot} /> : null}
         </View>
 
-        <Text style={[styles.label, { color: focused ? COLORS.text : idleColor }]}>
+        <GradientText style={[styles.label, !focused && styles.labelIdle]} numberOfLines={1}>
           {item.label}
-        </Text>
+        </GradientText>
 
         <Animated.View style={[styles.indicator, indicatorStyle]}>
           <LinearGradient
-            colors={TAB_ACTIVE_GRADIENT}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -204,7 +203,7 @@ function TabButton({
 
         {badge > 0 && (
           <View style={styles.badge}>
-            <LinearGradient colors={["#EC4899", "#D946EF"]} style={styles.badgeGradient}>
+            <LinearGradient colors={GRADIENT_COLORS} style={styles.badgeGradient}>
               <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
             </LinearGradient>
           </View>
@@ -250,6 +249,7 @@ const makeStyles = () =>
       borderColor: GLASS.border,
     },
     label: { fontSize: 9, fontWeight: "700" },
+    labelIdle: { opacity: 0.65 },
     indicator: {
       position: "absolute",
       bottom: -8,
@@ -270,5 +270,5 @@ const makeStyles = () =>
       borderColor: GLASS.border,
     },
     badgeGradient: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
-    badgeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },
+    badgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
   });

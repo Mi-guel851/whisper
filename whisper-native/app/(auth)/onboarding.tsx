@@ -1,8 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
-import MaskedView from "@react-native-masked-view/masked-view";
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
@@ -21,7 +20,7 @@ import { GhostMark } from "@/components/Logo";
 import { EdgeGlow, GlassCard } from "@/components/ui";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * Onboarding — the native port of the web landing page (`app/page.tsx` +
@@ -33,12 +32,10 @@ import { COLORS, FILLS, RADIUS, useStyles } from "@/lib/theme";
  *   - the eyebrow pill: pulsing brand-cyan dot + "100% Anonymous. Always."
  *     (the web's `.home-pill`: hairline border, `--fill-1`, xs weight 700);
  *   - the headline "Honest conversations start with Whisper." entering word
- *     by word ({opacity 0, y .35em, blur} → settled, .66s, outExpo, i×.075)
- *     with "Whisper." carrying the SpecialText highlight — the same 6-stop
- *     gradient, travelled by animating the gradient under the text mask
- *     (the native translation of `background-position`);
+ *     by word; its accent word uses static blue→purple ink, without any
+ *     moving highlight or text shadow;
  *   - the sub copy, verbatim;
- *   - "Create My Link" on the premium purple→pink gradient (the web's
+ *   - "Create My Link" on the native sky-blue→purple gradient (the web's
  *     `.premium-button-primary`), ArrowRight, routing to signup as the web
  *     hero does;
  *   - "See how it works" outline with the Play glyph, scrolling to the
@@ -131,62 +128,6 @@ function ProofAvatar({ seed, size }: { seed: string; size: number }) {
   );
 }
 
-/**
- * The SpecialText highlight: the web's 6-stop gradient (100deg: accent-from →
- * purple → white → pink → purple → accent-from) slid under a text mask. One
- * pass every 6 seconds, `--ease-soft`; a negative start phase per word makes
- * the band read as one sweep crossing the headline.
- */
-function SweepText({ text, style, phaseOffset = 0 }: { text: string; style: StyleProp<TextStyle>; phaseOffset?: number }) {
-  const styles = useStyles(makeStyles);
-  const width = useSharedValue(0);
-  const progress = useSharedValue(0);
-
-  useEffect(() => {
-    if (width.value === 0) return;
-    progress.value = -phaseOffset;
-    progress.value = withDelay(
-      0,
-      withRepeat(
-        withSequence(
-          withTiming(1, { duration: 6_000 * (1 - phaseOffset), easing: Easing.bezier(0.65, 0, 0.35, 1) }),
-          withTiming(0, { duration: 0 })
-        ),
-        -1,
-        false
-      )
-    );
-  }, [phaseOffset, progress, width.value]);
-
-  const translate = useAnimatedStyle(() => ({
-    transform: [{ translateX: -progress.value * width.value * 1.6 }],
-  }));
-
-  return (
-    <View
-      onLayout={(event) => {
-        width.value = event.nativeEvent.layout.width;
-      }}
-    >
-      <MaskedView maskElement={<Text style={[styles.baseText, style]}>{text}</Text>}>
-        <View style={{ height: Math.round((style as { fontSize?: number }).fontSize ?? 34) * 1.4, overflow: "hidden" }}>
-          <Animated.View style={[styles.sweepStrip, translate]}>
-            <LinearGradient
-              colors={[COLORS.cyan, COLORS.violet, "#ffffff", COLORS.pink, COLORS.violet, COLORS.cyan]}
-              locations={[0, 0.26, 0.42, 0.58, 0.82, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={{ flex: 1 }}
-            >
-              <Text style={[styles.baseText, style, styles.invisible]}>{text}</Text>
-            </LinearGradient>
-          </Animated.View>
-        </View>
-      </MaskedView>
-    </View>
-  );
-}
-
 /** One headline word: the web AnimatedHeading's entrance, per word. */
 function HeroWord({ word, index, accent }: { word: string; index: number; accent: boolean }) {
   const styles = useStyles(makeStyles);
@@ -202,11 +143,7 @@ function HeroWord({ word, index, accent }: { word: string; index: number; accent
 
   return (
     <Animated.View style={style as unknown as StyleProp<ViewStyle>}>
-      {accent ? (
-        <SweepText text={word} style={styles.headlineAccent} />
-      ) : (
-        <Text style={styles.headline}>{word}</Text>
-      )}
+      {accent ? <GradientText style={styles.headline}>{word}</GradientText> : <Text style={styles.headline}>{word}</Text>}
     </Animated.View>
   );
 }
@@ -311,7 +248,7 @@ export default function Onboarding() {
               accessibilityLabel="Login"
               style={({ pressed }) => [styles.navGhost, pressed && styles.ctaPressed]}
             >
-              <Text style={styles.navGhostText}>Login</Text>
+              <GradientText style={styles.navGhostText}>Login</GradientText>
             </Pressable>
             <Pressable
               onPress={start}
@@ -320,7 +257,7 @@ export default function Onboarding() {
               style={({ pressed }) => [styles.navCta, pressed && styles.ctaPressed]}
             >
               <LinearGradient
-                colors={[COLORS.violet, COLORS.pink]}
+                colors={GRADIENT_COLORS}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={styles.navCtaFill}
@@ -359,7 +296,7 @@ export default function Onboarding() {
             style={({ pressed }) => [styles.primaryCta, pressed && styles.ctaPressed]}
           >
             <LinearGradient
-              colors={[COLORS.violet, COLORS.pink]}
+              colors={GRADIENT_COLORS}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={styles.primaryCtaFill}
@@ -376,7 +313,7 @@ export default function Onboarding() {
             style={({ pressed }) => [styles.outlineCta, pressed && styles.ctaPressed]}
           >
             <Ionicons name="play" size={13} color={COLORS.text} />
-            <Text style={styles.outlineCtaText}>See how it works</Text>
+            <GradientText style={styles.outlineCtaText}>See how it works</GradientText>
           </Pressable>
         </View>
 
@@ -433,7 +370,7 @@ export default function Onboarding() {
 
         <Pressable onPress={start} accessibilityRole="button" style={styles.closing}>
           <LinearGradient
-            colors={[COLORS.violet, COLORS.pink]}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={styles.closingFill}
@@ -451,10 +388,6 @@ const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: COLORS.background },
     scroll: { paddingHorizontal: 22 },
-
-    baseText: { color: COLORS.text, fontWeight: "800" },
-    invisible: { color: "transparent", position: "absolute" },
-    sweepStrip: { width: "260%", height: "100%" },
 
     nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 34 },
     navBrand: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -481,7 +414,7 @@ const makeStyles = () =>
     navGhostText: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
     navCta: { borderRadius: RADIUS.pill, overflow: "hidden" },
     navCtaFill: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: RADIUS.pill },
-    navCtaText: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
+    navCtaText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
     pillHero: { marginTop: 26 },
     pill: {
       alignSelf: "flex-start",
@@ -508,12 +441,6 @@ const makeStyles = () =>
       fontWeight: "800",
       letterSpacing: -1,
     },
-    headlineAccent: {
-      fontSize: 34,
-      lineHeight: 38,
-      fontWeight: "800",
-      letterSpacing: -1,
-    },
     wordWrap: { flexDirection: "row" },
     sub: {
       color: COLORS.muted,
@@ -534,7 +461,7 @@ const makeStyles = () =>
       height: 46,
       borderRadius: RADIUS.pill,
     },
-    primaryCtaText: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+    primaryCtaText: { color: COLORS.contrast, fontSize: 15, fontWeight: "800" },
     outlineCta: {
       flexDirection: "row",
       alignItems: "center",
@@ -604,5 +531,5 @@ const makeStyles = () =>
       height: 50,
       borderRadius: RADIUS.pill,
     },
-    closingText: { color: COLORS.text, fontSize: 15.5, fontWeight: "800" },
+    closingText: { color: COLORS.contrast, fontSize: 15.5, fontWeight: "800" },
   });

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
+import { GradientText } from "@/components/GradientText";
 import { CoinReceiptSheet, type CoinReceipt } from "@/components/CoinReceiptSheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { ConfirmSheet } from "@/components/Sheet";
@@ -29,7 +30,7 @@ import { vibrate } from "@/lib/haptics";
 import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_TEXT, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 /**
@@ -112,9 +113,9 @@ export default function CoinsScreen() {
                accessibilityRole="button"
                accessibilityLabel="Transfer coins to another Whispers wallet"
              >
-               <Ionicons name="paper-plane-outline" size={17} color={COLORS.cyan} />
-               <Text style={styles.transferText}>Transfer coins</Text>
-               <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+               <Ionicons name="paper-plane-outline" size={17} color={GRADIENT_TEXT[0]} />
+               <GradientText style={styles.transferText}>Transfer coins</GradientText>
+               <Ionicons name="chevron-forward" size={16} color={GRADIENT_TEXT[1]} />
              </Pressable>
           </BlurView>
         </Animated.View>
@@ -170,7 +171,7 @@ function PackageCardItem({ pkg, price, busy, onBuy, index }: { pkg: CoinPackage;
   return (
     <Animated.View entering={FadeInDown.delay(index * 100).springify()} style={animatedStyle}>
       <Pressable onPressIn={() => { scale.value = withSpring(0.96, SPRINGS.snappy); }} onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }} onPress={onBuy}>
-        <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.packageCard}>
+        <View style={styles.packageCard}>
            <View style={styles.packageHead}>
              <View style={styles.packageCoins}>
                 <Ionicons name="diamond" size={24} color={COLORS.cyan} />
@@ -186,7 +187,7 @@ function PackageCardItem({ pkg, price, busy, onBuy, index }: { pkg: CoinPackage;
               <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
               <Text style={styles.buyText}>{busy ? "Processing..." : "Buy Now"}</Text>
            </View>
-        </BlurView>
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -228,11 +229,11 @@ const makeStyles = () => StyleSheet.create({
   costChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: FILLS[1], alignItems: "center", minWidth: 80 },
   costValue: { color: COLORS.cyan, fontSize: 16, fontWeight: "900" },
   costLabel: { color: COLORS.subtle, fontSize: 10, fontWeight: "700" },
-  transferButton: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderRadius: 14, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.border },
-  transferText: { flex: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "800" },
+  transferButton: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderRadius: 14, backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+  transferText: { flex: 1, fontSize: 13.5, fontWeight: "800" },
   sectionLabel: { color: COLORS.subtle, fontSize: 12, fontWeight: "900", letterSpacing: 1, marginTop: 8 },
   packagesContainer: { gap: 12 },
-  packageCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, padding: 16, gap: 12 },
+  packageCard: { borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card, padding: 16, gap: 12 },
   packageHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   packageCoins: { flexDirection: "row", alignItems: "center", gap: 10 },
   packageAmount: { color: COLORS.text, fontSize: 24, fontWeight: "900" },

@@ -1,7 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
-import { BLUR_METHOD } from "@/lib/blur";
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -14,7 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, GLASS_LEVELS } from "./theme";
+import { COLORS, GLASS, popupShadow } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
@@ -122,42 +119,23 @@ function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
 
   const visual = VISUALS[toast.variant];
 
-  const isDark = GLASS.tint === "dark";
-
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
       <Animated.View style={style}>
+        <View pointerEvents="none" style={[styles.toastDepth, popupShadow()]} />
         <Pressable
           accessibilityRole="alert"
           accessibilityLabel={toast.message}
           onPress={dismiss}
           style={({ pressed }) => [styles.toastPressable, pressed && styles.pressed]}
         >
-          {/* The pill's border is the brand gradient (pink → blue), drawn as a
-              1.5pt gradient ring behind the body. Light theme: a solid white
-              pill. Dark theme: a frosted BlurView pill over the same ring. */}
-          <LinearGradient
-            colors={[COLORS.pink, COLORS.purple, COLORS.cyan]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.ring}
-          >
-            {isDark ? (
-              <BlurView
-                intensity={GLASS_LEVELS.strong.blurIntensity}
-                tint="dark"
-                experimentalBlurMethod={BLUR_METHOD}
-                style={[styles.pill, styles.pillDark]}
-              >
-                <View pointerEvents="none" style={styles.pillSheen} />
-                <ToastBody visual={visual} message={toast.message} />
-              </BlurView>
-            ) : (
-              <View style={[styles.pill, styles.pillLight]}>
-                <ToastBody visual={visual} message={toast.message} />
-              </View>
-            )}
-          </LinearGradient>
+          {/* The dismissible toast is a matte pill on both themes. Its only
+              depth is the neutral, minimal shadow on the separate popup shell. */}
+          <View style={styles.ring}>
+            <View style={styles.pill}>
+              <ToastBody visual={visual} message={toast.message} />
+            </View>
+          </View>
         </Pressable>
       </Animated.View>
     </View>
@@ -191,20 +169,12 @@ const makeStyles = () => StyleSheet.create({
     right: 16,
     alignItems: "center",
     zIndex: 999,
-    elevation: 24,
   },
   /* Self-sized: the pill hugs its text and sits centred, capped so a long
      message wraps to a second line instead of spanning the screen. */
   toastPressable: { maxWidth: 360, alignSelf: "center" },
-  ring: {
-    borderRadius: 999,
-    padding: 1.5,
-    shadowColor: "#000000",
-    shadowOpacity: GLASS.tint === "dark" ? 0.3 : 0.14,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
+  toastDepth: { ...StyleSheet.absoluteFillObject, borderRadius: 999, backgroundColor: COLORS.surfaceSolid },
+  ring: { borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong },
   pill: {
     minHeight: 42,
     flexDirection: "row",
@@ -215,12 +185,8 @@ const makeStyles = () => StyleSheet.create({
     paddingRight: 16,
     paddingVertical: 6,
     overflow: "hidden",
+    backgroundColor: COLORS.surfaceSolid,
   },
-  /* Light theme: a clean white pill. */
-  pillLight: { backgroundColor: "#FFFFFF" },
-  /* Dark theme: frosted glass; the fill is only a base tint under the blur. */
-  pillDark: { backgroundColor: "rgba(12,12,20,0.55)" },
-  pillSheen: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.05)" },
   iconWrap: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   message: { color: COLORS.text, fontSize: 13.5, fontWeight: "700", flexShrink: 1, lineHeight: 18 },
   pressed: { opacity: 0.84, transform: [{ scale: 0.985 }] },

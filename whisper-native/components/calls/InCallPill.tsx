@@ -7,7 +7,7 @@ import { CALL_COLORS } from "@/lib/calls/callColors";
 import { formatCallDuration } from "@/lib/calls/callFormat";
 import type { CallStatus } from "@/lib/calls/callSession";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 
 /**
  * The minimized call: a pill parked at the top of the screen — the native
@@ -135,11 +135,6 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CALL_COLORS.islandRaised,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.14)",
-    shadowColor: COLORS.background,
-    shadowOpacity: 0.5,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
   },
   pillMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 4 },
   avatarWrap: {

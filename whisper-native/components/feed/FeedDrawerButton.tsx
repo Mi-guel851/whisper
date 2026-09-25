@@ -4,7 +4,7 @@ import Svg, { Circle } from "react-native-svg";
 
 import { LucideIcon } from "@/components/icons/Lucide";
 import { vibrate } from "@/lib/haptics";
-import { useStyles } from "@/lib/theme";
+import { GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 import { PressFeedback } from "./drawerPrimitives";
 import { drawerTokens } from "./drawerTokens";
@@ -124,6 +124,6 @@ const makeStyles = () => {
       alignItems: "center",
       justifyContent: "center",
     },
-    dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: t.pink },
+    dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: GRADIENT_COLORS[0] },
   });
 };

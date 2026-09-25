@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -9,12 +8,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { IconButton } from "@/components/GradientButton";
+import { GradientText } from "@/components/GradientText";
 import { GhostMark } from "@/components/Logo";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { BLUR_METHOD } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
 import {
@@ -25,7 +24,7 @@ import {
   type NotificationTarget,
 } from "@/lib/notifications";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
-import { GRADIENT_COLORS, GLASS, COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { GRADIENT_COLORS, GRADIENT_TEXT, GLASS, COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -254,7 +253,7 @@ export default function Notifications() {
         style={styles.selectAllButton}
         accessibilityRole="button"
       >
-        <Text style={styles.selectAllText}>{allSelected ? "Clear all" : "Select all"}</Text>
+        <GradientText style={styles.selectAllText}>{allSelected ? "Clear all" : "Select all"}</GradientText>
       </Pressable>
       <Pressable
         onPress={() => setDeleteTarget(whispers.filter((item) => selectedIds.has(item.id)))}
@@ -279,7 +278,7 @@ export default function Notifications() {
       />
       <View style={styles.headingRow}>
         <View style={styles.headingIcon}>
-          <GhostMark size={26} tintColor={COLORS.pink} />
+          <GhostMark size={26} tintColor={COLORS.violet} />
         </View>
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Activity</Text>
@@ -413,7 +412,7 @@ function WhisperCardItem({
       accessibilityRole="button"
       accessibilityLabel={`${whisper.message || "Photo whisper"}. ${selectionMode ? selected ? "Selected" : "Not selected" : "Press and hold to select"}`}
     >
-      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+
       <View style={styles.cardInner}>
         {selectionMode ? (
           <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
@@ -423,10 +422,10 @@ function WhisperCardItem({
 
         <View style={styles.cardTopRow}>
           <LinearGradient
-            colors={read ? ["rgba(236,72,153,0.45)", "rgba(239,68,68,0.45)"] : ["#ec4899", "#ef4444"]}
+            colors={GRADIENT_COLORS}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.heartAvatar}
+            style={[styles.heartAvatar, read && styles.heartAvatarRead]}
           >
             <Ionicons name="heart" size={23} color={COLORS.contrast} />
             {!read ? <View style={styles.unreadDot} /> : null}
@@ -475,9 +474,9 @@ function WhisperCardItem({
             accessibilityState={{ expanded }}
             accessibilityLabel="Hint"
           >
-            <Ionicons name="bulb-outline" size={15} color={COLORS.warning} />
-            <Text style={styles.hintText}>Hint</Text>
-            <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={COLORS.violet} />
+            <Ionicons name="bulb-outline" size={15} color={GRADIENT_TEXT[0]} />
+            <GradientText style={styles.hintText}>Hint</GradientText>
+            <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={GRADIENT_TEXT[1]} />
           </Pressable>
 
           {expanded ? (
@@ -609,10 +608,10 @@ const makeStyles = () =>
     alertTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
     alertBody: { color: COLORS.subtle, fontSize: 11.5, marginTop: 1 },
     alertWhen: { color: COLORS.subtle, fontSize: 10, marginTop: 2 },
-    alertUnread: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.pink },
+    alertUnread: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple },
     list: { paddingHorizontal: 16, paddingTop: 6, gap: 12 },
     loading: { gap: 12, paddingTop: 16 },
-    card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: GLASS.card.bg, marginBottom: 12 },
+    card: { overflow: "hidden", borderRadius: 26, borderWidth: 1, borderColor: GLASS.card.border, backgroundColor: COLORS.card, marginBottom: 12 },
     cardRead: { opacity: 0.72, borderColor: "transparent" },
     cardUnread: { borderColor: GLASS.card.border },
     cardSelected: { opacity: 1, borderColor: COLORS.success, backgroundColor: COLORS.successSoft },
@@ -621,7 +620,8 @@ const makeStyles = () =>
     checkbox: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: GLASS.borderStrong, alignItems: "center", justifyContent: "center" },
     checkboxSelected: { backgroundColor: COLORS.success, borderColor: COLORS.success },
     heartAvatar: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", position: "relative" },
-    unreadDot: { position: "absolute", top: -2, right: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: COLORS.pink, borderWidth: 2, borderColor: COLORS.card },
+    heartAvatarRead: { opacity: 0.45 },
+    unreadDot: { position: "absolute", top: -2, right: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: COLORS.purple, borderWidth: 2, borderColor: COLORS.card },
     cardCopy: { flex: 1, minWidth: 0 },
     cardLabel: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
     cardBody: { color: COLORS.textSoft, fontSize: 13.5, marginTop: 3 },
@@ -632,8 +632,8 @@ const makeStyles = () =>
     messageImage: { width: "100%", height: 170, borderRadius: RADIUS.lg, marginTop: 14, backgroundColor: GLASS.input.bg },
     hintArea: { marginTop: 14 },
     hintDisabled: { opacity: 0.4 },
-    hintButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-    hintText: { color: COLORS.violet, fontSize: 13, fontWeight: "900" },
+    hintButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.pill, backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+    hintText: { fontSize: 13, fontWeight: "900" },
     hintPanel: { marginTop: 10, padding: 13, borderRadius: RADIUS.lg, backgroundColor: GLASS.input.bg, borderWidth: 1, borderColor: GLASS.border },
     unlockRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     unlockCopy: { flex: 1 },

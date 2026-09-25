@@ -67,7 +67,6 @@ export function AccountOptionsSheet({
   /** Accepted so ProfileScreen's call site stays unchanged; unused here. */
   profile?: Profile | null;
   verification?: VerificationSummary | null;
-  onAskAi?: () => void;
   onOpenVerification?: () => void;
 }) {
   const styles = useStyles(makeStyles);

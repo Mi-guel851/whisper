@@ -1,6 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   Pressable,
@@ -19,8 +17,9 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
+import { GradientText } from "@/components/GradientText";
 
 /**
  * The primary button.
@@ -30,10 +29,10 @@ import { Spinner } from "@/components/Spinner";
  * fourth would mean a screen had invented its own emphasis:
  *
  *   primary   the gradient. One per screen wherever possible.
- *   glass     a dark frosted pill for secondary actions ("Cancel", "Share").
+ *   glass     a solid, matte pill for secondary actions ("Cancel", "Share").
  *   ghost     bare text for tertiary actions inside a card.
  *
- * Press state is a small scale plus a brightness shift, driven on the UI thread
+ * Press state is a small scale plus a darkening overlay, driven on the UI thread
  * by reanimated so it keeps up with the thumb even while the JS thread is busy
  * rendering a list.
  */
@@ -93,17 +92,15 @@ export function GradientButton({
               color={variant === "primary" ? COLORS.contrast : COLORS.text}
             />
           )}
-          <Text
-            style={[
-              styles.label,
-              {
-                fontSize: fontSizes[size],
-                color: variant === "primary" ? COLORS.contrast : COLORS.text,
-              },
-            ]}
-          >
-            {label}
-          </Text>
+          {variant === "primary" ? (
+            <Text style={[styles.label, { fontSize: fontSizes[size], color: COLORS.contrast }, FLAT_TEXT]}>
+              {label}
+            </Text>
+          ) : (
+            <GradientText style={[styles.label, { fontSize: fontSizes[size] }]} numberOfLines={1}>
+              {label}
+            </GradientText>
+          )}
           {iconRight && (
             <Ionicons
               name={iconRight}
@@ -122,6 +119,7 @@ export function GradientButton({
         fullWidth && styles.fullWidth,
         style,
         animatedStyle,
+        FLAT_CONTROL,
       ]}
     >
       <Pressable
@@ -152,10 +150,10 @@ export function GradientButton({
             {content}
           </LinearGradient>
         ) : variant === "glass" ? (
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.glass}>
+          <View style={styles.glass}>
             <Animated.View style={[styles.overlay, overlayStyle]} />
             {content}
-          </BlurView>
+          </View>
         ) : (
           <View style={styles.ghost}>
             <Animated.View style={[styles.overlay, overlayStyle]} />
@@ -206,7 +204,7 @@ export function IconButton({
       />
       {badge !== undefined && badge > 0 && (
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
+          <Text style={[styles.badgeText, FLAT_TEXT]}>{badge > 9 ? "9+" : badge}</Text>
         </View>
       )}
     </View>
@@ -240,9 +238,9 @@ export function IconButton({
             {inner}
           </LinearGradient>
         ) : (
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={{ borderRadius: size / 2 }}>
+          <View style={[styles.iconSurface, { borderRadius: size / 2 }]}>
             {inner}
-          </BlurView>
+          </View>
         )}
       </Pressable>
     </Animated.View>
@@ -265,8 +263,8 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.pill,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: GLASS.border,
-    backgroundColor: GLASS.buttonSecondary.bg,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
     justifyContent: "center",
   },
   ghost: { justifyContent: "center" },
@@ -280,8 +278,9 @@ const makeStyles = () => StyleSheet.create({
   label: { fontWeight: "800", letterSpacing: 0.2 },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: COLORS.text,
+    backgroundColor: "#000000", // press darkens instead of lighting up the control
   },
+  iconSurface: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
   iconInner: { alignItems: "center", justifyContent: "center" },
   badge: {
     position: "absolute",

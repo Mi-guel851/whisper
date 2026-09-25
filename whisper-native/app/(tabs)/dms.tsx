@@ -1,5 +1,4 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +26,6 @@ import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
-import { BLUR_METHOD } from "@/lib/blur";
 import { useChatListActions } from "@/lib/chatListActions";
 import { UNLOCK_CHAT_COST } from "@/lib/coins";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
@@ -39,7 +37,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 /**
@@ -54,8 +52,8 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
  *      ("DarkComet" / ".6596") with a 10pt presence dot bordered in the panel's
  *      own blue.
  *   4. "RECENT" — 12/600, 40% white, +0.5 tracking.
- *   5. The list — one frosted card per chat: `BlurView` 18/dark, radius 18,
- *      0.5pt `rgba(255,255,255,0.14)` border, 14×16 padding. A 46pt generated
+ *   5. The list — one matte card per chat: radius 18,
+ *      a quiet half-point border and 14×16 padding. A 46pt generated
  *      anonymous avatar with a 10pt presence dot punched in the page black, then
  *      name 15/600 + stamp 12 at 35% white on the first line, preview / ticks /
  *      lock + the solid-blue unread badge on the second.
@@ -86,7 +84,7 @@ function splitHandle(name: string): [string, string | null] {
   return match ? [match[1], match[2]] : [name, null];
 }
 
-type MenuAnchor = { x: number; y: number; width: number; height: number };
+type MenuAnchor = { x: number; y: number };
 
 type BlockPrompt = {
   userId: string;
@@ -501,9 +499,9 @@ export default function Dms() {
 }
 
 /**
- * The inbox menu stays close to the pressed row. Its card is deliberately small
- * and border-led: the screen remains visible behind it, while the card gets the
- * same strong blur and theme-aware glass contrast as the app's other overlays.
+ * Match the web's InboxChatMenu: a solid 192pt, three-row menu by the finger,
+ * with a dimmed dismiss surface, 16pt icons beside one-line labels, and a
+ * separated destructive action. No blur is painted over its interactive rows.
  */
 function InboxChatMenuOverlay({
   visible,
@@ -534,8 +532,6 @@ function InboxChatMenuOverlay({
   const left = point ? Math.max(8, Math.min(point.x, width - 200)) : 8;
   const top = flipUp || !point ? undefined : Math.max(8, point.y);
   const bottom = flipUp && point ? Math.max(8, height - point.y) : undefined;
-  const strong = GLASS_LEVELS.strong;
-  const isDark = GLASS.tint === "dark";
   const pop = useRef(new RNAnimated.Value(0)).current;
 
   useEffect(() => {
@@ -572,41 +568,30 @@ function InboxChatMenuOverlay({
           style={[
             styles.menuCard,
             cardAnim,
-            {
-              left,
-              top,
-              bottom,
-              width: menuWidth,
-              backgroundColor: isDark ? strong.backgroundDark : strong.backgroundLight,
-              borderColor: isDark ? strong.borderDark : strong.borderLight,
-            },
+            { left, top, bottom, width: menuWidth },
           ]}
         >
-          <BlurView
-            pointerEvents="none"
-            intensity={strong.blurIntensity}
-            tint={GLASS.tint}
-            experimentalBlurMethod={BLUR_METHOD}
-            style={styles.menuBlur}
-          />
-          <View pointerEvents="none" style={styles.menuWash} />
-          <InboxMenuOption
-            icon={pinned ? "pin" : "pin-outline"}
-            label={pinned ? "Unpin chat" : "Pin chat"}
-            onPress={onTogglePinned}
-          />
-          <InboxMenuOption
-            icon={unread ? "mail-open-outline" : "mail-unread-outline"}
-            label={unread ? "Mark as read" : "Mark as unread"}
-            onPress={onToggleUnread}
-          />
-          <View style={styles.menuDivider} />
-          <InboxMenuOption
-            icon={blocked ? "checkmark-circle-outline" : "ban-outline"}
-            label={blocked ? "Unblock" : "Block"}
-            danger={!blocked}
-            onPress={onBlock}
-          />
+          {/* Shadow the opaque backing only, never the menu's labels or actions. */}
+          <View pointerEvents="none" style={[styles.menuDepth, popupShadow()]} />
+          <View style={styles.menuSurface}>
+            <InboxMenuOption
+              icon={pinned ? "pin" : "pin-outline"}
+              label={pinned ? "Unpin chat" : "Pin chat"}
+              onPress={onTogglePinned}
+            />
+            <InboxMenuOption
+              icon={unread ? "mail-open-outline" : "mail-unread-outline"}
+              label={unread ? "Mark as read" : "Mark as unread"}
+              onPress={onToggleUnread}
+            />
+            <View style={styles.menuDivider} />
+            <InboxMenuOption
+              icon={blocked ? "shield-checkmark-outline" : "shield-outline"}
+              label={blocked ? "Unblock" : "Block"}
+              danger={!blocked}
+              onPress={onBlock}
+            />
+          </View>
         </RNAnimated.View>
       </View>
     </Modal>
@@ -626,13 +611,9 @@ function InboxMenuOption({
 }) {
   const styles = useStyles(makeStyles);
   return (
-    /**
-     * THE WEB ROW, PORTED EXACTLY (components/inbox/InboxChatMenu.tsx):
-     * a single straight inline line — `flex items-center gap-3` — the 16px
-     * icon on the left and the 13.5px semibold label immediately beside it,
-     * never wrapped to a second line. The card asks for `w-full`, and the row
-     * reports one line of height (min-h-11).
-     */
+    /* Fixed icon column + explicit label space. Unlike a gap-only row, these
+       dimensions cannot collapse and paint the icon over the label on Android.
+       The web menu uses a 16px icon, 12px gap and a 44px minimum tap row. */
     <Pressable
       style={({ pressed }) => [styles.menuOption, pressed && styles.menuOptionPressed]}
       onPress={onPress}
@@ -641,7 +622,7 @@ function InboxMenuOption({
       android_ripple={{ color: GLASS.buttonSecondary.border }}
     >
       <View style={styles.menuIconSlot} pointerEvents="none">
-        <Ionicons name={icon} size={16} color={danger ? COLORS.danger : COLORS.textSoft} style={styles.menuIcon} />
+        <Ionicons name={icon} size={16} color={danger ? COLORS.danger : COLORS.text} style={styles.menuIcon} />
       </View>
       <Text
         numberOfLines={1}
@@ -768,30 +749,23 @@ function ChatCard({
   const mine = preview?.sender_id === myId;
   const when = conversation.last_message_at ?? conversation.latest_message_at ?? null;
   const unread = unreadCount > 0 || forcedUnread;
-  const slotRef = useRef<View>(null);
 
   return (
-    <View ref={slotRef} collapsable={false} style={styles.cardSlot}>
+    <View style={styles.cardSlot}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
         onPress={onPress}
         onLongPress={(event) => {
-          const fingerX = event.nativeEvent.pageX;
-          const fingerY = event.nativeEvent.pageY;
-          const node = slotRef.current;
-          if (!node) {
-            onLongPress({ x: fingerX, y: fingerY, width: 0, height: 74 });
-            return;
-          }
-          node.measureInWindow((_x, _y, width, height) => onLongPress({ x: fingerX, y: fingerY, width, height }));
+          // The web menu anchors at the finger. Row measurement is asynchronous
+          // and neither the menu position nor its dimensions need it.
+          onLongPress({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
         }}
         delayLongPress={420}
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
-        <BlurView intensity={18} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
-          <View pointerEvents="none" style={styles.cardFill} />
+        <View style={styles.card}>
           <View style={styles.cardInner}>
             {/* LEFT: generated avatar + presence dot */}
             <View style={styles.rowAvatarWrap}>
@@ -840,7 +814,7 @@ function ChatCard({
               </View>
             </View>
           </View>
-        </BlurView>
+        </View>
       </Pressable>
     </View>
   );
@@ -990,11 +964,9 @@ const makeStyles = () =>
       borderRadius: 18,
       overflow: "hidden",
       borderWidth: 0.5,
-      borderColor: GLASS.border,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
     },
-    /* A whisper of fill so the card still reads as a surface where the
-       platform blur is unavailable (older Android). */
-    cardFill: { ...StyleSheet.absoluteFillObject, backgroundColor: FILLS[1] },
     cardInner: {
       flexDirection: "row",
       alignItems: "center",
@@ -1065,38 +1037,29 @@ const makeStyles = () =>
     /* long-press menu — web InboxChatMenu card (w-48, p-1, min-h-44 rows) */
     menuRoot: { flex: 1 },
     menuScrim: { backgroundColor: "rgba(0,0,0,0.3)" },
-    menuCard: {
-      position: "absolute",
+    menuCard: { position: "absolute", borderRadius: 16 },
+    menuDepth: { ...StyleSheet.absoluteFillObject, borderRadius: 16, backgroundColor: COLORS.surfaceSolid },
+    menuSurface: {
+      width: "100%",
       borderRadius: 16,
       borderWidth: 1,
+      borderColor: COLORS.borderStrong,
       padding: 4,
       overflow: "hidden",
-      shadowColor: "#000000",
-      shadowOpacity: 0.44,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 12 },
-      elevation: 18,
+      backgroundColor: COLORS.surfaceSolid,
     },
-    menuBlur: { ...StyleSheet.absoluteFillObject },
-    menuWash: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.025)" : "rgba(255,255,255,0.24)",
-    },
-    /* One row, one straight line — the web sheet's min-h-11 px-3 py-2.5
-       gap-3 item, centred on the icon so nothing can read as two stacked
-       lines the way the old column render did. */
+    /* Same row geometry as the web. The icon keeps its own 16pt column, and
+       the text takes the remaining width instead of shrinking under it. */
     menuOption: {
       minHeight: 44,
       width: "100%",
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "flex-start",
-      gap: 12,
       paddingHorizontal: 12,
       paddingVertical: 10,
       borderRadius: 12,
     },
-    menuIconSlot: { width: 16, height: 16, alignItems: "center", justifyContent: "center" },
+    menuIconSlot: { width: 16, height: 16, flexShrink: 0, alignItems: "center", justifyContent: "center" },
     menuIcon: { opacity: 0.8 },
     menuDivider: {
       height: StyleSheet.hairlineWidth,
@@ -1106,11 +1069,14 @@ const makeStyles = () =>
     },
     menuOptionPressed: { backgroundColor: GLASS.buttonSecondary.bg },
     menuOptionLabel: {
-      flexShrink: 1,
+      flex: 1,
+      minWidth: 0,
+      marginLeft: 12,
       color: COLORS.text,
       fontSize: 13.5,
       fontWeight: "600",
       lineHeight: 18,
+      includeFontPadding: false,
       textAlign: "left",
     },
     menuOptionLabelDanger: { color: COLORS.danger },

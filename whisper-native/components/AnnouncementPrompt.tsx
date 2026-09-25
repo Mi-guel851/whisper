@@ -1,14 +1,16 @@
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import Animated, { FadeIn, FadeOut, Layout } from "react-native-reanimated";
 
+import { GradientText } from "@/components/GradientText";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
 
 /**
@@ -156,6 +158,7 @@ export default function AnnouncementPrompt() {
                 accessibilityRole="button"
                 accessibilityLabel={current.cta_label}
               >
+                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
                 <Text style={styles.ctaText}>{current.cta_label}</Text>
                 <Ionicons name="arrow-forward" size={15} color={COLORS.contrast} />
               </Pressable>
@@ -171,7 +174,7 @@ export default function AnnouncementPrompt() {
               accessibilityRole="button"
               accessibilityLabel="Dismiss announcement"
             >
-              <Text style={styles.dismissText}>Got it</Text>
+              <GradientText style={styles.dismissText}>Got it</GradientText>
             </Pressable>
           </View>
         </Animated.View>
@@ -250,7 +253,7 @@ const makeStyles = () =>
       flex: 1,
       height: 44,
       borderRadius: RADIUS.pill,
-      backgroundColor: COLORS.violet,
+      overflow: "hidden",
     },
     ctaText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
     ctaSpacer: { flex: 1 },

@@ -14,9 +14,10 @@ import Animated, {
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { LucideIcon } from "@/components/icons/Lucide";
+import { GradientText } from "@/components/GradientText";
 import { shareExcerpt } from "@/lib/feed";
 import { formatCount } from "@/lib/formatCount";
-import { useStyles } from "@/lib/theme";
+import { GRADIENT_COLORS, GRADIENT_TEXT, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 import { CssBoxShadow, CssLinearGradient, InsetRim, cssGradientLine, useBoxSize, useSvgId } from "./cssPaint";
@@ -112,7 +113,6 @@ function FeedDiscoveryBase({
         <View style={[styles.actions, compact && compactStyles.actions]} testID="actions">
           <AnswerButton tokens={t} compact={compact} onPress={onAnswerQuestion} />
           <SurpriseButton
-            tokens={t}
             compact={compact}
             surprising={surprising}
             reducedMotion={reducedMotion}
@@ -131,9 +131,9 @@ function FeedDiscoveryBase({
           >
             <View style={styles.spotBadge} testID="spotBadge">
               <View testID="spotIcon">
-                <LucideIcon name="crown" size={12} color={t.pink} />
+                <LucideIcon name="crown" size={12} color={GRADIENT_TEXT[0]} />
               </View>
-              <DrawerText style={styles.spotBadgeText}>Whisper of the day</DrawerText>
+              <GradientText style={styles.spotBadgeText} allowFontScaling={false}>Whisper of the day</GradientText>
             </View>
             <ClampedText text={shareExcerpt(spotlight.body, 120)} style={styles.spotBody} lines={2} testID="spotBody" />
             {heat > 0 ? (
@@ -229,26 +229,22 @@ function LiveDot({
 
 function AnswerButton({ tokens, compact, onPress }: { tokens: DrawerTokens; compact: boolean; onPress: () => void }) {
   const styles = useStyles(makeStyles);
-  const [size, onLayout] = useBoxSize();
   return (
     <PressFeedback
       accessibilityRole="button"
       accessibilityLabel="Answer anonymously"
       pressedScale={0.96}
       onPress={onPress}
-      onLayout={onLayout}
       style={[styles.pill, styles.answer, compact && compactStyles.pill]}
       testID="answer"
     >
-      {/* `box-shadow: var(--elev-1)` under the gradient pill */}
-      {size ? <CssBoxShadow shadows={tokens.elev1} width={size.width} height={size.height} radius={size.height / 2} /> : null}
       <CssLinearGradient
         angle={135}
         radius="pill"
         tileInset={BORDER}
         stops={[
-          { offset: 0, color: tokens.accentFrom },
-          { offset: 1, color: tokens.accentTo },
+          { offset: 0, color: GRADIENT_COLORS[0] },
+          { offset: 1, color: GRADIENT_COLORS[1] },
         ]}
       />
       <View testID="answerIcon">
@@ -262,13 +258,11 @@ function AnswerButton({ tokens, compact, onPress }: { tokens: DrawerTokens; comp
 }
 
 function SurpriseButton({
-  tokens,
   compact,
   surprising,
   reducedMotion,
   onPress,
 }: {
-  tokens: DrawerTokens;
   compact: boolean;
   surprising: boolean;
   reducedMotion: boolean;
@@ -310,16 +304,16 @@ function SurpriseButton({
     >
       {surprising ? (
         <Animated.View style={spinStyle} testID="surpriseIcon">
-          <LucideIcon name="loader-2" size={14} color={tokens.textSecondary} />
+          <LucideIcon name="loader-2" size={14} color={GRADIENT_TEXT[0]} />
         </Animated.View>
       ) : (
         <Animated.View style={diceStyle} testID="surpriseIcon">
-          <LucideIcon name="dices" size={14} color={tokens.textSecondary} />
+          <LucideIcon name="dices" size={14} color={GRADIENT_TEXT[0]} />
         </Animated.View>
       )}
-      <DrawerText style={styles.surpriseLabel} testID="surpriseLabel">
+      <GradientText style={styles.surpriseLabel} allowFontScaling={false} testID="surpriseLabel">
         Surprise me
-      </DrawerText>
+      </GradientText>
     </PressFeedback>
   );
 }

@@ -5,6 +5,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background, FadeIn } from "./Background";
 import { GlassCard } from "./GlassCard";
+import { GradientText } from "./GradientText";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
@@ -103,7 +104,7 @@ export function EmptyState({
           {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
           {actionLabel && onAction ? (
             <Pressable onPress={onAction} style={styles.emptyAction} accessibilityRole="button">
-              <Text style={styles.emptyActionText}>{actionLabel}</Text>
+              <GradientText style={styles.emptyActionText}>{actionLabel}</GradientText>
             </Pressable>
           ) : null}
         </View>
@@ -136,6 +137,7 @@ export function ErrorState({
           {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
           {onRetry ? (
             <Pressable onPress={onRetry} style={styles.retryBtn} accessibilityRole="button">
+              <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} pointerEvents="none" />
               <Ionicons name="refresh" size={16} color={COLORS.contrast} />
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
@@ -192,12 +194,12 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      backgroundColor: COLORS.text,
+      overflow: "hidden",
       paddingHorizontal: 18,
       paddingVertical: 10,
       borderRadius: 999,
     },
-    retryText: { color: COLORS.background, fontSize: 14, fontWeight: "800" },
+    retryText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
     skeleton: { backgroundColor: FILLS[1], borderRadius: RADIUS.lg, marginBottom: 12, borderWidth: 1, borderColor: GLASS.border, overflow: "hidden" },
     skeletonInner: { flex: 1, opacity: 0.3 },
   });

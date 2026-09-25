@@ -1,6 +1,5 @@
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -10,11 +9,9 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
   Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -28,6 +25,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { WhispersAiLauncher } from "@/components/WhispersAiLauncher";
 import { vibrate } from "@/lib/haptics";
 import {
   AI_LIMITS,
@@ -60,6 +58,7 @@ export function WhispersAi({
   showLauncher = true,
   open: openProp,
   onOpenChange,
+  contextPage,
 }: {
   bottomOffset?: number;
   /** Center the launcher over the native dock (used by Activity). */
@@ -69,77 +68,11 @@ export function WhispersAi({
   /** Controlled open state. When omitted the panel manages itself, exactly as before. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Fixed, non-identifying route label. Unknown routes send no page context. */
+  contextPage?: string;
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-
-  /* The web assistant stores a fractional anchor and lets the user move it away
-     from compose/navigation chrome. Native stores the relative offset from its
-     normal corner; it survives route changes and is clamped to the current
-     window after rotation. */
-  const dragX = useSharedValue(0);
-  const dragY = useSharedValue(0);
-  const dragStart = useRef({ x: 0, y: 0 });
-  const dragged = useRef(false);
-  const dragKey = "whisper-ai-fab-offset";
-  const dragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
-  }));
-  const clampOffset = useCallback(
-    (x: number, y: number) => ({
-      x: Math.max(-Math.max(0, window.width - 76), Math.min(Math.max(0, window.width - 76), x)),
-      y: Math.max(-Math.max(0, window.height - insets.top - 130), Math.min(Math.max(0, window.height - insets.top - 130), y)),
-    }),
-    [insets.top, window.height, window.width]
-  );
-
-  useEffect(() => {
-    let alive = true;
-    void AsyncStorage.getItem(dragKey).then((raw) => {
-      if (!alive || !raw) return;
-      try {
-        const saved = JSON.parse(raw) as { x?: number; y?: number };
-        const next = clampOffset(Number(saved.x) || 0, Number(saved.y) || 0);
-        dragX.value = next.x;
-        dragY.value = next.y;
-      } catch {
-        /* A corrupt anchor is equivalent to the default corner. */
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [clampOffset, dragX, dragY]);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5,
-      onPanResponderGrant: () => {
-        dragged.current = false;
-        dragStart.current = { x: dragX.value, y: dragY.value };
-      },
-      onPanResponderMove: (_, gesture) => {
-        if (Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5) dragged.current = true;
-        const next = clampOffset(dragStart.current.x + gesture.dx, dragStart.current.y + gesture.dy);
-        dragX.value = next.x;
-        dragY.value = next.y;
-      },
-      onPanResponderRelease: () => {
-        const next = clampOffset(dragX.value, dragY.value);
-        dragX.value = next.x;
-        dragY.value = next.y;
-        void AsyncStorage.setItem(dragKey, JSON.stringify(next));
-      },
-      onPanResponderTerminate: () => {
-        const next = clampOffset(dragX.value, dragY.value);
-        dragX.value = next.x;
-        dragY.value = next.y;
-      },
-    })
-  ).current;
-
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback(
@@ -217,7 +150,7 @@ export function WhispersAi({
       retryRef.current = trimmed;
       vibrate("tap");
 
-      const result = await askWhispersAi({ message: trimmed, history, context: { page: "feed" } });
+      const result = await askWhispersAi({ message: trimmed, history, context: contextPage ? { page: contextPage } : {} });
 
       setPending(false);
 
@@ -234,7 +167,7 @@ export function WhispersAi({
       if (!result.retryable) retryRef.current = null;
       vibrate("warning");
     },
-    [pending]
+    [contextPage, pending]
   );
 
   const retry = () => {
@@ -251,42 +184,9 @@ export function WhispersAi({
 
   return (
     <>
-      {/* The launcher: the same gradient chip the site parks in the corner.
-          Suppressed on screens that open the panel from their own menu (the
-          profile's account sheet), so there is never a stray sparkle FAB. */}
-      {showLauncher && (
-        <Animated.View
-          {...panResponder.panHandlers}
-          style={[
-            styles.fabWrap,
-            centered ? styles.fabCentered : styles.fabRight,
-            { bottom: bottomOffset },
-            dragStyle,
-          ]}
-        >
-          <Pressable
-            onPress={() => {
-              if (dragged.current) {
-                dragged.current = false;
-                return;
-              }
-              vibrate("tap");
-              setOpen(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Ask Whispers AI"
-          >
-            <LinearGradient
-              colors={GRADIENT_COLORS}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.fab}
-            >
-              <Ionicons name="sparkles" size={16} color={COLORS.contrast} />
-            </LinearGradient>
-          </Pressable>
-        </Animated.View>
-      )}
+      {showLauncher ? (
+        <WhispersAiLauncher bottomOffset={bottomOffset} centered={centered} onOpen={() => setOpen(true)} />
+      ) : null}
 
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={styles.root}>
@@ -436,11 +336,6 @@ export function WhispersAi({
 }
 
 const makeStyles = () => StyleSheet.create({
-  fabWrap: { position: "absolute" },
-  fabRight: { right: 16 },
-  fabCentered: { left: 0, right: 0, alignItems: "center" },
-  fab: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tint === "dark" ? "rgba(4,4,10,0.55)" : "rgba(22,23,44,0.24)" },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },

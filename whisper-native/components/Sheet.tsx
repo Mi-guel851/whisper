@@ -13,7 +13,8 @@ import {
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { GradientText } from "@/components/GradientText";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE — centered popup
@@ -108,46 +109,45 @@ export function Sheet({
         </Animated.View>
 
         <KeyboardShift ownsModal active={visible} style={styles.dialogShift}>
-          <Animated.View
-            style={[
-              styles.dialog,
-              sheetStyle,
-              {
-                maxHeight: maxCardHeight,
-                backgroundColor: surfaceBackground,
-                borderColor: surfaceBorder,
-              },
-            ]}
-          >
-            <BlurView
-              intensity={strong.blurIntensity}
-              tint={GLASS.tint}
-              experimentalBlurMethod={BLUR_METHOD}
-              style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, overflow: "hidden" }]}
-            />
+          <Animated.View style={[styles.dialogFrame, sheetStyle, { maxHeight: maxCardHeight }]}>
+            {/* An opaque backing holds the small neutral shadow. Shadowing the
+                translucent content instead would also cast its text on iOS. */}
+            <View pointerEvents="none" style={[styles.dialogDepth, popupShadow()]} />
+            <View style={[styles.dialog, {
+              maxHeight: maxCardHeight,
+              backgroundColor: surfaceBackground,
+              borderColor: surfaceBorder,
+            }]}>
+              <BlurView
+                intensity={strong.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, overflow: "hidden" }]}
+              />
 
-            {title || subtitle || showClose ? (
-              <View style={styles.headerBlock}>
-                <View style={styles.header}>
-                  {title ? (
-                    <Text style={styles.title} numberOfLines={2}>
-                      {title}
-                    </Text>
-                  ) : (
-                    <View style={styles.headerSpacer} />
-                  )}
-                  {showClose ? (
-                    <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={styles.closeBtn}>
-                      <Ionicons name="close" size={16} color={COLORS.muted} />
-                    </Pressable>
-                  ) : null}
+              {title || subtitle || showClose ? (
+                <View style={styles.headerBlock}>
+                  <View style={styles.header}>
+                    {title ? (
+                      <Text style={styles.title} numberOfLines={2}>
+                        {title}
+                      </Text>
+                    ) : (
+                      <View style={styles.headerSpacer} />
+                    )}
+                    {showClose ? (
+                      <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close" style={styles.closeBtn}>
+                        <Ionicons name="close" size={16} color={COLORS.muted} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  {subtitle ? <Text style={styles.subtitleText}>{subtitle}</Text> : null}
                 </View>
-                {subtitle ? <Text style={styles.subtitleText}>{subtitle}</Text> : null}
-              </View>
-            ) : null}
+              ) : null}
 
-            {body}
-            {footer ? <View style={styles.footer}>{footer}</View> : null}
+              {body}
+              {footer ? <View style={styles.footer}>{footer}</View> : null}
+            </View>
           </Animated.View>
         </KeyboardShift>
       </View>
@@ -182,7 +182,7 @@ export function ConfirmSheet({
       {message ? <Text style={styles.message}>{message}</Text> : null}
       <View style={styles.actions}>
         <Pressable style={[styles.action, styles.actionGhost]} onPress={onCancel} disabled={busy} accessibilityRole="button">
-          <Text style={styles.actionGhostText}>Cancel</Text>
+          <GradientText style={styles.actionGhostText}>Cancel</GradientText>
         </Pressable>
         <Pressable
           style={[styles.action, destructive ? styles.actionDanger : styles.actionPrimary]}
@@ -190,7 +190,11 @@ export function ConfirmSheet({
           disabled={busy}
           accessibilityRole="button"
         >
-          <Text style={[styles.actionText, { color: destructive ? COLORS.danger : COLORS.cyan }]}>{busy ? "Working…" : confirmLabel}</Text>
+          {destructive ? (
+            <Text style={[styles.actionText, { color: COLORS.danger }]}>{busy ? "Working…" : confirmLabel}</Text>
+          ) : (
+            <GradientText style={styles.actionText}>{busy ? "Working…" : confirmLabel}</GradientText>
+          )}
         </Pressable>
       </View>
     </Sheet>
@@ -221,9 +225,11 @@ export function SheetRow({
         <Ionicons name={icon} size={15} color={danger ? COLORS.danger : neutral ? COLORS.muted : COLORS.violet} />
       </View>
       <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, danger && { color: COLORS.danger }]} numberOfLines={1}>
-          {label}
-        </Text>
+        {danger ? (
+          <Text style={[styles.rowLabel, { color: COLORS.danger }]} numberOfLines={1}>{label}</Text>
+        ) : (
+          <GradientText style={styles.rowLabel} numberOfLines={1}>{label}</GradientText>
+        )}
         {detail ? (
           <Text style={styles.rowDetail} numberOfLines={1}>
             {detail}
@@ -239,23 +245,16 @@ const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
     dialogShift: { flex: 0, width: "100%", alignItems: "stretch" },
+    dialogFrame: { alignSelf: "center", width: "100%", maxWidth: 400, flexGrow: 0, flexShrink: 0, borderRadius: RADIUS.xxl },
+    dialogDepth: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.xxl, backgroundColor: COLORS.surfaceSolid },
     dialog: {
-      alignSelf: "center",
       width: "100%",
-      maxWidth: 400,
-      flexGrow: 0,
-      flexShrink: 0,
       borderRadius: RADIUS.xxl,
       borderWidth: 1,
       paddingHorizontal: 16,
       paddingTop: 18,
       paddingBottom: 18,
       overflow: "hidden",
-      shadowColor: "#000000",
-      shadowOpacity: 0.5,
-      shadowRadius: 40,
-      shadowOffset: { width: 0, height: 18 },
-      elevation: 24,
     },
     backdrop: { ...StyleSheet.absoluteFillObject },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 1, gap: 10 },

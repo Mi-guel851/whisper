@@ -3,6 +3,8 @@ import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
+import { FLAT_CONTROL } from "@/lib/theme";
+
 /**
  * The app's social marks — the native copy of the web's
  * `components/SocialIcon.tsx`, glyph for glyph.
@@ -83,7 +85,7 @@ export function SocialChip({
   const surface = SOCIAL_SURFACES[platform];
   const colors = surface.bg.length > 1 ? (surface.bg as readonly [string, string, ...string[]]) : ([surface.bg[0], surface.bg[0]] as const);
   return (
-    <View style={[styles.chip, { width: size, height: size, borderRadius: radius }, style]}>
+    <View style={[styles.chip, { width: size, height: size, borderRadius: radius }, style, FLAT_CONTROL]}>
       <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} />
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.rim, { borderRadius: radius }]} />
       <SocialIcon platform={platform} size={iconSize ?? Math.round(size * 0.46)} color={surface.fg} />
@@ -97,11 +99,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    shadowColor: "#000000",
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    // Social chips also sit inside pressable links; keep their brand fill flat.
   },
   rim: { borderWidth: 1, borderColor: "rgba(255,255,255,0.16)" },
 });
