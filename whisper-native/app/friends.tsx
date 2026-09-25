@@ -1661,7 +1661,6 @@ function FindMatchSection({
   if (state === "idle") {
     return (
       <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.radarCard}>
-        <View style={styles.radarGlow} />
         <View style={styles.radarIcon}>
           <Ionicons name="scan-outline" size={24} color={COLORS.cyan} />
         </View>

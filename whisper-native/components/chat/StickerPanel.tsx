@@ -1,0 +1,195 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import {
+  STICKER_PACKS,
+  readRecentStickers,
+  stickerDefForUrl,
+  stickerSource,
+  type StickerDef,
+} from "@/lib/chatMedia";
+import { CHAT, COLORS, useStyles } from "@/lib/theme";
+
+/**
+ * The sticker tab — a port of the web repo's `components/chat/StickerPanel.tsx`:
+ * Whisper's own bundled Ghost packs plus a Recents pack, behind a compact
+ * horizontally-swipeable pack strip. One pack is on screen at a time.
+ */
+
+const RECENT_PACK = "__recent__";
+const COLS = 4;
+
+function hexSoft(hex: string, alpha: number): string {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+export default function StickerPanel({
+  onPick,
+  sending,
+}: {
+  onPick: (sticker: StickerDef) => void;
+  /** URL of the sticker currently sending, for its spinner. */
+  sending: string | null;
+}) {
+  const styles = useStyles(makeStyles);
+  const [recents, setRecents] = useState<string[]>([]);
+  const [activePack, setActivePack] = useState<string>(STICKER_PACKS[0].id);
+  const [touched, setTouched] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void readRecentStickers().then((values) => {
+      if (!alive) return;
+      setRecents(values);
+      /* Like the web's lazy initializer: open on Recents when there are any,
+         unless the user already picked a pack in the meantime. */
+      if (values.length > 0) setActivePack((current) => (touched ? current : RECENT_PACK));
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pack = STICKER_PACKS.find((p) => p.id === activePack) ?? STICKER_PACKS[0];
+  const showingRecents = activePack === RECENT_PACK && recents.length > 0;
+  const stickers = useMemo<StickerDef[]>(
+    () => (showingRecents ? recents.map(stickerDefForUrl) : pack.stickers),
+    [pack, recents, showingRecents]
+  );
+
+  function choosePack(id: string) {
+    setTouched(true);
+    setActivePack(id);
+  }
+
+  function pick(sticker: StickerDef) {
+    onPick(sticker);
+    setRecents((prev) => [sticker.url, ...prev.filter((url) => url !== sticker.url)].slice(0, 24));
+  }
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.strip}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.stripContent}
+          keyboardShouldPersistTaps="always"
+        >
+          {recents.length > 0 ? (
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activePack === RECENT_PACK }}
+              accessibilityLabel="Recent stickers"
+              onPress={() => choosePack(RECENT_PACK)}
+              style={[styles.packTab, activePack === RECENT_PACK ? styles.packTabActive : styles.packTabIdle]}
+            >
+              <Ionicons name="time-outline" size={19} color={CHAT.bubbleText} />
+            </Pressable>
+          ) : null}
+          {STICKER_PACKS.map((p) => {
+            const source = stickerSource(p.icon);
+            return (
+              <Pressable
+                key={p.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activePack === p.id }}
+                accessibilityLabel={`${p.name} sticker pack`}
+                onPress={() => choosePack(p.id)}
+                style={[styles.packTab, activePack === p.id ? styles.packTabActive : styles.packTabIdle]}
+              >
+                {source ? <Image source={source} style={styles.packIcon} contentFit="contain" /> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <Text style={styles.title}>{showingRecents ? "Recent" : pack.name}</Text>
+
+      <FlatList
+        key={activePack}
+        data={stickers}
+        numColumns={COLS}
+        keyExtractor={(item, index) => `${item?.id ?? "sticker"}-${index}`}
+        contentContainerStyle={styles.grid}
+        keyboardShouldPersistTaps="always"
+        renderItem={({ item }) => {
+          const source = stickerSource(item.url);
+          const isSending = sending === item.url;
+          return (
+            <Pressable
+              onPress={() => pick(item)}
+              disabled={Boolean(sending)}
+              accessibilityRole="button"
+              accessibilityLabel={`Send sticker: ${item.name}`}
+              android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: false }}
+              style={styles.cell}
+            >
+              {source ? <Image source={source} style={styles.sticker} contentFit="contain" /> : null}
+              {isSending ? (
+                <View style={styles.sendingVeil}>
+                  <ActivityIndicator color="#fff" />
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        }}
+      />
+    </View>
+  );
+}
+
+const makeStyles = () =>
+  StyleSheet.create({
+    wrap: { flex: 1, minHeight: 0 },
+    strip: { flexShrink: 0, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
+    stripContent: { flexDirection: "row", alignItems: "center", gap: 4 },
+    packTab: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      padding: 4,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    packTabActive: {
+      backgroundColor: hexSoft(COLORS.purple, 0.16),
+      borderWidth: 1,
+      borderColor: hexSoft(COLORS.purple, 0.3),
+    },
+    packTabIdle: { opacity: 0.55 },
+    packIcon: { width: "100%", height: "100%" },
+    title: {
+      color: CHAT.meta,
+      paddingHorizontal: 16,
+      paddingBottom: 4,
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.9,
+      textTransform: "uppercase",
+    },
+    grid: { paddingHorizontal: 12, paddingBottom: 12 },
+    cell: {
+      flex: 1 / COLS,
+      aspectRatio: 1,
+      padding: 6,
+      borderRadius: 12,
+      overflow: "hidden",
+    },
+    sticker: { width: "100%", height: "100%" },
+    sendingVeil: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 12,
+      backgroundColor: "rgba(0,0,0,0.4)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  });

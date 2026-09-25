@@ -115,7 +115,6 @@ function FeedEmptyPanel({
   return (
     <View style={[styles.body, styles.emptyState]}>
       <Animated.View style={[styles.emptyMedallion, medallionStyle]}>
-        <View style={styles.emptyMedallionGlow} />
         <Ionicons
           name={filtering ? "search-outline" : "chatbox-ellipses-outline"}
           size={26}

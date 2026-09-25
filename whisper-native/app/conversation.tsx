@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
-import EmojiPanel from "@/components/chat/EmojiPanel";
+import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
@@ -49,6 +49,7 @@ import {
   markDelivered,
   markRead,
   otherParticipant,
+  sendMediaMessage,
   sendMessage,
   sendPhotoMessage,
   sendVoiceNote,
@@ -61,6 +62,7 @@ import {
   unlockChat,
 } from "@/lib/dms";
 import { pushRecentEmoji } from "@/lib/emoji/index";
+import { BUNDLED_STICKER_SIZE, pushRecentSticker, stickerSource, type StickerDef } from "@/lib/chatMedia";
 import { safeErrorMessage } from "@/lib/errors";
 import { subscriptionTopic } from "@/lib/realtime";
 import { typingManager } from "@/lib/typing";
@@ -86,13 +88,21 @@ import type { ChatReaction, ConversationRow, DirectMessage, VoiceRecording } fro
 type Row =
   | { kind: "message"; id: string; message: DirectMessage }
   | { kind: "call"; id: string; call: CallEntryInfo }
-  | { kind: "divider"; id: string; label: string };
+  | { kind: "divider"; id: string; label: string }
+  | { kind: "unread"; id: string; count: number };
+
+/** How many call-log rows a thread loads (the newest ones). */
+const CALL_LOG_LIMIT = 200;
+/** Within this many points of the end counts as "at the bottom". */
+const NEAR_BOTTOM_PX = 140;
 
 /** The one-line preview the pin bar and the duration sheet show. */
 function messagePreview(message: DirectMessage): string {
   if (message.content?.trim()) return message.content.trim();
   if (message.audio_path || message.audio_viewed_at) return "Voice note";
   if (message.image_path || message.image_viewed_at) return "Photo";
+  if (message.media_kind === "sticker") return "Sticker";
+  if (message.media_kind === "gif") return "GIF";
   return "Message";
 }
 
@@ -205,6 +215,20 @@ export default function ConversationScreen() {
   const [pinCursor, setPinCursor] = useState(0);
 
   const listRef = useRef<FlatList<Row>>(null);
+  /* Scroll position bookkeeping — WhatsApp's behaviour: open at the first
+     unread message (or the latest one), follow new messages only while the
+     reader is at the bottom, and otherwise offer a jump-down arrow with a
+     count of what arrived below. */
+  const atBottomRef = useRef(true);
+  const [atBottom, setAtBottom] = useState(true);
+  const [newBelow, setNewBelow] = useState(0);
+  const initialScrollDoneRef = useRef(false);
+  const initialTargetRef = useRef<"end" | number | null>(null);
+  const initialPhaseUntilRef = useRef(0);
+  const forceScrollToEndRef = useRef(false);
+  const prevRowCountRef = useRef(0);
+  const unreadComputedRef = useRef(false);
+  const [unreadAnchor, setUnreadAnchor] = useState<{ id: string; count: number } | null>(null);
   const recorder = useVoiceRecorder();
 
   /* Stopping is asynchronous (and the five-minute safety cap can stop it
@@ -308,6 +332,13 @@ export default function ConversationScreen() {
 
     setConversation(row);
     setMessages(transcript);
+    /* Where the unread run starts, captured once per open — before the read
+       stamps below clear it — so the thread can open there with a divider. */
+    if (!unreadComputedRef.current) {
+      unreadComputedRef.current = true;
+      const unread = transcript.filter((message) => message.sender_id !== userId && !message.read_at);
+      if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
+    }
     /* Free tier: FREE_MESSAGE_COUNT sent messages per conversation, then the
        permanent unlock is required. The database enforces the same cap in the
        insert policy (202609190005), so this only decides what the screen says. */
@@ -351,9 +382,11 @@ export default function ConversationScreen() {
       .from("call_logs")
       .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status")
       .eq("conversation_id", conversationId)
-      .order("started_at", { ascending: true })
-      .limit(120);
+      .order("started_at", { ascending: false })
+      .limit(CALL_LOG_LIMIT);
     if (logs) {
+      /* Newest N, not oldest N: ascending + limit silently dropped every
+         call after the 120th, so recent calls never reached the timeline. */
       const next: Record<string, CallEntryInfo> = {};
       for (const entry of logs as unknown as CallEntryInfo[]) {
         next[entry.id] = entry;
@@ -389,8 +422,8 @@ export default function ConversationScreen() {
             .from("call_logs")
             .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status")
             .eq("conversation_id", conversationId)
-            .order("started_at", { ascending: true })
-            .limit(120)
+            .order("started_at", { ascending: false })
+            .limit(CALL_LOG_LIMIT)
             .then(({ data }) => {
               if (!data) return;
               const next: Record<string, CallEntryInfo> = {};
@@ -585,6 +618,7 @@ export default function ConversationScreen() {
     setSending(true);
     setDraft("");
     vibrate("tap");
+    forceScrollToEndRef.current = true;
 
     const replyToId = replyingTo?.id ?? null;
     setReplyingTo(null);
@@ -651,6 +685,57 @@ export default function ConversationScreen() {
     setDraft((current) => current + emoji);
     void pushRecentEmoji(emoji).catch(() => {});
   }, []);
+
+  /* Stickers — the web's `sendSticker`: an ordinary message row carrying
+     `media_url` + `media_kind`. Bundled packs go on the row as the web's
+     `/stickers/...` path so both apps render the same sticker. */
+  const [sendingMedia, setSendingMedia] = useState<string | null>(null);
+  const sendSticker = useCallback(
+    async (sticker: StickerDef) => {
+      if (!userId || locked || sendingMedia) return;
+      if (blockState.either) {
+        showToast("This conversation is blocked.", { variant: "warning" });
+        return;
+      }
+      vibrate("tap");
+      setSendingMedia(sticker.url);
+      const replyToId = replyingTo?.id ?? null;
+      const bundled = sticker.url.startsWith("/stickers/");
+      const result = await sendMediaMessage({
+        conversationId,
+        senderId: userId,
+        kind: "sticker",
+        url: sticker.url,
+        width: bundled ? BUNDLED_STICKER_SIZE : 512,
+        height: bundled ? BUNDLED_STICKER_SIZE : 512,
+        replyToId,
+      });
+      setSendingMedia(null);
+      if (!result.ok) {
+        if (/row-level security|violates/i.test(result.error)) {
+          setSentCount(FREE_MESSAGE_COUNT);
+          setLocked(true);
+          showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
+          return;
+        }
+        showToast(result.error, { variant: "error" });
+        return;
+      }
+      setReplyingTo(null);
+      void pushRecentSticker(sticker.url);
+      const sent = result.message;
+      if (sent) {
+        setMessages((current) => (current.some((message) => message.id === sent.id) ? current : [...current, sent]));
+      }
+      forceScrollToEndRef.current = true;
+      setSentCount((n) => {
+        const next = n + 1;
+        if (next >= FREE_MESSAGE_COUNT) setLocked(true);
+        return next;
+      });
+    },
+    [blockState.either, conversationId, locked, replyingTo, sendingMedia, showToast, userId]
+  );
 
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
@@ -867,11 +952,14 @@ export default function ConversationScreen() {
         output.push({ kind: "divider", id: `divider-${divider}`, label: divider });
         lastDay = divider;
       }
+      if (unreadAnchor && row.kind === "message" && row.id === unreadAnchor.id) {
+        output.push({ kind: "unread", id: "unread-divider", count: unreadAnchor.count });
+      }
       output.push(row);
     }
 
     return output;
-  }, [callEntries, visibleMessages]);
+  }, [callEntries, visibleMessages, unreadAnchor]);
 
   /* The pinned bar's data: pinned messages in transcript order, the one the
      bar is showing, and the cycle. Only live messages count — a pin on a
@@ -971,11 +1059,71 @@ export default function ConversationScreen() {
   /* New messages land at the bottom, so the list stays pinned there. `inverted`
      is deliberately not used: the transcript is chronological, and a day divider
      only means anything in that direction. */
+  const scrollToLatest = useCallback((animated: boolean) => {
+    listRef.current?.scrollToEnd({ animated });
+  }, []);
+
+  /** Re-apply the opening position (content keeps measuring for a moment). */
+  const applyInitialTarget = useCallback(() => {
+    const target = initialTargetRef.current;
+    if (target === null) return;
+    if (target === "end") {
+      listRef.current?.scrollToEnd({ animated: false });
+    } else {
+      listRef.current?.scrollToIndex({ index: target, viewPosition: 0.15, animated: false });
+    }
+  }, []);
+
   useEffect(() => {
-    if (rows.length === 0) return;
-    const timer = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
-    return () => clearTimeout(timer);
-  }, [rows.length]);
+    if (loading || rows.length === 0) return;
+    const previous = prevRowCountRef.current;
+    prevRowCountRef.current = rows.length;
+
+    /* First paint: open at the unread divider, else at the latest message. */
+    if (!initialScrollDoneRef.current) {
+      initialScrollDoneRef.current = true;
+      const unreadIndex = rows.findIndex((row) => row.kind === "unread");
+      initialTargetRef.current = unreadIndex >= 0 ? unreadIndex : "end";
+      initialPhaseUntilRef.current = Date.now() + 1200;
+      /* No cleanup on purpose: a re-render inside the delay must not cancel
+         the opening jump. */
+      setTimeout(applyInitialTarget, 60);
+      return undefined;
+    }
+
+    if (rows.length <= previous) return;
+    const last = rows[rows.length - 1];
+    const mineJustSent = last?.kind === "message" && last.message.sender_id === userId;
+    if (forceScrollToEndRef.current || atBottomRef.current || mineJustSent) {
+      forceScrollToEndRef.current = false;
+      setTimeout(() => scrollToLatest(true), 60);
+      return undefined;
+    }
+    /* Reading further up: don't yank them — count what landed below. */
+    setNewBelow((count) => count + (rows.length - previous));
+    return undefined;
+  }, [applyInitialTarget, loading, rows, scrollToLatest, userId]);
+
+  const onListScroll = useCallback(
+    (event: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      const distance = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+      const near = distance < NEAR_BOTTOM_PX;
+      if (near !== atBottomRef.current) {
+        atBottomRef.current = near;
+        setAtBottom(near);
+      }
+      if (near) setNewBelow((count) => (count === 0 ? count : 0));
+    },
+    []
+  );
+
+  const jumpToLatest = useCallback(() => {
+    vibrate("tap");
+    initialTargetRef.current = null;
+    setNewBelow(0);
+    scrollToLatest(true);
+  }, [scrollToLatest]);
 
   if (loading || !conversationId) return <LoadingScreen label={conversationId ? `Opening chat with ${name}` : "Opening chat"} />;
 
@@ -1079,20 +1227,50 @@ export default function ConversationScreen() {
         {/* The web chat's doodle wallpaper — the same SVG tile, behind the
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
+        <View style={styles.flex}>
         <FlatList
           ref={listRef}
           data={rows}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
-          initialNumToRender={20}
+          initialNumToRender={30}
+          onScroll={onListScroll}
+          scrollEventThrottle={32}
+          /* Stop re-applying the opening position the moment the reader
+             takes over. */
+          onScrollBeginDrag={() => {
+            initialTargetRef.current = null;
+          }}
+          onContentSizeChange={() => {
+            if (initialTargetRef.current !== null && Date.now() < initialPhaseUntilRef.current) {
+              applyInitialTarget();
+            }
+          }}
+          /* The keyboard or the emoji sheet shrinking the thread keeps the
+             latest message in view, the way every messenger does. */
+          onLayout={() => {
+            if (atBottomRef.current && initialScrollDoneRef.current && initialTargetRef.current === null) {
+              scrollToLatest(false);
+            }
+          }}
+          onScrollToIndexFailed={(info) => {
+            listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+            setTimeout(() => {
+              if (info.index < rows.length) {
+                listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.15, animated: false });
+              }
+            }, 120);
+          }}
           renderItem={({ item }) => {
             if (item.kind === "divider") return <DayDivider label={item.label} />;
+            if (item.kind === "unread") return <UnreadDivider count={item.count} />;
             if (item.kind === "call" && "call" in item) {
               const view = describeCallEntry(item.call, userId ?? "");
               return (
                 <CallLogRow
                   view={view}
+                  time={clockTime(item.call.started_at)}
                   showCallBack={canCallBack(item.call, userId ?? "", isFriend)}
                   onCallBack={startVoiceCall}
                 />
@@ -1175,13 +1353,39 @@ export default function ConversationScreen() {
           }
         />
 
+        {/* Jump-to-latest — appears once the reader scrolls up, with a count
+            of the messages that arrived below them. */}
+        {!atBottom || newBelow > 0 ? (
+          <Pressable
+            onPress={jumpToLatest}
+            accessibilityRole="button"
+            accessibilityLabel={newBelow > 0 ? `${newBelow} new, scroll to latest message` : "Scroll to latest message"}
+            style={styles.jumpButton}
+            hitSlop={8}
+          >
+            <Ionicons name="chevron-down" size={22} color={COLORS.text} />
+            {newBelow > 0 ? (
+              <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.jumpBadge}>
+                <Text style={styles.jumpBadgeText}>{newBelow > 99 ? "99+" : newBelow}</Text>
+              </LinearGradient>
+            ) : null}
+          </Pressable>
+        ) : null}
+        </View>
+
         {/* The emoji panel — the web chat's in-flow MediaPicker sibling:
             opening it shrinks the thread exactly the way the keyboard does,
             and the composer never moves. The keyboard swap lives in the two
             composer handlers (smile toggles, focusing the input closes). */}
         {!locked && !blockState.either ? (
           <EmojiPanelSheet visible={emojiOpen}>
-            <EmojiPanel onPick={insertEmoji} />
+            <MediaPicker
+              userId={userId ?? ""}
+              onPickEmoji={insertEmoji}
+              onPickSticker={(sticker) => void sendSticker(sticker)}
+              sendingMedia={sendingMedia}
+              showToast={(message) => showToast(message)}
+            />
           </EmojiPanelSheet>
         ) : null}
 
@@ -1690,7 +1894,11 @@ function MessageBubble({
       style={[styles.bubbleRow, mine && styles.bubbleRowMine]}
       accessibilityLabel={mine ? "Your message" : "Their message"}
     >
-      {mine ? (
+      {isSticker && !message.content ? (
+        /* A sticker has no bubble — the artwork stands on the wallpaper, as
+           on the web and in every messenger. */
+        <View style={styles.stickerBare}>{body}</View>
+      ) : mine ? (
         <LinearGradient
           colors={bubbleColors ?? GRADIENT_COLORS}
           start={{ x: 0, y: 0 }}
@@ -1839,7 +2047,10 @@ function BubbleBody({
       )}
 
       {isSticker && message.media_url ? (
-        <Image source={{ uri: message.media_url }} style={styles.sticker} contentFit="contain" />
+        (() => {
+          const source = stickerSource(message.media_url);
+          return source ? <Image source={source} style={styles.sticker} contentFit="contain" /> : null;
+        })()
       ) : null}
 
       {message.content ? <Text style={[styles.bubbleText, { color: accent }]}>{message.content}</Text> : null}
@@ -1877,44 +2088,73 @@ function FadingPhoto({ uri }: { uri: string }) {
  */
 function CallLogRow({
   view,
+  time,
   showCallBack,
   onCallBack,
 }: {
   view: ReturnType<typeof describeCallEntry>;
+  time: string;
   showCallBack: boolean;
   onCallBack: () => void;
 }) {
   const styles = useStyles(makeStyles);
   const toneColor =
     view.tone === "danger" ? COLORS.danger : view.tone === "accent" ? COLORS.success : COLORS.subtle;
+  const outgoing = view.direction === "outgoing";
+  /* WhatsApp's call card: sits on the side of whoever placed the call, a
+     phone glyph, the outcome, a direction arrow coloured by outcome, and
+     the time. */
+  const arrow = outgoing ? "arrow-up" : "arrow-down";
 
   return (
-    <View style={styles.callRow}>
-      <View style={[styles.callIconWrap, { backgroundColor: `${toneColor}1f` }]}>
-        <Ionicons
-          name="call"
-          size={15}
-          color={toneColor}
-          style={view.direction === "outgoing" ? styles.callIconOut : styles.callIconIn}
-        />
-      </View>
-      <View style={styles.callText}>
-        <Text style={[styles.callLabel, { color: toneColor }]} numberOfLines={1}>
-          {view.label}
-        </Text>
+    <View style={[styles.callRow, outgoing ? styles.callRowOut : styles.callRowIn]}>
+      <View style={styles.callCard}>
+        <View style={[styles.callIconWrap, { backgroundColor: `${toneColor}1f` }]}>
+          <Ionicons name={view.tone === "danger" && !outgoing ? "call" : "call-outline"} size={16} color={toneColor} />
+        </View>
+        <View style={styles.callText}>
+          <Text style={styles.callLabel} numberOfLines={1}>
+            {view.label}
+          </Text>
+          <View style={styles.callMetaRow}>
+            <Ionicons
+              name={arrow}
+              size={12}
+              color={toneColor}
+              style={outgoing ? styles.callArrowOut : styles.callArrowIn}
+            />
+            <Text style={styles.callMeta} numberOfLines={1}>
+              {[view.duration, time].filter(Boolean).join(" · ")}
+            </Text>
+          </View>
+        </View>
         {showCallBack ? (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Call back"
             onPress={() => {
               vibrate("tap");
               onCallBack();
             }}
             hitSlop={6}
+            style={styles.callBackButton}
           >
+            <Ionicons name="call" size={14} color={COLORS.cyan} />
             <Text style={styles.callBack}>Call back</Text>
           </Pressable>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+function UnreadDivider({ count }: { count: number }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.unreadDivider} accessibilityRole="text">
+      <Text style={styles.unreadDividerText}>
+        {count} unread {count === 1 ? "message" : "messages"}
+      </Text>
     </View>
   );
 }
@@ -1991,25 +2231,43 @@ function LockedBanner({
 }
 
 const makeStyles = () => StyleSheet.create({
-  callRow: {
+  callRow: { marginVertical: 5, maxWidth: "86%" },
+  callRowOut: { alignSelf: "flex-end" },
+  callRowIn: { alignSelf: "flex-start" },
+  callCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    alignSelf: "stretch",
-    paddingVertical: 7,
-    paddingHorizontal: 4,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.lg,
+    backgroundColor: CHAT.chrome,
+    borderWidth: 1,
+    borderColor: CHAT.chromeBorder,
   },
   callIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
   },
-  callIconOut: { transform: [{ rotate: "-30deg" }] },
-  callIconIn: { transform: [{ rotate: "30deg" }] },
-  callText: { flex: 1, gap: 2 },
-  callLabel: { fontSize: 13, fontWeight: "800" },
+  callText: { flexShrink: 1, gap: 2 },
+  callLabel: { color: CHAT.bubbleText, fontSize: 13.5, fontWeight: "800" },
+  callMetaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  callArrowOut: { transform: [{ rotate: "45deg" }] },
+  callArrowIn: { transform: [{ rotate: "45deg" }] },
+  callMeta: { color: CHAT.meta, fontSize: 11.5, fontWeight: "600" },
+  callBackButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginLeft: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(34,211,238,0.12)",
+  },
   callBack: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
 
   pinBar: {
@@ -2053,6 +2311,47 @@ const makeStyles = () => StyleSheet.create({
   headerStatus: { color: COLORS.cyan, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
 
   list: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
+  jumpButton: {
+    position: "absolute",
+    right: 14,
+    bottom: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: CHAT.chrome,
+    borderWidth: 1,
+    borderColor: CHAT.chromeBorder,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+  },
+  jumpBadge: {
+    position: "absolute",
+    top: -6,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  jumpBadgeText: { color: COLORS.contrast, fontSize: 11, fontWeight: "800" },
+  unreadDivider: {
+    alignSelf: "stretch",
+    alignItems: "center",
+    marginVertical: 10,
+    paddingVertical: 5,
+    backgroundColor: CHAT.field,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: CHAT.chromeBorder,
+  },
+  unreadDividerText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
 
   intro: { alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 24 },
   introName: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
@@ -2164,7 +2463,8 @@ const makeStyles = () => StyleSheet.create({
   replyBarLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "800" },
   replyBarPreview: { color: COLORS.muted, fontSize: 13, marginTop: 1 },
   voiceWrap: { marginBottom: 4 },
-  sticker: { width: 120, height: 120, marginBottom: 4 },
+  sticker: { width: 132, height: 132, marginBottom: 2 },
+  stickerBare: { paddingVertical: 2 },
 
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3, paddingHorizontal: 4 },
   metaRowMine: { justifyContent: "flex-end" },

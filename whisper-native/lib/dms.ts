@@ -323,20 +323,24 @@ export async function sendMediaMessage(input: {
   width?: number | null;
   height?: number | null;
   replyToId?: string | null;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await supabase.from("direct_messages").insert({
-    conversation_id: input.conversationId,
-    sender_id: input.senderId,
-    content: null,
-    reply_to_id: input.replyToId ?? null,
-    media_url: input.url,
-    media_kind: input.kind,
-    media_width: input.width ?? null,
-    media_height: input.height ?? null,
-  });
+}): Promise<{ ok: true; message: DirectMessage | null } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("direct_messages")
+    .insert({
+      conversation_id: input.conversationId,
+      sender_id: input.senderId,
+      content: null,
+      reply_to_id: input.replyToId ?? null,
+      media_url: input.url,
+      media_kind: input.kind,
+      media_width: input.width ?? null,
+      media_height: input.height ?? null,
+    })
+    .select("*")
+    .maybeSingle();
 
   if (error) return { ok: false, error: safeErrorMessage(error, "Couldn't send that.") };
-  return { ok: true };
+  return { ok: true, message: (data as unknown as DirectMessage | null) ?? null };
 }
 
 /**

@@ -1,3 +1,4 @@
+import "@/lib/textDefaults";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";

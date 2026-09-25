@@ -76,7 +76,6 @@ export function AuthBrand({
 
   return (
     <Animated.View style={[styles.host, { opacity, transform: [{ translateY }] }, style]}>
-      <View style={[styles.markHalo, { width: markSize + 26, height: markSize + 26, borderRadius: (markSize + 26) / 2 }]} />
 
       <View
         style={[

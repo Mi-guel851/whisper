@@ -1,4 +1,4 @@
-import { Platform, type StyleProp, type ViewStyle } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 
 /**
  * THE ONE BLUR METHOD, FOR EVERY GLASS SURFACE
@@ -17,10 +17,20 @@ import { Platform, type StyleProp, type ViewStyle } from "react-native";
  * Native overrides the method per-call when a screen needs to; everything else
  * funnels through here so the behaviour is one decision, in one file.
  */
-export const BLUR_METHOD = Platform.OS === "android" ? ("dimezisBlurView" as const) : ("none" as const);
+/*
+ * 2026-09-25: Android is back on "none". expo-blur 14's Dimezis path calls
+ * `setupWith(android.R.id.content)` — it samples the WHOLE window, including
+ * the BlurView's own React children. Every label, button, input and icon
+ * placed inside a glass surface was therefore painted a second time, blurred,
+ * right behind itself: the white/pink "glow" halos around auth titles, the
+ * Google and Login buttons, the Settings coin pill and toggles. The web draws
+ * these surfaces flat, and every glass surface here already carries its own
+ * translucent fill, so the tint-only path matches the site.
+ */
+export const BLUR_METHOD = "none" as const;
 
 /** Blur props merged into any BlurView's spread. */
-export function blurProps(): { experimentalBlurMethod: "dimezisBlurView" | "none" } {
+export function blurProps(): { experimentalBlurMethod: "none" } {
   return { experimentalBlurMethod: BLUR_METHOD };
 }
 

@@ -21,12 +21,17 @@ import { StyleSheet, View } from "react-native";
  * taps, so opening it is one style change on the UI thread instead of a mount,
  * a native window and a first layout squeezed into the frame after the tap.
  *
- * `pointerEvents="none"` on the layer keeps the whole app tappable while nothing
- * is up; each overlay opts its own subtree back in for as long as it is open.
+ * `pointerEvents="box-none"` on the layer keeps the whole app tappable while
+ * nothing is up; each overlay opts its own subtree back in for as long as it is
+ * open. It must be `box-none`, never `none`: unlike CSS, React Native's
+ * `pointerEvents="none"` disables touches for the view AND every descendant, and
+ * a child cannot opt back in with `auto`. With `none` here the drawer slid out
+ * but swallowed nothing — rows, the scrim and the scroll were all dead, and the
+ * panel sat stuck open over the feed.
  */
 export function OverlayLayer({ children }: { children: ReactNode }) {
   return (
-    <View pointerEvents="none" style={styles.layer}>
+    <View pointerEvents="box-none" style={styles.layer}>
       {children}
     </View>
   );

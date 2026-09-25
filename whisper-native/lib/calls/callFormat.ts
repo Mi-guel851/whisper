@@ -95,7 +95,9 @@ export function describeCallEntry(
   }
   if (entry.status === "answered" || entry.status === "completed") {
     return {
-      label: `Voice call${duration ? ` · ${duration}` : ""}`,
+      /* WhatsApp's wording: which way the call went; the duration is shown
+         beside the time in the row's meta line. */
+      label: direction === "outgoing" ? "Outgoing voice call" : "Incoming voice call",
       direction,
       tone: "accent",
       duration,
@@ -118,7 +120,7 @@ export function describeCallEntry(
   }
   if (entry.status === "declined") {
     return {
-      label: direction === "outgoing" ? "Call declined" : "Declined a call",
+      label: direction === "outgoing" ? "Call declined" : "Declined voice call",
       direction,
       tone: "danger",
       duration: null,
@@ -126,9 +128,15 @@ export function describeCallEntry(
     };
   }
   if (entry.status === "busy") {
-    return { label: "Busy", direction, tone: "neutral", duration: null, stale };
+    return direction === "outgoing"
+      ? { label: "Busy — on another call", direction, tone: "neutral", duration: null, stale }
+      : { label: "Missed voice call", direction, tone: "danger", duration: null, stale };
   }
-  return { label: "Call cancelled", direction, tone: "neutral", duration: null, stale };
+  /* Cancelled before pick-up: the caller cancelled it; for the person it
+     rang, that is a missed call — exactly how WhatsApp logs it. */
+  return direction === "outgoing"
+    ? { label: "Cancelled call", direction, tone: "neutral", duration: null, stale }
+    : { label: "Missed voice call", direction, tone: "danger", duration: null, stale };
 }
 
 /** Whether the viewer may tap "Call back" on this row. */
