@@ -36,6 +36,7 @@ import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
+import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { SearchField } from "@/components/Input";
@@ -201,14 +202,29 @@ export default function Feed() {
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
-  /* The X-style drawer the avatar opens: the feed's own question + spotlight are
-     passed straight in, so nothing refetches on open. The dot shows while the
-     Daily Question is still unanswered and out of sight. */
+  /* The drawer the avatar opens: the feed's own question + spotlight are passed
+     straight in, so nothing refetches on open. */
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [homeOpen, setHomeOpen] = useState(false);
-  const [questionAnswered, setQuestionAnswered] = useState(false);
-  const questionAnsweredUser = useRef<string | null>(null);
-  const discoveryDot = Boolean(spotlight) || !questionAnswered;
+  /* The web's `answeredToday`: whether this user has already answered today's
+     question, so the drawer button only carries a dot while there is genuinely
+     something new behind it. Derived from what is already loaded — no extra
+     query — by looking for one of their own posts on today's question topic
+     since the question rolled over at 00:00 UTC. An answer is in `posts` as
+     soon as it is published (`subscribeOwnPosts`). */
+  const answeredToday = useMemo(() => {
+    if (!userId) return false;
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const cutoff = dayStart.getTime();
+    return posts.some(
+      (post) =>
+        post.author_id === userId &&
+        post.topic === "question" &&
+        new Date(post.created_at).getTime() >= cutoff
+    );
+  }, [posts, userId]);
+  const discoveryDot = Boolean(spotlight) || !answeredToday;
 
   const reducedMotion = useReducedMotion();
   // The web's `FeedFab hidden={drawerOpen}`: the compose button steps out of
@@ -225,30 +241,6 @@ export default function Feed() {
     opacity: 1 - fabHidden.value,
     transform: [{ scale: 1 - 0.15 * fabHidden.value }],
   }));
-
-  useEffect(() => {
-    if (questionAnsweredUser.current !== userId) {
-      questionAnsweredUser.current = userId;
-      setQuestionAnswered(false);
-    }
-    if (!userId) return;
-
-    const dayStart = new Date();
-    dayStart.setUTCHours(0, 0, 0, 0);
-    const cutoff = dayStart.getTime();
-    if (posts.some(
-      (post) =>
-        post.author_id === userId &&
-        post.topic === "question" &&
-        new Date(post.created_at).getTime() >= cutoff
-    )) {
-      setQuestionAnswered(true);
-    }
-  }, [posts, userId]);
-
-  const markQuestionAnswered = useCallback(() => {
-    if (userId) setQuestionAnswered(true);
-  }, [userId]);
 
   const query = useMemo(() => ({ sort, topic, search: search.trim() }), [sort, topic, search]);
   const filtering = Boolean(topic || search.trim());
@@ -323,6 +315,17 @@ export default function Feed() {
     focusRetries.current = 0;
     requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
   }, [focusTarget, posts]);
+
+  // A whisper the user just published goes first in the timeline, where the
+  // web's composer puts it. No scroll: the web leaves the reader where they are.
+  useEffect(
+    () =>
+      subscribeOwnPosts((post) => {
+        applyRows([post], false, true);
+        void markSaved([post]);
+      }),
+    [applyRows, markSaved],
+  );
 
   const load = useCallback(async (options: { reset?: boolean } = {}) => {
     const reset = options.reset ?? true;
@@ -749,7 +752,6 @@ export default function Feed() {
         userId={userId}
         question={dailyQuestion}
         spotlight={spotlight}
-        onAnswerQuestion={markQuestionAnswered}
         onOpenPost={focusPost}
       />
 

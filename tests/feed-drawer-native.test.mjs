@@ -344,6 +344,30 @@ ok(
   /className="feed-drawer-scrim"\s+initial=\{\{ opacity: 0 \}\}\s+animate=\{\{ opacity: 1 \}\}\s+exit=\{\{ opacity: 0 \}\}\s+transition=\{tween\.base\}\s+onClick=\{onClose\}\s+\/>/.test(webDrawer) &&
     /accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s*>\s*<Pressable style=\{StyleSheet\.absoluteFill\} onPress=\{requestClose\} accessible=\{false\} \/>/.test(nativeDrawer),
 );
+const nativeCompose = read("whisper-native/app/create-whisper.tsx");
+const answeredRule = (src, me) =>
+  new RegExp(
+    `if \\(!${me}\\) return false;\\s*const dayStart = new Date\\(\\);\\s*dayStart\\.setUTCHours\\(0, 0, 0, 0\\);\\s*const cutoff = dayStart\\.getTime\\(\\);\\s*` +
+      `return posts\\.some\\(\\s*\\(post\\) =>\\s*post\\.author_id === ${me} &&\\s*post\\.topic === "question" &&\\s*new Date\\(post\\.created_at\\)\\.getTime\\(\\) >= cutoff\\s*\\);`,
+  ).test(src);
+ok(
+  "the drawer button's dot is the web's answeredToday, worked out from the loaded posts",
+  answeredRule(webPage, "myId") && answeredRule(nativeFeed, "userId") &&
+    /hasDiscovery=\{Boolean\(spotlight\) \|\| !answeredToday\}/.test(webPage) &&
+    /const discoveryDot = Boolean\(spotlight\) \|\| !answeredToday;/.test(nativeFeed) &&
+    !/markQuestionAnswered|onAnswerQuestion=\{/.test(nativeFeed),
+);
+ok(
+  "a published whisper goes first in the timeline, as the web's composer puts it",
+  /setRootOrder\(\(current\) => \[tempIdValue, \.\.\.current\]\);/.test(webPage) &&
+    /if \(!isReply && result\.post\) emitOwnPost\(sanitizePost\(result\.post\)\);/.test(nativeCompose) &&
+    /subscribeOwnPosts\(\(post\) => \{\s*applyRows\(\[post\], false, true\);/.test(nativeFeed),
+);
+ok(
+  "a fresh row is kept the way the web's sanitize keeps it",
+  /delete copy\.image_path;\s*copy\.has_image = row\.has_image \?\? Boolean\(row\.image_preview\);/.test(webPage) &&
+    /delete copy\.image_path;\s*copy\.has_image = row\.has_image \?\? Boolean\(row\.image_preview\);/.test(nativeFeedLib),
+);
 ok("no compose button, close button or title in the native drawer", !/Write a whisper/.test(nativeDrawer) && !/name="x"|"close"/i.test(nativeDrawer) && !/Ionicons/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */
