@@ -25,15 +25,17 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
 import * as Clipboard from "expo-clipboard";
 
-import { Avatar } from "@/components/Avatar";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
+import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
+import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { SearchField } from "@/components/Input";
@@ -42,7 +44,6 @@ import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { refreshBadges, watchBadges } from "@/lib/badges";
-import { fetchProfile } from "@/lib/profile";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import {
@@ -78,6 +79,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
+import { useReducedMotion } from "@/components/ui/useReducedMotion";
 
 /**
  * WHISPER NATIVE 3.0 — Feed Screen Premium Rebuild
@@ -197,7 +199,6 @@ export default function Feed() {
   const [balance, setBalance] = useState<number | null>(null);
 
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
-  const [profile, setProfile] = useState<{ display_name: string | null; username: string | null; avatar_url?: string | null } | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
   /* The X-style drawer the avatar opens: the feed's own question + spotlight are
@@ -208,6 +209,22 @@ export default function Feed() {
   const [questionAnswered, setQuestionAnswered] = useState(false);
   const questionAnsweredUser = useRef<string | null>(null);
   const discoveryDot = Boolean(spotlight) || !questionAnswered;
+
+  const reducedMotion = useReducedMotion();
+  // The web's `FeedFab hidden={drawerOpen}`: the compose button steps out of
+  // the way (fade, 0.85 scale, `spring.snappy`) while the drawer is up, rather
+  // than sitting dimmed under the scrim.
+  const fabHidden = useSharedValue(0);
+  useEffect(() => {
+    const target = drawerVisible ? 1 : 0;
+    fabHidden.value = reducedMotion
+      ? withTiming(target, { duration: 120, easing: Easing.bezier(0.42, 0, 0.58, 1) })
+      : withSpring(target, { stiffness: 520, damping: 34, mass: 0.7 });
+  }, [drawerVisible, reducedMotion, fabHidden]);
+  const fabStyle = useAnimatedStyle(() => ({
+    opacity: 1 - fabHidden.value,
+    transform: [{ scale: 1 - 0.15 * fabHidden.value }],
+  }));
 
   useEffect(() => {
     if (questionAnsweredUser.current !== userId) {
@@ -237,12 +254,12 @@ export default function Feed() {
   const filtering = Boolean(topic || search.trim());
   const postsRef = useRef<FeedPost[]>([]);
 
-  const applyRows = useCallback((rows: FeedPost[], reset: boolean) => {
+  const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;
     const seen = new Set(base.map((post) => post.id));
     const fresh = rows.filter((row) => !seen.has(row.id));
     if (fresh.length === 0 && !reset) return;
-    const next = [...base, ...fresh];
+    const next = prepend ? [...fresh, ...base] : [...base, ...fresh];
     postsRef.current = next;
     setPosts(next);
     if (fresh.length === 0) return;
@@ -268,6 +285,44 @@ export default function Feed() {
       });
     })();
   }, [markReposts, seed, userId]);
+
+  /*
+   * The web's `focusPost`, behind the drawer's Whisper of the day and Surprise
+   * me: brings the post into the timeline — at the top, if it is not loaded
+   * yet — centres it, and marks it (`PostHighlight`) for 2.6s.
+   */
+  const listRef = useRef<FlatList<FeedPost>>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
+  const focusRetries = useRef(0);
+
+  // The highlight is a one-shot, not a state a post stays in.
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+
+  const focusPost = useCallback((post: FeedPost) => {
+    // A reply has no row of its own in the timeline; its thread screen shows it in context.
+    if (post.parent_post_id) {
+      router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+      return;
+    }
+    applyRows([post], false, true);
+    void markSaved([post]);
+    setHighlight(post.id);
+    setFocusTarget({ id: post.id });
+  }, [applyRows, markSaved]);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    const index = posts.findIndex((post) => post.id === focusTarget.id);
+    if (index < 0) return;
+    setFocusTarget(null);
+    focusRetries.current = 0;
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
+  }, [focusTarget, posts]);
 
   const load = useCallback(async (options: { reset?: boolean } = {}) => {
     const reset = options.reset ?? true;
@@ -316,13 +371,6 @@ export default function Feed() {
     if (userId) {
       void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       void refreshBadges(userId);
-      void fetchProfile(userId).then((row) =>
-        setProfile(
-          row
-            ? { display_name: row.display_name, username: row.username, avatar_url: row.avatar_url }
-            : null
-        )
-      );
     }
   }, [userId]));
 
@@ -431,32 +479,13 @@ export default function Feed() {
       style={[styles.header, { paddingTop: insets.top }]}
     >
       <View style={styles.headerTop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open your profile menu"
-          onPress={() => {
-            vibrate("tap");
-            setDrawerVisible(true);
-          }}
-          hitSlop={8}
-          style={({ pressed }) => [styles.avatarTrigger, pressed && { opacity: 0.75 }]}
-        >
-          {/* Web `.feed-topbar-account-avatar`: the glyph and the dot hang off
-              the 32pt avatar itself — half off its bottom-right corner — not off
-              the larger 44pt touch target around it. */}
-          <View style={styles.avatarAnchor}>
-            <Avatar
-              authorId={userId ?? undefined}
-              size={32}
-              imageUrl={profile?.avatar_url ?? undefined}
-              ring
-            />
-            <View pointerEvents="none" style={styles.avatarGlyph}>
-              <Ionicons name="menu" size={9} color={COLORS.contrast} />
-            </View>
-            {discoveryDot ? <View pointerEvents="none" style={styles.avatarDot} /> : null}
-          </View>
-        </Pressable>
+        {/* The web `FeedTopBar` account button: the same face the drawer opens on. */}
+        <FeedDrawerButton
+          userId={userId}
+          hasDiscovery={discoveryDot}
+          onPress={() => setDrawerVisible(true)}
+          style={styles.drawerButton}
+        />
 
         <View pointerEvents="none" style={styles.headerMark}>
           <GhostMark size={26} />
@@ -554,8 +583,16 @@ export default function Feed() {
       <View style={styles.frameHost}>
       <View style={styles.frame}>
       <FlatList
+        ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Not laid out yet: get close, then land on it once it has rendered.
+          listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });
+          if (focusRetries.current >= 2) return;
+          focusRetries.current += 1;
+          setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }), 250);
+        }}
         stickyHeaderIndices={[0]}
         ListHeaderComponent={<View style={styles.stickyHeader}>{header}</View>}
         contentContainerStyle={[styles.listContent, !posts.length && styles.emptyListContent]}
@@ -592,6 +629,7 @@ export default function Feed() {
                 if (quoted) openQuote(quoted);
               }}
               isRoot
+              highlight={highlight === item.id}
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
@@ -635,6 +673,7 @@ export default function Feed() {
                   onOpenMenu={() => setMenuPost(reply)}
                   saved={savesAvailable ? Boolean(savedIds[reply.id]) : null}
                   onToggleSave={() => void toggleSaved(reply)}
+                  highlight={highlight === reply.id}
                 />
               </View>
             ))}
@@ -692,7 +731,7 @@ export default function Feed() {
         onEndReached={() => { if (!loadingMore && hasMore && !loading && posts.length > 0) { setLoadingMore(true); void load({ reset: false }); } }}
       />
 
-      <View style={styles.fabContainer}>
+      <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
           <BlurView intensity={70} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.fabBlur}>
             <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
@@ -700,7 +739,7 @@ export default function Feed() {
             </LinearGradient>
           </BlurView>
         </Pressable>
-      </View>
+      </Animated.View>
       </View>
       </View>
 
@@ -711,6 +750,7 @@ export default function Feed() {
         question={dailyQuestion}
         spotlight={spotlight}
         onAnswerQuestion={markQuestionAnswered}
+        onOpenPost={focusPost}
       />
 
       <FeedPostMenuSheet
@@ -874,40 +914,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
   },
-  avatarTrigger: {
-    width: 44,
-    height: 44,
-    marginLeft: -6,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-    zIndex: 2,
-  },
-  avatarAnchor: { width: 32, height: 32, position: "relative" },
-  avatarGlyph: {
-    position: "absolute",
-    right: -2,
-    bottom: -2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.text,
-    borderWidth: 1.5,
-    borderColor: COLORS.background,
-  },
-  avatarDot: {
-    position: "absolute",
-    top: -1,
-    right: -1,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.pink,
-    borderWidth: 2,
-    borderColor: COLORS.background,
-  },
+  drawerButton: { zIndex: 2 },
   headerMark: {
     position: "absolute",
     left: "50%",

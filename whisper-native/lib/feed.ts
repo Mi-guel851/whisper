@@ -543,6 +543,17 @@ export function stripLinks(value: string): string {
     .trim();
 }
 
+/**
+ * A post body as one line of plain text, cut to `limit` characters with an
+ * ellipsis. Mirrors `shareExcerpt` in the web app's lib/feed.ts — the feed
+ * drawer's "Whisper of the day" quotes the post through it on both.
+ */
+export function shareExcerpt(body: string, limit = 160): string {
+  const clean = stripLinks(body).replace(/\s+/g, " ").trim();
+  if (clean.length <= limit) return clean;
+  return `${clean.slice(0, limit - 1).trimEnd()}…`;
+}
+
 /* --------------------------------------------------------------------------
  * Saved posts
  *
@@ -669,6 +680,29 @@ export async function fetchSpotlight(): Promise<FeedPost | null> {
   const { data, error } = await supabase.rpc("public_feed_spotlight");
   if (error) {
     if (isMissingSchema(error)) spotlightAvailable = false;
+    return null;
+  }
+  const rows = (data || []) as FeedPost[];
+  return rows[0] ?? null;
+}
+
+let randomAvailable: boolean | null = null;
+
+/**
+ * Surprise Me — the web's `fetchRandomPost` (lib/feedApi.ts): one post at
+ * random from the live feed, by the same `public_feed_random` RPC.
+ *
+ * `exclude` is everything already served this session, so pressing the button
+ * repeatedly walks the feed rather than circling three posts. Null means there
+ * is nothing left, and the caller resets the exclusion list.
+ */
+export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | null> {
+  if (randomAvailable === false) return null;
+
+  const { data, error } = await supabase.rpc("public_feed_random", { p_exclude: exclude });
+  if (error) {
+    if (isMissingSchema(error)) randomAvailable = false;
+    else console.warn("Random whisper failed:", error.message);
     return null;
   }
   const rows = (data || []) as FeedPost[];
