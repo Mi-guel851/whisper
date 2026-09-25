@@ -35,6 +35,7 @@ import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
+import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { SearchField } from "@/components/Input";
@@ -253,12 +254,12 @@ export default function Feed() {
   const filtering = Boolean(topic || search.trim());
   const postsRef = useRef<FeedPost[]>([]);
 
-  const applyRows = useCallback((rows: FeedPost[], reset: boolean) => {
+  const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;
     const seen = new Set(base.map((post) => post.id));
     const fresh = rows.filter((row) => !seen.has(row.id));
     if (fresh.length === 0 && !reset) return;
-    const next = [...base, ...fresh];
+    const next = prepend ? [...fresh, ...base] : [...base, ...fresh];
     postsRef.current = next;
     setPosts(next);
     if (fresh.length === 0) return;
@@ -284,6 +285,44 @@ export default function Feed() {
       });
     })();
   }, [markReposts, seed, userId]);
+
+  /*
+   * The web's `focusPost`, behind the drawer's Whisper of the day and Surprise
+   * me: brings the post into the timeline — at the top, if it is not loaded
+   * yet — centres it, and marks it (`PostHighlight`) for 2.6s.
+   */
+  const listRef = useRef<FlatList<FeedPost>>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
+  const focusRetries = useRef(0);
+
+  // The highlight is a one-shot, not a state a post stays in.
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+
+  const focusPost = useCallback((post: FeedPost) => {
+    // A reply has no row of its own in the timeline; its thread screen shows it in context.
+    if (post.parent_post_id) {
+      router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+      return;
+    }
+    applyRows([post], false, true);
+    void markSaved([post]);
+    setHighlight(post.id);
+    setFocusTarget({ id: post.id });
+  }, [applyRows, markSaved]);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    const index = posts.findIndex((post) => post.id === focusTarget.id);
+    if (index < 0) return;
+    setFocusTarget(null);
+    focusRetries.current = 0;
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
+  }, [focusTarget, posts]);
 
   const load = useCallback(async (options: { reset?: boolean } = {}) => {
     const reset = options.reset ?? true;
@@ -544,8 +583,16 @@ export default function Feed() {
       <View style={styles.frameHost}>
       <View style={styles.frame}>
       <FlatList
+        ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Not laid out yet: get close, then land on it once it has rendered.
+          listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });
+          if (focusRetries.current >= 2) return;
+          focusRetries.current += 1;
+          setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }), 250);
+        }}
         stickyHeaderIndices={[0]}
         ListHeaderComponent={<View style={styles.stickyHeader}>{header}</View>}
         contentContainerStyle={[styles.listContent, !posts.length && styles.emptyListContent]}
@@ -582,6 +629,7 @@ export default function Feed() {
                 if (quoted) openQuote(quoted);
               }}
               isRoot
+              highlight={highlight === item.id}
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
@@ -625,6 +673,7 @@ export default function Feed() {
                   onOpenMenu={() => setMenuPost(reply)}
                   saved={savesAvailable ? Boolean(savedIds[reply.id]) : null}
                   onToggleSave={() => void toggleSaved(reply)}
+                  highlight={highlight === reply.id}
                 />
               </View>
             ))}
@@ -701,6 +750,7 @@ export default function Feed() {
         question={dailyQuestion}
         spotlight={spotlight}
         onAnswerQuestion={markQuestionAnswered}
+        onOpenPost={focusPost}
       />
 
       <FeedPostMenuSheet

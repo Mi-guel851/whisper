@@ -18,8 +18,10 @@
  *   5. every Lucide glyph the port draws is lucide-react's own path data;
  *   6. the motion constants — spring.gentle, the drag elastic and dismiss
  *      thresholds, spring.bouncy for the die — match;
- *   7. the copy matches, and nothing the web drawer does not have (a title, a
- *      close button, the compose button) has crept back in;
+ *   7. the copy matches, nothing the web drawer does not have (a title, a
+ *      close button, the compose button) has crept back in, Surprise me draws
+ *      from the same pool the same way, and Whisper of the day and Surprise
+ *      me put the reader on the post in the feed with the web's highlight;
  *   8. the button that opens the drawer is the web top bar's account button:
  *      the same generated avatar and ring, glyph, dot, size and press.
  */
@@ -294,6 +296,44 @@ ok(`"Today's question" on both`, /Today&apos;s question/.test(webDiscovery) && /
 for (const text of ["Start a poll", "Ask the feed to pick a side", "Create official post", "Publish an announcement as Whisper", "Creator"]) {
   ok(`"${text}" on both`, webDrawer.includes(text) && nativeDrawer.includes(text));
 }
+const webPage = read("app/public-feed/page.tsx");
+const webFeedApi = read("lib/feedApi.ts");
+const nativeFeedLib = read("whisper-native/lib/feed.ts");
+ok(
+  "Surprise me: the web's public_feed_random pool, skipping what this session has seen",
+  /supabase\.rpc\("public_feed_random", \{ p_exclude: exclude \}\)/.test(webFeedApi) &&
+    /supabase\.rpc\("public_feed_random", \{ p_exclude: exclude \}\)/.test(nativeFeedLib) &&
+    /fetchRandomPost\(seenRandom\.current\)/.test(webPage) && /fetchRandomPost\(seenRandom\.current\)/.test(nativeDrawer) &&
+    /seenRandom\.current = \[\];/.test(nativeDrawer),
+);
+ok(
+  "Surprise me: the web's empty-state message",
+  /showToast\("Nothing new to surprise you with yet\."\)/.test(webPage) && /showToast\("Nothing new to surprise you with yet\."\)/.test(nativeDrawer),
+);
+const nativeHighlight = read("whisper-native/components/feed/PostHighlight.tsx");
+ok(
+  "Whisper of the day and Surprise me hand their post to the feed, as the web's focusPost does",
+  /onOpenSpotlight=\{\(post\) => void focusPost\(post\.id, post\)\}/.test(webPage) && /await focusPost\(row\.id, row\)/.test(webPage) &&
+    /onOpenPost=\{focusPost\}/.test(nativeFeed) && /requestClose\(\);\s*showPost\(post\);/.test(nativeDrawer) && /showPost\(row\);/.test(nativeDrawer) &&
+    /applyRows\(\[post\], false, true\)/.test(nativeFeed) && /scrollToIndex\(\{ index, viewPosition: 0\.5, animated: true \}\)/.test(nativeFeed),
+);
+const highlightRule = cssBlock(".feed-post.is-highlighted");
+const highlightKeys = css.match(/@keyframes feedHighlight \{([\s\S]*?)\n\}/)[1];
+ok(
+  "the post's highlight: --radius-lg, a 3px inset purple bar, 20% → 14% at 70% → clear over 2.6s, ease-soft",
+  /border-radius: var\(--radius-lg\);/.test(highlightRule) && /box-shadow: inset 3px 0 0 var\(--theme-accent-purple\);/.test(highlightRule) &&
+    /animation: feedHighlight 2\.6s var\(--ease-soft\) forwards;/.test(highlightRule) &&
+    /0%\s+\{ background: color-mix\(in srgb, var\(--theme-accent-purple\) 20%, transparent\); \}/.test(highlightKeys) &&
+    /70%\s+\{ background: color-mix\(in srgb, var\(--theme-accent-purple\) 14%, transparent\); \}/.test(highlightKeys) &&
+    /100%\s+\{ background: transparent; \}/.test(highlightKeys) &&
+    /--radius-lg:\s+1rem;/.test(css) && /HIGHLIGHT_RADIUS = 16;/.test(nativeHighlight) && /const BAR = 3;/.test(nativeHighlight) &&
+    /HIGHLIGHT_MS = 2600;/.test(nativeHighlight) && /useSharedValue\(reducedMotion \? 0 : 0\.2\)/.test(nativeHighlight) &&
+    /withTiming\(0\.14, \{ duration: HIGHLIGHT_MS \* 0\.7, easing: EASE_SOFT \}\)/.test(nativeHighlight) &&
+    /withTiming\(0, \{ duration: HIGHLIGHT_MS \* 0\.3, easing: EASE_SOFT \}\)/.test(nativeHighlight) &&
+    /Easing\.bezier\(0\.65, 0, 0\.35, 1\)/.test(nativeHighlight) && /--ease-soft:\s+cubic-bezier\(0\.65, 0, 0\.35, 1\)/.test(css) &&
+    /backgroundColor: t\.purple/.test(nativeHighlight),
+);
+ok("the highlight clears after 2.6s on both", /setTimeout\(\(\) => setHighlight\(null\), 2600\)/.test(webPage) && /setTimeout\(\(\) => setHighlight\(null\), HIGHLIGHT_MS\)/.test(nativeFeed));
 ok("no compose button, close button or title in the native drawer", !/Write a whisper/.test(nativeDrawer) && !/name="x"|"close"/i.test(nativeDrawer) && !/Ionicons/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */

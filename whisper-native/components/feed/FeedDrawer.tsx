@@ -18,7 +18,7 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { fetchWallet } from "@/lib/coins";
 import { checkCreatorAccess } from "@/lib/creator";
-import { FEED_PAGE_SIZE, fetchFeedPage } from "@/lib/feed";
+import { fetchRandomPost } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { fetchProfile } from "@/lib/profile";
@@ -131,6 +131,7 @@ export function FeedDrawer({
   question,
   spotlight,
   onAnswerQuestion,
+  onOpenPost,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -138,6 +139,12 @@ export function FeedDrawer({
   question: string;
   spotlight: FeedPost | null;
   onAnswerQuestion?: () => void;
+  /**
+   * Whisper of the day and Surprise me hand their post here — the web's
+   * `focusPost`, which scrolls the feed to it and marks it. Without one, the
+   * post opens on its own screen.
+   */
+  onOpenPost?: (post: FeedPost) => void;
 }) {
   const styles = useStyles(makeStyles);
   const t = drawerTokens();
@@ -161,12 +168,22 @@ export function FeedDrawer({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const requestClose = useCallback(() => onCloseRef.current(), []);
+  const onOpenPostRef = useRef(onOpenPost);
+  onOpenPostRef.current = onOpenPost;
+  /** The drawer closes as the feed moves to the post underneath it, as on the web. */
+  const showPost = useCallback((post: FeedPost) => {
+    const open = onOpenPostRef.current;
+    if (open) open(post);
+    else router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+  }, []);
 
   const [handle, setHandle] = useState<string | null>(null);
   const [coins, setCoins] = useState<number | null>(null);
   const [creator, setCreator] = useState(false);
   const [surprising, setSurprising] = useState(false);
   const surprisingRef = useRef(false);
+  /** Every post Surprise me has served while the feed is open — the web's `seenRandom`. */
+  const seenRandom = useRef<string[]>([]);
   const name = useAnonName(userId);
 
   const entered = useRef(false);
@@ -253,9 +270,9 @@ export function FeedDrawer({
     (post: FeedPost) => {
       vibrate("tap");
       requestClose();
-      requestAnimationFrame(() => router.push({ pathname: "/whisper-detail", params: { postId: post.id } }));
+      showPost(post);
     },
-    [requestClose],
+    [requestClose, showPost],
   );
 
   const startPoll = useCallback(() => {
@@ -265,8 +282,10 @@ export function FeedDrawer({
   }, [requestClose]);
 
   /**
-   * The web closes the drawer first and lets the feed find the whisper; the
-   * spinner only shows if the drawer is reopened before one turns up.
+   * The web's `surprise`: the drawer closes first and the whisper is found
+   * behind it — the spinner only shows if the drawer is reopened before one
+   * turns up. Picks with the web's `fetchRandomPost`, never serving the same
+   * post twice until every one has been seen, then starting a second lap.
    */
   const surprise = useCallback(async () => {
     if (surprisingRef.current) return;
@@ -275,24 +294,23 @@ export function FeedDrawer({
     surprisingRef.current = true;
     setSurprising(true);
     try {
-      const page = await fetchFeedPage(
-        { sort: "for_you", topic: null, search: "" },
-        Math.floor(Math.random() * 4) * FEED_PAGE_SIZE,
-      );
-      const rows = page.rows.filter((row) => !row.parent_post_id);
-      const pick = rows.length > 0 ? rows[Math.floor(Math.random() * rows.length)] : null;
-      if (!pick) {
-        showToast("Nothing to surprise you with yet.", { variant: "subtle" });
+      let row = await fetchRandomPost(seenRandom.current);
+      // Seen everything: clearing the list is the difference between the button going dead and a second lap.
+      if (!row && seenRandom.current.length) {
+        seenRandom.current = [];
+        row = await fetchRandomPost([]);
+      }
+      if (!row) {
+        showToast("Nothing new to surprise you with yet.");
         return;
       }
-      router.push({ pathname: "/whisper-detail", params: { postId: pick.id } });
-    } catch {
-      showToast("Couldn't find a whisper right now.", { variant: "error" });
+      seenRandom.current = [...seenRandom.current, row.id];
+      showPost(row);
     } finally {
       surprisingRef.current = false;
       setSurprising(false);
     }
-  }, [requestClose, showToast]);
+  }, [requestClose, showPost, showToast]);
   const onSurprise = useCallback(() => void surprise(), [surprise]);
 
   const pan = useMemo(

@@ -686,6 +686,29 @@ export async function fetchSpotlight(): Promise<FeedPost | null> {
   return rows[0] ?? null;
 }
 
+let randomAvailable: boolean | null = null;
+
+/**
+ * Surprise Me — the web's `fetchRandomPost` (lib/feedApi.ts): one post at
+ * random from the live feed, by the same `public_feed_random` RPC.
+ *
+ * `exclude` is everything already served this session, so pressing the button
+ * repeatedly walks the feed rather than circling three posts. Null means there
+ * is nothing left, and the caller resets the exclusion list.
+ */
+export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | null> {
+  if (randomAvailable === false) return null;
+
+  const { data, error } = await supabase.rpc("public_feed_random", { p_exclude: exclude });
+  if (error) {
+    if (isMissingSchema(error)) randomAvailable = false;
+    else console.warn("Random whisper failed:", error.message);
+    return null;
+  }
+  const rows = (data || []) as FeedPost[];
+  return rows[0] ?? null;
+}
+
 
 export const OFFICIAL_IDENTITY = {
   name: "Whisper",
