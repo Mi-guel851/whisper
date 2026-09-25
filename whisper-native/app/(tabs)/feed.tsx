@@ -31,10 +31,10 @@ import Animated, {
 
 import * as Clipboard from "expo-clipboard";
 
-import { Avatar } from "@/components/Avatar";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
+import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { SearchField } from "@/components/Input";
@@ -43,7 +43,6 @@ import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { refreshBadges, watchBadges } from "@/lib/badges";
-import { fetchProfile } from "@/lib/profile";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import {
@@ -199,7 +198,6 @@ export default function Feed() {
   const [balance, setBalance] = useState<number | null>(null);
 
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
-  const [profile, setProfile] = useState<{ display_name: string | null; username: string | null; avatar_url?: string | null } | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
   /* The X-style drawer the avatar opens: the feed's own question + spotlight are
@@ -334,13 +332,6 @@ export default function Feed() {
     if (userId) {
       void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       void refreshBadges(userId);
-      void fetchProfile(userId).then((row) =>
-        setProfile(
-          row
-            ? { display_name: row.display_name, username: row.username, avatar_url: row.avatar_url }
-            : null
-        )
-      );
     }
   }, [userId]));
 
@@ -449,32 +440,13 @@ export default function Feed() {
       style={[styles.header, { paddingTop: insets.top }]}
     >
       <View style={styles.headerTop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open your profile menu"
-          onPress={() => {
-            vibrate("tap");
-            setDrawerVisible(true);
-          }}
-          hitSlop={8}
-          style={({ pressed }) => [styles.avatarTrigger, pressed && { opacity: 0.75 }]}
-        >
-          {/* Web `.feed-topbar-account-avatar`: the glyph and the dot hang off
-              the 32pt avatar itself — half off its bottom-right corner — not off
-              the larger 44pt touch target around it. */}
-          <View style={styles.avatarAnchor}>
-            <Avatar
-              authorId={userId ?? undefined}
-              size={32}
-              imageUrl={profile?.avatar_url ?? undefined}
-              ring
-            />
-            <View pointerEvents="none" style={styles.avatarGlyph}>
-              <Ionicons name="menu" size={9} color={COLORS.contrast} />
-            </View>
-            {discoveryDot ? <View pointerEvents="none" style={styles.avatarDot} /> : null}
-          </View>
-        </Pressable>
+        {/* The web `FeedTopBar` account button: the same face the drawer opens on. */}
+        <FeedDrawerButton
+          userId={userId}
+          hasDiscovery={discoveryDot}
+          onPress={() => setDrawerVisible(true)}
+          style={styles.drawerButton}
+        />
 
         <View pointerEvents="none" style={styles.headerMark}>
           <GhostMark size={26} />
@@ -892,40 +864,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
   },
-  avatarTrigger: {
-    width: 44,
-    height: 44,
-    marginLeft: -6,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-    zIndex: 2,
-  },
-  avatarAnchor: { width: 32, height: 32, position: "relative" },
-  avatarGlyph: {
-    position: "absolute",
-    right: -2,
-    bottom: -2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.text,
-    borderWidth: 1.5,
-    borderColor: COLORS.background,
-  },
-  avatarDot: {
-    position: "absolute",
-    top: -1,
-    right: -1,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.pink,
-    borderWidth: 2,
-    borderColor: COLORS.background,
-  },
+  drawerButton: { zIndex: 2 },
   headerMark: {
     position: "absolute",
     left: "50%",

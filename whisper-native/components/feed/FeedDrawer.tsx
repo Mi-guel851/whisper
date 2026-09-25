@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -21,7 +20,7 @@ import { fetchWallet } from "@/lib/coins";
 import { checkCreatorAccess } from "@/lib/creator";
 import { FEED_PAGE_SIZE, fetchFeedPage } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
-import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
+import { useAnonName } from "@/lib/identity";
 import { fetchProfile } from "@/lib/profile";
 import { useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -35,9 +34,9 @@ import {
   DRAWER_SCRIM,
   EASE_OUT_QUINT,
   drawerTokens,
-  snapBorder,
   type DrawerTokens,
 } from "./drawerTokens";
+import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
 
 /**
@@ -121,9 +120,6 @@ const DISMISS_VELOCITY = 420;
  * line's centre, where a flex row would put it.
  */
 const BADGE_BASELINE_NUDGE = Platform.select({ ios: 1.5, default: 1.2 });
-
-/** The face inside the ring: 45px less the image's snapped 1.5px border on each side. */
-const AVATAR_FACE = 45 - 2 * snapBorder(1.5);
 
 /** `0 1px 6px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)`. */
 const badgeGlow = (tokens: DrawerTokens) => [{ x: 0, y: 1, blur: 6, color: tokens.purple, opacity: 0.35 }];
@@ -381,7 +377,7 @@ export function FeedDrawer({
                     style={styles.identity}
                     testID="identity"
                   >
-                    <DrawerAvatar userId={userId} tokens={t} />
+                    <FeedAvatar userId={userId} size={48} tokens={t} testID="avatar" />
                     <View style={styles.names}>
                       <View style={styles.nameLine} testID="name">
                         <DrawerText style={styles.name} numberOfLines={1} testID="nameText">
@@ -509,37 +505,6 @@ export function FeedDrawer({
   );
 }
 
-/**
- * `FeedAvatar` at 48: a 1.5px ring of the accent gradient (140deg), a 1.5px
- * gap in the card colour, and the user's generated face — the same DiceBear
- * style and seed the site picks for them.
- */
-function DrawerAvatar({ userId, tokens }: { userId: string | null; tokens: DrawerTokens }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.avatar} testID="avatar">
-      {/* `box-shadow: var(--elev-1)` */}
-      <CssBoxShadow shadows={tokens.elev1} width={48} height={48} radius={24} />
-      <CssLinearGradient
-        angle={140}
-        radius={24}
-        stops={[
-          { offset: 0, color: tokens.accentFrom },
-          { offset: 1, color: tokens.accentTo },
-        ]}
-      />
-      <View style={styles.avatarGap}>
-        <Image
-          source={{ uri: generatedAvatarUrl(userId ?? "anonymous") }}
-          style={styles.avatarFace}
-          contentFit="cover"
-          accessible={false}
-        />
-      </View>
-    </View>
-  );
-}
-
 /** `<OfficialBadge label="Creator" />`: gradient pill, BadgeCheck at stroke 2.6. */
 function CreatorBadge({ tokens }: { tokens: DrawerTokens }) {
   const styles = useStyles(makeStyles);
@@ -656,21 +621,6 @@ const makeStyles = () => {
       padding: 8,
       borderRadius: 24,
     },
-    avatar: { width: 48, height: 48 },
-    // The ring is the span's 1.5px padding (not snapped); the gap is the image's
-    // 1.5px border in the card colour (snapped like any border).
-    avatarGap: {
-      position: "absolute",
-      left: 1.5,
-      top: 1.5,
-      width: 45,
-      height: 45,
-      borderRadius: 22.5,
-      backgroundColor: t.card,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    avatarFace: { width: AVATAR_FACE, height: AVATAR_FACE, borderRadius: AVATAR_FACE / 2 },
     // `.feed-drawer-names`
     names: { flexShrink: 1, minWidth: 0, gap: 2 },
     nameLine: { flexDirection: "row", alignItems: "center", minWidth: 0 },

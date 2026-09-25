@@ -1,8 +1,8 @@
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 
 /**
- * The Lucide glyphs the web Discover page and feed drawer import from
- * `lucide-react@1.23`.
+ * The Lucide glyphs the web Discover page, feed drawer and drawer button
+ * import from `lucide-react@1.23`.
  *
  * `Users2`, `HelpCircle`, `Loader2` and `BarChart3` are aliases in that
  * package (`users-round`, `circle-question-mark`, `loader-circle`,
@@ -123,6 +123,11 @@ export const LUCIDE_NODES = {
     ["path", { d: "M9 10h.01" }],
     ["path", { d: "M15 10h.01" }],
     ["path", { d: "M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" }],
+  ],
+  menu: [
+    ["path", { d: "M4 5h16" }],
+    ["path", { d: "M4 12h16" }],
+    ["path", { d: "M4 19h16" }],
   ],
 } as const satisfies Record<string, readonly LucideNode[]>;
 

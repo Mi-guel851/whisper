@@ -19,7 +19,9 @@
  *   6. the motion constants — spring.gentle, the drag elastic and dismiss
  *      thresholds, spring.bouncy for the die — match;
  *   7. the copy matches, and nothing the web drawer does not have (a title, a
- *      close button, the compose button) has crept back in.
+ *      close button, the compose button) has crept back in;
+ *   8. the button that opens the drawer is the web top bar's account button:
+ *      the same generated avatar and ring, glyph, dot, size and press.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -49,6 +51,10 @@ const nativeDiscovery = read("whisper-native/components/feed/FeedDiscovery.tsx")
 const nativeSparks = read("whisper-native/components/feed/FeedQuestionSparks.tsx");
 const nativeTokens = read("whisper-native/components/feed/drawerTokens.ts");
 const nativeLucide = read("whisper-native/components/icons/Lucide.tsx");
+const webTopBar = read("components/feed/FeedTopBar.tsx");
+const nativeButton = read("whisper-native/components/feed/FeedDrawerButton.tsx");
+const nativeAvatar = read("whisper-native/components/feed/FeedAvatar.tsx");
+const nativeFeed = read("whisper-native/app/(tabs)/feed.tsx");
 
 /* --- helpers -------------------------------------------------------------- */
 
@@ -132,6 +138,7 @@ const themes = {
 };
 const TOKEN_VARS = {
   surface: "theme-surface-solid",
+  themeSurface: "theme-surface",
   card: "theme-card",
   border: "theme-border",
   borderStrong: "theme-border-strong",
@@ -288,6 +295,50 @@ for (const text of ["Start a poll", "Ask the feed to pick a side", "Create offic
   ok(`"${text}" on both`, webDrawer.includes(text) && nativeDrawer.includes(text));
 }
 ok("no compose button, close button or title in the native drawer", !/Write a whisper/.test(nativeDrawer) && !/name="x"|"close"/i.test(nativeDrawer) && !/Ionicons/.test(nativeDrawer));
+
+/* ------------------------------------------------------------------------ */
+console.log("the button that opens it");
+
+const account = cssBlock(".feed-topbar-account");
+const glyph = cssBlock(".feed-topbar-account-glyph");
+const dot = cssBlock(".feed-topbar-dot");
+const ring = cssBlock(".feed-avatar-ring");
+const face = cssBlock(".feed-avatar-img");
+ok(
+  "44px square, pulled 6px onto the gutter",
+  /height: 2\.75rem;/.test(account) && /width: 2\.75rem;/.test(account) && /margin-inline-start: -0\.375rem;/.test(account) &&
+    /width: 44,\s*height: 44,\s*marginLeft: -6,/.test(nativeButton),
+);
+ok("pressed, it shrinks to 0.92", /\.feed-topbar-account:active \{ transform: scale\(0\.92\); \}/.test(css) && /pressedScale=\{0\.92\}/.test(nativeButton));
+ok(
+  "the same 32px generated avatar the drawer opens on, never an uploaded picture",
+  /<FeedAvatar authorId=\{authorId\} size=\{32\} \/>/.test(webTopBar) && /<FeedAvatar userId=\{userId\} size=\{32\}/.test(nativeButton) &&
+    /generatedAvatarUrl\(authorId\)/.test(read("components/feed/FeedAvatar.tsx")) && /generatedAvatarUrl\(userId \?\? "anonymous"\)/.test(nativeAvatar) &&
+    !/imageUrl|avatar_url/.test(nativeAvatar + nativeButton),
+);
+ok(
+  "the avatar ring: 1.5px of the 140deg accent, a 1.5px card-coloured gap",
+  /padding: 1\.5px;/.test(ring) && /linear-gradient\(140deg, var\(--theme-accent-from\), var\(--theme-accent-to\)\)/.test(ring) && /box-shadow: var\(--elev-1\)/.test(ring) &&
+    /border: 1\.5px solid var\(--theme-card\)/.test(face) &&
+    /const RING = 1\.5;/.test(nativeAvatar) && /const GAP = snapBorder\(1\.5\);/.test(nativeAvatar) && /angle=\{140\}/.test(nativeAvatar) && /shadows=\{tokens\.elev1\}/.test(nativeAvatar),
+);
+ok(
+  "the menu glyph: lucide Menu at 9px, stroke 3.5, surface on text",
+  /<Menu size=\{9\} strokeWidth=\{3\.5\} \/>/.test(webTopBar) && /name="menu" size=\{9\} strokeWidth=\{3\.5\} color=\{t\.themeSurface\}/.test(nativeButton) &&
+    /background: var\(--theme-text\);/.test(glyph) && /color: var\(--theme-surface\);/.test(glyph) && /backgroundColor: t\.text,/.test(nativeButton),
+);
+ok(
+  "the glyph's badge: 0.875rem at −2px, ringed 1.5px in --theme-surface",
+  /right: -2px;/.test(glyph) && /bottom: -2px;/.test(glyph) && /height: 0\.875rem;/.test(glyph) && /box-shadow: 0 0 0 1\.5px var\(--theme-surface\);/.test(glyph) &&
+    /const GLYPH = 14;/.test(nativeButton) && /const GLYPH_RING = 1\.5;/.test(nativeButton) && /right: -2 - /.test(nativeButton) && /bottom: -2 - /.test(nativeButton),
+);
+ok(
+  "the dot: 0.5rem of pink at −1px, ringed 2px in --theme-surface",
+  /top: -1px;/.test(dot) && /right: -1px;/.test(dot) && /height: 0\.5rem;/.test(dot) && /background: var\(--theme-accent-pink\);/.test(dot) && /box-shadow: 0 0 0 2px var\(--theme-surface\);/.test(dot) &&
+    /const DOT = 8;/.test(nativeButton) && /const DOT_RING = 2;/.test(nativeButton) && /top: -1 - DOT_RING,/.test(nativeButton) && /right: -1 - DOT_RING,/.test(nativeButton) && /backgroundColor: t\.pink/.test(nativeButton),
+);
+ok("\"Open menu\" on both", /aria-label="Open menu"/.test(webTopBar) && /accessibilityLabel="Open menu"/.test(nativeButton));
+ok("the feed opens the drawer from this button", /<FeedDrawerButton\b/.test(nativeFeed) && /onPress=\{\(\) => setDrawerVisible\(true\)\}/.test(nativeFeed));
 
 console.log(failures === 0 ? "FEED DRAWER PARITY GUARDS PASSED" : `${failures} GUARD(S) FAILED`);
 if (failures > 0) process.exit(1);

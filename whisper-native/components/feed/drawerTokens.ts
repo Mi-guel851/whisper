@@ -23,7 +23,7 @@ export function snapBorder(width: number): number {
 export const BORDER = snapBorder(1);
 
 /**
- * The website's theme tokens, as the feed drawer uses them.
+ * The website's theme tokens, as the feed drawer and its button use them.
  *
  * The drawer is a port of the web one — `components/feed/FeedDrawer.tsx`,
  * `FeedDiscovery.tsx` and `FeedQuestionSparks.tsx` in the web app — and has to
@@ -54,6 +54,8 @@ export type CssShadow = {
 export type DrawerTokens = {
   /** `--theme-surface-solid` — the panel. */
   surface: string;
+  /** `--theme-surface` — the page surface: the ring around the drawer button's glyph and dot. */
+  themeSurface: string;
   /** `--theme-card` — the discovery card, and the avatar's inner gap. */
   card: string;
   /** `--theme-border` — the header and nav rules. */
@@ -87,6 +89,7 @@ export type DrawerTokens = {
 
 const DARK_TOKENS: DrawerTokens = {
   surface: "#17171e",
+  themeSurface: "#0a0a0c",
   card: "#111114",
   border: "#242429",
   borderStrong: "#33333a",
@@ -119,6 +122,7 @@ const DARK_TOKENS: DrawerTokens = {
 
 const LIGHT_TOKENS: DrawerTokens = {
   surface: "#ffffff",
+  themeSurface: "#f8f9fd",
   card: "#ffffff",
   border: "#e3e6f2",
   borderStrong: "#cfd4e8",
