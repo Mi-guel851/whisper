@@ -9,7 +9,7 @@ import { useSession } from "@/lib/session";
  * The fork.
  *
  * The only job of this route is to send the app to the right home: a session
- * lands on the feed, no session lands on signup. The session read has already
+ * lands on the feed, no session lands on the pictured welcome screen. The session read has already
  * started in the root layout — by the time this mounts it is usually
  * resolved, so the fork is invisible rather than a spinner.
  *
@@ -17,9 +17,8 @@ import { useSession } from "@/lib/session";
  * form cannot double-fire, and a redirect that fires twice is how a back
  * gesture lands on a screen that should have been replaced.
  *
- * While the fork is undecided the launch splash stays up — the same purple
- * field and wordmark the OS splash showed — so a cold start reads as one
- * unbroken splash until the first screen.
+ * While the fork is undecided the launch artwork stays up. The root's splash
+ * overlay remains over this route until the actual destination is painted.
  *
  * THE THIRD BRANCH, AND WHY IT HAS TO LIVE HERE
  *
@@ -65,5 +64,7 @@ export default function Index() {
     return <Redirect href="/(tabs)/feed" />;
   }
 
-  return <Redirect href="/(auth)/signup" />;
+  // Every signed-out cold start sees the original welcome artwork after the
+  // splash. Its actual Start button takes them to the existing auth flow.
+  return <Redirect href="/(auth)/onboarding" />;
 }

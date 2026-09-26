@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Regenerate the native splash/welcome layers from the two uploaded JPGs.
+
+Run from anywhere with `python -m pip install Pillow numpy` then
+`python whisper-native/scripts/build-launch-assets.py`. These are build-time
+assets only: Pillow and NumPy are NOT needed in the mobile app.
+
+No wording or gradient button is ever typeset or painted by this script. Outside
+of the tiny splash dash and the moving welcome annulus the decoded JPG pixels
+are preserved exactly in lossless PNGs.
+"""
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets"
+
+# The first JPG's only dynamic element is the partly-coloured line. Recover
+# its ambient backdrop from adjacent rows, then draw the live line in React.
+boot = np.asarray(Image.open(ROOT / "20260925_232634.jpg").convert("RGB")).copy()
+assert boot.shape == (1920, 878, 3)
+left, right, top, bottom = 114, 766, 1104, 1115
+above = boot[1096:1103, left:right].mean(axis=0)
+below = boot[1117:1124, left:right].mean(axis=0)
+for y in range(top, bottom):
+    t = (y - top + 1) / (bottom - top + 1)
+    boot[y, left:right] = (above * (1 - t) + below * t).astype(np.uint8)
+Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.png", optimize=True)
+
+# Extract the upload's *own* lettering for the OS-required static icon. Square
+# transparent padding keeps the whole wide wordmark within Android 12's mask.
+logo_photo = Image.open(ROOT / "20260925_232634.jpg").convert("RGB").crop((135, 845, 725, 1060))
+letter_mask = Image.fromarray((np.asarray(logo_photo.convert("L")) > 125).astype(np.uint8) * 255, "L")
+alpha = letter_mask.filter(ImageFilter.MaxFilter(37)).filter(ImageFilter.GaussianBlur(0.75))
+logo = logo_photo.convert("RGBA")
+logo.putalpha(alpha)
+logo = logo.crop(alpha.getbbox())
+icon = Image.new("RGBA", (700, 700), (0, 0, 0, 0))
+icon.alpha_composite(logo, ((700 - logo.width) // 2, (700 - logo.height) // 2))
+icon.save(ASSETS / "splash-logo.png", optimize=True)
+
+# Keep the original still ghost, ALL text, cyan→purple Start button and bottom
+# waves in the base. Only the ring of people is separated so it can rotate.
+original = np.asarray(Image.open(ROOT / "20260926_003758.jpg").convert("RGB"))
+assert original.shape == (3264, 1576, 3)
+y0, y1, cx, cy = 232, 1808, 788, 1020
+y, x = np.ogrid[y0:y1, 0:1576]
+r = np.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+
+def ramp(a, b):
+    t = np.clip((r - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+mask = (ramp(265, 320) * (1 - ramp(758, 788))).astype(np.float32)
+neutral = np.empty((y1 - y0, 1576, 3), dtype=np.float32)
+glow = (1 - ramp(390, 850)) * 1.2
+neutral[:, :, 0] = 254 - glow
+neutral[:, :, 1] = 254 - glow * 0.8
+neutral[:, :, 2] = 254
+base = original.copy()
+band = base[y0:y1].astype(np.float32)
+base[y0:y1] = np.clip(band * (1 - mask[:, :, None]) + neutral * mask[:, :, None], 0, 255).astype(np.uint8)
+assert np.array_equal(base[:y0], original[:y0]) and np.array_equal(base[y1:], original[y1:])
+Image.fromarray(base, "RGB").save(ASSETS / "welcome-base.png", optimize=True)
+ring = np.dstack((original[y0:y1], np.uint8(np.round(mask * 255))))
+Image.fromarray(ring, "RGBA").save(ASSETS / "welcome-orbit.png", optimize=True)

@@ -4,10 +4,11 @@ import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments, useRootNavigationState } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { FullWindowOverlay } from "react-native-screens";
 import * as SplashScreen from "expo-splash-screen";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
@@ -25,6 +26,8 @@ import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { BootSplash } from "@/components/BootSplash";
+import { isSplashDestination, isWelcomeRoute } from "@/lib/splashLayout";
+import { WelcomeArtworkReady } from "@/lib/WelcomeArtworkReady";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
@@ -45,6 +48,9 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error("[whisper] RootErrorBoundary", error, info.componentStack);
+    // An error before the JS photograph loads must not trap the OS splash
+    // forever; let the existing retry UI become visible.
+    void SplashScreen.hideAsync().catch(() => {});
   }
   render() {
     if (this.state.error) {
@@ -145,14 +151,8 @@ export default function RootLayout() {
   const styles = useStyles(makeStyles);
   const paystackKey = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
 
-  // Hide native splash once layout mounts (JS is ready)
-  useEffect(() => {
-    const t = setTimeout(() => {
-      SplashScreen.hideAsync().catch(() => {});
-    }, 300);
-    return () => clearTimeout(t);
-  }, []);
-
+  // The OS image stays up until BootSplash has actually painted its wordmark.
+  // Hiding it on a fixed timeout used to expose a blank frame on slower phones.
   const paystackActive = paystackKey.length > 12;
 
   return (
@@ -238,8 +238,48 @@ function RootShell() {
   const { userId, loading } = useSession();
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
-  const [launchReady, setLaunchReady] = useState(false);
+  const routeKey = segments.join("/");
+  const [showSplash, setShowSplash] = useState(true);
+  const [destinationPainted, setDestinationPainted] = useState(false);
+  const [welcomeArtLoaded, setWelcomeArtLoaded] = useState(false);
+  const nativeHandoff = useRef<Promise<void> | null>(null);
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
+  const sessionReady = !loading;
+  const shellReady = sessionReady && themeReady;
+
+  const hideNativeSplash = useCallback(() => {
+    if (!nativeHandoff.current) {
+      nativeHandoff.current = SplashScreen.hideAsync().catch(() => {});
+    }
+    return nativeHandoff.current;
+  }, []);
+  const finishSplash = useCallback(() => setShowSplash(false), []);
+  const markWelcomeArtLoaded = useCallback(() => setWelcomeArtLoaded(true), []);
+  const welcomeContext = useMemo(
+    () => ({ reportReady: markWelcomeArtLoaded, visible: !showSplash }),
+    [markWelcomeArtLoaded, showSplash]
+  );
+
+  useEffect(() => {
+    if (!shellReady || !isSplashDestination(segments, Boolean(userId)) ||
+        (isWelcomeRoute(segments) && !welcomeArtLoaded)) {
+      setDestinationPainted(false);
+      return;
+    }
+    // Wait for the JPEG layers to decode on the welcome route, then let the
+    // destination commit a frame before uncovering it. No fixed boot delay.
+    let secondFrame: number | undefined;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => setDestinationPainted(true));
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+    };
+    // A string key avoids cancelling both frames when useSegments returns a
+    // different array identity for the same route.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shellReady, routeKey, userId, welcomeArtLoaded]);
 
   useEffect(() => {
     /* Native is a user-facing app only. The web app is a reference source of
@@ -267,14 +307,6 @@ function RootShell() {
 
     router.replace("/(auth)/login");
   }, [segments, userId]);
-
-  useEffect(() => {
-    /* Keep the session stack behind the launch choreography long enough for its
-       first logo/wordmark motion to register, without adding a full splash
-       delay to warm launches. */
-    const timer = setTimeout(() => setLaunchReady(true), 360);
-    return () => clearTimeout(timer);
-  }, []);
 
   // Premium hardware back handling — fixes exit bug for every user
   useHardwareBackHandler();
@@ -324,55 +356,85 @@ function RootShell() {
     });
   }, [userId]);
 
-  if (loading || !themeReady || !launchReady) {
-    /* The Capacitor launch screen, unbroken: the OS splash is this same
-       purple field with this same wordmark, so the handoff is invisible. */
-    return <BootSplash />;
-  }
+  const splashSurface = showSplash ? (
+    <BootSplash
+      sessionReady={sessionReady}
+      themeReady={themeReady}
+      destinationReady={destinationPainted}
+      onVisible={hideNativeSplash}
+      onComplete={finishSplash}
+    />
+  ) : null;
 
   return (
-    <Stack
-      screenLayout={screenWithAssistant}
-      screenOptions={{
-        headerShown: false,
-        contentStyle: [rootBackground, styles.content],
-        animation: "slide_from_right",
-        animationDuration: 200,
-        gestureEnabled: true,
-        fullScreenGestureEnabled: true,
-        gestureDirection: "horizontal",
-        animationMatchesGesture: true,
-      }}
-    >
-      <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
-      <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-      <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-      <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-      <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-    </Stack>
+    <WelcomeArtworkReady.Provider value={welcomeContext}>
+      <View style={styles.root}>
+        {shellReady && (
+          <Stack
+            screenLayout={screenWithAssistant}
+            screenOptions={{
+              headerShown: false,
+              contentStyle: [rootBackground, styles.content],
+              animation: "slide_from_right",
+              animationDuration: 200,
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true,
+              gestureDirection: "horizontal",
+              animationMatchesGesture: true,
+            }}
+          >
+            <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+            <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+            <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+            <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
+            <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+            <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+            <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
+            <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+            <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
+            <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+            <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+          </Stack>
+        )}
+        {showSplash && (Platform.OS === "ios" ? (
+          // Native-stack scenes can sit above JS siblings on iOS. This window
+          // overlay keeps the picture + live dash over the route as it mounts.
+          <FullWindowOverlay>
+            <View style={bootOverlayStyles.full}>{splashSurface}</View>
+          </FullWindowOverlay>
+        ) : (
+          <View style={bootOverlayStyles.full}>{splashSurface}</View>
+        ))}
+      </View>
+    </WelcomeArtworkReady.Provider>
   );
 }
+
+// This is a stacking surface, not a control shadow: useStyles scrubs elevation
+// from screen styles, so keep it out of that hook. Android needs the elevation
+// above native-stack fragments while the boot art covers their first paint.
+const bootOverlayStyles = StyleSheet.create({
+  full: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1000,
+    elevation: 1000, // mirrors zIndex
+  },
+});
 
 const makeStyles = () =>
   StyleSheet.create({

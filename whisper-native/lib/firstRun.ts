@@ -1,16 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
- * The first-run flag.
- *
- * The app's front door (`app/index.tsx`) sends a signed-out user to login, and
- * the onboarding screen — the animated "Say it. Anonymously." intro — is the
- * thing a brand-new user should see once before they meet a password field.
- * One flag in AsyncStorage records "the intro has been seen", so the login
- * screen can route first-timers through it and never again.
- *
- * Failures read as "not seen": the worst case is the intro playing twice,
- * which is a far better failure than never.
+ * Stores whether Start was tapped. A signed-out cold start always shows the
+ * pictured welcome screen; this flag is informational and never bypasses it.
+ * Storage failure must not prevent users from entering the auth flow.
  */
 const KEY = "whisper:onboarded";
 
