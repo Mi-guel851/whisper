@@ -17,8 +17,8 @@ test("derived layers use the uploaded JPG dimensions, with unchanged captions", 
   assert.deepEqual(pngSize("boot-art.png"), [SPLASH_ART.width, SPLASH_ART.height]);
   assert.deepEqual(pngSize("welcome-base.png"), [WELCOME_ART.width, WELCOME_ART.height]);
   assert.deepEqual(pngSize("welcome-orbit.png"), [WELCOME_ORBIT.width, WELCOME_ORBIT.height]);
-  assert.ok(readFileSync(new URL("../20260925_232634.jpg", import.meta.url)).length > 200_000);
-  assert.ok(readFileSync(new URL("../20260926_003758.jpg", import.meta.url)).length > 1_000_000);
+  assert.ok(readFileSync(new URL("../img_20260925_232634.jpg", import.meta.url)).length > 200_000);
+  assert.ok(readFileSync(new URL("../img_20260926_003758.jpg", import.meta.url)).length > 1_000_000);
 });
 
 test("both pictures and their live controls fit phones, iPads and tablet split view without cropping", () => {
