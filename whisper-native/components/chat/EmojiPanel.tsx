@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,

@@ -20,10 +20,12 @@ export default function FeedAvatar({
   authorId,
   size = 40,
   official = false,
+  imageUrl = null,
 }: {
   authorId: string;
   size?: number;
   official?: boolean;
+  imageUrl?: string | null;
 }) {
   if (official) {
     return (
@@ -49,7 +51,7 @@ export default function FeedAvatar({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={generatedAvatarUrl(authorId)}
+        src={imageUrl || generatedAvatarUrl(authorId)}
         alt=""
         aria-hidden="true"
         className="feed-avatar-img h-full w-full rounded-full object-cover"

@@ -14,6 +14,8 @@ import {
   UserPlus,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { useAnonNames } from "@/lib/anonNames";
+import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import WhisperWordCloud from "@/components/WhisperWordCloud";
 import BottomNavigation from "@/components/BottomNavigation";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -89,6 +91,9 @@ type PublicProfileRow = {
 export default function PublicProfile() {
   const params = useParams();
   const username = params.username as string;
+  const [forceAnonymous] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("anonymous") === "1"
+  );
   const reduced = useSafeReducedMotion();
   const { showToast } = useToast();
 
@@ -98,6 +103,11 @@ export default function PublicProfile() {
      owner has Whisper Officials–approved verification that hasn't expired. */
   const [ownerVerified, setOwnerVerified] = useState(false);
   const [myId, setMyId] = useState<string | null>(null);
+  /* Signed-in viewers always see the anonymous surface, even when they follow
+     a shared URL; only a signed-out recipient sees the public link identity. */
+  const anonymousMode = forceAnonymous || Boolean(myId);
+  const nameOf = useAnonNames(profile?.id ? [profile.id] : []);
+  const profileLabel = anonymousMode ? nameOf(profile?.id) : profile?.display_name?.trim() || `@${profile?.username ?? username}`;
 
   /* Friendship state — loaded on arrival so the button never flashes the
      wrong verb, then kept current by every action below. */
@@ -558,18 +568,19 @@ export default function PublicProfile() {
           {/* ── AVATAR + IDENTITY ───────────────────────────────────── */}
           <motion.div variants={itemVariants}>
             <ProfileAvatar
-              avatarUrl={profile.avatar_url}
-              displayName={profile.display_name}
-              username={profile.username}
+              avatarUrl={anonymousMode ? generatedAvatarUrl(profile.id) : profile.avatar_url}
+              displayName={anonymousMode ? profileLabel : profile.display_name}
+              username={anonymousMode ? null : profile.username}
             />
           </motion.div>
 
           <motion.div variants={itemVariants}>
             <IdentityBlock
-              displayName={profile.display_name}
-              username={profile.username}
-              bio={profile.bio}
+              displayName={anonymousMode ? profileLabel : profile.display_name}
+              username={anonymousMode ? null : profile.username}
+              bio={anonymousMode ? null : profile.bio}
               verified={ownerVerified}
+              anonymous={anonymousMode}
             />
           </motion.div>
 
@@ -666,9 +677,11 @@ export default function PublicProfile() {
           </motion.div>
 
           {/* ── WHISPER LINK ROW ────────────────────────────────────── */}
-          <motion.div variants={itemVariants}>
-            <WhisperLinkRow username={profile.username} />
-          </motion.div>
+          {!anonymousMode && (
+            <motion.div variants={itemVariants}>
+              <WhisperLinkRow username={profile.username} />
+            </motion.div>
+          )}
 
           {/* ── TABS + CONTENT GRID ─────────────────────────────────── */}
           <motion.div variants={itemVariants}>
@@ -691,10 +704,11 @@ export default function PublicProfile() {
         receiver={{
           id: profile.id,
           username: profile.username,
-          displayName: profile.display_name,
-          avatarUrl: profile.avatar_url,
-          bio: profile.bio,
+          displayName: anonymousMode ? profileLabel : profile.display_name,
+          avatarUrl: anonymousMode ? null : profile.avatar_url,
+          bio: anonymousMode ? null : profile.bio,
           verified: ownerVerified,
+          anonymousIdentity: anonymousMode,
         }}
       />
 
@@ -708,13 +722,14 @@ export default function PublicProfile() {
           username: profile.username,
           displayName: profile.display_name,
         }}
+        identityLabel={anonymousMode ? profileLabel : undefined}
       />
 
       <ConfirmDialog
         open={removeConfirmOpen}
         onCancel={() => setRemoveConfirmOpen(false)}
         title="Remove friend?"
-        description={`${profile.display_name?.trim() || `@${profile.username}`} will be removed from your friends. You can send a new friend request any time.`}
+        description={`${profileLabel} will be removed from your friends. You can send a new friend request any time.`}
         confirmLabel={friendBusy ? "Removing..." : "Remove friend"}
         tone="danger"
         loading={friendBusy}

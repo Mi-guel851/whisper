@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -19,7 +19,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "react-native-svg";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 
 import { Avatar } from "@/components/Avatar";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
@@ -60,17 +60,6 @@ const ON_DARK = "#ffffff";
 function Text(props: TextProps) {
   return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
 }
-
-/** Sixteen-scallop rosette from `components/verification/VerifiedBadge.tsx`. */
-const SEAL_PATH =
-  "M12 2 A2.419 2.419 0 0 1 15.827 2.761 A2.419 2.419 0 0 1 19.071 4.929 " +
-  "A2.419 2.419 0 0 1 21.239 8.173 A2.419 2.419 0 0 1 22 12 " +
-  "A2.419 2.419 0 0 1 21.239 15.827 A2.419 2.419 0 0 1 19.071 19.071 " +
-  "A2.419 2.419 0 0 1 15.827 21.239 A2.419 2.419 0 0 1 12 22 " +
-  "A2.419 2.419 0 0 1 8.173 21.239 A2.419 2.419 0 0 1 4.929 19.071 " +
-  "A2.419 2.419 0 0 1 2.761 15.827 A2.419 2.419 0 0 1 2 12 " +
-  "A2.419 2.419 0 0 1 2.761 8.173 A2.419 2.419 0 0 1 4.929 4.929 " +
-  "A2.419 2.419 0 0 1 8.173 2.761 A2.419 2.419 0 0 1 12 2 Z";
 
 type HeroTile = {
   href: string;
@@ -134,9 +123,8 @@ const LEGAL_ROWS: LegalRow[] = [
   { href: "/terms", label: "Terms of Service", desc: "Read the app terms", icon: "file-text", tint: "#38bdf8" },
 ];
 
-/** The brand ramp — the site's `--theme-accent-purple → --theme-accent-pink`,
-    read at render so a theme flip repaints it. */
-function accentRamp(): [string, string] {
+/** The shared welcome-art Start-button ramp, read at render for theme updates. */
+function accentRamp(): [string, string, string] {
   return GRADIENT_COLORS;
 }
 
@@ -208,7 +196,7 @@ export default function Discover() {
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
-  const ringColors: [string, string, string] = [ramp[0], ramp[1], GRADIENT_COLORS[1]];
+  const ringColors: [string, string, string] = [ramp[0], ramp[1], ramp[2]];
 
   useFocusEffect(
     useCallback(() => {
@@ -338,8 +326,8 @@ export default function Discover() {
             <View style={styles.exploreGlow}>
               <LinearGradient
                 colors={ramp}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
                 style={styles.exploreBadge}
               >
                 <Text style={styles.exploreText}>EXPLORE</Text>
@@ -421,7 +409,7 @@ export default function Discover() {
                 onPress={() => openHref("/friends?tab=discover")}
                 style={({ pressed }) => [styles.railEmptyBtn, pressed && styles.pressedLink]}
               >
-                <LinearGradient colors={ramp} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={ramp} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
                 <Text style={styles.railEmptyBtnText}>Find a match</Text>
                 <LucideIcon name="arrow-right" size={13} color={ON_DARK} strokeWidth={2.6} />
               </Pressable>
@@ -463,7 +451,7 @@ export default function Discover() {
                         <Text style={styles.personName} numberOfLines={1}>
                           {name}
                         </Text>
-                        {verifiedIds.has(person.profile_id) ? <VerifiedSeal /> : null}
+                        {verifiedIds.has(person.profile_id) ? <VerifiedBadge size={15} /> : null}
                       </View>
 
                       {mutualCount > 0 ? (
@@ -491,7 +479,7 @@ export default function Discover() {
                         ]}
                       >
                         {!sent ? (
-                          <LinearGradient colors={ramp} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                          <LinearGradient colors={ramp} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
                         ) : null}
                         {busy ? (
                           <SpinIcon />
@@ -692,33 +680,6 @@ function SpinIcon() {
   return <Spinner size={14} color={ON_DARK} />;
 }
 
-function VerifiedSeal() {
-  const gid = `discoverSeal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  return (
-    <View accessibilityRole="image" accessibilityLabel="Verified by Whisper Officials" style={stylesSeal}>
-      <Svg width={15} height={15} viewBox="0 0 24 24">
-        <Defs>
-          <SvgLinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#c084fc" />
-            <Stop offset="0.55" stopColor="#8b5cf6" />
-            <Stop offset="1" stopColor="#6d28d9" />
-          </SvgLinearGradient>
-        </Defs>
-        <Path d={SEAL_PATH} fill={`url(#${gid})`} />
-        <Path
-          d="M7.6 12.5 10.7 15.6 16.6 9"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth={2.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </View>
-  );
-}
-
-const stylesSeal = { width: 15, height: 15, flexShrink: 0 } as const;
 
 const makeStyles = () => {
   const tokens = pageTokens();

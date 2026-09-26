@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useCallback, useEffect, useState } from "react";
 
 import { GlassCard } from "@/components/GlassCard";

@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useEffect } from "react";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
@@ -33,10 +33,8 @@ export function TabIcon({
   const { on, off } = glyph[name];
 
   /* The web tab's active state is `scale-105` on a 300ms ease; the native
-     read of that is a spring to 1.05 that settles where the CSS lands. The
-     active colour is `--theme-accent-purple` — the web paints the active icon
-     with `color: var(--theme-accent-purple)`, never with the button ink, so
-     the glyph stays readable on the bar's own surface. */
+     read of that is a spring to 1.05. BrandIonicons paints this active colored
+     glyph with the shared Start-button ramp while neutral inactive icons stay flat. */
   const scale = useSharedValue(focused ? 1.05 : 1);
   useEffect(() => {
     scale.value = withSpring(focused ? 1.05 : 1, SPRINGS.smooth);

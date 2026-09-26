@@ -54,6 +54,8 @@ type ProfileOptionsSheetProps = {
   mode: "own" | "other";
   /** Required for "other". */
   profile?: ProfileRef | null;
+  /** Anonymous label for internal profile pages; the actual link remains available only via Share. */
+  identityLabel?: string;
   /** Fired after a block or unblock succeeds, so the page behind the sheet
       can re-read the pair's relationship (the block now changes what the
       profile's action row shows without changing the friendship rows). */
@@ -105,6 +107,7 @@ export default function ProfileOptionsSheet({
   onClose,
   mode,
   profile,
+  identityLabel,
   onRelationChanged,
 }: ProfileOptionsSheetProps) {
   const router = useRouter();
@@ -231,9 +234,9 @@ export default function ProfileOptionsSheet({
     showToast(
       blocked
         ? result.friendshipRestored
-          ? `Unblocked @${profile.username} — you're friends again.`
-          : `Unblocked @${profile.username}`
-        : `Blocked @${profile.username}. Messages and calls are paused; your friendship waits for the unblock.`,
+          ? `Unblocked ${identityLabel ?? `@${profile.username}`} — you're friends again.`
+          : `Unblocked ${identityLabel ?? `@${profile.username}`}`
+        : `Blocked ${identityLabel ?? `@${profile.username}`}. Messages and calls are paused; your friendship waits for the unblock.`,
       { variant: "success" }
     );
   }
@@ -248,7 +251,7 @@ export default function ProfileOptionsSheet({
         variant="sheet"
         size="md"
         glass
-        title={mode === "own" ? "Account options" : profile ? `@${profile.username}` : "Profile"}
+        title={mode === "own" ? "Account options" : profile ? identityLabel ?? `@${profile.username}` : "Profile"}
         description={
           mode === "own"
             ? "Everything the old profile page listed, in one place."
@@ -341,7 +344,7 @@ export default function ProfileOptionsSheet({
         variant="sheet"
         size="md"
         glass
-        title={`Report @${profile?.username ?? ""}`}
+        title={`Report ${identityLabel ?? `@${profile?.username ?? ""}`}`}
         description="Reports are anonymous. They never see who reported them."
       >
         <div className="feed-sheet-body">

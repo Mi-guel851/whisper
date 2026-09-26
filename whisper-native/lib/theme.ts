@@ -54,33 +54,24 @@ export interface ThemeColors {
 }
 
 /* ------------------------------------------------------------------ */
-/* The brand ramp — one ramp for the web app and this one            */
+/* The native brand ramp — shared by branded controls and icon ink        */
 /* ------------------------------------------------------------------ */
 
 /**
- * The one brand ramp. The web paints its primary button with
- * `.premium-button-primary { background: linear-gradient(135deg,
- * var(--theme-accent-purple), var(--theme-accent-pink)) }` — #8b5cf6 → #ec4899
- * on the dark theme, #6d3fe0 → #d33d92 on the light one — and that same
- * violet→magenta pair is `--brand-purple` / `--brand-pink`, the two brand
- * colours declared at the top of globals.css. Native uses *one* ramp for every
- * branded surface (buttons, the compose FAB, tab and unread badges, the
- * avatar ring, accent pills), so the two apps carry the same gradient.
+ * The shared native brand ramp is sampled from the welcome artwork’s Start
+ * button: cyan → blue → violet, running left to right. Every branded native
+ * button and accent icon reads these same stops in both appearance themes.
  */
-export const BRAND_GRADIENT: [string, string] = ["#8B5CF6", "#EC4899"];
+export type BrandGradient = [string, string, string];
 
-/** The light theme's `.premium-button-primary` stops. */
-export const BRAND_GRADIENT_LIGHT: [string, string] = ["#6D3FE0", "#D33D92"];
+/** The pictured welcome-screen Start button: cyan → blue → violet. */
+export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
 
-/**
- * The only gradient ink allowed on native: the web's `.theme-accent-text` /
- * landing `.special-text` treatment, `linear-gradient(115deg, from 0%,
- * purple 52%, pink 100%)` — where a single marketing word is painted with the
- * ramp. `BRAND_LANDING_GRADIENT` is the landing's darker
- * `linear-gradient(95deg, #6c3bff, #d946ef 55%, #f97316)`. Everything else the
- * site renders in a flat colour is flat here too.
- */
-export const BRAND_INK_GRADIENT = ["#22D3EE", "#8B5CF6", "#EC4899"] as const;
+/** Buttons use the same Start-button ramp in both appearance themes. */
+export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
+
+/** Gradient text uses the same app ramp; the landing campaign keeps its own art ramp. */
+export const BRAND_INK_GRADIENT = BRAND_GRADIENT;
 export const BRAND_LANDING_GRADIENT = ["#6C3BFF", "#D946EF", "#F97316"] as const;
 
 /** Chat surfaces — the conversation screen's own palette, theme-aware. */
@@ -139,8 +130,8 @@ export interface Palette {
   chat: ChatColors;
   blobs: BlobColors;
   doodles: DoodleColors;
-  gradient: [string, string];
-  gradientPrimary: [string, string];
+  gradient: BrandGradient;
+  gradientPrimary: BrandGradient;
 }
 
 /* ------------------------------------------------------------------ */
@@ -239,9 +230,7 @@ export const DARK: Palette = {
     // An opaque control face; glass remains reserved for non-button surfaces.
     buttonSecondary: { intensity: 0, bg: "#111114", border: "rgba(255,255,255,0.13)" },
   },
-  // The one brand ramp: `--theme-accent-from` → `--theme-accent-to`, which is
-  // also what `.premium-button-primary`, `.feed-fab` and the drawer's answer
-  // pill paint themselves with on the web.
+  // The same welcome-art Start-button ramp used by all branded native controls.
   gradient: BRAND_GRADIENT,
   gradientPrimary: BRAND_GRADIENT,
 };
@@ -336,10 +325,8 @@ export const LIGHT: Palette = {
     sheet: { intensity: 85, bg: "rgba(255,255,255,0.96)", radius: 28 },
     buttonSecondary: { intensity: 0, bg: "#FFFFFF", border: "rgba(22,23,44,0.08)" },
   },
-  // The web keeps one accent ramp across both themes: `.premium-button-primary`
-  // is `--theme-accent-purple` → `--theme-accent-pink`, i.e. #6d3fe0 → #d33d92
-  // here, with #ffffff on it. Native uses the site's values rather than
-  // darkening its own copy for light mode.
+  // Branded controls retain the same Start-button ramp in light mode for a
+  // consistent identity and contrast-safe white ink.
   gradient: BRAND_GRADIENT_LIGHT,
   gradientPrimary: BRAND_GRADIENT_LIGHT,
 };
@@ -358,23 +345,54 @@ export let GLASS: Palette["glass"] & { blurIntensity: number; tint: "dark" | "li
   borderStrong: DARK.colors.borderStrong,
 };
 /** The brand ramp every control fill, badge and accent icon reads from. */
-export let GRADIENT_COLORS: [string, string] = DARK.gradientPrimary;
+export let GRADIENT_COLORS: BrandGradient = DARK.gradientPrimary;
 /**
  * Retired as *ink*: no native text is painted with a ramp any more — the site
  * only does that for one marketing word, and that one call site reads
  * `BRAND_INK_GRADIENT` directly. Kept as an alias of the brand ramp so accent
  * icons (`GRADIENT_TEXT[0]`) follow whatever the buttons do.
  */
-export let GRADIENT_TEXT: [string, string] = DARK.gradientPrimary;
+export let GRADIENT_TEXT: BrandGradient = DARK.gradientPrimary;
 /**
- * The web's `linear-gradient(135deg, …)` — top-left to bottom-right — which is
- * what every button, pill and badge in the site is painted with. Reading the
- * ramp across the diagonal instead of horizontally is the difference between
- * "the web's button" and a different button; expo takes the two corner points
- * of that line directly.
+ * The horizontal direction of the welcome artwork’s Start-button gradient.
+ * Expo takes the two corner points of that line directly.
  */
-export const GRADIENT_START = { x: 0, y: 0 };
-export const GRADIENT_END = { x: 1, y: 1 };
+export const GRADIENT_START = { x: 0, y: 0.5 };
+export const GRADIENT_END = { x: 1, y: 0.5 };
+
+/**
+ * Colored icons share the Start-button ramp; neutral/white icons keep their
+ * original ink. Semantic colors remain available to text and surfaces, but
+ * don't create a second competing icon palette.
+ */
+export function isGradientIconColor(color: unknown): boolean {
+  if (typeof color !== "string") return false;
+  const normalized = color.trim().toLowerCase();
+  if (!normalized || normalized === "transparent" || normalized === "black" || normalized === "white") return false;
+
+  const neutralTokens = [
+    COLORS.background, COLORS.backgroundDeep, COLORS.backgroundElevated, COLORS.surface,
+    COLORS.surfaceSolid, COLORS.card, COLORS.elevated, COLORS.border, COLORS.borderStrong,
+    COLORS.hairlineStrong, COLORS.text, COLORS.textSoft, COLORS.muted, COLORS.subtle,
+    COLORS.placeholder, COLORS.contrast, COLORS.brandInk, CHAT.icon, CHAT.iconHover,
+    CHAT.meta, CHAT.bubbleText, CHAT.ctrlText, CHAT.chipText, CHAT.quoteText,
+  ];
+  if (neutralTokens.some((token) => token.trim().toLowerCase() === normalized)) return false;
+
+  const hex = normalized.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/);
+  if (hex) {
+    const digits = hex[1].length === 3 ? [...hex[1]].map((digit) => digit + digit).join("") : hex[1];
+    const [red, green, blue] = [0, 2, 4].map((index) => Number.parseInt(digits.slice(index, index + 2), 16));
+    return red !== green || green !== blue;
+  }
+
+  const rgb = normalized.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+  if (rgb) return !(rgb[1] === rgb[2] && rgb[2] === rgb[3]);
+
+  // Named/accent strings used by vector-icon props are colorful unless
+  // identified above as neutral; this keeps custom screen tints in sync too.
+  return true;
+}
 
 export let CHAT: ChatColors = DARK.chat;
 export let BLOBS: BlobColors = DARK.blobs;

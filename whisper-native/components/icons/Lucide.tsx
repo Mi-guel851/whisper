@@ -1,4 +1,6 @@
-import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from "react-native-svg";
+
+import { BRAND_GRADIENT, isGradientIconColor } from "@/lib/theme";
 
 /**
  * The Lucide glyphs the web Discover page, feed drawer and drawer button
@@ -246,16 +248,30 @@ function isGlyphName(name: LucideName): name is LucideGlyphName {
 }
 
 export function LucideIcon({ name, size = 24, color = "#ffffff", strokeWidth = 2 }: IconProps) {
+  const branded = isGradientIconColor(color);
+  const strokeColor = branded ? "url(#whisper-brand-icon-gradient)" : color;
+  const defs = branded ? (
+    <Defs>
+      <SvgLinearGradient id="whisper-brand-icon-gradient" x1="0%" y1="50%" x2="100%" y2="50%">
+        <Stop offset="0%" stopColor={BRAND_GRADIENT[0]} />
+        <Stop offset="50%" stopColor={BRAND_GRADIENT[1]} />
+        <Stop offset="100%" stopColor={BRAND_GRADIENT[2]} />
+      </SvgLinearGradient>
+    </Defs>
+  ) : null;
+
   if (isGlyphName(name)) {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        <LucideNodes nodes={LUCIDE_NODES[name]} color={color} strokeWidth={strokeWidth} />
+        {defs}
+        <LucideNodes nodes={LUCIDE_NODES[name]} color={strokeColor} strokeWidth={strokeWidth} />
       </Svg>
     );
   }
-  const p = strokeOf(color, strokeWidth);
+  const p = strokeOf(strokeColor, strokeWidth);
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {defs}
       {name === "users-2" ? (
         <>
           <Path d="M18 21a8 8 0 0 0-16 0" {...p} />

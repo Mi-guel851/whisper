@@ -1,11 +1,11 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background, FadeIn } from "./Background";
 import { GlassCard } from "./GlassCard";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Spinner } from "@/components/Spinner";
@@ -136,7 +136,7 @@ export function ErrorState({
           {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
           {onRetry ? (
             <Pressable onPress={onRetry} style={styles.retryBtn} accessibilityRole="button">
-              <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} pointerEvents="none" />
+              <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} pointerEvents="none" />
               <Ionicons name="refresh" size={16} color={COLORS.contrast} />
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>

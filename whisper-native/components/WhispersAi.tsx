@@ -1,6 +1,6 @@
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -206,8 +206,8 @@ export function WhispersAi({
               <View style={styles.header}>
                 <LinearGradient
                   colors={GRADIENT_COLORS}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
                   style={styles.headerMark}
                 >
                   <Ionicons name="sparkles" size={17} color={COLORS.contrast} />
@@ -263,8 +263,8 @@ export function WhispersAi({
                     <View style={styles.userRow}>
                       <LinearGradient
                         colors={GRADIENT_COLORS}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
                         style={styles.userBubble}
                       >
                         <Text style={styles.userText}>{item.content}</Text>
@@ -318,8 +318,8 @@ export function WhispersAi({
                 >
                   <LinearGradient
                     colors={GRADIENT_COLORS}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
                     style={styles.sendGradient}
                   >
                     <Ionicons name="arrow-up" size={18} color={COLORS.contrast} />

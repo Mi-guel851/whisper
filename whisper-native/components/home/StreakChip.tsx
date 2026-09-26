@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -50,7 +50,7 @@ export function StreakChip() {
         <Text style={styles.count}>{String(streak.cycleDay)}</Text>
         <View style={[styles.checkWrap, streak.checkedInToday && styles.checkDone]}>
           {streak.checkedInToday ? (
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
           ) : null}
           {streak.checkedInToday ? (
             <Text style={[styles.checkText, { color: COLORS.contrast }]}>Done</Text>

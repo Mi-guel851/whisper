@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -8,7 +8,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
-import { COLORS, RADIUS, useStyles, GRADIENT_COLORS } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
 
 /**
@@ -50,7 +50,7 @@ export default function Appearance() {
                     </View>
                     <Text style={styles.themeName}>{t.name}</Text>
                     {active && (
-                      <LinearGradient colors={GRADIENT_COLORS} style={styles.check}>
+                      <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.check}>
                         <Ionicons name="checkmark" size={16} color={COLORS.contrast} />
                       </LinearGradient>
                     )}

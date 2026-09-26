@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system";

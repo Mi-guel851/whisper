@@ -28,6 +28,44 @@ const FEED_FALLBACK_MAX = 500;
 const BASE_COLUMNS = "id,author_id,body,whisper_link,created_at,expires_at";
 const OPTIONAL_COLUMNS = ["parent_post_id", "view_count", "author_role"] as const;
 
+
+/** Resolve explicit real-identity posts without changing the RPC contract. */
+async function withAuthorIdentity(rows: FeedPost[]): Promise<FeedPost[]> {
+  if (!rows.length) return rows;
+  const ids = [...new Set(rows.map((row) => row.id).filter(Boolean))];
+  const { data: modeRows, error: modeError } = await supabase
+    .from("public_feed_posts")
+    .select("id,is_anonymous")
+    .in("id", ids);
+  const modes = new Map<string, boolean>();
+  if (!modeError) for (const row of modeRows ?? []) modes.set(row.id, row.is_anonymous !== false);
+
+  const authorIds = [...new Set(rows
+    .filter((row) => (modes.get(row.id) ?? row.is_anonymous ?? true) === false)
+    .map((row) => row.author_id)
+    .filter(Boolean))];
+  const profiles = new Map<string, { display_name: string | null; username: string | null; avatar_url: string | null }>();
+  if (authorIds.length) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id,display_name,username,avatar_url")
+      .in("id", authorIds);
+    if (!error) for (const profile of data ?? []) profiles.set(profile.id, profile);
+  }
+
+  return rows.map((row) => {
+    const isAnonymous = modes.get(row.id) ?? row.is_anonymous ?? true;
+    const profile = isAnonymous ? null : profiles.get(row.author_id);
+    return {
+      ...row,
+      is_anonymous: isAnonymous,
+      author_display_name: isAnonymous ? null : profile?.display_name ?? row.author_display_name ?? null,
+      author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
+      author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
+    };
+  });
+}
+
 export type FeedSort = "for_you" | "trending" | "new" | "discussed";
 
 export const FEED_SORTS: { key: FeedSort; label: string }[] = [
@@ -148,7 +186,7 @@ export async function fetchFeedPage(
 
     if (!error) {
       rpcAvailable = true;
-      const rows = (data || []) as FeedPost[];
+      const rows = await withAuthorIdentity((data || []) as FeedPost[]);
       return { mode: "rpc", rows, hasMore: rows.length === limit };
     }
 
@@ -162,7 +200,8 @@ export async function fetchFeedPage(
     }
   }
 
-  const { rows, threaded } = await fetchWholeWindow();
+  const { rows: rawRows, threaded } = await fetchWholeWindow();
+  const rows = await withAuthorIdentity(rawRows);
   return { mode: "fallback", rows, threaded };
 }
 
@@ -180,7 +219,7 @@ export function sliceFallback(rows: FeedPost[], offset: number, limit = FALLBACK
 export async function fetchThread(postId: string): Promise<FeedPost[]> {
   const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
 
-  if (!error) return (data || []) as FeedPost[];
+  if (!error) return withAuthorIdentity((data || []) as FeedPost[]);
 
   if (!isMissingSchema(error)) console.warn("[feed] thread RPC failed:", error.message);
 
@@ -192,7 +231,7 @@ export async function fetchThread(postId: string): Promise<FeedPost[]> {
     .order("created_at", { ascending: true })
     .limit(200);
 
-  return (replies || []) as unknown as FeedPost[];
+  return withAuthorIdentity((replies || []) as unknown as FeedPost[]);
 }
 
 /** A single post by id — used when a notification deep-links to one. */
@@ -207,7 +246,7 @@ export async function fetchPost(postId: string): Promise<FeedPost | null> {
     console.warn("[feed] post fetch failed:", error.message);
     return null;
   }
-  return (data as unknown as FeedPost) ?? null;
+  return data ? (await withAuthorIdentity([data as unknown as FeedPost]))[0] ?? null : null;
 }
 
 /** The signed-in user's own posts, newest first — the profile's "Your whispers". */
@@ -223,7 +262,7 @@ export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPo
     console.warn("[feed] my posts fetch failed:", error.message);
     return [];
   }
-  return (data || []) as unknown as FeedPost[];
+  return withAuthorIdentity((data || []) as unknown as FeedPost[]);
 }
 
 /** Every post by an author, oldest first — used to build a thread from a raw list. */
@@ -396,6 +435,7 @@ export type CreatePostInput = {
   parentPostId?: string | null;
   quotePostId?: string | null;
   featured?: boolean;
+  isAnonymous?: boolean;
 };
 
 /**
@@ -438,6 +478,7 @@ export async function createFeedPost(
       pollOptions: input.pollOptions ?? null,
       parentPostId: input.parentPostId ?? null,
       quotePostId: input.quotePostId ?? null,
+      isAnonymous: input.isAnonymous ?? true,
     }),
   });
 
@@ -641,7 +682,7 @@ export async function fetchSavedPosts(
   }
 
   savesAvailable = true;
-  const rows = (data || []) as SavedPost[];
+  const rows = await withAuthorIdentity((data || []) as SavedPost[]) as SavedPost[];
   return { mode: "ok", rows, hasMore: rows.length === limit };
 }
 
@@ -694,7 +735,7 @@ export async function fetchSpotlight(): Promise<FeedPost | null> {
     if (isMissingSchema(error)) spotlightAvailable = false;
     return null;
   }
-  const rows = (data || []) as FeedPost[];
+  const rows = await withAuthorIdentity((data || []) as FeedPost[]);
   return rows[0] ?? null;
 }
 
@@ -717,7 +758,7 @@ export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | nul
     else console.warn("Random whisper failed:", error.message);
     return null;
   }
-  const rows = (data || []) as FeedPost[];
+  const rows = await withAuthorIdentity((data || []) as FeedPost[]);
   return rows[0] ?? null;
 }
 

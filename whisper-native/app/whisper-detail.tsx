@@ -1,5 +1,5 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -19,6 +19,7 @@ import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoinTipSheet } from "@/components/CoinTipSheet";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { BackButton } from "@/components/ui/BackButton";
 import { IconButton } from "@/components/GradientButton";
@@ -94,6 +95,7 @@ export default function WhisperDetail() {
   const [replies, setReplies] = useState<FeedPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
+  const [isAnonymous, setIsAnonymous] = useState(true);
   const [sending, setSending] = useState(false);
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
@@ -108,7 +110,11 @@ export default function WhisperDetail() {
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
 
   const rootAuthorName = useAnonName(root?.author_id);
-  const rootAuthor = root && isCreatorPost(root) ? "Whisper" : rootAuthorName;
+  const rootAuthor = root && isCreatorPost(root)
+    ? "Whisper"
+    : root?.is_anonymous === false
+      ? root.author_display_name?.trim() || root.author_username || rootAuthorName
+      : rootAuthorName;
 
   const load = useCallback(async () => {
     const [post, thread] = await Promise.all([fetchPost(postId), fetchThread(postId)]);
@@ -253,7 +259,7 @@ export default function WhisperDetail() {
     setSending(true);
     setDraft("");
 
-    const result = await createFeedPost({ body, parentPostId: postId }, session.access_token);
+    const result = await createFeedPost({ body, parentPostId: postId, isAnonymous }, session.access_token);
 
     setSending(false);
 
@@ -268,7 +274,7 @@ export default function WhisperDetail() {
     setReplyCounts((current) => ({ ...current, [postId]: (current[postId] ?? 0) + 1 }));
     setRoot((current) => (current ? { ...current, reply_count: (current.reply_count ?? 0) + 1 } : current));
     showToast("Reply posted", { variant: "success" });
-  }, [draft, postId, sending, session?.access_token, showToast, userId]);
+  }, [draft, isAnonymous, postId, sending, session?.access_token, showToast, userId]);
 
   const openAuthor = useCallback((post: FeedPost) => {
     router.push(
@@ -357,9 +363,12 @@ export default function WhisperDetail() {
         <BackButton onPress={() => router.back()} />
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>Whisper</Text>
-          <Text style={styles.headerSub}>
-            {root ? `${rootAuthor} · ${timeAgo(root.created_at)}` : "This post is gone"}
-          </Text>
+          <View style={styles.headerSubRow}>
+            <Text style={styles.headerSub}>
+              {root ? `${rootAuthor} · ${timeAgo(root.created_at)}` : "This post is gone"}
+            </Text>
+            {root && !isCreatorPost(root) && root.author_verified === true ? <VerifiedBadge size={14} /> : null}
+          </View>
         </View>
         <IconButton
           icon="ellipsis-horizontal"
@@ -420,21 +429,33 @@ export default function WhisperDetail() {
 
         <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
-            <SparkTextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Reply anonymously…"
-              placeholderTextColor={COLORS.subtle}
-              multiline
-              keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
-              style={styles.input}
-            />
+            <View style={{ flex: 1 }}>
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel="Show my real identity on this reply"
+                accessibilityState={{ checked: !isAnonymous }}
+                onPress={() => setIsAnonymous((current) => !current)}
+                style={styles.replyIdentityToggle}
+              >
+                <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={13} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
+                <Text style={styles.replyIdentityText}>{isAnonymous ? "Anonymous" : "Real details"}</Text>
+              </Pressable>
+              <SparkTextInput
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="Write a reply…"
+                placeholderTextColor={COLORS.subtle}
+                multiline
+                keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+                style={styles.input}
+              />
+            </View>
 
             <Pressable onPress={() => void reply()} disabled={sending || !draft.trim()} accessibilityLabel="Post reply">
               <LinearGradient
                 colors={GRADIENT_COLORS}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
                 style={[styles.sendButton, (!draft.trim() || sending) && styles.disabled]}
               >
                 <Ionicons name="arrow-up" size={19} color={COLORS.contrast} />
@@ -561,7 +582,8 @@ const makeStyles = () => StyleSheet.create({
   },
   headerText: { flex: 1 },
   headerTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-  headerSub: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
+  headerSubRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 },
+  headerSub: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
 
   list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   threadHeading: { flexDirection: "row", alignItems: "center", gap: 7, marginVertical: 10 },
@@ -583,6 +605,8 @@ const makeStyles = () => StyleSheet.create({
     padding: 8,
     overflow: "hidden",
   },
+  replyIdentityToggle: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 4, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg },
+  replyIdentityText: { color: COLORS.text, fontSize: 10, fontWeight: "700" },
   input: {
     flex: 1,
     color: COLORS.text,

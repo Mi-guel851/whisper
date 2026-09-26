@@ -879,9 +879,10 @@ type IdentityBlockProps = {
   username: string | null;
   bio: string | null;
   verified: boolean;
+  anonymous?: boolean;
 };
 
-export function IdentityBlock({ displayName, username, bio, verified }: IdentityBlockProps) {
+export function IdentityBlock({ displayName, username, bio, verified, anonymous = false }: IdentityBlockProps) {
   const name = displayName?.trim() || "New User";
 
   return (
@@ -922,7 +923,7 @@ export function IdentityBlock({ displayName, username, bio, verified }: Identity
         )}
       </div>
 
-      <p
+      {!anonymous && <p
         className="mt-1"
         style={{
           fontSize: 14,
@@ -932,9 +933,9 @@ export function IdentityBlock({ displayName, username, bio, verified }: Identity
         }}
       >
         @{username || "username"}
-      </p>
+      </p>}
 
-      <BioBlock bio={bio || ""} fallback="Just here for the honest whispers" />
+      {!anonymous && <BioBlock bio={bio || ""} fallback="Just here for the honest whispers" />}
     </div>
   );
 }

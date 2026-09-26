@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { Loader2, Send, X } from "lucide-react";
+import { EyeOff, Loader2, Send, UserRound, X } from "lucide-react";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 
 /**
@@ -28,8 +28,10 @@ type FeedReplyComposerProps = {
   postId: string;
   value: string;
   sending: boolean;
+  isAnonymous: boolean;
   replyCost: number;
   onChange: (postId: string, value: string) => void;
+  onToggleIdentity: () => void;
   onSend: (postId: string) => void;
   /** Puts the box away without sending. Absent when there is nothing to close. */
   onCancel?: () => void;
@@ -41,8 +43,10 @@ function FeedReplyComposerBase({
   postId,
   value,
   sending,
+  isAnonymous,
   replyCost,
   onChange,
+  onToggleIdentity,
   onSend,
   onCancel,
 }: FeedReplyComposerProps) {
@@ -83,6 +87,16 @@ function FeedReplyComposerBase({
         </span>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleIdentity}
+            aria-label="Show my real identity on this reply"
+            aria-pressed={!isAnonymous}
+            className={`feed-composer-identity ${isAnonymous ? "is-anonymous" : "is-real"}`}
+          >
+            {isAnonymous ? <EyeOff size={13} aria-hidden /> : <UserRound size={13} aria-hidden />}
+            <span>{isAnonymous ? "Anonymous" : "Real details"}</span>
+          </button>
           {onCancel && (
             <button
               type="button"

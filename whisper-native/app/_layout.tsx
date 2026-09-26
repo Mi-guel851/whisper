@@ -1,5 +1,5 @@
 import "@/lib/textDefaults";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments, useRootNavigationState } from "expo-router";

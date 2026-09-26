@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   Pressable,
@@ -23,11 +23,9 @@ import { Spinner } from "@/components/Spinner";
 /**
  * The primary button — `.premium-button.premium-button-primary`.
  *
- * The web paints it `linear-gradient(135deg, var(--theme-accent-purple),
- * var(--theme-accent-pink))` with `color: #ffffff`, and that violet→magenta
- * pair *is* the brand (`--brand-purple` / `--brand-pink`). Native reads the same
- * two stops from `GRADIENT_COLORS`, so the app and the site carry one gradient,
- * and the label is flat white rather than gradient ink because the site's is.
+ * Branded primary actions share the welcome artwork's cyan → blue → violet
+ * Start-button gradient, left to right, with white ink. The same live theme token
+ * also colors the auth CTA, purchase actions, floating actions and accent icons.
  *
  * Three variants, because the app needs exactly three and a fourth would mean a
  * screen had invented its own emphasis:
@@ -144,7 +142,7 @@ export function GradientButton({
         }}
       >
         {variant === "primary" ? (
-          /* `linear-gradient(135deg, …)`, the web's angle for a button. */
+          /* Match the welcome artwork's left-to-right Start-button ramp. */
           <LinearGradient
             colors={GRADIENT_COLORS}
             start={GRADIENT_START}
@@ -236,8 +234,8 @@ export function IconButton({
         {gradient ? (
           <LinearGradient
             colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
             style={{ borderRadius: size / 2 }}
           >
             {inner}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import { Dices, ImagePlus, ShieldOff, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
@@ -92,6 +93,8 @@ export type SendWhisperReceiver = {
   avatarUrl: string | null;
   bio?: string | null;
   verified: boolean;
+  /** Internal profile view: keep the recipient anonymous inside the app. */
+  anonymousIdentity?: boolean;
 };
 
 type SendWhisperSheetProps = {
@@ -159,8 +162,8 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
   const reduced = useSafeReducedMotion();
   const receiverId = receiver.id;
   const displayName = receiver.displayName ?? null;
-  const avatarUrl = receiver.avatarUrl ?? null;
-  const bio = receiver.bio?.trim() || null;
+  const avatarUrl = receiver.anonymousIdentity ? generatedAvatarUrl(receiver.id) : receiver.avatarUrl ?? null;
+  const bio = receiver.anonymousIdentity ? null : receiver.bio?.trim() || null;
 
   const [message, setMessage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -366,7 +369,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             {receiver.verified && <VerifiedBadge size="compact" />}
           </p>
           <p className="truncate" style={{ color: "var(--theme-accent-purple)", fontSize: 13.5 }}>
-            @{receiver.username}
+            {receiver.anonymousIdentity ? "Anonymous identity" : `@${receiver.username}`}
           </p>
         </div>
       </div>

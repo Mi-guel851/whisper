@@ -1,5 +1,5 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -75,6 +75,8 @@ import {
   RADIUS,
   TAB_BAR_SPACE,
   useStyles,
+  GRADIENT_START,
+  GRADIENT_END,
 } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
@@ -137,7 +139,7 @@ function FeedEmptyPanel({
         }}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
       >
-        <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+        <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
         <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
       </Pressable>
     </View>
@@ -194,6 +196,7 @@ export default function Feed() {
   const [loadingThread, setLoadingThread] = useState<Record<string, boolean>>({});
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
+  const [replyIsAnonymous, setReplyIsAnonymous] = useState(true);
   const [replyBusy, setReplyBusy] = useState(false);
   const [tipPost, setTipPost] = useState<FeedPost | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
@@ -461,7 +464,7 @@ export default function Feed() {
     if (!body || !token || replyBusy) return;
     setReplyBusy(true);
     try {
-      const result = await createFeedPost({ body, parentPostId: parent.id }, token);
+      const result = await createFeedPost({ body, parentPostId: parent.id, isAnonymous: replyIsAnonymous }, token);
       if ("error" in result) {
         showToast(result.error, { variant: "error" });
         return;
@@ -471,6 +474,7 @@ export default function Feed() {
       noteReply(parent.id);
       setReplyDraft("");
       setReplyTo(null);
+      setReplyIsAnonymous(true);
       vibrate("success");
       showToast("Reply sent", { variant: "success" });
     } catch {
@@ -478,7 +482,7 @@ export default function Feed() {
     } finally {
       setReplyBusy(false);
     }
-  }, [noteReply, replyBusy, replyDraft, seed, session?.access_token, showToast, userId]);
+  }, [noteReply, replyBusy, replyDraft, replyIsAnonymous, seed, session?.access_token, showToast, userId]);
 
   const header = (
     <BlurView
@@ -577,7 +581,7 @@ export default function Feed() {
                 <Text allowFontScaling={false} style={[styles.tabText, active && styles.tabTextActive]}>{entry.label}</Text>
                 {active ? (
                   <Animated.View layout={FadeIn} style={styles.tabIndicator}>
-                    <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                    <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                   </Animated.View>
                 ) : null}
               </Pressable>
@@ -693,15 +697,27 @@ export default function Feed() {
             ))}
             {replyTo === item.id && (
               <View style={styles.replyComposer}>
-                <SparkTextInput
-                  value={replyDraft}
-                  onChangeText={setReplyDraft}
-                  placeholder="Reply anonymously…"
-                  placeholderTextColor={COLORS.subtle}
-                  multiline
-                  maxLength={500}
-                  style={styles.replyInput}
-                />
+                <View style={{ flex: 1 }}>
+                  <Pressable
+                    accessibilityRole="switch"
+                    accessibilityLabel="Show my real identity on this reply"
+                    accessibilityState={{ checked: !replyIsAnonymous }}
+                    onPress={() => setReplyIsAnonymous((current) => !current)}
+                    style={styles.replyIdentityToggle}
+                  >
+                    <Ionicons name={replyIsAnonymous ? "eye-off-outline" : "person-circle-outline"} size={13} color={replyIsAnonymous ? COLORS.cyan : COLORS.purple} />
+                    <Text style={styles.replyIdentityText}>{replyIsAnonymous ? "Anonymous" : "Real details"}</Text>
+                  </Pressable>
+                  <SparkTextInput
+                    value={replyDraft}
+                    onChangeText={setReplyDraft}
+                    placeholder="Write a reply…"
+                    placeholderTextColor={COLORS.subtle}
+                    multiline
+                    maxLength={500}
+                    style={styles.replyInput}
+                  />
+                </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Post reply"
@@ -709,7 +725,7 @@ export default function Feed() {
                   onPress={() => void sendReply(item)}
                   style={[styles.replySend, (replyBusy || !replyDraft.trim()) && styles.replySendDisabled]}
                 >
-                  <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                  <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                   <Ionicons name={replyBusy ? "ellipsis-horizontal" : "arrow-up"} size={18} color={COLORS.contrast} />
                 </Pressable>
               </View>
@@ -747,7 +763,7 @@ export default function Feed() {
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
         <Pressable onPress={() => router.push("/create-whisper")} style={styles.fabPrimary} accessibilityLabel="Write a post">
-          <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}>
+          <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.fabIcon}>
             <Ionicons name="add" size={24} color={COLORS.contrast} />
           </LinearGradient>
         </Pressable>
@@ -1068,6 +1084,8 @@ const makeStyles = () => StyleSheet.create({
     borderColor: GLASS.border,
     backgroundColor: GLASS.buttonSecondary.bg,
   },
+  replyIdentityToggle: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 4, marginBottom: 3, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg },
+  replyIdentityText: { color: COLORS.text, fontSize: 10, fontWeight: "700" },
   replyInput: {
     flex: 1,
     minHeight: 40,

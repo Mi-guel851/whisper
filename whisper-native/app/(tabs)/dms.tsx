@@ -21,7 +21,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
-import { VerifiedBadge } from "@/components/profile/CoverBanner";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
@@ -172,9 +172,12 @@ export default function Dms() {
   }, [load]);
 
   useEffect(() => {
-    if (!userId || rows.length === 0) return;
+    if (!userId) return;
     const ids = Array.from(
-      new Set(rows.map((row) => otherParticipant(row, userId)).filter((id): id is string => Boolean(id)))
+      new Set([
+        ...rows.map((row) => otherParticipant(row, userId)).filter((id): id is string => Boolean(id)),
+        ...friendIds,
+      ])
     ).slice(0, 200);
     if (!ids.length) return;
     let cancelled = false;
@@ -185,7 +188,7 @@ export default function Dms() {
     return () => {
       cancelled = true;
     };
-  }, [rows, userId]);
+  }, [friendIds, rows, userId]);
 
   useEffect(() => {
     if (!userId) {
@@ -396,6 +399,7 @@ export default function Dms() {
               <FriendsStrip
                 friends={stripFriends}
                 onlineIds={onlineIds}
+                verifiedIds={verifiedIds}
                 busyId={openingId}
                 onSelect={(id) => void openFriend(id)}
               />
@@ -653,11 +657,13 @@ function InboxMenuOption({
 function FriendsStrip({
   friends,
   onlineIds,
+  verifiedIds,
   busyId,
   onSelect,
 }: {
   friends: string[];
   onlineIds: Set<string>;
+  verifiedIds: Set<string>;
   busyId: string | null;
   onSelect: (friendId: string) => void;
 }) {
@@ -687,7 +693,7 @@ function FriendsStrip({
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stripRail}>
           {friends.map((id) => (
-            <FriendItem key={id} friendId={id} online={onlineIds.has(id)} busy={busyId === id} onSelect={onSelect} />
+            <FriendItem key={id} friendId={id} online={onlineIds.has(id)} verified={verifiedIds.has(id)} busy={busyId === id} onSelect={onSelect} />
           ))}
         </ScrollView>
       )}
@@ -698,11 +704,13 @@ function FriendsStrip({
 function FriendItem({
   friendId,
   online,
+  verified,
   busy,
   onSelect,
 }: {
   friendId: string;
   online: boolean;
+  verified: boolean;
   busy: boolean;
   onSelect: (friendId: string) => void;
 }) {
@@ -713,7 +721,7 @@ function FriendItem({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open chat with ${name}`}
+      accessibilityLabel={`Open chat with ${name}${verified ? ", verified" : ""}`}
       disabled={busy}
       onPress={() => onSelect(friendId)}
       style={({ pressed }) => [styles.friendItem, pressed && styles.pressedDim]}
@@ -723,6 +731,7 @@ function FriendItem({
           <Avatar authorId={friendId} size={STRIP_AVATAR - 4} ring={false} />
         </View>
         <View style={[styles.friendDot, { backgroundColor: online ? ONLINE_DOT : OFFLINE_DOT }]} />
+        {verified ? <View style={styles.friendVerifiedBadge}><VerifiedBadge size={15} /></View> : null}
       </View>
       <Text style={styles.friendName} numberOfLines={2}>
         {handle}
@@ -766,7 +775,7 @@ function ChatCard({
     <View style={styles.cardSlot}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
+        accessibilityLabel={`${name}${verified ? ", verified" : ""}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
         onPress={onPress}
         onLongPress={(event) => {
@@ -936,6 +945,7 @@ const makeStyles = () =>
 
     friendItem: { minWidth: 60, alignItems: "center", gap: 6 },
     friendAvatarWrap: { width: STRIP_AVATAR, height: STRIP_AVATAR },
+    friendVerifiedBadge: { position: "absolute", top: -1, right: -1 },
     friendAvatar: {
       width: STRIP_AVATAR,
       height: STRIP_AVATAR,

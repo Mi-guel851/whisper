@@ -1,6 +1,6 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
-import React, { useId } from "react";
+import React from "react";
 import { Pressable, StyleSheet, Text as RNText, View, type TextProps } from "react-native";
 import Animated, {
   FadeInDown,
@@ -10,7 +10,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from "react-native-svg";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "../Avatar";
@@ -30,16 +30,6 @@ import { COLORS, FILLS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, S
  * the column beside it and do not grow with the screen.
  */
 
-const SEAL_PATH =
-  "M12 2 A2.419 2.419 0 0 1 15.827 2.761 A2.419 2.419 0 0 1 19.071 4.929 " +
-  "A2.419 2.419 0 0 1 21.239 8.173 A2.419 2.419 0 0 1 22 12 " +
-  "A2.419 2.419 0 0 1 21.239 15.827 A2.419 2.419 0 0 1 19.071 19.071 " +
-  "A2.419 2.419 0 0 1 15.827 21.239 A2.419 2.419 0 0 1 12 22 " +
-  "A2.419 2.419 0 0 1 8.173 21.239 A2.419 2.419 0 0 1 4.929 19.071 " +
-  "A2.419 2.419 0 0 1 2.761 15.827 A2.419 2.419 0 0 1 2 12 " +
-  "A2.419 2.419 0 0 1 2.761 8.173 A2.419 2.419 0 0 1 4.929 4.929 " +
-  "A2.419 2.419 0 0 1 8.173 2.761 A2.419 2.419 0 0 1 12 2 Z";
-
 function Text(props: TextProps) {
   return <RNText allowFontScaling={false} maxFontSizeMultiplier={1} {...props} />;
 }
@@ -54,34 +44,6 @@ function usernameFromWhisperLink(link?: string | null): string | null {
     return match[1];
   }
 }
-
-function VerifiedSeal() {
-  const gid = `feedSeal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  return (
-    <View accessibilityRole="image" accessibilityLabel="Verified by Whisper Officials" style={stylesSeal}>
-      <Svg width={15} height={15} viewBox="0 0 24 24">
-        <Defs>
-          <SvgLinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#c084fc" />
-            <Stop offset="0.55" stopColor="#8b5cf6" />
-            <Stop offset="1" stopColor="#6d28d9" />
-          </SvgLinearGradient>
-        </Defs>
-        <Path d={SEAL_PATH} fill={`url(#${gid})`} />
-        <Path
-          d="M7.6 12.5 10.7 15.6 16.6 9"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth={2.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </View>
-  );
-}
-
-const stylesSeal = { width: 15, height: 15, flexShrink: 0 } as const;
 
 export function FeedCard({
   post,
@@ -151,8 +113,14 @@ export function FeedCard({
   onTip?: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const name = useAnonName(post.author_id);
-  const quotedName = useAnonName(quotedPost?.author_id);
+  const anonName = useAnonName(post.author_id);
+  const name = post.is_anonymous === false
+    ? post.author_display_name?.trim() || post.author_username || anonName
+    : anonName;
+  const quotedAnonName = useAnonName(quotedPost?.author_id);
+  const quotedName = quotedPost?.is_anonymous === false
+    ? quotedPost.author_display_name?.trim() || quotedPost.author_username || quotedAnonName
+    : quotedAnonName;
   const official = isCreatorPost(post);
   const verified = !official && post.author_verified === true;
   const isMine = post.author_id === myId;
@@ -170,10 +138,10 @@ export function FeedCard({
 
   const openSend = () => {
     if (!sendUsername) return;
-    router.push({ pathname: "/u/[username]", params: { username: sendUsername, send: "1" } });
+    router.push({ pathname: "/u", params: { userId: post.author_id, send: "1" } });
   };
 
-  const avatar = <Avatar authorId={post.author_id} size={isRoot ? 42 : 34} official={official} />;
+  const avatar = <Avatar authorId={post.author_id} size={isRoot ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
   return (
     <Animated.View
@@ -214,7 +182,7 @@ export function FeedCard({
                 <Text style={styles.officialText}>Official</Text>
               </View>
             ) : null}
-            {verified ? <VerifiedSeal /> : null}
+            {verified ? <VerifiedBadge size={15} /> : null}
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
@@ -253,6 +221,7 @@ export function FeedCard({
                 <Text style={styles.quoteAuthor} numberOfLines={1}>
                   {isCreatorPost(quotedPost) ? "Whisper" : quotedName}
                 </Text>
+                {!isCreatorPost(quotedPost) && quotedPost.author_verified === true ? <VerifiedBadge size={14} /> : null}
                 <Text style={styles.quoteTime}>{timeAgo(quotedPost.created_at)}</Text>
               </View>
               <Text style={styles.quoteBody} numberOfLines={4}>

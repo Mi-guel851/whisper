@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
@@ -19,7 +19,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AccountOptionsSheet, formatVerifiedUntil, type VerificationSummary } from "@/screens/profile/AccountOptionsSheet";
-import { CoverBanner, VerifiedBadge } from "@/components/profile/CoverBanner";
+import { CoverBanner } from "@/components/profile/CoverBanner";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { StatRow, type ProfileStat } from "@/components/profile/StatRow";
 import {
   MediaCell,
@@ -112,15 +113,21 @@ export type ProfileScreenProps = {
   username?: string;
   /** Opens the anonymous-whisper sheet, matching `/u/<name>?send=1`. */
   openSend?: boolean;
+  /** True only for the public shared-link route `/u/<username>`. */
+  publicLinkIdentity?: boolean;
 };
 
-export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false }: ProfileScreenProps) {
+export default function ProfileScreen({ userId: subjectIdProp, username: usernameParam, openSend = false, publicLinkIdentity = false }: ProfileScreenProps) {
   const styles = useStyles(makeProfileStyles);
-  const { userId: viewerId, session } = useSession();
+  const { userId: viewerId, session, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
 
   const mode: "own" | "user" = subjectIdProp || usernameParam ? "user" : "own";
+  // Never reveal public-link identity while auth is still hydrating. A signed-in
+  // viewer can open the link before the persisted session reaches this screen.
+  const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;
+  const anonymousOther = mode === "user" && !showPublicIdentity;
 
   const [subjectId, setSubjectId] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -620,7 +627,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return remaining <= 7 * 24 * 60 * 60 * 1000;
   }, [verification]);
 
-  const name = profile?.display_name || profile?.username || (mode === "own" ? "You" : fallbackName);
+  const name = mode === "own"
+    ? profile?.display_name || profile?.username || "You"
+    : anonymousOther
+      ? fallbackName
+      : profile?.display_name || profile?.username || fallbackName;
   const bioLong = (profile?.bio ?? "").length > 90;
 
   const tabList = useMemo(
@@ -759,7 +770,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               style={styles.avatarRing}
             >
               <View style={styles.avatarInner}>
-                <Avatar authorId={resolvedId || undefined} size={78} imageUrl={profile?.avatar_url} ring={false} />
+                <Avatar authorId={resolvedId || undefined} size={78} imageUrl={mode === "own" || showPublicIdentity ? profile?.avatar_url : undefined} ring={false} />
               </View>
             </LinearGradient>
             {mode === "own" ? (
@@ -791,11 +802,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           ) : null}
         </View>
 
-        <Text style={styles.handle}>
-          @{profile?.username ?? (mode === "own" ? "set-a-username" : "anonymous")}
-        </Text>
+        {mode === "own" || !anonymousOther ? (
+          <Text style={styles.handle}>
+            @{profile?.username ?? (mode === "own" ? "set-a-username" : "anonymous")}
+          </Text>
+        ) : null}
 
-        {profile?.bio ? (
+        {(!anonymousOther && profile?.bio) ? (
           <Pressable
             disabled={!bioLong}
             onPress={() => {
@@ -828,14 +841,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           accessibilityRole="button"
           accessibilityLabel="View Whisper Verified status"
         >
-          <LinearGradient
-            colors={GRADIENT_COLORS}
-            start={GRADIENT_START}
-            end={GRADIENT_END}
-            style={styles.verifyRowIcon}
-          >
-            <Ionicons name="checkmark-circle" size={16} color={COLORS.contrast} />
-          </LinearGradient>
+          <View style={styles.verifyRowIcon}>
+            <VerifiedBadge size={22} />
+          </View>
           <View style={styles.verifyRowText}>
             <View style={styles.verifyTitleLine}>
               <Text style={styles.verifyRowTitle}>
@@ -984,7 +992,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       </View>
 
       {/* --- WHISPER LINK ---------------------------------------------- */}
-      <Pressable
+      {mode === "own" || !anonymousOther ? <Pressable
         style={styles.linkRow}
         onPress={() => void copyLink()}
         accessibilityRole="button"
@@ -1004,7 +1012,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <View style={styles.copyPill}>
           <Text style={styles.copyPillText}>Copy</Text>
         </View>
-      </Pressable>
+      </Pressable> : null}
 
       {/* --- TAB BAR ---------------------------------------------------- */}
       <View style={styles.tabBarWrap}>
@@ -1044,7 +1052,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <View style={styles.topBar}>
             <BackButton onPress={() => router.back()} />
             <Text style={styles.topTitle} numberOfLines={1}>
-              @{profile?.username ?? fallbackName}
+              {anonymousOther ? fallbackName : `@${profile?.username ?? fallbackName}`}
             </Text>
             <IconButton
               icon="ellipsis-horizontal"
@@ -1070,7 +1078,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             <RefreshControl
               refreshing={refreshing}
               tintColor={COLORS.purple}
-              colors={[...GRADIENT_COLORS] as [string, string]}
+              colors={[...GRADIENT_COLORS] as [string, string, string]}
               progressBackgroundColor={COLORS.surface}
               onRefresh={() => {
                 setRefreshing(true);
@@ -1257,7 +1265,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <Sheet
           visible={optionsSheet}
           onClose={() => setOptionsSheet(false)}
-          title={`@${profile?.username ?? "profile"}`}
+          title={anonymousOther ? fallbackName : `@${profile?.username ?? "profile"}`}
           subtitle="What you can do with this profile."
         >
           <View style={{ paddingBottom: 10 }}>
@@ -1305,6 +1313,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           blocked={blockedByMe}
           onUnblock={() => applyBlockToggle(true)}
           unblockBusy={blockBusy}
+          publicIdentity={showPublicIdentity}
         />
       )}
 
@@ -1411,7 +1420,7 @@ const makeProfileStyles = () => StyleSheet.create({
 
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
   name: { color: COLORS.text, fontSize: 20, fontWeight: "700", maxWidth: "72%" },
-  verifiedLabel: { color: COLORS.cyan, fontSize: 12, fontWeight: "700", marginLeft: -2 },
+  verifiedLabel: { color: COLORS.purple, fontSize: 12, fontWeight: "700", marginLeft: -2 },
   handle: { color: COLORS.violet, fontSize: 13, fontWeight: "500", marginTop: 2 },
   bioText: {
     color: COLORS.muted,

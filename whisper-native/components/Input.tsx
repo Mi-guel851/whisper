@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import type { ReactNode } from "react";
 import type { KeyboardTypeOptions, StyleProp, ViewStyle } from "react-native";
 

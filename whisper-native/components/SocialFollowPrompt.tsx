@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -224,7 +224,7 @@ export default function SocialFollowPrompt() {
           <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
           <View style={styles.heroWash} />
           <View style={styles.brandTile}>
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
             <GhostMark size={34} />
           </View>
           <Text style={styles.title}>Whisper is better with you</Text>

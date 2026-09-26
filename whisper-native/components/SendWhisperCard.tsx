@@ -1,6 +1,6 @@
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD, POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { usePopupFade } from "@/lib/popupAnim";
@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "@/components/Avatar";
-import { VerifiedBadge } from "@/components/profile/CoverBanner";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { Screen } from "@/components/Screen";
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 import { apiBase } from "@/lib/feed";
@@ -34,6 +34,7 @@ import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { fetchProfileVerified } from "@/lib/profile";
+import { useAnonName } from "@/lib/identity";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
 import { sendWhisper, type SenderContext } from "@/lib/whispers";
 import { Spinner } from "@/components/Spinner";
@@ -48,6 +49,7 @@ export type SendSubject = {
   bio: string | null;
   /** Server-computed live badge state, matching the shared profile flow. */
   verified: boolean;
+  publicIdentity?: boolean;
 };
 
 /**
@@ -108,8 +110,10 @@ export function SendWhisperCard({
   onDismiss?: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const { session, userId: myId } = useSession();
+  const { session, userId: myId, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
+  const anonymousName = useAnonName(subject.id);
+  const showPublicIdentity = subject.publicIdentity !== false && !sessionLoading && !myId;
 
   const [message, setMessage] = useState("");
   const [image, setImage] = useState<LocalImage | null>(null);
@@ -289,7 +293,9 @@ export function SendWhisperCard({
     }
   }, [image, message, myId, sent, sending, session?.access_token, showToast, subject]);
 
-  const name = subject.display_name?.trim() || subject.username || "Anonymous user";
+  const name = showPublicIdentity
+    ? subject.display_name?.trim() || subject.username || "Anonymous user"
+    : anonymousName;
 
   return (
     <View style={styles.card} pointerEvents="auto">
@@ -328,7 +334,7 @@ export function SendWhisperCard({
             <View style={styles.identity}>
               <View style={styles.avatarRing}>
                 {/* h-14 w-14 on the web sheet is 56pt. */}
-                <Avatar authorId={subject.id} size={56} imageUrl={subject.avatar_url} />
+                <Avatar authorId={subject.id} size={56} imageUrl={showPublicIdentity ? subject.avatar_url : undefined} />
               </View>
               <View style={styles.identityText}>
                 <View style={styles.identityNameRow}>
@@ -338,7 +344,7 @@ export function SendWhisperCard({
                   {subject.verified ? <VerifiedBadge size={17} /> : null}
                 </View>
                 <Text style={styles.identityHandle} numberOfLines={1}>
-                  {subject.username ? `@${subject.username}` : "Anonymous user"}
+                  {showPublicIdentity && subject.username ? `@${subject.username}` : "Anonymous identity"}
                 </Text>
               </View>
               {onDismiss ? (
@@ -348,7 +354,7 @@ export function SendWhisperCard({
               ) : null}
             </View>
 
-            {subject.bio?.trim() ? (
+            {showPublicIdentity && subject.bio?.trim() ? (
               <Text style={styles.bio} numberOfLines={3}>
                 {subject.bio.trim()}
               </Text>
@@ -460,7 +466,10 @@ export function SendWhisperBlockedPanel({
   onDismiss?: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const name = subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account");
+  const { userId, loading: sessionLoading } = useSession();
+  const anonymousName = useAnonName(subject.id);
+  const showPublicIdentity = subject.publicIdentity !== false && !sessionLoading && !userId;
+  const name = showPublicIdentity ? subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account") : anonymousName;
   return (
     <View style={styles.card} pointerEvents="auto">
       <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
@@ -500,6 +509,7 @@ export function SendWhisperSheet({
   blocked = false,
   onUnblock,
   unblockBusy = false,
+  publicIdentity = true,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -508,10 +518,12 @@ export function SendWhisperSheet({
   blocked?: boolean;
   onUnblock?: () => void;
   unblockBusy?: boolean;
+  publicIdentity?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { subject, loading } = useSendSubject(visible ? username : undefined, visible ? userId : undefined);
+  const { subject: loadedSubject, loading } = useSendSubject(visible ? username : undefined, visible ? userId : undefined);
+  const subject = loadedSubject ? { ...loadedSubject, publicIdentity } : null;
   const { mounted, backdropStyle, popStyle } = usePopupFade(visible);
 
   if (!mounted) return null;

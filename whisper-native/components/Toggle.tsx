@@ -64,8 +64,8 @@ export function Toggle({
         <Animated.View style={[styles.gradient, { opacity: value ? 1 : 0 }]}>
           <LinearGradient
             colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
             style={StyleSheet.absoluteFill}
           />
         </Animated.View>

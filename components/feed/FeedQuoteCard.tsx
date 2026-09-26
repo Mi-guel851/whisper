@@ -44,10 +44,14 @@ function FeedQuoteCardBase({ quoted, onOpen }: FeedQuoteCardProps) {
     );
   }
 
+  const authorName = quoted.is_anonymous === false
+    ? quoted.author_display_name?.trim() || quoted.author_username || nameOf(quoted.author_id)
+    : nameOf(quoted.author_id);
+
   return (
     <button type="button" onClick={() => onOpen(quoted.id)} className="feed-quote">
       <span className="feed-quote-head">
-        <span className="feed-quote-author truncate">{nameOf(quoted.author_id)}</span>
+        <span className="feed-quote-author truncate">{authorName}</span>
         {/* The quoted post keeps its author's full identity — the mark that
             follows the name on the original follows it into the quote. */}
         {quoted.author_verified === true && <VerifiedBadge size="compact" />}

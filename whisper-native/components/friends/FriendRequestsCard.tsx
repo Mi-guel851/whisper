@@ -1,21 +1,24 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 
 /** The discover-page request summary from the web Friends hub. */
 export default function FriendRequestsCard({
   count,
   names,
   ids,
+  verifiedIds,
   onOpen,
 }: {
   count: number;
   names: string[];
   ids: string[];
+  verifiedIds: ReadonlySet<string>;
   onOpen: () => void;
 }) {
   const styles = useStyles(makeStyles);
@@ -50,6 +53,7 @@ export default function FriendRequestsCard({
         {ids.slice(0, 3).map((id, index) => (
           <View key={`${id}-${index}`} style={[styles.face, { zIndex: ids.length - index }]}>
             <Avatar authorId={id} size={44} ring={false} />
+            {verifiedIds.has(id) ? <View style={styles.faceVerified}><VerifiedBadge size={14} /></View> : null}
           </View>
         ))}
       </View>
@@ -60,7 +64,7 @@ export default function FriendRequestsCard({
         </View>
         <Text style={styles.detail} numberOfLines={2}>{detail}</Text>
       </View>
-      <LinearGradient colors={GRADIENT_COLORS} style={styles.review}>
+      <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.review}>
         <Ionicons name="person-add-outline" size={14} color={COLORS.contrast} />
         <Text style={styles.reviewText}>Review</Text>
         <Ionicons name="chevron-forward" size={14} color={COLORS.contrast} />
@@ -87,7 +91,8 @@ const makeStyles = () =>
     },
     pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
     faces: { flexDirection: "row", alignItems: "center", width: 72, paddingLeft: 1 },
-    face: { marginRight: -12 },
+    face: { position: "relative", marginRight: -12 },
+    faceVerified: { position: "absolute", top: -3, right: -3 },
     copy: { flex: 1, minWidth: 0, gap: 3 },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     title: { color: COLORS.text, fontSize: 13.5, fontWeight: "900" },

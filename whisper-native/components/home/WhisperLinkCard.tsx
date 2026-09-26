@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
@@ -98,7 +98,7 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
             <Text style={styles.copyText}>{copied ? "Copied" : "Copy"}</Text>
           </Pressable>
           <Pressable style={styles.shareBtn} onPress={() => void shareLink()} disabled={!link} accessibilityRole="button" accessibilityLabel="Share whisper link">
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
             <Ionicons name="share-social-outline" size={15} color={COLORS.contrast} />
             <Text style={styles.shareText}>Share</Text>
           </Pressable>

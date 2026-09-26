@@ -130,10 +130,10 @@ export default function CallSessionProvider() {
   const peerId = call.peerId;
   const fallbackName = useAnonName(peerId);
   const name = useMemo(
-    () => call.peerName || (peerId ? fallbackName || "Anonymous Friend" : "Anonymous Friend"),
-    [call.peerName, fallbackName, peerId]
+    () => peerId ? fallbackName || "Anonymous Friend" : "Anonymous Friend",
+    [fallbackName, peerId]
   );
-  const avatarUrl = call.peerAvatar ?? generatedAvatarUrl(peerId ?? "ghost");
+  const avatarUrl = generatedAvatarUrl(peerId ?? "ghost");
 
   /* ---------------------------------------------------------------- */
   /* Notices: the engine has no UI, so its sentences arrive here.      */

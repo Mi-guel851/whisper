@@ -244,7 +244,8 @@ function AnswerButton({ tokens, compact, onPress }: { tokens: DrawerTokens; comp
         tileInset={BORDER}
         stops={[
           { offset: 0, color: GRADIENT_COLORS[0] },
-          { offset: 1, color: GRADIENT_COLORS[1] },
+          { offset: 0.5, color: GRADIENT_COLORS[1] },
+          { offset: 1, color: GRADIENT_COLORS[2] },
         ]}
       />
       <View testID="answerIcon">

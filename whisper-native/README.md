@@ -77,9 +77,9 @@ ambient/white background fills any spare margins. Android 12's **OS-owned**
 first frame is necessarily a static logo; the photographed scene and moving
 dash start once React Native has painted it.
 
-Check geometry and the start route with
-`node --experimental-strip-types --test tests/splash.test.mjs`, then run
-`npm run typecheck`. Native iOS/Android bundles can be checked with
+Run `npm test` for splash geometry, routing, and the shared Start-button
+brand-gradient guards; run `npm run typecheck` for TypeScript. Native iOS/Android
+bundles can be checked with
 `npx expo export --platform all`. A rebuild is needed to update the OS splash.
 
 ## Configure it
@@ -222,8 +222,9 @@ the app is backgrounded.
   glass primitives where it is an app surface; auth, call, media and export canvases
   retain their intentional special-purpose treatment. The palette is tested for both
   dark and light theme contrast.
-* **One gradient.** `#22d3ee` → `#a855f7`, left to right, on every primary
-  button, with white bold text on a rounded-full shape.
+* **One gradient.** The welcome screen's Start-button ramp, `#22d3ee` →
+  `#3b82f6` → `#a855f7`, left to right, on branded primary buttons and every
+  colored icon. Neutral controls and semantic status inks retain their role.
 * **Glass cards.** `expo-blur`, the live theme tint, and the shared levels in
   `components/GlassCard.tsx`/`lib/theme.ts`; cards use one of subtle, medium, or
   strong rather than inventing unrelated surface treatments.

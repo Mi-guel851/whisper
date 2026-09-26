@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -94,12 +94,14 @@ export default function AnalyticsScreen() {
     }
     setError(null);
     try {
-      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      // Match the web dashboard: calendar-day window, not a rolling 168-hour window.
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const [totalMessages, weekMessages, totalViews, todayViews, posts, messages] = await Promise.all([
         supabase.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", userId),
-        supabase.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", userId).gte("created_at", weekAgo),
+        supabase.from("messages").select("id", { count: "exact", head: true }).eq("recipient_id", userId).gte("created_at", weekAgo.toISOString()),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId),
         supabase.from("profile_views").select("id", { count: "exact", head: true }).eq("profile_id", userId).gte("created_at", today.toISOString()),
         supabase.from("public_feed_posts").select("id,view_count,expires_at").eq("author_id", userId),
@@ -132,6 +134,31 @@ export default function AnalyticsScreen() {
           day.profileViews = numberValue(row.profile_views);
           day.postViews = numberValue(row.post_views);
           day.postLikes = numberValue(row.post_likes);
+        }
+      } else {
+        const missingRpc =
+          engagementError.code === "42883" ||
+          engagementError.code === "PGRST202" ||
+          /could not find the function|does not exist/i.test(engagementError.message ?? "");
+        if (!missingRpc) throw new Error("Analytics could not be loaded. Try again.");
+
+        // Same pre-migration fallback as the web ActivityChart: show the two
+        // client-readable series, never fabricate post-view or post-like data.
+        const since = nextDays[0]?.date;
+        if (since) {
+          const [whispers, profileViews] = await Promise.all([
+            supabase.from("messages").select("created_at").eq("recipient_id", userId).gte("created_at", since),
+            supabase.from("profile_views").select("created_at").eq("profile_id", userId).gte("created_at", since),
+          ]);
+          if (whispers.error || profileViews.error) throw new Error("Analytics could not be loaded. Try again.");
+          for (const row of whispers.data ?? []) {
+            const day = byDate.get(String(row.created_at).slice(0, 10));
+            if (day) day.whispers += 1;
+          }
+          for (const row of profileViews.data ?? []) {
+            const day = byDate.get(String(row.created_at).slice(0, 10));
+            if (day) day.profileViews += 1;
+          }
         }
       }
       setDays(nextDays);
