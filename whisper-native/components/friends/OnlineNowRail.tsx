@@ -1,7 +1,8 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
@@ -17,12 +18,14 @@ export type OnlineRailPerson = {
  */
 export default function OnlineNowRail({
   people,
+  verifiedIds,
   moreCount,
   onOpen,
   onSeeAll,
   busyId = null,
 }: {
   people: OnlineRailPerson[];
+  verifiedIds: ReadonlySet<string>;
   moreCount: number;
   onOpen: (id: string) => void;
   onSeeAll: () => void;
@@ -71,13 +74,16 @@ export default function OnlineNowRail({
             disabled={busyId === person.id}
             style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
             accessibilityRole="button"
-            accessibilityLabel={`Message ${person.name}`}
+            accessibilityLabel={`Message ${person.name}${verifiedIds.has(person.id) ? ", verified" : ""}`}
           >
             <View style={styles.avatarWrap}>
               <Avatar authorId={person.id} imageUrl={person.avatarUrl} size={58} />
               <View style={styles.onlineBadge} />
             </View>
-            <Text style={styles.name} numberOfLines={1}>{person.name}</Text>
+            <View style={styles.nameRow}>
+              <Text style={styles.name} numberOfLines={1}>{person.name}</Text>
+              {verifiedIds.has(person.id) ? <VerifiedBadge size={13} /> : null}
+            </View>
           </Pressable>
         ))}
 
@@ -145,5 +151,6 @@ const makeStyles = () =>
       gap: 1,
     },
     moreText: { color: COLORS.violet, fontSize: 13, fontWeight: "900" },
-    name: { maxWidth: 68, color: COLORS.muted, fontSize: 11, fontWeight: "700", textAlign: "center" },
+    nameRow: { width: 68, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2 },
+    name: { maxWidth: 53, flexShrink: 1, color: COLORS.muted, fontSize: 11, fontWeight: "700", textAlign: "center" },
   });

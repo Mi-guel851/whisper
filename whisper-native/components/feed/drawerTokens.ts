@@ -27,10 +27,9 @@ export const BORDER = snapBorder(1);
  *
  * The drawer ports the web's `FeedDrawer`, `FeedDiscovery`, and
  * `FeedQuestionSparks`. Its body-copy and card colours follow the site, and so
- * do its controls: the brand ramp is the app's one gradient (`GRADIENT_COLORS`
- * in lib/theme.ts, i.e. the site's `--theme-accent-purple` → `--theme-accent-pink`
- * button fill) and every label is the site's flat ink. Only the web's button
- * *glow* stays behind — native controls are flat by design.
+ * do its controls: the brand ramp is the welcome artwork's Start-button
+ * gradient (`GRADIENT_COLORS` in lib/theme.ts), and every label is flat ink.
+ * Only the web's button *glow* stays behind — native controls are flat by design.
  * The native palette differs from the site's muted and surface tokens, so
  * these literal values still track CSS custom properties in `app/globals.css`
  * (`:root` for dark, `:root[data-theme="light"]` for light), including the

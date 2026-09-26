@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
@@ -88,8 +88,8 @@ export function Avatar({
   return (
     <LinearGradient
       colors={GRADIENT_COLORS}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      start={{ x: 0, y: 0.5 }}
+      end={{ x: 1, y: 0.5 }}
       style={[styles.ring, { width: size, height: size, borderRadius: rounded }]}
     >
       {inner}

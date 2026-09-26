@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -79,8 +79,8 @@ export function VoiceRecorderPanel({
             >
               <LinearGradient
                 colors={GRADIENT_COLORS}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
                 style={styles.circle}
               >
                 {sending ? (
@@ -144,8 +144,8 @@ export function VoiceRecorderPanel({
           >
             <LinearGradient
               colors={GRADIENT_COLORS}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
               style={styles.circle}
             >
               <Ionicons name="checkmark" size={20} color={COLORS.contrast} />

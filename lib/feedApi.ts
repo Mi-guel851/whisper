@@ -60,6 +60,54 @@ const OPTIONAL_COLUMNS = ["parent_post_id", "view_count", "author_role"] as cons
  * the absence of the key.
  */
 
+
+/**
+ * The ranking RPC intentionally omits profile fields. Resolve the stored
+ * identity choice separately, then load profile details only for authors who
+ * opted in. A query/schema failure always degrades to anonymous presentation.
+ */
+export async function withFeedAuthorIdentity(rows: FeedPost[]): Promise<FeedPost[]> {
+  if (rows.length === 0) return rows;
+  const postIds = [...new Set(rows.map((row) => row.id).filter(Boolean))];
+  const modesResult = await supabase
+    .from("public_feed_posts")
+    .select("id,is_anonymous")
+    .in("id", postIds);
+  const modes = new Map<string, boolean>();
+  if (!modesResult.error) {
+    for (const row of modesResult.data ?? []) {
+      modes.set(row.id, row.is_anonymous !== false);
+    }
+  }
+
+  const publicAuthorIds = [...new Set(rows
+    .filter((row) => modes.get(row.id) === false || row.is_anonymous === false)
+    .map((row) => row.author_id)
+    .filter(Boolean))];
+  const profilesById = new Map<string, { display_name: string | null; username: string | null; avatar_url: string | null }>();
+  if (publicAuthorIds.length) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id,display_name,username,avatar_url")
+      .in("id", publicAuthorIds);
+    if (!error) {
+      for (const profile of data ?? []) profilesById.set(profile.id, profile);
+    }
+  }
+
+  return rows.map((row) => {
+    const isAnonymous = modes.get(row.id) ?? row.is_anonymous ?? true;
+    const profile = isAnonymous ? null : profilesById.get(row.author_id);
+    return {
+      ...row,
+      is_anonymous: isAnonymous,
+      author_display_name: isAnonymous ? null : profile?.display_name ?? row.author_display_name ?? null,
+      author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
+      author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
+    };
+  });
+}
+
 export type FeedQuery = {
   sort: FeedSort;
   topic: string | null;
@@ -324,7 +372,7 @@ export async function fetchFeedPage(
 
     if (!error) {
       rpcAvailable = true;
-      const rows = (data || []) as FeedPost[];
+      const rows = await withFeedAuthorIdentity((data || []) as FeedPost[]);
       cacheFirstPage(query, offset, rows);
       /* A short page is the end of the feed. Asking for a count as well would
          double the query cost to learn something the page length already says. */
@@ -341,7 +389,9 @@ export async function fetchFeedPage(
     }
   }
 
-  const { rows, threaded } = await fetchWholeWindow();
+  const windowResult = await fetchWholeWindow();
+  const rows = await withFeedAuthorIdentity(windowResult.rows);
+  const threaded = windowResult.threaded;
 
   /* Nothing came back and there is no connection to explain it — so this is the
      offline case rather than a genuinely empty feed, and the snapshot is a better
@@ -349,7 +399,7 @@ export async function fetchFeedPage(
      on a working connection must still read as empty. */
   if (rows.length === 0 && !isOnline()) {
     const snapshot = readFirstPage(query);
-    if (snapshot) return { mode: "rpc", rows: snapshot, hasMore: false, stale: true };
+    if (snapshot) return { mode: "rpc", rows: await withFeedAuthorIdentity(snapshot), hasMore: false, stale: true };
   }
 
   cacheFirstPage(query, offset, rows);
@@ -366,7 +416,7 @@ export async function fetchThread(postId: string): Promise<FeedPost[] | null> {
     else console.warn("Thread fetch failed:", error.message);
     return null;
   }
-  return (data || []) as FeedPost[];
+  return withFeedAuthorIdentity((data || []) as FeedPost[]);
 }
 
 /** Whisper of the Day. Null when nothing has been engaged with yet. */
@@ -378,7 +428,7 @@ export async function fetchSpotlight(): Promise<FeedPost | null> {
     if (isMissingSchema(error)) rpcAvailable = false;
     return null;
   }
-  const rows = (data || []) as FeedPost[];
+  const rows = await withFeedAuthorIdentity((data || []) as FeedPost[]);
   return rows[0] ?? null;
 }
 
@@ -398,7 +448,7 @@ export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | nul
     else console.warn("Random whisper failed:", error.message);
     return null;
   }
-  const rows = (data || []) as FeedPost[];
+  const rows = await withFeedAuthorIdentity((data || []) as FeedPost[]);
   return rows[0] ?? null;
 }
 
@@ -416,7 +466,7 @@ export async function fetchPostById(postId: string): Promise<FeedPost | null> {
     });
     if (!error) {
       const match = ((data || []) as FeedPost[]).find((row) => row.id === postId);
-      if (match) return match;
+      if (match) return (await withFeedAuthorIdentity([match]))[0] ?? null;
     } else if (isMissingSchema(error)) {
       rpcAvailable = false;
     }
@@ -430,7 +480,7 @@ export async function fetchPostById(postId: string): Promise<FeedPost | null> {
     .maybeSingle();
 
   if (error) return null;
-  return (data as unknown as FeedPost) ?? null;
+  return data ? (await withFeedAuthorIdentity([data as unknown as FeedPost]))[0] ?? null : null;
 }
 
 /** Like rows for the fallback path, where counts aren't computed server-side. */
@@ -591,7 +641,7 @@ export async function fetchSavedPosts(
   }
 
   savesAvailable = true;
-  const rows = (data || []) as SavedPost[];
+  const rows = await withFeedAuthorIdentity((data || []) as SavedPost[]) as SavedPost[];
   return { mode: "ok", rows, hasMore: rows.length === limit };
 }
 

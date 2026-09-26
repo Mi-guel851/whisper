@@ -40,6 +40,7 @@ type FeedPostCardProps = {
   parentAuthorId?: string;
   /** Whether that parent is an official post, so the line says "Whisper". */
   parentOfficial?: boolean;
+  parentAuthorName?: string;
   /** Ref callback that registers a root card for impression counting. */
   impressionRef?: (node: HTMLElement | null) => void;
   /**
@@ -58,6 +59,7 @@ function FeedPostCardBase({
   depth,
   parentAuthorId,
   parentOfficial = false,
+  parentAuthorName,
   impressionRef,
   highlightId = null,
 }: FeedPostCardProps) {
@@ -71,6 +73,9 @@ function FeedPostCardBase({
   /* Two ids per card, but requests inside the same commit coalesce into one
      query — so a whole thread costs one round trip, not one per post. */
   const nameOf = useAnonNames([node.author_id, parentAuthorId]);
+  const authorName = node.is_anonymous === false
+    ? node.author_display_name?.trim() || node.author_username || nameOf(node.author_id)
+    : nameOf(node.author_id);
 
   const likeCount = controller.likeCount[node.id] ?? node.like_count ?? 0;
   const liked = controller.liked[node.id] ?? node.viewer_liked ?? false;
@@ -124,7 +129,7 @@ function FeedPostCardBase({
     ? "/official"
     : isMine
       ? "/profile"
-      : authorProfilePath(node.whisper_link);
+      : (authorProfilePath(node.whisper_link) ? `${authorProfilePath(node.whisper_link)}?anonymous=1` : null);
 
   /* The CTA's destination — `/u/<username>`, unchanged, plus the flag that opens
      the anonymous send box on arrival (`?send=1`). The write path stays the write
@@ -168,13 +173,14 @@ function FeedPostCardBase({
               href={profileHref}
               className="feed-avatar-link"
               aria-label={`Open ${
-                official ? OFFICIAL_IDENTITY.name : nameOf(node.author_id)
+                official ? OFFICIAL_IDENTITY.name : authorName
               }'s profile`}
             >
               <FeedAvatar
                 authorId={node.author_id}
                 size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
                 official={official}
+                imageUrl={node.is_anonymous === false ? node.author_avatar_url : null}
               />
             </Link>
           ) : (
@@ -182,6 +188,7 @@ function FeedPostCardBase({
               authorId={node.author_id}
               size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
               official={official}
+              imageUrl={node.is_anonymous === false ? node.author_avatar_url : null}
             />
           )}
           {hasRail && <span aria-hidden className="feed-thread-rail" />}
@@ -190,7 +197,7 @@ function FeedPostCardBase({
         <div className="min-w-0 flex-1 pb-0.5">
           <div className="feed-post-head">
             <span className="feed-author truncate font-black">
-              {official ? OFFICIAL_IDENTITY.name : nameOf(node.author_id)}
+              {official ? OFFICIAL_IDENTITY.name : authorName}
             </span>
             {official && <OfficialBadge />}
             {/* Moderator-approved verification, computed by the feed readers.
@@ -264,7 +271,7 @@ function FeedPostCardBase({
             <p className="feed-replying-to mt-0.5 truncate text-[13px]">
               Replying to{" "}
               <span className="feed-replying-to-name font-bold">
-                {parentOfficial ? OFFICIAL_IDENTITY.name : nameOf(parentAuthorId)}
+                {parentOfficial ? OFFICIAL_IDENTITY.name : parentAuthorName ?? nameOf(parentAuthorId)}
               </span>
             </p>
           )}
@@ -370,8 +377,10 @@ function FeedPostCardBase({
               postId={node.id}
               value={controller.replyText[node.id] || ""}
               sending={Boolean(controller.replySending[node.id])}
+              isAnonymous={controller.replyAnonymous[node.id] ?? true}
               replyCost={controller.replyCost}
               onChange={controller.onReplyTextChange}
+              onToggleIdentity={() => controller.onToggleReplyIdentity(node.id)}
               onSend={controller.onRequestSend}
               onCancel={() => controller.onToggleReplyBox(node.id)}
             />
@@ -405,6 +414,7 @@ function FeedPostCardBase({
               depth={depth + 1}
               parentAuthorId={node.author_id}
               parentOfficial={official}
+              parentAuthorName={authorName}
               highlightId={highlightId}
             />
           ))}

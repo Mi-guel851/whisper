@@ -1,9 +1,11 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
+
+export { VerifiedBadge } from "../VerifiedBadge";
 
 /**
  * The profile's cover banner.
@@ -109,25 +111,6 @@ export function EdgeGlow({ radius: _radius = 0 }: { radius?: number }) {
   return null;
 }
 
-/**
- * The small gradient tick beside a verified name — 18×18, the brand ramp, white
- * check. Only ever rendered from server-computed verification state; nothing
- * on the client can set it (see `my_verification_status`).
- */
-export function VerifiedBadge({ size = 18 }: { size?: number }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <LinearGradient
-      colors={GRADIENT_COLORS}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.verifyBadge, { width: size, height: size, borderRadius: size / 2 }]}
-    >
-      <Ionicons name="checkmark" size={size * 0.66} color="#ffffff" />
-    </LinearGradient>
-  );
-}
-
 const makeStyles = () =>
   StyleSheet.create({
     banner: {
@@ -165,9 +148,5 @@ const makeStyles = () =>
       fontSize: 12,
       fontWeight: "600",
       color: COLORS.text,
-    },
-    verifyBadge: {
-      alignItems: "center",
-      justifyContent: "center",
     },
   });

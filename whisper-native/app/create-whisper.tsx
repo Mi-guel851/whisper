@@ -1,5 +1,5 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
@@ -82,6 +82,7 @@ export default function CreateWhisper() {
   const [submitting, setSubmitting] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [featured, setFeatured] = useState(false);
+  const [isAnonymous, setIsAnonymous] = useState(true);
   const [verified, setVerified] = useState(false);
   const [linkLabel, setLinkLabel] = useState("whisper.app/u/…");
   const [pendingAiText, setPendingAiText] = useState<string | null>(null);
@@ -211,6 +212,7 @@ export default function CreateWhisper() {
            builder: the route is the authority on the option count. */
         pollOptions: pollOptions ? filledPoll.slice(0, MAX_POLL_OPTIONS) : null,
         featured: !isReply && featured,
+        isAnonymous,
       },
       session.access_token
     );
@@ -394,8 +396,8 @@ export default function CreateWhisper() {
                 >
                   <LinearGradient
                     colors={GRADIENT_COLORS}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
                     style={styles.replaceYesFill}
                   >
                     <Text style={styles.replaceYesText}>Yes</Text>
@@ -444,8 +446,8 @@ export default function CreateWhisper() {
                     {on ? (
                       <LinearGradient
                         colors={GRADIENT_COLORS}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
                         style={styles.topicChipOn}
                       >
                         <Text style={styles.topicEmoji}>{entry.emoji}</Text>
@@ -568,6 +570,19 @@ export default function CreateWhisper() {
                   <Ionicons name={featured ? "diamond" : "diamond-outline"} size={16} color={featured ? COLORS.purple : COLORS.muted} />
                 </Pressable>
               ) : null}
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel="Show my real identity on this post"
+                accessibilityState={{ checked: !isAnonymous }}
+                onPress={() => {
+                  vibrate("tap");
+                  setIsAnonymous((current) => !current);
+                }}
+                style={({ pressed }) => [styles.identityToggle, !isAnonymous && styles.identityToggleReal, pressed && styles.pressed]}
+              >
+                <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={14} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
+                <Text style={styles.identityToggleText}>{isAnonymous ? "Anonymous" : "Real details"}</Text>
+              </Pressable>
               <Text style={[styles.count, remaining === 0 && styles.countOver]}>{remaining}</Text>
             </View>
 
@@ -580,8 +595,8 @@ export default function CreateWhisper() {
             >
               <LinearGradient
                 colors={GRADIENT_COLORS}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
                 style={styles.postBtn}
               >
                 <Ionicons name="paper-plane" size={15} color="#ffffff" />
@@ -809,6 +824,22 @@ const makeStyles = () =>
       backgroundColor: "rgba(168,85,247,0.16)",
       borderColor: "rgba(168,85,247,0.38)",
     },
+    identityToggle: {
+      minHeight: 32,
+      paddingHorizontal: 9,
+      borderRadius: 999,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      borderWidth: 1,
+      borderColor: "rgba(34,211,238,0.28)",
+      backgroundColor: "rgba(34,211,238,0.08)",
+    },
+    identityToggleReal: {
+      borderColor: "rgba(168,85,247,0.32)",
+      backgroundColor: "rgba(168,85,247,0.09)",
+    },
+    identityToggleText: { color: COLORS.text, fontSize: 10, fontWeight: "700" },
     count: {
       marginLeft: 4,
       minWidth: 28,

@@ -46,6 +46,7 @@ import {
 } from "@/lib/feed";
 import {
   FEED_PAGE_SIZE,
+  withFeedAuthorIdentity,
   blockAuthor,
   fetchFeedPage,
   fetchLikes,
@@ -195,6 +196,7 @@ export default function PublicFeedPage() {
 
   const [replyOpen, setReplyOpen] = useState<Record<string, boolean>>({});
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
+  const [replyAnonymousMap, setReplyAnonymousMap] = useState<Record<string, boolean>>({});
   const [replySendingMap, setReplySendingMap] = useState<Record<string, boolean>>({});
   const [expandedThreads, setExpandedThreads] = useState<Record<string, boolean>>({});
   const [threadLoading, setThreadLoading] = useState<Record<string, boolean>>({});
@@ -804,9 +806,9 @@ export default function PublicFeedPage() {
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "public_feed_posts" },
-          (payload) => {
-            const row = sanitize(payload.new as FeedPost);
-            if (new Date(row.expires_at).getTime() <= Date.now()) return;
+          async (payload) => {
+            const row = (await withFeedAuthorIdentity([sanitize(payload.new as FeedPost)]))[0];
+            if (!row || new Date(row.expires_at).getTime() <= Date.now()) return;
             /* My own post is already in state from the POST response, which
                carries more of the row than this payload does. */
             if (row.author_id === myIdRef.current) return;
@@ -1195,6 +1197,7 @@ export default function PublicFeedPage() {
             pollOptions: draft.poll,
             /* Verified-only flag; the route re-checks the badge server-side. */
             featured: draft.featured === true,
+            isAnonymous: draft.isAnonymous,
           }),
         });
         const json = await res.json();
@@ -1283,7 +1286,7 @@ export default function PublicFeedPage() {
    * none of the upload path. What the two do share is the need to survive the
    * composer being cleared, which is what makes Retry possible.
    */
-  const pendingRepliesRef = useRef<Map<string, { parentId: string; text: string }>>(new Map());
+  const pendingRepliesRef = useRef<Map<string, { parentId: string; text: string; isAnonymous: boolean }>>(new Map());
 
   /**
    * Sends one reply and reconciles the optimistic row.
@@ -1293,7 +1296,7 @@ export default function PublicFeedPage() {
    * Retry rather than vanishing.
    */
   const deliverReply = useCallback(
-    async (temp: FeedPost, parentId: string, text: string) => {
+    async (temp: FeedPost, parentId: string, text: string, isAnonymous: boolean) => {
       const fail = (message: string) => {
         setPosts((current) =>
           current.map((post) =>
@@ -1316,7 +1319,7 @@ export default function PublicFeedPage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${session.access_token}`,
           },
-          body: JSON.stringify({ message: text, parentPostId: parentId }),
+          body: JSON.stringify({ message: text, parentPostId: parentId, isAnonymous }),
         });
         const json = await res.json();
 
@@ -1371,7 +1374,7 @@ export default function PublicFeedPage() {
             post.id === postId ? { ...post, send_state: "sending" as const } : post
           )
         );
-        void deliverReply({ id: postId } as FeedPost, pendingReply.parentId, pendingReply.text);
+        void deliverReply({ id: postId } as FeedPost, pendingReply.parentId, pendingReply.text, pendingReply.isAnonymous);
         return;
       }
 
@@ -1446,6 +1449,7 @@ export default function PublicFeedPage() {
         has_image: Boolean(draft.image),
         image_preview: draft.image?.preview ?? null,
         poll_options: draft.poll,
+        is_anonymous: draft.isAnonymous,
         quote_post_id: draft.quotePostId ?? null,
         like_count: 0,
         reply_count: 0,
@@ -1481,6 +1485,7 @@ export default function PublicFeedPage() {
       if (!text) { showToast("Write a reply first"); return; }
       if (!requireOnline(showToast, "Replying")) return;
 
+      const isAnonymous = replyAnonymousMap[postId] ?? true;
       const tempReplyId = tempId();
 
       /* The optimistic row. `buildPostTree` attaches by `parent_post_id`, so a
@@ -1496,6 +1501,7 @@ export default function PublicFeedPage() {
         created_at: new Date().toISOString(),
         expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         parent_post_id: postId,
+        is_anonymous: isAnonymous,
         like_count: 0,
         reply_count: 0,
         send_state: "sending",
@@ -1508,11 +1514,11 @@ export default function PublicFeedPage() {
       setReplyOpen((map) => ({ ...map, [postId]: false }));
       setExpandedThreads((map) => ({ ...map, [postId]: true }));
       setReplySendingMap((map) => ({ ...map, [postId]: false }));
-      pendingRepliesRef.current.set(tempReplyId, { parentId: postId, text });
+      pendingRepliesRef.current.set(tempReplyId, { parentId: postId, text, isAnonymous });
 
-      void deliverReply(optimistic, postId, text);
+      void deliverReply(optimistic, postId, text, isAnonymous);
     },
-    [replyTextMap, showToast, myId, ownLink, deliverReply]
+    [replyTextMap, replyAnonymousMap, showToast, myId, ownLink, deliverReply]
   );
 
   /* Held in a ref so `requestSend` keeps a stable identity: `sendReply` is a
@@ -1523,6 +1529,10 @@ export default function PublicFeedPage() {
 
   const requestSend = useCallback((postId: string) => {
     void sendReplyRef.current(postId);
+  }, []);
+
+  const toggleReplyIdentity = useCallback((postId: string) => {
+    setReplyAnonymousMap((current) => ({ ...current, [postId]: !(current[postId] ?? true) }));
   }, []);
 
   async function deletePost(postId: string) {
@@ -2151,6 +2161,7 @@ export default function PublicFeedPage() {
       translateNonce,
       replyOpen,
       replyText: replyTextMap,
+      replyAnonymous: replyAnonymousMap,
       replySending: replySendingMap,
       expanded: expandedThreads,
       threadLoading,
@@ -2166,6 +2177,7 @@ export default function PublicFeedPage() {
       onToggleSave: (post) => void toggleSavePost(post),
       onToggleReplyBox: toggleReplyBox,
       onReplyTextChange: setReplyText,
+      onToggleReplyIdentity: toggleReplyIdentity,
       onRequestSend: requestSend,
       onToggleThread: toggleThread,
       onRequestDelete: requestDelete,
@@ -2181,10 +2193,10 @@ export default function PublicFeedPage() {
     }),
     [
       myId, reducedMotion, likeCount, liked, repostCount, reposted, savedIds, savesOn,
-      quotes, translateNonce, replyOpen, replyTextMap, replySendingMap,
+      quotes, translateNonce, replyOpen, replyTextMap, replyAnonymousMap, replySendingMap,
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
       toggleLike, toggleRepost, openRepost, openAnalytics, startQuote, toggleSavePost,
-      toggleReplyBox, setReplyText, requestSend, toggleThread, requestDelete,
+      toggleReplyBox, setReplyText, requestSend, toggleReplyIdentity, toggleThread, requestDelete,
       openShare, vote, openImage, openMenu, retryPost, friendStates, onFriendAction,
       filterHashtag, focusPost,
     ]

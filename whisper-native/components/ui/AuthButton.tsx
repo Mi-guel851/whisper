@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef } from "react";
 import {
@@ -22,8 +22,8 @@ import { Spinner } from "@/components/Spinner";
 /**
  * AUTH BUTTON — the three controls an auth screen is allowed to have.
  *
- *   `gradient`  the primary CTA. Sky blue → purple, 52 tall, radius 14,
- *               contrast-safe ink and no bloom or shadow in either theme.
+ *   `gradient`  the primary CTA. The welcome artwork's cyan → blue → violet
+ *               Start-button ramp, 52 tall, radius 14, with contrast-safe ink.
  *   `google`    "Continue with Google". White with dark ink, brand `G` on the
  *               left, 600 weight at 15 — the site's `.auth-google` exactly.
  *               White on a near-black card is deliberate: it is the most

@@ -1,5 +1,5 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -26,6 +26,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { BackButton } from "@/components/ui/BackButton";
@@ -150,6 +151,7 @@ export default function ConversationScreen() {
   const { showToast } = useToast();
 
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
+  const [otherVerified, setOtherVerified] = useState(false);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -206,7 +208,7 @@ export default function ConversationScreen() {
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
   const [bubbleStyleId, setBubbleStyleId] = useState("default");
   const currentBubbleColors = useMemo(
-    () => BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS,
+    () => BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]),
     [bubbleStyleId]
   );
   /* Pins: which messages in this thread are pinned, the message awaiting a
@@ -310,6 +312,17 @@ export default function ConversationScreen() {
   );
 
   const name = useAnonName(otherId);
+
+  useEffect(() => {
+    let cancelled = false;
+    setOtherVerified(false);
+    if (!otherId) return () => { cancelled = true; };
+    void supabase.rpc("verified_author_ids", { ids: [otherId] }).then(({ data, error }) => {
+      if (cancelled || error || !Array.isArray(data)) return;
+      setOtherVerified((data as string[]).includes(otherId));
+    });
+    return () => { cancelled = true; };
+  }, [otherId]);
 
   /* -----------------------------------------------------------------------
      Load
@@ -1163,13 +1176,16 @@ export default function ConversationScreen() {
           <Pressable
             style={styles.headerWho}
             onPress={() => router.push({ pathname: "/u", params: { userId: otherId } })}
-            accessibilityLabel={`Open ${name}'s profile`}
+            accessibilityLabel={`Open ${name}'s profile${otherVerified ? ", verified" : ""}`}
           >
             <Avatar authorId={otherId} size={36} />
             <View style={styles.headerText}>
-              <Text style={styles.headerName} numberOfLines={1}>
-                {name}
-              </Text>
+              <View style={styles.headerNameRow}>
+                <Text style={styles.headerName} numberOfLines={1}>
+                  {name}
+                </Text>
+                {otherVerified ? <VerifiedBadge size={15} /> : null}
+              </View>
               <Text style={styles.headerStatus}>
                 {otherRecording ? "recording…" : otherTyping ? "typing…" : locked ? `Locked · ${UNLOCK_CHAT_COST} coins` : "Anonymous"}
               </Text>
@@ -1323,7 +1339,7 @@ export default function ConversationScreen() {
                     replyPreview={item.message.reply_to_id ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message) : null}
                     bubbleColors={
                       item.message.sender_id === userId
-                        ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS)
+                        ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]))
                         : undefined
                     }
                     onClaim={() => void openViewOnce(item.message)}
@@ -1367,7 +1383,10 @@ export default function ConversationScreen() {
             ) : (
               <View style={styles.intro}>
                 <Avatar authorId={otherId} size={64} />
-                <Text style={styles.introName}>{name}</Text>
+                <View style={styles.introNameRow}>
+                  <Text style={styles.introName}>{name}</Text>
+                  {otherVerified ? <VerifiedBadge size={16} /> : null}
+                </View>
                 <Text style={styles.introText}>
                   You&apos;re chatting anonymously. Nothing here reveals who either of you is.
                 </Text>
@@ -1590,7 +1609,7 @@ export default function ConversationScreen() {
               }
               bubbleColors={
                 menuMessage.sender_id === userId
-                  ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? GRADIENT_COLORS)
+                  ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]))
                   : undefined
               }
               onClaim={() => {}}
@@ -1993,9 +2012,9 @@ function MessageBubble({
             <View style={styles.stickerBare}>{body}</View>
           ) : mine ? (
             <LinearGradient
-              colors={bubbleColors ?? GRADIENT_COLORS}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string])}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
               style={[styles.bubble, styles.bubbleMine]}
             >
               {body}
@@ -2337,8 +2356,8 @@ function LockedBanner({
       >
         <LinearGradient
           colors={GRADIENT_COLORS}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
           style={[styles.unlockButton, (!affordable || busy) && styles.disabled]}
         >
           <Ionicons name="logo-bitcoin" size={16} color={COLORS.contrast} />
@@ -2430,7 +2449,8 @@ const makeStyles = () => StyleSheet.create({
   headerInner: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingBottom: 8 },
   headerWho: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   headerText: { flex: 1 },
-  headerName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+  headerNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
+  headerName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
   headerStatus: { color: COLORS.cyan, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
 
   list: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
@@ -2474,6 +2494,7 @@ const makeStyles = () => StyleSheet.create({
   unreadDividerText: { color: COLORS.purple, fontSize: 12, fontWeight: "800" },
 
   intro: { alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 24 },
+  introNameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   introName: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
   introText: { color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19 },
 

@@ -1,7 +1,7 @@
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import Animated from "react-native-reanimated";
@@ -10,7 +10,7 @@ import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { usePopupFade } from "@/lib/popupAnim";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
 
 /**
@@ -169,7 +169,7 @@ export default function AnnouncementPrompt() {
                 accessibilityRole="button"
                 accessibilityLabel={shown.cta_label}
               >
-                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                 <Text style={styles.ctaText}>{shown.cta_label}</Text>
                 <Ionicons name="arrow-forward" size={15} color={COLORS.contrast} />
               </Pressable>

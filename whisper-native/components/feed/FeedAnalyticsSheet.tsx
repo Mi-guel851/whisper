@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 

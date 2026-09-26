@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system";
@@ -28,7 +28,7 @@ import {
   type NotificationTarget,
 } from "@/lib/notifications";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
-import { GRADIENT_COLORS, GLASS, COLORS, FILLS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -566,7 +566,7 @@ function WhisperCardItem({
                     style={styles.unlockButton}
                     accessibilityRole="button"
                   >
-                    <LinearGradient colors={GRADIENT_COLORS} style={StyleSheet.absoluteFill} />
+                    <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                     <Ionicons name={unlocking ? "hourglass-outline" : unlocked ? "refresh-outline" : "lock-closed-outline"} size={16} color="#FFFFFF" />
                     <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load" : "Unlock"}</Text>
                   </Pressable>

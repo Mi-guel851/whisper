@@ -14,6 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { fetchWallet } from "@/lib/coins";
@@ -21,7 +22,7 @@ import { checkCreatorAccess } from "@/lib/creator";
 import { fetchRandomPost } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { fetchProfile } from "@/lib/profile";
+import { fetchProfile, fetchProfileVerified } from "@/lib/profile";
 import { COLORS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -205,6 +206,7 @@ export function FeedDrawer({
   const [handle, setHandle] = useState<string | null>(null);
   const [coins, setCoins] = useState<number | null>(null);
   const [creator, setCreator] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [surprising, setSurprising] = useState(false);
   const surprisingRef = useRef(false);
   /** Every post Surprise me has served while the feed is open — the web's `seenRandom`. */
@@ -263,8 +265,11 @@ export function FeedDrawer({
   useEffect(() => {
     if (!visible || !userId) return;
     let alive = true;
-    void fetchProfile(userId).then((row) => {
+    setVerified(false);
+    void fetchProfile(userId).then(async (row) => {
       if (alive) setHandle(row?.username || null);
+      const isVerified = row?.username ? await fetchProfileVerified(row.username) : false;
+      if (alive) setVerified(isVerified);
     });
     void fetchWallet(userId).then((wallet) => {
       if (alive) setCoins(wallet?.balance ?? null);
@@ -440,6 +445,7 @@ export function FeedDrawer({
                         {name}
                       </DrawerText>
                       {creator ? <CreatorBadge tokens={t} /> : null}
+                      {verified ? <VerifiedBadge size={15} /> : null}
                     </View>
                     {handle ? (
                       <DrawerText style={styles.handle} numberOfLines={1} testID="handle">
@@ -571,7 +577,8 @@ function CreatorBadge({ tokens }: { tokens: DrawerTokens }) {
         radius="pill"
         stops={[
           { offset: 0, color: GRADIENT_COLORS[0] },
-          { offset: 1, color: GRADIENT_COLORS[1] },
+          { offset: 0.5, color: GRADIENT_COLORS[1] },
+          { offset: 1, color: GRADIENT_COLORS[2] },
         ]}
       />
       {/* In a view, like every icon here, so it stacks above the gradient on every renderer. */}

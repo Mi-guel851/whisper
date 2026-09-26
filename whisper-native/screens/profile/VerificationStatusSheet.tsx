@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -71,7 +71,7 @@ export function VerificationStatusSheet({
 
       <View style={styles.receipt}>
         <DetailRow
-          icon={verified ? "checkmark-circle-outline" : pending ? "time-outline" : "shield-outline"}
+          icon={verified ? "shield-checkmark-outline" : pending ? "time-outline" : "shield-outline"}
           label="Status"
           value={verified ? "Active" : pending ? "Pending review" : "Not verified"}
           valueColor={verified ? COLORS.success : pending ? COLORS.warning : COLORS.muted}

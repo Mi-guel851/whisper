@@ -11,7 +11,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Eas
 import { Avatar } from "@/components/Avatar";
 import FriendRequestsCard from "@/components/friends/FriendRequestsCard";
 import OnlineNowRail from "@/components/friends/OnlineNowRail";
-import { VerifiedBadge } from "@/components/profile/CoverBanner";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
@@ -188,6 +188,7 @@ export default function Friends() {
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
+  const [myBlocked, setMyBlocked] = useState<string[]>([]);
   const [people, setPeople] = useState<FriendProfile[]>([]);
   const [discoverPage, setDiscoverPage] = useState(0);
   const [hasMorePeople, setHasMorePeople] = useState(false);
@@ -224,7 +225,7 @@ export default function Friends() {
         .map((row) => ({
           id: row.friend_id,
           name: anonymousDisplayName(row.friend_id),
-          avatarUrl: row.friend?.avatar_url,
+          avatarUrl: null,
         })),
     [liveFriends, onlineIds]
   );
@@ -234,12 +235,7 @@ export default function Friends() {
     const needle = friendQuery.trim().toLowerCase();
     const rows = liveFriends.filter((row) => {
       if (!needle) return true;
-      const profile = row.friend;
-      return [
-        anonymousDisplayName(row.friend_id),
-        profile?.display_name ?? "",
-        profile?.username ?? "",
-      ].some((value) => value.toLowerCase().includes(needle));
+      return anonymousDisplayName(row.friend_id).toLowerCase().includes(needle);
     });
     const recency = (row: FriendRow) => Date.parse(row.created_at) || 0;
 
@@ -257,7 +253,7 @@ export default function Friends() {
     const needle = searchQuery.trim().toLowerCase();
     if (!needle) return people;
     return people.filter((person) =>
-      [anonymousDisplayName(person.id), person.display_name ?? "", person.username ?? ""]
+      [anonymousDisplayName(person.id)]
         .some((value) => value.toLowerCase().includes(needle))
     );
   }, [people, searchQuery]);
@@ -330,10 +326,13 @@ export default function Friends() {
           ...people.map((person) => person.id),
           ...activeNow,
           ...friends.map((row) => row.friend_id),
+          ...incoming.map((row) => row.sender_id),
+          ...outgoing.map((row) => row.receiver_id),
+          ...myBlocked,
           ...matchCandidates.map((candidate) => candidate.profile_id),
         ])
       ),
-    [activeNow, friends, matchCandidates, people]
+    [activeNow, friends, incoming, matchCandidates, myBlocked, outgoing, people]
   );
 
   useEffect(() => {
@@ -342,7 +341,7 @@ export default function Friends() {
     void supabase.rpc("verified_author_ids", { ids: verifiedLookupIds }).then(({ data, error }) => {
       if (!alive || error) return;
       const ids = Array.isArray(data) ? data.filter((id): id is string => typeof id === "string") : [];
-      setVerifiedIds((current) => new Set([...current, ...ids]));
+      setVerifiedIds(new Set(ids));
     });
     return () => {
       alive = false;
@@ -356,7 +355,6 @@ export default function Friends() {
 
   /* Blocked accounts — the hub keeps its own list, so a pause can be lifted
      without leaving the screen that just showed the friendship disappear. */
-  const [myBlocked, setMyBlocked] = useState<string[]>([]);
   const [blockedSheet, setBlockedSheet] = useState(false);
   const [unblockBusy, setUnblockBusy] = useState<string | null>(null);
   const menuName = useAnonName(menuTarget?.id);
@@ -747,8 +745,8 @@ export default function Friends() {
         <View style={styles.heroIdentity}>
           <LinearGradient
             colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
             style={styles.heroIcon}
           >
             <Ionicons name="people" size={21} color="#ffffff" />
@@ -924,10 +922,10 @@ export default function Friends() {
                       style={styles.friendRowMain}
                       disabled={manageMode}
                       accessibilityRole="button"
-                      accessibilityLabel={`Open your chat with ${anonymousDisplayName(item.friend_id)}`}
+                      accessibilityLabel={`Open your chat with ${anonymousDisplayName(item.friend_id)}${verifiedIds.has(item.friend_id) ? ", verified" : ""}`}
                     >
                       <View>
-                        <Avatar authorId={item.friend_id} size={40} imageUrl={item.friend?.avatar_url} />
+                        <Avatar authorId={item.friend_id} size={40} />
                         {online ? <View style={styles.onlineDot} /> : null}
                       </View>
                       <View style={styles.friendRowText}>
@@ -962,8 +960,8 @@ export default function Friends() {
                         >
                           <LinearGradient
                             colors={GRADIENT_COLORS}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
+                            start={{ x: 0, y: 0.5 }}
+                            end={{ x: 1, y: 0.5 }}
                             style={styles.messageCircleGradient}
                           >
                             <Ionicons name="chatbubble" size={16} color="#ffffff" />
@@ -1031,7 +1029,6 @@ export default function Friends() {
                 </View>
               );
             }
-            const them = item.kind === "in" ? item.row.sender : item.row.receiver;
             const busy = busyId === item.row.id;
             return (
               <View style={styles.card}>
@@ -1040,30 +1037,32 @@ export default function Friends() {
                   <Avatar
                     authorId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
                     size={44}
-                    imageUrl={them?.avatar_url}
                   />
                   <View style={styles.personText}>
-                    <AnonName
-                    userId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
-                    style={styles.personName}
-                  />
-                  <Text style={styles.personSub} numberOfLines={1}>
-                    {item.kind === "in" ? "Wants to be friends" : "Request pending"}
-                  </Text>
+                    <View style={styles.personNameRow}>
+                      <AnonName
+                        userId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
+                        style={styles.personName}
+                      />
+                      {verifiedIds.has(item.kind === "in" ? item.row.sender_id : item.row.receiver_id) ? <VerifiedBadge size={14} /> : null}
+                    </View>
+                    <Text style={styles.personSub} numberOfLines={1}>
+                      {item.kind === "in" ? "Wants to be friends" : "Request pending"}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() =>
+                      setMenuTarget({
+                        kind: item.kind === "in" ? "incoming" : "outgoing",
+                        id: item.kind === "in" ? item.row.sender_id : item.row.receiver_id,
+                        requestId: item.row.id,
+                      })
+                    }
+                    hitSlop={10}
+                  >
+                    <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
+                  </Pressable>
                 </View>
-                <Pressable
-                  onPress={() =>
-                    setMenuTarget({
-                      kind: item.kind === "in" ? "incoming" : "outgoing",
-                      id: item.kind === "in" ? item.row.sender_id : item.row.receiver_id,
-                      requestId: item.row.id,
-                    })
-                  }
-                  hitSlop={10}
-                >
-                  <Ionicons name="ellipsis-vertical" size={20} color={COLORS.muted} />
-                </Pressable>
-              </View>
                 <View style={styles.actions}>
                   {item.kind === "in" ? (
                     <>
@@ -1167,7 +1166,10 @@ export default function Friends() {
                     <View style={styles.onlineDot} />
                   </View>
                   <View style={styles.personText}>
-                    <AnonName userId={id} style={styles.personName} />
+                    <View style={styles.personNameRow}>
+                      <AnonName userId={id} style={styles.personName} />
+                      {verifiedIds.has(id) ? <VerifiedBadge size={14} /> : null}
+                    </View>
                     <Text style={styles.personSub} numberOfLines={1}>
                       Active now
                     </Text>
@@ -1225,6 +1227,7 @@ export default function Friends() {
                 <>
                   <OnlineNowRail
                     people={railPeople}
+                    verifiedIds={verifiedIds}
                     moreCount={railMoreCount}
                     onOpen={(id) => void message(id)}
                     onSeeAll={() => setTab("active")}
@@ -1235,6 +1238,7 @@ export default function Friends() {
                       count={requestCount}
                       names={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => anonymousDisplayName(row.sender_id))}
                       ids={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => row.sender_id)}
+                      verifiedIds={verifiedIds}
                       onOpen={() => setTab("requests")}
                     />
                   ) : null}
@@ -1308,7 +1312,7 @@ export default function Friends() {
             return (
               <View style={[styles.discoverPersonRow, index === 0 && styles.discoverPersonRowFirst, index === visiblePeople.length - 1 && styles.discoverPersonRowLast]}>
                 <View>
-                  <Avatar authorId={item.id} size={40} imageUrl={item.avatar_url} />
+                  <Avatar authorId={item.id} size={40} />
                   {online ? <View style={styles.discoverOnlineDot} /> : null}
                 </View>
                 <View style={styles.personText}>
@@ -1330,8 +1334,8 @@ export default function Friends() {
                   >
                     <LinearGradient
                       colors={GRADIENT_COLORS}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
+                      start={{ x: 0, y: 0.5 }}
+                      end={{ x: 1, y: 0.5 }}
                       style={StyleSheet.absoluteFill}
                     />
                     {busyId === item.id ? (
@@ -1572,7 +1576,10 @@ export default function Friends() {
               <View key={id} style={styles.blockedRow}>
                 <Avatar authorId={id} size={40} />
                 <View style={{ flex: 1 }}>
-                  <AnonName userId={id} style={styles.personName} />
+                  <View style={styles.personNameRow}>
+                    <AnonName userId={id} style={styles.personName} />
+                    {verifiedIds.has(id) ? <VerifiedBadge size={14} /> : null}
+                  </View>
                   <Text style={styles.personSub}>Friendship paused</Text>
                 </View>
                 <GradientButton

@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -11,6 +11,7 @@ import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { supabase } from "@/lib/supabase";
 
 /**
  * The old home — the web dashboard's hero, glance stats and whisper link —
@@ -47,6 +48,17 @@ export function HomeWindow({
   const panelWidth = Math.min(screenWidth, WINDOW_WIDTH);
   const progress = useSharedValue(0);
   const [mounted, setMounted] = useState(visible);
+  const [verified, setVerified] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setVerified(false);
+    if (!userId) return () => { alive = false; };
+    void supabase.rpc("verified_author_ids", { ids: [userId] }).then(({ data, error }) => {
+      if (alive && !error && Array.isArray(data)) setVerified((data as string[]).includes(userId));
+    });
+    return () => { alive = false; };
+  }, [userId]);
 
   useEffect(() => {
     if (visible) {
@@ -123,7 +135,7 @@ export function HomeWindow({
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
           showsVerticalScrollIndicator={false}
         >
-          <HomeHero displayName={displayName} username={username} />
+          <HomeHero displayName={displayName} username={username} verified={verified} />
           <Text style={styles.section}>At a glance</Text>
           {userId ? <GlanceStats userId={userId} /> : null}
           <WhisperLinkCard username={username} />

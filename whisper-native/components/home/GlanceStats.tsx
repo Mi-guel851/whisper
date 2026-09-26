@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";

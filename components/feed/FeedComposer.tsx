@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import { Image as ImageIcon, ListOrdered, Loader2, Plus, Send, Sparkles, X } from "lucide-react";
+import { EyeOff, Image as ImageIcon, ListOrdered, Loader2, Plus, Send, Sparkles, UserRound, X } from "lucide-react";
 import GlassPanel from "@/components/GlassPanel";
 import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 import { useToast } from "@/components/ToastProvider";
@@ -31,6 +31,7 @@ export type ComposerDraft = {
   poll: string[] | null;
   image: PreparedFeedImage | null;
   featured?: boolean;
+  isAnonymous: boolean;
   quotePostId?: string | null;
 };
 
@@ -90,6 +91,7 @@ export default function FeedComposer({
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [preparingImage, setPreparingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
+  const [isAnonymous, setIsAnonymous] = useState(true);
 
   // AI Write
   const [aiFading, setAiFading] = useState(false);
@@ -254,6 +256,7 @@ export default function FeedComposer({
         poll: pollOptions ? filledPollOptions.slice(0, MAX_POLL_OPTIONS) : null,
         image,
         featured: canFeature ? featured : false,
+        isAnonymous,
         quotePostId: quote?.id ?? null,
       });
 
@@ -262,6 +265,7 @@ export default function FeedComposer({
         setTopic(null);
         setPollOptions(null);
         setFeatured(false);
+        setIsAnonymous(true);
         clearImage();
       }
     } finally {
@@ -518,6 +522,20 @@ export default function FeedComposer({
                 ✦
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                vibrate(HAPTIC.tap);
+                setIsAnonymous((current) => !current);
+              }}
+              aria-label="Show my real identity on this post"
+              aria-pressed={!isAnonymous}
+              title={isAnonymous ? "Anonymous name and generated avatar" : "Your display name and profile picture"}
+              className={`feed-composer-identity ${isAnonymous ? "is-anonymous" : "is-real"}`}
+            >
+              {isAnonymous ? <EyeOff size={14} aria-hidden /> : <UserRound size={14} aria-hidden />}
+              <span>{isAnonymous ? "Anonymous" : "Real details"}</span>
+            </button>
             <span
               className={`feed-composer-count tabular-nums${overLimit ? " is-over" : ""}`}
               style={overLimit ? { color: "var(--theme-error, #f87171)" } : undefined}

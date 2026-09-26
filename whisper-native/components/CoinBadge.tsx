@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text } from "react-native";
 
@@ -39,8 +39,8 @@ export function CoinBadge({
     >
       <LinearGradient
         colors={GRADIENT_COLORS}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
         style={[styles.gradient, prominent ? styles.prominent : styles.compact]}
       >
         <Ionicons name="logo-bitcoin" size={prominent ? 22 : 15} color={COLORS.contrast} />

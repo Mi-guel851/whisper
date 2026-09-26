@@ -59,11 +59,11 @@ export type RelatedUserIds = {
   blockedUserIds: Set<string>;
 };
 
-const FRIEND_SELECT = "id,user_id,friend_id,created_at,friend:profiles!friends_friend_id_fkey(id,username,display_name,avatar_url,bio,country_code)";
+const FRIEND_SELECT = "id,user_id,friend_id,created_at,friend:profiles!friends_friend_id_fkey(id,country_code)";
 const REQUEST_SELECT =
   "id,sender_id,receiver_id,status,created_at,updated_at," +
-  "sender:profiles!friend_requests_sender_id_fkey(id,username,display_name,avatar_url,bio,country_code)," +
-  "receiver:profiles!friend_requests_receiver_id_fkey(id,username,display_name,avatar_url,bio,country_code)";
+  "sender:profiles!friend_requests_sender_id_fkey(id)," +
+  "receiver:profiles!friend_requests_receiver_id_fkey(id)";
 
 /* The web page's own single-profile unwrapper: a joined `to_one` embed arrives
    as an object, but PostgREST returns an array shape under some settings, and
@@ -188,7 +188,7 @@ export async function fetchDiscoverPage(
 
   const { data, error } = await supabase
     .from("profiles")
-    .select("id,username,display_name,avatar_url,bio,country_code")
+    .select("id,country_code")
     .order("id", { ascending: true })
     .range(0, Math.max((page + 1) * pageSize * 4, pageSize + 1));
 
@@ -426,7 +426,7 @@ export async function fetchProfileByUsername(
 
   const { data } = await supabase
     .from("profiles")
-    .select("id,username,display_name,avatar_url,bio,country_code")
+    .select("id")
     .eq("username", clean)
     .maybeSingle();
 

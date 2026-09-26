@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
@@ -120,7 +120,7 @@ export default function MyStickersPanel({
           accessibilityRole="button"
           accessibilityLabel="Create sticker"
         >
-          <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.createPill}>
+          <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.createPill}>
             <Ionicons name="add" size={14} color={COLORS.contrast} />
             <Text style={styles.createPillText}>Create sticker</Text>
           </LinearGradient>
@@ -345,7 +345,7 @@ function StickerMaker({
           accessibilityLabel="Save sticker"
         >
           {imageUri ? (
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.makerIcon}>
+            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.makerIcon}>
               {saving ? <ActivityIndicator color={COLORS.contrast} size="small" /> : <Ionicons name="checkmark" size={19} color={COLORS.contrast} />}
             </LinearGradient>
           ) : (

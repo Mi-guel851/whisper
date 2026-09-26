@@ -1,4 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START } from "@/lib/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
@@ -61,7 +62,7 @@ const SCALES = [1, 1.18, 1.22, 1.12, 1.04, 0.98, 0.93, 0.96, 1];
 const TIMES = [0, 0.08, 0.24, 0.4, 0.5, 0.58, 0.74, 0.9, 1];
 const OPACITIES = [0, 1, 1, 1, 1, 1, 1, 1, 0];
 
-/** The glyph — web: `h-9 w-9` on the #22d3ee → #8b5cf6 → #ec4899 ramp. */
+/** The celebration glyph reuses the welcome artwork's Start-button brand ramp. */
 const SIZE = 36;
 
 export default function PaperPlaneFlight({
@@ -152,10 +153,9 @@ export default function PaperPlaneFlight({
         ]}
       >
         <LinearGradient
-          colors={["#22d3ee", "#8b5cf6", "#ec4899"]}
-          locations={[0, 0.55, 1]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          colors={GRADIENT_COLORS}
+          start={GRADIENT_START}
+          end={GRADIENT_END}
           style={styles.gradient}
         >
           <Ionicons name="send" size={16} color="#ffffff" />

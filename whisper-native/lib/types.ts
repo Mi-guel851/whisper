@@ -15,6 +15,12 @@ export type FeedPost = {
   whisper_link: string;
   created_at: string;
   expires_at: string;
+  /** Stored per-post choice; older/missing data defaults to anonymous. */
+  is_anonymous?: boolean;
+  /** Populated only for posts whose author opted into real identity. */
+  author_display_name?: string | null;
+  author_username?: string | null;
+  author_avatar_url?: string | null;
   parent_post_id?: string | null;
   view_count?: number | null;
 

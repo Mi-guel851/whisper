@@ -5856,6 +5856,29 @@ html.is-native-app [data-download-app] {
 .feed-composer-tool:active { transform: scale(0.94); }
 .feed-composer-tool:disabled { opacity: 0.5; }
 
+.feed-composer-identity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.125rem;
+  padding: 0 0.65rem;
+  border-radius: var(--radius-full);
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 38%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-purple) 16%, transparent);
+  color: var(--theme-accent-purple);
+  font-size: 0.65rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform var(--dur-fast) var(--ease-out-quint), background-color var(--dur-fast) var(--ease-out-quint);
+}
+.feed-composer-identity.is-real {
+  border-color: color-mix(in srgb, var(--theme-accent-from) 42%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-from) 13%, transparent);
+  color: var(--theme-accent-from);
+}
+.feed-composer-identity:active { transform: scale(0.96); }
+
 .feed-composer-tool.is-active {
   background: color-mix(in srgb, var(--theme-accent-purple) 16%, transparent);
   border-color: color-mix(in srgb, var(--theme-accent-purple) 38%, transparent);

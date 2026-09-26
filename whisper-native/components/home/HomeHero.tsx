@@ -1,10 +1,11 @@
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StreakChip } from "@/components/home/StreakChip";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
@@ -15,7 +16,7 @@ import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles
  * actions (Open whispers → the whispers inbox, Share my link → the share
  * sheet for /u/{username}).
  */
-export function HomeHero({ displayName, username }: { displayName?: string | null; username?: string | null }) {
+export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
   const styles = useStyles(makeStyles);
   const name = displayName || username || "friend";
 
@@ -50,6 +51,7 @@ export function HomeHero({ displayName, username }: { displayName?: string | nul
         </View>
         <View style={styles.greetingRow}>
           <Text style={styles.greeting} numberOfLines={1}>Hey, {name}</Text>
+          {verified ? <VerifiedBadge size={18} /> : null}
           <Ionicons name="sparkles-outline" size={16} color={COLORS.purple} />
         </View>
         <Text style={styles.sub}>Your inbox is open. Let the honest thoughts in.</Text>

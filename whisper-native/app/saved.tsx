@@ -197,7 +197,7 @@ export default function Saved() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={COLORS.purple}
-            colors={[...GRADIENT_COLORS] as [string, string]}
+            colors={[...GRADIENT_COLORS] as [string, string, string]}
             progressBackgroundColor={COLORS.surface}
             onRefresh={() => {
               setRefreshing(true);
@@ -288,8 +288,8 @@ export default function Saved() {
               ) : (
                 <LinearGradient
                   colors={GRADIENT_COLORS}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
                   style={styles.moreGradient}
                 >
                   <Text style={styles.moreLabel}>Load more</Text>

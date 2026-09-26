@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Ionicons } from "@expo/vector-icons";
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { PanResponder, Pressable, StyleSheet, useWindowDimensions } from "react-native";
@@ -115,7 +115,7 @@ export function WhispersAiLauncher({
         accessibilityRole="button"
         accessibilityLabel="Ask Whispers AI"
       >
-        <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
+        <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.fab}>
           <Ionicons name="sparkles" size={20} color={COLORS.contrast} />
         </LinearGradient>
       </Pressable>

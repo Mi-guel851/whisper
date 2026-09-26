@@ -89,6 +89,7 @@ type InsertBody = {
   poll_options?: string[];
   featured?: boolean;
   quote_post_id?: string;
+  is_anonymous: boolean;
 };
 
 const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
@@ -96,7 +97,7 @@ const BASE = "id,author_id,body,whisper_link,created_at,expires_at";
  *  key embeds the author's id, and correlating two anonymous posts to one author
  *  is the leak that matters in this feed. `featured` is only requested when the
  *  row carries it, so a pre-migration database never sees the unknown column. */
-const RETURN_COLUMNS = `${BASE},parent_post_id,view_count,topic,image_preview,poll_options`;
+const RETURN_COLUMNS = `${BASE},parent_post_id,view_count,topic,image_preview,poll_options,is_anonymous`;
 
 async function logModeration(
   admin: SupabaseClient,
@@ -136,6 +137,7 @@ export async function POST(req: NextRequest) {
        clearer one. Both accepted so a stale client keeps working through a
        deploy. */
     const parentPostId = body?.parentPostId ?? body?.postId;
+    const isAnonymous = typeof body?.isAnonymous === "boolean" ? body.isAnonymous : true;
     const isReply = typeof parentPostId === "string" && parentPostId.length > 0;
 
     /* A quote is a root post that embeds another post. Replies can't carry one:
@@ -288,7 +290,7 @@ export async function POST(req: NextRequest) {
        ------------------------------------------------------------------ */
     const { data: authorProfile } = await supabaseAdmin
       .from("profiles")
-      .select("username, is_verified, verification_expires_at")
+      .select("username, display_name, avatar_url, is_verified, verification_expires_at")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -419,6 +421,7 @@ export async function POST(req: NextRequest) {
         author_id: user.id,
         body: text,
         whisper_link: authorProfile?.username ? `/u/${authorProfile.username}` : null,
+        is_anonymous: isAnonymous,
       };
       if (isReply) insertBody.parent_post_id = parentPostId;
       if (topic) insertBody.topic = topic;
@@ -559,11 +562,22 @@ export async function POST(req: NextRequest) {
       reason: moderation.reason,
     });
 
+    const postRow = createdPost as Record<string, unknown>;
+    const post = {
+      ...postRow,
+      is_anonymous: isAnonymous,
+      ...(isAnonymous ? {} : {
+        author_display_name: authorProfile?.display_name ?? null,
+        author_username: authorProfile?.username ?? null,
+        author_avatar_url: authorProfile?.avatar_url ?? null,
+      }),
+    };
+
     return NextResponse.json({
       success: true,
       charged: cost,
       ...(cost > 0 ? { balance: balanceAfter } : {}),
-      post: createdPost,
+      post,
     });
   } catch (err) {
     console.error("[coins/feed-post] route error:", err);

@@ -76,6 +76,7 @@ export type FeedController = {
 
   replyOpen: Record<string, boolean>;
   replyText: Record<string, string>;
+  replyAnonymous: Record<string, boolean>;
   replySending: Record<string, boolean>;
   expanded: Record<string, boolean>;
   /** A thread whose replies are being fetched, so the card can say so. */
@@ -104,6 +105,7 @@ export type FeedController = {
   onToggleSave: (post: FeedPost) => void;
   onToggleReplyBox: (postId: string) => void;
   onReplyTextChange: (postId: string, value: string) => void;
+  onToggleReplyIdentity: (postId: string) => void;
   onRequestSend: (postId: string) => void;
   /** Opens a closed thread, closes an open one. Threads start closed. */
   onToggleThread: (postId: string) => void;
