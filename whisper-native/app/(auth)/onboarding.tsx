@@ -73,7 +73,7 @@ export default function Onboarding() {
     >
       <StatusBar style="dark" translucent backgroundColor="transparent" />
       <Image
-        source={fallback ? require("../../20260926_003758.jpg") : require("../../assets/welcome-base.png")}
+        source={fallback ? require("../../img_20260926_003758.jpg") : require("../../assets/welcome-base.png")}
         resizeMode="stretch"
         fadeDuration={0}
         style={[styles.image, { left: art.x, top: art.y, width: art.width, height: art.height }]}

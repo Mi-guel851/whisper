@@ -19,7 +19,7 @@ ASSETS = ROOT / "assets"
 
 # The first JPG's only dynamic element is the partly-coloured line. Recover
 # its ambient backdrop from adjacent rows, then draw the live line in React.
-boot = np.asarray(Image.open(ROOT / "20260925_232634.jpg").convert("RGB")).copy()
+boot = np.asarray(Image.open(ROOT / "img_20260925_232634.jpg").convert("RGB")).copy()
 assert boot.shape == (1920, 878, 3)
 left, right, top, bottom = 114, 766, 1104, 1115
 above = boot[1096:1103, left:right].mean(axis=0)
@@ -31,7 +31,7 @@ Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.png", optimize=True)
 
 # Extract the upload's *own* lettering for the OS-required static icon. Square
 # transparent padding keeps the whole wide wordmark within Android 12's mask.
-logo_photo = Image.open(ROOT / "20260925_232634.jpg").convert("RGB").crop((135, 845, 725, 1060))
+logo_photo = Image.open(ROOT / "img_20260925_232634.jpg").convert("RGB").crop((135, 845, 725, 1060))
 letter_mask = Image.fromarray((np.asarray(logo_photo.convert("L")) > 125).astype(np.uint8) * 255, "L")
 alpha = letter_mask.filter(ImageFilter.MaxFilter(37)).filter(ImageFilter.GaussianBlur(0.75))
 logo = logo_photo.convert("RGBA")
@@ -43,7 +43,7 @@ icon.save(ASSETS / "splash-logo.png", optimize=True)
 
 # Keep the original still ghost, ALL text, cyan→purple Start button and bottom
 # waves in the base. Only the ring of people is separated so it can rotate.
-original = np.asarray(Image.open(ROOT / "20260926_003758.jpg").convert("RGB"))
+original = np.asarray(Image.open(ROOT / "img_20260926_003758.jpg").convert("RGB"))
 assert original.shape == (3264, 1576, 3)
 y0, y1, cx, cy = 232, 1808, 788, 1020
 y, x = np.ogrid[y0:y1, 0:1576]

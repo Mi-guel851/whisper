@@ -58,7 +58,7 @@ On iOS, run `npx expo prebuild --clean --platform ios` then
 
 ## Splash → welcome → auth
 
-`20260925_232634.jpg` and `20260926_003758.jpg` are the original, unedited
+`img_20260925_232634.jpg` and `img_20260926_003758.jpg` are the original, unedited
 source art. The local PNGs in `assets/` are lossless layers generated from them
 with `scripts/build-launch-assets.py`: only the first image's baked-in dash is
 removed so a real progress bar can take its place, and only the second image's
