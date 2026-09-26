@@ -56,6 +56,32 @@ On iOS, run `npx expo prebuild --clean --platform ios` then
   from `whisper-native` with `npx expo start --dev-client --clear` to rebuild
   Metro's file map and bundle cache.
 
+## Splash → welcome → auth
+
+`20260925_232634.jpg` and `20260926_003758.jpg` are the original, unedited
+source art. The local PNGs in `assets/` are lossless layers generated from them
+with `scripts/build-launch-assets.py`: only the first image's baked-in dash is
+removed so a real progress bar can take its place, and only the second image's
+people ring is separated so it can rotate around the stationary ghost. The
+wordmark, description, gradient Start lettering/button, and other copy are
+image pixels — no alternate wording or font is substituted.
+
+On a signed-out cold launch, the bar advances as session and theme become ready,
+then finishes when the destination image has loaded and painted; it never
+forces a five-second wait. If loading exceeds five seconds it stays below 100%
+and gently pulses until the app is really ready. The welcome screen's pictured **Start** is an
+accessible touch target that opens the existing sign-up screen (which also
+links to Login). Signed-in users still open their feed directly. Both pictures
+use aspect-fit, so short/tall phones and iPads cannot crop their copy; the
+ambient/white background fills any spare margins. Android 12's **OS-owned**
+first frame is necessarily a static logo; the photographed scene and moving
+dash start once React Native has painted it.
+
+Check geometry and the start route with
+`node --experimental-strip-types --test tests/splash.test.mjs`, then run
+`npm run typecheck`. Native iOS/Android bundles can be checked with
+`npx expo export --platform all`. A rebuild is needed to update the OS splash.
+
 ## Configure it
 
 Copy `.env.example` to `.env` and fill it in. Nothing reaches the network
@@ -90,12 +116,12 @@ old key is the most common way "it works for me but not on the device" happens.
 ```
 app/                    the route tree (expo-router, file-based)
   _layout.tsx           providers + root Stack; badges, push taps, the loader
-  index.tsx             the fork: signed-in → feed / complete-profile; first run
-                        → the landing, after that → login
+  index.tsx             the fork: signed-in → feed / complete-profile;
+                        signed-out → pictured welcome screen
   (auth)/
     _layout.tsx         the pre-account guard: redirects signed-in users (through the fork)
-    onboarding.tsx      the landing — the web hero: pill, word-sweep headline,
-                        Create My Link, social proof, the four-step how-it-works
+    onboarding.tsx      exact uploaded welcome artwork; nine people orbit a still
+                        ghost, and the pictured Start button opens sign-up/login
     login.tsx           signInWithPassword, inline errors, forgot-password link,
                         then the Google door
     signup.tsx          Google-first, like the site's /signup — or the Coming Soon

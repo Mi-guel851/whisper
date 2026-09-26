@@ -7,11 +7,11 @@
     "icon": "./assets/icon.png",
     "scheme": "whisper",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#050508",
+    "backgroundColor": "#0B0917",
     "splash": {
-      "image": "./assets/splash.png",
+      "image": "./assets/splash-logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#634BFF"
+      "backgroundColor": "#0B0917"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -103,11 +103,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#634BFF",
-          "image": "./assets/splash.png",
+          "backgroundColor": "#0B0917",
+          "image": "./assets/splash-logo.png",
+          "imageWidth": 240,
           "dark": {
-            "backgroundColor": "#634BFF",
-            "image": "./assets/splash.png"
+            "backgroundColor": "#0B0917",
+            "image": "./assets/splash-logo.png"
           }
         }
       ]
