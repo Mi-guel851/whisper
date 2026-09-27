@@ -136,7 +136,9 @@ export function BootSplash({
       <StatusBar style="light" translucent backgroundColor="transparent" />
       <MarginAmbience />
       <Image
-        source={artFailed ? require("../img_20260925_232634.jpg") : require("../assets/boot-art.png")}
+        // Downscaled copy of the original photograph at the repo root; only
+        // used when the processed splash art fails to decode.
+        source={artFailed ? require("../assets/boot-fallback.jpg") : require("../assets/boot-art.webp")}
         // The measured rectangle has the JPG's exact aspect ratio; stretch
         // here doesn't distort it and avoids Image's internal centering offset.
         resizeMode="stretch"

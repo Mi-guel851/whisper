@@ -497,7 +497,7 @@ function ShareFrame({
         <View style={[styles.watermarkBlock, { gap: u(20), paddingTop: u(56), paddingBottom: u(104) }]}>
           <View style={[styles.watermark, { gap: 0 }]}>
             <Image
-              source={require("../assets/share-card-ghost.png")}
+              source={require("../assets/share-card-ghost.webp")}
               style={[styles.watermarkGhost, { width: u(92), height: u(92), borderRadius: u(26), borderWidth: u(1.5) }]}
               contentFit="cover"
             />

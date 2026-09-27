@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { usePaystack } from "react-native-paystack-webview";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { PaystackContext } from "react-native-paystack-webview";
 
 import { apiBase } from "./feed";
 import { COIN_PACKAGES, MASKED_EMAIL, type CoinPackage } from "./coins";
@@ -41,6 +41,10 @@ import { supabase } from "./supabase";
 
 /** The 15-minute window a reference stays valid; also Paystack's own expiry. */
 const REFERENCE_PREFIX = "whisper";
+
+/** Said in one place: no key in this build, so there is nothing to charge with. */
+const PAYMENTS_UNAVAILABLE =
+  "Payments aren't configured in this build. Set EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY to enable the store.";
 
 export type PurchaseOutcome =
   | { kind: "credited"; balance: number; coins: number }
@@ -174,11 +178,26 @@ export async function verifyReference(
  * path — including cancel — so a screen can always leave its spinner behind.
  */
 export function useCoinPurchase() {
-  const { popup } = usePaystack();
+  /* The context, not `usePaystack()`.
+   *
+   * `usePaystack()` throws "usePaystack must be used within a PaystackProvider"
+   * when there is no provider above it, and `app/_layout.tsx` deliberately
+   * mounts the provider only when a public key is configured. Calling that hook
+   * unconditionally is what turned "no payment key in this build" into a crash
+   * the moment the Coin Store opened: the error boundary caught it and the
+   * screen died. Reading the context tolerates a missing provider and reports
+   * the real reason through `unavailableReason`, which every coin screen
+   * already renders. */
+  const context = useContext(PaystackContext);
+  const popup = context?.popup;
   const [busyCoins, setBusyCoins] = useState<number | null>(null);
 
   const purchase = useCallback(
     async (pkg: CoinPackage, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
+      if (!popup) {
+        return { kind: "rejected", error: PAYMENTS_UNAVAILABLE };
+      }
+
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -232,16 +251,16 @@ export function useCoinPurchase() {
 
   /* Whether checkout can open at all. The public key is a build-time value, so
      this is knowable before the first tap — which is what makes it a warning on
-     the screen rather than an error after it. */
-  const ready = Boolean(process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY);
+     the screen rather than an error after it. `popup` is the second half of the
+     answer: a key that reached the bundle but never mounted the provider (a
+     stale native build, a crashed provider) is still no checkout. */
+  const ready = Boolean(process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY && popup);
 
   return {
     purchase,
     busyCoins,
     ready,
-    unavailableReason: ready
-      ? null
-      : "Payments aren't configured in this build. Set EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY to enable the store.",
+    unavailableReason: ready ? null : PAYMENTS_UNAVAILABLE,
   };
 }
 
