@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check:env": "node scripts/check-env.mjs",
     "android:clean": "expo prebuild --platform android --clean",
     "apk": "node scripts/build-apk.mjs",
     "verify:apk": "node scripts/verify-apk.mjs"

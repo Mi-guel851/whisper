@@ -6,7 +6,10 @@
  *
  * What it does, in order:
  *
- *   1. checks the machine can build at all (JDK 17, Android SDK, adb-free);
+ *   1. checks the environment the app will be built with (`scripts/check-env.mjs`
+ *      — the EXPO_PUBLIC_* values are inlined into the bundle, so a missing one
+ *      is not a runtime error, it is a permanently wrong APK) and that the
+ *      machine can build at all (JDK 17, Android SDK);
  *   2. `npx expo prebuild --platform android --clean` — regenerates android/
  *      from app.json + plugins/withWhisperAndroid.js, so the APK is built from
  *      the same configuration the dev client uses;
@@ -22,6 +25,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
+import { audit } from "./check-env.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,6 +85,26 @@ function preflight() {
   }
 }
 
+/** A build with no Supabase URL/anon key produces an APK that cannot sign in.
+ *  Stopping now is cheaper than a ten-minute Gradle run for a broken artifact. */
+function checkEnvironment() {
+  const { problems, missingOptional, warnings } = audit();
+  for (const warning of warnings) console.warn(`⚠ ${warning}`);
+  if (missingOptional.length) {
+    console.warn(
+      `⚠ ${missingOptional.length} optional EXPO_PUBLIC_* variable(s) are unset — the APK will use the` +
+        `\n  app's built-in defaults for them. Run \`npm run check:env\` to see which, or` +
+        `\n  \`eas env:pull --environment production\` to use the cloud values locally.`
+    );
+  }
+  if (problems.length) {
+    console.error("\n✖ This build would ship an APK with a broken configuration:\n");
+    for (const problem of problems) console.error(`  • ${problem}`);
+    console.error("\n  Fill in whisper-native/.env (see .env.example), then re-run `npm run apk`.\n");
+    process.exit(1);
+  }
+}
+
 function ensureJavaHome() {
   /* Gradle reads JAVA_HOME or the java on PATH; Android's Gradle plugin wants
      the former. Derive it when the shell only has the latter. */
@@ -103,6 +127,7 @@ function latestApk() {
   return apks[0] ?? null;
 }
 
+checkEnvironment();
 preflight();
 ensureJavaHome();
 

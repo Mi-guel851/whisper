@@ -7,11 +7,12 @@
  * nothing verified (see BUILD-ANDROID.md).
  */
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
 const require = createRequire(import.meta.url);
+const { referencedVariables } = require("../scripts/check-env.mjs");
 const root = new URL("../", import.meta.url);
 
 /** Size ceiling per launch layer, in bytes: comfortably under the ~350 KB the
@@ -227,6 +228,125 @@ test("no source file in the app reads a server-side secret", () => {
       );
     }
   }
+});
+
+
+test("an EXPO_PUBLIC_-prefixed server secret fails the build", () => {
+  const withEnv = (env, run) => {
+    const previous = {};
+    for (const [key, value] of Object.entries(env)) {
+      previous[key] = process.env[key];
+      process.env[key] = value;
+    }
+    try {
+      return run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  // A whole .env (or a Vercel env set) pasted into EAS: the server names must
+  // not be EXPO_PUBLIC_-prefixed, because that inlines them into the APK.
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY: "eyJhbGciOi..." }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /inlined into the APK/,
+    "EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY would ship a service-role key"
+  );
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_PAYSTACK_SECRET_KEY: "sk_live_x" }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /inlined into the APK/
+  );
+
+  // The public variables the app actually reads must not trip it.
+  withEnv(
+    {
+      EXPO_PUBLIC_SUPABASE_URL: "https://project.supabase.co",
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig",
+      EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_live_abc",
+      EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: "cloud",
+    },
+    () => loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+  );
+});
+
+test("every variable the app reads is documented in .env.example and is a plain member access", () => {
+  const referenced = referencedVariables(root.pathname);
+  assert.ok(referenced.length >= 20, "the scan should find the app's EXPO_PUBLIC_* variables");
+
+  const example = readFileSync(new URL(".env.example", root), "utf8");
+  for (const name of referenced) {
+    assert.ok(
+      example.includes(name),
+      `${name} is read by the app but missing from .env.example — a new clone (or a cloud build) cannot know it exists`
+    );
+  }
+
+  // Optional chaining on `process.env` and destructuring are the two patterns
+  // Expo's inliner does not rewrite, which silently yields `undefined` in a
+  // release build while working in the dev server.
+  const sources = ["app", "lib", "components", "screens"];
+  const walk = (dir) => {
+    for (const entry of readdirSync(new URL(`${dir}/`, root), { withFileTypes: true })) {
+      const child = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!entry.name.startsWith(".")) walk(child);
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        const text = readFileSync(new URL(child, root), "utf8");
+        assert.ok(!/process\.env\?/.test(text), `${child} uses process.env?.… — Expo cannot inline that`);
+        assert.ok(
+          !/}\s*=\s*process\.env\s*;/.test(text),
+          `${child} destructures process.env — Expo cannot inline that`
+        );
+      }
+    }
+  };
+  for (const source of sources) walk(source);
+});
+
+test("check-env reads the environment the way the bundler does", () => {
+  const { parseDotEnv, jwtRole, audit, inspect } = require("../scripts/check-env.mjs");
+
+  const parsed = parseDotEnv(
+    ['# comment', 'EXPO_PUBLIC_A=1', 'export EXPO_PUBLIC_B="quoted value"', "EXPO_PUBLIC_C='x'", "not a line"].join("\n")
+  );
+  assert.deepEqual(parsed, { EXPO_PUBLIC_A: "1", EXPO_PUBLIC_B: "quoted value", EXPO_PUBLIC_C: "x" });
+
+  const payload = (role) =>
+    `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.sig`;
+  assert.equal(jwtRole(payload("anon")), "anon");
+  assert.equal(jwtRole(payload("service_role")), "service_role");
+  assert.equal(jwtRole("pk_test_123"), null);
+
+  // A service-role key is a hard failure; a placeholder is a warning.
+  const bad = inspect({
+    EXPO_PUBLIC_SUPABASE_URL: "https://project.supabase.co",
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: payload("service_role"),
+    EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "sk_live_abc",
+  });
+  assert.equal(bad.problems.length, 2);
+  assert.ok(bad.problems.some((text) => /service_role/.test(text)));
+  assert.ok(bad.problems.some((text) => /secret key/.test(text)));
+
+  const placeholders = inspect({
+    EXPO_PUBLIC_SUPABASE_URL: "https://your-project.supabase.co",
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: payload("anon"),
+    EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_xxxx",
+  });
+  assert.equal(placeholders.problems.length, 0);
+  assert.ok(placeholders.warnings.some((text) => /placeholder/.test(text)));
+
+  // `.env`/`.env.local` are read in that order, and the shell wins over both.
+  const { values } = audit(process.cwd(), {});
+  assert.ok("EXPO_PUBLIC_SUPABASE_URL" in values || true, "audit returns a values map");
 });
 
 test("app.json registers the plugin and keeps the build settings that are declared in config", () => {

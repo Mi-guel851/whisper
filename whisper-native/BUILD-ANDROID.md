@@ -222,7 +222,7 @@ What differs is only what has to:
 ## 6b. Cloud build on expo.dev (EAS)
 
 ```bash
-npx eas-cli login                       # the account that owns project m3a15…/mike851
+npx eas-cli login                       # the account that owns the project (`mike851`)
 cd whisper-native
 npx eas-cli build --platform android --profile preview      # or: production
 ```
@@ -238,9 +238,51 @@ cloud APK and a local `npm run apk` are the same app. Profile `preview` and
 
 ### The one thing a cloud build needs that a local build gets for free
 
-`.env` is gitignored, so it is **not** uploaded — a cloud build starts with no
-`EXPO_PUBLIC_*` values at all. Set them on EAS once (they are the public values
-from `.env.example`):
+`.env` is gitignored **and** listed in `.easignore`, so it is not uploaded — a
+cloud build takes its values only from the EAS environment named in the profile
+(`eas.json` → `build.preview.environment` / `build.production.environment`).
+
+#### If you already uploaded your `.env` on expo.dev, confirm three things
+
+The upload succeeds either way; whether the values reach the APK depends on where
+they landed. `npm run check:env` and the build itself now fail loudly rather than
+letting a wrong value through, but these are the three checks:
+
+1. **Environment.** `preview` and `production` in `eas.json` are set to
+   `"environment": "production"`, so they only see variables in the **production**
+   set. A variable uploaded to `development` or `preview` is invisible to them —
+   `eas env:list --environment production` (or the environment badge in the
+   dashboard) shows what a build will actually get. Easiest fix: recreate them in
+   `production`, or tick all three environments when adding them in the dashboard.
+2. **Visibility: `plaintext` or `sensitive` — never `secret`.** Variables with
+   `secret` visibility cannot be read while the app config is resolved or while
+   `EXPO_PUBLIC_*` values are inlined, and they cannot be pulled locally either.
+   To a build they look exactly like a missing variable, which is why the plugin's
+   error message names this possibility.
+3. **Names must match character for character.** The app reads 22 `EXPO_PUBLIC_*`
+   variables (`npm run check:env` lists them; the names are scanned from the source
+   code, so the list cannot go stale). Three are required —
+   `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`,
+   `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` — and `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME`,
+   `EXPO_PUBLIC_API_BASE_URL` and `EXPO_PUBLIC_SITE_URL` are strongly recommended.
+   The rest (the fourteen `EXPO_PUBLIC_SOCIAL_*`, `EXPO_PUBLIC_SIGNUPS_OPEN`,
+   `EXPO_PUBLIC_SIGNUPS_CLOSED`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`) have built-in
+   defaults: the app works without them, but the APK only *matches your dev run*
+   if both sides get the same values.
+
+```bash
+npm run check:env                          # what this shell/dotenv will build with
+eas env:list --environment production      # what expo.dev will build with
+eas env:pull --environment production      # write the cloud values into .env.local
+```
+
+`eas env:pull` is the quickest way to make the two identical: it writes the
+plaintext/sensitive values to `.env.local`, which `npm run apk`, `expo start` and
+the checker all read.
+
+#### If you haven't uploaded them yet
+
+They are the public values from `.env.example`:
 
 ```bash
 npx eas-cli env:create --environment production --visibility plaintext \

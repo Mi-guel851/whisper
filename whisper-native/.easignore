@@ -9,6 +9,16 @@
 android
 ios
 
+# Local environment files never take part in a cloud build: the values come from
+# the EAS environment named in the build profile (eas env:list --environment
+# production). A local .env.local sneaking into the upload is one of the ways a
+# cloud APK ends up different from the build you tested. `.env.example` stays so
+# the variable names remain documented in the upload.
+.env
+.env.local
+.env.*
+!.env.example
+
 # Installed by EAS Build from package-lock.json.
 node_modules
 .expo

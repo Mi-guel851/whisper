@@ -137,6 +137,25 @@ function checkSecrets() {
         "the secret key stays on the server, where /api/paystack/verify already reads it."
     );
   }
+
+  /* An `EXPO_PUBLIC_`-prefixed name that is obviously a server credential — the
+     usual cause is pasting a whole `.env` (or a whole Vercel env set) into the
+     EAS environment variables. Anything prefixed EXPO_PUBLIC_ is inlined into
+     the bundle, so this must fail rather than ship. */
+  const suspicious = Object.keys(process.env).filter(
+    (name) =>
+      name.startsWith("EXPO_PUBLIC_") &&
+      /(SERVICE_ROLE|SECRET|PRIVATE_KEY|_SK$|ADMIN_PIN|WEBHOOK)/.test(name.replace(/^EXPO_PUBLIC_/, "")) &&
+      Boolean(process.env[name])
+  );
+  if (suspicious.length) {
+    throw new Error(
+      `These environment variables are prefixed EXPO_PUBLIC_, so their values would be inlined into the ` +
+        `APK where anyone can read them: ${suspicious.join(", ")}. ` +
+        `Remove the EXPO_PUBLIC_ prefix (or delete the variables) — server credentials belong in the ` +
+        `deployment that runs the /api routes, not in the app.`
+    );
+  }
 }
 
 /** Warn (or fail) when the build has no backend configured: without these the
@@ -154,9 +173,15 @@ function checkEnvVars() {
   if (!missing.length) return;
 
   const message =
-    `whisper-native: ${missing.join(", ")} not set — the APK built from this ` +
-    `prebuild will fall back to http://localhost:54321 (sign-in and payments ` +
-    `will not work). Put them in whisper-native/.env (see .env.example).`;
+    `whisper-native: ${missing.join(", ")} not set — an APK built from this prebuild ` +
+    `would fall back to http://localhost:54321 (sign-in and payments would not work).\n` +
+    `  Local build : put them in whisper-native/.env (see .env.example)\n` +
+    `  Cloud build : they must exist in the EAS environment this profile uses — ` +
+    `eas env:list --environment production (eas.json sets environment "production" for the ` +
+    `preview and production profiles).\n` +
+    `                They must be visibility "plaintext" or "sensitive": a *secret* variable ` +
+    `cannot be read while the app config is resolved or inlined into the bundle, so it looks ` +
+    `identical to a missing one here.`;
 
   if (process.env.WHISPER_REQUIRE_ENV === "1") {
     throw new Error(message.replace("whisper-native: ", ""));

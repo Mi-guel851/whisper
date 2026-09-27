@@ -55,6 +55,11 @@ the debug keystore so it can be sideloaded straight onto a phone, for Android 7
 APK (ABIs, minSdk, JS bundle, signature, per-category size). Every EAS profile
 also builds an APK: `npx eas-cli build -p android --profile preview`.
 
+`npm run check:env` prints every `EXPO_PUBLIC_*` variable the app reads, whether
+this shell/dotenv provides it, and whether the Supabase key really is an `anon`
+key — before a build wastes time. `npm run apk` runs it automatically and refuses
+to build with a broken configuration.
+
 For an **EAS (expo.dev) build** (`npx eas-cli build -p android --profile preview`),
 set the `EXPO_PUBLIC_*` values on EAS first with `eas env:create`: `.env` is
 gitignored and is not uploaded, and `preview`/`production` are configured to fail
