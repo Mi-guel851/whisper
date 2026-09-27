@@ -1,23 +1,59 @@
+# What EAS Build uploads (and therefore runs `npx expo prebuild` against).
+#
+# The generated native folders are deliberately excluded: `android/` and `ios/`
+# are products of `expo prebuild`, not sources. If a local copy were uploaded,
+# EAS Build would treat this as a bare project and build that copy instead of
+# regenerating from `app.json` — which is exactly how the dev client and the
+# APK drift apart. Excluding them here makes the cloud build deterministic:
+# always prebuild, always from the config in this repository.
+android
+ios
+
+# Local environment files never take part in a cloud build: the values come from
+# the EAS environment named in the build profile (eas env:list --environment
+# production). A local .env.local sneaking into the upload is one of the ways a
+# cloud APK ends up different from the build you tested. `.env.example` stays so
+# the variable names remain documented in the upload.
+.env
+.env.local
+.env.*
+!.env.example
+
+# Installed by EAS Build from package-lock.json.
 node_modules
+.expo
+.git
+
+# Machine-specific or generated
 android/build
 android/.gradle
 android/app/build
 android/.idea
 ios/build
 ios/Pods
-.expo
-.git
-*.log
-*.jks
+dist
+web-build
 build-release.log
 build-release2.log
-.easignore
+*.log
+*.jks
+
+# Long-form documentation, screenshots and audit notes: not build inputs
 STATUS.md
-README.md
 REMATCH.md
 AUDIT-2026-09.md
 NATIVE_2_MASTER_CRAFT_AUDIT_2026-09-17.md
 NATIVE-PARITY-AUDIT-2026-09-18.md
+BUILD-ANDROID.md
 baseline-build.log
 tsc-out.txt
 lf.txt
+
+# The original splash/welcome art is kept in the repository as the source for
+# scripts/build-launch-assets.py (and asserted by tests/splash.test.mjs), but no
+# build step reads it: the APK ships the derived PNGs in assets/ plus the small
+# downscaled `assets/*-fallback.jpg` copies. Nothing in the bundle may require()
+# these files, or Metro would fail to resolve them in a cloud build (they are
+# excluded from the upload) — `npm run verify:apk` fails if they ever ship.
+img_20260925_232634.jpg
+img_20260926_003758.jpg

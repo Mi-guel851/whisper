@@ -73,7 +73,11 @@ export default function Onboarding() {
     >
       <StatusBar style="dark" translucent backgroundColor="transparent" />
       <Image
-        source={fallback ? require("../../img_20260926_003758.jpg") : require("../../assets/welcome-base.png")}
+        // `welcome-fallback.jpg` is a deliberately downscaled copy of the
+        // original photograph at the repo root: it is only ever drawn when the
+        // processed welcome art fails to decode, so it must not cost the APK
+        // another megabyte (see BUILD-ANDROID.md § 4).
+        source={fallback ? require("../../assets/welcome-fallback.jpg") : require("../../assets/welcome-base.webp")}
         resizeMode="stretch"
         fadeDuration={0}
         style={[styles.image, { left: art.x, top: art.y, width: art.width, height: art.height }]}
@@ -88,7 +92,7 @@ export default function Onboarding() {
       {!fallback && (
         <View pointerEvents="none" style={[styles.image, { left: orbit.left, top: orbit.top, width: orbit.width, height: orbit.height }]}>
           <Animated.Image
-            source={require("../../assets/welcome-orbit.png")}
+            source={require("../../assets/welcome-orbit.webp")}
             resizeMode="stretch"
             fadeDuration={0}
             style={[styles.orbitImage, orbitStyle]}

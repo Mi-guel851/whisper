@@ -93,7 +93,7 @@ npx expo run:android       # or: npx expo run:ios
 After the first build, `npx expo start` and press `a` / `i` is fine (Metro rebundles JS into the installed app).
 
 ### 4. Push notifications (FCM)
-- Put **your** `google-services.json` (Firebase console → project settings → Android app, package `com.whisper.app`) at `whisper-native/android/app/google-services.json`.
+- Put **your** `google-services.json` (Firebase console → project settings → Android app, package `com.whisper.app`) at `whisper-native/google-services.json`. `app.json` points at that file and `expo prebuild` copies it into the generated `android/app/`; the folder itself is never committed (see BUILD-ANDROID.md).
 - iOS push needs an APNs key uploaded to Firebase (only when you ship iOS).
 - The app registers tokens via the existing `register_device_token` RPC on your Supabase project — nothing to configure there.
 

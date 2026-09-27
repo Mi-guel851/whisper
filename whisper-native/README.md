@@ -43,6 +43,35 @@ npx expo start --dev-client --clear
 On iOS, run `npx expo prebuild --clean --platform ios` then
 `npx expo run:ios` instead (requires Xcode on macOS).
 
+### Build the installable APK
+
+```bash
+npm run apk          # prebuild → gradlew assembleRelease → verify the artifact
+```
+
+That produces `android/app/build/outputs/apk/release/app-release.apk`, signed with
+the debug keystore so it can be sideloaded straight onto a phone, for Android 7
+(API 24) and up, ARM-only, Hermes. `npm run verify:apk -- <path>` re-checks any
+APK (ABIs, minSdk, JS bundle, signature, per-category size). Every EAS profile
+also builds an APK: `npx eas-cli build -p android --profile preview`.
+
+`npm run check:env` prints every `EXPO_PUBLIC_*` variable the app reads, whether
+this shell/dotenv provides it, and whether the Supabase key really is an `anon`
+key — before a build wastes time. `npm run apk` runs it automatically and refuses
+to build with a broken configuration.
+
+For an **EAS (expo.dev) build** (`npx eas-cli build -p android --profile preview`),
+set the `EXPO_PUBLIC_*` values on EAS first with `eas env:create`: `.env` is
+gitignored and is not uploaded, and `preview`/`production` are configured to fail
+the build rather than ship an APK that cannot sign in. Only *public* credentials
+belong in those variables — what is inside the APK, and what must never be, is
+spelled out in BUILD-ANDROID.md §6b.
+
+`android/` is generated and **never committed** — the settings live in `app.json`
+and `plugins/withWhisperAndroid.js`. See **[BUILD-ANDROID.md](BUILD-ANDROID.md)**
+for the whole story, including what used to break the build, the size budget and
+what to do when a phone says the app has stopped.
+
 ### Android troubleshooting
 
 - **`RNGoogleSignin` could not be found:** the emulator is running Expo Go or a
@@ -65,6 +94,17 @@ removed so a real progress bar can take its place, and only the second image's
 people ring is separated so it can rotate around the stationary ghost. The
 wordmark, description, gradient Start lettering/button, and other copy are
 image pixels — no alternate wording or font is substituted.
+
+The app itself never `require()`s the two original photographs (they are
+excluded from the EAS upload, so requiring them would break a cloud build).
+Where a screen needs the raw photo — only when the processed layer fails to
+decode — it uses the downscaled `assets/welcome-fallback.jpg` /
+`assets/boot-fallback.jpg`, which cost ~180 KB together instead of ~1.6 MB.
+
+The four large layers ship as **WebP** (quality 90), not PNG: they are
+photographs, so PNG cost ~5 MB inside the APK while WebP is ~350 KB at 44–48 dB
+PSNR — the same picture on a phone screen. Dimensions are unchanged, and
+`tests/android-build.test.mjs` fails if that art ever grows back.
 
 On a signed-out cold launch, the bar advances as session and theme become ready,
 then finishes when the destination image has loaded and painted; it never

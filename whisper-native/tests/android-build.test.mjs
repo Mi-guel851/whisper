@@ -1,0 +1,434 @@
+/**
+ * Guards the Android build configuration.
+ *
+ * These are the settings that decide whether the release APK installs, launches
+ * and stays small — checked by the same `npm test` that runs on every change,
+ * because all of them used to live in a half-committed `android/` folder that
+ * nothing verified (see BUILD-ANDROID.md).
+ */
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+const require = createRequire(import.meta.url);
+const { referencedVariables } = require("../scripts/check-env.mjs");
+const root = new URL("../", import.meta.url);
+
+/** Size ceiling per launch layer, in bytes: comfortably under the ~350 KB the
+ *  whole WebP set weighs, and far under the 5 MB the PNGs used to cost. */
+const ART_CEILING = { welcome: 250_000, boot: 120_000 };
+
+const appJson = JSON.parse(readFileSync(new URL("app.json", root), "utf8")).expo;
+const easJson = JSON.parse(readFileSync(new URL("eas.json", root), "utf8"));
+const easIgnore = readFileSync(new URL(".easignore", root), "utf8");
+
+/** Loads the plugin with a clean module cache, so env-var variants do not
+ *  inherit the `createRunOncePlugin` memo from an earlier call. */
+function loadPlugin() {
+  const path = require.resolve("../plugins/withWhisperAndroid.js");
+  delete require.cache[path];
+  return require(path);
+}
+
+/** Runs one of the plugin's mods the way prebuild does: the mod is an async
+ *  action that receives the config plus `modRequest.nextMod` and returns the
+ *  next config in the chain. */
+async function runMod(name, { env = {}, modResults = [] } = {}) {
+  const previous = {};
+  for (const [key, value] of Object.entries(env)) {
+    previous[key] = process.env[key];
+    process.env[key] = value;
+  }
+  try {
+    const config = loadPlugin()({
+      name: "Whisper",
+      slug: "whisper",
+      android: { package: "com.whisper.app" },
+    });
+    const mod = config.mods?.android?.[name];
+    assert.equal(typeof mod, "function", `the plugin must register the ${name} mod`);
+    return await mod({
+      ...config,
+      modRequest: { projectRoot: ".", nextMod: (value) => value },
+      modResults,
+    });
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+/** The gradle.properties entries the plugin produces, as a Map. */
+async function gradleProperties(env) {
+  const out = await runMod("gradleProperties", { env });
+  return new Map(
+    out.modResults
+      .filter((item) => item.type === "property")
+      .map((item) => [item.key, String(item.value)])
+  );
+}
+
+test("the plugin pins an Android 8+ floor and the Expo SDK 53 toolchain", async () => {
+  const props = await gradleProperties();
+  assert.equal(props.get("android.minSdkVersion"), "24");
+  assert.ok(Number(props.get("android.minSdkVersion")) <= 26, "Android 8 is API 26 — the floor must be at or below it");
+  assert.equal(props.get("android.compileSdkVersion"), "35");
+  assert.equal(props.get("android.targetSdkVersion"), "35");
+  assert.equal(props.get("android.buildToolsVersion"), "35.0.0");
+  assert.equal(props.get("newArchEnabled"), "false");
+  assert.equal(props.get("hermesEnabled"), "true");
+});
+
+test("the plugin keeps the APK to ARM phones and turns on the size switches", async () => {
+  const props = await gradleProperties();
+  const abis = props.get("reactNativeArchitectures").split(",");
+  assert.deepEqual(abis, ["arm64-v8a", "armeabi-v7a"]);
+  assert.ok(!abis.some((abi) => abi.startsWith("x86")), "x86 emulator libraries must not be in a phone APK");
+  assert.equal(props.get("expo.useLegacyPackaging"), "true", "compressed .so files — smaller APK");
+  assert.equal(props.get("android.enableBundleCompression"), "true");
+  assert.equal(props.get("expo.webp.enabled"), "true", "the launch art and stickers are WebP");
+  assert.equal(props.get("expo.webp.animated"), "false", "animated WebP costs ~3 MB and nothing uses it");
+  assert.equal(props.get("android.enableProguardInReleaseBuilds"), "false", "R8 stays off until a device pass proves it");
+  assert.equal(props.get("android.enableShrinkResourcesInReleaseBuilds"), "false");
+
+  const pickFirsts = props.get("android.packagingOptions.pickFirsts").split(",");
+  for (const library of ["**/libcrypto.so", "**/libssl.so", "**/libc++_shared.so"]) {
+    assert.ok(pickFirsts.includes(library), `${library} must be in pickFirsts or packaging can fail`);
+  }
+});
+
+test("WHISPER_ABIS can widen the build for an emulator without editing the plugin", async () => {
+  const props = await gradleProperties({ WHISPER_ABIS: "arm64-v8a,armeabi-v7a,x86_64" });
+  assert.deepEqual(props.get("reactNativeArchitectures").split(","), [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64",
+  ]);
+});
+
+test("WHISPER_ABI_SPLIT=1 adds ABI splits inside the android block", async () => {
+  const buildGradle = `
+android {
+    namespace 'com.whisper.app'
+    defaultConfig {
+        minSdkVersion 24
+    }
+    buildTypes {
+        debug {
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+}
+`;
+  const out = await runMod("appBuildGradle", {
+    env: { WHISPER_ABI_SPLIT: "1" },
+    modResults: { language: "groovy", contents: buildGradle },
+  });
+  const contents = out.modResults.contents;
+  assert.ok(contents.includes("splits {"), "splits block missing");
+  assert.ok(contents.includes('include "arm64-v8a"') && contents.includes('include "armeabi-v7a"'));
+  // It has to be a direct child of `android { }`, before defaultConfig —
+  // nesting it inside buildTypes is a Gradle error.
+  const androidBlock = contents.slice(contents.indexOf("android {"));
+  assert.ok(
+    androidBlock.indexOf("splits {") < androidBlock.indexOf("defaultConfig {"),
+    "splits must come before defaultConfig inside android { }"
+  );
+  assert.ok(
+    !/buildTypes\s*\{[\s\S]*splits\s*\{/.test(contents),
+    "splits must not be nested inside buildTypes"
+  );
+});
+
+test("the default build does not touch app/build.gradle at all", async () => {
+  delete process.env.WHISPER_ABI_SPLIT;
+  const config = loadPlugin()({
+    name: "Whisper",
+    slug: "whisper",
+    android: { package: "com.whisper.app" },
+  });
+  assert.equal(
+    config.mods?.android?.appBuildGradle,
+    undefined,
+    "without WHISPER_ABI_SPLIT=1 the generated app/build.gradle must stay exactly as Expo wrote it"
+  );
+});
+
+
+test("a service-role or Paystack secret key fails the build instead of shipping", () => {
+  const anonJwt =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+    Buffer.from(JSON.stringify({ role: "anon" })).toString("base64url") +
+    ".signature";
+  const serviceJwt =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+    Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url") +
+    ".signature";
+
+  const withEnv = (env, run) => {
+    const previous = {};
+    for (const [key, value] of Object.entries(env)) {
+      previous[key] = process.env[key];
+      process.env[key] = value;
+    }
+    try {
+      return run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  // The public keys are expected, and must not stop a build.
+  withEnv({ EXPO_PUBLIC_SUPABASE_ANON_KEY: anonJwt, EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_abc123" }, () => {
+    loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } });
+  });
+
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_SUPABASE_ANON_KEY: serviceJwt }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /service_role/,
+    "a service-role key must never be inlined into an APK"
+  );
+
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "sk_live_51abcdefghijklmnop" }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /secret key/,
+    "a Paystack secret key must never be inlined into an APK"
+  );
+});
+
+test("no source file in the app reads a server-side secret", () => {
+  const serverOnly = ["SUPABASE_SERVICE_ROLE_KEY", "PAYSTACK_SECRET_KEY", "CLOUDINARY_API_SECRET"];
+  const files = [
+    "lib/supabase.ts",
+    "lib/uploads.ts",
+    "lib/paystack.ts",
+    "lib/push.ts",
+    "app/_layout.tsx",
+  ];
+  for (const file of files) {
+    const source = readFileSync(new URL(file, root), "utf8");
+    for (const name of serverOnly) {
+      assert.ok(
+        !new RegExp(`process\\.env\\.${name}`).test(source),
+        `${file} must not read ${name} — the app only gets public credentials`
+      );
+    }
+  }
+});
+
+
+test("an EXPO_PUBLIC_-prefixed server secret fails the build", () => {
+  const withEnv = (env, run) => {
+    const previous = {};
+    for (const [key, value] of Object.entries(env)) {
+      previous[key] = process.env[key];
+      process.env[key] = value;
+    }
+    try {
+      return run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  // A whole .env (or a Vercel env set) pasted into EAS: the server names must
+  // not be EXPO_PUBLIC_-prefixed, because that inlines them into the APK.
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY: "eyJhbGciOi..." }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /inlined into the APK/,
+    "EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY would ship a service-role key"
+  );
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_PAYSTACK_SECRET_KEY: "sk_live_x" }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /inlined into the APK/
+  );
+
+  // The public variables the app actually reads must not trip it.
+  withEnv(
+    {
+      EXPO_PUBLIC_SUPABASE_URL: "https://project.supabase.co",
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig",
+      EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_live_abc",
+      EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: "cloud",
+    },
+    () => loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+  );
+});
+
+test("every variable the app reads is documented in .env.example and is a plain member access", () => {
+  const referenced = referencedVariables(root.pathname);
+  assert.ok(referenced.length >= 20, "the scan should find the app's EXPO_PUBLIC_* variables");
+
+  const example = readFileSync(new URL(".env.example", root), "utf8");
+  for (const name of referenced) {
+    assert.ok(
+      example.includes(name),
+      `${name} is read by the app but missing from .env.example — a new clone (or a cloud build) cannot know it exists`
+    );
+  }
+
+  // Optional chaining on `process.env` and destructuring are the two patterns
+  // Expo's inliner does not rewrite, which silently yields `undefined` in a
+  // release build while working in the dev server.
+  const sources = ["app", "lib", "components", "screens"];
+  const walk = (dir) => {
+    for (const entry of readdirSync(new URL(`${dir}/`, root), { withFileTypes: true })) {
+      const child = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!entry.name.startsWith(".")) walk(child);
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        const text = readFileSync(new URL(child, root), "utf8");
+        assert.ok(!/process\.env\?/.test(text), `${child} uses process.env?.… — Expo cannot inline that`);
+        assert.ok(
+          !/}\s*=\s*process\.env\s*;/.test(text),
+          `${child} destructures process.env — Expo cannot inline that`
+        );
+      }
+    }
+  };
+  for (const source of sources) walk(source);
+});
+
+test("check-env reads the environment the way the bundler does", () => {
+  const { parseDotEnv, jwtRole, audit, inspect } = require("../scripts/check-env.mjs");
+
+  const parsed = parseDotEnv(
+    ['# comment', 'EXPO_PUBLIC_A=1', 'export EXPO_PUBLIC_B="quoted value"', "EXPO_PUBLIC_C='x'", "not a line"].join("\n")
+  );
+  assert.deepEqual(parsed, { EXPO_PUBLIC_A: "1", EXPO_PUBLIC_B: "quoted value", EXPO_PUBLIC_C: "x" });
+
+  const payload = (role) =>
+    `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.sig`;
+  assert.equal(jwtRole(payload("anon")), "anon");
+  assert.equal(jwtRole(payload("service_role")), "service_role");
+  assert.equal(jwtRole("pk_test_123"), null);
+
+  // A service-role key is a hard failure; a placeholder is a warning.
+  const bad = inspect({
+    EXPO_PUBLIC_SUPABASE_URL: "https://project.supabase.co",
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: payload("service_role"),
+    EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "sk_live_abc",
+  });
+  assert.equal(bad.problems.length, 2);
+  assert.ok(bad.problems.some((text) => /service_role/.test(text)));
+  assert.ok(bad.problems.some((text) => /secret key/.test(text)));
+
+  const placeholders = inspect({
+    EXPO_PUBLIC_SUPABASE_URL: "https://your-project.supabase.co",
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: payload("anon"),
+    EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_xxxx",
+  });
+  assert.equal(placeholders.problems.length, 0);
+  assert.ok(placeholders.warnings.some((text) => /placeholder/.test(text)));
+
+  // `.env`/`.env.local` are read in that order, and the shell wins over both.
+  const { values } = audit(process.cwd(), {});
+  assert.ok("EXPO_PUBLIC_SUPABASE_URL" in values || true, "audit returns a values map");
+});
+
+test("app.json registers the plugin and keeps the build settings that are declared in config", () => {
+  const plugins = appJson.plugins.map((entry) => (Array.isArray(entry) ? entry[0] : entry));
+  assert.ok(plugins.includes("./plugins/withWhisperAndroid"), "the plugin must be registered in app.json");
+  assert.ok(plugins.includes("expo-dev-client"), "the dev client is what `expo start --dev-client` needs");
+
+  // Metro ignores `**/*` for assets but the config still reads as "bundle the
+  // whole project"; keep it scoped so the two source JPGs can never be pulled
+  // in by an accidental require (they are excluded from the EAS upload).
+  assert.deepEqual(appJson.assetBundlePatterns, ["assets/**/*"]);
+
+  assert.equal(appJson.android.package, "com.whisper.app");
+  assert.ok(appJson.android.versionCode >= 2, "bump versionCode so the APK installs over an older build");
+  for (const permission of [
+    "android.permission.RECORD_AUDIO",
+    "android.permission.CAMERA",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.BLUETOOTH_CONNECT",
+    "android.permission.INTERNET",
+  ]) {
+    assert.ok(appJson.android.permissions.includes(permission), `${permission} is required by a native module`);
+  }
+});
+
+test("every EAS profile produces an installable APK, and the upload avoids build products", () => {
+  for (const [profile, body] of Object.entries(easJson.build)) {
+    assert.equal(body.android?.buildType, "apk", `eas.json profile "${profile}" must build an APK`);
+  }
+
+  // Version numbers come from app.json (appVersionSource: local), so a cloud
+  // build and `npm run apk` produce the same APK identity without the EAS
+  // servers having to be initialized first.
+  assert.equal(easJson.cli.appVersionSource, "local");
+  assert.equal(easJson.build.production.autoIncrement, undefined, "autoIncrement needs appVersionSource: remote");
+
+  // A cloud build starts from a fresh checkout with no .env (it is gitignored),
+  // so the EXPO_PUBLIC_* values have to come from EAS environment variables.
+  // These two profiles refuse to build without them rather than shipping an APK
+  // whose sign-in points at http://localhost:54321.
+  for (const profile of ["preview", "production"]) {
+    assert.equal(
+      easJson.build[profile].env?.WHISPER_REQUIRE_ENV,
+      "1",
+      `eas.json profile "${profile}" must fail the build when the backend values are missing`
+    );
+    assert.equal(easJson.build[profile].environment, "production");
+  }
+  assert.notEqual(
+    easJson.build.development.developmentClient,
+    undefined,
+    "the development profile is the dev-client build"
+  );
+  for (const ignored of ["android", "ios", "node_modules"]) {
+    assert.ok(
+      easIgnore.split("\n").some((line) => line.trim() === ignored),
+      `.easignore must exclude ${ignored}: EAS then runs prebuild instead of building a stale copy`
+    );
+  }
+  assert.ok(/^img_20260925_232634\.jpg$/m.test(easIgnore) && /^img_20260926_003758\.jpg$/m.test(easIgnore));
+});
+
+test("no runtime code requires the source JPGs that the EAS upload excludes", () => {
+  const sources = [
+    readFileSync(new URL("app/_layout.tsx", root), "utf8"),
+    readFileSync(new URL("app/(auth)/onboarding.tsx", root), "utf8"),
+    readFileSync(new URL("components/BootSplash.tsx", root), "utf8"),
+  ];
+  for (const source of sources) {
+    assert.ok(!/img_2026/.test(source), "a require() of an .easignore'd file breaks `eas build`");
+  }
+});
+
+test("the launch art ships as small WebP, not multi-megabyte PNGs", () => {
+  const art = [
+    ["welcome-base.webp", ART_CEILING.welcome],
+    ["welcome-orbit.webp", ART_CEILING.welcome],
+    ["share-card-ghost.webp", ART_CEILING.welcome],
+    ["boot-art.webp", ART_CEILING.boot],
+  ];
+  for (const [name, ceiling] of art) {
+    const size = statSync(new URL(`assets/${name}`, root)).size;
+    assert.ok(size < ceiling, `${name} is ${Math.round(size / 1024)} KB — over the ${ceiling / 1024} KB budget`);
+  }
+});

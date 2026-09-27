@@ -7,7 +7,14 @@ assets only: Pillow and NumPy are NOT needed in the mobile app.
 
 No wording or gradient button is ever typeset or painted by this script. Outside
 of the tiny splash dash and the moving welcome annulus the decoded JPG pixels
-are preserved exactly in lossless PNGs.
+are preserved exactly.
+
+The four large layers are written as WebP (quality 90, method 6) rather than PNG:
+they are photographic, so PNG cost ~5 MB inside the APK while the WebP version is
+~350 KB at 44-48 dB PSNR, i.e. the same picture to the eye on a phone screen.
+`assets/*-fallback.jpg` are downscaled copies of the original photographs, used
+only when one of these layers fails to decode, and are produced with
+ImageMagick (`convert img.jpg -strip -resize 1024x -quality 82 out.jpg`).
 """
 from pathlib import Path
 
@@ -27,7 +34,7 @@ below = boot[1117:1124, left:right].mean(axis=0)
 for y in range(top, bottom):
     t = (y - top + 1) / (bottom - top + 1)
     boot[y, left:right] = (above * (1 - t) + below * t).astype(np.uint8)
-Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.png", optimize=True)
+Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.webp", quality=90, method=6)
 
 # Extract the upload's *own* lettering for the OS-required static icon. Square
 # transparent padding keeps the whole wide wordmark within Android 12's mask.
@@ -63,6 +70,6 @@ base = original.copy()
 band = base[y0:y1].astype(np.float32)
 base[y0:y1] = np.clip(band * (1 - mask[:, :, None]) + neutral * mask[:, :, None], 0, 255).astype(np.uint8)
 assert np.array_equal(base[:y0], original[:y0]) and np.array_equal(base[y1:], original[y1:])
-Image.fromarray(base, "RGB").save(ASSETS / "welcome-base.png", optimize=True)
+Image.fromarray(base, "RGB").save(ASSETS / "welcome-base.webp", quality=90, method=6)
 ring = np.dstack((original[y0:y1], np.uint8(np.round(mask * 255))))
-Image.fromarray(ring, "RGBA").save(ASSETS / "welcome-orbit.png", optimize=True)
+Image.fromarray(ring, "RGBA").save(ASSETS / "welcome-orbit.webp", quality=90, method=6)

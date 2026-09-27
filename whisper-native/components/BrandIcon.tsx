@@ -1,4 +1,8 @@
-import { Ionicons as NativeIonicons } from "@expo/vector-icons";
+/* The Ionicons *subpath*, not the package root: `@expo/vector-icons` re-exports
+   eighteen font families, and importing the root pulls every one of those
+   .ttf files into the APK (~3 MB) although this app only ever uses Ionicons.
+   Every other icon import in the app already uses this form. */
+import NativeIonicons from "@expo/vector-icons/Ionicons";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps, ReactElement } from "react";

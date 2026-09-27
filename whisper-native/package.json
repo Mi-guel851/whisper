@@ -8,7 +8,11 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check:env": "node scripts/check-env.mjs",
+    "android:clean": "expo prebuild --platform android --clean",
+    "apk": "node scripts/build-apk.mjs",
+    "verify:apk": "node scripts/verify-apk.mjs"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^12.0.0",
@@ -57,6 +61,7 @@
     "react-native-svg": "15.11.2",
     "react-native-view-shot": "^4.0.3",
     "react-native-webrtc": "^124.0.8",
+    "react-native-webview": "13.13.5",
     "tailwindcss": "^3.4.19"
   },
   "devDependencies": {

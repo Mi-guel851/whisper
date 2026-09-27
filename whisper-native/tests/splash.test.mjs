@@ -7,18 +7,44 @@ import {
   isSplashDestination, isWelcomeRoute, splashProgressLimit,
 } from "../lib/splashLayout.ts";
 
-function pngSize(name) {
+/**
+ * Pixel dimensions straight out of the file header. The big launch layers are
+ * WebP (a lossy re-encode of the derived PNGs: same pixels to the eye, ~4.6 MB
+ * smaller in the APK — see BUILD-ANDROID.md), so this has to understand both
+ * containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk, PNG in the IHDR.
+ */
+function imageSize(name) {
   const bytes = readFileSync(new URL(`../assets/${name}`, import.meta.url));
-  assert.equal(bytes.toString("ascii", 1, 4), "PNG");
-  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  if (bytes.toString("ascii", 1, 4) === "PNG") {
+    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  }
+  assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
+  assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+  const chunk = bytes.toString("ascii", 12, 16);
+  if (chunk === "VP8X") {
+    const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+    const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+    return [width, height];
+  }
+  if (chunk === "VP8L") {
+    const bits = bytes.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+  }
+  assert.equal(chunk, "VP8 ");
+  return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
 }
 
 test("derived layers use the uploaded JPG dimensions, with unchanged captions", () => {
-  assert.deepEqual(pngSize("boot-art.png"), [SPLASH_ART.width, SPLASH_ART.height]);
-  assert.deepEqual(pngSize("welcome-base.png"), [WELCOME_ART.width, WELCOME_ART.height]);
-  assert.deepEqual(pngSize("welcome-orbit.png"), [WELCOME_ORBIT.width, WELCOME_ORBIT.height]);
+  assert.deepEqual(imageSize("boot-art.webp"), [SPLASH_ART.width, SPLASH_ART.height]);
+  assert.deepEqual(imageSize("welcome-base.webp"), [WELCOME_ART.width, WELCOME_ART.height]);
+  assert.deepEqual(imageSize("welcome-orbit.webp"), [WELCOME_ORBIT.width, WELCOME_ORBIT.height]);
   assert.ok(readFileSync(new URL("../img_20260925_232634.jpg", import.meta.url)).length > 200_000);
   assert.ok(readFileSync(new URL("../img_20260926_003758.jpg", import.meta.url)).length > 1_000_000);
+  // The error-path copies exist but must stay small: together they are allowed
+  // less than a fifth of the originals, because they only ever appear when the
+  // processed layer above them fails to decode.
+  assert.ok(readFileSync(new URL("../assets/boot-fallback.jpg", import.meta.url)).length < 60_000);
+  assert.ok(readFileSync(new URL("../assets/welcome-fallback.jpg", import.meta.url)).length < 200_000);
 });
 
 test("both pictures and their live controls fit phones, iPads and tablet split view without cropping", () => {

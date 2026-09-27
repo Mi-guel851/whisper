@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisper",
     "slug": "whisper",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "whisper",
@@ -14,7 +14,7 @@
       "backgroundColor": "#0B0917"
     },
     "assetBundlePatterns": [
-      "**/*"
+      "assets/**/*"
     ],
     "ios": {
       "supportsTablet": true,
@@ -51,13 +51,15 @@
         "android.permission.WAKE_LOCK",
         "android.permission.BLUETOOTH",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.BLUETOOTH_CONNECT"
       ],
       "softwareKeyboardLayoutMode": "resize",
       "edgeToEdgeEnabled": true,
       "navigationBar": {
         "visible": "leanBack"
-      }
+      },
+      "versionCode": 2
     },
     "plugins": [
       "expo-dev-client",
@@ -119,7 +121,8 @@
             "image": "./assets/splash-logo.png"
           }
         }
-      ]
+      ],
+      "./plugins/withWhisperAndroid"
     ],
     "extra": {
       "eas": {
