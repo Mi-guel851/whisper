@@ -102,10 +102,49 @@ function gradleProperties() {
   ];
 }
 
+/** Decodes a JWT payload without verifying it — enough to read its `role`. */
+function jwtRole(token) {
+  const parts = String(token).split(".");
+  if (parts.length < 2 || !parts[0].startsWith("eyJ")) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return typeof payload?.role === "string" ? payload.role : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stops a build that would ship a credential that must never leave the server.
+ *
+ *  `EXPO_PUBLIC_*` values are *inlined into the JS bundle*, and an APK is a zip
+ *  file anyone can open — so the Supabase anon key and the Paystack **public**
+ *  key are fine there by design, but a service-role key or a Paystack secret key
+ *  is not. This runs at prebuild, before anything is compiled. */
+function checkSecrets() {
+  const supabaseRole = jwtRole(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "");
+  if (supabaseRole === "service_role") {
+    throw new Error(
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY holds a service_role key. That key bypasses every RLS policy and " +
+        "would be readable by anyone who unzips the APK. Use the project's `anon` key in the app and keep " +
+        "the service-role key in the Next.js deployment's environment."
+    );
+  }
+
+  const paystack = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
+  if (/^sk_(live|test)_/.test(paystack.trim())) {
+    throw new Error(
+      "EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY holds a secret key (sk_…). Use the public key (pk_…) in the app; " +
+        "the secret key stays on the server, where /api/paystack/verify already reads it."
+    );
+  }
+}
+
 /** Warn (or fail) when the build has no backend configured: without these the
  *  app falls back to http://localhost:54321, which on a phone means "sign-in is
  *  broken" rather than a crash — but it is never what anyone meant to ship. */
 function checkEnvVars() {
+  checkSecrets();
+
   const missing = [
     "EXPO_PUBLIC_SUPABASE_URL",
     "EXPO_PUBLIC_SUPABASE_ANON_KEY",

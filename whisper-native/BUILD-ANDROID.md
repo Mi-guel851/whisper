@@ -79,7 +79,8 @@ Three further traps in the same area:
 | Wrong CPU libraries for the phone (x86-only APK, or an emulator build on a phone) | `verify:apk` prints the ABIs it found | Prevented — ARM-only, both 32- and 64-bit |
 | `minSdkVersion` above the phone's Android version | `verify:apk` prints minSdk/targetSdk | Prevented — minSdk 24 (Android 7.0) is pinned |
 | A native module missing at runtime (the WebView case above) | `adb logcat` shows `NoClassDefFoundError` / `RNCWebView not found` | Fixed — webview is a direct dependency |
-| Anything else native | The real stack trace is in logcat, never in the "has stopped" dialog | See §6 |
+| A credential inlined by mistake (service-role key, Paystack `sk_`) | `npm run verify:apk` reports it, and the prebuild refuses to build with one | Guarded — see §6b |
+| Anything else native | The real stack trace is in logcat, never in the "has stopped" dialog | See §2 |
 
 Get the trace before guessing:
 
@@ -218,6 +219,101 @@ What differs is only what has to:
   `.env` produces the localhost fallback; `expo prebuild` warns loudly, and
   `WHISPER_REQUIRE_ENV=1` turns that warning into a failed build.
 
+## 6b. Cloud build on expo.dev (EAS)
+
+```bash
+npx eas-cli login                       # the account that owns project m3a15…/mike851
+cd whisper-native
+npx eas-cli build --platform android --profile preview      # or: production
+```
+
+What EAS does with this repository: it uploads the files that are *not* ignored
+(so `.easignore` keeps `android/`, `ios/`, `node_modules/`, logs and docs out),
+runs `expo prebuild` itself on its own machine (JDK 17 + Android SDK 35 are part
+of its image), and then `./gradlew assembleRelease`. Because the native project
+is generated there from the same `app.json` and the same config plugin, the
+cloud APK and a local `npm run apk` are the same app. Profile `preview` and
+`production` both build an APK, set `WHISPER_REQUIRE_ENV=1` and read the
+`production` environment variable set.
+
+### The one thing a cloud build needs that a local build gets for free
+
+`.env` is gitignored, so it is **not** uploaded — a cloud build starts with no
+`EXPO_PUBLIC_*` values at all. Set them on EAS once (they are the public values
+from `.env.example`):
+
+```bash
+npx eas-cli env:create --environment production --visibility plaintext \
+  --name EXPO_PUBLIC_SUPABASE_URL --value "https://<project>.supabase.co"
+npx eas-cli env:create --environment production --visibility plaintext \
+  --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "<anon key>"
+npx eas-cli env:create --environment production --visibility plaintext \
+  --name EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY --value "pk_live_…"
+npx eas-cli env:create --environment production --visibility plaintext \
+  --name EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME --value "<cloud name>"
+npx eas-cli env:create --environment production --visibility plaintext \
+  --name EXPO_PUBLIC_API_BASE_URL --value "https://whisper-anonymous.vercel.app"
+npx eas-cli env:list --environment production
+```
+
+`WHISPER_REQUIRE_ENV=1` in those two profiles means a build **fails loudly** with
+the name of whatever is missing instead of producing an APK whose sign-in points
+at `http://localhost:54321`. (Cloudinary has working defaults in `lib/uploads.ts`;
+Supabase and Paystack do not.)
+
+### What is inside the APK, and what must never be
+
+`EXPO_PUBLIC_*` values are **inlined into the JS bundle at build time** — that is
+how Expo passes configuration to a native app, and it means the APK contains
+them. An APK is a zip file; anyone can read them. That is fine for exactly the
+values this app uses, because each one is a *public* credential:
+
+| In the APK (by design) | Protects it |
+| --- | --- |
+| `EXPO_PUBLIC_SUPABASE_URL` | nothing secret — a URL |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` (`"role":"anon"`) | Row Level Security: every table has RLS with explicit policies (`supabase/migrations`), and sensitive RPCs are `service_role`-only |
+| `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` (`pk_…`) | can only open a checkout; every credit is verified server-side by `/api/paystack/verify` with the secret key |
+| `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME`, `…_UPLOAD_PRESET` | the signature for uploads comes from `/api/cloudinary/sign`; the unsigned preset is a public preset |
+
+| Never in the APK | Where it lives |
+| --- | --- |
+| `SUPABASE_SERVICE_ROLE_KEY` | the Next.js deployment's environment (Vercel) |
+| `PAYSTACK_SECRET_KEY` | same |
+| `CLOUDINARY_API_SECRET` | same |
+| Firebase server keys, webhook secrets, admin PINs | same |
+
+Two guards enforce that, so this is not a promise, it is a check:
+
+* **At build time** — `plugins/withWhisperAndroid.js` decodes
+  `EXPO_PUBLIC_SUPABASE_ANON_KEY` and fails the prebuild if its `role` claim is
+  `service_role`, and fails if `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` starts with
+  `sk_`. A wrong value in `.env` or in the EAS variables stops the build rather
+  than shipping.
+* **After the build** — `npm run verify:apk -- <apk>` inflates
+  `assets/index.android.bundle` and reports what it finds:
+
+  ```
+  ✔ Supabase key in the bundle has role "anon" — the public key, as expected
+  ```
+
+  It exits 1 if the bundle contains a `service_role` key, a `sk_live_`/`sk_test_`
+  Paystack key, or a packaged `.env` file, and prints what to do about it.
+
+Nothing else in the native app reads a server-side variable: `grep -r
+'process\.env\.SUPABASE_SERVICE_ROLE_KEY\|process\.env\.PAYSTACK_SECRET_KEY\|process\.env\.CLOUDINARY_API_SECRET' whisper-native/`
+finds nothing (there is a test for it), and the whole-repo scan only finds those
+names inside `app/api/**` in the web app, where they belong.
+
+### Installing a cloud APK
+
+EAS signs with the project's Android keystore, which is a different key from the
+debug keystore used by `npm run apk`. Android refuses to replace one with the
+other, so remove the old app first:
+
+```bash
+adb uninstall com.whisper.app
+```
+
 ## 7. Commands
 
 ```bash
@@ -234,9 +330,10 @@ npm run android:clean          # expo prebuild --platform android --clean
 npm run android                # expo run:android (prebuilds if needed)
 npx expo start --dev-client
 
-# Cloud build, no Android SDK on your machine
+# Cloud build on expo.dev, no Android SDK on your machine (see §6b first:
+# set the EXPO_PUBLIC_* values with `eas env:create` or the build fails on purpose)
 npx eas-cli build --platform android --profile preview       # installable APK
-npx eas-cli build --platform android --profile production    # APK + versionCode bump
+npx eas-cli build --platform android --profile production    # same, release profile
 
 # Emulator (x86_64) — ARM-only APKs will not install there
 WHISPER_ABIS=arm64-v8a,armeabi-v7a,x86_64 npm run android:clean

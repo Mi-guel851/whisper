@@ -17,6 +17,11 @@
  *   5. Does the manifest declare minSdk ≤ 26 (Android 8) — read from the binary
  *      XML when possible, skipped with a note when not.
  *   6. Is the source art that must never ship (`img_2026*.jpg`) absent?
+ *   7. Does the bundle leak a *secret* credential? The Supabase anon key and
+ *      the Paystack public key belong in the APK (the client cannot talk to
+ *      those services without them, and anyone can unzip an APK), but a
+ *      service-role key (`"role":"service_role"`), a Paystack secret key
+ *      (`sk_…`) or a bundled `.env` never does.
  *
  * Exit code is 1 when something that breaks installation or launch is found.
  */
@@ -242,6 +247,7 @@ console.log("");
 
 /* 1. The JS bundle — the difference between an app and a crash. */
 const bundle = entries.find((entry) => entry.name === "assets/index.android.bundle");
+let bundleBytes = null;
 if (!bundle) {
   fail(
     "assets/index.android.bundle is missing: this APK has no JavaScript to run and will die on launch (\"app has stopped\"). Rebuild with `npm run apk`."
@@ -255,6 +261,8 @@ if (!bundle) {
   if (!isHermes) {
     warn("The bundle is not Hermes bytecode — Hermes is enabled in gradle.properties; check the build output.");
   }
+  bundleBytes = extract(fd, bundle);
+  scanCredentials(bundleBytes);
 }
 
 /* 2. Which phones can run it. */
@@ -320,6 +328,56 @@ if (manifestEntry) {
   }
 }
 
+
+/* ------------------------------------------------- credentials -------------- */
+
+/** Decodes the payload of every JWT-looking string in a buffer. Hermes stores
+ *  string literals as plain UTF-8, so a byte scan finds them. */
+function findJwtRoles(buffer) {
+  const text = buffer.toString("latin1");
+  const roles = [];
+  for (const match of text.matchAll(/eyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{0,}/g)) {
+    try {
+      const payload = JSON.parse(Buffer.from(match[1], "base64url").toString("utf8"));
+      if (payload && typeof payload.role === "string") roles.push(payload.role);
+    } catch {
+      /* not a decodable JWT — ignore */
+    }
+  }
+  return [...new Set(roles)];
+}
+
+/** Secrets that must never reach a phone, whatever the build tooling does. */
+function scanCredentials(bundle) {
+  if (!bundle?.length) return;
+
+  for (const role of findJwtRoles(bundle)) {
+    if (role === "service_role") {
+      fail(
+        "The JS bundle contains a Supabase 'service_role' key — that key bypasses every RLS policy. " +
+          "Anyone can unzip an APK and read it. Replace EXPO_PUBLIC_SUPABASE_ANON_KEY with the anon key and " +
+          "keep the service-role key on the server (it belongs in the Next.js deployment's env, never in EXPO_PUBLIC_*)."
+      );
+    } else {
+      notes.push(`Supabase key in the bundle has role "${role}" — the public key, as expected`);
+    }
+  }
+
+  const paystackSecret = bundle.toString("latin1").match(/\bsk_(?:live|test)_[A-Za-z0-9]{8,}/);
+  if (paystackSecret) {
+    fail(
+      "The JS bundle contains a Paystack secret key (sk_…) — the server-side key. " +
+        "Use the public key (pk_…) in EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY and keep sk_ on the server."
+    );
+  }
+
+  for (const marker of ["SUPABASE_SERVICE_ROLE_KEY", "PAYSTACK_SECRET_KEY", "CLOUDINARY_API_SECRET"]) {
+    if (bundle.toString("latin1").includes(marker)) {
+      warn(`The bundle mentions ${marker} — check that it is a variable *name* in code, not a value that was inlined.`);
+    }
+  }
+}
+
 /* 5. Nothing that should never ship. */
 // Metro copies a required image into the bundler's asset dir, and AAPT2 then
 // files it as a *resource* (`res/drawable-mdpi/img_2026….jpg`) rather than under
@@ -328,6 +386,11 @@ const stowaways = entries.filter((entry) => /img_2026.*\.(jpe?g|png)$/i.test(ent
 if (stowaways.length) {
   warn(`Source art is bundled (${stowaways.map((entry) => entry.name).join(", ")}) — check assetBundlePatterns in app.json and image fallbacks in the code.`);
 }
+const dotenv = entries.filter((entry) => /(^|\/)\.env(\.|$)/.test(entry.name));
+if (dotenv.length) {
+  fail(`An environment file was packaged (${dotenv.map((entry) => entry.name).join(", ")}) — delete it and rebuild.`);
+}
+
 if (entries.some((entry) => entry.name === "classes.dex")) {
   notes.push(`Dex files: ${entries.filter((entry) => entry.name.endsWith(".dex")).length}`);
 } else {

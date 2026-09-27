@@ -158,6 +158,77 @@ test("the default build does not touch app/build.gradle at all", async () => {
   );
 });
 
+
+test("a service-role or Paystack secret key fails the build instead of shipping", () => {
+  const anonJwt =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+    Buffer.from(JSON.stringify({ role: "anon" })).toString("base64url") +
+    ".signature";
+  const serviceJwt =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+    Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url") +
+    ".signature";
+
+  const withEnv = (env, run) => {
+    const previous = {};
+    for (const [key, value] of Object.entries(env)) {
+      previous[key] = process.env[key];
+      process.env[key] = value;
+    }
+    try {
+      return run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  // The public keys are expected, and must not stop a build.
+  withEnv({ EXPO_PUBLIC_SUPABASE_ANON_KEY: anonJwt, EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_abc123" }, () => {
+    loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } });
+  });
+
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_SUPABASE_ANON_KEY: serviceJwt }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /service_role/,
+    "a service-role key must never be inlined into an APK"
+  );
+
+  assert.throws(
+    () =>
+      withEnv({ EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "sk_live_51abcdefghijklmnop" }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      ),
+    /secret key/,
+    "a Paystack secret key must never be inlined into an APK"
+  );
+});
+
+test("no source file in the app reads a server-side secret", () => {
+  const serverOnly = ["SUPABASE_SERVICE_ROLE_KEY", "PAYSTACK_SECRET_KEY", "CLOUDINARY_API_SECRET"];
+  const files = [
+    "lib/supabase.ts",
+    "lib/uploads.ts",
+    "lib/paystack.ts",
+    "lib/push.ts",
+    "app/_layout.tsx",
+  ];
+  for (const file of files) {
+    const source = readFileSync(new URL(file, root), "utf8");
+    for (const name of serverOnly) {
+      assert.ok(
+        !new RegExp(`process\\.env\\.${name}`).test(source),
+        `${file} must not read ${name} — the app only gets public credentials`
+      );
+    }
+  }
+});
+
 test("app.json registers the plugin and keeps the build settings that are declared in config", () => {
   const plugins = appJson.plugins.map((entry) => (Array.isArray(entry) ? entry[0] : entry));
   assert.ok(plugins.includes("./plugins/withWhisperAndroid"), "the plugin must be registered in app.json");
@@ -185,6 +256,30 @@ test("every EAS profile produces an installable APK, and the upload avoids build
   for (const [profile, body] of Object.entries(easJson.build)) {
     assert.equal(body.android?.buildType, "apk", `eas.json profile "${profile}" must build an APK`);
   }
+
+  // Version numbers come from app.json (appVersionSource: local), so a cloud
+  // build and `npm run apk` produce the same APK identity without the EAS
+  // servers having to be initialized first.
+  assert.equal(easJson.cli.appVersionSource, "local");
+  assert.equal(easJson.build.production.autoIncrement, undefined, "autoIncrement needs appVersionSource: remote");
+
+  // A cloud build starts from a fresh checkout with no .env (it is gitignored),
+  // so the EXPO_PUBLIC_* values have to come from EAS environment variables.
+  // These two profiles refuse to build without them rather than shipping an APK
+  // whose sign-in points at http://localhost:54321.
+  for (const profile of ["preview", "production"]) {
+    assert.equal(
+      easJson.build[profile].env?.WHISPER_REQUIRE_ENV,
+      "1",
+      `eas.json profile "${profile}" must fail the build when the backend values are missing`
+    );
+    assert.equal(easJson.build[profile].environment, "production");
+  }
+  assert.notEqual(
+    easJson.build.development.developmentClient,
+    undefined,
+    "the development profile is the dev-client build"
+  );
   for (const ignored of ["android", "ios", "node_modules"]) {
     assert.ok(
       easIgnore.split("\n").some((line) => line.trim() === ignored),

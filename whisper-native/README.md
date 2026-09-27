@@ -55,6 +55,13 @@ the debug keystore so it can be sideloaded straight onto a phone, for Android 7
 APK (ABIs, minSdk, JS bundle, signature, per-category size). Every EAS profile
 also builds an APK: `npx eas-cli build -p android --profile preview`.
 
+For an **EAS (expo.dev) build** (`npx eas-cli build -p android --profile preview`),
+set the `EXPO_PUBLIC_*` values on EAS first with `eas env:create`: `.env` is
+gitignored and is not uploaded, and `preview`/`production` are configured to fail
+the build rather than ship an APK that cannot sign in. Only *public* credentials
+belong in those variables — what is inside the APK, and what must never be, is
+spelled out in BUILD-ANDROID.md §6b.
+
 `android/` is generated and **never committed** — the settings live in `app.json`
 and `plugins/withWhisperAndroid.js`. See **[BUILD-ANDROID.md](BUILD-ANDROID.md)**
 for the whole story, including what used to break the build, the size budget and
