@@ -69,6 +69,10 @@ export default function SavedPostsPage() {
   const [available, setAvailable] = useState(true);
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  /* A whisper's look is spent by opening it; an ordinary photo's is not. The
+     viewer says which, so it only ever tells the truth about the photo on
+     screen. */
+  const [photoViewOnce, setPhotoViewOnce] = useState(true);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const [imageState, setImageState] = useState<Record<string, FeedImageState>>({});
 
@@ -200,6 +204,7 @@ export default function SavedPostsPage() {
         }
 
         const blob = await res.blob();
+        setPhotoViewOnce(true);
         setPhotoUrl(URL.createObjectURL(blob));
         set(isAuthor ? "locked" : "spent");
         vibrate(HAPTIC.tap);
@@ -271,7 +276,10 @@ export default function SavedPostsPage() {
       onOpenImage: (postId) => void openImage(postId),
       /* An ordinary photo spends nothing, so it opens straight from its public
          address — the same rule the feed applies. */
-      onOpenOrdinaryPhoto: (postId) => setPhotoUrl(ordinaryPhotoUrl(postId)),
+      onOpenOrdinaryPhoto: (postId) => {
+        setPhotoViewOnce(false);
+        setPhotoUrl(ordinaryPhotoUrl(postId));
+      },
       /* The overflow sheet is the feed's. The one action that makes sense here is
          unsaving, and the bookmark on the row does that directly. */
       onOpenMenu: (post) => void unsave(post),
@@ -373,7 +381,7 @@ export default function SavedPostsPage() {
         onCopy={(post) => void copyLink(post)}
       />
 
-      <FeedPhotoViewer src={photoUrl} onClose={closePhoto} />
+      <FeedPhotoViewer src={photoUrl} viewOnce={photoViewOnce} onClose={closePhoto} />
 
       <BottomNavigation />
     </main>

@@ -208,6 +208,10 @@ export default function PublicFeedPage() {
 
   const [imageState, setImageState] = useState<Record<string, FeedImageState>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  /* Which kind of photo the viewer is holding open, so its one line of copy can
+     tell the truth: a whisper's look is spent, an ordinary photo's is not. Set by
+     both open paths, below. */
+  const [photoViewOnce, setPhotoViewOnce] = useState(true);
 
   /* Verification-derived composer state. `myVerified` comes from the server's
      own check (approved AND unexpired); the route re-derives the same answer,
@@ -1770,6 +1774,7 @@ export default function PublicFeedPage() {
         }
 
         const blob = await res.blob();
+        setPhotoViewOnce(true);
         setPhotoUrl(URL.createObjectURL(blob));
         /* Authors are exempt from the receipt server-side, so their plate goes
            back to openable rather than spent. */
@@ -1796,6 +1801,7 @@ export default function PublicFeedPage() {
     const post = postsRef.current.find((item) => item.id === postId);
     if (!post || post.photo_view_once !== false) return;
     vibrate(HAPTIC.tap);
+    setPhotoViewOnce(false);
     setPhotoUrl(ordinaryPhotoUrl(postId));
   }, []);
 
@@ -2470,7 +2476,7 @@ export default function PublicFeedPage() {
       {/* Rendered unconditionally: the viewer owns its own `AnimatePresence` and
           reads `src === null` as closed. Unmounting it here instead would delete
           the exiting element before its exit could play. */}
-      <FeedPhotoViewer src={photoUrl} onClose={closePhoto} />
+      <FeedPhotoViewer src={photoUrl} viewOnce={photoViewOnce} onClose={closePhoto} />
 
       {/* No reply confirmation: a dialog earns its place when an action spends
           money or destroys something, and a free reply does neither. Delete keeps

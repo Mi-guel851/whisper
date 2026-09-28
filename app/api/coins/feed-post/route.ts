@@ -483,12 +483,10 @@ export async function POST(req: NextRequest) {
 
       const wantsQuote = Boolean(quoteSnapshot);
 
-      /* The mode rides back so the client can reconcile the row it drew
-         optimistically. It is asked for only when the client stated a mode, so a
-         database without the column never sees the name at all. */
-      const selectWithMode = (base: string) =>
-        wantsViewOnce === null ? base : `${base},is_view_once`;
-
+      /* `is_view_once` is deliberately NOT selected — on a database without the
+         migration that name does not exist, and asking for it would fail an
+         insert that is otherwise fine. The mode is added to the response below,
+         where it is known without reading anything back. */
       const fullSelect = wantsFeatured && wantsQuote
         ? `${RETURN_COLUMNS},featured,quote_post_id`
         : wantsFeatured
@@ -497,7 +495,7 @@ export async function POST(req: NextRequest) {
             ? `${RETURN_COLUMNS},quote_post_id`
             : RETURN_COLUMNS;
       const attempts: Array<{ row: InsertBody; select: string; note: string }> = [
-        { row: insertBody, select: selectWithMode(fullSelect), note: "full" },
+        { row: insertBody, select: fullSelect, note: "full" },
       ];
 
       /* An author who chose the DEFAULT (view-once) on a database without the
@@ -638,6 +636,18 @@ export async function POST(req: NextRequest) {
     const postRow = createdPost as Record<string, unknown>;
     const post = {
       ...postRow,
+      /* THE PHOTO'S MODE, under the name every reader and every client uses:
+         `photo_view_once` — true is one look, false is an ordinary photo.
+
+         Computed rather than selected back, and that is the point: naming
+         `is_view_once` in the insert's return list would fail the whole insert on
+         a database that has not run the migration, which is exactly the database
+         where the field must simply be absent. It is also not a guess —
+         `wantsViewOnce` is the value this request wrote, and a request that
+         stated none left the column at its default, which is `true`. So the
+         answer is knowable without a round trip and identical on both
+         databases. */
+      ...(imagePath ? { photo_view_once: wantsViewOnce ?? true } : {}),
       is_anonymous: isAnonymous,
       ...(isAnonymous ? {} : {
         author_display_name: authorProfile?.display_name ?? null,

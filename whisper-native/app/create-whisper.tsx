@@ -19,7 +19,12 @@ import { Screen } from "@/components/Screen";
 import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
 import { FEED_TOPICS, createFeedPost, sanitizePost } from "@/lib/feed";
-import { PHOTO_MODE_ENABLED } from "@/lib/feedCapabilities";
+import {
+  PHOTO_MODE_FORCED_OFF,
+  PHOTO_MODE_FORCED_ON,
+  photoModeKnown,
+  photoModeSupported,
+} from "@/lib/feedCapabilities";
 import { vibrate } from "@/lib/haptics";
 import {
   clearPostRetry,
@@ -38,6 +43,20 @@ import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
+
+/**
+ * The two kinds of feed photo, in the order they are offered.
+ *
+ * Named rather than a boolean because they are not on/off states: each is a
+ * different promise to the reader, and the label and hint have to say which one
+ * they are getting. `Normal` — everyone can see it — is first and is the
+ * composer's default; `View once` is the deliberate choice. The web composer
+ * offers the same two, in the same order.
+ */
+const PHOTO_MODE_OPTIONS = [
+  { key: "normal", label: "Normal", hint: "Everyone can see it", value: false },
+  { key: "once", label: "View once", hint: "One look each, then gone", value: true },
+] as const;
 
 const STANDARD_BODY_LIMIT = 280;
 const VERIFIED_BODY_LIMIT = 600;
@@ -94,13 +113,31 @@ export default function CreateWhisper() {
    *
    * Ordinary is the default, because that is what a photo on a feed is: the
    * whole reason a view-once photo exists is the promise that it is a one-off,
-   * so making that the silent default was the wrong way round. The switch is
-   * offered only when the deployment can honour it (`PHOTO_MODE_ENABLED`); a
-   * control whose value the server drops on the floor is worse than no control
-   * at all. See `lib/feedCapabilities.ts` and
-   * `docs/FEED-PHOTO-MODE-AND-EDIT.md`.
+   * so making that the silent default was the wrong way round.
+   *
+   * The choice is offered only when the deployment can store it, and that is
+   * ASKED of the server rather than configured (`photoModeSupported` probes
+   * `public_feed_page` for the column the migration adds). A control whose value
+   * the server would drop on the floor is worse than no control, and so is a
+   * build that hides a control its server has been ready to honour all along.
+   * See `lib/feedCapabilities.ts` and `docs/FEED-PHOTO-MODE-AND-EDIT.md`.
    */
   const [viewOncePhoto, setViewOncePhoto] = useState(false);
+  /**
+   * Whether this deployment can store the choice, and whether it has answered.
+   *
+   * Until it answers, the composer offers no chips and says it is checking; the
+   * request carries no mode at all, which is exactly what a pre-migration
+   * deployment has always received. Both state values start from whatever is
+   * already known, so a second composer on a warm process renders the choice
+   * immediately instead of flashing "checking".
+   */
+  const [photoModeOffered, setPhotoModeOffered] = useState(
+    PHOTO_MODE_FORCED_ON || photoModeKnown() === true
+  );
+  const [photoModeAnswered, setPhotoModeAnswered] = useState(
+    PHOTO_MODE_FORCED_ON || PHOTO_MODE_FORCED_OFF || photoModeKnown() !== null
+  );
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -128,6 +165,26 @@ export default function CreateWhisper() {
       setVerified((data as string[]).includes(userId));
     });
   }, [userId]);
+
+  /**
+   * Asks the deployment whether it can store a photo's mode.
+   *
+   * On mount, so the answer is in hand long before a photo has been picked — the
+   * picker alone takes longer than this call. Memoised per process inside
+   * `lib/feedCapabilities`, and either override short-circuits it.
+   */
+  useEffect(() => {
+    if (PHOTO_MODE_FORCED_ON || PHOTO_MODE_FORCED_OFF) return;
+    let cancelled = false;
+    void photoModeSupported().then((supported) => {
+      if (cancelled) return;
+      setPhotoModeOffered(supported);
+      setPhotoModeAnswered(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const maxChars = verified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT;
   const remaining = Math.max(0, maxChars - body.length);
@@ -249,8 +306,9 @@ export default function CreateWhisper() {
       pollOptions: pollOptions ? filledPoll.slice(0, MAX_POLL_OPTIONS) : null,
       featured: !isReply && featured,
       isAnonymous,
-      /* Omitted entirely when the deployment predates the migration. */
-      isViewOnce: PHOTO_MODE_ENABLED ? viewOncePhoto : undefined,
+      /* Omitted entirely until the deployment has said it can store a mode — a
+         pre-migration server receives exactly the request it receives today. */
+      isViewOnce: photoModeOffered ? viewOncePhoto : undefined,
     };
     const canGoOptimistic = !isReply && !image;
 
@@ -319,7 +377,7 @@ export default function CreateWhisper() {
       /* What the server will record. The address of an ordinary photo is built
          from the post id (`publicFeedPhotoUrl`) rather than carried on the row —
          see lib/feed.ts for why no path is ever handed to a client. */
-      photo_view_once: PHOTO_MODE_ENABLED ? payload.isViewOnce === true : undefined,
+      photo_view_once: photoModeOffered ? payload.isViewOnce === true : undefined,
       poll_options: payload.pollOptions,
       is_anonymous: payload.isAnonymous,
       like_count: 0,
@@ -609,9 +667,56 @@ export default function CreateWhisper() {
               <Image source={{ uri: image.uri }} style={styles.preview} contentFit="cover" />
               <View style={styles.attachmentText}>
                 <Text style={styles.attachmentTitle}>Photo attached</Text>
+                {/* What the reader will get, said before the post is sent — the
+                    same sentence the web composer shows here. Until the
+                    deployment has answered whether it can store the choice, it
+                    says so rather than promising either behaviour. */}
                 <Text style={styles.attachmentBody}>
-                  Everyone sees a blurred preview. Each person can open it once.
+                  {!photoModeAnswered
+                    ? "Checking how this photo will be shared…"
+                    : photoModeOffered && !viewOncePhoto
+                      ? "Everyone can see it, like any other photo."
+                      : "Everyone sees a blurred preview. Each person can open it once."}
                 </Text>
+                {/* PHOTO MODE — the choice the web composer and this one both
+                    need: a photo on a feed is an ordinary photo unless the author
+                    says otherwise, and "otherwise" is the one-look whisper.
+
+                    Two chips rather than a switch, because the two states are not
+                    on/off — they are two named kinds of post, and the copy has to
+                    say which one the reader gets. Ordinary is first and
+                    pre-selected, and offered only once the deployment has
+                    answered that it can store the choice — see
+                    `lib/feedCapabilities.ts`.
+
+                    Offered on a reply too, where the web's text-only reply box
+                    has no photo to offer it for. A reply's photo is a photo:
+                    hiding the choice there would not spare the author a
+                    decision, it would make one for them, silently. */}
+                {photoModeAnswered && photoModeOffered ? (
+                  <View style={styles.photoModeOptions}>
+                    {PHOTO_MODE_OPTIONS.map((option) => {
+                      const active = viewOncePhoto === option.value;
+                      return (
+                        <Pressable
+                          key={option.key}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: active }}
+                          accessibilityLabel={`${option.label} — ${option.hint}`}
+                          onPress={() => {
+                            vibrate("tap");
+                            setViewOncePhoto(option.value);
+                          }}
+                          style={[styles.photoModeChip, active && styles.photoModeChipOn]}
+                        >
+                          <Text style={[styles.photoModeChipLabel, active && styles.photoModeChipLabelOn]}>
+                            {option.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
               </View>
               <Pressable
                 onPress={() => void discardImage()}
@@ -664,62 +769,6 @@ export default function CreateWhisper() {
                   <Text style={styles.pollAddText}>Add option</Text>
                 </Pressable>
               ) : null}
-            </View>
-          ) : null}
-
-          {/* PHOTO MODE — the choice the web composer and this one both need:
-              a photo on a feed is an ordinary photo unless the author says
-              otherwise, and "otherwise" is the one-look whisper.
-
-              Two chips rather than a switch, because the two states are not
-              on/off — they are two named kinds of post, and the copy has to say
-              which one the reader gets. Ordinary is first and pre-selected.
-
-              Rendered only when the deployment can store the choice; see
-              `lib/feedCapabilities.ts`. */}
-          {PHOTO_MODE_ENABLED && image && !isReply ? (
-            <View style={styles.photoMode}>
-              <Text style={styles.photoModeLabel}>This photo</Text>
-              <View style={styles.photoModeOptions}>
-                {[
-                  {
-                    key: "normal" as const,
-                    label: "Normal",
-                    hint: "Everyone can see it",
-                    value: false,
-                  },
-                  {
-                    key: "once" as const,
-                    label: "View once",
-                    hint: "One look each, then gone",
-                    value: true,
-                  },
-                ].map((option) => {
-                  const active = viewOncePhoto === option.value;
-                  return (
-                    <Pressable
-                      key={option.key}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={`${option.label} — ${option.hint}`}
-                      onPress={() => {
-                        vibrate("tap");
-                        setViewOncePhoto(option.value);
-                      }}
-                      style={[styles.photoModeChip, active && styles.photoModeChipOn]}
-                    >
-                      <Text style={[styles.photoModeChipLabel, active && styles.photoModeChipLabelOn]}>
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={styles.photoModeHint}>
-                {viewOncePhoto
-                  ? "Each viewer gets one look. It is not downloadable, and it is not in the share card."
-                  : "Stays on your post and is visible to everyone, like any other image."}
-              </Text>
             </View>
           ) : null}
 
@@ -1065,16 +1114,11 @@ const makeStyles = () =>
     footLink: { color: COLORS.purple, fontWeight: "700" },
 
     /* PHOTO MODE — two named kinds of post, so the author picks a noun rather
-       than flipping a switch. Ordinary is first and pre-selected. */
-    photoMode: { marginTop: 12, gap: 8 },
-    photoModeLabel: {
-      color: COLORS.muted,
-      fontSize: 11.5,
-      fontWeight: "800",
-      letterSpacing: 0.4,
-      textTransform: "uppercase",
-    },
-    photoModeOptions: { flexDirection: "row", gap: 8 },
+       than flipping a switch. Ordinary is first and pre-selected, and the chips
+       sit inside the attachment block beside the note that describes them. */
+    /* Wrapping, because the chips share the row with the thumbnail and the
+       remove button and the copy has to survive a large system font. */
+    photoModeOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
     photoModeChip: {
       paddingHorizontal: 14,
       paddingVertical: 8,
@@ -1086,5 +1130,4 @@ const makeStyles = () =>
     photoModeChipOn: { borderColor: COLORS.purple, backgroundColor: `${COLORS.purple}22` },
     photoModeChipLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "700" },
     photoModeChipLabelOn: { color: COLORS.purple },
-    photoModeHint: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 16 },
   });

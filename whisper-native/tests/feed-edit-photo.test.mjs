@@ -77,11 +77,24 @@ test("editing writes through the server's function, never a client UPDATE", () =
   assert.match(migration, /create or replace function public\.edit_own_feed_post/);
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /v_post\.author_id <> v_uid/);
+  /* THE UPDATE IS QUALIFIED. The function's `returns table (id, body,
+     edited_at)` declares OUT parameters that shadow the table's own columns, so
+     an unqualified `where id = p_post_id` raises "column reference id is
+     ambiguous" — and every edit fails at runtime, which is what happened until
+     `tests/sql/feed-photo-mode.check.mjs` ran the file against a real database. */
+  assert.match(migration, /update public\.public_feed_posts as target[\s\S]*?where target\.id = p_post_id/);
+  assert.doesNotMatch(migration, /\n\s*where id = p_post_id/);
   assert.match(migration, /add column if not exists is_view_once boolean not null default true/);
   assert.match(migration, /add column if not exists edited_at timestamptz/);
   /* Every reader hands back the mode, and none of them hands back a path. */
   assert.equal(migration.match(/photo_view_once boolean/g)?.length, 3);
-  assert.match(migration, /\(r\.image_path is not null and not r\.is_view_once\) as photo_view_once/);
+  /* THE FLAG'S DIRECTION. `photo_view_once` is `is_view_once` projected straight
+     through — true is one look, false is an ordinary photo, the same reading
+     `isOrdinaryFeedPhoto` above applies. It was negated once, which turned every
+     author's choice into its opposite on both clients; this pins the expression
+     that the readers and the clients now agree on. */
+  assert.match(migration, /\(r\.image_path is not null and r\.is_view_once\) as photo_view_once/);
+  assert.doesNotMatch(migration, /not r\.is_view_once\) as photo_view_once/);
   assert.doesNotMatch(migration, /as photo_url/);
 });
 
@@ -102,12 +115,62 @@ test("the composer defaults to an ordinary photo, and only offers the choice whe
   assert.match(composer, /label: "Normal"/);
   assert.match(composer, /label: "View once"/);
   assert.ok(composer.indexOf('label: "Normal"') < composer.indexOf('label: "View once"'));
-  /* The chips exist only under the deployment flag. */
-  assert.match(composer, /\{PHOTO_MODE_ENABLED && image && !isReply \? \(/);
-  /* And the request omits the field entirely when the flag is off. */
-  assert.match(composer, /isViewOnce: PHOTO_MODE_ENABLED \? viewOncePhoto : undefined/);
+  /* The chips exist only once the deployment has answered that it can store the
+     choice — asked of the server, not of the build — and they sit inside the
+     attachment block, under the sentence that says what the reader will get. */
+  assert.match(composer, /\{image \? \(/);
+  assert.match(composer, /\{photoModeAnswered && photoModeOffered \? \(/);
+  assert.ok(
+    composer.indexOf('"Everyone can see it, like any other photo."') <
+      composer.indexOf("photoModeAnswered && photoModeOffered"),
+    "the note comes before the choice it describes"
+  );
+  /* A reply can carry a photo too, and the choice goes with it: hiding it there
+     would not spare the author a decision, only hide that one was made. */
+  assert.doesNotMatch(composer, /\{image && !isReply \? \(/);
+  /* And the request omits the field entirely until it has. */
+  assert.match(composer, /isViewOnce: photoModeOffered \? viewOncePhoto : undefined/);
+  assert.match(composer, /photo_view_once: photoModeOffered \? payload\.isViewOnce === true : undefined/);
+  /* While it is still answering, the composer says so rather than showing a
+     control whose value might be thrown away. */
+  assert.match(composer, /Checking how this photo will be shared/);
   /* No storage path is ever put on a row. */
   assert.doesNotMatch(composer, /photo_url/);
+});
+
+test("the photo-mode capability is asked of the server, memoised, and failed closed", () => {
+  const capabilities = source("lib/feedCapabilities.ts");
+
+  /* The probe is the reader itself, asking for the one column only the
+     migration makes it return — so one answer covers storing AND rendering. */
+  assert.match(capabilities, /export async function photoModeSupported\(\): Promise<boolean> \{/);
+  assert.match(capabilities, /\.rpc\("public_feed_page", \{[\s\S]*?p_limit: 1/);
+  assert.match(capabilities, /\.select\("photo_view_once"\)/);
+  /* One answer per process, and concurrent callers share one request. */
+  assert.match(capabilities, /if \(photoModeInFlight\) return photoModeInFlight;/);
+  assert.match(capabilities, /photoModeSupport = !error;/);
+  /* A failure means "no choice", never a guess: offering the control on a server
+     that would discard the value is how an author posts a private photo
+     believing it is public. */
+  assert.match(capabilities, /catch \(error\) \{[\s\S]*?photoModeSupport = false;/);
+
+  /* The build-time flag survives only as an override. */
+  const rules = source("lib/feedRules.ts");
+  assert.match(rules, /EXPO_PUBLIC_FEED_PHOTO_MODE === "1"/);
+  assert.match(rules, /EXPO_PUBLIC_FEED_PHOTO_MODE === "0"/);
+  assert.match(capabilities, /PHOTO_MODE_FORCED_ON\s*\n?\s*\? true/);
+});
+
+test("the composer shows the two kinds of photo as two named choices, not a switch", () => {
+  const composer = source("app/create-whisper.tsx");
+  /* The options are named constants rather than inline JSX, so the order and the
+     labels are stated once. `label: "Normal"` first, `false` — the default. */
+  const options = composer.slice(composer.indexOf("const PHOTO_MODE_OPTIONS"), composer.indexOf("] as const;", composer.indexOf("const PHOTO_MODE_OPTIONS")));
+  assert.match(options, /\{ key: "normal", label: "Normal", hint: "Everyone can see it", value: false \}/);
+  assert.match(options, /\{ key: "once", label: "View once", hint: "One look each, then gone", value: true \}/);
+  /* Announced as a radio, and as the selected one when it is. */
+  assert.match(composer, /accessibilityRole="radio"/);
+  assert.match(composer, /accessibilityState=\{\{ selected: active \}\}/);
 });
 
 test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", () => {
