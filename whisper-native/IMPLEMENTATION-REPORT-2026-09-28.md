@@ -16,7 +16,8 @@ Verification run at the end of this pass:
 | Native TypeScript | `npx tsc --noEmit` (in `whisper-native/`) | **exit 0, no diagnostics** |
 | Native unit / static tests | `npm test` | **42/42 pass** |
 | Web TypeScript | `tsc --noEmit -p tsconfig.json` | **exit 0, no diagnostics** |
-| Web static suites | the 25 suites in the root `npm test` chain, run individually | **21 pass, 4 fail — all four fail identically on `HEAD` or are missing-dependency artifacts of this sandbox** (see *Web suite status*) |
+| Web production build | `npx next build` (full install, placeholder env) | **exit 0 — every route compiled, including the new `GET /api/feed/photo`** |
+| Web static suites | the 25 suites in the root `npm test` chain, run individually with dependencies installed | **22 pass, 5 fail — every failure reproduces identically on `origin/main` in a clean worktree** (see *Web suite status*) |
 | Environment audit | `node scripts/check-env.mjs` | runs; **new Google check fires** on the real misconfiguration |
 | Diff scope | `git status --short` | native pass: **only `whisper-native/…`**; the follow-up batch adds the web files + migration listed below |
 
@@ -538,15 +539,28 @@ instructed.
 
 ### Web suite status
 
-Run individually, since the chained `npm test` stops at the first failure:
-**21 of 25 pass.** The four failures are not caused by this work:
+Run individually, because the chained `npm test` stops at the first failure
+(the chain itself passes its own first five suites and then dies inside
+`feed-replies`, which is one of the pre-existing failures below): **22 pass, 5
+fail.**
 
-| Suite | Why it fails here |
+All five were re-run against a clean `origin/main` worktree with the same
+dependencies and **fail there identically**, so none of them is caused by this
+batch. Each one has a named cause:
+
+| Suite | Cause |
 | --- | --- |
-| `feed-replies` | `TypeError: Cannot read properties of undefined (reading 'root')` — the harness controller omits `replyAnonymous`, which `FeedPostCard` has required since before this batch. **Fails identically on `HEAD`** (verified by swapping `HEAD`'s `FeedPostCard.tsx` back in). |
-| `feed-profile-routing` | First assertion fails (`feed-avatar-link` href). **Fails identically on `HEAD`.** |
-| `native-flat-controls` | `OverlayHost.tsx` declares `zIndex: 120, elevation: 120` while the test expects `90` — that file is unchanged from `HEAD`, so this is drifted on `main`. |
-| `feed-drawer-native` | Parses `lucide-react`'s compiled `__iconNode`; this sandbox has no web `node_modules`, so the suite ran against a temporary install whose lucide build does not match the regex. Not a source failure. |
+| `feed-replies` | The harness controller omits `replyAnonymous`. `FeedPostCard` reads `controller.replyAnonymous[node.id]` (reply identity shipped earlier), so the first post throws `Cannot read properties of undefined (reading 'root')` — `'root'` is the harness's post id, which is what made the message look unrelated to the code. **Verified fix:** adding `replyAnonymous: {}` to the harness controller makes the suite print both PASS lines. Test-only drift; the app is fine. |
+| `feed-profile-routing` | Its first assertion (`feed-avatar-link` href) no longer matches how the card renders the avatar link. Same harness vintage as above. |
+| `native-flat-controls` | `whisper-native/components/OverlayHost.tsx` declares `zIndex: 120, elevation: 120`; the test expects `90`. Unchanged from `main`. |
+| `notification-targeting` | Asserts web/native content that has since moved on (`lib/calls/callFormat.ts`, `supabase/functions/notify-on-notification`, the Android Kotlin package). Unchanged from `main`. |
+| `feed-drawer-native` | Parses `lucide-react`'s compiled `__iconNode`; lucide's build no longer matches the regex. Dependency-version drift, not source. |
+
+**Not changed here:** the two harness fixes are one-line edits to web test files.
+The native brief forbids touching tests outside `whisper-native/`, and the later
+lift covered only the photo-mode feature, so they are reported rather than
+quietly fixed. They are independent of this work and will keep failing on `main`
+until someone adds the missing key.
 
 ### Known gaps / next device pass
 
