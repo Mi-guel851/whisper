@@ -382,7 +382,12 @@ function scanCredentials(bundle) {
 // Metro copies a required image into the bundler's asset dir, and AAPT2 then
 // files it as a *resource* (`res/drawable-mdpi/img_2026….jpg`) rather than under
 // `assets/`, so match the name anywhere in the archive.
-const stowaways = entries.filter((entry) => /img_2026.*\.(jpe?g|png)$/i.test(entry.name));
+// `img_2026…` is how the uploaded launch art is named, but a render or a pasted
+// screenshot arrives named after its own date (`20260928_113100.png`) and slipped
+// past the original pattern. The icon's own source is covered by name too.
+const stowaways = entries.filter((entry) =>
+  /(img_2026.*|2026\d{4}_\d+|icon-source)\.(jpe?g|png|webp)$/i.test(entry.name)
+);
 if (stowaways.length) {
   warn(`Source art is bundled (${stowaways.map((entry) => entry.name).join(", ")}) — check assetBundlePatterns in app.json and image fallbacks in the code.`);
 }

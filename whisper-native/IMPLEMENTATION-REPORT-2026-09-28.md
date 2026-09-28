@@ -14,7 +14,7 @@ Verification run at the end of this pass:
 | Check | Command | Result |
 | --- | --- | --- |
 | Native TypeScript | `npx tsc --noEmit` (in `whisper-native/`) | **exit 0, no diagnostics** |
-| Native unit / static tests | `npm test` | **35/35 pass** |
+| Native unit / static tests | `npm test` | **42/42 pass** |
 | Web TypeScript | `tsc --noEmit -p tsconfig.json` | **exit 0, no diagnostics** |
 | Web static suites | the 25 suites in the root `npm test` chain, run individually | **21 pass, 4 fail — all four fail identically on `HEAD` or are missing-dependency artifacts of this sandbox** (see *Web suite status*) |
 | Environment audit | `node scripts/check-env.mjs` | runs; **new Google check fires** on the real misconfiguration |
@@ -307,7 +307,7 @@ cache-first and every network read on the screen goes through `cached()`.
 
 ```
 npx tsc --noEmit     → exit 0
-npm test             → 35 pass / 0 fail
+npm test             → 42 pass / 0 fail (the icon set is asserted, not eyeballed)
 node scripts/check-env.mjs → runs; Google check reports the real mismatch
 git status --short   → every path under whisper-native/
 ```
@@ -380,14 +380,39 @@ rebuilt as crisp geometry): Android tints that one itself, so the gradient canno
 live there — a gradient-on-gradient status icon would read as the app icon, which
 is exactly what was reported. Accent colour is `#51A9EF`.
 
-### Launcher icon — the W
+### Launcher icon — the W, from the uploaded artwork
 
-`assets/icon.png` is the **W** on the blue→violet gradient, `assets/adaptive-icon.png`
-carries the same mark at the safe 50% inset, `assets/adaptive-icon-monochrome.png`
-is the white W for themed icons, and `app.json` declares the pair with
-`backgroundColor: #0B0917`. *The uploaded PNG never reached this workspace's disk
-(a filesystem-wide search found nothing), so the art is a faithful rebuild — swap
-in the original file the moment it is available and nothing else changes.*
+The upload finally landed (committed to `main` as `whisper-native/20260928_113100.png`),
+so the art is the real thing, not a rebuild. `scripts/build-app-icon.py` turns it
+into the four files that ship, and every one of them is read back and measured by
+`tests/app-icon.test.mjs`:
+
+| File | What it is | Why |
+| --- | --- | --- |
+| `assets/icon.png` | the artwork, **full bleed**, 1024 | a launcher masks the legacy icon — a letterboxed rounded square inside another mask shows black corners |
+| `assets/android-icon-background.png` | the gradient field alone, opaque | the adaptive **background**. Without it, API 26–32 paints the mark on `backgroundColor` (`#0B0917`) — a near-black square |
+| `assets/adaptive-icon.png` | the mark alone on transparency, sized for the safe zone | clipped to the middle 72dp of the 108dp canvas, so a circular or squircle mask never cuts the W or its outline |
+| `assets/adaptive-icon-monochrome.png` | the mark as one solid silhouette | Android 13+ tints themed icons itself; a gradient here would be wrong |
+
+The generator measures rather than guesses: it solves the gradient's two ends
+from the artwork's own pixels (`#0089FF → #9E00FF`, a pure horizontal sweep) and
+lifts the mark's fill and outline out of the source so no gradient fringe comes
+with them. Masked previews (circle and squircle) were checked by eye at 1024 and
+at 96px before this went in.
+
+**The stray upload cannot break a build any more.** The artwork lived at
+`whisper-native/20260928_113100.png` — a working image in the project root. It is
+now `icon-source.png` (named like the two JPG sources above it) and:
+
+* `.easignore` excludes root-level working images by anchored pattern
+  (`/2026*.png`, `/icon*.png`, `/*.jpg`, `/*.webp`, `icon-source.png`), so a
+  pasted screenshot can never be uploaded or prebuilt against, while
+  `assets/*.png` — the files app.json points at — is untouched;
+* `tests/app-icon.test.mjs` fails if any **undocumented** image appears in the
+  project root;
+* `scripts/verify-apk.mjs` now flags `2026<date>_<time>` and `icon-source` as
+  stowaways. Its previous pattern (`img_2026…`) would **not** have caught this
+  file, which is the gap that let the worry exist at all.
 
 ### Photo mode — ordinary by default, view-once on request
 
@@ -450,7 +475,10 @@ page is written through after any change (debounced, and never from an empty
 timeline), so a cold offline launch shows the post that just landed and the text
 the author just corrected rather than the page as it was.
 
-Tests were added, not adjusted: `tests/feed-edit-photo.test.mjs` locks the ten
+Tests were added, not adjusted: `tests/app-icon.test.mjs` decodes the PNGs that
+ship and asserts the full-bleed legacy icon, the safe-zone foreground, the opaque
+gradient background, the single-colour monochrome, and that no stray image sits
+in the project root; `tests/feed-edit-photo.test.mjs` locks the ten
 minutes and its boundary, author-only editing, refusal of temp/failed rows, the
 "ordinary only when the server says so" rule, the RPC-not-UPDATE write, the menu
 gate, the composer default and its omission rule, the plain rendering of an
@@ -465,7 +493,8 @@ optimistic bus, the write-through caches, and the `.env.example` documentation.
 
 29 modified + 6 new files, **all** under `whisper-native/`.
 
-**New:** `lib/net.ts`, `lib/offlineCache.ts`, `lib/outbox.ts`, `lib/startup.ts`,
+**New:** `scripts/build-app-icon.py`, `tests/app-icon.test.mjs`,
+`assets/android-icon-background.png`, `lib/net.ts`, `lib/offlineCache.ts`, `lib/outbox.ts`, `lib/startup.ts`,
 `lib/feedRules.ts`, `lib/feedCapabilities.ts`, `components/NotificationGhost.tsx`,
 `tests/feed-edit-photo.test.mjs`, `docs/FEED-PHOTO-MODE-AND-EDIT.md`,
 `components/NetworkChip.tsx`, `app/(tabs)/feed.tsx` (new home; the old feed
@@ -539,6 +568,4 @@ Run individually, since the chained `npm test` stops at the first failure:
    needs no flag at all. The web link preview (Open Graph) for a shared post is
    the one piece still outstanding, and `docs/feed-photo-mode.md` says exactly
    what it needs.
-5. **The launcher icon wants the original upload** — the artwork in the tree is a
-   rebuild (the uploaded PNG never landed on disk).
-6. Everything marked *needs device check* above.
+5. Everything marked *needs device check* above.
