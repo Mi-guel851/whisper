@@ -258,6 +258,52 @@ assert.match(savedPosts, /setPhotoViewOnce\(false\)/, "saved posts do the same")
 /* Whatever the photo is, the storage key itself never reaches a client. */
 assert.match(feedPage, /delete copy\.image_path/, "the feed strips image_path before keeping a row");
 
+/* ---------------------------------------------------------------------------
+ * 7. The native app answers the same question the same way
+ *
+ * Both clients have to agree about which photos are ordinary and about whether
+ * this server can store the choice at all: a native build that asked a different
+ * question, or read the answer differently, would show the choice on a server
+ * that discards it — or hide it on one that honours it.
+ * ------------------------------------------------------------------------ */
+
+const nativeCapabilities = read("whisper-native/lib/feedCapabilities.ts");
+const nativeRules = read("whisper-native/lib/feedRules.ts");
+const nativeComposer = read("whisper-native/app/create-whisper.tsx");
+
+for (const [name, side] of [
+  ["web", modeModule],
+  /* The native rule itself lives in feedRules.ts and the probe in
+     feedCapabilities.ts; between them they are the native answer to the same
+     question. */
+  ["native", nativeRules + nativeCapabilities],
+]) {
+  assert.match(side, /\.rpc\("public_feed_page", \{[\s\S]*?p_sort: "new"/, `${name}: the probe is the reader`);
+  assert.match(side, /\.select\("photo_view_once"\)/, `${name}: asking for the migration's column`);
+  assert.match(
+    side,
+    new RegExp(`has_image === true && [a-z]+\\.photo_view_once === false`),
+    `${name}: ordinary means exactly the server's false`
+  );
+  assert.match(side, /catch[\s\S]{0,400}?[Ss]upport = false;/, `${name}: a failed probe means no choice`);
+}
+
+/* The native flag is an override too — it no longer has to be set at build time
+   for a deployment that has applied the migration. */
+assert.match(nativeRules, /EXPO_PUBLIC_FEED_PHOTO_MODE === "1"/);
+assert.match(nativeRules, /EXPO_PUBLIC_FEED_PHOTO_MODE === "0"/);
+assert.match(nativeComposer, /photoModeKnown\(\) !== null/, "and the answer is not re-asked");
+assert.match(
+  nativeComposer,
+  /isViewOnce: photoModeOffered \? viewOncePhoto : undefined/,
+  "native omits the mode until the server has answered, exactly as the web does"
+);
+assert.match(nativeComposer, /const \[viewOncePhoto, setViewOncePhoto\] = useState\(false\)/, "native defaults to Normal");
+assert.ok(
+  nativeComposer.indexOf('label: "Normal"') < nativeComposer.indexOf('label: "View once"'),
+  "native lists Normal first, as the web does"
+);
+
 console.log(
   "PASS feed photo mode: ordinary only on the server's false, readers un-inverted, the created row answering in photo_view_once, and Normal the offered default"
 );

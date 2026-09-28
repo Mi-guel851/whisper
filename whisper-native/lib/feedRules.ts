@@ -64,16 +64,28 @@ export function editSecondsLeft(post: FeedPost, now = Date.now()): number {
  * ------------------------------------------------------------------------ */
 
 /**
- * Whether the deployment understands `isViewOnce` on a feed photo.
+ * The two build-time overrides for the photo-mode question.
  *
  * The migration in `docs/FEED-PHOTO-MODE-AND-EDIT.md` records the choice as a
  * column, returns it from `public_feed_page`, and serves ordinary photos through
- * a public address instead of the one-look proxy. This flag is how the app is
- * told that has happened: a build pointed at a server without it must not offer
- * a switch whose value the server would drop on the floor, and must not render
- * an ordinary photo as a view-once chip.
+ * a public address instead of the one-look proxy. A build pointed at a server
+ * without it must not offer a control whose value the server would drop on the
+ * floor — but a build-time flag is a poor way to find that out, because whoever
+ * applies the migration also has to remember to rebuild the app.
+ *
+ * So the question is asked of the server instead (`photoModeSupported()` in
+ * `lib/feedCapabilities.ts`, the same probe the web composer makes), and
+ * `EXPO_PUBLIC_FEED_PHOTO_MODE` survives only as an override for a build that
+ * would rather decide for itself:
+ *
+ *   `=1`  offer the choice without asking (a build that knows its server)
+ *   `=0`  never offer it (a build pinned to the old behaviour)
+ *   unset ask, and fail closed — see `photoModeSupported`
  */
-export const PHOTO_MODE_ENABLED = process.env.EXPO_PUBLIC_FEED_PHOTO_MODE === "1";
+export const PHOTO_MODE_FORCED_ON = process.env.EXPO_PUBLIC_FEED_PHOTO_MODE === "1";
+
+/** The build has said, up front, to never offer the choice. */
+export const PHOTO_MODE_FORCED_OFF = process.env.EXPO_PUBLIC_FEED_PHOTO_MODE === "0";
 
 /**
  * Whether this row's photo is an ordinary one — public, permanent, no look to

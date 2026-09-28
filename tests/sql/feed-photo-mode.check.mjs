@@ -18,7 +18,7 @@
  *
  * HOW TO RUN IT (PGlite is not a dependency of the app, deliberately):
  *
- *   npm i --no-save @electric-sql/pglite
+ *   npm i --no-save @electric-sql/pglite   # keeps the lockfile's tree
  *   npm run test:sql
  *
  * The last section is a FALSIFICATION: the same harness runs against the readers
@@ -40,7 +40,9 @@ try {
 } catch {
   console.log(
     "SKIP sql: feed photo mode — PGlite is not installed.\n" +
-      "     npm i --no-save @electric-sql/pglite && npm run test:sql"
+      "     npm i --no-save @electric-sql/pglite && npm run test:sql\n" +
+      "     (--no-save without --no-package-lock: the lockfile still pins every\n" +
+      "     other dependency, so the check cannot move the app's tree)"
   );
   process.exit(0);
 }

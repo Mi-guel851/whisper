@@ -2,8 +2,10 @@
 
 A photo on the feed is an **ordinary photo** by default — public, permanent,
 drawn as a picture — and a **view-once whisper** when the author says so. This
-document is the web half of that feature: what was added, how it turns itself on,
-and what the server guarantees.
+document covers that feature for both clients: what was added, how it turns
+itself on, and what the server guarantees. The two clients ask the server the
+same question in the same way, so a deployment cannot end up with the choice on
+one and missing on the other.
 
 Companion documents:
 
@@ -28,8 +30,14 @@ the probe, not by a flag somebody has to remember to set — and there the compo
 shows no choice, sends no `isViewOnce`, and every photo keeps behaving exactly as
 it does today.
 
+The **native app** is the same story, with the same probe: `photoModeSupported()`
+in `whisper-native/lib/feedCapabilities.ts` asks `public_feed_page` for
+`photo_view_once`, the composer offers the chips once the answer is yes, and
+neither client needs a rebuild when the migration lands.
+
 Two environment variables override the question for a deployment that wants to
-decide for itself:
+decide for itself — `NEXT_PUBLIC_FEED_PHOTO_MODE` on the web,
+`EXPO_PUBLIC_FEED_PHOTO_MODE` (same two values) in the native build:
 
 ```
 NEXT_PUBLIC_FEED_PHOTO_MODE=1   # offer the choice without probing
@@ -58,7 +66,9 @@ authorship check. It ends by putting the old negation back and requiring the
 wrong answers, because a check that cannot fail is not a check.
 
 ```
-npm i --no-save @electric-sql/pglite   # deliberately not an app dependency
+npm i --no-save @electric-sql/pglite   # deliberately not an app dependency, and
+                                       # --no-save without --no-package-lock, so the
+                                       # lockfile still pins everything else
 npm run test:sql
 ```
 
@@ -77,6 +87,8 @@ run on a machine that has none.
 | `app/saved-posts/page.tsx`, `app/creator/page.tsx` | The two other `FeedController` consumers: saved posts open ordinary photos the same way. |
 | `app/api/coins/feed-post/route.ts` | Accepts `isViewOnce`, writes `is_view_once`, **refuses** a normal photo (503, no charge) on a database without the column instead of storing it as view-once, and answers with `photo_view_once` — the name every reader and client uses — so the author's own post never flips into a locked chip after the optimistic row is reconciled. |
 | `app/api/feed/photo/route.ts` | Gains `GET ?post=<id>`: an ordinary photo, publicly, cacheable, no receipt written — what an `<img>`, a crawler or a link preview can actually fetch. The `POST` claim path serves an ordinary photo record-free and refuses to spend a look on it. |
+| `lib/feedPhotoMode.ts` (web) / `whisper-native/lib/feedCapabilities.ts` (native) | The capability question, asked of the server instead of configured at build time: `public_feed_page` is probed for `photo_view_once`, the answer is memoised, and any failure means "no choice". `NEXT_PUBLIC_FEED_PHOTO_MODE` / `EXPO_PUBLIC_FEED_PHOTO_MODE` override it. |
+| `whisper-native/app/create-whisper.tsx` | The native composer: the same two chips, the same order, Normal pre-selected, offered only once the server has answered that it can store the choice — and it says it is checking until then. |
 
 ## Why an ordinary photo has its own address
 
