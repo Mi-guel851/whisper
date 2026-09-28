@@ -488,6 +488,52 @@ optimistic bus, the write-through caches, and the `.env.example` documentation.
 
 ---
 
+## GOOGLE SIGN-IN — the console half is done, one file is still the old download
+
+Recorded 2026-09-28, after the console work. The app-side change that goes with
+it is in this batch.
+
+**Done in the consoles (outside this repository):** SHA-1
+`E2:E2:86:5B:F2:55:13:C0:1F:6A:BE:7B:AA:BF:85:D7:FA:4D:A6:A2` registered on the
+Firebase Android app in project 843868218772; a new **web** OAuth client
+`843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk` created in that same project;
+both client ids added to Supabase's Google provider *Authorized Client IDs*;
+`whisper://auth-callback` added to Supabase Redirect URLs;
+`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=1` and the new client id set in the local
+`.env`.
+
+**Changed here, because the default had to stop pointing at the retired project:**
+
+* `lib/googleAuth.ts` — `WEB_CLIENT_ID_FALLBACK` is now the new web client, so a
+  build *without* an env override still requests a token whose `aud` belongs to
+  the project that signs the app. The old literal `226343458064-…` was the second
+  half of the `DEVELOPER_ERROR`.
+* `scripts/check-env.mjs` — same default, kept identical on purpose, and the
+  history comment now records the resolution. `npm run check:env` no longer
+  reports the project mismatch.
+* `.env.example` — names the new client and states that `.env` is gitignored and
+  `.easignore`d, so a cloud build reads the default unless the value is in the EAS
+  environment.
+* `tests/google-signin.test.mjs` (new, 8 tests) — asserts the app's default client
+  belongs to the project that owns `google-services.json`, that `check-env`'s
+  default has not drifted from the app's, that the retired project appears as no
+  value anywhere, that `app.json` wires the file to the right package, and — with
+  fixtures — that an empty `oauth_client` is reported as the build-blocking
+  `DEVELOPER_ERROR` it causes while a registered type-1 client clears it.
+* `BUILD-ANDROID.md` §6c (new) — the procedure: register a fingerprint for
+  **every** keystore you build with (debug and EAS differ), re-download
+  `google-services.json`, verify the type-1 client is in it, rebuild, then what
+  each failure mode means.
+
+**Still outstanding, and it is a download, not code:** the committed
+`whisper-native/google-services.json` still reads `"oauth_client": []`. That is
+the file as it existed before the fingerprint was registered — the practical
+consequence is that the **Android** client id Supabase needs in its allow-list is
+not in the repository yet, and a build made from this commit would still fail at
+the picker. Re-download it from project 843868218772 *after* the fingerprint was
+added, overwrite `whisper-native/google-services.json` (the path `app.json`
+points at — not `android/app/`), and `npm run check:env` goes quiet.
+
 ## LATEST BATCH — the hint unlock that never unlocked, and the Activity rework
 
 ### The hint unlock was calling a function that does not exist

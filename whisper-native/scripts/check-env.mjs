@@ -187,7 +187,8 @@ export function inspect(values) {
  *     `oauth_client` list was EMPTY — so Android had no client id to send;
  *   • the client id in `lib/googleAuth.ts` (226343458064-…) belonged to a
  *     different project entirely, so even a registered client would not have
- *     matched the Firebase app.
+ *     matched the Firebase app. **Fixed:** the app now defaults to the web
+ *     client created in 843868218772, the project that owns google-services.json.
  *
  * Neither is a code bug, which is exactly why neither was caught by the build.
  * The two numbers are compared here instead.
@@ -222,7 +223,13 @@ export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
 
   if (oauthClients.length === 0) {
     problems.push(
-      "google-services.json declares no Android OAuth client (oauth_client is empty) — Google sign-in will fail with DEVELOPER_ERROR before any picker appears. Register the app's SHA-1 in Firebase → Project settings → Your apps, then re-download the file."
+      "google-services.json declares no Android OAuth client (oauth_client is empty) — Google sign-in will fail with DEVELOPER_ERROR before any picker appears. " +
+        "First confirm the ground truth in Google Cloud Console → APIs & Services → Credentials: project " +
+        (projectNumber ?? "<project_number>") +
+        " must list an **Android** client for package " +
+        (packageName ?? "<package>") +
+        ". If it does and this file is still empty, the file is an old download — add the fingerprint under Firebase → Project settings → Your apps and re-download " +
+        "`google-services.json` to `whisper-native/google-services.json` (the path app.json points at; the copy under android/app/ is the Capacitor shell's and is not read by this app)."
     );
   } else {
     const androidTypes = oauthClients.filter((entry) => entry?.client_type === 1);
@@ -237,7 +244,11 @@ export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
   }
 
   const webClientId = (values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "").trim();
-  const clientId = webClientId || "226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5.apps.googleusercontent.com";
+  /* Must stay identical to `lib/googleAuth.ts`'s fallback — the app's own
+     default is what a build without an env var will actually request a token
+     for, so checking anything else would clear a build that cannot sign in.
+     `tests/google-signin.test.mjs` asserts the two agree. */
+  const clientId = webClientId || "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
   const clientProject = clientId.split("-")[0];
 
   if (projectNumber && clientProject && projectNumber !== clientProject) {

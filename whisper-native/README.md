@@ -77,9 +77,10 @@ what to do when a phone says the app has stopped.
 - **`RNGoogleSignin` could not be found:** the emulator is running Expo Go or a
   development binary built before the Google Sign-In package was added. Run the
   clean prebuild and `expo run:android` commands above, then launch the new
-  Whisper app. Google OAuth client/SHA-1 setup is a separate step, but missing
-  OAuth configuration causes a sign-in failure after the native module loads;
-  it does not cause this TurboModule error.
+  Whisper app. Google OAuth client/SHA-1 setup is a separate step — the full
+  procedure, including the one file that must be re-downloaded, is in
+  `BUILD-ANDROID.md` §6c. Missing OAuth configuration causes a sign-in failure
+  *after* the native module loads; it does not cause this TurboModule error.
 - **Metro cannot resolve `@/lib/emoji`:** the chat imports the local
   `lib/emoji/index.ts`. Confirm that file exists in this checkout, then restart
   from `whisper-native` with `npx expo start --dev-client --clear` to rebuild

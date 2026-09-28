@@ -29,6 +29,24 @@ import { isProfileComplete } from "@/lib/profile";
  * in that project, and Play Services answers DEVELOPER_ERROR. Exactly the
  * observed sequence.
  *
+ * THE RESOLUTION (2026-09-28, done in the consoles — not in this repo)
+ *
+ *   • the SHA-1 `E2:E2:86:…:A2` is registered on the Firebase Android app in
+ *     project 843868218772, so an Android OAuth client now exists for
+ *     `com.whisper.app` and `google-services.json` can carry it in `oauth_client`;
+ *   • a **web** client was created in that same project —
+ *     `843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk` — and is what
+ *     `WEB_CLIENT_ID_FALLBACK` below now points at, so the `aud` of the ID token
+ *     and the project that signed the app are the same project;
+ *   • both that web client and the Android client are in the Supabase project's
+ *     Google provider *Authorized Client IDs*, which is where `signInWithIdToken`
+ *     checks the audience, and `whisper://auth-callback` is in its Redirect URLs.
+ *
+ * `google-services.json` in this repo must still be the file re-downloaded
+ * *after* the fingerprint was added: the copy here had `"oauth_client": []`, and
+ * an empty list is the DEVELOPER_ERROR above. `npm run check:env` says so in
+ * one line, and `tests/google-signin.test.mjs` holds the ids in agreement.
+ *
  * WHAT THIS FILE FIXES, AND WHAT IT CANNOT
  *
  * It can, and now does:
@@ -56,7 +74,7 @@ import { isProfileComplete } from "@/lib/profile";
  * the web app and the old Capacitor shell used, kept so an unconfigured build
  * behaves exactly as before rather than throwing.
  */
-const WEB_CLIENT_ID_FALLBACK = "226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5.apps.googleusercontent.com";
+const WEB_CLIENT_ID_FALLBACK = "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
 
 export const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || WEB_CLIENT_ID_FALLBACK;
 

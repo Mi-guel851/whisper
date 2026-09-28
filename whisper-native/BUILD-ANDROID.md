@@ -303,6 +303,94 @@ the name of whatever is missing instead of producing an APK whose sign-in points
 at `http://localhost:54321`. (Cloudinary has working defaults in `lib/uploads.ts`;
 Supabase and Paystack do not.)
 
+
+## 6c. Google Sign-In — finishing the configuration
+
+The app side is done: it asks for an ID token with a web client id from the
+**same project that signs the APK**, and `tests/google-signin.test.mjs` keeps the
+three values that must agree in agreement. What cannot be done from inside this
+repository is registering the app with Google — that happens in the Firebase and
+Google Cloud consoles, and it ends with one file being re-downloaded.
+
+### The three values, and where each one lives
+
+| Value | Where it comes from | Where it is used |
+| --- | --- | --- |
+| Web client id | Google Cloud → Credentials → OAuth client → **Web application**, created **in the project that owns `google-services.json`** (currently `843868218772`, "whisper-8390a") | `GoogleSignin.configure({ webClientId })` — the `aud` of the ID token |
+| Android client id | Written into `google-services.json` → `client[].oauth_client[]` with `"client_type": 1` **after** the app's SHA-1 is registered | Play Services checks it against the installed app before issuing a token |
+| Both ids | Supabase → Authentication → Providers → Google → **Authorized Client IDs** | `signInWithIdToken` checks the token's audience against this list |
+
+### Registering an Android app, in the order that works
+
+1. **Add the fingerprint** for *every* keystore you build with — Firebase console
+   → Project settings → Your apps → the Android app → **Add fingerprint**. A local
+   debug build (`npx expo run:android`) is signed by `~/.android/debug.keystore`
+   and has a **different** SHA-1 from the EAS/release keystore. Registering only
+   one of them is the most common way to "fix" sign-in and have it fail again on
+   the next build.
+   * Debug: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
+   * EAS: `npx eas-cli credentials -p android` (or `eas credentials` → Android → the build profile)
+2. **Re-download `google-services.json` and overwrite
+   `whisper-native/google-services.json`.** That exact path — it is what
+   `app.json` → `android.googleServicesFile` points at. The copy at
+   `android/app/google-services.json` belongs to the old Capacitor shell and is
+   not read by this app.
+3. **Check it before building.** The file must now list a client of type 1:
+
+```bash
+node -e "const c=require('./google-services.json').client[0]; \
+  console.log(c.oauth_client.filter(o=>o.client_type===1).map(o=>o.android_info.package_name+' '+o.client_id).join('\n') || 'STILL EMPTY — the fingerprint is not registered, or the file is the old download')"
+```
+
+   An empty list is the `DEVELOPER_ERROR` state: Google refuses before any account
+   picker appears. `npm run check:env` fails on it, by name, with this instruction.
+4. **Rebuild.** `google-services.json` and the sign-in plugin are compiled into
+   the app; a JS reload cannot pick them up:
+
+```bash
+npm run android:clean     # expo prebuild --platform android --clean
+npm run android           # expo run:android
+```
+
+### Verifying it works
+
+1. Launch the installed **Whisper development build** (not Expo Go — it has no
+   Google module).
+2. Tap **Continue with Google**. The **native account picker** should appear
+   without leaving the app.
+3. Pick the account. You should land signed in — straight to the tabs if the
+   profile is complete, otherwise to Complete Profile.
+4. If step 2 shows Google's *"Access blocked"* or the app reports a developer
+   error: the fingerprint for the keystore that signed **this** APK is not the one
+   in `google-services.json`. Re-read the SHA-1 of the installed app and compare:
+
+```bash
+npx expo prebuild --clean --platform android
+cd android && ./gradlew signingReport   # the SHA-1 of the build you are about to install
+```
+
+5. If the picker works but Supabase refuses the sign-in, the ID token's audience
+   is not accepted: add the **Android** client id from `google-services.json`
+   (`client[].oauth_client[].client_id`, type 1) to Supabase's *Authorized Client
+   IDs*. Supabase checks `aud` against its own client id **plus** that list.
+
+### The browser fallback
+
+`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=1` allows a second door that does not need
+an Android client at all: Supabase's hosted Google OAuth in the system browser.
+It requires, in the Supabase project:
+
+* the Google provider enabled (its **Client ID / Secret** may stay as they are);
+* the redirect URL **`whisper://auth-callback`** in Authentication → URL
+  Configuration → Redirect URLs (a redirect not on the list is rewritten to the
+  Site URL and the app never receives the code);
+* the web client id added to *Authorized Client IDs* if it is not already the
+  provider's own Client ID.
+
+While the Google Cloud consent screen is in **Testing**, only accounts listed
+under *Test users* can complete either door, and refresh tokens expire after
+seven days. Publish the consent screen for real use.
+
 ### What is inside the APK, and what must never be
 
 `EXPO_PUBLIC_*` values are **inlined into the JS bundle at build time** — that is
