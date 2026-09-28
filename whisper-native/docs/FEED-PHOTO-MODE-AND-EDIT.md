@@ -12,10 +12,13 @@ faked: a control whose value the server would discard is worse than no control.
 ## Turning each on
 
 * **Photo mode** — apply the migration, then set `EXPO_PUBLIC_FEED_PHOTO_MODE=1`
-  in the native build and `NEXT_PUBLIC_FEED_PHOTO_MODE=1` on the web deployment.
-  Until then neither client shows the choice, no `isViewOnce` is sent (the field
-  is omitted from the request entirely, not sent-and-dropped), and every photo
-  behaves exactly as it does today.
+  in the native build. Until then the native composer shows no choice, no
+  `isViewOnce` is sent (the field is omitted from the request entirely, not
+  sent-and-dropped), and every photo behaves exactly as it does today. The **web**
+  needs no flag: its composer asks the server whether `public_feed_page` returns
+  `photo_view_once` and offers the choice when the answer is yes, so applying the
+  migration turns it on by itself (`docs/feed-photo-mode.md`;
+  `NEXT_PUBLIC_FEED_PHOTO_MODE=1|0` overrides the question either way).
 * **Editing** — nothing to configure. The app asks the database for
   `edit_own_feed_post`; the function existing *is* the switch. A missing function
   is remembered for the session, so the Edit action is simply not offered rather

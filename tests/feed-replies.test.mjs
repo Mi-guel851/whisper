@@ -30,12 +30,17 @@ const noop = () => {};
 function render(expanded, replyOpen = {}) {
   return renderToStaticMarkup(React.createElement(FeedPostCard, {
     node: tree, depth: 0,
+    /* Mirrors `FeedController` in components/feed/types.ts. A key that the card
+       reads and the stub omits is a crash inside the render, so the two lists
+       move together — that is what `replyAnonymous` (the reply identity toggle)
+       and `onOpenOrdinaryPhoto` (the ordinary-photo open path) taught this file
+       when they arrived. */
     controller: {
       myId: 'viewer', replyCost: 0, reducedMotion: true, expanded, replyOpen,
       likeCount: {}, liked: {}, repostCount: {}, reposted: {}, savedIds: new Set(), quotes: {}, translateNonce: {},
-      replyText: {}, replySending: {}, threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
+      replyText: {}, replySending: {}, replyAnonymous: {}, threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
       onToggleLike: noop, onToggleRepost: noop, onOpenRepost: noop, onOpenAnalytics: noop, onQuote: noop, onToggleSave: noop,
-      onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop, onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop, onOpenImage: noop, onOpenMenu: noop,
+      onToggleReplyBox: noop, onReplyTextChange: noop, onToggleReplyIdentity: noop, onRequestSend: noop, onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop, onOpenImage: noop, onOpenOrdinaryPhoto: noop, onOpenMenu: noop,
     },
   }));
 }
@@ -66,14 +71,14 @@ function renderFriend(state) {
     controller: {
       myId: 'viewer', replyCost: 0, reducedMotion: true,
       expanded: {}, replyOpen: {}, likeCount: {}, liked: {}, repostCount: {}, reposted: {}, savedIds: new Set(), quotes: {}, translateNonce: {},
-      replyText: {}, replySending: {},
+      replyText: {}, replySending: {}, replyAnonymous: {},
       threadLoading: {}, pollCounts: {}, pollChoice: {}, pollPending: {}, imageState: {},
       friendStates: state ? { 'author-1': state } : {},
       onFriendAction: noop,
       onToggleLike: noop, onToggleRepost: noop, onOpenRepost: noop, onOpenAnalytics: noop, onQuote: noop, onToggleSave: noop,
-      onToggleReplyBox: noop, onReplyTextChange: noop, onRequestSend: noop,
+      onToggleReplyBox: noop, onReplyTextChange: noop, onToggleReplyIdentity: noop, onRequestSend: noop,
       onToggleThread: noop, onRequestDelete: noop, onShare: noop, onVote: noop,
-      onOpenImage: noop, onOpenMenu: noop,
+      onOpenImage: noop, onOpenOrdinaryPhoto: noop, onOpenMenu: noop,
     },
   }));
 }

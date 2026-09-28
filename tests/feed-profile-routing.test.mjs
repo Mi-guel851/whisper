@@ -2,7 +2,10 @@
  * The public feed has two pick targets on every post, and exactly one job each.
  *
  *   1. the profile icon opens the author's profile — and it is the only thing
- *      on the card that does;
+ *      on the card that does. The row that arrives with the anonymous-surface
+ *      flag (`?anonymous=1`), because that is the frame the feed shows an author
+ *      in: a reader who taps a pseudonym should not be dropped onto the real
+ *      display name and bio underneath it;
  *   2. the "Send me an anonymous Whisper" line keeps the `/u/<username>`
  *      destination it has always had, with the flag that opens the send box
  *      there, because a line that says "send me one" has to land in the form.
@@ -122,14 +125,14 @@ const hrefOf = (html, className) =>
     html.match(new RegExp(`<a[^>]*href="([^"]+)"[^>]*class="${className}[^"]*"`)))?.[1] ?? null;
 
 const stranger = render(post());
-ok("the profile icon opens the author's profile", hrefOf(stranger, "feed-avatar-link") === "/u/fonzie");
-ok("the icon is the only profile link on the card", (stranger.match(/href="\/u\/fonzie"/g) || []).length === 1);
+ok("the profile icon opens the author's profile", hrefOf(stranger, "feed-avatar-link") === "/u/fonzie?anonymous=1");
+ok("the icon is the only profile link on the card", (stranger.match(/href="\/u\/fonzie(\?anonymous=1)?"/g) || []).length === 1);
 ok("the CTA opens the write box on that same page", hrefOf(stranger, "feed-cta") === "/u/fonzie?send=1");
 ok("the CTA still reads as it always has", /Send me an anonymous Whisper/.test(stranger));
 const reply = renderToStaticMarkup(
   React.createElement(FeedPostCard, { node: post({ id: "r1", parent_post_id: "p0" }), depth: 1, controller })
 );
-ok("a reply's icon still opens the author's profile", hrefOf(reply, "feed-avatar-link") === "/u/fonzie");
+ok("a reply's icon still opens the author's profile", hrefOf(reply, "feed-avatar-link") === "/u/fonzie?anonymous=1");
 ok("the CTA stays on root posts only", !/feed-cta/.test(reply));
 
 const own = render(post({ author_id: "viewer" }));

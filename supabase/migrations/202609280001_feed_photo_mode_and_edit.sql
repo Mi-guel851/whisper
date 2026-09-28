@@ -26,6 +26,20 @@
 -- is an ordinary one. A client builds the address from the post id it already
 -- has.
 --
+-- THE DIRECTION OF THE FLAG, SPELLED OUT BECAUSE IT WAS ONCE INVERTED. Every
+-- reader below projects `is_view_once` — the column — straight through, and the
+-- name means exactly one thing on both sides of the wire: `photo_view_once =
+-- true` is a one-look whisper, `photo_view_once = false` is an ordinary photo.
+-- It is never `not is_view_once`. An earlier revision of this file negated it,
+-- which made every ordinary photo read as a whisper and every whisper read as an
+-- ordinary one — the precise opposite of the author's choice, on both clients.
+-- `tests/feed-photo-mode.test.mjs` now holds that expression.
+--
+-- IF AN EARLIER REVISION OF THIS FILE WAS ALREADY APPLIED: re-run this one. Every
+-- statement is idempotent (`add column if not exists`, `drop function if exists`
+-- before each create, `create or replace` for the edit function), so re-running
+-- it repairs the three readers in place.
+--
 -- ORDER OF APPLICATION: this migration and the route changes in the same release
 -- go together. The route degrades gracefully either way (`/api/coins/feed-post`
 -- retries the insert without the column, and refuses a *normal* photo rather than
@@ -202,7 +216,7 @@ select
   r.topic,
   (r.image_path is not null) as has_image,
   r.image_preview,
-  (r.image_path is not null and not r.is_view_once) as photo_view_once,
+  (r.image_path is not null and r.is_view_once) as photo_view_once,
   r.poll_options,
   r.likes_total   as like_count,
   r.replies_total as reply_count,
@@ -340,7 +354,7 @@ select
   b.topic,
   (b.image_path is not null) as has_image,
   b.image_preview,
-  (b.image_path is not null and not b.is_view_once) as photo_view_once,
+  (b.image_path is not null and b.is_view_once) as photo_view_once,
   b.poll_options,
   (select count(*)::integer from public.public_feed_likes l where l.post_id = b.id) as like_count,
   (select count(*)::integer from public.public_feed_posts c
@@ -425,7 +439,7 @@ as $$
     p.topic,
     (p.image_path is not null) as has_image,
     p.image_preview,
-  (p.image_path is not null and not p.is_view_once) as photo_view_once,
+  (p.image_path is not null and p.is_view_once) as photo_view_once,
     p.poll_options,
     (select count(*)::integer from public.public_feed_likes l where l.post_id = p.id) as like_count,
     (select count(*)::integer from public.public_feed_posts c
@@ -521,10 +535,16 @@ begin
     raise exception 'That whisper is too long' using errcode = '22023';
   end if;
 
-  update public.public_feed_posts
+  -- The table is ALIASED and the key is qualified, and that is not style: this
+  -- function's `returns table (id uuid, body text, edited_at timestamptz)`
+  -- declares OUT parameters with the same names as the columns, so an
+  -- unqualified `where id = p_post_id` is ambiguous — and PL/pgSQL resolves a
+  -- conflict like that by raising, which made every edit fail with
+  -- `column reference "id" is ambiguous` before this line was qualified.
+  update public.public_feed_posts as target
      set body = v_body,
          edited_at = now()
-   where id = p_post_id;
+   where target.id = p_post_id;
 
   return query
     select p.id, p.body, p.edited_at

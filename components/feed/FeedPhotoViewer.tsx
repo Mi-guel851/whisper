@@ -24,9 +24,19 @@ import { spring, tween } from "@/lib/motion";
 type FeedPhotoViewerProps = {
   src: string | null;
   onClose: () => void;
+  /**
+   * Whether the photo being shown was a one-look whisper.
+   *
+   * It decides one line of copy and nothing else: an ordinary photo has no look
+   * to spend, so telling its viewer "this was your one look" would be a lie about
+   * their own picture — and about a photo they can open again tomorrow. The
+   * default is `true` so a caller that says nothing gets the whisper sentence,
+   * which is the one that is only wrong in the harmless direction.
+   */
+  viewOnce?: boolean;
 };
 
-export default function FeedPhotoViewer({ src, onClose }: FeedPhotoViewerProps) {
+export default function FeedPhotoViewer({ src, onClose, viewOnce = true }: FeedPhotoViewerProps) {
   const open = Boolean(src);
 
   useEffect(() => {
@@ -67,7 +77,7 @@ export default function FeedPhotoViewer({ src, onClose }: FeedPhotoViewerProps) 
         >
           <motion.img
             src={src ?? undefined}
-            alt="Photo from a whisper"
+            alt={viewOnce ? "Photo from a whisper" : "Photo"}
             className="feed-photo-full"
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -95,9 +105,13 @@ export default function FeedPhotoViewer({ src, onClose }: FeedPhotoViewerProps) 
             <X size={20} />
           </button>
 
-          <p className="feed-photo-spent-note">
-            This was your one look — it&apos;s gone now.
-          </p>
+          {/* Said only when it is true. An ordinary photo is not spent by being
+              looked at; it is public, and it will be there next time. */}
+          {viewOnce && (
+            <p className="feed-photo-spent-note">
+              This was your one look — it&apos;s gone now.
+            </p>
+          )}
         </motion.div>
       )}
     </AnimatePresence>,

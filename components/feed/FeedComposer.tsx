@@ -13,7 +13,12 @@ import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 import { formatCooldown } from "@/lib/cooldownText";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
-import { FEED_PHOTO_MODE_ENABLED } from "@/lib/feedPhotoMode";
+import {
+  FEED_PHOTO_MODE_FORCED_OFF,
+  FEED_PHOTO_MODE_FORCED_ON,
+  feedPhotoModeKnown,
+  feedPhotoModeSupported,
+} from "@/lib/feedPhotoMode";
 import FeedAvatar from "./FeedAvatar";
 
 /**
@@ -101,9 +106,22 @@ export default function FeedComposer({
    * A photo on a feed is a photo: everyone can see it, it stays, and it is not a
    * secret anyone has to spend. View-once is the deliberate choice, so it is the
    * one that takes a tap — making secrecy the silent default was the wrong way
-   * round. Offered only when the deployment can store the choice.
+   * round.
    */
   const [viewOncePhoto, setViewOncePhoto] = useState(false);
+  /**
+   * Whether this deployment can store that choice — asked on mount, never
+   * assumed. Until it answers, the composer offers nothing and says so; the
+   * request omits the mode, which is the behaviour every pre-migration
+   * deployment has always had. See lib/feedPhotoMode.ts for why this is a
+   * question rather than a build-time flag.
+   */
+  const [photoModeOffered, setPhotoModeOffered] = useState(
+    FEED_PHOTO_MODE_FORCED_ON || feedPhotoModeKnown() === true
+  );
+  const [photoModeAnswered, setPhotoModeAnswered] = useState(
+    FEED_PHOTO_MODE_FORCED_ON || FEED_PHOTO_MODE_FORCED_OFF || feedPhotoModeKnown() !== null
+  );
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [preparingImage, setPreparingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
@@ -147,6 +165,27 @@ export default function FeedComposer({
     if (!imageUrl) return;
     return () => URL.revokeObjectURL(imageUrl);
   }, [imageUrl]);
+
+  /**
+   * Asks the deployment whether it can store a photo's mode.
+   *
+   * Asked on mount so the answer is normally in hand long before a photo has
+   * been picked — the file dialog alone takes longer than this call. The
+   * answer is memoised per page load inside lib/feedPhotoMode, and the two
+   * overrides short-circuit the question entirely.
+   */
+  useEffect(() => {
+    if (FEED_PHOTO_MODE_FORCED_ON || FEED_PHOTO_MODE_FORCED_OFF) return;
+    let cancelled = false;
+    void feedPhotoModeSupported().then((supported) => {
+      if (cancelled) return;
+      setPhotoModeOffered(supported);
+      setPhotoModeAnswered(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Dismiss replace confirm when clicking outside
   useEffect(() => {
@@ -271,7 +310,7 @@ export default function FeedComposer({
         topic,
         poll: pollOptions ? filledPollOptions.slice(0, MAX_POLL_OPTIONS) : null,
         image,
-        ...(FEED_PHOTO_MODE_ENABLED ? { isViewOnce: viewOncePhoto } : {}),
+        ...(photoModeOffered ? { isViewOnce: viewOncePhoto } : {}),
         featured: canFeature ? featured : false,
         isAnonymous,
         quotePostId: quote?.id ?? null,
@@ -283,6 +322,10 @@ export default function FeedComposer({
         setPollOptions(null);
         setFeatured(false);
         setIsAnonymous(true);
+        /* Back to the default for the next photo. A choice belongs to the post
+           it was made for; carrying "view once" into the following one is how a
+           default quietly stops being the default. */
+        setViewOncePhoto(false);
         clearImage();
       }
     } finally {
@@ -428,11 +471,13 @@ export default function FeedComposer({
             <div className="feed-composer-attachment-copy">
               <p className="feed-composer-attachment-title">Photo attached</p>
               <p className="feed-composer-attachment-note">
-                {FEED_PHOTO_MODE_ENABLED && !viewOncePhoto
-                  ? "Everyone can see it, like any other photo."
-                  : "Everyone sees a blurred preview. Each person can open it once."}
+                {!photoModeAnswered
+                  ? "Checking how this photo will be shared…"
+                  : photoModeOffered && !viewOncePhoto
+                    ? "Everyone can see it, like any other photo."
+                    : "Everyone sees a blurred preview. Each person can open it once."}
               </p>
-              {FEED_PHOTO_MODE_ENABLED && (
+              {photoModeOffered && (
                 /* Two named kinds of post rather than a switch: the reader's
                    experience is what differs, so the choice is described from
                    the reader's side. Ordinary is first and pre-selected. */

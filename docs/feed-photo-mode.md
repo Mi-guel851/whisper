@@ -1,8 +1,9 @@
 # The Public Feed's photo mode
 
-A feed photo is a **one-look whisper** unless its author chooses otherwise. This
-document is the web half of that feature: what was added, how to turn it on, and
-what the server guarantees.
+A photo on the feed is an **ordinary photo** by default — public, permanent,
+drawn as a picture — and a **view-once whisper** when the author says so. This
+document is the web half of that feature: what was added, how it turns itself on,
+and what the server guarantees.
 
 Companion documents:
 
@@ -13,29 +14,69 @@ Companion documents:
 
 ## Turn it on
 
-Apply the migration, then set:
+Apply the migration. That is the whole switch:
 
 ```
-NEXT_PUBLIC_FEED_PHOTO_MODE=1        # web deployment
-EXPO_PUBLIC_FEED_PHOTO_MODE=1        # native build (whisper-native/.env.example)
+supabase/migrations/202609280001_feed_photo_mode_and_edit.sql
 ```
 
-Until the flag is set, the composer shows no choice, no `isViewOnce` field is
-sent, and every photo behaves exactly as it does today. That is deliberate: the
-flag is the deployment's statement that it can *store* the choice, and a control
-whose value would be discarded is worse than no control.
+The web composer asks the server whether it can store a photo's mode
+(`feedPhotoModeSupported()` in `lib/feedPhotoMode.ts` probes `public_feed_page`
+for the `photo_view_once` column) and offers **Normal / View once** once the
+answer is yes. A deployment that has not run the migration is answered "no" — by
+the probe, not by a flag somebody has to remember to set — and there the composer
+shows no choice, sends no `isViewOnce`, and every photo keeps behaving exactly as
+it does today.
+
+Two environment variables override the question for a deployment that wants to
+decide for itself:
+
+```
+NEXT_PUBLIC_FEED_PHOTO_MODE=1   # offer the choice without probing
+NEXT_PUBLIC_FEED_PHOTO_MODE=0   # never offer it
+```
+
+**If an earlier revision of the migration was applied:** re-run the file. Its
+readers negated `is_view_once`, which made every ordinary photo read as a whisper
+and every whisper read as an ordinary photo. Every statement in it is idempotent
+(`add column if not exists`, `drop function if exists` before each create,
+`create or replace`), so re-running it repairs the three readers in place.
+`tests/feed-photo-mode.test.mjs` pins the direction, and the same file's
+`edit_own_feed_post` was repaired too: its `returns table (id, body, edited_at)`
+OUT parameters shadow the table's columns, so an unqualified `where id = post_id`
+raised `column reference "id" is ambiguous` and every edit failed at runtime.
+Both were found by running the migration — see below.
+
+### Running the SQL instead of reading it
+
+Every other test in this repository reads source text, and these two defects were
+invisible to that. `tests/sql/feed-photo-mode.check.mjs` executes the migration
+against a real Postgres (PGlite — Postgres in WebAssembly) on the stub schema
+beside it, asserts what all three readers return for an ordinary photo, a whisper
+and a reply, and drives `edit_own_feed_post` through its window and its
+authorship check. It ends by putting the old negation back and requiring the
+wrong answers, because a check that cannot fail is not a check.
+
+```
+npm i --no-save @electric-sql/pglite   # deliberately not an app dependency
+npm run test:sql
+```
+
+Without PGlite installed the script prints `SKIP` and exits 0, so it is safe to
+run on a machine that has none.
 
 ## What changed
 
 | Where | What |
 | --- | --- |
-| `components/feed/FeedComposer.tsx` | The attached-photo block gains **Normal** (pre-selected) / **View once**, and says what the reader gets. `ComposerDraft.isViewOnce` carries the choice. |
+| `components/feed/FeedComposer.tsx` | The attached-photo block gains **Normal** (pre-selected, the default) / **View once**, and says what the reader gets. `ComposerDraft.isViewOnce` carries the choice — sent only when the deployment answered that it can store it. |
 | `components/feed/FeedOrdinaryPhoto.tsx` | An ordinary photo, rendered as a photograph — full width, own shape, no chrome — and opened without spending anything. |
 | `components/feed/FeedPostCard.tsx` | Picks the renderer from the row: `photo_view_once === false` is an ordinary photo, anything else keeps the whisper chip. |
-| `app/public-feed/page.tsx` | Sends `isViewOnce`, puts the mode on the optimistic row so the author sees the post they will get, and opens an ordinary photo straight from its public address. |
-| `app/saved-posts/page.tsx`, `app/creator/page.tsx` | The two other `FeedController` consumers: saved posts open ordinary photos the same way; the Creator page has nowhere to open one yet and says so. |
-| `app/api/coins/feed-post/route.ts` | Accepts `isViewOnce`, writes `is_view_once`, and **refuses** a normal photo (503, no charge) on a database without the column instead of storing it as view-once. A view-once choice degrades to the default, which is what the table already does. |
-| `app/api/feed/photo/route.ts` | Gains `GET ?post=<id>`: an ordinary photo, publicly, cacheable, no receipt written — what an `<img>`, a crawler or a link preview can actually fetch. The `POST` claim path now serves an ordinary photo record-free and refuses to spend a look on it. |
+| `components/feed/FeedPhotoViewer.tsx` | Takes `viewOnce`; the "this was your one look" line is said only for a whisper. An ordinary photo is not spent by being looked at. |
+| `app/public-feed/page.tsx` | Sends `isViewOnce`, puts the mode on the optimistic row so the author sees the post they will get, opens an ordinary photo straight from its public address, and tells the viewer which kind it is holding. |
+| `app/saved-posts/page.tsx`, `app/creator/page.tsx` | The two other `FeedController` consumers: saved posts open ordinary photos the same way. |
+| `app/api/coins/feed-post/route.ts` | Accepts `isViewOnce`, writes `is_view_once`, **refuses** a normal photo (503, no charge) on a database without the column instead of storing it as view-once, and answers with `photo_view_once` — the name every reader and client uses — so the author's own post never flips into a locked chip after the optimistic row is reconciled. |
+| `app/api/feed/photo/route.ts` | Gains `GET ?post=<id>`: an ordinary photo, publicly, cacheable, no receipt written — what an `<img>`, a crawler or a link preview can actually fetch. The `POST` claim path serves an ordinary photo record-free and refuses to spend a look on it. |
 
 ## Why an ordinary photo has its own address
 
@@ -56,6 +97,17 @@ Requests that identify a signed-in viewer are still filtered through
 `blocked_users` in both directions, exactly like the feed query; anonymous
 fetches (preview bots, `<img>`, crawlers) get the bytes, since a public post's
 picture is public.
+
+## What the mode means on the wire
+
+`photo_view_once` is `is_view_once` projected straight through, and it means one
+thing everywhere:
+
+| Value | The photo |
+| --- | --- |
+| `false` | ordinary — public, permanent, shown as a picture, openable from `/api/feed/photo?post=<id>` |
+| `true` | a view-once whisper — a blurred chip, one look per viewer, spent through the receipt route |
+| `undefined` / absent | a database without the migration: every photo is still a whisper. Nothing may read "absent" as "ordinary" — that would publish a secret by omission. |
 
 ## Not yet done
 

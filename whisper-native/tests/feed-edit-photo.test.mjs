@@ -77,11 +77,24 @@ test("editing writes through the server's function, never a client UPDATE", () =
   assert.match(migration, /create or replace function public\.edit_own_feed_post/);
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /v_post\.author_id <> v_uid/);
+  /* THE UPDATE IS QUALIFIED. The function's `returns table (id, body,
+     edited_at)` declares OUT parameters that shadow the table's own columns, so
+     an unqualified `where id = p_post_id` raises "column reference id is
+     ambiguous" — and every edit fails at runtime, which is what happened until
+     `tests/sql/feed-photo-mode.check.mjs` ran the file against a real database. */
+  assert.match(migration, /update public\.public_feed_posts as target[\s\S]*?where target\.id = p_post_id/);
+  assert.doesNotMatch(migration, /\n\s*where id = p_post_id/);
   assert.match(migration, /add column if not exists is_view_once boolean not null default true/);
   assert.match(migration, /add column if not exists edited_at timestamptz/);
   /* Every reader hands back the mode, and none of them hands back a path. */
   assert.equal(migration.match(/photo_view_once boolean/g)?.length, 3);
-  assert.match(migration, /\(r\.image_path is not null and not r\.is_view_once\) as photo_view_once/);
+  /* THE FLAG'S DIRECTION. `photo_view_once` is `is_view_once` projected straight
+     through — true is one look, false is an ordinary photo, the same reading
+     `isOrdinaryFeedPhoto` above applies. It was negated once, which turned every
+     author's choice into its opposite on both clients; this pins the expression
+     that the readers and the clients now agree on. */
+  assert.match(migration, /\(r\.image_path is not null and r\.is_view_once\) as photo_view_once/);
+  assert.doesNotMatch(migration, /not r\.is_view_once\) as photo_view_once/);
   assert.doesNotMatch(migration, /as photo_url/);
 });
 
