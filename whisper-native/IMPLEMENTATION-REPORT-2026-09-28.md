@@ -14,7 +14,7 @@ Verification run at the end of this pass:
 | Check | Command | Result |
 | --- | --- | --- |
 | Native TypeScript | `npx tsc --noEmit` (in `whisper-native/`) | **exit 0, no diagnostics** |
-| Native unit / static tests | `npm test` | **42/42 pass** |
+| Native unit / static tests | `npm test` | **48/48 pass** (42 before the RPC contract suite below) |
 | Web TypeScript | `tsc --noEmit -p tsconfig.json` | **exit 0, no diagnostics** |
 | Web production build | `npx next build` (full install, placeholder env) | **exit 0 — every route compiled, including the new `GET /api/feed/photo`** |
 | Web static suites | the 25 suites in the root `npm test` chain, run individually with dependencies installed | **22 pass, 5 fail — every failure reproduces identically on `origin/main` in a clean worktree** (see *Web suite status*) |
@@ -488,6 +488,103 @@ optimistic bus, the write-through caches, and the `.env.example` documentation.
 
 ---
 
+## LATEST BATCH — the hint unlock that never unlocked, and the Activity rework
+
+### The hint unlock was calling a function that does not exist
+
+*Reported: "the hint unlocking is not unlocking on the native app."* It was
+exactly that: the tap reached the server and came back empty.
+
+The function is `unlock_hint_with_coins(target_message_id uuid)`
+(`202607230002`, re-created at 40 coins in `202609190005`). The native client was
+calling it with `{ p_message_id }` — the `p_`-prefixed shape most of this schema
+uses, but not this one. PostgREST resolves an RPC **by argument name**, so the
+call did not bind to the function at all: Postgres answered "could not find the
+function … in the schema cache", no coins were spent, no
+`anonymous_sender_reveals` row was written, and the panel simply stayed on
+*Unlock*. Nothing threw where the UI could see it, and the reveal it then tried
+to read was empty — which is why it looked like a button that did nothing rather
+than an error.
+
+* **Fixed** in `lib/whispers.ts#unlockHint` — `{ target_message_id: messageId }`,
+  with the reason written down at the call site, because this schema's RPC
+  argument names are irregular (`target_message_id`, `target_user`, `uname`,
+  `transfer_reference`, `coin_amount`, `p_message_ids`) and the next editor will
+  guess wrong again otherwise.
+* **No SQL change.** The fix is the client's argument, not a new overload: an
+  alias in the database would have hidden the same class of bug at every other
+  call site. The web client was already correct (`app/notifications/page.tsx`).
+* **The tap now reports what it did** — the balance the RPC returns is announced
+  (`Hint unlocked · 40 coins · N left`), and a successful unlock whose hint rows
+  fail to load says so instead of silently looking locked again.
+* **Guarded by a new suite**, `tests/native-rpc-contract.test.mjs`: it reads the
+  real parameter names out of `supabase/migrations/*.sql` and checks every
+  `.rpc()` call in the native app against them. It is written to survive the
+  things that make this naive — `grant execute on function f(uuid, text)` lines
+  that look like parameters, `p_message_ids uuid[]` array types, parameters with
+  `default`s that may legally be omitted, an apostrophe in a block comment
+  (`the sender's real voice`) that swallows code if comments are not stripped,
+  and object shorthand (`{ ids }`) versus values (`{ p_user_id: userId }`).
+  Verified by mutation: reintroducing `p_message_id` fails three of the six
+  tests, one of them naming the argument and the function's real parameters.
+
+*Needs device check:* the unlock against the live database — 40 coins spent, one
+`anonymous_sender_reveals` row, the location/time/device panel filled from
+`whisper_hints_for`. There is no emulator here, so this is the code path plus the
+contract test, not a spent coin.
+
+### Activity — Whispers and Alerts, as two inboxes in one page
+
+`app/(tabs)/notifications.tsx` was rebuilt around the reference: a heading with
+the overflow menu, a segmented control, and a different inbox behind each half.
+
+* **Segmented control** — *Whispers* (default) carries the app's gradient, the
+  ghost mark and a red unread count; *Alerts* carries the bell. The heading row
+  and the switch are fixed above the list, so changing inbox never depends on
+  where the page has been scrolled to; the filter chips scroll with the content.
+* **Whispers** — chips *All* (default) / *Unread* / *Today* / *This week*, then
+  **NEW · n** with the green dot and **Mark all read**, then **EARLIER**. Unread
+  cards carry the two-stop rail, the pink heart avatar with its unread dot, the
+  *New Whisper* label with the NEW chip, and the Reply and delete actions; read
+  cards drop the rail, the chip and Reply, and show the app's own mark in a
+  neutral well instead. Hint is on both, exactly as drawn.
+* **Alerts** — every row of `public.notifications`: replies, coins, calls, friend
+  requests, verification, whispers and messages, newest first, with
+  **Clear all** wired to the previously unused `markAllNotificationsRead`. The
+  feed fan-out table is deliberately *not* read here — `lib/notifications.ts`
+  explains why: the feed's own realtime channel already surfaces those, and
+  reading both shows every event twice.
+* **Icons are React Native components, not emoji** — the reference's 👻 / 🔔 / 💡
+  became `GhostMark`, Ionicons `notifications` / `notifications-outline` and
+  `bulb`, all through `components/BrandIcon.tsx` (`BrandIonicons`), so they take
+  the theme's colours and stay crisp at any density. Alert rows keep the app's
+  gradient ghost (`NotificationGhost`).
+* **The Reply pill does not pretend.** A whisper is stored *without its sender*:
+  `public.messages` holds recipient, body and image, `SendWhisperSheet`
+  deliberately writes no sender identity, there is no `reply_to` column and no
+  replies table — so there is no address a reply could go to. Rather than ship a
+  second button that silently does nothing, Reply opens the whisper with the
+  actions that do exist (share it back out, unlock the Hint, save the photo,
+  delete it) and states why: *"The sender's identity is never stored with a
+  whisper, so there is no one to send a reply back to."* **This is the one place
+  the reference's design is not implemented literally, and it is a data-model
+  limit, not a shortcut.**
+* **Every behaviour that was on the page is still on it** — cache hydrate from
+  `cacheKey("activity", userId)` (now caching alerts and hints as one bundle),
+  the realtime INSERT subscription, `refreshBadges` on focus, long-press
+  selection with select-all and multi-delete, the hint unlock, photo save, the
+  `ShareMessageCard` viewer, `NetworkChip`, the error and empty states, and the
+  pull-to-refresh. Refreshes are also more careful now: a **partial** failure
+  keeps the rows it could not replace instead of blanking a tab, the cache read
+  can no longer overwrite a faster network response with older rows, and the
+  `load` callback no longer depends on list lengths (which would have refetched
+  on every arriving whisper).
+
+*Needs device check:* the two-card visual states, the segment transition and the
+reply sheet on a real screen.
+
+---
+
 ## FILE SCOPE
 
 ### The native pass (§1–§60)
@@ -497,7 +594,8 @@ optimistic bus, the write-through caches, and the `.env.example` documentation.
 **New:** `scripts/build-app-icon.py`, `tests/app-icon.test.mjs`,
 `assets/android-icon-background.png`, `lib/net.ts`, `lib/offlineCache.ts`, `lib/outbox.ts`, `lib/startup.ts`,
 `lib/feedRules.ts`, `lib/feedCapabilities.ts`, `components/NotificationGhost.tsx`,
-`tests/feed-edit-photo.test.mjs`, `docs/FEED-PHOTO-MODE-AND-EDIT.md`,
+`tests/feed-edit-photo.test.mjs`, `tests/native-rpc-contract.test.mjs`,
+`docs/FEED-PHOTO-MODE-AND-EDIT.md`,
 `components/NetworkChip.tsx`, `app/(tabs)/feed.tsx` (new home; the old feed
 screen moved to `screens/feed/PublicFeedScreen.tsx` and is bound by
 `app/public-feed.tsx`).
