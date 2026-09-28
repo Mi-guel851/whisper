@@ -35,8 +35,9 @@
       "googleServicesFile": "./google-services.json",
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#000000"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#0B0917"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -79,7 +80,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#22d3ee",
+          "color": "#51A9EF",
           "androidMode": "default",
           "androidCollapsedTitle": "Whisper"
         }

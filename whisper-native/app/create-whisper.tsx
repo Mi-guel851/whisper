@@ -19,8 +19,15 @@ import { Screen } from "@/components/Screen";
 import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
 import { FEED_TOPICS, createFeedPost, sanitizePost } from "@/lib/feed";
+import { PHOTO_MODE_ENABLED } from "@/lib/feedCapabilities";
 import { vibrate } from "@/lib/haptics";
-import { emitOwnPost } from "@/lib/ownPosts";
+import {
+  clearPostRetry,
+  emitOwnPostEvent,
+  pendingPostId,
+  registerPostRetry,
+} from "@/lib/ownPosts";
+import type { FeedPost } from "@/lib/types";
 import { fetchProfile } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -78,6 +85,22 @@ export default function CreateWhisper() {
   const [topic, setTopic] = useState<string | null>(topicParam);
   const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string } | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  /* The author's own Whisper link, so the optimistic row carries the same one
+     the server will write. A row without it renders a "Send me an anonymous
+     Whisper" CTA pointing nowhere. */
+  const [ownLink, setOwnLink] = useState<string | null>(null);
+  /**
+   * PHOTO MODE — view once, or ordinary.
+   *
+   * Ordinary is the default, because that is what a photo on a feed is: the
+   * whole reason a view-once photo exists is the promise that it is a one-off,
+   * so making that the silent default was the wrong way round. The switch is
+   * offered only when the deployment can honour it (`PHOTO_MODE_ENABLED`); a
+   * control whose value the server drops on the floor is worse than no control
+   * at all. See `lib/feedCapabilities.ts` and
+   * `docs/FEED-PHOTO-MODE-AND-EDIT.md`.
+   */
+  const [viewOncePhoto, setViewOncePhoto] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -98,6 +121,7 @@ export default function CreateWhisper() {
     void fetchProfile(userId).then((profile) => {
       const name = profile?.username;
       setLinkLabel(name ? `whisper.app/u/${name}` : "Set a username to get your link");
+      setOwnLink(name ? `https://whisper-anonymous.vercel.app/u/${name}` : null);
     });
     void supabase.rpc("verified_author_ids", { ids: [userId] }).then(({ data, error }) => {
       if (error || !Array.isArray(data)) return;
@@ -176,6 +200,32 @@ export default function CreateWhisper() {
     }
   }, [image, imageUrl, session?.access_token, showToast, userId]);
 
+  /**
+   * PUBLISH — optimistically, exactly as the website does it.
+   *
+   * The web's `sendPost` puts a `send_state: "sending"` row at the top of the
+   * timeline and *then* returns, which is what closes the composer; the request
+   * runs behind it. Doing it the other way round — await the upload, await the
+   * insert, then close — is what made posting here feel slow: the author stared
+   * at a spinner through a photo upload and a round trip while an app they know
+   * does it instantly.
+   *
+   * So:
+   *
+   *   1. The reply path stays fully awaited. A reply lands in a thread the
+   *      author is looking at; there is no timeline to prepend to, and showing
+   *      it in the wrong place and then moving it is worse than a short wait.
+   *   2. A photo post uploads first. The temporary row cannot carry a local
+   *      file URI the feed can render, and posting a row whose picture appears
+   *      seconds later is not the behaviour being copied. The upload shows its
+   *      own progress line; everything after it is instant.
+   *   3. Everything else — a text post, a poll, a quote — announces its
+   *      temporary row and closes the screen in the same commit, then talks to
+   *      the server.
+   *
+   * A refusal is never silent: the row stays on the feed marked "Couldn't
+   * post" with a Retry, and the coins were never taken.
+   */
   const submit = async () => {
     if (!userId || submitting || !canPost) return;
     if (!affordable) {
@@ -183,65 +233,148 @@ export default function CreateWhisper() {
       return;
     }
 
-    setSubmitting(true);
-
     if (!session?.access_token) {
-      setSubmitting(false);
       showToast("Your session expired. Sign in again.", { variant: "error" });
       return;
     }
+    const accessToken = session.access_token;
 
+    /* Everything the server is about to be told, captured now — the screen may
+       be gone by the time the request resolves. */
+    const payload = {
+      body: body.trim(),
+      parentPostId: parentPostIdString ?? null,
+      quotePostId: isQuote ? quotePostId! : null,
+      topic: isReply ? null : topic,
+      pollOptions: pollOptions ? filledPoll.slice(0, MAX_POLL_OPTIONS) : null,
+      featured: !isReply && featured,
+      isAnonymous,
+      /* Omitted entirely when the deployment predates the migration. */
+      isViewOnce: PHOTO_MODE_ENABLED ? viewOncePhoto : undefined,
+    };
+    const canGoOptimistic = !isReply && !image;
+
+    const publish = async (imagePath: string | null, tempId: string | null) => {
+      const result = await createFeedPost(
+        {
+          ...payload,
+          imageUrl: imagePath,
+          /* The blurred placeholder the feed ships instead of the photo. Without
+             one, a locked photo whisper has nothing to render, and the locked
+             state would be a grey box rather than the picture. */
+          imagePreview: imagePath
+            ? imagePath.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/")
+            : null,
+        },
+        accessToken
+      );
+
+      if ("error" in result) {
+        if (tempId) {
+          /* The row is already on the feed. Mark it, keep it, and leave the
+             retry registered so the feed's button can try again. */
+          emitOwnPostEvent({
+            kind: "failed",
+            tempId,
+            post: optimisticRow(tempId, null),
+          });
+        }
+        if (result.status === 403) {
+          showToast("Your account can't post right now.", { variant: "error" });
+        } else if (result.status === 429) {
+          showToast("Slow down a moment — too many posts in a row.", { variant: "warning" });
+        } else {
+          showToast(result.error, { variant: "error" });
+        }
+        /* An upload is orphaned by a refused post; clean it up rather than
+           leaving a photo in Cloudinary that no row points at. */
+        if (imagePath) void discardUpload(imagePath, accessToken);
+        return;
+      }
+
+      if (tempId) clearPostRetry(tempId);
+
+      const confirmed = sanitizePost(result.post);
+      if (tempId) emitOwnPostEvent({ kind: "confirmed", tempId, post: confirmed });
+      else emitOwnPostEvent({ kind: "created", post: confirmed });
+
+      if (userId) void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+    };
+
+    /** The temporary row the feed shows while the request is in flight. */
+    const optimisticRow = (id: string, imagePath: string | null): FeedPost => ({
+      id,
+      author_id: userId,
+      body: payload.body,
+      whisper_link: ownLink ?? "",
+      created_at: new Date().toISOString(),
+      /* What the server will set. Predicting it means the reconciliation has
+         nothing to correct. */
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      topic: payload.topic,
+      has_image: Boolean(imagePath),
+      image_preview: imagePath
+        ? imagePath.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/")
+        : null,
+      /* What the server will record. The address of an ordinary photo is built
+         from the post id (`publicFeedPhotoUrl`) rather than carried on the row —
+         see lib/feed.ts for why no path is ever handed to a client. */
+      photo_view_once: PHOTO_MODE_ENABLED ? payload.isViewOnce === true : undefined,
+      poll_options: payload.pollOptions,
+      is_anonymous: payload.isAnonymous,
+      like_count: 0,
+      reply_count: 0,
+      view_count: 0,
+      send_state: "sending",
+    });
+
+    if (canGoOptimistic) {
+      const tempId = pendingPostId();
+      const row = optimisticRow(tempId, null);
+      vibrate("success");
+      emitOwnPostEvent({ kind: "optimistic", post: row });
+      registerPostRetry(tempId, () => {
+        const retryId = pendingPostId();
+        const retryRow = optimisticRow(retryId, null);
+        emitOwnPostEvent({ kind: "optimistic", post: retryRow });
+        registerPostRetry(retryId, () => {
+          /* Second failure: hand it back by re-emitting the same retry. */
+          emitOwnPostEvent({ kind: "failed", tempId: retryId, post: retryRow });
+        });
+        void publish(null, retryId);
+      });
+      router.back();
+      void publish(null, tempId);
+      return;
+    }
+
+    /* The awaited paths: a reply, or anything carrying a photo. */
+    setSubmitting(true);
     const url = await uploadPendingImage();
     if (image && !url) {
       setSubmitting(false);
       return;
     }
-
-    const result = await createFeedPost(
-      {
-        body: body.trim(),
-        parentPostId: parentPostIdString ?? null,
-        quotePostId: isQuote ? quotePostId! : null,
-        topic: isReply ? null : topic,
-        imageUrl: url,
-        /* The blurred placeholder the feed ships instead of the photo. Without
-           one, a locked photo whisper has nothing to render, and the locked
-           state would be a grey box rather than the picture. */
-        imagePreview: url ? url.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/") : null,
-        /* Padded to the server's ceiling here rather than trusted from the
-           builder: the route is the authority on the option count. */
-        pollOptions: pollOptions ? filledPoll.slice(0, MAX_POLL_OPTIONS) : null,
-        featured: !isReply && featured,
-        isAnonymous,
-      },
-      session.access_token
-    );
-
     setSubmitting(false);
 
-    if ("error" in result) {
-      if (result.status === 403) {
-        showToast("Your account can't post right now.", { variant: "error" });
-      } else if (result.status === 429) {
-        showToast("Slow down a moment — too many posts in a row.", { variant: "warning" });
-      } else {
-        showToast(result.error, { variant: "error" });
-      }
-      /* The upload is orphaned by a refused post; clean it up rather than
-         leaving a photo in Cloudinary that no row points at. */
-      if (url && session.access_token) void discardUpload(url, session.access_token);
+    if (isReply) {
+      await publish(url, null);
+      vibrate("success");
+      router.back();
       return;
     }
 
+    /* A photo post: uploaded and verified, so it can go up optimistically too. */
+    const tempId = pendingPostId();
     vibrate("success");
-    showToast(isReply ? "Reply posted" : "Whisper posted", { variant: "success" });
-    /* The web's composer puts the post first in the timeline as it closes; the
-       feed under this screen does the same with the confirmed row. Replies
-       belong to their thread, not the top of the feed. */
-    if (!isReply && result.post) emitOwnPost(sanitizePost(result.post));
-    if (userId) void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-
+    emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(tempId, url) });
+    registerPostRetry(tempId, () => {
+      const retryId = pendingPostId();
+      emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(retryId, url) });
+      void publish(url, retryId);
+    });
     router.back();
+    void publish(url, tempId);
   };
 
   const discardImage = async () => {
@@ -303,7 +436,16 @@ export default function CreateWhisper() {
   };
 
   const postDisabled = !canPost || submitting || uploading || !affordable || !pollReady;
-  const postLabel = submitting ? "Posting" : isReply || cost === 0 ? "Post" : `Post · ${cost}`;
+  /* The label only ever says "Posting" for the paths that actually wait — a
+     reply, or a post whose photo is still uploading. A text post closes the
+     screen on the tap, so a "Posting" label would flash for one frame and be
+     gone, which reads as a glitch rather than as progress. */
+  const postLabel =
+    submitting && (isReply || Boolean(image))
+      ? "Posting"
+      : isReply || cost === 0
+        ? "Post"
+        : `Post · ${cost}`;
 
   return (
     <Screen padded={false}>
@@ -522,6 +664,62 @@ export default function CreateWhisper() {
                   <Text style={styles.pollAddText}>Add option</Text>
                 </Pressable>
               ) : null}
+            </View>
+          ) : null}
+
+          {/* PHOTO MODE — the choice the web composer and this one both need:
+              a photo on a feed is an ordinary photo unless the author says
+              otherwise, and "otherwise" is the one-look whisper.
+
+              Two chips rather than a switch, because the two states are not
+              on/off — they are two named kinds of post, and the copy has to say
+              which one the reader gets. Ordinary is first and pre-selected.
+
+              Rendered only when the deployment can store the choice; see
+              `lib/feedCapabilities.ts`. */}
+          {PHOTO_MODE_ENABLED && image && !isReply ? (
+            <View style={styles.photoMode}>
+              <Text style={styles.photoModeLabel}>This photo</Text>
+              <View style={styles.photoModeOptions}>
+                {[
+                  {
+                    key: "normal" as const,
+                    label: "Normal",
+                    hint: "Everyone can see it",
+                    value: false,
+                  },
+                  {
+                    key: "once" as const,
+                    label: "View once",
+                    hint: "One look each, then gone",
+                    value: true,
+                  },
+                ].map((option) => {
+                  const active = viewOncePhoto === option.value;
+                  return (
+                    <Pressable
+                      key={option.key}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={`${option.label} — ${option.hint}`}
+                      onPress={() => {
+                        vibrate("tap");
+                        setViewOncePhoto(option.value);
+                      }}
+                      style={[styles.photoModeChip, active && styles.photoModeChipOn]}
+                    >
+                      <Text style={[styles.photoModeChipLabel, active && styles.photoModeChipLabelOn]}>
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.photoModeHint}>
+                {viewOncePhoto
+                  ? "Each viewer gets one look. It is not downloadable, and it is not in the share card."
+                  : "Stays on your post and is visible to everyone, like any other image."}
+              </Text>
             </View>
           ) : null}
 
@@ -865,4 +1063,28 @@ const makeStyles = () =>
       lineHeight: 16,
     },
     footLink: { color: COLORS.purple, fontWeight: "700" },
+
+    /* PHOTO MODE — two named kinds of post, so the author picks a noun rather
+       than flipping a switch. Ordinary is first and pre-selected. */
+    photoMode: { marginTop: 12, gap: 8 },
+    photoModeLabel: {
+      color: COLORS.muted,
+      fontSize: 11.5,
+      fontWeight: "800",
+      letterSpacing: 0.4,
+      textTransform: "uppercase",
+    },
+    photoModeOptions: { flexDirection: "row", gap: 8 },
+    photoModeChip: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      backgroundColor: "transparent",
+    },
+    photoModeChipOn: { borderColor: COLORS.purple, backgroundColor: `${COLORS.purple}22` },
+    photoModeChipLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "700" },
+    photoModeChipLabelOn: { color: COLORS.purple },
+    photoModeHint: { color: COLORS.subtle, fontSize: 11.5, lineHeight: 16 },
   });

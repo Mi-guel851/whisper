@@ -11,6 +11,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import FeedPostCard from "@/components/feed/FeedPostCard";
 import FeedSkeleton from "@/components/feed/FeedSkeleton";
 import FeedPhotoViewer from "@/components/feed/FeedPhotoViewer";
+import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 import FeedShareSheet, { feedPostUrl } from "@/components/feed/FeedShareSheet";
 import type { FeedController, FeedImageState } from "@/components/feed/types";
 import { useToast } from "@/components/ToastProvider";
@@ -268,6 +269,9 @@ export default function SavedPostsPage() {
       onShare: setSharePost,
       onVote: (postId) => openInFeed(postId),
       onOpenImage: (postId) => void openImage(postId),
+      /* An ordinary photo spends nothing, so it opens straight from its public
+         address — the same rule the feed applies. */
+      onOpenOrdinaryPhoto: (postId) => setPhotoUrl(ordinaryPhotoUrl(postId)),
       /* The overflow sheet is the feed's. The one action that makes sense here is
          unsaving, and the bookmark on the row does that directly. */
       onOpenMenu: (post) => void unsave(post),

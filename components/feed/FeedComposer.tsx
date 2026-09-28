@@ -13,6 +13,7 @@ import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 import { formatCooldown } from "@/lib/cooldownText";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
+import { FEED_PHOTO_MODE_ENABLED } from "@/lib/feedPhotoMode";
 import FeedAvatar from "./FeedAvatar";
 
 /**
@@ -32,6 +33,12 @@ export type ComposerDraft = {
   image: PreparedFeedImage | null;
   featured?: boolean;
   isAnonymous: boolean;
+  /**
+   * The photo's mode, and only ever sent when the deployment can store it.
+   * `false` = ordinary photo, `true` = one-look whisper. `undefined` on a
+   * database without the migration, which keeps every photo what it is today.
+   */
+  isViewOnce?: boolean;
   quotePostId?: string | null;
 };
 
@@ -88,6 +95,15 @@ export default function FeedComposer({
 
   const [pollOptions, setPollOptions] = useState<string[] | null>(null);
   const [image, setImage] = useState<PreparedFeedImage | null>(null);
+  /**
+   * ORDINARY BY DEFAULT.
+   *
+   * A photo on a feed is a photo: everyone can see it, it stays, and it is not a
+   * secret anyone has to spend. View-once is the deliberate choice, so it is the
+   * one that takes a tap — making secrecy the silent default was the wrong way
+   * round. Offered only when the deployment can store the choice.
+   */
+  const [viewOncePhoto, setViewOncePhoto] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [preparingImage, setPreparingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
@@ -255,6 +271,7 @@ export default function FeedComposer({
         topic,
         poll: pollOptions ? filledPollOptions.slice(0, MAX_POLL_OPTIONS) : null,
         image,
+        ...(FEED_PHOTO_MODE_ENABLED ? { isViewOnce: viewOncePhoto } : {}),
         featured: canFeature ? featured : false,
         isAnonymous,
         quotePostId: quote?.id ?? null,
@@ -411,8 +428,41 @@ export default function FeedComposer({
             <div className="feed-composer-attachment-copy">
               <p className="feed-composer-attachment-title">Photo attached</p>
               <p className="feed-composer-attachment-note">
-                Everyone sees a blurred preview. Each person can open it once.
+                {FEED_PHOTO_MODE_ENABLED && !viewOncePhoto
+                  ? "Everyone can see it, like any other photo."
+                  : "Everyone sees a blurred preview. Each person can open it once."}
               </p>
+              {FEED_PHOTO_MODE_ENABLED && (
+                /* Two named kinds of post rather than a switch: the reader's
+                   experience is what differs, so the choice is described from
+                   the reader's side. Ordinary is first and pre-selected. */
+                <div className="feed-composer-photomode" role="radiogroup" aria-label="Who can see this photo">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!viewOncePhoto}
+                    onClick={() => {
+                      vibrate(HAPTIC.tap);
+                      setViewOncePhoto(false);
+                    }}
+                    className={`feed-composer-photomode-option${!viewOncePhoto ? " is-active" : ""}`}
+                  >
+                    Normal
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={viewOncePhoto}
+                    onClick={() => {
+                      vibrate(HAPTIC.tap);
+                      setViewOncePhoto(true);
+                    }}
+                    className={`feed-composer-photomode-option${viewOncePhoto ? " is-active" : ""}`}
+                  >
+                    View once
+                  </button>
+                </div>
+              )}
             </div>
             <button
               type="button"

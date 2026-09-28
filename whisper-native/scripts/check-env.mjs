@@ -175,6 +175,82 @@ export function inspect(values) {
   return { problems, warnings };
 }
 
+/**
+ * Does the Android Google Sign-In configuration line up with the OAuth client
+ * the app will actually ask Supabase to verify?
+ *
+ * THIS CHECK EXISTS BECAUSE THE MISMATCH SHIPPED. Native sign-in failed with
+ * `DEVELOPER_ERROR (10)` — the words "Developer Error" on the user's screen —
+ * and the cause was invisible in both files individually:
+ *
+ *   • `google-services.json` belonged to Firebase project 843868218772, whose
+ *     `oauth_client` list was EMPTY — so Android had no client id to send;
+ *   • the client id in `lib/googleAuth.ts` (226343458064-…) belonged to a
+ *     different project entirely, so even a registered client would not have
+ *     matched the Firebase app.
+ *
+ * Neither is a code bug, which is exactly why neither was caught by the build.
+ * The two numbers are compared here instead.
+ */
+export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
+  const problems = [];
+  const warnings = [];
+
+  const file = path.join(root, "google-services.json");
+  if (!existsSync(file)) {
+    warnings.push(
+      "google-services.json is missing — native Google Sign-In cannot work; the browser OAuth fallback is the only door."
+    );
+    return { problems, warnings };
+  }
+
+  let config;
+  try {
+    config = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    problems.push(`google-services.json is not valid JSON: ${error instanceof Error ? error.message : error}`);
+    return { problems, warnings };
+  }
+
+  const projectNumber = config?.project_info?.project_number ? String(config.project_info.project_number) : null;
+  const clients = Array.isArray(config?.client) ? config.client : [];
+  const client = clients[0] ?? null;
+  const packageName = client?.client_info?.android_client_info?.package_name ?? null;
+  const oauthClients = Array.isArray(client?.oauth_client) ? client.oauth_client : [];
+
+  if (!projectNumber) warnings.push("google-services.json has no project_info.project_number.");
+
+  if (oauthClients.length === 0) {
+    problems.push(
+      "google-services.json declares no Android OAuth client (oauth_client is empty) — Google sign-in will fail with DEVELOPER_ERROR before any picker appears. Register the app's SHA-1 in Firebase → Project settings → Your apps, then re-download the file."
+    );
+  } else {
+    const androidTypes = oauthClients.filter((entry) => entry?.client_type === 1);
+    if (androidTypes.length === 0) {
+      warnings.push("google-services.json lists OAuth clients, but none of `client_type: 1` (Android).");
+    }
+    if (packageName && !androidTypes.some((entry) => entry?.android_info?.package_name === packageName)) {
+      warnings.push(
+        `The Android OAuth client does not name the package \`${packageName}\` — sign-in will fail on a build with a different applicationId.`
+      );
+    }
+  }
+
+  const webClientId = (values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "").trim();
+  const clientId = webClientId || "226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5.apps.googleusercontent.com";
+  const clientProject = clientId.split("-")[0];
+
+  if (projectNumber && clientProject && projectNumber !== clientProject) {
+    problems.push(
+      `Google project mismatch: google-services.json is project ${projectNumber}, but the OAuth client id belongs to project ${clientProject}. ` +
+        "Firebase will not exchange the ID token and Supabase returns a denial. " +
+        "Either point google-services.json at project " + clientProject + ", or set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to a client from project " + projectNumber + "."
+    );
+  }
+
+  return { problems, warnings };
+}
+
 /** Names the app reads, in three buckets, for reporting. */
 export function audit(root = DEFAULT_ROOT, processEnv = process.env) {
   const { values, files } = resolveEnvironment(root, processEnv);
@@ -184,6 +260,9 @@ export function audit(root = DEFAULT_ROOT, processEnv = process.env) {
   const missingRequired = required.filter((name) => !values[name]);
   const missingOptional = optional.filter((name) => !values[name]);
   const { problems, warnings } = inspect(values);
+  const google = inspectGoogleServices(root, values);
+  problems.push(...google.problems);
+  warnings.push(...google.warnings);
   return {
     files,
     referenced,

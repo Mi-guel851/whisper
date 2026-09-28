@@ -371,26 +371,48 @@ export default function CompleteProfile() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Sheet visible={countrySheet} onClose={() => setCountrySheet(false)} title="Pick your country">
-        <ScrollView style={styles.countryList} keyboardShouldPersistTaps="handled">
-          {COUNTRIES.map((c) => (
-            <Pressable
-              key={c.code}
-              style={styles.countryRow}
-              onPress={() => {
-                setCountryCode(c.code);
-                setCountrySheet(false);
-              }}
-            >
-              <Text style={styles.countryFlag}>{flagFromCode(c.code)}</Text>
-              <Text style={styles.countryName}>{c.name}</Text>
-              <Text style={styles.countryDial}>{c.dialCode}</Text>
-              {c.code === countryCode ? (
-                <Ionicons name="checkmark" size={16} color={COLORS.cyan} />
-              ) : null}
-            </Pressable>
-          ))}
-        </ScrollView>
+      {/* THE COUNTRY PICKER.
+          It used to render a black rectangle. The cause was not this screen: the
+          shared `Sheet` stacked a Dimezis window-wide blur, a 92% wash and an
+          opaque "depth" view behind the dialog, and when the content had not
+          painted yet all three composited to solid black. That stack is gone
+          from `components/Sheet.tsx`, and this sheet additionally:
+            • opts into the sheet's own scroller (`scroll`), so the list scrolls
+              the card rather than a ScrollView nested inside a fixed-height
+              parent — the nesting that clipped the last rows and squashed the
+              card on short phones;
+            • keeps taps working while a keyboard is open (`always`), because a
+              country list you cannot tap with the phone keyboard up reads as a
+              frozen screen. */}
+      <Sheet
+        visible={countrySheet}
+        onClose={() => setCountrySheet(false)}
+        title="Pick your country"
+        subtitle={`${COUNTRIES.length} countries`}
+        scroll
+      >
+        {COUNTRIES.map((c) => (
+          <Pressable
+            key={c.code}
+            style={({ pressed }) => [styles.countryRow, pressed && styles.countryRowPressed]}
+            onPress={() => {
+              // Selection closes the sheet immediately — the country is already
+              // applied to the form by the time the fade starts.
+              setCountryCode(c.code);
+              setCountrySheet(false);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: c.code === countryCode }}
+            accessibilityLabel={`${c.name}, ${c.dialCode}`}
+          >
+            <Text style={styles.countryFlag}>{flagFromCode(c.code)}</Text>
+            <Text style={styles.countryName} numberOfLines={1}>{c.name}</Text>
+            <Text style={styles.countryDial}>{c.dialCode}</Text>
+            {c.code === countryCode ? (
+              <Ionicons name="checkmark" size={16} color={COLORS.cyan} />
+            ) : null}
+          </Pressable>
+        ))}
       </Sheet>
     </Screen>
   );
@@ -451,7 +473,7 @@ const makeStyles = () => {
 
     cta: { marginTop: 6 },
 
-    countryList: { maxHeight: 420 },
+    countryRowPressed: { opacity: 0.72 },
     countryRow: {
       flexDirection: "row",
       alignItems: "center",

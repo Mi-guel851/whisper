@@ -47,6 +47,43 @@ try {
   console.warn("Notifications not available in Expo Go:", error);
 }
 
+/**
+ * The incoming-call notification category — the Answer / Decline pair that
+ * appears under a call banner.
+ *
+ * A call is the one notification where a tap is not enough: the user has to be
+ * able to answer from the shade without unlocking, and the person calling has
+ * five seconds of ringing to lose. The actions are registered here, once, at
+ * module load; `categoryId: "call"` on the server's push payload is what binds
+ * them to a message.
+ */
+export const CALL_CATEGORY_ID = "whisper-call";
+
+export type CallAction = "accept" | "decline";
+
+/** The action identifiers, exported so the tap handler and tests agree. */
+export const CALL_ACTIONS = {
+  accept: "whisper-call-accept",
+  decline: "whisper-call-decline",
+} as const;
+
+try {
+  void Notifications.setNotificationCategoryAsync(CALL_CATEGORY_ID, [
+    {
+      identifier: CALL_ACTIONS.accept,
+      buttonTitle: "Answer",
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: CALL_ACTIONS.decline,
+      buttonTitle: "Decline",
+      options: { opensAppToForeground: false, isDestructive: true },
+    },
+  ]);
+} catch (error) {
+  console.warn("[push] call category unavailable:", error);
+}
+
 export type PushRouteHint = {
   conversationId?: string;
   postId?: string;
@@ -173,6 +210,14 @@ export async function saveDeviceToken(fcmToken: string, platform: "ios" | "andro
 }
 
 /** The payload a push carries, as the notification data blob. */
+/** Which button, if any, the user pressed on a call notification. */
+export function callActionFromResponse(response: Notifications.NotificationResponse): CallAction | null {
+  const action = response.actionIdentifier;
+  if (action === CALL_ACTIONS.accept) return "accept";
+  if (action === CALL_ACTIONS.decline) return "decline";
+  return null;
+}
+
 export function routeHintFromNotification(notification: Notifications.Notification): PushRouteHint {
   const data = (notification.request.content.data ?? {}) as Record<string, unknown>;
 
@@ -221,15 +266,18 @@ export function routeHintFromNotification(notification: Notifications.Notificati
  * having just tapped an alert about a chat.
  */
 export function handleNotificationResponse(
-  handler: (hint: PushRouteHint) => void
+  handler: (hint: PushRouteHint, action: CallAction | null) => void
 ): () => void {
   try {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      handler(routeHintFromNotification(response.notification));
+      /* A dismissed banner is not an interaction — do not route on it. */
+      if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER || callActionFromResponse(response)) {
+        handler(routeHintFromNotification(response.notification), callActionFromResponse(response));
+      }
     });
 
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) handler(routeHintFromNotification(response.notification));
+      if (response) handler(routeHintFromNotification(response.notification), callActionFromResponse(response));
     });
 
     return () => subscription.remove();

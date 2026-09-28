@@ -13,6 +13,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { IconButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
 import { GhostMark } from "@/components/Logo";
+import { NotificationGhost } from "@/components/NotificationGhost";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet } from "@/components/Sheet";
 import { ErrorState, Screen } from "@/components/Screen";
@@ -20,6 +21,9 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { BLUR_METHOD } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
+import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { isTransportError, useReconnect } from "@/lib/net";
+import { NetworkChip } from "@/components/NetworkChip";
 import {
   fetchNotifications,
   markNotificationRead,
@@ -48,6 +52,14 @@ import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
 
 const LONG_PRESS_MS = 420;
 
+/** Everything one Activity refresh produces, cached as one bundle. */
+type ActivityCache = {
+  whispers: Whisper[];
+  alerts: NotificationRow[];
+  hintUnlocks: string[];
+  hints: WhisperHint[];
+};
+
 type Viewer = Whisper | null;
 
 export default function Notifications() {
@@ -72,6 +84,19 @@ export default function Notifications() {
   const [viewer, setViewer] = useState<Viewer>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
+  /* OFFLINE-FIRST. Whispers, alerts and the hint-unlock set all hydrate from
+     the last successful read, so the Activity page is readable with no signal;
+     the refresh then updates it in place, and a transport failure leaves the
+     cached rows alone instead of replacing them with an error card. */
+  const activityKey = userId ? cacheKey("activity", userId) : null;
+  useCacheHydrate<ActivityCache>(activityKey, (saved) => {
+    if (saved.whispers?.length) setWhispers(saved.whispers);
+    if (saved.alerts?.length) setAlerts(saved.alerts);
+    if (saved.hintUnlocks?.length) setHintUnlocks(new Set(saved.hintUnlocks));
+    if (saved.hints?.length) setHints(saved.hints);
+    setLoading(false);
+  });
+
   const load = useCallback(async () => {
     if (!userId) {
       setLoading(false);
@@ -95,9 +120,22 @@ export default function Notifications() {
       setWhispers(nextWhispers);
       setAlerts(alertRows);
       setHintUnlocks(new Set(unlockIds));
-      setHints(unlockIds.length > 0 ? await fetchHints(unlockIds) : []);
+      const hintRows = unlockIds.length > 0 ? await fetchHints(unlockIds) : [];
+      setHints(hintRows);
+      if (activityKey) {
+        void writeCache<ActivityCache>(activityKey, {
+          whispers: nextWhispers,
+          alerts: alertRows,
+          hintUnlocks: unlockIds,
+          hints: hintRows,
+        });
+      }
     } catch (cause) {
-      setLoadError(cause instanceof Error ? cause.message : "Couldn't load your whispers.");
+      /* With rows on screen, a dead radio is a chip in the header — not an
+         error page over content the user can still read. */
+      if (whispers.length === 0 && alerts.length === 0 && !isTransportError(cause)) {
+        setLoadError(cause instanceof Error ? cause.message : "Couldn't load your whispers.");
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -107,6 +145,12 @@ export default function Notifications() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useReconnect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   useEffect(() => {
     if (!userId) return;
@@ -313,6 +357,7 @@ export default function Notifications() {
             <Text style={styles.subtitle}>Press and hold a whisper to select several, then delete them together.</Text>
           ) : null}
         </View>
+        <NetworkChip />
       </View>
     </View>
   );
@@ -615,8 +660,11 @@ function AlertList({ rows, onPress }: { rows: NotificationRow[]; onPress: (row: 
         const visual = notificationVisual(row.type);
         return (
           <Pressable key={row.id} onPress={() => onPress(row)} style={styles.alertRow} accessibilityRole="button">
-            <View style={[styles.alertIcon, { backgroundColor: `${visual.accent}22` }]}>
-              <Ionicons name={visual.icon as keyof typeof Ionicons.glyphMap} size={16} color={visual.accent} />
+            {/* Every alert wears the app's own mark, in the app's own colours —
+                the per-type Ionicon that used to sit here made the list read as
+                a generic icon wall. See `components/NotificationGhost.tsx`. */}
+            <View style={[styles.alertIcon, { backgroundColor: `${visual.accent}22`, borderColor: `${visual.accent}44` }]}>
+              <NotificationGhost size={17} />
             </View>
             <View style={styles.alertCopy}>
               <Text style={[styles.alertTitle, row.is_read && styles.readText]} numberOfLines={1}>{row.title}</Text>
@@ -695,7 +743,7 @@ const makeStyles = () =>
     alertSection: { marginHorizontal: 16, marginBottom: 10, gap: 7 },
     alertHeading: { color: COLORS.subtle, fontSize: 11, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase", marginBottom: 1 },
     alertRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 9, borderRadius: RADIUS.lg, backgroundColor: GLASS.card.bg, borderWidth: 1, borderColor: GLASS.card.border },
-    alertIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+    alertIcon: { width: 32, height: 32, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
     alertCopy: { flex: 1 },
     alertTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
     alertBody: { color: COLORS.subtle, fontSize: 11.5, marginTop: 1 },

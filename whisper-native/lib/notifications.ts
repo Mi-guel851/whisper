@@ -137,7 +137,22 @@ function targetFromRoute(route: string): NotificationTarget | null {
   return null;
 }
 
-/** Icon + accent per alert type, so a list of them is scannable at a glance. */
+/**
+ * The accent per alert type, so a list of them is still scannable at a glance.
+ *
+ * THE GLYPH IS GONE, DELIBERATELY. Each type used to carry its own Ionicon —
+ * a speech bubble for a whisper, a coin for a transfer, a phone for a call — and
+ * the Activity page painted one per row. The product decision is the opposite:
+ * every notification wears the app's own mark, the gradient ghost
+ * (`components/NotificationGhost.tsx`), so a glance at the list reads as Whisper
+ * rather than as a generic icon wall. The accent stays and is what distinguishes
+ * the rows now: it colours the card behind the mark, the title's unread state and
+ * the rail dot.
+ *
+ * The `icon` field is kept in the return shape because it is part of the
+ * function's published surface and older call sites may read it; nothing in the
+ * app uses it for rendering any more.
+ */
 export function notificationVisual(type: string): {
   icon: string;
   accent: string;

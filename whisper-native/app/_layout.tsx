@@ -5,6 +5,7 @@ import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments, useRootNavigationState } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -25,14 +26,20 @@ import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { BootSplash } from "@/components/BootSplash";
-import { isSplashDestination, isWelcomeRoute } from "@/lib/splashLayout";
-import { WelcomeArtworkReady } from "@/lib/WelcomeArtworkReady";
+import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
+import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
+import { startNetworkMonitor } from "@/lib/net";
+import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
+import { sendMessage } from "@/lib/dms";
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 
-// Keep native splash visible until JS is ready — prevents white flash
+// Keep the OS splash up until the JS launch surface has painted its first
+// frame — this is what stops a white or black flash between the two. The JS
+// side hides it from `components/BootSplash.tsx`, once it is actually on
+// screen; nothing else may hide it, because hiding it early is precisely the
+// flash this call exists to prevent.
 try {
   void SplashScreen.preventAutoHideAsync();
 } catch {}
@@ -239,47 +246,41 @@ function RootShell() {
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
   const routeKey = segments.join("/");
-  const [showSplash, setShowSplash] = useState(true);
-  const [destinationPainted, setDestinationPainted] = useState(false);
-  const [welcomeArtLoaded, setWelcomeArtLoaded] = useState(false);
-  const nativeHandoff = useRef<Promise<void> | null>(null);
+  const splashPhase = useSplashPhase();
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
   const sessionReady = !loading;
   const shellReady = sessionReady && themeReady;
 
-  const hideNativeSplash = useCallback(() => {
-    if (!nativeHandoff.current) {
-      nativeHandoff.current = SplashScreen.hideAsync().catch(() => {});
-    }
-    return nativeHandoff.current;
-  }, []);
-  const finishSplash = useCallback(() => setShowSplash(false), []);
-  const markWelcomeArtLoaded = useCallback(() => setWelcomeArtLoaded(true), []);
-  const welcomeContext = useMemo(
-    () => ({ reportReady: markWelcomeArtLoaded, visible: !showSplash }),
-    [markWelcomeArtLoaded, showSplash]
-  );
-
+  /* The gate is opened once per JS process — `lib/startup.ts` owns the clock so
+     a remount above this component cannot replay the launch animation. */
   useEffect(() => {
-    if (!shellReady || !isSplashDestination(segments, Boolean(userId)) ||
-        (isWelcomeRoute(segments) && !welcomeArtLoaded)) {
-      setDestinationPainted(false);
-      return;
-    }
-    // Wait for the JPEG layers to decode on the welcome route, then let the
-    // destination commit a frame before uncovering it. No fixed boot delay.
-    let secondFrame: number | undefined;
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => setDestinationPainted(true));
+    markLaunch();
+    return startNetworkMonitor();
+  }, []);
+
+  /* THE OUTBOX LIVES AT THE ROOT.
+     A message typed on the train is delivered without the user reopening the
+     thread — so the root registers a sender, and `startOutbox` runs it the
+     moment the network layer reports the connection is back. An open
+     conversation pushes a richer sender on top of this one (it can reconcile
+     its own bubble immediately); see `lib/outbox.ts`. */
+  useEffect(() => {
+    void loadOutbox();
+    const unregister = registerOutboxSender(async (entry) => {
+      const result = await sendMessage({
+        conversationId: entry.conversationId,
+        senderId: entry.senderId,
+        content: entry.content,
+        replyToId: entry.replyToId,
+      });
+      return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error };
     });
+    const stop = startOutbox();
     return () => {
-      cancelAnimationFrame(firstFrame);
-      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+      unregister();
+      stop();
     };
-    // A string key avoids cancelling both frames when useSegments returns a
-    // different array identity for the same route.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shellReady, routeKey, userId, welcomeArtLoaded]);
+  }, []);
 
   useEffect(() => {
     /* Native is a user-facing app only. The web app is a reference source of
@@ -320,7 +321,7 @@ function RootShell() {
   }, [userId]);
 
   useEffect(() => {
-    return handleNotificationResponse((hint) => {
+    return handleNotificationResponse((hint, action) => {
       if (!userId) return;
       if (hint.type === "call" && hint.conversationId) {
         const ring = {
@@ -332,7 +333,9 @@ function RootShell() {
         };
         if (ring.callerId) {
           void stashPendingRing(ring);
-          emitIncomingCallRing(ring);
+          /* The shade's Answer button answers; Decline refuses. `null` is an
+             ordinary banner tap, which only opens the ring. */
+          emitIncomingCallRing(ring, action);
         }
         /* CallSessionProvider owns the single full-screen call shell. The
            ring is emitted/stashed above; pushing a second /call route here
@@ -356,83 +359,122 @@ function RootShell() {
     });
   }, [userId]);
 
-  const splashSurface = showSplash ? (
-    <BootSplash
-      sessionReady={sessionReady}
-      themeReady={themeReady}
-      destinationReady={destinationPainted}
-      onVisible={hideNativeSplash}
-      onComplete={finishSplash}
-    />
-  ) : null;
-
   return (
-    <WelcomeArtworkReady.Provider value={welcomeContext}>
-      <View style={styles.root}>
-        {shellReady && (
-          <Stack
-            screenLayout={screenWithAssistant}
-            screenOptions={{
-              headerShown: false,
-              contentStyle: [rootBackground, styles.content],
-              animation: "slide_from_right",
-              animationDuration: 200,
-              gestureEnabled: true,
-              fullScreenGestureEnabled: true,
-              gestureDirection: "horizontal",
-              animationMatchesGesture: true,
-            }}
-          >
-            <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-            <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-            <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-            <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
-            <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-            <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-            <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
-            <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-            <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
-            <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-            <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-          </Stack>
-        )}
-        {showSplash && (Platform.OS === "ios" ? (
-          // Native-stack scenes can sit above JS siblings on iOS. This window
-          // overlay keeps the picture + live dash over the route as it mounts.
-          <FullWindowOverlay>
-            <View style={bootOverlayStyles.full}>{splashSurface}</View>
-          </FullWindowOverlay>
-        ) : (
-          <View style={bootOverlayStyles.full}>{splashSurface}</View>
-        ))}
-      </View>
-    </WelcomeArtworkReady.Provider>
+    <View style={styles.root}>
+      {shellReady && (
+        <Stack
+          screenLayout={screenWithAssistant}
+          screenOptions={{
+            headerShown: false,
+            contentStyle: [rootBackground, styles.content],
+            animation: "slide_from_right",
+            animationDuration: 200,
+            gestureEnabled: true,
+            fullScreenGestureEnabled: true,
+            gestureDirection: "horizontal",
+            animationMatchesGesture: true,
+          }}
+        >
+          <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+          <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+          <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+          <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
+          <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+          <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+          <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
+          <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+          <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
+          <Stack.Screen name="public-feed" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+          <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+        </Stack>
+      )}
+
+      {/* THE LAUNCH SURFACE.
+          One overlay for the whole launch: it covers the destination while the
+          stack mounts, then fades itself away. It is gated by `lib/startup.ts`
+          rather than by a route, which is why it cannot be replayed by a login,
+          a navigation, a modal return or a provider remount.
+
+          IT IS AN OVERLAY, NOT A SIBLING. It used to be rendered straight into
+          the shell's flex column, next to the navigator — so the launch screen
+          was a second flex child competing with the app for the screen rather
+          than a layer above it, and the "reveal" was a `setTimeout` with nothing
+          animating. `LaunchOverlay` puts it in an absolutely-filled view above
+          everything (including the tab bar) and owns the fade-out that the
+          handoff comment always claimed existed.
+
+          The destination is NOT a dependency of dismissing this view: BootSplash
+          hands off on the later of "art landed" and the five-second
+          choreography, and has its own art watchdog, so it always finishes even
+          if decode or a query hangs. */}
+      {splashPhase !== "done" && (
+        <LaunchOverlay
+          hiding={splashPhase === "hiding"}
+          onComplete={() => {
+            beginHide();
+            // The reveal is one Reanimated fade on this view; the phase clears
+            // a frame group later, long enough for the destination underneath
+            // to have painted and short enough not to read as a pause.
+            setTimeout(finish, 260);
+          }}
+        />
+      )}
+    </View>
   );
 }
 
-// This is a stacking surface, not a control shadow: useStyles scrubs elevation
-// from screen styles, so keep it out of that hook. Android needs the elevation
-// above native-stack fragments while the boot art covers their first paint.
+/**
+ * The launch surface's layer.
+ *
+ * `pointerEvents` is "auto" while the splash is up — an impatient tap during
+ * launch must land on the splash, not on whatever route happens to be mounting
+ * underneath it — and "none" while it fades, so a tap in that last 240ms reaches
+ * the app the user is about to see.
+ */
+function LaunchOverlay({ hiding, onComplete }: { hiding: boolean; onComplete: () => void }) {
+  const fade = useSharedValue(1);
+  useEffect(() => {
+    if (!hiding) return;
+    fade.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
+  }, [fade, hiding]);
+  const style = useAnimatedStyle(() => ({ opacity: fade.value }));
+
+  return (
+    <Animated.View
+      style={[bootOverlayStyles.full, style]}
+      pointerEvents={hiding ? "none" : "auto"}
+      accessibilityViewIsModal
+    >
+      <BootSplash onComplete={onComplete} />
+    </Animated.View>
+  );
+}
+
+/* A stacking surface, not a control shadow: `useStyles` scrubs elevation from
+   screen styles by design, and Android needs the elevation above native-stack
+   fragments while the launch art covers their first paint. */
 const bootOverlayStyles = StyleSheet.create({
   full: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,
     elevation: 1000, // mirrors zIndex
+    backgroundColor: SPLASH_BACKGROUND,
   },
 });
 

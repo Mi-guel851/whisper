@@ -8,39 +8,51 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps, ReactElement } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, isGradientIconColor } from "@/lib/theme";
+import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START } from "@/lib/theme";
 
 /**
- * Native Ionicons with a shared Whisper treatment for brand-accent glyphs.
+ * Native Ionicons, flat, everywhere.
  *
- * Neutral and white glyphs keep their original ink. Every colored glyph—whether
- * it was previously cyan, violet, green, pink, or another accent—is alpha-masked
- * with the same left-to-right cyan → blue → violet ramp as the pictured Start
- * button. Keeping the wrapper at the vector-icon import boundary applies the
- * treatment consistently throughout every native screen.
+ * WHAT THIS USED TO DO (and why it no longer does)
+ *
+ * Every coloured glyph — anything that was not explicitly white/neutral — was
+ * alpha-masked with the shared cyan → violet Start-button ramp. That meant the
+ * tab bar, the feed action row, sheet rows, settings rows and every accent
+ * affordance in the app rendered as a gradient, with a `MaskedView` and an
+ * `androidRenderingMode="software"` offscreen pass behind each one. Two costs:
+ * it looked nothing like the website (which paints icons flat and keeps the
+ * ramp for button fills), and it made long lists materially slower, because
+ * every masked glyph is a separate composited layer.
+ *
+ * The wrapper survives because ~120 files import `BrandIonicons` from here and
+ * because it is still the right seam for the one case that legitimately wants a
+ * ramp: an icon *inside a button*. That is now opt-in per call site through the
+ * `gradient` prop, and nothing in the app passes it implicitly.
+ *
+ * Everything else falls straight through to the real Ionicons, so a `color`
+ * prop means exactly what it says.
  */
 type IoniconProps = ComponentProps<typeof NativeIonicons>;
-type BrandIoniconsComponent = ((props: IoniconProps) => ReactElement) & {
+
+type BrandIoniconsProps = IoniconProps & {
+  /**
+   * Opt-in only. Paints this one glyph with the brand ramp.
+   *
+   * Reserved for glyphs sitting *on* a branded control (a button's leading
+   * icon). Never use it for navigation, list, or status iconography — the whole
+   * point of the 2026-09-28 change is that those stay flat.
+   */
+  gradient?: boolean;
+};
+
+type BrandIoniconsComponent = ((props: BrandIoniconsProps) => ReactElement) & {
   glyphMap: typeof NativeIonicons.glyphMap;
 };
 
 const BrandIonicons = Object.assign(
-  function BrandIonicons(props: IoniconProps) {
-    const {
-      color,
-      size = 24,
-      style,
-      accessible,
-      accessibilityLabel,
-      accessibilityHint,
-      accessibilityRole,
-      accessibilityState,
-      testID,
-      ...iconProps
-    } = props;
-
-    if (!isGradientIconColor(color)) {
-      return <NativeIonicons {...props} />;
+  function BrandIonicons({ gradient = false, color, size = 24, style, ...iconProps }: BrandIoniconsProps) {
+    if (!gradient) {
+      return <NativeIonicons {...iconProps} color={color} size={size} style={style} />;
     }
 
     const glyphSize = typeof size === "number" ? size : 24;
@@ -53,12 +65,6 @@ const BrandIonicons = Object.assign(
           </View>
         }
         androidRenderingMode="software"
-        accessible={accessible}
-        accessibilityLabel={accessibilityLabel}
-        accessibilityHint={accessibilityHint}
-        accessibilityRole={accessibilityRole}
-        accessibilityState={accessibilityState}
-        testID={testID}
       >
         <LinearGradient
           colors={GRADIENT_COLORS}

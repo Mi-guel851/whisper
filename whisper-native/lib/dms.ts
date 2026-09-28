@@ -2,6 +2,7 @@ import * as FileSystem from "expo-file-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { safeErrorMessage } from "./errors";
+import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { supabase } from "./supabase";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
@@ -578,36 +579,183 @@ export async function markRead(messageIds: string[]): Promise<void> {
   if (error) console.warn("[dms] read stamp failed:", error.message);
 }
 
-/** Has this user bought this conversation? */
-export async function isChatUnlocked(conversationId: string, userId: string): Promise<boolean> {
-  const { data } = await supabase
-    .from("chat_unlocks")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("conversation_id", conversationId)
-    .maybeSingle();
+/* ---------------------------------------------------------------------------
+ * THE UNLOCK — the three-state read, and why it has to be three
+ * ------------------------------------------------------------------------ */
 
-  return Boolean(data);
+/**
+ * Has this user bought this conversation?
+ *
+ * `true` / `false` / `null`, where `null` means "nobody could tell us".
+ *
+ * The old version was `return Boolean(data)` with `error` discarded. A query
+ * that failed returned `Boolean(null)` — `false` — so a dropped connection read
+ * as "you have not paid", the screen locked a conversation the user had already
+ * bought, and the header said "Locked · 40 coins" over their own messages. The
+ * web chat page avoids exactly this by recording `unlockResult.error` separately
+ * (see `app/chat/[conversationId]/page.tsx`, `gateFailure`) so that a verification
+ * failure can never masquerade as a paywall.
+ *
+ * The answer is cached per user+conversation. `chat_unlocks` rows are permanent
+ * — the RPC inserts one and nothing deletes it — so a cached `true` stays true,
+ * and it is what makes an unlocked thread stay unlocked across a restart, an
+ * offline launch and a reconnect.
+ */
+export async function isChatUnlocked(conversationId: string, userId: string): Promise<boolean | null> {
+  const key = unlockCacheKey(userId, conversationId);
+  const result = await cached<boolean>({
+    key,
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("chat_unlocks")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("conversation_id", conversationId)
+        .maybeSingle();
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
+
+  // A cached "yes" is authoritative even when the refresh failed: the row is
+  // permanent server-side, so a failed check must never revoke it.
+  if (result.data === true) return true;
+  if (result.data === false && !result.stale) return false;
+  if (result.data === false && result.stale) return null;
+  return null;
 }
 
-/** Are these two accounts friends? Friends chat without paying the unlock. */
-export async function areFriends(userId: string, otherId: string): Promise<boolean> {
-  const { data } = await supabase
-    .from("friends")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("friend_id", otherId)
-    .maybeSingle();
-
-  return Boolean(data);
+function unlockCacheKey(userId: string, conversationId: string) {
+  return `chat-unlock:${userId}:${conversationId}`;
 }
 
-/** Spends the 40 coins that open a conversation. Returns the new balance. */
+/**
+ * Records an unlock locally the instant the server grants it.
+ *
+ * Called from `unlockChat` below, so every path that spends the coins also
+ * primes the cache — the screen, a notification deep link, a retry after an
+ * app restart.
+ */
+export async function primeUnlockCache(userId: string, conversationId: string): Promise<void> {
+  await writeCache(unlockCacheKey(userId, conversationId), true);
+}
+
+/**
+ * Are these two accounts friends?
+ *
+ * Both row directions, because that is what the database asks:
+ * `can_send_free_message` in 202609170001 matches
+ * `(f.user_id = me and f.friend_id = them) OR (f.user_id = them and f.friend_id = me)`.
+ * This used to query one direction only, so a friendship stored the other way
+ * round read as "not friends" — which, on a screen that locks non-friends, is a
+ * paywall shown to two people who are already friends.
+ *
+ * Three-state for the same reason as `isChatUnlocked`.
+ */
+export async function areFriends(userId: string, otherId: string): Promise<boolean | null> {
+  const key = `friendship:${userId}:${otherId}`;
+  const result = await cached<boolean>({
+    key,
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("friends")
+        .select("id")
+        .or(
+          `and(user_id.eq.${userId},friend_id.eq.${otherId}),and(user_id.eq.${otherId},friend_id.eq.${userId})`
+        )
+        .limit(1);
+      if (error) throw error;
+      return (data ?? []).length > 0;
+    },
+  });
+
+  if (result.data === true) return true;
+  if (result.data === false && !result.stale) return false;
+  return null;
+}
+
+/**
+ * The third arm of the server's free-tier predicate: the sender of a
+ * still-pending friend request may write in their own thread for free
+ * (`can_send_free_message`, 202609170001), which is what makes the first
+ * message of a new whisper free rather than immediately paywalled.
+ */
+export async function hasPendingRequestTo(userId: string, otherId: string): Promise<boolean | null> {
+  const key = `pending-request:${userId}:${otherId}`;
+  const result = await cached<boolean>({
+    key,
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("friend_requests")
+        .select("id")
+        .eq("sender_id", userId)
+        .eq("receiver_id", otherId)
+        .eq("status", "pending")
+        .maybeSingle();
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
+
+  if (result.data === true) return true;
+  if (result.data === false && !result.stale) return false;
+  return null;
+}
+
+/**
+ * Everything the composer's lock state is allowed to depend on, in one call.
+ *
+ * `unlocked` and `canSendFree` are the only inputs; when either is `null` the
+ * caller must NOT lock (see `app/conversation.tsx`). The database enforces the
+ * real rule in the `direct_messages` INSERT policy, so a client that is
+ * momentarily unsure loses nothing by staying optimistic — it gets a refusal on
+ * the send, which is a recoverable state — while a client that guesses "locked"
+ * blocks someone from a conversation they own.
+ */
+export async function chatGate(input: {
+  conversationId: string;
+  userId: string;
+  otherId: string;
+  sentCount: number;
+  freeMessageCount: number;
+}): Promise<{ unlocked: boolean | null; isFriend: boolean | null; canSendFree: boolean | null }> {
+  const [unlocked, isFriend, pendingMine] = await Promise.all([
+    isChatUnlocked(input.conversationId, input.userId),
+    areFriends(input.userId, input.otherId),
+    hasPendingRequestTo(input.userId, input.otherId),
+  ]);
+
+  const relationship = isFriend === true || pendingMine === true ? true : isFriend === null || pendingMine === null ? null : false;
+  const canSendFree = relationship === null ? null : relationship && input.sentCount < input.freeMessageCount;
+
+  return { unlocked, isFriend, canSendFree };
+}
+
+/**
+ * Spends the 40 coins that open a conversation. Returns the new balance.
+ *
+ * The unlock is written to the local cache on success, because `chat_unlocks`
+ * rows are permanent and every surface that reads the gate — the thread, the
+ * inbox row, the header — should agree without three round trips.
+ */
 export async function unlockChat(conversationId: string): Promise<{ balance: number }> {
   const { data, error } = await supabase.rpc("unlock_chat_with_coins", {
     target_conversation_id: conversationId,
   });
   if (error) throw error;
+
+  const { data: session } = await supabase.auth.getSession();
+  const userId = session.session?.user?.id;
+  if (userId) {
+    await primeUnlockCache(userId, conversationId);
+    // The thread is now permanently writable, so every other arm of the gate is
+    // moot: drop this user's relationship caches so the next read starts clean
+    // rather than carrying a stale "not friends" from before the request was
+    // accepted.
+    await dropCachePrefix(`pending-request:${userId}:`);
+    await dropCachePrefix(`friendship:${userId}:`);
+  }
+
   return { balance: Number(data ?? 0) };
 }
 

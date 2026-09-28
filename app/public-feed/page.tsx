@@ -44,6 +44,7 @@ import {
   type FeedSort,
   type FeedTopic,
 } from "@/lib/feed";
+import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 import {
   FEED_PAGE_SIZE,
   withFeedAuthorIdentity,
@@ -1194,6 +1195,10 @@ export default function PublicFeedPage() {
             topic: draft.topic,
             imagePath: imageUrl,
             imagePreview: draft.image?.preview ?? null,
+            /* Only sent when the composer could offer the choice, so a
+               deployment without the migration receives exactly the request it
+               receives today. */
+            ...(draft.isViewOnce === undefined ? {} : { isViewOnce: draft.isViewOnce }),
             pollOptions: draft.poll,
             /* Verified-only flag; the route re-checks the badge server-side. */
             featured: draft.featured === true,
@@ -1448,6 +1453,12 @@ export default function PublicFeedPage() {
         topic: draft.topic,
         has_image: Boolean(draft.image),
         image_preview: draft.image?.preview ?? null,
+        /* What the server is about to store, so the row the author sees is the
+           row that lands: an ordinary photo draws its public picture right away
+           instead of a locked chip that would only correct itself later. The
+           address is derived from the post id (`ordinaryPhotoUrl`), never
+           carried — see lib/feedPhotoMode.ts. */
+        ...(draft.isViewOnce === undefined ? {} : { photo_view_once: draft.isViewOnce }),
         poll_options: draft.poll,
         is_anonymous: draft.isAnonymous,
         quote_post_id: draft.quotePostId ?? null,
@@ -1772,6 +1783,21 @@ export default function PublicFeedPage() {
     },
     [showToast]
   );
+
+  /**
+   * Opens an ORDINARY photo.
+   *
+   * Deliberately not a branch of `openImage`: that one spends the viewer's
+   * single look, and an ordinary photo has none to spend. This hands the
+   * fullscreen viewer the photo's public address and writes nothing anywhere, so
+   * the same picture can be opened as often as the viewer likes.
+   */
+  const openOrdinaryPhoto = useCallback((postId: string) => {
+    const post = postsRef.current.find((item) => item.id === postId);
+    if (!post || post.photo_view_once !== false) return;
+    vibrate(HAPTIC.tap);
+    setPhotoUrl(ordinaryPhotoUrl(postId));
+  }, []);
 
   const closePhoto = useCallback(() => {
     setPhotoUrl((current) => {
@@ -2184,6 +2210,7 @@ export default function PublicFeedPage() {
       onShare: openShare,
       onVote: vote,
       onOpenImage: openImage,
+      onOpenOrdinaryPhoto: openOrdinaryPhoto,
       onOpenMenu: openMenu,
       onRetryPost: retryPost,
       friendStates,

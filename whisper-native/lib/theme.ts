@@ -361,37 +361,25 @@ export const GRADIENT_START = { x: 0, y: 0.5 };
 export const GRADIENT_END = { x: 1, y: 0.5 };
 
 /**
- * Colored icons share the Start-button ramp; neutral/white icons keep their
- * original ink. Semantic colors remain available to text and surfaces, but
- * don't create a second competing icon palette.
+ * ICONS ARE NEVER GRADIENT — 2026-09-28.
+ *
+ * This function used to answer "is this glyph colourful enough to be worth
+ * re-painting with the brand ramp", and `components/BrandIcon.tsx` used that
+ * answer to alpha-mask *every* accent-coloured glyph in the app with a
+ * cyan → violet ramp: tab icons, feed action rows, sheet rows, notification
+ * chips, settings rows, list affordances. The result was an app whose entire
+ * iconography shimmered, which is not what the website does — the site paints
+ * every icon a single flat colour and reserves the ramp for button fills and
+ * the one active tab underline.
+ *
+ * So the answer is now always no. The ramp lives on BUTTONS (GradientButton,
+ * primary CTAs, the active tab indicator) and nowhere else. The function is
+ * kept exported because it is part of the theme's public surface (the SVG icon
+ * set still asks it, and answers the same way); it simply never classifies
+ * anything as gradient.
  */
-export function isGradientIconColor(color: unknown): boolean {
-  if (typeof color !== "string") return false;
-  const normalized = color.trim().toLowerCase();
-  if (!normalized || normalized === "transparent" || normalized === "black" || normalized === "white") return false;
-
-  const neutralTokens = [
-    COLORS.background, COLORS.backgroundDeep, COLORS.backgroundElevated, COLORS.surface,
-    COLORS.surfaceSolid, COLORS.card, COLORS.elevated, COLORS.border, COLORS.borderStrong,
-    COLORS.hairlineStrong, COLORS.text, COLORS.textSoft, COLORS.muted, COLORS.subtle,
-    COLORS.placeholder, COLORS.contrast, COLORS.brandInk, CHAT.icon, CHAT.iconHover,
-    CHAT.meta, CHAT.bubbleText, CHAT.ctrlText, CHAT.chipText, CHAT.quoteText,
-  ];
-  if (neutralTokens.some((token) => token.trim().toLowerCase() === normalized)) return false;
-
-  const hex = normalized.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/);
-  if (hex) {
-    const digits = hex[1].length === 3 ? [...hex[1]].map((digit) => digit + digit).join("") : hex[1];
-    const [red, green, blue] = [0, 2, 4].map((index) => Number.parseInt(digits.slice(index, index + 2), 16));
-    return red !== green || green !== blue;
-  }
-
-  const rgb = normalized.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
-  if (rgb) return !(rgb[1] === rgb[2] && rgb[2] === rgb[3]);
-
-  // Named/accent strings used by vector-icon props are colorful unless
-  // identified above as neutral; this keeps custom screen tints in sync too.
-  return true;
+export function isGradientIconColor(_color: unknown): boolean {
+  return false;
 }
 
 export let CHAT: ChatColors = DARK.chat;

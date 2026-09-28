@@ -16,6 +16,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "../Avatar";
 import { Poll } from "./Poll";
 import { PhotoWhisper } from "./PhotoWhisper";
+import { isOrdinaryFeedPhoto } from "@/lib/feedCapabilities";
+import { publicFeedPhotoUrl } from "@/lib/feed";
 import { HIGHLIGHT_RADIUS, PostHighlight } from "./PostHighlight";
 import type { FeedImageState } from "@/lib/feedState";
 import { formatCount, timeAgo } from "@/lib/format";
@@ -65,6 +67,7 @@ export function FeedCard({
   onOpenQuote,
   onOpenMenu,
   onShare,
+  onRetryPost,
   saved = null,
   onToggleSave,
   onVote,
@@ -97,6 +100,8 @@ export function FeedCard({
   onOpenQuote?: () => void;
   onOpenMenu?: () => void;
   onShare?: () => void;
+  /** Shown only on the author's own in-flight or refused row. */
+  onRetryPost?: () => void;
   saved?: boolean | null;
   onToggleSave?: () => void;
   onVote?: (index: number) => void;
@@ -208,6 +213,36 @@ export function FeedCard({
 
           <Text style={styles.body}>{post.body}</Text>
 
+          {/* SEND STATE — the web row's own strip, in the same place and with
+              the same words. A clock while the request is in flight, and a real
+              Retry if it was refused. The row stays on screen either way:
+              silently removing something the author watched appear is worse
+              than showing one that did not go through. `post.send_state` is only
+              ever set on the author's own optimistic rows, so no one else can
+              see this. */}
+          {post.send_state ? (
+            <View
+              style={styles.sendState}
+              accessibilityLiveRegion={post.send_state === "failed" ? "assertive" : "polite"}
+            >
+              {post.send_state === "sending" ? (
+                <>
+                  <View style={styles.sendPulse} />
+                  <Text style={styles.sendSending}>Posting…</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.sendFailed}>Couldn&apos;t post</Text>
+                  {onRetryPost ? (
+                    <Pressable onPress={onRetryPost} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry posting">
+                      <Text style={styles.sendRetry}>Retry</Text>
+                    </Pressable>
+                  ) : null}
+                </>
+              )}
+            </View>
+          ) : null}
+
           {quotedPost ? (
             <Pressable
               onPress={onOpenQuote ?? onOpenThreadScreen}
@@ -236,6 +271,9 @@ export function FeedCard({
               state={imageState}
               isAuthor={isMine}
               openUri={openImageUri}
+              /* An ordinary photo's address is derived, never carried — a row
+                 that says "normal" always has somewhere to point. */
+              ordinaryUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id) : null}
               onOpen={onOpenGallery}
             />
           ) : null}
@@ -429,7 +467,12 @@ const makeStyles = () =>
       flexShrink: 0,
     },
     menuSpacer: { marginLeft: "auto", width: 28, height: 28, flexShrink: 0 },
-    body: { color: COLORS.text, fontSize: 15.5, lineHeight: 22, marginTop: 2 },
+    sendState: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 8 },
+  sendPulse: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.purple, opacity: 0.7 },
+  sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
+  sendFailed: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700" },
+  sendRetry: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" },
+  body: { color: COLORS.text, fontSize: 15.5, lineHeight: 22, marginTop: 2 },
     cta: { color: COLORS.purple, fontSize: 13, fontWeight: "800", marginTop: 10 },
     quoteCard: {
       marginTop: 10,

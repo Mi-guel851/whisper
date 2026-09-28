@@ -91,10 +91,40 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   const index = readFileSync(new URL("../app/index.tsx", import.meta.url), "utf8");
   const root = readFileSync(new URL("../app/_layout.tsx", import.meta.url), "utf8");
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
+  const startup = readFileSync(new URL("../lib/startup.ts", import.meta.url), "utf8");
+  const boot = readFileSync(new URL("../components/BootSplash.tsx", import.meta.url), "utf8");
+
   assert.match(index, /Redirect href="\/\(auth\)\/onboarding"/);
-  assert.match(root, /isWelcomeRoute\(segments\) && !welcomeArtLoaded/);
-  assert.match(root, /<FullWindowOverlay>/);
+  assert.match(index, /Redirect href="\/app"/);
+  assert.match(index, /Redirect href="\/complete-profile"/);
+
+  /* THE LAUNCH SURFACE BELONGS TO THE ROOT ALONE.
+     A second splash rendered by the index route is what made a signed-out cold
+     start play the animation twice; the index must therefore never mention it. */
+  assert.doesNotMatch(index, /BootSplash/);
+
+  /* ...and the root must render exactly one, gated by module state rather than
+     by a route, so no navigation, login, modal return or provider remount can
+     replay it (the old structure gated it on `isWelcomeRoute(segments)`). */
+  assert.match(root, /const splashPhase = useSplashPhase\(\)/);
+  assert.match(root, /splashPhase !== "done" && \(\s*<LaunchOverlay/);
+  /* ...and that overlay is an absolute, elevated layer over the navigator —
+     not a flex sibling competing with it for the screen, which is what made the
+     launch art occupy part of the panel instead of all of it. */
   assert.match(root, /const bootOverlayStyles = StyleSheet\.create/);
+  assert.match(root, /zIndex: 1000/);
+  assert.match(root, /elevation: 1000/);
+  assert.match(root, /<BootSplash onComplete=\{onComplete\} \/>/);
+  assert.match(root, /markLaunch\(\)/);
+  assert.match(startup, /MIN_SPLASH_MS = 5_000/);
+  assert.match(startup, /MAX_SPLASH_MS = 9_000/);
+  assert.match(startup, /export function splashCanFinish/);
+
+  /* Full-device-size art: the cover fit is what removes letterboxing bars on
+     tall phones and iPads alike. */
+  assert.match(boot, /resizeMode="cover"/);
+  assert.match(boot, /StyleSheet\.absoluteFill/);
+
   assert.match(welcome, /router\.replace\("\/\(auth\)\/signup"\)/);
   assert.match(welcome, /!visible/);
   assert.match(welcome, /accessibilityRole="button"/);

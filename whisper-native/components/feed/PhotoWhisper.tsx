@@ -26,6 +26,14 @@ import { Spinner } from "@/components/Spinner";
  *
  * The author always sees their own photo and never sees a locked plate — they
  * cannot "spend" their own picture, and asking them to would be nonsense.
+ *
+ * ORDINARY PHOTOS
+ *
+ * A post can also carry an ordinary photo: no look to spend, no lock, visible to
+ * everyone who can see the post. That is the default the composer offers, and it
+ * is a different thing on purpose — a view-once whisper is a promise, so it must
+ * stay the deliberate choice. When `ordinaryUri` is present this renders the
+ * picture plainly and never touches the view-once state machine.
  */
 export function PhotoWhisper({
   preview,
@@ -33,6 +41,7 @@ export function PhotoWhisper({
   isAuthor,
   onOpen,
   openUri,
+  ordinaryUri,
 }: {
   preview: string | null;
   state: FeedImageState;
@@ -40,17 +49,37 @@ export function PhotoWhisper({
   onOpen?: () => void;
   /** The claimed photo, once the route has answered. */
   openUri?: string | null;
+  /**
+   * An ordinary photo's address, when the post has one. Its presence means the
+   * photo is not view-once at all, so none of the lock/spend semantics below
+   * apply.
+   */
+  ordinaryUri?: string | null;
 }) {
   const styles = useStyles(makeStyles);
-  const overlay = useSharedValue(state === "locked" ? 1 : 0);
+  const isOrdinary = Boolean(ordinaryUri);
+  const overlay = useSharedValue(state === "locked" && !isOrdinary ? 1 : 0);
 
   React.useEffect(() => {
-    overlay.value = withTiming(state === "locked" ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) });
-  }, [state, overlay]);
+    overlay.value = withTiming(state === "locked" && !isOrdinary ? 1 : 0, {
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [isOrdinary, state, overlay]);
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlay.value }));
 
-  const showPhoto = state === "spent" && Boolean(openUri);
+  const showPhoto = !isOrdinary && state === "spent" && Boolean(openUri);
+
+  /* Ordinary photos are inert on purpose: there is nothing to claim, so nothing
+     to tap for. The row itself still opens the thread. */
+  if (isOrdinary) {
+    return (
+      <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
+        <Image source={{ uri: ordinaryUri! }} style={styles.preview} contentFit="cover" />
+      </View>
+    );
+  }
 
   return (
     <Pressable
@@ -72,9 +101,7 @@ export function PhotoWhisper({
     >
       {preview ? (
         <Image source={{ uri: preview }} style={styles.preview} contentFit="cover" blurRadius={4} />
-      ) : (
-        <View style={[styles.preview, styles.placeholder]} />
-      )}
+      ) : null}
 
       {showPhoto && (
         <Image source={{ uri: openUri! }} style={[styles.preview, StyleSheet.absoluteFill]} contentFit="contain" />

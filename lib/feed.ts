@@ -36,6 +36,18 @@ export type FeedPost = {
   has_image?: boolean | null;
   /** A ~24px blurred JPEG as a data URI. This is the whole preview. */
   image_preview?: string | null;
+  /**
+   * The photo's mode, as the database stored it.
+   *
+   * `false` — and only `false` — means an ordinary photo: public, permanent,
+   * shown as a picture and served from `/api/feed/photo?post=<id>`. `true` is a
+   * one-look whisper, and `undefined` is a database without the photo-mode
+   * migration, where every photo is still a whisper. Nothing may treat
+   * "absent" as "ordinary": that would publish a secret by omission.
+   */
+  photo_view_once?: boolean | null;
+  /** When the author last corrected the body. Absent on an unedited post. */
+  edited_at?: string | null;
   poll_options?: string[] | null;
   poll_counts?: number[] | null;
 

@@ -233,7 +233,7 @@ export default function CallSessionProvider() {
 
   /* A push tap for a call, delivered while the app's JS is running. */
   useEffect(() => {
-    return subscribeIncomingCallRings((ring) => {
+    return subscribeIncomingCallRings((ring, intent) => {
       showRing(
         {
           conversationId: ring.conversationId,
@@ -248,6 +248,17 @@ export default function CallSessionProvider() {
       /* Reconcile: the payload ring carries no row id, so the row query swaps
          in the durable one the moment it answers. */
       void loadPending();
+
+      /* ANSWER / DECLINE FROM THE SHADE.
+         The decision was made before this screen existed, so it is replayed
+         once the ring is up: one frame of the ring, then the transition the
+         user already chose. Declining works even though the durable row has not
+         loaded — the session refuses on the payload's own ids. */
+      if (intent === "accept") {
+        setTimeout(() => acceptRef.current(), 60);
+      } else if (intent === "decline") {
+        setTimeout(() => declineRef.current(), 60);
+      }
     });
   }, [loadPending, showRing]);
 
@@ -301,6 +312,9 @@ export default function CallSessionProvider() {
   /* Actions                                                           */
   /* ---------------------------------------------------------------- */
 
+  const acceptRef = useRef<() => void>(() => {});
+  const declineRef = useRef<() => void>(() => {});
+
   const accept = useCallback(() => {
     void callSession.accept();
   }, []);
@@ -317,6 +331,11 @@ export default function CallSessionProvider() {
       void supabase.from("notifications").update({ is_read: true }).eq("id", rowId);
     }
   }, [ringRowId, setRingRowState]);
+
+  /* Kept current on every render: the notification subscription below is set up
+     once, and a stale closure there would answer the wrong call. */
+  acceptRef.current = accept;
+  declineRef.current = decline;
 
   const hangUp = useCallback(() => callSession.hangUp("Call ended."), []);
   const toggleMute = useCallback(() => callSession.toggleMute(), []);

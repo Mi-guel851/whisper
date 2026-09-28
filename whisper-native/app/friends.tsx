@@ -49,9 +49,12 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { CARD_SHADOW, COLORS, GLASS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { CARD_SHADOW, COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
+import { NetworkChip } from "@/components/NetworkChip";
+import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { isTransportError, useReconnect } from "@/lib/net";
 
 const PAGE_SIZE = 5;
 const MATCH_PAGE_SIZE = 20;
@@ -66,6 +69,16 @@ type RequestListEntry =
   | { kind: "heading"; id: string; label: string }
   | { kind: "empty"; id: string; title: string; body: string; actionLabel: string };
 type FriendSort = "online" | "recent" | "name";
+
+/** The friends hub's cached bundle — one entry per account, not per tab. */
+type FriendsCache = {
+  friends: FriendRow[];
+  incoming: FriendRequestRow[];
+  outgoing: FriendRequestRow[];
+  related: RelatedUserIds | null;
+  blocked: string[];
+  countryCode: string | null;
+};
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: "discover", label: "Discover", icon: "compass-outline" },
@@ -397,6 +410,22 @@ export default function Friends() {
     [showToast, userId]
   );
 
+  /* OFFLINE-FIRST.
+     The roster and both request queues hydrate from the last successful read,
+     so a friend list opened in a dead zone is still a friend list. Counts on
+     the stat chips come from the same hydrated arrays, which keeps the chips
+     and the lists telling the same story. */
+  const friendsKey = userId ? cacheKey("friends", userId) : null;
+  useCacheHydrate<FriendsCache>(friendsKey, (saved) => {
+    if (saved.friends?.length) setFriends(saved.friends);
+    if (saved.incoming?.length) setIncoming(saved.incoming);
+    if (saved.outgoing?.length) setOutgoing(saved.outgoing);
+    if (saved.related) setRelated(saved.related);
+    if (saved.blocked?.length) setMyBlocked(saved.blocked);
+    if (saved.countryCode) setMyCountryCode(saved.countryCode);
+    setLoading(false);
+  });
+
   const refreshAll = useCallback(async () => {
     if (!userId) return;
     try {
@@ -411,14 +440,35 @@ export default function Friends() {
       setOutgoing(requests.outgoing);
       setRelated(relatedIds);
       setMyCountryCode(countryCode);
-      setMyBlocked([...(await fetchBlockedIds(userId))]);
+      const blocked = [...(await fetchBlockedIds(userId))];
+      setMyBlocked(blocked);
       await loadPeople(discoverPage, relatedIds);
+      if (friendsKey) {
+        void writeCache<FriendsCache>(friendsKey, {
+          friends: friendRows,
+          incoming: requests.incoming,
+          outgoing: requests.outgoing,
+          related: relatedIds,
+          blocked,
+          countryCode,
+        });
+      }
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Could not load friends.", { variant: "error" });
+      /* Keep whatever is on screen. Only a first load with nothing cached — or
+         a genuine server refusal — is worth a toast. */
+      if (friends.length === 0 && incoming.length === 0 && !isTransportError(error)) {
+        showToast(error instanceof Error ? error.message : "Could not load friends.", { variant: "error" });
+      }
     } finally {
       setLoading(false);
     }
-  }, [discoverPage, loadPeople, showToast, userId]);
+  }, [discoverPage, friendsKey, friends.length, incoming.length, loadPeople, showToast, userId]);
+
+  useReconnect(
+    useCallback(() => {
+      void refreshAll();
+    }, [refreshAll])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -711,6 +761,7 @@ export default function Friends() {
             }}
           />
           <View style={styles.heroTopSpacer} />
+          <NetworkChip style={styles.heroChip} />
           <Pressable
             onPress={() => {
               vibrate();
@@ -779,11 +830,22 @@ export default function Friends() {
       </View>
 
       <View style={styles.controlDeck}>
+        {/* The deck is one glass surface at the app's shared `subtle` level.
+            It used to hardcode a 0.82 white fill over its blur, which read as a
+            painted white slab in light mode — the same wash the screenshots
+            caught — and a 0.72 near-black one in dark mode. The level's own
+            alpha is the recipe; it is translucent in both themes. */}
         <BlurView
-          intensity={52}
+          intensity={GLASS_LEVELS.subtle.blurIntensity}
           tint={GLASS.tint}
           experimentalBlurMethod={BLUR_METHOD}
-          style={[StyleSheet.absoluteFill, { backgroundColor: GLASS.tint === "dark" ? "rgba(16,16,22,0.72)" : "rgba(255,255,255,0.82)" }]}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor:
+                GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
+            },
+          ]}
         />
         <SearchField
           value={tab === "friends" ? friendQuery : searchQuery}
@@ -1814,6 +1876,7 @@ const makeStyles = () => {
     paddingTop: 4,
     paddingBottom: 2,
   },
+  heroChip: { marginRight: 2 },
   heroGlowLeft: {
     position: "absolute",
     left: -82,

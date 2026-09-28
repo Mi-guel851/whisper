@@ -30,6 +30,8 @@ import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
 import { UNLOCK_CHAT_COST } from "@/lib/coins";
 import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
+import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
@@ -39,6 +41,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { isTransportError, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 
@@ -86,6 +89,15 @@ function splitHandle(name: string): [string, string | null] {
   return match ? [match[1], match[2]] : [name, null];
 }
 
+/** The inbox's cached bundle — everything one refresh produces. */
+type InboxCache = {
+  rows: ConversationRow[];
+  previews: Record<string, DirectMessage>;
+  unread: Record<string, number>;
+  locked: string[];
+  friendIds: string[];
+};
+
 type MenuAnchor = { x: number; y: number };
 
 type BlockPrompt = {
@@ -123,6 +135,22 @@ export default function Dms() {
     clearUnread,
   } = useChatListActions(userId);
 
+  /* OFFLINE-FIRST.
+     The inbox is the screen people open on a train, so it paints from disk
+     before the radio is asked anything: rows, previews, unread counts and the
+     paid-unlock set come back exactly as the last successful refresh left
+     them. A failed refresh then changes nothing on screen — the list stays,
+     the chip in the header says why, and the next reconnect re-runs this. */
+  const inboxKey = userId ? cacheKey("inbox", userId) : null;
+  useCacheHydrate<InboxCache>(inboxKey, (saved) => {
+    if (saved.rows.length > 0) setRows(saved.rows);
+    setPreviews(saved.previews ?? {});
+    setUnread(saved.unread ?? {});
+    if (saved.locked) setLocked(new Set(saved.locked));
+    if (saved.friendIds) setFriendIds(saved.friendIds);
+    setLoading(false);
+  });
+
   const load = useCallback(async () => {
     if (!userId) return;
     try {
@@ -139,6 +167,10 @@ export default function Dms() {
       ]);
       setPreviews(previewMap);
       setUnread(unreadMap);
+
+      /* Persist AFTER the second read, not the first: the bundle the inbox
+         hydrates from has to contain the previews and the unread counts, or a
+         cold offline launch would show rows with no last-message line. */
 
       /* One read of `friends` answers both questions the screen has: which faces
          belong in the strip, and which conversations are still behind the coin
@@ -159,8 +191,23 @@ export default function Dms() {
         gated.add(conversation.id);
       }
       setLocked(gated);
-    } catch {
-      showToast("Couldn't load conversations.", { variant: "error" });
+      if (inboxKey) {
+        void writeCache<InboxCache>(inboxKey, {
+          rows: conversations,
+          previews: previewMap,
+          unread: unreadMap,
+          locked: [...gated],
+          friendIds: roster,
+        });
+      }
+    } catch (error) {
+      /* A transport failure is not an error state for this screen any more:
+         the cached rows are already on screen and the header chip explains the
+         situation. Only a genuine server refusal — which the cache cannot
+         paper over — still raises a toast. */
+      if (rows.length === 0 && !isTransportError(error)) {
+        showToast("Couldn't load conversations.", { variant: "error" });
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -170,6 +217,15 @@ export default function Dms() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /* A reconnect re-runs the whole load rather than only the previews: the
+     unread counts and the unlock set can both have moved while the radio was
+     down, and one bundled refresh is cheaper than three targeted ones. */
+  useReconnect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   useEffect(() => {
     if (!userId) return;
@@ -365,6 +421,7 @@ export default function Dms() {
                     Your anonymous conversations
                   </Text>
                 </View>
+                <NetworkChip />
               </View>
 
               {/* 2. SEARCH BAR */}

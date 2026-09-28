@@ -25,20 +25,51 @@ test("the native brand ramp matches the welcome Start button everywhere", async 
   assert.match(theme, /BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT/);
 });
 
-test("shared controls and both native icon systems use the shared ramp", async () => {
-  const [button, authButton, brandIcon, lucide] = await Promise.all([
+/**
+ * THE 2026-09-28 POLICY: THE RAMP IS FOR CONTROLS, NOT FOR ICONOGRAPHY.
+ *
+ * This test used to assert the opposite — that `BrandIcon` masked every coloured
+ * glyph with the brand ramp and that the SVG icon set did the same. That is what
+ * made the whole app shimmer, and it is what the product owner asked to be
+ * removed: gradient belongs on buttons, and on a nav item while it is actually
+ * focused or pressed. Icons are flat.
+ *
+ * The assertions below are therefore two-sided on purpose: the ramp must still
+ * exist on the controls that own it, and must NOT be applied automatically to an
+ * icon or an SVG glyph.
+ */
+test("the ramp is reserved for controls, and icons stay flat", async () => {
+  const [button, authButton, brandIcon, lucide, tabBar] = await Promise.all([
     source("components/GradientButton.tsx"),
     source("components/ui/AuthButton.tsx"),
     source("components/BrandIcon.tsx"),
     source("components/icons/Lucide.tsx"),
+    source("app/(tabs)/_layout.tsx"),
   ]);
+
+  // Controls still carry the brand ramp.
   assert.match(button, /colors=\{GRADIENT_COLORS\}/);
   assert.match(authButton, /GRADIENT_COLORS/);
-  assert.match(brandIcon, /isGradientIconColor/);
+
+  // Icons do not, unless a call site explicitly opts in for a glyph that sits
+  // on a branded button.
+  assert.match(brandIcon, /gradient = false/);
+  assert.match(brandIcon, /if \(!gradient\)/);
+  assert.doesNotMatch(brandIcon, /isGradientIconColor\(color\)/);
+
+  // The one legitimate mask lives behind that opt-in.
   assert.match(brandIcon, /<MaskedView/);
-  assert.match(brandIcon, /colors=\{GRADIENT_COLORS\}/);
-  assert.match(lucide, /isGradientIconColor/);
-  assert.match(lucide, /BRAND_GRADIENT\[2\]/);
+
+  // SVG iconography asks the theme's classifier and paints flat, because the
+  // classifier answers "no" for every colour.
+  assert.match(lucide, /const branded = isGradientIconColor\(color\)/);
+
+  // ...and the theme answers "no" to every colour, so `branded` is always false.
+  const theme = await source("lib/theme.ts");
+  assert.match(theme, /export function isGradientIconColor\(_color: unknown\): boolean \{\s*return false;\s*\}/);
+
+  // A focused tab item is the one place a glyph may take the ramp.
+  assert.match(tabBar, /colors=\{GRADIENT_COLORS\}/);
 });
 
 test("native screens cannot bypass the shared Ionicons treatment", async () => {

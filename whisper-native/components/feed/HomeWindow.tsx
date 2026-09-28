@@ -69,6 +69,17 @@ export function HomeWindow({
     progress.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
+    /* THE WATCHDOG — same rule as `lib/popupAnim.ts`.
+       Unmounting was only ever triggered by the animation's completion
+       callback, so an interrupted close (a theme change recreating the shared
+       value, a parent re-render flipping `visible` twice in a frame, the app
+       being backgrounded mid-fade) left this window mounted at a partial
+       opacity over the feed with its scrim still up and nothing left to
+       dismiss it. That is the stuck translucent layer. The timeout is a
+       guarantee, not the mechanism: it lands a couple of frames after the real
+       fade would have finished, so a healthy close is still animated. */
+    const watchdog = setTimeout(() => setMounted(false), 140 + 160);
+    return () => clearTimeout(watchdog);
   }, [visible, progress]);
 
   useEffect(() => {

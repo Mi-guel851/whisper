@@ -7,6 +7,7 @@ import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BackHandler,
   Modal,
   Pressable,
   ScrollView,
@@ -181,7 +182,7 @@ export default function ShareMessageCard({
       setStatus(message);
       showToast(message, { variant: "error" });
     } finally {
-      setBusy(null);
+      if (aliveRef.current) setBusy(null);
     }
   };
 
@@ -199,7 +200,7 @@ export default function ShareMessageCard({
       setStatus(message);
       showToast(message, { variant: "error" });
     } finally {
-      setBusy(null);
+      if (aliveRef.current) setBusy(null);
     }
   };
 
@@ -224,7 +225,7 @@ export default function ShareMessageCard({
         setStatus("Couldn't open the share sheet. Try saving the card instead.");
       }
     } finally {
-      setBusy(null);
+      if (aliveRef.current) setBusy(null);
     }
   };
 
@@ -235,16 +236,60 @@ export default function ShareMessageCard({
   const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  /* THE CLOSE MUST NOT CRASH, AND MUST NOT STRAND.
+     Two failure modes were reported on this card, and both live in this hook:
+
+       1. A close that never completes. The parent unmounts this component when
+          `onClose` fires, and `onClose` only fired from the animation's own
+          completion callback — so any interruption (a capture still in flight,
+          the app backgrounded between the tap and the frame, a shared value
+          torn down by a remount) left the modal on screen forever, over
+          whatever the user had been looking at.
+       2. A close that fires late. If the parent has *already* unmounted this
+          component — a navigation, a session change, a back gesture — calling
+          `onClose` again is a state update on a dead tree. On a release build
+          that is the crash the report describes.
+
+     So: `aliveRef` makes the callbacks inert after unmount, and the watchdog
+     guarantees the parent is always told to close exactly once.
+     */
+  const aliveRef = useRef(true);
   useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+  const announceClose = useCallback(() => {
+    if (!aliveRef.current) return;
+    onCloseRef.current();
+  }, []);
+
+  useEffect(() => {
+    if (!aliveRef.current) return;
     progress.value = withTiming(1, { duration: POPUP_OPEN_MS, easing: Easing.out(Easing.cubic) });
   }, [progress]);
+
   const requestClose = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
     progress.value = withTiming(0, { duration: POPUP_CLOSE_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(() => onCloseRef.current())();
+      if (finished) runOnJS(announceClose)();
     });
-  }, [progress]);
+    /* The guarantee. Slightly later than the fade would have been, so a healthy
+       close is still animation-driven. */
+    setTimeout(() => runOnJS(announceClose)(), POPUP_CLOSE_MS + 160);
+  }, [announceClose, progress]);
+
+  /* The card owns the screen while it is up; the hardware back button must
+     dismiss it rather than popping the screen underneath. */
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      requestClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [requestClose]);
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const popStyle = useAnimatedStyle(() => ({
     opacity: progress.value,

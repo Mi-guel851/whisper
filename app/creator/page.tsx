@@ -287,6 +287,9 @@ export default function CreatorPage() {
       onShare: () => {},
       onVote: () => {},
       onOpenImage: () => {},
+      /* A creator's own ordinary photos are public, so the Creator page has
+         nothing to claim — it simply has nowhere to open one yet. */
+      onOpenOrdinaryPhoto: () => {},
       onOpenMenu: () => {},
     }),
     [userId, reducedMotion]
