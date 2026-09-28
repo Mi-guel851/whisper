@@ -259,6 +259,27 @@ test("no stray image sits in the project root, and the EAS upload would refuse o
   }
 });
 
+test("no downloaded or built artifact sits in the project root", () => {
+  const rootFiles = readdirSync(new URL("./", root), { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
+
+  /* The image test above only guards pictures. A pip wheel downloaded for
+     `scripts/build-app-icon.py` was committed at this root — the same mistake in
+     a different extension, and one the APK verifier would never have looked at,
+     because it only knows about images. Anything downloaded or produced, and
+     never authored, is refused here by extension. */
+  const artifacts = rootFiles.filter((name) => /\.(whl|tar\.gz|tgz|zip|apk|aab|ipa|jar|aar)$/i.test(name));
+  assert.deepEqual(artifacts, [], `downloads and build outputs do not belong in the project root: ${artifacts.join(", ")}`);
+
+  const gitignore = readFileSync(new URL(".gitignore", root), "utf8");
+  const easignore = readFileSync(new URL(".easignore", root), "utf8");
+  for (const pattern of ["*.whl", "*.zip", "*.apk"]) {
+    assert.ok(gitignore.includes(pattern), `.gitignore must refuse ${pattern} in the project root`);
+    assert.ok(easignore.includes(pattern), `.easignore must refuse ${pattern} so a download can never reach a build`);
+  }
+});
+
 test("the verifier's stowaway check covers source art that is not named img_*", () => {
   const verifier = readFileSync(new URL("scripts/verify-apk.mjs", root), "utf8");
   /* The original pattern only matched `img_2026…`; a download named with its own

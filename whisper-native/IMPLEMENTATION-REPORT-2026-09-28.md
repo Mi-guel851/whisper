@@ -14,7 +14,7 @@ Verification run at the end of this pass:
 | Check | Command | Result |
 | --- | --- | --- |
 | Native TypeScript | `npx tsc --noEmit` (in `whisper-native/`) | **exit 0, no diagnostics** |
-| Native unit / static tests | `npm test` | **48/48 pass** (42 before the RPC contract suite below) |
+| Native unit / static tests | `npm test` | **49/49 pass** (42 before the two suites added in the latest batch) |
 | Web TypeScript | `tsc --noEmit -p tsconfig.json` | **exit 0, no diagnostics** |
 | Web production build | `npx next build` (full install, placeholder env) | **exit 0 — every route compiled, including the new `GET /api/feed/photo`** |
 | Web static suites | the 25 suites in the root `npm test` chain, run individually with dependencies installed | **22 pass, 5 fail — every failure reproduces identically on `origin/main` in a clean worktree** (see *Web suite status*) |
@@ -532,6 +532,22 @@ than an error.
 `anonymous_sender_reveals` row, the location/time/device panel filled from
 `whisper_hints_for`. There is no emulator here, so this is the code path plus the
 contract test, not a spent coin.
+
+### A downloaded wheel was sitting in the project root, committed
+
+Housekeeping found while re-checking this batch: `pillow-12.3.0-…whl`, 6.9 MB,
+downloaded to `whisper-native/` while generating the launcher art and committed
+in the first batch. It is not a source of anything — the icon script uses the
+interpreter's own PIL — but it was in the PR and inside the EAS upload set,
+because the existing root guard (`tests/app-icon.test.mjs`) only looked at
+*images*, and a wheel is not one.
+
+* Removed from the branch and from disk.
+* `whisper-native/.gitignore` and `.easignore` now refuse `*.whl`, `*.tar.gz`,
+  `*.tgz`, `*.zip`, `*.apk`, `*.aab`, `*.ipa`, `*.jar`, `*.aar` — downloads and
+  build outputs, never authored sources.
+* The root guard now refuses those extensions too, and asserts both ignore files
+  keep refusing them, so the next download cannot repeat this quietly.
 
 ### Activity — Whispers and Alerts, as two inboxes in one page
 

@@ -24,6 +24,19 @@ node_modules
 .expo
 .git
 
+# Downloads and build outputs — a wheel for a helper script, an APK pulled off
+# a device, a zip of assets. None of them are build inputs, and one of them (a
+# pip wheel) was committed by mistake; this is the belt to .gitignore's braces.
+*.whl
+*.tar.gz
+*.tgz
+*.zip
+*.apk
+*.aab
+*.ipa
+*.jar
+*.aar
+
 # Machine-specific or generated
 android/build
 android/.gradle
