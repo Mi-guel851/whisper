@@ -1,0 +1,53 @@
+/* Wallet reference layout. Isolated from the shared glass/card overrides. */
+.coins-page { --wallet-bg: #100d20; --wallet-card: #211b34; --wallet-ink: #f7f4ff; --wallet-muted: #b6adc9; --wallet-accent: #b7a0ff; background: var(--wallet-bg); color: var(--wallet-ink); }
+:root[data-theme="light"] .coins-page { --wallet-bg: #f1edff; --wallet-card: #fff; --wallet-ink: #191427; --wallet-muted: #70677f; --wallet-accent: #7546cf; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="light"]) .coins-page { --wallet-bg: #f1edff; --wallet-card: #fff; --wallet-ink: #191427; --wallet-muted: #70677f; --wallet-accent: #7546cf; } }
+.coins-shell { width: 100%; max-width: 460px; margin: auto; padding: 16px 16px 24px; }
+.coins-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; }
+.coins-header h1 { font-size: 20px; font-weight: 750; letter-spacing: -.3px; }
+.coins-icon-button { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 15px; background: color-mix(in srgb, var(--wallet-accent) 10%, transparent); color: var(--wallet-accent); }
+.coins-icon-button:first-child { border-radius: 50%; color: var(--wallet-muted); }
+.coins-hero { padding: 26px; border-radius: 32px; background: radial-gradient(ellipse at 83% 24%, #6330a5 0%, transparent 48%), radial-gradient(ellipse at 12% 95%, #334d87 0%, transparent 38%), linear-gradient(130deg,#240c46,#29134e 65%,#0b203e); color: #fff; box-shadow: 0 8px 22px #5724a42b; }
+.coins-eyebrow { display: inline-flex; align-items: center; gap: 5px; padding: 3px 12px; border: 1px solid #ffffff30; border-radius: 99px; background: #ffffff12; color: #e0d2ef; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.coins-balance-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 22px; }
+.coins-balance-copy { min-width: 0; }
+.coins-balance-label { font-size: 11px; color: #cabada; text-transform: uppercase; letter-spacing: 1px; }
+.coins-balance { font-size: clamp(28px,8vw,42px); font-weight: 800; line-height: 1.2; letter-spacing: -1.2px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.coins-balance-unit { color: #c4b5d6; font-size: 13px; margin-top: 3px; }
+.coins-gold { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #fff3a1; background: linear-gradient(135deg,#ffde46,#efae00); border: 2px solid #f6d454; box-shadow: inset 0 0 0 3px #edb913; }
+.coins-gold-hero { width: 72px; height: 72px; flex-shrink: 0; box-shadow: 0 0 28px #ffbd2050; border: 0; }
+.coins-gold-hero svg { width: 38px; height: 38px; border: 1px solid #ffe889; border-radius: 50%; padding: 5px; }
+.coins-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.coins-actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 15px; font-size: 13px; font-weight: 700; }
+.coins-copy-action { border: 1px solid #ffffff30; background: #ffffff16; color: #eee8ff; }
+.coins-page .coins-gradient { background: linear-gradient(110deg,#21c6df,#a14ff4); color: #fff; box-shadow: 0 5px 12px #834ee536; }
+.coins-page button:disabled { opacity: .5; cursor: not-allowed; }
+.coins-page button:focus-visible, .coins-history-row:focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 3px; }
+.coins-address { display: flex; align-items: center; gap: 12px; background: var(--wallet-card); padding: 14px 16px; border-radius: 20px; margin-top: 16px; }
+.coins-link { display: grid; place-items: center; height: 44px; width: 44px; flex-shrink: 0; border: 1px solid #ac87e64a; background: color-mix(in srgb,var(--wallet-accent) 12%,transparent); color: var(--wallet-accent); border-radius: 14px; }
+.coins-address-copy { flex: 1; min-width: 0; }
+.coins-address-copy p { text-transform: uppercase; font-size: 10px; letter-spacing: 1px; color: var(--wallet-muted); }
+.coins-address-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.coins-address button { min-height: 44px; padding: 0 12px; border-radius: 12px; background: color-mix(in srgb,var(--wallet-accent) 9%,transparent); color: var(--wallet-accent); border: 1px solid #ac87e64a; font-size: 12px; font-weight: 700; }
+.coins-buy { margin-top: 24px; }
+.coins-section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 8px; }
+.coins-section-heading h2 { display: flex; align-items: center; gap: 7px; font-size: 18px; font-weight: 700; }
+.coins-section-heading svg { color: #29b5d5; }
+.coins-section-heading > span { font-size: 12px; color: var(--wallet-accent); font-weight: 600; }
+.coins-packages { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.coins-package { position: relative; overflow: hidden; padding: 22px 16px 18px; border-radius: 26px; text-align: center; background: var(--wallet-card); box-shadow: 0 4px 16px #5324950a; border: 1px solid #af8bde12; }
+.coins-package::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg,#24c9df,#aa59ef); }
+.coins-package.is-popular { background: linear-gradient(150deg,#ad73ee09,#40c4e50b),var(--wallet-card); border-color: #b899f044; }
+.coins-popular { position: absolute; top: 12px; right: 0; display: flex; align-items: center; gap: 3px; border-radius: 12px 0 0 12px; background: linear-gradient(90deg,#2ec5df,#a353ef); color: #fff; padding: 3px 7px; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
+.coins-package-amount { font-size: 30px; line-height: 1.1; font-weight: 800; margin-top: 10px; letter-spacing: -.7px; }
+.coins-package-unit { color: var(--wallet-muted); font-size: 11px; text-transform: uppercase; margin-top: 3px; }
+.coins-price { color: var(--wallet-accent); font-size: 15px; font-weight: 750; margin-top: 8px; min-height: 22px; }
+.coins-buy-button { width: 100%; min-height: 44px; margin-top: 12px; border-radius: 13px; font-size: 14px; font-weight: 700; }
+.coins-charge-note { color: var(--wallet-muted); font-size: 11px; text-align: center; margin: 12px 4px 0; }
+.coins-history { margin-top: 20px; scroll-margin-top: 20px; }
+.coins-history-icon { color: #d7a559; }
+.coins-history-row { background: var(--wallet-card); min-height: 72px; color: var(--wallet-ink); }
+.coins-history-row:hover { background: color-mix(in srgb,var(--wallet-card) 95%,var(--wallet-accent)); }
+.coins-history-row .text-gray-500 { color: var(--wallet-muted); font-size: 11px; }
+.coins-credit { color: #159b6c; }
+.coins-debit { color: #e15063; }
