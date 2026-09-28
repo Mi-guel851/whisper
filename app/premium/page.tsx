@@ -1,12 +1,13 @@
 "use client";
 
-import WhisperCoinIcon from "@/components/WhisperCoinIcon";
+import "./coins.css";
+import { copyText } from "@/lib/clipboard";
 import Script from "next/script";
 import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Coins, Gem, Sparkles, Loader2, ShieldCheck, Gift, ChevronRight } from "lucide-react";
+import { Landmark, Gem, Sparkles, Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Receipt, Copy, Send, Link2, Flame } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_PACKAGES, CoinPackage } from "@/lib/coins";
 import { isAdminEmail } from "@/lib/admin/emails";
@@ -19,11 +20,9 @@ import {
   receiptFromTransaction,
 } from "@/lib/wallet";
 import BottomNavigation from "@/components/BottomNavigation";
-import BackButton from "@/components/BackButton";
 import GlassPanel from "@/components/GlassPanel";
 import { useToast } from "@/components/ToastProvider";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
-import WalletAddressCard from "@/components/wallet/WalletAddressCard";
 import TransferCoinsModal from "@/components/wallet/TransferCoinsModal";
 import WalletReceiptModal from "@/components/wallet/WalletReceiptModal";
 import TransactionHistory, {
@@ -170,6 +169,17 @@ export default function PremiumPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
+  const copyAddress = async () => {
+    if (!walletAddress) return;
+    if (!await copyText(walletAddress)) { showToast("Could not copy your address. Please try again."); return; }
+    setCopied(true);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(false), 2000);
+  };
 
   const [transferOpen, setTransferOpen] = useState(false);
   const [receipt, setReceipt] = useState<WalletReceipt | null>(null);
@@ -517,7 +527,7 @@ export default function PremiumPage() {
             if (outcome.kind === "credited") {
               try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
               setBalance(outcome.balance);
-              showToast(`🎉 ${outcome.coins || pkg.coins} Whisper Coins added to your wallet!`);
+              showToast(`${outcome.coins || pkg.coins} Whisper Coins added to your wallet!`);
               setVisibleCount(HISTORY_PAGE_SIZE);
               await refresh(userId);
             } else if (outcome.kind === "pending") {
@@ -576,7 +586,7 @@ export default function PremiumPage() {
         if (outcome.kind === "credited") {
           try { sessionStorage.removeItem(PENDING_PAYMENT_KEY); } catch {}
           setBalance(outcome.balance);
-          showToast(`🎉 ${outcome.coins || pending.coins} Whisper Coins added to your wallet!`);
+          showToast(`${outcome.coins || pending.coins} Whisper Coins added to your wallet!`);
           setVisibleCount(HISTORY_PAGE_SIZE);
           await refresh(userId);
         } else if (outcome.kind === "rejected") {
@@ -617,53 +627,35 @@ export default function PremiumPage() {
   }
 
   return (
-    <main className="relative min-h-screen w-full overflow-x-clip theme-bg-gradient pb-32 text-white">
+    <main className="coins-page relative min-h-screen w-full overflow-x-clip pb-32">
       {/* The one route that calls `window.PaystackPop`, so the one route that
           loads it. `lazyOnload` keeps it off the critical path — the SDK is only
           needed once the user picks a package, which is several taps away, and
           `buyCoins` already guards on `!window.PaystackPop` with a toast. */}
       <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />
 
-      <div className="pointer-events-none absolute -top-24 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-purple-500/20 blur-[110px]" />
-      <div className="pointer-events-none absolute right-[-80px] top-48 h-72 w-72 rounded-full bg-pink-500/20 blur-[110px]" />
-
-      <div className="relative mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
-        <BackButton />
-
-        <motion.section initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
-          <GlassPanel className="max-w-full overflow-hidden rounded-[2rem] p-6 shadow-2xl shadow-purple-600/10">
-            <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="eyebrow mb-3 inline-flex items-center gap-2 rounded-full border border-purple-400/30 bg-purple-400/10 px-3 py-1 tracking-[0.25em] text-purple-300"><Sparkles size={14} /> Premium Wallet</p>
-                <h1 className="page-title flex items-center gap-3">
-                  <WhisperCoinIcon size={36} />
-                  Whisper Coins
-                </h1>
-                <p className="page-subtitle mt-3 max-w-xl">Buy coins for whisper hints, image sends, and one-time inbox chat access from one premium wallet.</p>
-              </div>
-              <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 4, repeat: Infinity }}>
-                <GlassPanel strong className="rounded-[2rem] p-6 text-center">
-                  <Coins className="mx-auto mb-3 h-14 w-14 text-yellow-200 drop-shadow-[0_0_18px_rgba(253,224,71,.65)]" />
-                  <div className="stat-value"><AnimatedBalance value={balance} /></div>
-                  <p className="eyebrow mt-1 tracking-[0.2em] text-yellow-100/80">Current balance</p>
-                </GlassPanel>
-              </motion.div>
-            </div>
-          </GlassPanel>
-        </motion.section>
-
-        <motion.section
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.06 }}
-          className="mt-6"
-        >
-          <WalletAddressCard
-            address={walletAddress}
-            loading={loading}
-            onTransfer={() => setTransferOpen(true)}
-          />
-        </motion.section>
+      <div className="coins-shell">
+        <header className="coins-header">
+          <button className="coins-icon-button" aria-label="Go back" onClick={() => router.back()}><ChevronLeft size={20} /></button>
+          <h1>Whisper Coins</h1>
+          <button className="coins-icon-button" aria-label="View wallet history" onClick={() => document.getElementById("wallet-history")?.scrollIntoView({ behavior: "smooth" })}><Receipt size={20} /></button>
+        </header>
+        <section className="coins-hero" aria-label="Premium wallet">
+          <p className="coins-eyebrow"><Sparkles size={12} /> Premium Wallet</p>
+          <div className="coins-balance-row">
+            <div className="coins-balance-copy"><p className="coins-balance-label">Current balance</p><div className="coins-balance"><AnimatedBalance value={balance} /></div><p className="coins-balance-unit">Whisper Coins</p></div>
+            <span className="coins-gold coins-gold-hero"><Landmark /></span>
+          </div>
+          <div className="coins-actions">
+            <button className="coins-copy-action" disabled={!walletAddress} onClick={() => void copyAddress()}><Copy size={15} />{copied ? "Copied" : "Copy Address"}</button>
+            <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)}><Send size={15} />Transfer</button>
+          </div>
+        </section>
+        <section className="coins-address" aria-label="Wallet address">
+          <span className="coins-link"><Link2 size={23} /></span>
+          <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
+          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy wallet address" aria-live="polite">{copied ? "Copied" : "Copy"}</button>
+        </section>
 
         {/* Admin-only shortcut to grant coins. Hidden from everyone else. */}
         {isAdmin && (
@@ -693,45 +685,23 @@ export default function PremiumPage() {
           </motion.section>
         )}
 
-        <section className="mt-8">
-          <h2 className="section-title mb-4 flex items-center gap-2"><Gem className="text-cyan-400" /> Buy Coins</h2>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="coins-buy">
+          <div className="coins-section-heading"><h2><Gem size={20} /> Buy Coins</h2><span>Via Paystack</span></div>
+          <div className="coins-packages">
             {COIN_PACKAGES.map((pkg) => (
-              <motion.div
-                key={pkg.coins}
-                whileHover={{ y: -6, scale: 1.01 }}
-                className="relative min-w-0"
-              >
-                <GlassPanel className="overflow-hidden rounded-3xl p-6 text-center">
-                  {pkg.popular && (
-                    <span className="absolute right-4 top-4 rounded-full bg-gradient-to-r from-cyan-400 to-purple-400 px-3 py-1 text-[10px] font-black text-black">
-                      MOST POPULAR
-                    </span>
-                  )}
-                  <Coins className="mx-auto mb-4 h-10 w-10 text-yellow-200" />
-                  <p className="stat-value">{pkg.coins.toLocaleString()}</p>
-                  <p className="text-sm text-gray-300">Whisper Coins</p>
-                  <p className="mt-3 text-lg font-black text-cyan-400">
-                    {ratesLoading ? <Loader2 size={16} className="mx-auto animate-spin" /> : localPriceFor(pkg)}
-                  </p>
-                  <button
-                    onClick={(event) => buyCoins(pkg, event.timeStamp)}
-                    disabled={busy === `buy-${pkg.coins}` || ratesLoading}
-                    className="mt-5 w-full rounded-2xl bg-gradient-to-r from-cyan-400 via-purple-300 to-purple-600 px-4 py-3 text-base font-black text-black shadow-lg shadow-cyan-500/20 transition active:scale-95 disabled:opacity-60"
-                  >
-                    {busy === `buy-${pkg.coins}` ? "Processing..." : "Buy"}
-                  </button>
-                </GlassPanel>
-              </motion.div>
+              <div key={pkg.coins} className={`coins-package ${pkg.popular ? "is-popular" : ""}`}>
+                {pkg.popular && <span className="coins-popular"><Flame size={11} /> Popular</span>}
+                <span className="coins-gold"><Landmark size={24} /></span>
+                <p className="coins-package-amount">{pkg.coins.toLocaleString()}</p>
+                <p className="coins-package-unit">Coins</p>
+                <p className="coins-price">{ratesLoading ? <Loader2 size={16} className="mx-auto animate-spin" /> : localPriceFor(pkg)}</p>
+                <button onClick={(event) => buyCoins(pkg, event.timeStamp)} disabled={busy !== null || ratesLoading} className="coins-gradient coins-buy-button" aria-label={`Buy ${pkg.coins} Whisper Coins`}>{busy === `buy-${pkg.coins}` ? "Processing…" : "Buy"}</button>
+              </div>
             ))}
           </div>
-          <p className="mt-3 text-center text-xs text-gray-500">
-            Charged securely via Paystack — your card network converts automatically, so the amount shown is your local equivalent.
-          </p>
+          <p className="coins-charge-note">Charged securely via Paystack — your card network converts automatically.</p>
         </section>
-
-        <div className="mt-8">
+        <div id="wallet-history" className="coins-history">
           <TransactionHistory
             transactions={transactions}
             visibleCount={visibleCount}

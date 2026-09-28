@@ -13,10 +13,10 @@ import {
   Receipt,
   ShoppingBag,
   Undo2,
-  WalletCards,
+  Lightbulb,
+  Globe,
 } from "lucide-react";
 import { staggerItem, tween } from "@/lib/motion";
-import GlassPanel from "@/components/GlassPanel";
 import type { CoinTransaction } from "@/lib/wallet";
 
 type TransactionHistoryProps = {
@@ -63,6 +63,8 @@ const typeIcon: Record<string, typeof Receipt> = {
 };
 
 function iconFor(tx: CoinTransaction) {
+  if (/hint/i.test(tx.description ?? "")) return Lightbulb;
+  if (/public.*post|feed/i.test(tx.description ?? "")) return Globe;
   return typeIcon[tx.transaction_type] ?? Receipt;
 }
 
@@ -86,10 +88,10 @@ export default function TransactionHistory({
   const showButton = canExpand || expanded;
 
   return (
-    <GlassPanel className="rounded-3xl p-5">
+    <section className="wallet-history-list">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-xl font-black">
-          <WalletCards className="text-purple-300" /> Wallet History
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <Receipt className="coins-history-icon" size={20} /> Wallet History
         </h2>
         {transactions.length > 0 && (
           <span
@@ -143,7 +145,7 @@ export default function TransactionHistory({
                         onOpenReceipt(tx);
                       }
                     }}
-                    className="flex cursor-pointer items-center gap-3 rounded-2xl bg-white/[0.05] p-3 transition-colors hover:bg-white/[0.08]"
+                    className="coins-history-row flex cursor-pointer items-center gap-3 rounded-2xl p-3 transition-colors"
                   >
                     <span
                       className="grid h-9 w-9 flex-none place-items-center rounded-xl"
@@ -168,7 +170,7 @@ export default function TransactionHistory({
 
                     <span
                       className={`flex-none font-black tabular-nums ${
-                        credit ? "text-emerald-300" : "text-pink-300"
+                        credit ? "coins-credit" : "coins-debit"
                       }`}
                     >
                       {credit ? "+" : ""}
@@ -232,6 +234,6 @@ export default function TransactionHistory({
           )}
         </>
       )}
-    </GlassPanel>
+    </section>
   );
 }
