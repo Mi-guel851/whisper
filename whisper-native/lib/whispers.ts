@@ -160,9 +160,24 @@ export async function fetchHints(messageIds: string[]): Promise<WhisperHint[]> {
   return (data as WhisperHint[] | null) ?? [];
 }
 
-/** Spends the coins and unlocks a hint. Returns the new balance. */
+/**
+ * Spends the coins and unlocks a hint. Returns the new balance.
+ *
+ * THE ARGUMENT NAME IS THE SERVER'S, NOT A GUESS. The deployed function is
+ * `unlock_hint_with_coins(target_message_id uuid)` — note `target_message_id`,
+ * not the `p_`-prefixed name most of this schema uses. PostgREST resolves an RPC
+ * by argument name, so a call with `p_message_id` did not bind to it: the request
+ * came back as "could not find the function … in the schema cache" and every tap
+ * on Unlock failed without a row ever being written. That is the whole of the
+ * "hints don't unlock" report — the coins were never spent and the reveal was
+ * never created.
+ *
+ * `tests/native-rpc-contract.test.mjs` now checks every `.rpc()` call in this app
+ * against the migration signatures, so a rename on either side fails the suite
+ * instead of failing silently on a phone.
+ */
 export async function unlockHint(messageId: string): Promise<{ balance: number }> {
-  const { data, error } = await supabase.rpc("unlock_hint_with_coins", { p_message_id: messageId });
+  const { data, error } = await supabase.rpc("unlock_hint_with_coins", { target_message_id: messageId });
   if (error) throw error;
   return { balance: Number(data ?? 0) };
 }

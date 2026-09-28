@@ -24,6 +24,19 @@ node_modules
 .expo
 .git
 
+# Downloads and build outputs — a wheel for a helper script, an APK pulled off
+# a device, a zip of assets. None of them are build inputs, and one of them (a
+# pip wheel) was committed by mistake; this is the belt to .gitignore's braces.
+*.whl
+*.tar.gz
+*.tgz
+*.zip
+*.apk
+*.aab
+*.ipa
+*.jar
+*.aar
+
 # Machine-specific or generated
 android/build
 android/.gradle
@@ -57,3 +70,17 @@ lf.txt
 # excluded from the upload) — `npm run verify:apk` fails if they ever ship.
 img_20260925_232634.jpg
 img_20260926_003758.jpg
+
+# A working image dropped at the project root — a pasted screenshot, a render, a
+# download — is not an asset: the launcher art lives in `assets/` and app.json
+# points at it there. Anchored patterns, so `assets/*.png` is untouched.
+#
+# `icon-source.png` is the uploaded artwork, kept beside the two JPGs above as
+# the source for `scripts/build-app-icon.py`. The APK ships only the derived
+# files in `assets/`; `npm run verify:apk` fails if this one ever ships.
+/2026*.png
+/icon*.png
+/*.jpg
+/*.jpeg
+/*.webp
+icon-source.png

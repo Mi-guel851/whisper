@@ -14,11 +14,9 @@ import {
   GlassCard,
 } from "@/components/ui";
 import { vibrate } from "@/lib/haptics";
-import { signInWithGoogle } from "@/lib/googleAuth";
+import { SIGNUPS_CLOSED, destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
-
-const SIGNUPS_CLOSED = process.env.EXPO_PUBLIC_SIGNUPS_CLOSED === "1";
 
 /**
  * Native signup matches the web `/signup` page: Google is the only door.
@@ -37,13 +35,29 @@ export default function Signup() {
     vibrate("tap");
     try {
       const result = await signInWithGoogle();
-      if (result.cancelled) return;
-      if ("error" in result && result.error) {
-        showToast(result.error, { variant: "error" });
+
+      if (!result.ok) {
+        // Backing out of the picker is a choice, not a failure — stay silent,
+        // exactly as the web handler does.
+        if (result.failure === "cancelled") return;
+        // The underlying cause is always logged by `lib/googleAuth`; this is the
+        // human-readable half. The words "developer error" never reach a user.
+        showToast(result.message, { variant: "error" });
         vibrate("warning");
         return;
       }
+
       vibrate("success");
+
+      /* ROUTE ON THE PROFILE, NOT ON THE DOOR.
+         A Google account that has already finished onboarding must land in the
+         app — the old flow relied on the router reacting to the session and
+         could bounce a returning user back into /complete-profile. The session
+         is already persisted at this point (the exchange happened inside
+         `signInWithGoogle`), so this navigation only decides which screen is
+         correct. `destinationAfterAuth` answers "the app" whenever the profile
+         state is unknown, never "onboarding". */
+      router.replace(await destinationAfterAuth(result.userId));
     } finally {
       setBusy(false);
     }

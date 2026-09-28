@@ -5751,6 +5751,75 @@ html.is-native-app [data-download-app] {
 
 .feed-composer-attachment-copy { flex: 1; min-width: 0; }
 
+/* The photo-mode choice: two named kinds of post, so ordinary stays the default
+   the eye lands on first. */
+.feed-composer-photomode {
+  display: inline-flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--fill-1);
+  border: 1px solid var(--theme-border);
+}
+.feed-composer-photomode-option {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--theme-text-secondary);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.feed-composer-photomode-option.is-active {
+  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple));
+  color: var(--theme-accent-contrast);
+}
+
+/* An ordinary photo: a photograph, at its own shape, with no chrome competing
+   with it. The whisper chip's opposite for the opposite case. */
+.feed-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  border-radius: var(--radius-lg, 16px);
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  background: var(--fill-2);
+  cursor: zoom-in;
+}
+.feed-photo-image {
+  display: block;
+  width: 100%;
+  max-height: min(70vh, 560px);
+  object-fit: cover;
+}
+.feed-photo-icon {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--theme-text-secondary);
+  background: var(--glass-panel-bg, rgba(14, 12, 26, 0.72));
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.feed-photo:hover .feed-photo-icon,
+.feed-photo:focus-visible .feed-photo-icon { opacity: 1; }
+.feed-photo-missing {
+  display: block;
+  padding: 24px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--theme-text-secondary);
+}
+
 .feed-composer-attachment-title {
   font-size: 0.8125rem;
   font-weight: 800;

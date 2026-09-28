@@ -86,6 +86,12 @@ type InsertBody = {
   topic?: string;
   image_path?: string;
   image_preview?: string;
+  /**
+   * Whether this photo is a one-look whisper. Absent until the photo-mode
+   * migration is applied; see `wantsViewOnce` below for how the two cases are
+   * told apart from "the client did not say".
+   */
+  is_view_once?: boolean;
   poll_options?: string[];
   featured?: boolean;
   quote_post_id?: string;
@@ -164,6 +170,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "That topic doesn't exist." }, { status: 400 });
     }
 
+    /**
+     * PHOTO MODE — the author's choice, and what happens when the server cannot
+     * honour it.
+     *
+     * `null` means the client did not say, which is every client before this
+     * release: the photo is a view-once whisper, exactly as before, and the
+     * column's own default says so. `false` is a claim that this photo is an
+     * ordinary, public one — and that claim is never downgraded silently. If the
+     * column is missing the insert is retried without it *only* for `true` (a
+     * no-op); a `false` that cannot be stored fails the post with the refund
+     * intact, because publishing a photo as ordinary when it is stored as
+     * view-once is the one outcome that would break the author's promise.
+     */
+    const wantsViewOnce =
+      body?.isViewOnce === true ? true : body?.isViewOnce === false ? false : null;
+
     const imagePath = typeof body?.imagePath === "string" && body.imagePath ? body.imagePath : null;
     const imagePreview =
       typeof body?.imagePreview === "string" && body.imagePreview ? body.imagePreview : null;
@@ -176,6 +198,9 @@ export async function POST(req: NextRequest) {
     }
     if (imagePreview && imagePreview.length > MAX_PREVIEW_CHARS) {
       return NextResponse.json({ error: "That photo preview is too large." }, { status: 400 });
+    }
+    if (wantsViewOnce !== null && !imagePath) {
+      return NextResponse.json({ error: "Attach a photo first." }, { status: 400 });
     }
 
     const rawPollOptions = Array.isArray(body?.pollOptions) ? body.pollOptions : null;
@@ -415,6 +440,7 @@ export async function POST(req: NextRequest) {
     let createdPost: unknown = null;
     let postFailure = "";
     let attachmentUnsupported = false;
+    let photoModeUnsupported = false;
 
     try {
       const insertBody: InsertBody = {
@@ -428,6 +454,9 @@ export async function POST(req: NextRequest) {
       if (imagePath && imagePreview) {
         insertBody.image_path = imagePath;
         insertBody.image_preview = imagePreview;
+        /* Written only when the author chose, so a client that says nothing
+           leaves the column's default — and the pre-migration database — alone. */
+        if (wantsViewOnce !== null) insertBody.is_view_once = wantsViewOnce;
       }
       if (pollOptions) insertBody.poll_options = pollOptions;
       if (wantsFeatured) insertBody.featured = true;
@@ -436,7 +465,16 @@ export async function POST(req: NextRequest) {
       const hasAttachment = Boolean(imagePath || pollOptions);
 
       const rowWithout = (
-        ...keys: Array<"topic" | "parent_post_id" | "image_path" | "image_preview" | "poll_options" | "featured" | "quote_post_id">
+        ...keys: Array<
+          | "topic"
+          | "parent_post_id"
+          | "image_path"
+          | "image_preview"
+          | "is_view_once"
+          | "poll_options"
+          | "featured"
+          | "quote_post_id"
+        >
       ) => {
         const copy: InsertBody = { ...insertBody };
         for (const key of keys) delete copy[key];
@@ -444,6 +482,13 @@ export async function POST(req: NextRequest) {
       };
 
       const wantsQuote = Boolean(quoteSnapshot);
+
+      /* The mode rides back so the client can reconcile the row it drew
+         optimistically. It is asked for only when the client stated a mode, so a
+         database without the column never sees the name at all. */
+      const selectWithMode = (base: string) =>
+        wantsViewOnce === null ? base : `${base},is_view_once`;
+
       const fullSelect = wantsFeatured && wantsQuote
         ? `${RETURN_COLUMNS},featured,quote_post_id`
         : wantsFeatured
@@ -452,8 +497,19 @@ export async function POST(req: NextRequest) {
             ? `${RETURN_COLUMNS},quote_post_id`
             : RETURN_COLUMNS;
       const attempts: Array<{ row: InsertBody; select: string; note: string }> = [
-        { row: insertBody, select: fullSelect, note: "full" },
+        { row: insertBody, select: selectWithMode(fullSelect), note: "full" },
       ];
+
+      /* An author who chose the DEFAULT (view-once) on a database without the
+         column lands exactly as they asked — the default is the behaviour the
+         table already has. So the insert is retried without the field. */
+      if (wantsViewOnce === true) {
+        attempts.push({
+          row: rowWithout("is_view_once"),
+          select: fullSelect,
+          note: "mode default",
+        });
+      }
 
       /* A featured flag on a database without the column degrades to the same
          post without the flag — never to a refund. */
@@ -503,6 +559,13 @@ export async function POST(req: NextRequest) {
 
         postFailure = result.error.message;
         if (hasAttachment && isMissingColumn(result.error)) attachmentUnsupported = true;
+        /* A NORMAL photo on a database that cannot store the mode is never
+           quietly stored as a view-once one — the loop below the retry stops and
+           the post is refused with the refund intact. */
+        if (wantsViewOnce === false && isMissingColumn(result.error)) {
+          photoModeUnsupported = true;
+          break;
+        }
         console.warn(`[coins/feed-post] insert (${attempt.note}) failed:`, result.error.message);
       }
     } catch (cause) {
@@ -523,6 +586,16 @@ export async function POST(req: NextRequest) {
         if (!cleanup.ok) {
           console.error("[coins/feed-post] orphan photo cleanup failed:", cleanup.reason);
         }
+      }
+
+      if (photoModeUnsupported) {
+        return NextResponse.json(
+          {
+            error:
+              "Normal photos aren't available on this server yet. You have not been charged.",
+          },
+          { status: 503 }
+        );
       }
 
       if (attachmentUnsupported) {

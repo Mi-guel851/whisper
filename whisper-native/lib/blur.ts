@@ -18,50 +18,44 @@ import { Platform } from "react-native";
  * Native overrides the method per-call when a screen needs to; everything else
  * funnels through here so the behaviour is one decision, in one file.
  */
+
 /*
- * 2026-09-25: Android is back on "none". expo-blur 14's Dimezis path calls
- * `setupWith(android.R.id.content)` — it samples the WHOLE window, including
- * the BlurView's own React children. Every label, button, input and icon
- * placed inside a glass surface was therefore painted a second time, blurred,
- * right behind itself: the white/pink "glow" halos around auth titles, the
- * Google and Login buttons, the Settings coin pill and toggles. The web draws
- * these surfaces flat, and every glass surface here already carries its own
- * translucent fill, so the tint-only path matches the site.
+ * 2026-09-28 — EVERY BLUR METHOD IS OFF. This is the fix for the full-screen
+ * wash, the halos and the black popup rectangles.
+ *
+ * The reasoning below is kept because it is what the app is *not* doing any
+ * more, and because reverting this needs the evidence that forced it.
+ *
+ * `experimentalBlurMethod="dimezisBlurView"` on Android does not blur a
+ * surface — it calls `setupWith(android.R.id.content)` and samples the WHOLE
+ * window, then re-paints the BlurView's own React children a second time,
+ * blurred, behind themselves. Three defects followed, all reported on device:
+ *
+ *   1. A popup or a dock that covered the window turned the entire app into a
+ *      pale, milky sheet — the sampling pass is additive, and on the light
+ *      theme it lifts the whole frame toward white. That is the "giant
+ *      translucent overlay" and the washed-out feed.
+ *   2. Text and glyphs sitting inside a glass surface painted a soft halo of
+ *      themselves — the white/pink glow around auth titles, buttons and coin
+ *      pills.
+ *   3. The `dialogDepth` opaque backing behind a blurred dialog, with the
+ *      blur's own opaque pass over it, is a solid black rectangle whenever the
+ *      content above it has not painted: the country picker's black screen.
+ *
+ * "none" gives a plain translucent tint. Every glass surface in this app
+ * already carries its own fill, border and scrim (see `GLASS`, `GLASS_LEVELS`
+ * and `popupScrim`), so the surfaces still read as frosted *material* — they
+ * simply stop reprocessing the window. On mid-range Android that is also the
+ * single biggest scroll-time win in the app.
+ *
+ * If real backdrop blur is ever wanted again, it must be introduced per
+ * surface, behind a measurement, and never on a full-window backdrop.
  */
 export const BLUR_METHOD = "none" as const;
-
-/*
- * 2026-09-25, later the same day: the bottom nav opts back in, per-call.
- *
- * The dock's whole job is to sit over a scrolling timeline and hide it, and
- * with the Dimezis path off it does neither: the feed slid sharp behind the
- * bar, the system gesture strip the dock pads over went with it, and the
- * surface read as a bare translucent film instead of the solid black sheet it
- * had been. "none" is right for glass that carries its own copy (cards, auth,
- * sheets — the halos above); it is wrong for glass whose job is to eat the
- * content behind it.
- *
- * So `NAV_BLUR_METHOD` is what the two bottom docks — the tab bar and the
- * friends dock — pass to `experimentalBlurMethod`: the same "dimezisBlurView"
- * rendering they had before the global switch. The halo defect above is worst
- * on big bright glyphs over a light film; the dock's children are small icons
- * behind two dark layers (the dark tint and `GLASS.tabBar.bg`), where the
- * sampled self-copy lands as depth rather than as a glow — which is why this
- * bar read as solid black rather than haloed for as long as it ran.
- */
-export const NAV_BLUR_METHOD = "dimezisBlurView" as const;
-
-/**
- * Liquid glass for centered popups/modals.
- * Popups are small, centered, and sit above a dimmed backdrop — the self-copy
- * halo that plagued full-screen cards is invisible here because the content
- * behind the popup is already dimmed and blurred, and the popup's own children
- * are inset with padding. Using dimezis gives real backdrop blur, which is
- * what "liquid glass" means.
- */
-export const SHEET_BLUR_METHOD = "dimezisBlurView" as const;
-export const POPUP_BLUR_METHOD = "dimezisBlurView" as const;
-export const MODAL_BLUR_METHOD = "dimezisBlurView" as const;
+export const NAV_BLUR_METHOD = "none" as const;
+export const SHEET_BLUR_METHOD = "none" as const;
+export const POPUP_BLUR_METHOD = "none" as const;
+export const MODAL_BLUR_METHOD = "none" as const;
 
 /**
  * THE GLOBAL POPUP SCRIM — the dim every popup backdrop paints over its
@@ -82,9 +76,12 @@ export const MODAL_BLUR_METHOD = "dimezisBlurView" as const;
  */
 export function popupScrim(isDark: boolean): string {
   if (Platform.OS === "android") {
-    return isDark ? "rgba(2,2,10,0.68)" : "rgba(22,23,44,0.52)";
+    // No real backdrop blur is available to us (see above), so the scrim is
+    // the entire backdrop and has to stand on its own: opaque enough that the
+    // page behind reads as muted, never as clear pass-through.
+    return isDark ? "rgba(2,2,10,0.72)" : "rgba(22,23,44,0.42)";
   }
-  return isDark ? "rgba(2,2,10,0.52)" : "rgba(22,23,44,0.30)";
+  return isDark ? "rgba(2,2,10,0.56)" : "rgba(22,23,44,0.28)";
 }
 
 /** Blur props merged into any BlurView's spread. */

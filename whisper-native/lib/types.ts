@@ -28,6 +28,14 @@ export type FeedPost = {
   topic?: string | null;
   has_image?: boolean | null;
   image_preview?: string | null;
+  /**
+   * The photo's chosen mode. Sent only by a deployment whose
+   * `public_feed_posts` carries the photo-mode migration (see
+   * `lib/feedCapabilities.ts`); `undefined` on every other database, which is
+   * how "this row predates the choice" and "this photo is view-once" stay the
+   * same thing.
+   */
+  photo_view_once?: boolean | null;
   poll_options?: string[] | null;
   poll_counts?: number[] | null;
 

@@ -8,7 +8,7 @@ import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   FlatList,
   Keyboard,
@@ -35,6 +35,16 @@ import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen } from "@/components/Screen";
+import {
+  enqueue as enqueueOutbox,
+  kickOutbox,
+  outboxFor,
+  registerOutboxSender,
+  useOutbox,
+  type OutboxEntry,
+} from "@/lib/outbox";
+import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
+import { readCache, writeCache } from "@/lib/offlineCache";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
@@ -48,7 +58,7 @@ import {
   fetchHiddenMessageIds,
   fetchMessages,
   hideMessageForMe,
-  isChatUnlocked,
+  chatGate,
   markDelivered,
   markRead,
   otherParticipant,
@@ -77,6 +87,7 @@ import {
   type CallEntryInfo,
 } from "@/lib/calls/callFormat";
 import { clockTime, dayDivider } from "@/lib/format";
+import { presenceManager } from "@/lib/presence";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
@@ -93,6 +104,9 @@ type Row =
   | { kind: "call"; id: string; call: CallEntryInfo }
   | { kind: "divider"; id: string; label: string }
   | { kind: "unread"; id: string; count: number };
+
+/** Holding the mic longer than this locks the recording hands-free. */
+const HOLD_LOCK_MS = 320;
 
 /** How many call-log rows a thread loads (the newest ones). */
 const CALL_LOG_LIMIT = 200;
@@ -140,6 +154,11 @@ function messagePreview(message: DirectMessage): string {
  * "mark read" is one update and both sides can see it. Incoming messages are
  * stamped delivered on arrival, read once the screen has them.
  */
+/** Where one conversation's transcript is cached for offline reading. */
+function transcriptCacheKey(conversationId: string | undefined) {
+  return `transcript:${conversationId ?? "unknown"}`;
+}
+
 export default function ConversationScreen() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
@@ -158,6 +177,19 @@ export default function ConversationScreen() {
   const [draft, setDraft] = useState("");
   const [locked, setLocked] = useState(false);
   const [sentCount, setSentCount] = useState(0);
+  /* A ref mirror of "this conversation has been bought".
+     The send callbacks need the current value without re-creating themselves on
+     every change, and getting it from stale state is precisely how the old code
+     re-locked a paid thread. Kept in sync in one place: the gate read. */
+  const unlockedRef = useRef(false);
+  const hydratedRef = useRef(false);
+  /* THE OFFLINE OUTBOX, AS ROWS ON THIS SCREEN.
+     A message typed while offline is a real bubble with a clock on it, not a
+     toast and not a silent drop. The queue itself lives in `lib/outbox.ts` (so
+     it survives leaving the thread and relaunching the app); this screen maps
+     its entries for *this* conversation into rows and renders them at the end of
+     the transcript, where the server's row will land. */
+  const outbox = useOutbox();
   /* A block between the two of you (202609190003). The friendship rows can
      still exist — a block pauses, it doesn't delete — but nothing may be
      sent or rung while it stands. `byMe` is the half this screen names; the
@@ -177,6 +209,13 @@ export default function ConversationScreen() {
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherRecording, setOtherRecording] = useState(false);
+  /* PRESENCE. Two inputs, because the two answers are different questions:
+     the realtime presence channel says whether they are in the app right now,
+     and `profiles.last_active_at` — the same heartbeat the friends page's
+     "active recently" rail reads — says when they last were. Together they
+     cover the three states the header is allowed to show. */
+  const [otherOnline, setOtherOnline] = useState(false);
+  const [otherLastActiveAt, setOtherLastActiveAt] = useState<string | null>(null);
   const [menuMessage, setMenuMessage] = useState<DirectMessage | null>(null);
   /* The pressed bubble's window rect, captured by the long-press so the
      menu can park a sharp copy of it exactly where the blur hides the real
@@ -250,6 +289,57 @@ export default function ConversationScreen() {
     const finished = recorder.consumeCompleted();
     if (finished) setPendingVoice(finished);
   }, [recorder.completed, recorder.consumeCompleted]);
+
+  /* -----------------------------------------------------------------------
+     PRESS AND HOLD, the way every messenger records
+     --------------------------------------------------------------------
+     The mic used to be a tap: tap, then hunt for the stop button. Holding the
+     button records from the moment the finger lands and stops when it lifts —
+     the gesture people already know — and holding for longer than
+     `HOLD_LOCK_MS` *locks* the recording so a long note can be dictated without
+     keeping a finger on the glass. Either way the clip lands in the review
+     panel: nothing is sent without a second, deliberate tap.
+
+     `HOLD_LOCK_MS` is short on purpose (320ms). It is not a hidden long-press
+     easter egg — it only distinguishes "I am holding this down" from "I tapped
+     and let go", and the panel's own timer makes the state obvious.
+     -------------------------------------------------------------------- */
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdLockedRef = useRef(false);
+
+  const clearHoldTimer = useCallback(() => {
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  }, []);
+
+  const beginHold = useCallback(() => {
+    if (recorder.isRecording || pendingVoice || locked || blockState.either) return;
+    /* Two panels stacked under one composer row reads as a bug — the emoji
+       sheet gives the space back first. */
+    setEmojiOpen(false);
+    vibrate("select");
+    holdLockedRef.current = false;
+    clearHoldTimer();
+    holdTimer.current = setTimeout(() => {
+      holdLockedRef.current = true;
+    }, HOLD_LOCK_MS);
+    void recorder.start();
+  }, [blockState.either, clearHoldTimer, locked, pendingVoice, recorder]);
+
+  const endHold = useCallback(() => {
+    clearHoldTimer();
+    /* Locked means "keep going without me" — the panel now owns the decision,
+       and its stop button ends it. */
+    if (holdLockedRef.current) return;
+    void recorder.stop();
+  }, [clearHoldTimer, recorder]);
+
+  /* An abandoned hold — the screen unmounting mid-gesture — must not leave a
+     live recorder behind. The hook cleans up its own hardware; this clears the
+     screen's half of the deal. */
+  useEffect(() => clearHoldTimer, [clearHoldTimer]);
 
   /* The bubble palette is a device-local preference, read once on mount. A
      storage hiccup must never take the thread down with it — the fallback is
@@ -325,17 +415,200 @@ export default function ConversationScreen() {
   }, [otherId]);
 
   /* -----------------------------------------------------------------------
+     ROW PLUMBING — stable identities, so typing does not repaint the thread
+     --------------------------------------------------------------------
+     The defect: the composer's text lives in this screen's state, so every
+     keystroke re-rendered the screen — and because `renderItem` was an inline
+     arrow closing over that state, it was a new function on every one of those
+     renders. FlatList re-renders every mounted cell when `renderItem` changes
+     identity, so one character cost a repaint of the whole visible transcript.
+     On a long thread that is the difference between typing and stuttering.
+
+     These callbacks are created once. `renderTranscriptItem` (below) depends on
+     them plus the thread data itself — never on `draft` — and `TranscriptRow` is
+     memoized, so a row only repaints when something it actually reads changes.
+     -------------------------------------------------------------------- */
+  const registerBubble = useCallback((id: string, node: View | null) => {
+    if (node) bubbleRefs.current.set(id, node);
+    else bubbleRefs.current.delete(id);
+  }, []);
+
+  const openMenuFor = useCallback((message: DirectMessage, node: View | null) => {
+    if (!node) {
+      setMenuAnchor(null);
+      setMenuMessage(message);
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setMenuAnchor({ x, y, width, height });
+      setMenuMessage(message);
+    });
+  }, []);
+
+  const openPhotoFor = useCallback((uri: string, caption: string) => {
+    setPhotoViewer({ uri, caption });
+  }, []);
+
+  const markAudioPlayed = useCallback((id: string) => {
+    setPlayedAudio((current) => {
+      if (current.has(id)) return current;
+      const next = new Set(current);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  const replyToMessage = useCallback((message: DirectMessage) => {
+    setReplyingTo(message);
+  }, []);
+
+  /* Presence: subscribe first, then run the handshake — the web chat's order,
+     so a user who is already online does not miss the first roster event. */
+  useEffect(() => {
+    if (!userId || !otherId) {
+      setOtherOnline(false);
+      return;
+    }
+    const unsubscribe = presenceManager.subscribe((users) => {
+      setOtherOnline(users.some((user) => user.id === otherId));
+    });
+    void presenceManager.connect(userId);
+    return unsubscribe;
+  }, [otherId, userId]);
+
+  /* The heartbeat, read once per counterpart. It is a plain column with no
+     realtime publication, and a stale-by-a-minute "Active recently" is still
+     the truth; the alternative — a poll — would cost a query per minute for a
+     line of text. */
+  useEffect(() => {
+    let alive = true;
+    setOtherLastActiveAt(null);
+    if (!otherId) return () => { alive = false; };
+    void supabase
+      .from("profiles")
+      .select("last_active_at")
+      .eq("id", otherId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (alive && !error) {
+          setOtherLastActiveAt((data as { last_active_at?: string | null } | null)?.last_active_at ?? null);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [otherId]);
+
+  const presenceLabel = useMemo(() => {
+    if (otherRecording) return "recording…";
+    if (otherTyping) return "typing…";
+    if (otherOnline) return "Online";
+    if (otherLastActiveAt) {
+      const then = Date.parse(otherLastActiveAt);
+      if (!Number.isNaN(then)) {
+        const minutes = Math.floor((Date.now() - then) / 60_000);
+        if (minutes < 60) return "Active recently";
+        if (minutes < 60 * 24) return `Last seen ${Math.floor(minutes / 60)}h ago`;
+        if (minutes < 60 * 24 * 7) return `Last seen ${Math.floor(minutes / (60 * 24))}d ago`;
+        return "Active recently";
+      }
+    }
+    return locked ? `Locked · ${UNLOCK_CHAT_COST} coins` : "Anonymous";
+  }, [locked, otherLastActiveAt, otherOnline, otherRecording, otherTyping]);
+
+  const pendingRows = useMemo<DirectMessage[]>(() => {
+    if (!conversationId) return [];
+    return outboxFor(conversationId)
+      .filter((entry) => !messages.some((message) => message.id === `local-${entry.id}`))
+      .map((entry) => ({
+        id: `pending-${entry.id}`,
+        conversation_id: entry.conversationId,
+        sender_id: entry.senderId,
+        content: entry.content,
+        created_at: new Date(entry.createdAt).toISOString(),
+        is_view_once: null,
+        image_path: null,
+        image_viewed_at: null,
+        audio_path: null,
+        audio_viewed_at: null,
+        audio_duration_ms: null,
+        audio_waveform: null,
+        audio_mime: null,
+        media_url: null,
+        media_kind: null,
+        media_width: null,
+        media_height: null,
+        delivered_at: null,
+        read_at: null,
+        reply_to_id: entry.replyToId,
+      }));
+  }, [conversationId, messages, outbox]);
+
+  /* The transcript the list actually renders: server rows plus anything still
+     waiting in the outbox, in write order. */
+  const transcript = useMemo(() => {
+    if (pendingRows.length === 0) return messages;
+    return [...messages, ...pendingRows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }, [messages, pendingRows]);
+
+  /**
+   * The outbox sender for as long as this thread is open.
+   *
+   * Same insert as the root's sender, plus the one thing only the open screen
+   * can do: swap its own optimistic bubble for the server's row on the same
+   * frame, so a message that leaves while you are watching it does not blink out
+   * and back in when the realtime echo lands.
+   */
+  useEffect(() => {
+    const unregister = registerOutboxSender(async (entry: OutboxEntry) => {
+      const result = await sendMessage({
+        conversationId: entry.conversationId,
+        senderId: entry.senderId,
+        content: entry.content,
+        replyToId: entry.replyToId,
+      });
+      if (!result.ok) return { ok: false as const, error: result.error };
+      setMessages((current) =>
+        current.some((message) => message.id === result.message.id)
+          ? current
+          : [...current, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at))
+      );
+      return { ok: true as const, messageId: result.message.id };
+    });
+    return unregister;
+  }, [conversationId]);
+
+  /* On reconnect, drain whatever is waiting for this thread immediately rather
+     than at the next probe tick. */
+  useReconnect(
+    useCallback(() => {
+      void readCache<DirectMessage[]>(transcriptCacheKey(conversationId)).then((entry) => {
+        if (entry) setMessages((current) => (current.length === 0 ? entry.data : current));
+      });
+    }, [conversationId])
+  );
+
+  /* -----------------------------------------------------------------------
      Load
      -------------------------------------------------------------------- */
 
   const load = useCallback(async () => {
     if (!userId || !conversationId) return;
 
-    const [row, transcript, friends, unlocked, wallet, sentCountResult, blocks] = await Promise.all([
+    /* Cache-first paint. Only when the screen is empty, so a refresh never
+       rewinds a thread the reader is scrolled into. */
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      const saved = await readCache<DirectMessage[]>(transcriptCacheKey(conversationId));
+      if (saved && saved.data.length > 0) {
+        setMessages((current) => (current.length === 0 ? saved.data : current));
+        setLoading(false);
+      }
+    }
+
+    const [row, transcript, wallet, sentCountResult, blocks] = await Promise.all([
       fetchConversation(conversationId),
       fetchMessages(conversationId),
-      areFriends(userId, otherId),
-      isChatUnlocked(conversationId, userId),
       fetchWallet(userId),
       supabase
         .from("direct_messages")
@@ -352,6 +625,11 @@ export default function ConversationScreen() {
 
     setConversation(row);
     setMessages(transcript);
+    /* Persist the transcript for offline reading, and hydrate it first when
+       there is nothing on screen yet. A conversation whose history was read once
+       stays readable on a plane — the requirement in §14, and the reason the
+       inbox can still open threads with no signal. */
+    if (transcript.length > 0) void writeCache(transcriptCacheKey(conversationId), transcript.slice(-120));
     /* Where the unread run starts, captured once per open — before the read
        stamps below clear it — so the thread can open there with a divider. */
     if (!unreadComputedRef.current) {
@@ -359,13 +637,38 @@ export default function ConversationScreen() {
       const unread = transcript.filter((message) => message.sender_id !== userId && !message.read_at);
       if (unread.length > 0) setUnreadAnchor({ id: unread[0].id, count: unread.length });
     }
-    /* Free tier: FREE_MESSAGE_COUNT sent messages per conversation, then the
-       permanent unlock is required. The database enforces the same cap in the
-       insert policy (202609190005), so this only decides what the screen says. */
+    /* THE GATE, MATCHED TO THE DATABASE'S OWN RULE.
+       (202609170001 `can_send_free_message` + 202609190005 free tier.)
+
+       A message is allowed when EITHER:
+         • the conversation has been unlocked with coins — permanent, unlimited,
+           media and voice included; OR
+         • the sender is on the free tier: a friendship in either direction, or a
+           still-pending request they sent, AND fewer than FREE_MESSAGE_COUNT
+           messages sent.
+
+       The old code read `!unlocked && (!friends || sent >= 100)`, which locked
+       every non-friend thread from the first message — twenty free messages
+       fewer than the product allows — and, worse, `areFriends` only ever looked
+       at one direction of the `friends` row, so two friends could still be shown
+       a paywall.
+
+       UNKNOWN IS NOT LOCKED. `chatGate` answers `null` when a check could not
+       run. Locking on `null` is how a dropped connection locked a thread the
+       user had already paid for; the database is the enforcer, so an unsure
+       client stays open and lets the insert decide. */
     const sent = sentCountResult.count ?? 0;
     setSentCount(sent);
-    setLocked(!unlocked && (!friends || sent >= FREE_MESSAGE_COUNT));
-    setIsFriend(friends);
+    const gate = await chatGate({ conversationId, userId, otherId, sentCount: sent, freeMessageCount: FREE_MESSAGE_COUNT });
+    unlockedRef.current = gate.unlocked === true;
+    setIsFriend(gate.isFriend === true);
+    setLocked(
+      gate.unlocked === true
+        ? false
+        : gate.canSendFree === null
+          ? false
+          : !gate.canSendFree
+    );
     const blockRows = (blocks.data ?? []) as { user_id: string }[];
     setBlockState({
       byMe: blockRows.some((r) => r.user_id === userId),
@@ -664,17 +967,46 @@ export default function ConversationScreen() {
     setReplyingTo(null);
     const result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
     setSending(false);
+    const transportFailure = !result.ok && !/row-level security|violates|permission|policy/i.test(result.error);
 
     if (!result.ok) {
       pendingFlightRef.current = null;
-      setDraft(body);
-      /* The insert policy refuses message FREE_MESSAGE_COUNT+1 without an
-         unlock; if the local counter was behind, show the paywall now. */
-      if (/row-level security|violates/i.test(result.error)) {
-        setSentCount(FREE_MESSAGE_COUNT);
-        setLocked(true);
-        showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
+
+      /* OFFLINE: QUEUE IT, DO NOT LOSE IT.
+         A transport failure is not a send failure. The message goes into the
+         outbox, appears immediately in the thread with a clock on it, and is
+         delivered by `lib/outbox.ts` when the connection returns — the WhatsApp
+         behaviour, and the requirement in §12. Only errors the *server* authored
+         are treated as refusals. */
+      if (transportFailure || !isOnline()) {
+        const clientId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        await enqueueOutbox({
+          id: clientId,
+          conversationId,
+          senderId: userId,
+          content: body,
+          replyToId,
+        });
+        showToast("Queued — it'll send when you're back online.", { variant: "subtle" });
+        /* If the radio is actually up and only this request hiccuped, try once
+           more straight away; a real outage halts the flush and the entry stays
+           queued for the reconnect. */
+        kickOutbox();
         return;
+      }
+
+      setDraft(body);
+      if (/row-level security|violates/i.test(result.error)) {
+        /* The insert policy refused #101 for a sender who has not unlocked. That
+           IS the paywall — but only when we are not already unlocked: the same
+           refusal pattern appears for a blocked pair and for a friendship that
+           was withdrawn, and neither of those should open a coin gate. */
+        if (!unlockedRef.current) {
+          setSentCount(FREE_MESSAGE_COUNT);
+          setLocked(true);
+          showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
+          return;
+        }
       }
       showToast(result.error, { variant: "error" });
       return;
@@ -688,7 +1020,11 @@ export default function ConversationScreen() {
     );
     setSentCount((n) => {
       const next = n + 1;
-      if (next >= FREE_MESSAGE_COUNT) setLocked(true);
+      /* `!unlockedRef.current` is the whole bug fix. The old line re-locked the
+         thread the moment the local counter crossed 100, paying customer or
+         not — "the chat locks immediately after I send a message". An unlocked
+         conversation is permanently unlocked; the counter stops mattering. */
+      if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
       return next;
     });
     /* The celebration fires on success, not on the tap — the web repo's own
@@ -752,10 +1088,12 @@ export default function ConversationScreen() {
       });
       setSendingMedia(null);
       if (!result.ok) {
-        if (/row-level security|violates/i.test(result.error)) {
+        /* Media and voice need the unlock outright (the free arm is text-only),
+           so a refusal here is the paywall whenever the thread is not open. */
+        if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
           setSentCount(FREE_MESSAGE_COUNT);
           setLocked(true);
-          showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
+          showToast(`Unlock this chat once to send photos, stickers and voice notes.`, { variant: "warning" });
           return;
         }
         showToast(result.error, { variant: "error" });
@@ -770,7 +1108,7 @@ export default function ConversationScreen() {
       forceScrollToEndRef.current = true;
       setSentCount((n) => {
         const next = n + 1;
-        if (next >= FREE_MESSAGE_COUNT) setLocked(true);
+        if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
         return next;
       });
     },
@@ -848,14 +1186,15 @@ export default function ConversationScreen() {
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
   }, [balance, conversationId, draft, sending, session?.access_token, showToast, userId]);
 
-  const sendVoice = useCallback(async () => {
+  const sendVoice = useCallback(
+    async (options?: { silent?: boolean }) => {
     if (blockState.either) {
-      showToast("This conversation is blocked.", { variant: "warning" });
+      if (!options?.silent) showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
     if (!pendingVoice || !userId || sending) return;
     if (balance !== null && balance < SEND_VOICE_COST) {
-      showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
+      if (!options?.silent) showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
       return;
     }
 
@@ -864,6 +1203,16 @@ export default function ConversationScreen() {
     setSending(false);
 
     if (!result.ok) {
+      if (isTransportError(result.error) || !isOnline()) {
+        /* NOTHING IS LOST. The finished clip stays in the review panel, so the
+           recording survives a dead radio and goes out with one tap when the
+           connection returns — the audio half of the outbox rule. A background
+           upload queue would be the wrong trade here: the clip is already
+           local, and a silent background upload of a view-once voice note is
+           not something the user consented to. */
+        showToast("You're offline — the voice note is saved here. Tap send when you're back.", { variant: "subtle" });
+        return;
+      }
       showToast(result.error, { variant: "error" });
       return;
     }
@@ -874,7 +1223,18 @@ export default function ConversationScreen() {
     vibrate("success");
     showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-  }, [balance, conversationId, pendingVoice, sending, showToast, userId]);
+    },
+    [balance, conversationId, pendingVoice, sending, showToast, userId]
+  );
+
+  /* The recording the user was told would go out "when you're back" goes out
+     when they are back — once, and only if it is still the one they were
+     looking at. */
+  useReconnect(
+    useCallback(() => {
+      if (pendingVoice) void sendVoice({ silent: true });
+    }, [pendingVoice, sendVoice])
+  );
 
   /* -----------------------------------------------------------------------
      The 40-coin gate
@@ -884,6 +1244,7 @@ export default function ConversationScreen() {
     setUnlocking(true);
     try {
       await unlockChat(conversationId);
+      unlockedRef.current = true;
       setLocked(false);
       vibrate("success");
       showToast("Conversation unlocked", { variant: "success" });
@@ -944,13 +1305,24 @@ export default function ConversationScreen() {
     [claiming, session?.access_token, showToast]
   );
 
+  const claimPhotoFor = useCallback(
+    (message: DirectMessage) => {
+      void openViewOnce(message);
+    },
+    [openViewOnce]
+  );
+
+
   /* The transcript the screen actually renders: delete-for-me hides are a
      display filter only — the server copy is untouched and read stamps still
      run against `messages`, so the other side never sees a hint of the
      hide. */
+  /* `transcript` is the server's rows plus anything still queued in the outbox,
+     so a message written offline is part of the thread — it scrolls, it carries
+     a timestamp, and it sits exactly where its server row will land. */
   const visibleMessages = useMemo(
-    () => (hiddenIds.size === 0 ? messages : messages.filter((message) => !hiddenIds.has(message.id))),
-    [messages, hiddenIds]
+    () => (hiddenIds.size === 0 ? transcript : transcript.filter((message) => !hiddenIds.has(message.id))),
+    [transcript, hiddenIds]
   );
 
   /* -----------------------------------------------------------------------
@@ -1165,6 +1537,61 @@ export default function ConversationScreen() {
     scrollToLatest(true);
   }, [scrollToLatest]);
 
+  /* Every dependency here is thread data or a stable callback. `draft` is
+     deliberately absent: typing changes it, and a keystroke must not produce a
+     new `renderItem` — that is what the memoized row below is protecting. */
+  const renderTranscriptItem = useCallback(
+    ({ item }: { item: Row }) => (
+      <TranscriptRow
+        item={item}
+        userId={userId}
+        isFriend={isFriend}
+        startVoiceCall={startVoiceCall}
+        dissolving={item.kind === "message" ? dissolvingIds.has(item.message.id) : false}
+        claimedPhotoUri={item.kind === "message" ? claimedPhotos[item.message.id] : undefined}
+        claimedAudioUri={item.kind === "message" ? claimedAudio[item.message.id] : undefined}
+        audioConsumed={item.kind === "message" ? playedAudio.has(item.message.id) : false}
+        claiming={item.kind === "message" ? Boolean(claiming[item.message.id]) : false}
+        pinned={item.kind === "message" ? pinnedIds.has(item.message.id) : false}
+        reactions={item.kind === "message" ? (reactionsByMessage.get(item.message.id) ?? EMPTY_REACTIONS) : EMPTY_REACTIONS}
+        replyPreview={
+          item.kind === "message" && item.message.reply_to_id
+            ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message)
+            : null
+        }
+        bubbleStyleId={bubbleStyleId}
+        menuOpen={item.kind === "message" && menuMessage?.id === item.message.id}
+        registerBubble={registerBubble}
+        onOpenMenu={openMenuFor}
+        onClaim={claimPhotoFor}
+        onOpenPhoto={openPhotoFor}
+        onAudioConsumed={markAudioPlayed}
+        onReply={replyToMessage}
+      />
+    ),
+    [
+      bubbleStyleId,
+      claimedAudio,
+      claimedPhotos,
+      claiming,
+      dissolvingIds,
+      isFriend,
+      markAudioPlayed,
+      menuMessage?.id,
+      messagesById,
+      openMenuFor,
+      openPhotoFor,
+      pinnedIds,
+      playedAudio,
+      reactionsByMessage,
+      registerBubble,
+      replyToMessage,
+      claimPhotoFor,
+      startVoiceCall,
+      userId,
+    ]
+  );
+
   if (loading || !conversationId) return <LoadingScreen label={conversationId ? `Opening chat with ${name}` : "Opening chat"} />;
 
   return (
@@ -1186,8 +1613,13 @@ export default function ConversationScreen() {
                 </Text>
                 {otherVerified ? <VerifiedBadge size={15} /> : null}
               </View>
-              <Text style={styles.headerStatus}>
-                {otherRecording ? "recording…" : otherTyping ? "typing…" : locked ? `Locked · ${UNLOCK_CHAT_COST} coins` : "Anonymous"}
+              <Text
+                style={[
+                  styles.headerStatus,
+                  (otherOnline || otherTyping || otherRecording) && styles.headerStatusLive,
+                ]}
+              >
+                {presenceLabel}
               </Text>
             </View>
           </Pressable>
@@ -1300,77 +1732,7 @@ export default function ConversationScreen() {
               }
             }, 120);
           }}
-          renderItem={({ item }) => {
-            if (item.kind === "divider") return <DayDivider label={item.label} />;
-            if (item.kind === "unread") return <UnreadDivider count={item.count} />;
-            if (item.kind === "call" && "call" in item) {
-              const view = describeCallEntry(item.call, userId ?? "");
-              return (
-                <CallLogRow
-                  view={view}
-                  time={clockTime(item.call.started_at)}
-                  showCallBack={canCallBack(item.call, userId ?? "", isFriend)}
-                  onCallBack={startVoiceCall}
-                />
-              );
-            }
-
-            return (
-              <DissolveRow dissolving={dissolvingIds.has(item.message.id)}>
-                <View
-                  collapsable={false}
-                  ref={(node) => {
-                    if (node) bubbleRefs.current.set(item.message.id, node);
-                    else bubbleRefs.current.delete(item.message.id);
-                  }}
-                  /* The menu shows a sharp clone above the blur; the real row
-                     goes transparent while it's up so the two never stack. */
-                  style={menuMessage?.id === item.message.id ? styles.menuGhost : undefined}
-                >
-                  <MessageBubble
-                    message={item.message}
-                    mine={item.message.sender_id === userId}
-                    claimedPhotoUri={claimedPhotos[item.message.id]}
-                    claimedAudioUri={claimedAudio[item.message.id]}
-                    audioConsumed={playedAudio.has(item.message.id)}
-                    claiming={Boolean(claiming[item.message.id])}
-                    pinned={pinnedIds.has(item.message.id)}
-                    reactions={reactionsByMessage.get(item.message.id) ?? {}}
-                    replyPreview={item.message.reply_to_id ? messagePreview(messagesById.get(item.message.reply_to_id) ?? item.message) : null}
-                    bubbleColors={
-                      item.message.sender_id === userId
-                        ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]))
-                        : undefined
-                    }
-                    onClaim={() => void openViewOnce(item.message)}
-                    onOpenPhoto={(uri) => setPhotoViewer({ uri, caption: item.message.content })}
-                    onAudioConsumed={() =>
-                      setPlayedAudio((current) => {
-                        if (current.has(item.message.id)) return current;
-                        const next = new Set(current);
-                        next.add(item.message.id);
-                        return next;
-                      })
-                    }
-                    onReply={() => setReplyingTo(item.message)}
-                    onLongPress={() => {
-                      vibrate("select");
-                      const node = bubbleRefs.current.get(item.message.id);
-                      if (!node) {
-                        setMenuAnchor(null);
-                        setMenuMessage(item.message);
-                        return;
-                      }
-                      node.measureInWindow((x, y, width, height) => {
-                        setMenuAnchor({ x, y, width, height });
-                        setMenuMessage(item.message);
-                      });
-                    }}
-                  />
-                </View>
-              </DissolveRow>
-            );
-          }}
+          renderItem={renderTranscriptItem}
           ListHeaderComponent={
             locked ? (
               <LockedBanner
@@ -1543,15 +1905,16 @@ export default function ConversationScreen() {
                     </Pressable>
                   ) : (
                     <Pressable
-                      onPress={() => {
-                        vibrate("select");
-                        /* The voice panel takes the composer's whole row, so
-                           the emoji sheet closes first — two panels stacked
-                           under one row would read as a bug. */
-                        setEmojiOpen(false);
-                        void recorder.start();
-                      }}
+                      /* Hold to record; release to stop. A hold past
+                         `HOLD_LOCK_MS` keeps recording hands-free. */
+                      onPressIn={beginHold}
+                      onPressOut={endHold}
+                      /* A tap that lands while the mic is disabled still needs
+                         to end the gesture cleanly rather than start a clip. */
+                      onTouchCancel={endHold}
                       style={[styles.micButton, { backgroundColor: `${currentBubbleColors[0]}22` }]}
+                      accessibilityRole="button"
+                      accessibilityHint="Hold to record a voice note, release to review it"
                       accessibilityLabel={`Record a voice note, ${SEND_VOICE_COST} coins`}
                     >
                       <LinearGradient
@@ -1871,6 +2234,121 @@ function EmojiPanelSheet({ visible, children }: { visible: boolean; children: Re
  * rather than an empty box, so "there is something hidden here" is legible from
  * the shape of the column alone.
  */
+/** A stable empty map, so the memo below is not defeated by a fresh `{}`. */
+const EMPTY_REACTIONS: Record<string, number> = {};
+
+/**
+ * ONE TRANSCRIPT ROW, MEMOIZED.
+ *
+ * It takes only thread data and stable callbacks. Every handler it passes down
+ * to `MessageBubble` is built inside this component from `item` and those
+ * props, so none of them is a new function on a parent render — which is what
+ * lets `React.memo` actually skip a row when only the composer's text changed.
+ */
+const TranscriptRow = memo(function TranscriptRow({
+  item,
+  userId,
+  isFriend,
+  startVoiceCall,
+  dissolving,
+  claimedPhotoUri,
+  claimedAudioUri,
+  audioConsumed,
+  claiming,
+  pinned,
+  reactions,
+  replyPreview,
+  bubbleStyleId,
+  menuOpen,
+  registerBubble,
+  onOpenMenu,
+  onClaim,
+  onOpenPhoto,
+  onAudioConsumed,
+  onReply,
+}: {
+  item: Row;
+  userId: string | null;
+  isFriend: boolean;
+  startVoiceCall: () => void;
+  dissolving: boolean;
+  claimedPhotoUri?: string;
+  claimedAudioUri?: string;
+  audioConsumed: boolean;
+  claiming: boolean;
+  pinned: boolean;
+  reactions: Record<string, number>;
+  replyPreview: string | null;
+  bubbleStyleId: string;
+  menuOpen: boolean;
+  registerBubble: (id: string, node: View | null) => void;
+  onOpenMenu: (message: DirectMessage, node: View | null) => void;
+  onClaim: (message: DirectMessage) => void;
+  onOpenPhoto: (uri: string, caption: string) => void;
+  onAudioConsumed: (id: string) => void;
+  onReply: (message: DirectMessage) => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const nodeRef = useRef<View | null>(null);
+
+  if (item.kind === "divider") return <DayDivider label={item.label} />;
+  if (item.kind === "unread") return <UnreadDivider count={item.count} />;
+  if (item.kind === "call" && "call" in item) {
+    const view = describeCallEntry(item.call, userId ?? "");
+    return (
+      <CallLogRow
+        view={view}
+        time={clockTime(item.call.started_at)}
+        showCallBack={canCallBack(item.call, userId ?? "", isFriend)}
+        onCallBack={startVoiceCall}
+      />
+    );
+  }
+
+  const message = item.message;
+  const mine = message.sender_id === userId;
+  const bubbleColors = mine
+    ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ??
+      ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]))
+    : undefined;
+
+  return (
+    <DissolveRow dissolving={dissolving}>
+      <View
+        collapsable={false}
+        ref={(node) => {
+          nodeRef.current = node;
+          registerBubble(message.id, node);
+        }}
+        /* The menu shows a sharp clone above the blur; the real row goes
+           transparent while it's up so the two never stack. */
+        style={menuOpen ? styles.menuGhost : undefined}
+      >
+        <MessageBubble
+          message={message}
+          mine={mine}
+          claimedPhotoUri={claimedPhotoUri}
+          claimedAudioUri={claimedAudioUri}
+          audioConsumed={audioConsumed}
+          claiming={claiming}
+          pinned={pinned}
+          reactions={reactions}
+          replyPreview={replyPreview}
+          bubbleColors={bubbleColors}
+          onClaim={() => onClaim(message)}
+          onOpenPhoto={(uri) => onOpenPhoto(uri, message.content ?? "")}
+          onAudioConsumed={() => onAudioConsumed(message.id)}
+          onReply={() => onReply(message)}
+          onLongPress={() => {
+            vibrate("select");
+            onOpenMenu(message, nodeRef.current);
+          }}
+        />
+      </View>
+    </DissolveRow>
+  );
+});
+
 function MessageBubble({
   message,
   mine,
@@ -2044,14 +2522,25 @@ function MessageBubble({
           <View style={[styles.metaRow, mine && styles.metaRowMine]}>
             {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
             <Text style={styles.meta}>{clockTime(message.created_at)}</Text>
-            {mine && (
+            {/* ONE TICK, TWO TICKS, OR A CLOCK.
+                A queued row carries a clock — the same glyph WhatsApp uses — so
+                "not sent yet" is never mistaken for "delivered": a tick means
+                the server took it. An optimistic row that the server has
+                actually accepted (the realtime echo can arrive before the
+                optimistic row is retired) shows its ticks immediately. */}
+            {mine && !pending ? (
               <Ionicons
                 name={message.read_at ? "checkmark-done" : message.delivered_at ? "checkmark-done" : "checkmark"}
                 size={13}
                 color={message.read_at ? COLORS.cyan : COLORS.subtle}
               />
-            )}
-            {pending && <Text style={styles.meta}>sending…</Text>}
+            ) : null}
+            {pending ? (
+              <>
+                <Ionicons name="time-outline" size={11} color={COLORS.subtle} />
+                <Text style={styles.meta}>Queued</Text>
+              </>
+            ) : null}
           </View>
         </Animated.View>
       </GestureDetector>
@@ -2451,7 +2940,10 @@ const makeStyles = () => StyleSheet.create({
   headerText: { flex: 1 },
   headerNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
   headerName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
-  headerStatus: { color: COLORS.cyan, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
+  headerStatus: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600", marginTop: 1 },
+  /* Live means "they are here, or about to be" — the web chat paints
+     typing/online in the success colour and everything else in muted ink. */
+  headerStatusLive: { color: COLORS.success },
 
   list: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
   jumpButton: {

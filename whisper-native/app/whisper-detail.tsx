@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -36,8 +36,11 @@ import {
   fetchPost,
   fetchThread,
   reportPost,
+  sanitizePost,
   toggleLike,
 } from "@/lib/feed";
+import { emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
+import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { formatCoins, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
@@ -116,11 +119,31 @@ export default function WhisperDetail() {
       ? root.author_display_name?.trim() || root.author_username || rootAuthorName
       : rootAuthorName;
 
+  /* OFFLINE: the thread paints from disk while the network is asked. Only on a
+     first paint — a refresh must never rewind a thread someone is reading. */
+  const hydrated = useRef(false);
+  useCacheHydrate<{ root: FeedPost | null; replies: FeedPost[] }>(
+    postId ? cacheKey("thread", postId) : null,
+    (saved: { root: FeedPost | null; replies: FeedPost[] }) => {
+      if (hydrated.current) return;
+      hydrated.current = true;
+      if (saved.root) setRoot(saved.root);
+      if (saved.replies?.length) setReplies(saved.replies);
+      setLoading(false);
+    }
+  );
+
   const load = useCallback(async () => {
     const [post, thread] = await Promise.all([fetchPost(postId), fetchThread(postId)]);
 
+    const replies = thread.filter((row) => row.parent_post_id === postId);
+    /* A transport failure leaves the thread alone rather than blanking it: the
+       hydrated copy from the effect above is still on screen. */
+    if (!post && replies.length === 0 && hydrated.current) return;
+
     setRoot(post);
-    setReplies(thread.filter((row) => row.parent_post_id === postId));
+    setReplies(replies);
+    if (post) void writeCache(cacheKey("thread", postId), { root: post, replies });
 
     const all = [post, ...thread].filter((row): row is FeedPost => Boolean(row));
     void markReposts(all);
@@ -256,25 +279,65 @@ export default function WhisperDetail() {
       return;
     }
 
-    setSending(true);
+    /* ------------------------------------------------------------------
+       INSTANT, LIKE THE WEB'S REPLY BOX.
+       The draft clears and the reply lands at the bottom of the thread in the
+       same commit, marked `sending`; the request runs behind it. A refusal
+       flips the row to `failed` with a Retry and puts the text back in the
+       composer, so nothing the author typed is ever lost.
+       -------------------------------------------------------------- */
+    const tempId = pendingPostId();
+    /* Same shape the server returns, so the swap on confirmation is a rename
+       and nothing on screen moves. */
+    const optimistic: FeedPost = {
+      id: tempId,
+      author_id: userId,
+      body,
+      whisper_link: root?.whisper_link ?? "",
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      parent_post_id: postId,
+      is_anonymous: isAnonymous,
+      like_count: 0,
+      reply_count: 0,
+      send_state: "sending" as const,
+    };
+
     setDraft("");
-
-    const result = await createFeedPost({ body, parentPostId: postId, isAnonymous }, session.access_token);
-
-    setSending(false);
-
-    if ("error" in result) {
-      setDraft(body);
-      showToast(result.error, { variant: "error" });
-      return;
-    }
-
-    vibrate("success");
-    setReplies((current) => [...current, result.post]);
+    setReplies((current) => [...current, optimistic]);
     setReplyCounts((current) => ({ ...current, [postId]: (current[postId] ?? 0) + 1 }));
-    setRoot((current) => (current ? { ...current, reply_count: (current.reply_count ?? 0) + 1 } : current));
-    showToast("Reply posted", { variant: "success" });
-  }, [draft, isAnonymous, postId, sending, session?.access_token, showToast, userId]);
+    vibrate("select");
+
+    const deliver = async (id: string) => {
+      const result = await createFeedPost({ body, parentPostId: postId, isAnonymous }, session.access_token);
+
+      if ("error" in result) {
+        setReplies((current) =>
+          current.map((reply) => (reply.id === id ? { ...reply, send_state: "failed" as const } : reply))
+        );
+        setReplyCounts((current) => ({ ...current, [postId]: Math.max(0, (current[postId] ?? 1) - 1) }));
+        setDraft((current) => current || body);
+        showToast(result.error, { variant: "error" });
+        return;
+      }
+
+      const confirmed = sanitizePost(result.post);
+      setReplies((current) => current.map((reply) => (reply.id === id ? confirmed : reply)));
+      emitOwnPostEvent({ kind: "created", post: confirmed });
+      vibrate("success");
+    };
+
+    /* Registered before the first attempt so a failed row can be retried from
+       the thread even if the screen has been left and returned to. */
+    registerPostRetry(tempId, () => {
+      const retryId = pendingPostId();
+      const retryRow: FeedPost = { ...optimistic, id: retryId, send_state: "sending" };
+      setReplies((current) => [...current, retryRow]);
+      void deliver(retryId);
+    });
+
+    void deliver(tempId);
+  }, [draft, isAnonymous, postId, root?.whisper_link, sending, session?.access_token, showToast, userId]);
 
   const openAuthor = useCallback((post: FeedPost) => {
     router.push(
@@ -355,7 +418,9 @@ export default function WhisperDetail() {
     [root, replies.length, liked, likeCounts, replyCounts, reposted, repostCounts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
   );
 
-  if (loading || !postId) return <LoadingScreen label="Opening whisper" />;
+  /* The spinner is for an empty screen only. A thread hydrated from the cache
+     paints immediately, and a loader over readable content is a bug. */
+  if ((loading && !root) || !postId) return <LoadingScreen label="Opening whisper" />;
 
   return (
     <Screen padded={false}>

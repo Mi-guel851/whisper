@@ -29,14 +29,28 @@ export type PushRing = {
   callerAvatar: string | null;
 };
 
-const listeners = new Set<(ring: PushRing) => void>();
+/**
+ * What the user did on the notification, if anything.
+ *
+ * The shade's Answer / Decline buttons are the third way into a call beside
+ * tapping the banner and opening the app: they resolve the decision before any
+ * UI exists. `"accept"` means the ring must be shown AND answered; `"decline"`
+ * means it must be shown and immediately refused (the provider's own decline
+ * path writes the call log, so the server still sees a decline rather than a
+ * miss).
+ */
+export type RingIntent = "accept" | "decline";
 
-/** Fired for a call push tap while the app's JS is running. */
-export function emitIncomingCallRing(ring: PushRing) {
-  for (const listener of [...listeners]) listener(ring);
+const listeners = new Set<(ring: PushRing, intent: RingIntent | null) => void>();
+
+/** Fired for a call push tap (or button press) while the app's JS is running. */
+export function emitIncomingCallRing(ring: PushRing, intent: RingIntent | null = null) {
+  for (const listener of [...listeners]) listener(ring, intent);
 }
 
-export function subscribeIncomingCallRings(listener: (ring: PushRing) => void): () => void {
+export function subscribeIncomingCallRings(
+  listener: (ring: PushRing, intent: RingIntent | null) => void
+): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

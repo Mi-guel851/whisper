@@ -175,6 +175,93 @@ export function inspect(values) {
   return { problems, warnings };
 }
 
+/**
+ * Does the Android Google Sign-In configuration line up with the OAuth client
+ * the app will actually ask Supabase to verify?
+ *
+ * THIS CHECK EXISTS BECAUSE THE MISMATCH SHIPPED. Native sign-in failed with
+ * `DEVELOPER_ERROR (10)` — the words "Developer Error" on the user's screen —
+ * and the cause was invisible in both files individually:
+ *
+ *   • `google-services.json` belonged to Firebase project 843868218772, whose
+ *     `oauth_client` list was EMPTY — so Android had no client id to send;
+ *   • the client id in `lib/googleAuth.ts` (226343458064-…) belonged to a
+ *     different project entirely, so even a registered client would not have
+ *     matched the Firebase app. **Fixed:** the app now defaults to the web
+ *     client created in 843868218772, the project that owns google-services.json.
+ *
+ * Neither is a code bug, which is exactly why neither was caught by the build.
+ * The two numbers are compared here instead.
+ */
+export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
+  const problems = [];
+  const warnings = [];
+
+  const file = path.join(root, "google-services.json");
+  if (!existsSync(file)) {
+    warnings.push(
+      "google-services.json is missing — native Google Sign-In cannot work; the browser OAuth fallback is the only door."
+    );
+    return { problems, warnings };
+  }
+
+  let config;
+  try {
+    config = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    problems.push(`google-services.json is not valid JSON: ${error instanceof Error ? error.message : error}`);
+    return { problems, warnings };
+  }
+
+  const projectNumber = config?.project_info?.project_number ? String(config.project_info.project_number) : null;
+  const clients = Array.isArray(config?.client) ? config.client : [];
+  const client = clients[0] ?? null;
+  const packageName = client?.client_info?.android_client_info?.package_name ?? null;
+  const oauthClients = Array.isArray(client?.oauth_client) ? client.oauth_client : [];
+
+  if (!projectNumber) warnings.push("google-services.json has no project_info.project_number.");
+
+  if (oauthClients.length === 0) {
+    problems.push(
+      "google-services.json declares no Android OAuth client (oauth_client is empty) — Google sign-in will fail with DEVELOPER_ERROR before any picker appears. " +
+        "First confirm the ground truth in Google Cloud Console → APIs & Services → Credentials: project " +
+        (projectNumber ?? "<project_number>") +
+        " must list an **Android** client for package " +
+        (packageName ?? "<package>") +
+        ". If it does and this file is still empty, the file is an old download — add the fingerprint under Firebase → Project settings → Your apps and re-download " +
+        "`google-services.json` to `whisper-native/google-services.json` (the path app.json points at; the copy under android/app/ is the Capacitor shell's and is not read by this app)."
+    );
+  } else {
+    const androidTypes = oauthClients.filter((entry) => entry?.client_type === 1);
+    if (androidTypes.length === 0) {
+      warnings.push("google-services.json lists OAuth clients, but none of `client_type: 1` (Android).");
+    }
+    if (packageName && !androidTypes.some((entry) => entry?.android_info?.package_name === packageName)) {
+      warnings.push(
+        `The Android OAuth client does not name the package \`${packageName}\` — sign-in will fail on a build with a different applicationId.`
+      );
+    }
+  }
+
+  const webClientId = (values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "").trim();
+  /* Must stay identical to `lib/googleAuth.ts`'s fallback — the app's own
+     default is what a build without an env var will actually request a token
+     for, so checking anything else would clear a build that cannot sign in.
+     `tests/google-signin.test.mjs` asserts the two agree. */
+  const clientId = webClientId || "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
+  const clientProject = clientId.split("-")[0];
+
+  if (projectNumber && clientProject && projectNumber !== clientProject) {
+    problems.push(
+      `Google project mismatch: google-services.json is project ${projectNumber}, but the OAuth client id belongs to project ${clientProject}. ` +
+        "Firebase will not exchange the ID token and Supabase returns a denial. " +
+        "Either point google-services.json at project " + clientProject + ", or set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to a client from project " + projectNumber + "."
+    );
+  }
+
+  return { problems, warnings };
+}
+
 /** Names the app reads, in three buckets, for reporting. */
 export function audit(root = DEFAULT_ROOT, processEnv = process.env) {
   const { values, files } = resolveEnvironment(root, processEnv);
@@ -184,6 +271,9 @@ export function audit(root = DEFAULT_ROOT, processEnv = process.env) {
   const missingRequired = required.filter((name) => !values[name]);
   const missingOptional = optional.filter((name) => !values[name]);
   const { problems, warnings } = inspect(values);
+  const google = inspectGoogleServices(root, values);
+  problems.push(...google.problems);
+  warnings.push(...google.warnings);
   return {
     files,
     referenced,

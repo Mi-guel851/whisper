@@ -39,9 +39,23 @@ export function usePopupFade(visible: boolean) {
       progress.value = withTiming(1, { duration: POPUP_OPEN_MS, easing: Easing.out(Easing.cubic) });
       return;
     }
+
     progress.value = withTiming(0, { duration: POPUP_CLOSE_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
+
+    /* THE WATCHDOG.
+       `mounted` was only ever cleared from the animation callback above. A
+       `withTiming` that never reports `finished` — an interrupted animation, a
+       shared value torn down by a remount mid-close, a screen unmounted while
+       the fade was running, the app backgrounded between the two — left the
+       Modal mounted at a partial opacity over the app with nothing left to
+       dismiss it. That is how a popup becomes a permanent translucent layer:
+       the exact defect in §8/§23/§24. The timeout is a guarantee, not a
+       substitute: it fires a couple of frames after the real fade would have
+       finished, so a healthy close is still driven by the animation. */
+    const watchdog = setTimeout(() => setMounted(false), POPUP_CLOSE_MS + 140);
+    return () => clearTimeout(watchdog);
   }, [visible, progress]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));

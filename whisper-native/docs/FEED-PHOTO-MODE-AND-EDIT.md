@@ -1,0 +1,48 @@
+# Feed photo mode + editing a post — the server half
+
+Two features the Public Feed now ships UI, state and copy for, and what each one
+needs on the server to become live. Both are **server-gated**, and neither is
+faked: a control whose value the server would discard is worse than no control.
+
+| Feature | Client status | Server half |
+| --- | --- | --- |
+| Photo: view-once **or** normal, default normal | Done — composer chips write `isViewOnce`; rows carry `photo_view_once`; ordinary photos render as pictures from their derived public address; the share card uses the real image | `supabase/migrations/202609280001_feed_photo_mode_and_edit.sql` adds `is_view_once`, the readers return `photo_view_once`, and `GET /api/feed/photo?post=<id>` serves an ordinary photo publicly |
+| Edit your own post text, within 10 minutes | Done — the feed menu offers **Edit** while the window is open, labelled with the time left, and saves through `edit_own_feed_post` | The same migration adds `edited_at` and the `edit_own_feed_post(uuid, text)` function, which enforces the window, the author and the length |
+
+## Turning each on
+
+* **Photo mode** — apply the migration, then set `EXPO_PUBLIC_FEED_PHOTO_MODE=1`
+  in the native build and `NEXT_PUBLIC_FEED_PHOTO_MODE=1` on the web deployment.
+  Until then neither client shows the choice, no `isViewOnce` is sent (the field
+  is omitted from the request entirely, not sent-and-dropped), and every photo
+  behaves exactly as it does today.
+* **Editing** — nothing to configure. The app asks the database for
+  `edit_own_feed_post`; the function existing *is* the switch. A missing function
+  is remembered for the session, so the Edit action is simply not offered rather
+  than failing in front of the user.
+
+## Why there is no `photo_url` on the wire
+
+`image_path` is never handed to a client: the Cloudinary public id embeds the
+author's id, and correlating two anonymous posts to one author is the leak that
+matters in this feed. So an ordinary photo is addressed by its **post id** —
+`/api/feed/photo?post=<id>` — and the readers return only the mode
+(`photo_view_once`). `lib/feed.ts#publicFeedPhotoUrl` builds the address; nothing
+waits for a path to be returned.
+
+That route re-reads `is_view_once` from the row on every request, so a view-once
+photo has no public address at all (404), and it caches hard, which is what lets
+the same picture appear in a feed, a share card and a link preview.
+
+## What the clients guarantee
+
+* Ordinary is the **default** in both composers, and view-once stays the
+  deliberate choice — the copy says which one the reader gets.
+* A normal photo on a database that cannot store the mode is **refused**, not
+  silently stored as a view-once one: `/api/coins/feed-post` answers 503 and the
+  coins are never taken.
+* A view-once photo is never put on a share card at full size — only its blurred
+  preview, exactly as before.
+* The Edit action is offered only to the author, only inside the window, and only
+  when the function exists; the write is never a client `UPDATE`, which row-level
+  security would refuse anyway.

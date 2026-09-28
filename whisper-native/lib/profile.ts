@@ -1,4 +1,5 @@
 import { forgetAnonName } from "./identity";
+import { cached, readCache, writeCache } from "./offlineCache";
 import { supabase } from "./supabase";
 import type { Profile } from "./types";
 
@@ -15,17 +16,42 @@ import type { Profile } from "./types";
 export const BIO_LIMIT = 140;
 export const USERNAME_MIN = 3;
 
+/**
+ * The profile row, cache-first.
+ *
+ * Every screen that shows a face, a handle or a bio calls this — the profile
+ * tab, `/u`, the friends list, the drawer, the chat header. Offline it now
+ * answers from the last row the server sent instead of returning `null`, which
+ * is the difference between a profile that is readable on a plane and one that
+ * reads as "this account does not exist".
+ *
+ * A failed refresh NEVER clears the cached row: `cached()` only writes on a
+ * successful load.
+ */
 export async function fetchProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id,display_name,username,bio,avatar_url,anon_name,profile_completed,created_at")
-    .eq("id", userId)
-    .maybeSingle();
+  const result = await cached<Profile | null>({
+    key: `profile:${userId}`,
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id,display_name,username,bio,avatar_url,anon_name,profile_completed,created_at")
+        .eq("id", userId)
+        .maybeSingle();
 
-  if (error && error.code !== "PGRST116") {
-    console.warn("[profile] fetch failed:", error.message);
-  }
-  return (data as Profile | null) ?? null;
+      if (error && error.code !== "PGRST116") {
+        console.warn("[profile] fetch failed:", error.message);
+        throw error;
+      }
+      return (data as Profile | null) ?? null;
+    },
+  });
+
+  return result.data;
+}
+
+/** Writes a profile row straight into the cache — optimistic edit support. */
+export async function primeProfileCache(userId: string, profile: Profile): Promise<void> {
+  await writeCache(`profile:${userId}`, profile);
 }
 
 /** Live public verification state for shared /u and anonymous-send surfaces. */
@@ -128,6 +154,18 @@ export async function saveProfile(userId: string, edit: ProfileEdit): Promise<vo
 
   const { error } = await supabase.from("profiles").update(payload).eq("id", userId);
   if (error) throw error;
+
+  /* Profile edits must survive a restart, and on this device the merged row is
+     now the newest truth we hold — so the cache is updated rather than
+     invalidated. Invalidating would mean the next offline launch shows the
+     pre-edit name, which is the "my changes did not stick" report. */
+  const previous = (await readCache<Profile | null>(`profile:${userId}`))?.data ?? null;
+  const merged: Profile = {
+    ...(previous ?? ({} as Profile)),
+    ...(payload as Partial<Profile>),
+    id: userId,
+  } as Profile;
+  await writeCache(`profile:${userId}`, merged);
 }
 
 /** Marks the onboarding profile complete, as the web `/complete-profile` does. */
@@ -142,17 +180,71 @@ export async function completeProfile(userId: string, username: string, displayN
     .eq("id", userId);
 
   if (error) throw error;
+
+  /* Onboarding just finished: record it locally, so the next cold launch — and
+     every offline launch after it — knows this account is complete without
+     asking the server. Without this the /index fork has no local answer and has
+     to wait for a round trip it may never get. */
+  await writeCache(`profile-complete:${userId}`, true);
 }
 
-/** The sign-in-time check the web app uses to choose /dashboard vs /complete-profile. */
-export async function isProfileComplete(userId: string): Promise<boolean> {
-  const { data } = await supabase
-    .from("profiles")
-    .select("profile_completed")
-    .eq("id", userId)
-    .maybeSingle();
+/**
+ * The sign-in-time check the web app uses to choose the app home vs
+ * /complete-profile.
+ *
+ * THIS IS THE SINGLE MOST DANGEROUS CALL IN THE APP, and it used to be wrong.
+ *
+ * It destructured only `data` and answered `Boolean(data?.profile_completed)`.
+ * A failed query returns `{ data: null }`, so the answer was `false` — "this
+ * account has not finished onboarding" — for a reason that had nothing to do
+ * with the account. On a dropped connection that sent a fully onboarded,
+ * signed-in user to /complete-profile, the exact defect in §10/§35: a request
+ * that failed being read as a proof about the profile.
+ *
+ * The three answers are now genuinely three:
+ *
+ *   true      — the row says profile_completed, or the last known row did and
+ *               the network is unreachable right now.
+ *   false     — the server answered and the row says the profile is incomplete.
+ *   `null`    — we could not find out (no cached row, no server). Callers route
+ *               optimistically to the app home and re-check when the network
+ *               returns; they must never route to onboarding on a `null`.
+ *
+ * The answer is cached per user so the offline case has something to answer
+ * with, and so a cold launch paints the right home without waiting on a round
+ * trip.
+ */
+export async function isProfileComplete(userId: string): Promise<boolean | null> {
+  const key = `profile-complete:${userId}`;
 
-  return Boolean((data as { profile_completed?: boolean } | null)?.profile_completed);
+  const result = await cached<boolean>({
+    key,
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("profile_completed")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (error) throw error;
+      return Boolean((data as { profile_completed?: boolean } | null)?.profile_completed);
+    },
+  });
+
+  if (result.data !== null) return result.data;
+  return null;
+}
+
+/**
+ * The synchronous answer for routing decisions that cannot wait a frame.
+ *
+ * `undefined` means "no opinion" — the caller should not gate on it. Used by
+ * the `/index` fork to avoid flashing Complete Profile on a cold offline
+ * launch.
+ */
+export async function cachedProfileComplete(userId: string): Promise<boolean | undefined> {
+  const entry = await readCache<boolean>(`profile-complete:${userId}`);
+  return entry?.data;
 }
 
 /** Validates a username the way the web form does, before it ever hits the API. */

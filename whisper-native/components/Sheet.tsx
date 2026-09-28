@@ -1,6 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
-import { SHEET_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { popupScrim } from "@/lib/blur";
 import React, { useEffect } from "react";
 import {
   Modal,
@@ -15,7 +14,7 @@ import {
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE — centered popup with liquid glass
@@ -24,12 +23,14 @@ import { COLORS, GLASS, GLASS_LEVELS, RADIUS, popupShadow, useStyles } from "@/l
  * row and button is on screen — no inner 420px scroller, no clipped last row.
  * Pass `scroll` only for long lists / forms that can actually overflow.
  *
- * LIQUID GLASS: Uses dimezisBlurView for real backdrop blur, high intensity
- * (80) for the card, and a dimmed blurred backdrop (36). The previous
- * transparent look came from BLUR_METHOD="none" which gave only a tint.
- * Now all popups use SHEET_BLUR_METHOD globally.
+ * MATERIAL: the card is one opaque themed surface with a hairline, over a
+ * scrim. It used to stack a Dimezis window-wide blur, a 92% wash and a second
+ * opaque "depth" view — three full-card compositing passes that also produced a
+ * solid black rectangle whenever the content had not painted yet, which is the
+ * country picker's black screen. See `lib/blur.ts` for the full account.
  *
- * ANIMATION: Reduced to 110ms in / 90ms out for instant feel.
+ * ANIMATION: 110ms in / 90ms out, with a watchdog so a close can never strand
+ * the modal on screen.
  */
 
 const OPEN_MS = 110;
@@ -77,9 +78,20 @@ export function Sheet({
       progress.value = withTiming(1, { duration: OPEN_MS, easing: BEZIER });
       return;
     }
+    /* CLOSING MUST ALWAYS COMPLETE.
+       `setMounted(false)` only ran from the animation's completion callback. Any
+       interruption — a theme change re-creating the shared value, a parent
+       re-render that flips `visible` twice in one frame, the screen being
+       backgrounded mid-animation — left the Modal mounted at a partial opacity
+       with a scrim over the app and no way to dismiss it. That is the stuck
+       translucent layer over the feed. The watchdog below is the guarantee:
+       if the fade has not reported back within the close window plus a frame,
+       unmount anyway. */
     progress.value = withTiming(0, { duration: CLOSE_MS, easing: BEZIER_OUT }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
+    const watchdog = setTimeout(() => setMounted(false), CLOSE_MS + 120);
+    return () => clearTimeout(watchdog);
   }, [visible, progress]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
@@ -90,10 +102,10 @@ export function Sheet({
 
   if (!mounted) return null;
 
-  const strong = GLASS_LEVELS.strong;
   const isDark = GLASS.tint === "dark";
-  // More opaque for liquid glass - avoid transparency complaint
-  const surfaceBackground = isDark ? "rgba(22,22,32,0.94)" : "rgba(255,255,255,0.96)";
+  // Opaque enough to be readable over any page behind it, translucent enough to
+  // still read as a floating material rather than a filled div.
+  const surfaceBackground = isDark ? "rgba(20,20,29,0.97)" : "rgba(255,255,255,0.98)";
   const surfaceBorder = isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.14)";
   /* Pixel cap, not a percentage — Android percentage maxHeight on an
      un-sized parent is what used to squash the card and clip the last row. */
@@ -116,31 +128,25 @@ export function Sheet({
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.root}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={SHEET_BLUR_METHOD} style={StyleSheet.absoluteFill} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: popupScrim(isDark) }]} />
+        <Animated.View style={[styles.backdrop, { backgroundColor: popupScrim(isDark) }, backdropStyle]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close sheet" />
         </Animated.View>
 
         <KeyboardShift ownsModal active={visible} style={styles.dialogShift}>
           <Animated.View style={[styles.dialogFrame, sheetStyle, { maxHeight: maxCardHeight }]}>
-            {/* An opaque backing holds the small neutral shadow. Shadowing the
-                translucent content instead would also cast its text on iOS. */}
-            <View pointerEvents="none" style={[styles.dialogDepth, popupShadow()]} />
+            {/* THE CARD IS ITS OWN SURFACE.
+                There used to be a separate opaque `dialogDepth` view behind this
+                one purely to carry a 2px shadow, with a blur pass and a 92%
+                wash stacked on top of it. On Android that stack is a solid
+                black rectangle for as long as the content above it has not
+                painted — the country picker's black screen — and three full-card
+                compositing passes for every frame it is open. One view with an
+                opaque themed fill draws identically and costs one layer. */}
             <View style={[styles.dialog, {
               maxHeight: maxCardHeight,
               borderColor: surfaceBorder,
               backgroundColor: surfaceBackground,
             }]}>
-              <BlurView
-                intensity={80}
-                tint={GLASS.tint}
-                experimentalBlurMethod={SHEET_BLUR_METHOD}
-                style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, overflow: "hidden" }]}
-              />
-              {/* Extra solid wash to prevent full transparency while keeping blur */}
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.xxl, backgroundColor: surfaceBackground, opacity: 0.92 }]} />
-
               {title || subtitle || showClose ? (
                 <View style={styles.headerBlock}>
                   <View style={styles.header}>
@@ -262,7 +268,6 @@ const makeStyles = () =>
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
     dialogShift: { flex: 0, width: "100%", alignItems: "stretch" },
     dialogFrame: { alignSelf: "center", width: "100%", maxWidth: 400, flexGrow: 0, flexShrink: 0, borderRadius: RADIUS.xxl },
-    dialogDepth: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.xxl, backgroundColor: COLORS.surfaceSolid },
     dialog: {
       width: "100%",
       borderRadius: RADIUS.xxl,
@@ -270,7 +275,9 @@ const makeStyles = () =>
       paddingHorizontal: 16,
       paddingTop: 18,
       paddingBottom: 18,
-      overflow: "hidden",
+      // `overflow: hidden` on the *dialog* used to clip the shadow-carrying
+      // depth view. The card owns its own rounding now, so the clip moves to
+      // the children that actually need it (the scroll body below).
     },
     backdrop: { ...StyleSheet.absoluteFillObject },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 1, gap: 10 },
@@ -288,7 +295,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
     },
-    body: { zIndex: 1, flexGrow: 0, flexShrink: 0 },
+    body: { zIndex: 1, flexGrow: 0, flexShrink: 0, borderRadius: RADIUS.lg },
     bodyContent: { paddingBottom: 2, flexGrow: 0 },
     bodyStatic: { zIndex: 1, flexGrow: 0, flexShrink: 0 },
     footer: { zIndex: 1, paddingTop: 8 },

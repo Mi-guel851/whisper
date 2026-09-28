@@ -1,0 +1,351 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { isOnline, isTransportError, reportReachable, reportUnreachable } from "./net";
+
+/**
+ * THE PERSISTENT CACHE — the local half of the offline-first architecture.
+ *
+ *   Server → Supabase → native data layer → [ THIS ] → UI
+ *
+ * WHAT IT IS
+ *
+ * A namespaced AsyncStorage store with three properties that matter:
+ *
+ *   1. WRITES ARE VERSIONED, READS ARE SYNCHRONOUS-ISH. Every entry carries
+ *      `{ v, at, data }`. A read returns the payload plus its age, so a screen
+ *      can decide whether to show it, show it with a subtle "last updated"
+ *      hint, or ignore it — rather than the cache deciding for it.
+ *
+ *   2. A FAILED FETCH NEVER ERASES A GOOD ENTRY. This is the single most
+ *      important rule in the file. The old screens did `try { fetch } catch {
+ *      setRows([]) }` — a dead radio blanked the feed, the inbox and the
+ *      profile, and the app looked empty rather than stale. `cached()` only
+ *      writes on success, and hands back the previous value on failure.
+ *
+ *   3. HYDRATION IS SEPARATE FROM REFRESH. `readCache()` resolves in a frame or
+ *      two and is what lets a cold offline launch paint the feed immediately;
+ *      the network refresh runs afterwards and updates in place. Screens never
+ *      show a spinner over content they already have.
+ *
+ * SCOPE: this is a read cache for user-facing content — feed pages, the inbox,
+ * transcripts, profiles, friend lists, wallets, notification rows. It is NOT an
+ * authorisation layer: nothing here grants a permission, and every write still
+ * goes through RLS when connectivity returns.
+ */
+
+const PREFIX = "whisper-cache:";
+const VERSION = 1;
+
+type Envelope<T> = {
+  v: number;
+  at: number;
+  data: T;
+};
+
+export type CacheEntry<T> = {
+  data: T;
+  /** Epoch ms the value was written. */
+  at: number;
+  /** `Date.now() - at`, in ms. */
+  age: number;
+};
+
+/** In-process mirror so a repeated read inside one screen is free. */
+const memory = new Map<string, CacheEntry<unknown>>();
+/** De-duplicates concurrent reads of the same key. */
+const inflight = new Map<string, Promise<CacheEntry<unknown> | null>>();
+
+function storageKey(key: string) {
+  return `${PREFIX}${key}`;
+}
+
+/**
+ * Reads one entry. Never throws, never rejects — a corrupt row is a miss.
+ */
+export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
+  const cached = memory.get(key);
+  if (cached) return cached as CacheEntry<T>;
+
+  const pending = inflight.get(key);
+  if (pending) return (await pending) as CacheEntry<T> | null;
+
+  const task = (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(storageKey(key));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Envelope<T>;
+      if (!parsed || parsed.v !== VERSION || typeof parsed.at !== "number") return null;
+      const entry: CacheEntry<T> = { data: parsed.data, at: parsed.at, age: Date.now() - parsed.at };
+      memory.set(key, entry);
+      return entry;
+    } catch {
+      return null;
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+
+  inflight.set(key, task as Promise<CacheEntry<unknown> | null>);
+  return task;
+}
+
+/** Writes one entry. Fire-and-forget from the caller's point of view. */
+export async function writeCache<T>(key: string, data: T): Promise<void> {
+  const at = Date.now();
+  memory.set(key, { data, at, age: 0 });
+  try {
+    await AsyncStorage.setItem(storageKey(key), JSON.stringify({ v: VERSION, at, data } satisfies Envelope<T>));
+  } catch (error) {
+    // A full disk is not a reason to fail the screen that just succeeded.
+    console.warn("[cache] write failed:", key, error);
+  }
+}
+
+export async function dropCache(key: string): Promise<void> {
+  memory.delete(key);
+  try {
+    await AsyncStorage.removeItem(storageKey(key));
+  } catch {}
+}
+
+/**
+ * Drops every cached entry for one namespace prefix.
+ *
+ * Used on sign-out and on account switch — a second account must never see the
+ * first account's inbox out of the cache.
+ */
+export async function dropCachePrefix(prefix: string): Promise<void> {
+  for (const key of [...memory.keys()]) {
+    if (key.startsWith(prefix)) memory.delete(key);
+  }
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const doomed = keys.filter((key) => key.startsWith(`${PREFIX}${prefix}`));
+    if (doomed.length > 0) await AsyncStorage.multiRemove(doomed);
+  } catch {}
+}
+
+/** Deletes every Whisper cache entry. Called on sign-out. */
+export async function dropAllCaches(): Promise<void> {
+  memory.clear();
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const doomed = keys.filter((key) => key.startsWith(PREFIX));
+    if (doomed.length > 0) await AsyncStorage.multiRemove(doomed);
+  } catch {}
+}
+
+/**
+ * THE CORE READ PATH: cache-first, then network, then reconcile.
+ *
+ *   1. If a cached value exists it is returned via `onCache` — immediately, so
+ *      the screen paints real content instead of a spinner.
+ *   2. The network is then read. On success the cache is updated and the value
+ *      is returned as the resolved result. On failure the *cached* value is
+ *      returned instead (wrapped in a result that says the read was stale), and
+ *      anything already on screen is left alone.
+ *
+ * `loader` is expected to throw on failure — `unwrap()` below turns a Supabase
+ * `{ data, error }` result into that shape, which is the only way the catch
+ * branch can see a Postgrest refusal.
+ */
+export type CachedResult<T> = {
+  data: T | null;
+  /** True when this value came from disk because the network did not answer. */
+  stale: boolean;
+  /** Set when the refresh failed; screens use it for a retry affordance. */
+  error: unknown;
+  /** Epoch ms the value was written (cached path only). */
+  at: number | null;
+};
+
+export async function cached<T>(options: {
+  key: string;
+  loader: () => Promise<T>;
+  /** Skip the network entirely — used by the offline outbox flusher. */
+  cacheOnly?: boolean;
+  onCache?: (value: T, at: number) => void;
+  /** Max age, in ms, for a cached value to be considered usable at all. */
+  maxAgeMs?: number;
+}): Promise<CachedResult<T>> {
+  const { key, loader, cacheOnly = false, onCache, maxAgeMs } = options;
+
+  const before = await readCache<T>(key);
+  const usable = before && (maxAgeMs === undefined || before.age <= maxAgeMs) ? before : null;
+  if (usable && onCache) onCache(usable.data, usable.at);
+
+  if (cacheOnly) {
+    return { data: usable?.data ?? null, stale: Boolean(usable), error: usable ? null : new Error("offline"), at: usable?.at ?? null };
+  }
+
+  if (!isOnline() && usable) {
+    // Known-offline: do not burn a request we know will fail. The probe in
+    // `lib/net.ts` is already watching for the connection to come back, and
+    // `onReconnect` will trigger the refresh then.
+    return { data: usable.data, stale: true, error: null, at: usable.at };
+  }
+
+  try {
+    const fresh = await loader();
+    reportReachable();
+    void writeCache(key, fresh);
+    return { data: fresh, stale: false, error: null, at: Date.now() };
+  } catch (error) {
+    if (isTransportError(error)) reportUnreachable(error);
+    else reportReachable();
+    return {
+      data: usable?.data ?? null,
+      stale: Boolean(usable),
+      error,
+      at: usable?.at ?? null,
+    };
+  }
+}
+
+/**
+ * THE ONE-LINE HYDRATION, for screens that own their rows in `useState`.
+ *
+ * `useCachedResource` is the right shape for a screen built around a single
+ * resource. The inbox, the friends page and the activity page were not — they
+ * fan out across several queries and settle each into its own state slot, and
+ * rewriting three 1,000-line screens around one hook would have changed far more
+ * than it fixed. So they hydrate instead: a cache entry lands in the existing
+ * setters on mount, and the network refresh lands in the same setters when it
+ * arrives. If the refresh fails, the hydrated rows are already on screen — a
+ * dead radio no longer blanks the list.
+ *
+ * `apply` is deliberately NOT a dependency: it is usually an inline closure, and
+ * depending on it would re-run the hydration on every render. The current
+ * closure is read through a ref, so it always sees fresh setters.
+ */
+export function useCacheHydrate<T>(key: string | null, apply: (value: T, at: number) => void) {
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    void readCache<T>(key).then((entry) => {
+      if (alive && entry) applyRef.current(entry.data, entry.at);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+}
+
+/**
+ * Turns a Supabase `{ data, error }` result into a value or a throw.
+ *
+ * Postgrest reports failure in the payload, not by rejecting, so without this
+ * every `cached()` call would treat an error as a successful empty result and
+ * cache the emptiness — the mechanism by which a flaky connection wipes a feed.
+ */
+export async function unwrap<T>(run: () => PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
+  const { data, error } = await run();
+  if (error) throw error;
+  return (data ?? null) as T;
+}
+
+/**
+ * THE REACT BINDING.
+ *
+ * Returns cached content synchronously on mount (via a second render — the
+ * disk read is a microtask, not a frame), then refreshes. `loading` is only
+ * ever true when there is genuinely nothing to show; a screen with cached rows
+ * reports `loading: false` on its very first paint after hydration.
+ */
+export function useCachedResource<T>(options: {
+  key: string | null;
+  load: () => Promise<T>;
+  /** Dependencies that invalidate the resource, e.g. the feed's sort + topic. */
+  deps?: readonly unknown[];
+  enabled?: boolean;
+}): {
+  data: T | null;
+  loading: boolean;
+  refreshing: boolean;
+  stale: boolean;
+  error: unknown;
+  refresh: () => void;
+  /** Writes straight into the cache and the screen — for optimistic updates. */
+  setLocal: (next: T) => void;
+} {
+  const { key, load, deps = [], enabled = true } = options;
+  const [data, setData] = useState<T | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const alive = useRef(true);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const run = useCallback(
+    async (mode: "hydrate" | "refresh") => {
+      if (!key || !enabled) return;
+      if (mode === "refresh") setRefreshing(true);
+      const result = await cached<T>({
+        key,
+        loader: () => loadRef.current(),
+        onCache: (value) => {
+          if (!alive.current) return;
+          setData(value);
+          setStale(true);
+          setHydrated(true);
+        },
+      });
+      if (!alive.current) return;
+      if (result.data !== null) setData(result.data);
+      setStale(result.stale);
+      setError(result.error);
+      setRefreshing(false);
+      setHydrated(true);
+    },
+    [enabled, key]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  );
+
+  useEffect(() => {
+    if (!key || !enabled) return;
+    setHydrated(false);
+    void run("hydrate");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled, ...deps]);
+
+  const refresh = useCallback(() => {
+    void run("refresh");
+  }, [run]);
+
+  const setLocal = useCallback(
+    (next: T) => {
+      if (!key) return;
+      setData(next);
+      void writeCache(key, next);
+    },
+    [key]
+  );
+
+  return {
+    data,
+    loading: !hydrated && enabled,
+    refreshing,
+    stale,
+    error,
+    refresh,
+    setLocal,
+  };
+}
+
+/** A stable cache key for per-user, per-resource data. */
+export function cacheKey(...parts: (string | number | null | undefined)[]): string {
+  return parts.filter((part) => part !== null && part !== undefined && part !== "").join(":");
+}

@@ -432,6 +432,16 @@ export type CreatePostInput = {
   pollOptions?: string[] | null;
   imageUrl?: string | null;
   imagePreview?: string | null;
+  /**
+   * Whether the attached photo should be a view-once whisper.
+   *
+   * `false` — an ordinary photo, visible to everyone like any other platform's
+   * image — requires the deployment to have the photo-mode migration applied;
+   * see `lib/feedCapabilities.ts`. Until then the field is omitted entirely
+   * rather than sent and dropped, so the request says exactly what the server
+   * will do.
+   */
+  isViewOnce?: boolean;
   parentPostId?: string | null;
   quotePostId?: string | null;
   featured?: boolean;
@@ -447,6 +457,10 @@ export function sanitizePost(row: FeedPost): FeedPost {
   const copy: Record<string, unknown> = { ...row };
   delete copy.image_path;
   copy.has_image = row.has_image ?? Boolean(row.image_preview);
+  /* `photo_view_once` rides along untouched when the deployment sends it; when
+     it does not, it stays `undefined`, which every reader treats as "this is the
+     old view-once pipeline" — see `isOrdinaryFeedPhoto`. Deleting it here would
+     silently downgrade an ordinary photo into a locked plate. */
   return copy as unknown as FeedPost;
 }
 
@@ -475,6 +489,7 @@ export async function createFeedPost(
       topic: input.topic ?? null,
       imagePath: input.imageUrl ?? null,
       imagePreview: input.imagePreview ?? null,
+      ...(input.isViewOnce === undefined ? {} : { isViewOnce: input.isViewOnce }),
       pollOptions: input.pollOptions ?? null,
       parentPostId: input.parentPostId ?? null,
       quotePostId: input.quotePostId ?? null,
@@ -504,6 +519,24 @@ export async function createFeedPost(
  */
 export function apiBase(): string {
   return (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+}
+
+/**
+ * The public address of an ORDINARY feed photo.
+ *
+ * Deliberately computed from the post id rather than read off the row. The
+ * readers never return the storage path — the Cloudinary public id embeds the
+ * author's id, and correlating two anonymous posts to one author is the leak
+ * that matters in this feed — so there is no `photo_url` to carry, and a client
+ * that waited for one would draw an ordinary photo as a locked plate.
+ *
+ * `GET /api/feed/photo?post=<id>` serves the bytes for a post whose author chose
+ * a normal photo, refuses a view-once one (404 — a whisper has no public
+ * address), and caches hard. It carries no author identity, which is what lets
+ * the same address be shared, previewed and opened without spending anything.
+ */
+export function publicFeedPhotoUrl(postId: string): string {
+  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}`;
 }
 
 /* ---------------------------------------------------------------------------

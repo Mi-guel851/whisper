@@ -123,6 +123,12 @@ export type FeedController = {
   /** Spends this viewer's single look at a photo whisper. */
   onOpenImage: (postId: string) => void;
   /**
+   * Opens an ordinary (non-view-once) photo. It spends nothing and writes no
+   * receipt, so it is a different action from `onOpenImage` rather than a branch
+   * inside it — a claim route called by accident would burn a look.
+   */
+  onOpenOrdinaryPhoto: (postId: string) => void;
+  /**
    * Opens the overflow sheet — copy link, share, report, block, delete.
    *
    * One handler rather than one per item, because the sheet itself is rendered

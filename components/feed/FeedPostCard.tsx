@@ -23,6 +23,7 @@ import FeedBody from "./FeedBody";
 import FeedQuoteCard from "./FeedQuoteCard";
 import FeedReplyComposer from "./FeedReplyComposer";
 import FeedImageWhisper from "./FeedImageWhisper";
+import FeedOrdinaryPhoto from "./FeedOrdinaryPhoto";
 import FeedPoll from "./FeedPoll";
 import type { FeedController } from "./types";
 
@@ -291,14 +292,25 @@ function FeedPostCardBase({
             />
           )}
 
-          {node.has_image && (
-            <FeedImageWhisper
-              preview={node.image_preview ?? null}
-              state={imageState}
-              isAuthor={isMine}
-              onOpen={() => controller.onOpenImage(node.id)}
-            />
-          )}
+          {node.has_image &&
+            /* The row says which it is. `photo_view_once === false` is an
+               ordinary photo — shown as a photograph, opened without spending
+               anything. Anything else is a whisper, including a row from a
+               deployment that never stored the choice. */
+            (node.photo_view_once === false ? (
+              <FeedOrdinaryPhoto
+                postId={node.id}
+                alt="Photo"
+                onOpen={() => controller.onOpenOrdinaryPhoto(node.id)}
+              />
+            ) : (
+              <FeedImageWhisper
+                preview={node.image_preview ?? null}
+                state={imageState}
+                isAuthor={isMine}
+                onOpen={() => controller.onOpenImage(node.id)}
+              />
+            ))}
 
           {pollOptions && pollOptions.length >= 2 && (
             <FeedPoll

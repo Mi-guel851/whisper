@@ -33,6 +33,20 @@ node_modules/
 *.keystore
 !debug.keystore
 
+# Downloads and build outputs. These are never authored sources: a wheel for a
+# helper script, a zip of assets, an APK pulled off a device or built locally.
+# One of these (a pip wheel for the icon script) was committed here by mistake
+# and would have been uploaded to EAS with the project.
+*.whl
+*.tar.gz
+*.tgz
+*.zip
+*.apk
+*.aab
+*.ipa
+*.jar
+*.aar
+
 # Misc
 *.log
 .DS_Store

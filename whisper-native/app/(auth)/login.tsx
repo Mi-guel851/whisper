@@ -21,7 +21,9 @@ import {
   GlassCard,
   GlowInput,
 } from "@/components/ui";
+import { GoogleButton } from "@/components/GoogleButton";
 import { safeErrorMessage } from "@/lib/errors";
+import { SIGNUPS_CLOSED, destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
@@ -41,6 +43,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const submit = useCallback(async () => {
     if (busy) return;
@@ -71,6 +74,42 @@ export default function Login() {
       setBusy(false);
     }
   }, [busy, email, password, showToast]);
+
+  /**
+   * THE GOOGLE DOOR, on the screen that actually needed it.
+   *
+   * Google is one call for both an existing account and a new one — Supabase's
+   * `signInWithGoogle` signs in or creates, with no flag to ask for only the
+   * first. So while signups are closed this button routes to `/signup`, exactly
+   * as the web login does, rather than acting as a side door around the gate.
+   * Test accounts are unaffected: email and password above are untouched.
+   *
+   * The destination is decided by the profile, never by which door was used —
+   * the defect behind "it sends me back to Complete Profile after a Google
+   * sign-in from the login screen".
+   */
+  const submitGoogle = useCallback(async () => {
+    if (busy || googleBusy) return;
+    if (SIGNUPS_CLOSED) {
+      router.push("/(auth)/signup");
+      return;
+    }
+    setGoogleBusy(true);
+    vibrate("tap");
+    try {
+      const result = await signInWithGoogle();
+      if (!result.ok) {
+        if (result.failure === "cancelled") return;
+        showToast(result.message, { variant: "error" });
+        vibrate("warning");
+        return;
+      }
+      vibrate("success");
+      router.replace(await destinationAfterAuth(result.userId));
+    } finally {
+      setGoogleBusy(false);
+    }
+  }, [busy, googleBusy, showToast]);
 
   return (
     <View style={styles.root}>
@@ -156,6 +195,18 @@ export default function Login() {
                   style={styles.cta}
                 />
 
+                <View style={styles.divider}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>or</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+
+                <GoogleButton
+                  loading={googleBusy}
+                  disabled={busy || googleBusy}
+                  onPress={() => void submitGoogle()}
+                />
+
                 <View style={styles.footer}>
                   <Text style={styles.footerText}>Don&apos;t have an account? </Text>
                   <Pressable
@@ -196,6 +247,9 @@ const makeStyles = () =>
     // `.auth-link` — the web's flat lavender, not a gradient and not the theme purple.
     forgotText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     cta: { marginTop: 24 },
+    divider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20 },
+    dividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
+    dividerText: { color: COLORS.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.4 },
     footer: {
       flexDirection: "row",
       alignItems: "center",
