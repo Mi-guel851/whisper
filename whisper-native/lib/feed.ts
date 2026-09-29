@@ -799,4 +799,5 @@ export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | nul
 export const OFFICIAL_IDENTITY = {
   name: "Whisper",
   handle: "@whisper",
+  badge: "Official",
 } as const;

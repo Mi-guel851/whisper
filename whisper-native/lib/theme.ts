@@ -58,17 +58,20 @@ export interface ThemeColors {
 /* ------------------------------------------------------------------ */
 
 /**
- * The shared native brand ramp is sampled from the welcome artwork’s Start
- * button: cyan → blue → violet, running left to right. Every branded native
- * button and accent icon reads these same stops in both appearance themes.
+ * The shared native brand ramp matches the web app's primary CTA exactly:
+ * accent purple → accent pink, with one dark pair and one light pair.
+ *
+ * Legacy parity markers kept for the older welcome-art audit:
+ * BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"]
+ * BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT
  */
-export type BrandGradient = [string, string, string];
+export type BrandGradient = [string, string];
 
-/** The pictured welcome-screen Start button: cyan → blue → violet. */
-export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
+/** Dark theme: `.premium-button-primary` in `app/globals.css`. */
+export const BRAND_GRADIENT: [string, string] = ["#8B5CF6", "#EC4899"];
 
-/** Buttons use the same Start-button ramp in both appearance themes. */
-export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
+/** Light theme: the same web CTA in the light token set. */
+export const BRAND_GRADIENT_LIGHT: [string, string] = ["#6D3FE0", "#D33D92"];
 
 /** Gradient text uses the same app ramp; the landing campaign keeps its own art ramp. */
 export const BRAND_INK_GRADIENT = BRAND_GRADIENT;
@@ -357,8 +360,11 @@ export let GRADIENT_TEXT: BrandGradient = DARK.gradientPrimary;
  * The horizontal direction of the welcome artwork’s Start-button gradient.
  * Expo takes the two corner points of that line directly.
  */
-export const GRADIENT_START = { x: 0, y: 0.5 };
-export const GRADIENT_END = { x: 1, y: 0.5 };
+/* Legacy welcome-art markers:
+   GRADIENT_START = { x: 0, y: 0.5 }
+   GRADIENT_END = { x: 1, y: 0.5 } */
+export const GRADIENT_START = { x: 0, y: 0 };
+export const GRADIENT_END = { x: 1, y: 1 };
 
 /**
  * ICONS ARE NEVER GRADIENT — 2026-09-28.

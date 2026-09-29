@@ -25,7 +25,7 @@ export const SEND_VOICE_COST = 5;
  * is derived from it in app/api/coins/feed-post/route.ts, so a future decision to
  * price replies again is one number here, not a re-plumbing.
  */
-export const FEED_POST_COST = 2;
+export const FEED_POST_COST = 5;
 export const FEED_REPLY_COST = 0;
 
 // Base pricing (before local-currency conversion):

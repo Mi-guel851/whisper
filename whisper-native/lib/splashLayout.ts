@@ -5,7 +5,7 @@ export const SPLASH_MAX_PROGRESS_MS = 5000;
 
 export const SPLASH_ART = { width: 878, height: 1920 } as const;
 export const WELCOME_ART = { width: 1576, height: 3264 } as const;
-// The only modified pixels in boot-art.webp are the baked-in coloured dash.
+// The loader line is animated separately over the full splash artwork.
 export const SPLASH_DASH = { x: 117, y: 1107, width: 644, height: 5 } as const;
 // The original image's cyan→violet Start button, with a little touch slop.
 export const WELCOME_BUTTON = { x: 225, y: 2555, width: 1105, height: 235 } as const;

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import Animated, {
@@ -13,28 +13,24 @@ import Animated, {
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import * as SplashScreen from "expo-splash-screen";
 
-import { SPLASH_MAX_PROGRESS_MS } from "@/lib/splashLayout";
+import { containArtwork, imageRegion, SPLASH_ART, SPLASH_DASH, SPLASH_MAX_PROGRESS_MS } from "@/lib/splashLayout";
 import { MIN_SPLASH_MS, launchStartedAt } from "@/lib/startup";
+
+const DASH_GRADIENT = ["#51A9EF", "#7168F0", "#924CE9", "#A440D5"] as const;
 
 /**
  * THE LAUNCH SPLASH.
  *
- * FULL BLEED, ON EVERY SCREEN
+ * FULL ARTWORK, ON EVERY SCREEN
  *
- * The previous version letterboxed a `contain`-fitted rectangle of art inside a
- * full-screen black view. On a 20:9 phone that left visible margins; on a short
- * or unusually wide device it left bars, and because the dash indicator's
- * position was derived from that same fitted rectangle it could drift or fall
- * outside the art entirely. Now:
+ * The user-approved splash is the full portrait composition: stars, Whisper
+ * wordmark, loading line and the bottom tagline block. Cropping any of that is
+ * a regression, so the artwork is laid out with `contain`, while the ambient
+ * bloom fills whatever side gutters a wider device leaves behind.
  *
- *   • the photograph is drawn `cover` — it always fills the physical screen,
- *     cropped at whichever edge overflows, never stretched, never letterboxed;
- *   • the ambient bloom behind it covers the crop margins, so there is no edge
- *     where the art stops;
- *   • the progress dash is its own overlay anchored in *screen space*
- *     (horizontally centred, ~58% down, 73% of the width capped at 320pt),
- *     which is where it sits in the artwork but stays correct no matter how the
- *     cover crop lands on this particular device.
+ * The progress line is not guessed in screen space; it is derived from the
+ * artwork's own measured frame (`SPLASH_DASH` inside the 878×1920 source), so
+ * it always lands exactly where the screenshot says it should.
  *
  * Everything is drawn under the status bar and above the navigation bar, so the
  * splash owns the whole panel — including display cutouts, because the ambient
@@ -42,9 +38,9 @@ import { MIN_SPLASH_MS, launchStartedAt } from "@/lib/startup";
  *
  * THE CHOREOGRAPHY (≈5s, entirely on the UI thread)
  *
- *   0.0s  ambient bloom fades up, wordmark rises into place
+ *   0.0s  ambient bloom fades up, artwork settles into place
  *   0.6s  the dash begins to fill, easing out
- *   5.0s  the dash is full; a soft scrim settles over the art
+ *   5.0s  the dash is full; the root hands off to the destination
  *   5.0s+ the root hides this view and reveals the destination underneath
  *
  * `progress` is driven by a single `withTiming` on a Reanimated shared value, so
@@ -64,7 +60,7 @@ type BootSplashProps = {
   silent?: boolean;
 };
 
-/** The ambient light behind the photograph — covers the cover-crop margins. */
+/** The ambient light behind the artwork — fills the side gutters on wide screens. */
 function MarginAmbience() {
   return (
     <Svg style={StyleSheet.absoluteFillObject} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" accessible={false}>
@@ -92,7 +88,6 @@ function MarginAmbience() {
 
 export function BootSplash({ onComplete, onVisible, silent = false }: BootSplashProps) {
   const { width, height } = useWindowDimensions();
-  const [artLoaded, setArtLoaded] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [landed, setLanded] = useState(false);
   const announced = useRef(false);
@@ -101,11 +96,12 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const progress = useSharedValue(0);
   const bloom = useSharedValue(0);
 
-  /* The dash geometry, in screen space. Mirrors the artwork's own proportions
-     (`SPLASH_DASH` is 73.3% of the art's width, 57.7% down it) but is expressed
-     against the live window so the cover crop cannot move it off screen. */
-  const dashWidth = Math.min(Math.round(width * 0.733), 320);
-  const dashTop = Math.round(height * 0.577);
+  /* The user-approved splash art is a full portrait composition, not a logo on
+     a plain field. Keep the entire 878×1920 artwork visible on every screen and
+     derive the loader line from that contained frame, so the wordmark, line and
+     bottom taglines always stay in the exact same relationship. */
+  const art = containArtwork(width, height, SPLASH_ART.width, SPLASH_ART.height);
+  const dash = imageRegion(art, SPLASH_DASH);
 
   const announce = () => {
     if (announced.current) return;
@@ -160,7 +156,6 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
      Four seconds in, treat it as landed and let the app through. */
   useEffect(() => {
     const timer = setTimeout(() => {
-      setArtFailed((current) => (current ? current : false));
       announce();
     }, 4_000);
     return () => clearTimeout(timer);
@@ -170,10 +165,9 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const bloomStyle = useAnimatedStyle(() => ({ opacity: bloom.value }));
   const artStyle = useAnimatedStyle(() => ({
     opacity: 0.35 + bloom.value * 0.65,
-    transform: [{ scale: 1.04 - bloom.value * 0.04 }],
+    transform: [{ scale: 1.03 - bloom.value * 0.03 }],
   }));
-  const fillStyle = useAnimatedStyle(() => ({ width: dashWidth * progress.value }));
-  const hintStyle = useAnimatedStyle(() => ({ opacity: progress.value > 0.98 ? 0 : 1 }));
+  const fillStyle = useAnimatedStyle(() => ({ width: dash.width * progress.value }));
 
   return (
     <View style={styles.root} accessible accessibilityLabel="Whisper is opening" accessibilityState={{ busy: true }}>
@@ -182,18 +176,19 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
         <MarginAmbience />
       </Animated.View>
 
-      <Animated.View style={[StyleSheet.absoluteFill, artStyle]} pointerEvents="none">
+      <Animated.View
+        style={[
+          styles.artFrame,
+          { left: art.x, top: art.y, width: art.width, height: art.height },
+          artStyle,
+        ]}
+        pointerEvents="none"
+      >
         <Image
-          // Downscaled copy of the original photograph; the fallback JPEG is
-          // used only when the processed WebP fails to decode on the device.
           source={artFailed ? require("../assets/boot-fallback.jpg") : require("../assets/boot-art.webp")}
-          // `cover` is what makes the splash own the complete physical screen on
-          // every aspect ratio. The art is 878×1920, so on a phone the vertical
-          // overflow is at most a few points; on a tablet it crops the long
-          // edges. Nothing is ever stretched and there are never bars.
           resizeMode="cover"
           fadeDuration={0}
-          style={StyleSheet.absoluteFill}
+          style={styles.artImage}
           onLoad={announce}
           onError={() => {
             if (artFailed) announce();
@@ -203,11 +198,22 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
         />
       </Animated.View>
 
-      <View style={[styles.dashSlot, { top: dashTop, width: dashWidth }]} pointerEvents="none">
+      <View
+        style={[
+          styles.dashSlot,
+          {
+            left: dash.left,
+            top: dash.top,
+            width: dash.width,
+            height: Math.max(4, dash.height),
+          },
+        ]}
+        pointerEvents="none"
+      >
         <View style={styles.track}>
           <Animated.View style={[styles.fill, fillStyle]}>
             <LinearGradient
-              colors={["#51A9EF", "#7168F0", "#924CE9", "#A440D5"]}
+              colors={DASH_GRADIENT}
               locations={[0, 0.35, 0.72, 1]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
@@ -215,9 +221,6 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
             />
           </Animated.View>
         </View>
-        <Animated.Text allowFontScaling={false} style={[styles.hint, hintStyle]}>
-          Real People. Anonymous Vibes.
-        </Animated.Text>
       </View>
 
       {/* A no-op press target so an impatient tap during launch does not land on
@@ -230,11 +233,12 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
 
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: "hidden", backgroundColor: SPLASH_BACKGROUND },
+  artFrame: { position: "absolute" },
+  artImage: { width: "100%", height: "100%" },
   hideGuard: { ...StyleSheet.absoluteFillObject, backgroundColor: "transparent" },
-  dashSlot: { position: "absolute", alignSelf: "center", alignItems: "center", gap: 14 },
-  track: { width: "100%", height: 6, backgroundColor: "rgba(73,69,80,0.85)", borderRadius: 100, overflow: "hidden" },
+  dashSlot: { position: "absolute" },
+  track: { width: "100%", height: "100%", backgroundColor: "rgba(118,112,128,0.52)", borderRadius: 100, overflow: "hidden" },
   fill: { height: "100%", overflow: "hidden", borderRadius: 100 },
-  hint: { color: "rgba(255,255,255,0.42)", fontSize: 11.5, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase" },
 });
 
 export default BootSplash;

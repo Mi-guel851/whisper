@@ -74,6 +74,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
      way the web's bottom navigation reads in light mode. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
+  const barBackground = tint === "dark" ? COLORS.backgroundElevated : COLORS.surfaceSolid;
 
   const countFor = (name: string) => {
     if (name === "dms") return badges.unreadMessages;
@@ -87,9 +88,9 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
         intensity={GLASS.tabBar.intensity}
         tint={GLASS.tint}
         experimentalBlurMethod={NAV_BLUR_METHOD}
-        style={[styles.bar, { paddingBottom: insets.bottom }]}
+        style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}
       >
-        <View style={[styles.overlay, { backgroundColor: GLASS.tabBar.bg }]} />
+        <View style={[styles.overlay, { backgroundColor: barBackground }]} />
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);
           const route = index >= 0 ? state.routes[index] : undefined;

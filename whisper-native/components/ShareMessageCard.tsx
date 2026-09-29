@@ -311,10 +311,9 @@ export default function ShareMessageCard({
           </View>
 
           <View style={styles.glassShell}>
-            <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <LinearGradient
               pointerEvents="none"
-              colors={dark ? ["rgba(255,255,255,0.13)", "rgba(255,255,255,0.04)", "rgba(168,85,247,0.08)"] : ["rgba(255,255,255,0.58)", "rgba(255,255,255,0.16)", "rgba(109,63,224,0.05)"]}
+              colors={dark ? ["rgba(255,255,255,0.06)", "rgba(255,255,255,0.02)", "rgba(168,85,247,0.04)"] : ["rgba(255,255,255,0.18)", "rgba(255,255,255,0.06)", "rgba(109,63,224,0.03)"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
@@ -586,7 +585,15 @@ const makeStyles = () =>
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
     closeButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
-    glassShell: { flex: 1, minHeight: 0, borderRadius: 34, overflow: "hidden", borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.background },
+    glassShell: {
+      flex: 1,
+      minHeight: 0,
+      borderRadius: 34,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: GLASS.border,
+      backgroundColor: COLORS.surfaceSolid,
+    },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
     platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 10, marginTop: 15 },

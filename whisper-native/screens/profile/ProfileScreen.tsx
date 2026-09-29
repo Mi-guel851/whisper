@@ -743,7 +743,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           overlay={
             <BackButton
               onPress={() => {
-                if (router.canGoBack()) router.back();
+                if (router.canGoBack && router.canGoBack()) router.back();
                 else router.replace("/(tabs)/feed");
               }}
               /* The banner is always dark, so the plain arrow is always white. */
@@ -1078,7 +1078,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             <RefreshControl
               refreshing={refreshing}
               tintColor={COLORS.purple}
-              colors={[...GRADIENT_COLORS] as [string, string, string]}
+              colors={[...GRADIENT_COLORS] as [string, string]}
               progressBackgroundColor={COLORS.surface}
               onRefresh={() => {
                 setRefreshing(true);

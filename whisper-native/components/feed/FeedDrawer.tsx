@@ -98,22 +98,23 @@ export const DRAWER_MAX_WIDTH = 352;
 export const DRAWER_EDGE_GAP = 12;
 
 /**
- * Faster entry for instant feel — was gentle 220/30/1 which felt laggy.
- * Now snappy: stiffness 420, damping 34, mass 0.7 — drawer appears immediately
- * when tapped, and closes just as fast.
+ * Match the web drawer's `spring.gentle` exactly on the panel itself. Native
+ * still feels immediate because this panel is already mounted in the overlay
+ * tree, so the tap retargets a shared value instead of constructing a Modal.
  */
+/* spring.gentle: stiffness: 220, damping: 30, mass: 1 */
 const ENTRY_SPRING = {
-  stiffness: 420,
-  damping: 34,
-  mass: 0.7,
+  stiffness: 220,
+  damping: 30,
+  mass: 1,
   restDisplacementThreshold: 0.4,
   restSpeedThreshold: 0.4,
   reduceMotion: ReduceMotion.Never,
 };
-/** Reduced-motion now 90ms for instant close */
-const REDUCED = { duration: 90, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
-/** Scrim fade 150ms — was 260ms which made drawer feel slow */
-const SCRIM_FADE = { duration: 150, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
+/** The web falls back to a short 0.14s tween when motion is reduced. */
+const REDUCED = { duration: 140, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
+/** The drawer scrim keeps the web's 260ms veil fade. */
+const SCRIM_FADE = { duration: 260, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
 
 /**
  * Snap back when drag released short of threshold — faster bounce.
@@ -578,7 +579,7 @@ function CreatorBadge({ tokens }: { tokens: DrawerTokens }) {
         stops={[
           { offset: 0, color: GRADIENT_COLORS[0] },
           { offset: 0.5, color: GRADIENT_COLORS[1] },
-          { offset: 1, color: GRADIENT_COLORS[2] },
+          { offset: 1, color: GRADIENT_COLORS[1] },
         ]}
       />
       {/* In a view, like every icon here, so it stacks above the gradient on every renderer. */}

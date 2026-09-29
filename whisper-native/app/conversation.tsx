@@ -31,6 +31,7 @@ import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { BackButton } from "@/components/ui/BackButton";
 import MediaPicker from "@/components/chat/MediaPicker";
+import { PhotoSendPreview, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
@@ -96,6 +97,7 @@ import { CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "
 import { supabase } from "@/lib/supabase";
 import { unblockUser } from "@/lib/blocks";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
+import { playSendTone } from "@/lib/sendTone";
 import type { ChatReaction, ConversationRow, DirectMessage, VoiceRecording } from "@/lib/types";
 
 /** One rendered line: a message, a call-log entry, or a day divider. */
@@ -121,6 +123,35 @@ function messagePreview(message: DirectMessage): string {
   if (message.media_kind === "sticker") return "Sticker";
   if (message.media_kind === "gif") return "GIF";
   return "Message";
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeRouteId(raw: unknown): string {
+  if (Array.isArray(raw)) return normalizeRouteId(raw[0]);
+  if (typeof raw !== "string") return "";
+  let value = raw.trim();
+  if (!value) return "";
+
+  if (value.startsWith("[") && value.endsWith("]")) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) return normalizeRouteId(parsed[0]);
+    } catch {
+      // fall through — it may just be a bracketed slug that isn't JSON.
+    }
+  }
+
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    value = value.slice(1, -1).trim();
+  }
+
+  return value;
+}
+
+function persistedMessageId(raw: string | null | undefined): string | null {
+  const normalized = normalizeRouteId(raw);
+  return UUID_RE.test(normalized) ? normalized : null;
 }
 
 /**
@@ -162,8 +193,8 @@ function transcriptCacheKey(conversationId: string | undefined) {
 export default function ConversationScreen() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams() as { conversationId?: string; otherId?: string };
-  const conversationId = typeof params.conversationId === "string" ? params.conversationId : "";
-  const otherIdParam = typeof params.otherId === "string" ? params.otherId : "";
+  const conversationId = normalizeRouteId(params.conversationId);
+  const otherIdParam = normalizeRouteId(params.otherId);
 
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
@@ -206,16 +237,14 @@ export default function ConversationScreen() {
   const [claimedAudio, setClaimedAudio] = useState<Record<string, string>>({});
   const [playedAudio, setPlayedAudio] = useState<Set<string>>(new Set());
   const [claiming, setClaiming] = useState<Record<string, true>>({});
+  const [pendingPhoto, setPendingPhoto] = useState<PendingPhotoPreview | null>(null);
+  const [pendingPhotoCaption, setPendingPhotoCaption] = useState("");
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherRecording, setOtherRecording] = useState(false);
-  /* PRESENCE. Two inputs, because the two answers are different questions:
-     the realtime presence channel says whether they are in the app right now,
-     and `profiles.last_active_at` — the same heartbeat the friends page's
-     "active recently" rail reads — says when they last were. Together they
-     cover the three states the header is allowed to show. */
+  /* PRESENCE. The chat header is deliberately simple: the counterpart is either
+     online now or offline. Typing/recording temporarily override that line. */
   const [otherOnline, setOtherOnline] = useState(false);
-  const [otherLastActiveAt, setOtherLastActiveAt] = useState<string | null>(null);
   const [menuMessage, setMenuMessage] = useState<DirectMessage | null>(null);
   /* The pressed bubble's window rect, captured by the long-press so the
      menu can park a sharp copy of it exactly where the blur hides the real
@@ -247,7 +276,7 @@ export default function ConversationScreen() {
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
   const [bubbleStyleId, setBubbleStyleId] = useState("default");
   const currentBubbleColors = useMemo(
-    () => BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]),
+    () => BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string]),
     [bubbleStyleId]
   );
   /* Pins: which messages in this thread are pinned, the message awaiting a
@@ -476,45 +505,11 @@ export default function ConversationScreen() {
     return unsubscribe;
   }, [otherId, userId]);
 
-  /* The heartbeat, read once per counterpart. It is a plain column with no
-     realtime publication, and a stale-by-a-minute "Active recently" is still
-     the truth; the alternative — a poll — would cost a query per minute for a
-     line of text. */
-  useEffect(() => {
-    let alive = true;
-    setOtherLastActiveAt(null);
-    if (!otherId) return () => { alive = false; };
-    void supabase
-      .from("profiles")
-      .select("last_active_at")
-      .eq("id", otherId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (alive && !error) {
-          setOtherLastActiveAt((data as { last_active_at?: string | null } | null)?.last_active_at ?? null);
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [otherId]);
-
   const presenceLabel = useMemo(() => {
     if (otherRecording) return "recording…";
     if (otherTyping) return "typing…";
-    if (otherOnline) return "Online";
-    if (otherLastActiveAt) {
-      const then = Date.parse(otherLastActiveAt);
-      if (!Number.isNaN(then)) {
-        const minutes = Math.floor((Date.now() - then) / 60_000);
-        if (minutes < 60) return "Active recently";
-        if (minutes < 60 * 24) return `Last seen ${Math.floor(minutes / 60)}h ago`;
-        if (minutes < 60 * 24 * 7) return `Last seen ${Math.floor(minutes / (60 * 24))}d ago`;
-        return "Active recently";
-      }
-    }
-    return locked ? `Locked · ${UNLOCK_CHAT_COST} coins` : "Anonymous";
-  }, [locked, otherLastActiveAt, otherOnline, otherRecording, otherTyping]);
+    return otherOnline ? "Online" : "Offline";
+  }, [otherOnline, otherRecording, otherTyping]);
 
   const pendingRows = useMemo<DirectMessage[]>(() => {
     if (!conversationId) return [];
@@ -573,6 +568,7 @@ export default function ConversationScreen() {
           ? current
           : [...current, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at))
       );
+      void playSendTone();
       return { ok: true as const, messageId: result.message.id };
     });
     return unregister;
@@ -963,7 +959,7 @@ export default function ConversationScreen() {
     vibrate("tap");
     forceScrollToEndRef.current = true;
 
-    const replyToId = replyingTo?.id ?? null;
+    const replyToId = persistedMessageId(replyingTo?.id);
     setReplyingTo(null);
     const result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
     setSending(false);
@@ -1035,6 +1031,7 @@ export default function ConversationScreen() {
       setFlightOrigin(origin);
       setFlightId((n) => n + 1);
     }
+    void playSendTone();
     showToast("Message sent", { variant: "subtle" });
   }, [conversationId, draft, locked, sending, showToast, userId, blockState.either, replyingTo]);
 
@@ -1075,7 +1072,7 @@ export default function ConversationScreen() {
       }
       vibrate("tap");
       setSendingMedia(sticker.url);
-      const replyToId = replyingTo?.id ?? null;
+      const replyToId = persistedMessageId(replyingTo?.id);
       const bundled = sticker.url.startsWith("/stickers/");
       const result = await sendMediaMessage({
         conversationId,
@@ -1100,6 +1097,7 @@ export default function ConversationScreen() {
         return;
       }
       setReplyingTo(null);
+      void playSendTone();
       void pushRecentSticker(sticker.url);
       const sent = result.message;
       if (sent) {
@@ -1143,6 +1141,23 @@ export default function ConversationScreen() {
 
     if (picked.canceled || !picked.assets[0]) return;
 
+    const asset = picked.assets[0];
+    setEmojiOpen(false);
+    setPendingPhoto({
+      uri: asset.uri,
+      mimeType: asset.mimeType ?? "image/jpeg",
+      fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
+    });
+    setPendingPhotoCaption(draft.trim());
+  }, [balance, blockState.either, draft, sending, session?.access_token, showToast, userId]);
+
+  const confirmSendPhoto = useCallback(async () => {
+    if (blockState.either) {
+      showToast("This conversation is blocked.", { variant: "warning" });
+      return;
+    }
+    if (!pendingPhoto || !userId || !session?.access_token || sending) return;
+
     /* The web's photo send flies the plane from the button that started it;
        the native equivalent of that circle is the photo icon. */
     pendingFlightRef.current = null;
@@ -1150,19 +1165,16 @@ export default function ConversationScreen() {
       pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
     });
 
-    const asset = picked.assets[0];
+    const replyToId = persistedMessageId(replyingTo?.id);
     setSending(true);
 
     const result = await sendPhotoMessage({
       conversationId,
       senderId: userId,
       accessToken: session.access_token,
-      image: {
-        uri: asset.uri,
-        mimeType: asset.mimeType ?? "image/jpeg",
-        fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
-      },
-      caption: draft.trim() || null,
+      image: pendingPhoto,
+      caption: pendingPhotoCaption.trim() || null,
+      replyToId,
     });
 
     setSending(false);
@@ -1173,8 +1185,12 @@ export default function ConversationScreen() {
       return;
     }
 
+    setPendingPhoto(null);
+    setPendingPhotoCaption("");
     setDraft("");
+    setReplyingTo(null);
     setMessages((current) => [...current, result.message]);
+    void playSendTone();
     vibrate("success");
     const photoOrigin = pendingFlightRef.current;
     pendingFlightRef.current = null;
@@ -1184,7 +1200,7 @@ export default function ConversationScreen() {
     }
     showToast(`Photo sent · ${SEND_IMAGE_COST} coins`, { variant: "subtle" });
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-  }, [balance, conversationId, draft, sending, session?.access_token, showToast, userId]);
+  }, [blockState.either, conversationId, pendingPhoto, pendingPhotoCaption, replyingTo, sending, session?.access_token, showToast, userId]);
 
   const sendVoice = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -1199,7 +1215,13 @@ export default function ConversationScreen() {
     }
 
     setSending(true);
-    const result = await sendVoiceNote({ conversationId, recording: pendingVoice });
+    const replyToId = persistedMessageId(replyingTo?.id);
+    const result = await sendVoiceNote({
+      conversationId,
+      recording: pendingVoice,
+      caption: draft.trim() || null,
+      replyToId,
+    });
     setSending(false);
 
     if (!result.ok) {
@@ -1220,11 +1242,14 @@ export default function ConversationScreen() {
     /* Voice notes are inserted by the RPC, so the row arrives through realtime
        rather than being returned. Clear the recording and let it land. */
     setPendingVoice(null);
+    setDraft("");
+    setReplyingTo(null);
+    void playSendTone();
     vibrate("success");
     showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
     void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
     },
-    [balance, conversationId, pendingVoice, sending, showToast, userId]
+    [balance, blockState.either, conversationId, draft, pendingVoice, replyingTo, sending, showToast, userId]
   );
 
   /* The recording the user was told would go out "when you're back" goes out
@@ -1389,15 +1414,20 @@ export default function ConversationScreen() {
 
   const togglePin = useCallback(
     (message: DirectMessage) => {
-      if (pinnedIds.has(message.id)) {
-        void unpinMessage(conversationId, message.id).then((result) => {
+      const messageId = persistedMessageId(message.id);
+      if (!messageId) {
+        showToast("Wait for that message to finish sending before pinning it.", { variant: "subtle" });
+        return;
+      }
+      if (pinnedIds.has(messageId)) {
+        void unpinMessage(conversationId, messageId).then((result) => {
           if (!result.ok) {
             showToast(result.error || "Couldn't unpin that message.", { variant: "error" });
             return;
           }
           setPinnedIds((current) => {
             const next = new Set(current);
-            next.delete(message.id);
+            next.delete(messageId);
             return next;
           });
           showToast("Unpinned", { variant: "subtle" });
@@ -1416,24 +1446,29 @@ export default function ConversationScreen() {
   const toggleReaction = useCallback(
     async (messageId: string, emoji: string) => {
       if (!userId) return;
+      const persistedId = persistedMessageId(messageId);
+      if (!persistedId) {
+        showToast("Wait for that message to finish sending before reacting to it.", { variant: "subtle" });
+        return;
+      }
       setMenuMessage(null);
       setMenuAnchor(null);
       let wasSame = false;
       setReactions((prev) => {
-        const existing = prev.find((r) => r.message_id === messageId && r.user_id === userId);
+        const existing = prev.find((r) => r.message_id === persistedId && r.user_id === userId);
         wasSame = existing?.emoji === emoji;
-        const withoutMine = prev.filter((r) => !(r.message_id === messageId && r.user_id === userId));
-        return wasSame ? withoutMine : [...withoutMine, { message_id: messageId, user_id: userId, emoji }];
+        const withoutMine = prev.filter((r) => !(r.message_id === persistedId && r.user_id === userId));
+        return wasSame ? withoutMine : [...withoutMine, { message_id: persistedId, user_id: userId, emoji }];
       });
       if (wasSame) {
-        await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", userId);
+        await supabase.from("message_reactions").delete().eq("message_id", persistedId).eq("user_id", userId);
       } else {
         await supabase
           .from("message_reactions")
-          .upsert({ message_id: messageId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
+          .upsert({ message_id: persistedId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
       }
     },
-    [userId],
+    [showToast, userId],
   );
 
   const reactionsByMessage = useMemo(() => {
@@ -1456,12 +1491,17 @@ export default function ConversationScreen() {
     (message: DirectMessage, durationHours: number | null) => {
       setPinDurationFor(null);
       if (!userId) return;
-      void pinMessage(conversationId, message.id, userId, durationHours).then((result) => {
+      const messageId = persistedMessageId(message.id);
+      if (!messageId) {
+        showToast("Wait for that message to finish sending before pinning it.", { variant: "subtle" });
+        return;
+      }
+      void pinMessage(conversationId, messageId, userId, durationHours).then((result) => {
         if (!result.ok) {
           showToast(result.error || "Couldn't pin that message.", { variant: "error" });
           return;
         }
-        setPinnedIds((current) => new Set([...current, message.id]));
+        setPinnedIds((current) => new Set([...current, messageId]));
         showToast(durationHours === null ? "Pinned" : `Pinned for ${PIN_DURATIONS.find((d) => d.hours === durationHours)?.label ?? "a while"}`, { variant: "subtle" });
       });
     },
@@ -1491,11 +1531,12 @@ export default function ConversationScreen() {
     const previous = prevRowCountRef.current;
     prevRowCountRef.current = rows.length;
 
-    /* First paint: open at the unread divider, else at the latest message. */
+    /* First paint: land at the latest message, WhatsApp-style. The unread
+       divider still renders in the transcript; it just no longer steals the
+       opening scroll position and leaves a gap under the newest bubble. */
     if (!initialScrollDoneRef.current) {
       initialScrollDoneRef.current = true;
-      const unreadIndex = rows.findIndex((row) => row.kind === "unread");
-      initialTargetRef.current = unreadIndex >= 0 ? unreadIndex : "end";
+      initialTargetRef.current = "end";
       initialPhaseUntilRef.current = Date.now() + 1200;
       /* No cleanup on purpose: a re-render inside the delay must not cancel
          the opening jump. */
@@ -1972,7 +2013,7 @@ export default function ConversationScreen() {
               }
               bubbleColors={
                 menuMessage.sender_id === userId
-                  ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]))
+                  ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string]))
                   : undefined
               }
               onClaim={() => {}}
@@ -2040,6 +2081,19 @@ export default function ConversationScreen() {
           setMenuMessage(null);
           setMenuAnchor(null);
         }}
+      />
+
+      <PhotoSendPreview
+        photo={pendingPhoto}
+        caption={pendingPhotoCaption}
+        sending={sending}
+        coinCost={SEND_IMAGE_COST}
+        onChangeCaption={setPendingPhotoCaption}
+        onClose={() => {
+          setPendingPhoto(null);
+          setPendingPhotoCaption("");
+        }}
+        onSend={() => void confirmSendPhoto()}
       />
 
       <PhotoViewer
@@ -2309,7 +2363,7 @@ const TranscriptRow = memo(function TranscriptRow({
   const mine = message.sender_id === userId;
   const bubbleColors = mine
     ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ??
-      ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string]))
+      ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string]))
     : undefined;
 
   return (
@@ -2453,8 +2507,8 @@ function MessageBubble({
 
   const longPress = Gesture.LongPress()
     .minDuration(280)
-    .onStart(() => {
-      runOnJS(onLongPress)();
+    .onEnd((_event, success) => {
+      if (success) runOnJS(onLongPress)();
     });
 
   const composed = Gesture.Simultaneous(pan, longPress);
@@ -2490,7 +2544,7 @@ function MessageBubble({
             <View style={styles.stickerBare}>{body}</View>
           ) : mine ? (
             <LinearGradient
-              colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[2]] as [string, string])}
+              colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={[styles.bubble, styles.bubbleMine]}

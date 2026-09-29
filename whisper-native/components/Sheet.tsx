@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { KeyboardShift } from "@/components/KeyboardShift";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, RADIUS, popupShadow, useStyles } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE — centered popup with liquid glass
@@ -134,14 +134,11 @@ export function Sheet({
 
         <KeyboardShift ownsModal active={visible} style={styles.dialogShift}>
           <Animated.View style={[styles.dialogFrame, sheetStyle, { maxHeight: maxCardHeight }]}>
+            <View pointerEvents="none" style={[styles.dialogDepth, popupShadow()]} />
             {/* THE CARD IS ITS OWN SURFACE.
-                There used to be a separate opaque `dialogDepth` view behind this
-                one purely to carry a 2px shadow, with a blur pass and a 92%
-                wash stacked on top of it. On Android that stack is a solid
-                black rectangle for as long as the content above it has not
-                painted — the country picker's black screen — and three full-card
-                compositing passes for every frame it is open. One view with an
-                opaque themed fill draws identically and costs one layer. */}
+                The separate depth plane only carries the shared popup shadow;
+                the readable popup remains the single opaque `dialog` view above
+                it, so the content never rides inside a translucent blur stack. */}
             <View style={[styles.dialog, {
               maxHeight: maxCardHeight,
               borderColor: surfaceBorder,
@@ -268,6 +265,7 @@ const makeStyles = () =>
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
     dialogShift: { flex: 0, width: "100%", alignItems: "stretch" },
     dialogFrame: { alignSelf: "center", width: "100%", maxWidth: 400, flexGrow: 0, flexShrink: 0, borderRadius: RADIUS.xxl },
+    dialogDepth: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.xxl, backgroundColor: COLORS.surfaceSolid },
     dialog: {
       width: "100%",
       borderRadius: RADIUS.xxl,

@@ -1,5 +1,4 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -35,7 +34,7 @@ import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
 import { startChatWithFriend } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { popupScrim } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
@@ -628,7 +627,7 @@ function InboxChatMenuOverlay({
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
         <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <View style={StyleSheet.absoluteFill} />
           <Pressable
             style={[StyleSheet.absoluteFill, styles.menuScrim]}
             onPress={onClose}
@@ -646,7 +645,7 @@ function InboxChatMenuOverlay({
         >
           {/* Shadow the opaque backing only, never the menu's labels or actions. */}
           <View pointerEvents="none" style={[styles.menuDepth, popupShadow()]} />
-          <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.menuSurface}>
+          <View style={styles.menuSurface}>
             <InboxMenuOption
               icon={pinned ? "pin" : "pin-outline"}
               label={pinned ? "Unpin chat" : "Pin chat"}
@@ -664,7 +663,7 @@ function InboxChatMenuOverlay({
               danger={!blocked}
               onPress={onBlock}
             />
-          </BlurView>
+          </View>
         </RNAnimated.View>
       </View>
     </Modal>
@@ -1125,7 +1124,7 @@ const makeStyles = () =>
       borderColor: COLORS.borderStrong,
       padding: 4,
       overflow: "hidden",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     /* Same row geometry as the web. The icon keeps its own 16pt column, and
        the text takes the remaining width instead of shrinking under it. */

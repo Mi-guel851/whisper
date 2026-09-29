@@ -52,7 +52,7 @@ import { Platform } from "react-native";
  * surface, behind a measurement, and never on a full-window backdrop.
  */
 export const BLUR_METHOD = "none" as const;
-export const NAV_BLUR_METHOD = "none" as const;
+export const NAV_BLUR_METHOD = "dimezisBlurView" as const;
 export const SHEET_BLUR_METHOD = "none" as const;
 export const POPUP_BLUR_METHOD = "none" as const;
 export const MODAL_BLUR_METHOD = "none" as const;
