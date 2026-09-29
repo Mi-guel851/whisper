@@ -1,12 +1,9 @@
-import { useState } from "react";
-import { BlurView } from "expo-blur";
-import { NAV_BLUR_METHOD } from "@/lib/blur";
 import { router, withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -17,9 +14,9 @@ import { GhostMark } from "@/components/Logo";
 import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
 
 /**
- * WHISPER NATIVE 3.0 — Full-bleed Glass Tab Bar
- * Matches the reference phone dock: six destinations, a safe-area-aware glass
- * film, and spring feedback without a floating side margin.
+ * WHISPER NATIVE 3.0 — Solid full-bleed Tab Bar
+ * Matches the reference phone dock: six destinations, an opaque safe-area-aware
+ * surface, and immediate opacity feedback without a floating side margin.
  */
 
 const { Navigator } = createBottomTabNavigator();
@@ -29,7 +26,7 @@ export default function TabsLayout() {
   return (
     <BottomTabs
       initialRouteName="feed"
-      screenOptions={{ headerShown: false, animation: "shift" }}
+      screenOptions={{ headerShown: false, animation: "shift", lazy: false }}
       tabBar={(props) => <GlassTabBar {...props} />}
     >
        <BottomTabs.Screen name="feed" />
@@ -70,8 +67,8 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const badges = useBadges();
-  /* The bar is frosted glass in both themes: dark ink over a light wash, the
-     way the web's bottom navigation reads in light mode. */
+  /* The navigation dock is fully opaque: changing tabs never lets content
+     bleed through the system-safe area or the bar itself. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
   const barBackground = tint === "dark" ? COLORS.backgroundElevated : COLORS.surfaceSolid;
@@ -84,13 +81,8 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
-      <BlurView
-        intensity={GLASS.tabBar.intensity}
-        tint={GLASS.tint}
-        experimentalBlurMethod={NAV_BLUR_METHOD}
-        style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}
-      >
-        <View style={[styles.overlay, { backgroundColor: barBackground }]} />
+      <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
+
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);
           const route = index >= 0 ? state.routes[index] : undefined;
@@ -120,7 +112,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
             />
           );
         })}
-      </BlurView>
+      </View>
     </View>
   );
 }
@@ -139,13 +131,10 @@ function TabButton({
   onPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const scale = useSharedValue(1);
-
   const iconStyle = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(focused ? 1.15 : 1, SPRINGS.bouncy) }],
   }));
 
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const indicatorStyle = useAnimatedStyle(() => ({
     opacity: withTiming(focused ? 1 : 0, { duration: 200 }),
@@ -154,15 +143,13 @@ function TabButton({
 
   return (
     <Pressable
-      onPressIn={() => { scale.value = withSpring(0.92, SPRINGS.snappy); }}
-      onPressOut={() => { scale.value = withSpring(1, SPRINGS.snappy); }}
       onPress={onPress}
-      style={styles.tab}
+      style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
       accessibilityRole="tab"
       accessibilityLabel={item.label}
       accessibilityState={{ selected: focused, disabled: false }}
     >
-      <Animated.View style={[styles.tabInner, pressStyle]}>
+      <View style={styles.tabInner}>
         <View style={styles.iconSlot}>
           <Animated.View style={iconStyle}>
             {focused ? (
@@ -208,7 +195,7 @@ function TabButton({
             <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
           </View>
         )}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -228,12 +215,11 @@ const makeStyles = () =>
       justifyContent: "space-around",
       borderTopWidth: 1,
       borderTopColor: GLASS.border,
+      elevation: 0,
       overflow: "hidden",
     },
-    overlay: {
-      ...StyleSheet.absoluteFillObject,
-    },
     tab: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },
+    tabPressed: { opacity: 0.82 },
     tabInner: { alignItems: "center", gap: 2 },
     iconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
     iconMask: { width: 22, height: 22 },

@@ -81,7 +81,7 @@ const VERIFIED_BODY_LIMIT = 600;
  * `POST /api/coins/feed-post`, never a direct insert. The route is where the
  * ban gate, the 6-per-minute rate limit, the attachment validation and the
  * debit/refund live; a client that inserted into `public_feed_posts` directly
- * would bypass every one of them. A root post costs 2 coins, a reply is free,
+ * would bypass every one of them. A root post costs 5 coins, a reply is free,
  * and the response carries the row the feed should show.
  */
 export default function CreateWhisper() {

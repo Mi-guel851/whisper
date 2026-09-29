@@ -1,10 +1,9 @@
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { popupScrim } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -39,27 +38,38 @@ type Bubble = AiTurn & { id: string; failed?: boolean };
 let bubbleSeq = 0;
 const nextId = () => `ai-${++bubbleSeq}`;
 
+export function parseAIMarkdown(
+  text: string,
+  strongStyle?: any,
+  italicStyle?: any,
+): ReactNode {
+  if (!text) return null;
+  const parts = text.split(/(\*\*[\s\S]+?\*\*|\*(?!\*)[^*\n]+?\*(?!\*))/g).filter(Boolean);
+  return parts.map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <Text key={`bold-${index}`} style={strongStyle}>{part.slice(2, -2)}</Text>;
+    }
+    if (part.startsWith("*") && part.endsWith("*") && !part.startsWith("**")) {
+      return <Text key={`italic-${index}`} style={italicStyle}>{part.slice(1, -1)}</Text>;
+    }
+    return part;
+  });
+}
+
 function MarkdownishText({
   content,
   style,
   strongStyle,
+  italicStyle,
 }: {
   content: string;
   style: any;
   strongStyle: any;
+  italicStyle: any;
 }) {
-  const chunks = content.split(/(\*\*[^*\n][\s\S]*?\*\*)/g).filter(Boolean);
   return (
     <Text style={style}>
-      {chunks.map((chunk, index) =>
-        chunk.startsWith("**") && chunk.endsWith("**") ? (
-          <Text key={`${index}-${chunk.slice(0, 12)}`} style={strongStyle}>
-            {chunk.slice(2, -2)}
-          </Text>
-        ) : (
-          <Text key={`${index}-${chunk.slice(0, 12)}`}>{chunk}</Text>
-        )
-      )}
+      {parseAIMarkdown(content, strongStyle, italicStyle)}
     </Text>
   );
 }
@@ -216,7 +226,6 @@ export function WhispersAi({
       <Modal transparent visible={mounted} animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={styles.root}>
           <Animated.View style={[styles.backdrop, backdropStyle]}>
-            <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" />
           </Animated.View>
 
@@ -296,7 +305,12 @@ export function WhispersAi({
                   ) : (
                     <View style={styles.aiRow}>
                       <View style={styles.aiBubble}>
-                        <MarkdownishText content={item.content} style={styles.aiText} strongStyle={styles.aiTextStrong} />
+                        <MarkdownishText
+                          content={item.content}
+                          style={styles.aiText}
+                          strongStyle={styles.aiTextStrong}
+                          italicStyle={styles.aiTextItalic}
+                        />
                       </View>
                     </View>
                   )
@@ -371,7 +385,7 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     overflow: "hidden",
-    backgroundColor: GLASS.tint === "dark" ? COLORS.surfaceSolid : COLORS.surfaceSolid,
+    backgroundColor: GLASS.tint === "dark" ? "#1a1025" : "#ffffff",
   },
 
   header: {
@@ -415,12 +429,13 @@ const makeStyles = () => StyleSheet.create({
     borderBottomLeftRadius: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: FILLS[2],
+    backgroundColor: GLASS.tint === "dark" ? "#251a31" : "#f8f9fd",
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   aiText: { color: COLORS.text, fontSize: 14, lineHeight: 21 },
   aiTextStrong: { color: COLORS.text, fontWeight: "800" },
+  aiTextItalic: { fontStyle: "italic" },
   thinking: { opacity: 0.7 },
   thinkingText: { color: COLORS.muted, fontSize: 13, fontStyle: "italic" },
 

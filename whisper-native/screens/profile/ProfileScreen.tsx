@@ -6,6 +6,7 @@ import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Alert,
   FlatList,
@@ -38,9 +39,11 @@ import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Scr
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, fetchProfileVerified, type VerificationStatus } from "@/lib/verification";
-import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
+import { apiBase, fetchMyPosts, fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
+import { BeforeYouWhisperModal } from "@/components/ui/BeforeYouWhisperModal";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
@@ -174,6 +177,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [optionsSheet, setOptionsSheet] = useState(false);
+  const [reportSheet, setReportSheet] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
 
   /* The add-friend bell (other-user mode): none → pending → friends, the
      three states the friend_requests flow can actually be in. */
@@ -183,6 +188,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      the pair (202609190003): while mine stands, the CTA wears "Blocked" and
      the pop-up opens on its blocked face, with the unblock one tap inside. */
   const [sendSheet, setSendSheet] = useState(false);
+  const [showBeforeWhisper, setShowBeforeWhisper] = useState(false);
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
 
@@ -191,13 +197,35 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const fallbackName = useAnonName(resolvedId || undefined);
   const sendIntentOpened = useRef(false);
 
-  /* `/u/<name>?send=1` — the feed CTA lands here already asking to write. */
+  const requestWhisper = useCallback(async () => {
+    let hasSeenGuidance = false;
+    try {
+      hasSeenGuidance = (await AsyncStorage.getItem("whisper_before_shown")) === "true";
+    } catch (cause) {
+      console.warn("[profile] couldn't read before-whisper preference:", cause);
+    }
+    if (hasSeenGuidance) setSendSheet(true);
+    else setShowBeforeWhisper(true);
+  }, []);
+
+  const dismissBeforeWhisper = useCallback(async () => {
+    try {
+      await AsyncStorage.setItem("whisper_before_shown", "true");
+    } catch (cause) {
+      console.warn("[profile] couldn't save before-whisper preference:", cause);
+    }
+    setShowBeforeWhisper(false);
+    setSendSheet(true);
+  }, []);
+
+  /* `/u/<name>?send=1` — show the safety note on first use, then open the
+     existing Cloudinary/Supabase whisper composer without bypassing its flow. */
   useEffect(() => {
     if (!openSend || sendIntentOpened.current || mode !== "user" || !profile || !resolvedId) return;
     sendIntentOpened.current = true;
     if (isSelfView) return;
-    setSendSheet(true);
-  }, [openSend, mode, profile, resolvedId, isSelfView]);
+    void requestWhisper();
+  }, [openSend, mode, profile, resolvedId, isSelfView, requestWhisper]);
 
   /* ------------------------------------------------------------------ */
   /* Data                                                               */
@@ -610,7 +638,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     /* The write is a pop-up now — the centred glass card the web sheet wears,
        not a route push: the profile stays under the glass, which is what
        makes the material read as glass. */
-    setSendSheet(true);
+    void requestWhisper();
   };
 
   const applyBlockToggle = useCallback(
@@ -670,17 +698,27 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const reportUser = () => {
     setOptionsSheet(false);
-    /* Reporting keys off a post row (`public_feed_reports` is post-scoped), so
-       the earliest loaded post of theirs stands in — the old screen's exact
-       behaviour, including the honest toast when there is nothing to report. */
-    const target = posts[0]?.id;
-    if (!target || !viewerId) {
-      showToast("Nothing to report from here.", { variant: "subtle" });
+    if (!viewerId || !resolvedId || isSelfView) {
+      showToast("You can't report your own account.", { variant: "warning" });
       return;
     }
-    void reportPost(target, viewerId, `Reported @${profile?.username ?? resolvedId}`)
-      .then(() => showToast("Thanks — we'll take a look.", { variant: "success" }))
-      .catch(() => showToast("Couldn't send that report.", { variant: "error" }));
+    setReportSheet(true);
+  };
+
+  const submitReportReason = async (reason: UserReportReason) => {
+    if (!viewerId || !resolvedId || reportBusy) return;
+    setReportBusy(true);
+    const result = await submitUserReport(viewerId, resolvedId, reason);
+    setReportBusy(false);
+    setReportSheet(false);
+    if (!result.ok) {
+      showToast(result.error, { variant: "error" });
+      return;
+    }
+    showToast(
+      result.alreadyReported ? "You've already reported this account." : "Thanks — we'll take a look.",
+      { variant: result.alreadyReported ? "subtle" : "success" }
+    );
   };
 
   const blockUserAction = () => {
@@ -886,7 +924,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </Text>
           {verifiedBadge ? (
             <>
-              <VerifiedBadge />
+              <VerifiedBadge official={profile?.username?.toLowerCase() === "whisper"} />
               <Text style={styles.verifiedLabel}>Verified</Text>
             </>
           ) : null}
@@ -954,7 +992,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         >
           <View style={styles.verifyRowIcon}>
             {verificationRow === "verified" ? (
-              <VerifiedBadge size={22} />
+              <VerifiedBadge size={22} official={profile?.username?.toLowerCase() === "whisper"} />
             ) : (
               <Ionicons
                 name={
@@ -1334,7 +1372,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                     setMenuPost(null);
                     if (!target) return;
                     void Share.share({
-                      message: `${target.body}\n\n${apiBase()}/public-feed?post=${target.id}`,
+                      message: `${target.body}\n\n${apiBase()}/post/${encodeURIComponent(target.id)}`,
                     }).catch(() => {});
                   }}
                 />
@@ -1505,6 +1543,39 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </View>
         </Sheet>
       )}
+
+      {mode === "user" ? (
+        <BeforeYouWhisperModal
+          visible={showBeforeWhisper}
+          onDismiss={() => void dismissBeforeWhisper()}
+          onViewGuidelines={() => {
+            setShowBeforeWhisper(false);
+            router.push("/guidelines");
+          }}
+        />
+      ) : null}
+
+      {mode === "user" ? (
+        <Sheet
+          visible={reportSheet}
+          onClose={() => setReportSheet(false)}
+          title="Report this account"
+          subtitle="Choose the reason that best describes the concern."
+          scroll
+        >
+          <View style={{ paddingBottom: 10 }}>
+            {USER_REPORT_REASONS.map(({ key, label }) => (
+              <SheetRow
+                key={key}
+                icon="flag-outline"
+                label={reportBusy ? "Sending report…" : label}
+                showChevron={false}
+                onPress={() => void submitReportReason(key)}
+              />
+            ))}
+          </View>
+        </Sheet>
+      ) : null}
 
       {mode === "user" && (
         <SendWhisperSheet

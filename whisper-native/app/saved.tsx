@@ -178,7 +178,7 @@ export default function Saved() {
   }, []);
 
   const sharePost = useCallback(async (post: FeedPost) => {
-    const url = `${apiBase()}/public-feed?post=${post.id}`;
+    const url = `${apiBase()}/post/${encodeURIComponent(post.id)}`;
     try {
       await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
     } catch {

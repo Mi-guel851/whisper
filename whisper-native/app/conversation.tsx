@@ -116,6 +116,10 @@ const CALL_LOG_LIMIT = 200;
 const NEAR_BOTTOM_PX = 140;
 
 /** The one-line preview the pin bar and the duration sheet show. */
+function makeOptimisticMessageId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function messagePreview(message: DirectMessage): string {
   if (message.content?.trim()) return message.content.trim();
   if (message.audio_path || message.audio_viewed_at) return "Voice note";
@@ -514,7 +518,9 @@ export default function ConversationScreen() {
   const pendingRows = useMemo<DirectMessage[]>(() => {
     if (!conversationId) return [];
     return outboxFor(conversationId)
-      .filter((entry) => !messages.some((message) => message.id === `local-${entry.id}`))
+      .filter((entry) => !messages.some((message) =>
+        message.id === `local-${entry.id}` || message.id === `pending-${entry.id}`
+      ))
       .map((entry) => ({
         id: `pending-${entry.id}`,
         conversation_id: entry.conversationId,
@@ -811,9 +817,22 @@ export default function ConversationScreen() {
         (payload) => {
           if (payload.eventType === "INSERT") {
             const incoming = payload.new as DirectMessage;
-            setMessages((current) =>
-              current.some((message) => message.id === incoming.id) ? current : [...current, incoming]
-            );
+            setMessages((current) => {
+              if (current.some((message) => message.id === incoming.id)) return current;
+              // Realtime can beat the insert promise. Reconcile an identical
+              // in-flight local bubble instead of briefly showing two copies.
+              const optimisticIndex = current.findIndex((message) =>
+                message.id.startsWith("sending-") &&
+                message.sender_id === incoming.sender_id &&
+                ((incoming.content && message.content === incoming.content) ||
+                  (incoming.media_url && message.media_url === incoming.media_url && message.media_kind === incoming.media_kind)) &&
+                Math.abs(Date.parse(message.created_at) - Date.parse(incoming.created_at)) < 30_000
+              );
+              if (optimisticIndex < 0) return [...current, incoming];
+              const next = [...current];
+              next[optimisticIndex] = incoming;
+              return next;
+            });
 
             if (incoming.sender_id !== userId) {
               vibrate("tap");
@@ -954,12 +973,37 @@ export default function ConversationScreen() {
       pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
     });
 
+    const replyToId = persistedMessageId(replyingTo?.id);
+    const clientId = makeOptimisticMessageId();
+    const optimisticId = `sending-${clientId}`;
+    const optimistic: DirectMessage = {
+      id: optimisticId,
+      conversation_id: conversationId,
+      sender_id: userId,
+      content: body,
+      created_at: new Date().toISOString(),
+      is_view_once: null,
+      image_path: null,
+      image_viewed_at: null,
+      audio_path: null,
+      audio_viewed_at: null,
+      audio_duration_ms: null,
+      audio_waveform: null,
+      audio_mime: null,
+      media_url: null,
+      media_kind: null,
+      media_width: null,
+      media_height: null,
+      delivered_at: null,
+      read_at: null,
+      reply_to_id: replyToId,
+    };
+    setMessages((current) => [...current, optimistic]);
     setSending(true);
     setDraft("");
     vibrate("tap");
     forceScrollToEndRef.current = true;
 
-    const replyToId = persistedMessageId(replyingTo?.id);
     setReplyingTo(null);
     const result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
     setSending(false);
@@ -975,7 +1019,11 @@ export default function ConversationScreen() {
          behaviour, and the requirement in §12. Only errors the *server* authored
          are treated as refusals. */
       if (transportFailure || !isOnline()) {
-        const clientId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        // Re-label the visible row before persisting its retry; it does not
+        // vanish while AsyncStorage settles.
+        setMessages((current) => current.map((message) =>
+          message.id === optimisticId ? { ...message, id: `pending-${clientId}` } : message
+        ));
         await enqueueOutbox({
           id: clientId,
           conversationId,
@@ -991,6 +1039,7 @@ export default function ConversationScreen() {
         return;
       }
 
+      setMessages((current) => current.filter((message) => message.id !== optimisticId));
       setDraft(body);
       if (/row-level security|violates/i.test(result.error)) {
         /* The insert policy refused #101 for a sender who has not unlocked. That
@@ -1011,9 +1060,12 @@ export default function ConversationScreen() {
     /* The realtime insert will also deliver this row; the dedupe is by id, so
        adding it here means the message appears on the frame the user tapped
        rather than one round trip later. */
-    setMessages((current) =>
-      current.some((message) => message.id === result.message.id) ? current : [...current, result.message]
-    );
+    setMessages((current) => {
+      const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
+      return withoutOptimistic.some((message) => message.id === result.message.id)
+        ? withoutOptimistic
+        : [...withoutOptimistic, result.message];
+    });
     setSentCount((n) => {
       const next = n + 1;
       /* `!unlockedRef.current` is the whole bug fix. The old line re-locked the
@@ -1074,6 +1126,33 @@ export default function ConversationScreen() {
       setSendingMedia(sticker.url);
       const replyToId = persistedMessageId(replyingTo?.id);
       const bundled = sticker.url.startsWith("/stickers/");
+      const clientId = makeOptimisticMessageId();
+      const optimisticId = `sending-${clientId}`;
+      const optimistic: DirectMessage = {
+        id: optimisticId,
+        conversation_id: conversationId,
+        sender_id: userId,
+        content: null,
+        created_at: new Date().toISOString(),
+        is_view_once: null,
+        image_path: null,
+        image_viewed_at: null,
+        audio_path: null,
+        audio_viewed_at: null,
+        audio_duration_ms: null,
+        audio_waveform: null,
+        audio_mime: null,
+        media_url: sticker.url,
+        media_kind: "sticker",
+        media_width: bundled ? BUNDLED_STICKER_SIZE : 512,
+        media_height: bundled ? BUNDLED_STICKER_SIZE : 512,
+        delivered_at: null,
+        read_at: null,
+        reply_to_id: replyToId,
+      };
+      setMessages((current) => [...current, optimistic]);
+      setReplyingTo(null);
+      forceScrollToEndRef.current = true;
       const result = await sendMediaMessage({
         conversationId,
         senderId: userId,
@@ -1085,6 +1164,7 @@ export default function ConversationScreen() {
       });
       setSendingMedia(null);
       if (!result.ok) {
+        setMessages((current) => current.filter((message) => message.id !== optimisticId));
         /* Media and voice need the unlock outright (the free arm is text-only),
            so a refusal here is the paywall whenever the thread is not open. */
         if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
@@ -1096,14 +1176,17 @@ export default function ConversationScreen() {
         showToast(result.error, { variant: "error" });
         return;
       }
-      setReplyingTo(null);
       void playSendTone();
       void pushRecentSticker(sticker.url);
       const sent = result.message;
       if (sent) {
-        setMessages((current) => (current.some((message) => message.id === sent.id) ? current : [...current, sent]));
+        setMessages((current) => {
+          const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
+          return withoutOptimistic.some((message) => message.id === sent.id)
+            ? withoutOptimistic
+            : [...withoutOptimistic, sent];
+        });
       }
-      forceScrollToEndRef.current = true;
       setSentCount((n) => {
         const next = n + 1;
         if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
@@ -2441,7 +2524,8 @@ function MessageBubble({
   const hasPhoto = Boolean(message.image_path) || Boolean(message.image_viewed_at);
   const isSticker = message.media_kind === "sticker" || message.media_kind === "gif";
   const viewed = Boolean(message.image_viewed_at || message.audio_viewed_at);
-  const pending = message.id.startsWith("pending-");
+  const isSending = message.id.startsWith("sending-");
+  const pending = isSending || message.id.startsWith("pending-");
   const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
@@ -2592,7 +2676,7 @@ function MessageBubble({
             {pending ? (
               <>
                 <Ionicons name="time-outline" size={11} color={COLORS.subtle} />
-                <Text style={styles.meta}>Queued</Text>
+                <Text style={styles.meta}>{isSending ? "Sending" : "Queued"}</Text>
               </>
             ) : null}
           </View>

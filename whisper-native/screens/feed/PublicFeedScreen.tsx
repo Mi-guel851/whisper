@@ -11,6 +11,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  type ViewToken,
   Text,
   View,
 } from "react-native";
@@ -286,6 +287,57 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const filtering = Boolean(topic || search.trim());
   const postsRef = useRef<FeedPost[]>([]);
 
+  /* Record native feed impressions through the same RPC and view_count column
+     used by the web feed. The refs make the FlatList callback stable and guard
+     against the same item being reported repeatedly during one render pass. */
+  const impressionsRecorded = useRef(new Set<string>());
+  const impressionsInFlight = useRef(new Set<string>());
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 55, minimumViewTime: 450 }).current;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const ids = [...new Set(viewableItems
+      .filter((token) => token.isViewable && token.item && typeof token.item.id === "string")
+      .map((token) => (token.item as FeedPost).id))]
+      .filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
+    if (!ids.length) return;
+
+    ids.forEach((id) => impressionsInFlight.current.add(id));
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc("record_public_feed_impressions", { post_ids: ids });
+        if (error) throw error;
+        ids.forEach((id) => impressionsRecorded.current.add(id));
+        const counts = new Map<string, number>();
+        for (const row of (Array.isArray(data) ? data : []) as { post_id?: unknown; view_count?: unknown }[]) {
+          if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
+        }
+        if (counts.size) {
+          let changed = false;
+          const next = postsRef.current.map((post) => {
+            const count = counts.get(post.id);
+            if (count === undefined || count === post.view_count) return post;
+            changed = true;
+            return { ...post, view_count: count };
+          });
+          if (changed) {
+            postsRef.current = next;
+            setPosts(next);
+          }
+          setAnalyticsPost((current) => {
+            if (!current) return current;
+            const count = counts.get(current.id);
+            return count === undefined ? current : { ...current, view_count: count };
+          });
+        }
+      } catch (error) {
+        // Leave failed ids unrecorded locally so the next viewability event can
+        // retry; a transient disconnect must not permanently lose impressions.
+        console.warn("[feed] impression batch failed:", error);
+      } finally {
+        ids.forEach((id) => impressionsInFlight.current.delete(id));
+      }
+    })();
+  }).current;
+
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;
     const seen = new Set(base.map((post) => post.id));
@@ -558,7 +610,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       ? publicFeedPhotoUrl(sharePost.id)
       : null;
     void previewImageUrl;
-    const url = `${apiBase()}/public-feed?post=${sharePost.id}`;
+    const url = `${apiBase()}/post/${encodeURIComponent(sharePost.id)}`;
     try {
       await Share.share({ message: `${sharePost.body.slice(0, 80)} — ${url}`, url });
     } catch {
@@ -568,7 +620,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
     try {
-      await Clipboard.setStringAsync(`${apiBase()}/public-feed?post=${post.id}`);
+      await Clipboard.setStringAsync(`${apiBase()}/post/${encodeURIComponent(post.id)}`);
       showToast("Link copied", { variant: "subtle" });
     } catch {
       showToast("Couldn't copy that link.", { variant: "error" });
@@ -939,6 +991,8 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
           // Not laid out yet: get close, then land on it once it has rendered.
           listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });

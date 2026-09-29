@@ -122,7 +122,7 @@ const TOPICS: Record<string, Topic> = {
 
   coins: {
     keywords: ["coin", "coins", "buy", "purchase", "price", "cost", "balance", "store", "paystack", "payment", "top up", "package"],
-    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (5), replying on the Public Feed (2). Buying coins requires being signed in with an email.`,
+    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (5), creating a root Public Feed post (5; replies are free). Buying coins requires being signed in with an email.`,
   },
 
   wallet: {
@@ -146,7 +146,7 @@ Inside a chat: your first 100 messages in each conversation are free; after that
 
   feed: {
     keywords: ["feed", "public feed", "post", "posting", "like", "community", "24 hours", "expire"],
-    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — posting is free, and your Whisper link is attached automatically so readers can send you anonymous whispers. Posts clear after 24 hours. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply (2 coins per reply), share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
+    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — posting is free, and your Whisper link is attached automatically so readers can send you anonymous whispers. Posts clear after 24 hours. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
   },
 
   profile: {

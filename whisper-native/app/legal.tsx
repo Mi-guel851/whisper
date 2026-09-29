@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Screen } from "@/components/Screen";
 import { LEGAL_PAGES, legalPageBySlug } from "@/lib/legal";
@@ -61,7 +61,7 @@ export default function Legal() {
                   style={styles.sectionHead}
                 >
                   <View style={styles.sectionMarker} />
-                  <Text style={styles.sectionTitle}>{section.title}</Text>
+                  <Text style={[styles.sectionTitle, page.slug === "terms" && styles.termsSectionTitle]}>{section.title}</Text>
                   <Ionicons
                     name="chevron-down"
                     size={16}
@@ -69,7 +69,7 @@ export default function Legal() {
                     style={open ? styles.chevronOn : undefined}
                   />
                 </Pressable>
-                {open ? <Text style={styles.sectionBody}>{section.body}</Text> : null}
+                {open ? <Text style={[styles.sectionBody, page.slug === "terms" && styles.termsSectionBody]}>{section.body}</Text> : null}
               </View>
             );
           })}
@@ -126,6 +126,7 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: "rgba(139,92,246,0.7)",
   },
   sectionTitle: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "800", lineHeight: 19 },
+  termsSectionTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "700", marginBottom: 8 },
   chevronOn: { transform: [{ rotate: "180deg" }] },
   sectionBody: {
     paddingHorizontal: 14,
@@ -134,6 +135,12 @@ const makeStyles = () => StyleSheet.create({
     color: COLORS.muted,
     fontSize: 13,
     lineHeight: 21,
+  },
+  termsSectionBody: {
+    fontFamily: Platform.OS === "ios" ? "System" : "Roboto",
+    fontSize: 14,
+    lineHeight: 22,
+    color: "rgba(255,255,255,0.75)",
   },
 
   footer: {

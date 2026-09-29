@@ -76,6 +76,33 @@ const CHANNELS: Record<string, string> = {
   call: "calls",
 };
 
+const ANON_ADJECTIVES = [
+  "Dark", "Night", "Neon", "Silent", "Void", "Moon", "Nova", "Pixel", "Echo",
+  "Alpha", "Ghost", "Shadow", "Cipher", "Ember", "Frost", "Storm", "Solar",
+  "Lunar", "Astral", "Crimson", "Cobalt", "Onyx", "Velvet", "Static", "Hollow",
+  "Quiet", "Faded", "Muted", "Drift", "Zero",
+];
+const ANON_NOUNS = [
+  "Wolf", "Fox", "Ghost", "Echo", "Raven", "Owl", "Lynx", "Void", "Nova",
+  "Shade", "Wisp", "Specter", "Phantom", "Ember", "Comet", "Cipher", "Drifter",
+  "Signal", "Static", "Whisper", "Mirage", "Vector", "Pulse", "Reign", "Sparrow",
+  "Falcon", "Serpent", "Halo",
+];
+function fnv1a(input: string): number {
+  let value = 0x811c9dc5;
+  for (let index = 0; index < input.length; index += 1) {
+    value ^= input.charCodeAt(index);
+    value = Math.imul(value, 0x01000193);
+  }
+  return value >>> 0;
+}
+function anonymousName(userId: string): string {
+  const a = fnv1a(userId);
+  const b = fnv1a(`${userId}::noun`);
+  const c = fnv1a(`${userId}::number`);
+  return `${ANON_ADJECTIVES[a % ANON_ADJECTIVES.length]}${ANON_NOUNS[b % ANON_NOUNS.length]}.${1000 + (c % 9000)}`;
+}
+
 function toStringData(source: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(source)) {
@@ -171,10 +198,29 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "notifications disabled" }), { status: 200 });
     }
 
-    const { data: tokens } = await supabase
+    let tokens: { fcm_token: string; platform?: string | null; client_kind?: string | null }[] | null = null;
+    const tokenResult = await supabase
       .from("device_tokens")
-      .select("fcm_token")
+      .select("fcm_token, platform, client_kind")
       .eq("user_id", notification.user_id);
+
+    if (tokenResult.error) {
+      // A rolling deploy may reach this function before the discriminator
+      // migration. In that case preserve delivery for every device, but use the
+      // standard FCM notification payload until the client kind is available.
+      if (tokenResult.error.code === "42703" || /client_kind/i.test(tokenResult.error.message ?? "")) {
+        const legacy = await supabase
+          .from("device_tokens")
+          .select("fcm_token, platform")
+          .eq("user_id", notification.user_id);
+        if (legacy.error) throw legacy.error;
+        tokens = (legacy.data ?? []).map((row) => ({ ...row, client_kind: "expo" }));
+      } else {
+        throw tokenResult.error;
+      }
+    } else {
+      tokens = tokenResult.data ?? [];
+    }
 
     if (!tokens || tokens.length === 0) {
       console.log("[notify-on-notification] no tokens for user:", notification.user_id);
@@ -190,6 +236,27 @@ Deno.serve(async (req) => {
     const route = routeFor(notification);
     const meta = notification.metadata ?? {};
     const isCall = route === "call";
+
+    // DM alerts identify the sender with the same stable anonymous handle as
+    // the app, never the generic app title. Android draws a local avatar from
+    // sender_id; no private id is sent to an external avatar CDN.
+    let senderId: string | null = null;
+    let messageTitle: string | null = null;
+    let messageBody: string | null = null;
+    if (route === "message") {
+      senderId = String(meta.sender_id ?? meta.senderId ?? "") || null;
+      let storedName: string | null = null;
+      if (senderId) {
+        const { data: sender } = await supabase
+          .from("profiles")
+          .select("anon_name")
+          .eq("id", senderId)
+          .maybeSingle();
+        storedName = (sender?.anon_name as string | null) ?? null;
+      }
+      messageTitle = storedName || (senderId ? anonymousName(senderId) : "Someone");
+      messageBody = String(notification.body ?? "New message").slice(0, 120);
+    }
 
     // Pre-fetch caller info for call screen (pre-fetch so call screen doesn't need Supabase round trip)
     let callerName: string | null = null;
@@ -228,13 +295,16 @@ Deno.serve(async (req) => {
     const messageData = toStringData({
       ...enrichedMeta,
       type: route,
+      title: messageTitle ?? notification.title,
+      body: messageBody ?? notification.body,
+      ...(senderId ? { senderId } : {}),
       notificationId: notification.id,
       // Include actions as JSON string for foreground FCMMessagingService to parse into NotificationCompat actions
       ...(actions ? { actions: JSON.stringify(actions) } : {}),
     });
 
     const results = await Promise.all(
-      tokens.map(async (t: { fcm_token: string }) => {
+      tokens.map(async (t: { fcm_token: string; platform?: string | null; client_kind?: string | null }) => {
         const androidNotification: Record<string, unknown> = {
           channel_id: CHANNELS[route] ?? "default",
           default_vibrate_timings: false,
@@ -242,12 +312,18 @@ Deno.serve(async (req) => {
         };
         
 
+        // The Capacitor Android APK has a custom FirebaseMessagingService,
+        // which needs data-only delivery to render MessagingStyle, the
+        // anonymous profile mark and Reply / Mark as read / Mute actions.
+        // Expo Android has no such service: it must receive a normal FCM
+        // notification or background DMs disappear from the notification tray.
+        const isAndroid = String(t.platform ?? "").toLowerCase() === "android";
+        const hasCustomAndroidRenderer = isAndroid && t.client_kind === "capacitor";
+        const alertTitle = messageTitle ?? notification.title;
+        const alertBody = messageBody ?? notification.body;
         const message: Record<string, unknown> = {
           token: t.fcm_token,
-          notification: {
-            title: notification.title,
-            body: notification.body,
-          },
+          ...(!hasCustomAndroidRenderer ? { notification: { title: alertTitle, body: alertBody } } : {}),
           data: messageData,
           android: {
             priority: "high",
@@ -255,7 +331,7 @@ Deno.serve(async (req) => {
           },
           apns: {
             headers: { "apns-priority": "10" },
-            payload: { aps: { sound: "default" } },
+            payload: { aps: { alert: { title: alertTitle, body: alertBody }, sound: "default" } },
           },
         };
 

@@ -51,6 +51,8 @@ export function Sheet({
   variant = "center",
   scroll = false,
   footer,
+  maxHeightRatio = 0.9,
+  showHandle = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -66,6 +68,9 @@ export function Sheet({
   /** Opt-in. Off by default so menus and confirms render as one static page. */
   scroll?: boolean;
   footer?: React.ReactNode;
+  /** Optional per-sheet cap, useful for compact lists such as blocked accounts. */
+  maxHeightRatio?: number;
+  showHandle?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const { height: windowHeight } = useWindowDimensions();
@@ -103,13 +108,12 @@ export function Sheet({
   if (!mounted) return null;
 
   const isDark = GLASS.tint === "dark";
-  // Opaque enough to be readable over any page behind it, translucent enough to
-  // still read as a floating material rather than a filled div.
-  const surfaceBackground = isDark ? "rgba(20,20,29,0.97)" : "rgba(255,255,255,0.98)";
+  // Cards are genuinely opaque; only the separate scrim is translucent.
+  const surfaceBackground = isDark ? "#1a1025" : "#ffffff";
   const surfaceBorder = isDark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.14)";
   /* Pixel cap, not a percentage — Android percentage maxHeight on an
      un-sized parent is what used to squash the card and clip the last row. */
-  const maxCardHeight = Math.round(windowHeight * 0.9);
+  const maxCardHeight = Math.round(windowHeight * Math.min(0.95, Math.max(0.4, maxHeightRatio)));
 
   const body = scroll ? (
     <ScrollView
@@ -144,6 +148,7 @@ export function Sheet({
               borderColor: surfaceBorder,
               backgroundColor: surfaceBackground,
             }]}>
+              {showHandle ? <View style={[styles.dragHandle, { backgroundColor: isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.15)" }]} /> : null}
               {title || subtitle || showClose ? (
                 <View style={styles.headerBlock}>
                   <View style={styles.header}>
@@ -278,6 +283,7 @@ const makeStyles = () =>
       // the children that actually need it (the scroll body below).
     },
     backdrop: { ...StyleSheet.absoluteFillObject },
+    dragHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginTop: -6, marginBottom: 12 },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 1, gap: 10 },
     headerBlock: { paddingBottom: 10, zIndex: 1 },
     headerSpacer: { flex: 1 },

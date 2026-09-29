@@ -1625,18 +1625,23 @@ export default function Friends() {
         onCancel={() => setConfirmBlock(null)}
       />
 
-      <Sheet visible={blockedSheet} onClose={() => setBlockedSheet(false)} title="Blocked accounts" scroll>
-        <View style={{ paddingBottom: 12, gap: 12 }}>
-          <Text style={styles.blockedHint}>
-            A block pauses messages and calls — it doesn&apos;t erase the friendship. Unblock and it
-            picks up where it left off.
-          </Text>
+      <Sheet
+        visible={blockedSheet}
+        onClose={() => setBlockedSheet(false)}
+        title="Blocked accounts"
+        subtitle="A block pauses messages and calls. Unblock to resume the friendship."
+        scroll
+        maxHeightRatio={0.6}
+        showHandle
+      >
+        <View style={{ paddingBottom: 12 }}>
+
           {myBlocked.length === 0 ? (
             <Text style={styles.blockedHint}>No blocked accounts.</Text>
           ) : (
             myBlocked.map((id) => (
               <View key={id} style={styles.blockedRow}>
-                <Avatar authorId={id} size={40} />
+                <Avatar authorId={id} size={48} />
                 <View style={{ flex: 1 }}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={id} style={styles.personName} />
@@ -1646,11 +1651,10 @@ export default function Friends() {
                 </View>
                 <GradientButton
                   label={unblockBusy === id ? "…" : "Unblock"}
-                  variant="glass"
                   size="sm"
                   fullWidth={false}
                   onPress={() => void doUnblock(id)}
-                  style={{ minWidth: 96 }}
+                  style={{ width: 90, minWidth: 90, height: 36, paddingHorizontal: 0, borderRadius: 10 }}
                 />
               </View>
             ))
@@ -2156,8 +2160,8 @@ const makeStyles = () => {
   blockedRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
-    paddingVertical: 8,
+    gap: 12,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },

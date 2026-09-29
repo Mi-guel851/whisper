@@ -5,6 +5,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -13,6 +18,9 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.Person;
+import androidx.core.app.RemoteInput;
+import androidx.core.graphics.drawable.IconCompat;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
@@ -449,10 +457,10 @@ public class FCMMessagingService extends FirebaseMessagingService {
             }
         }
 
-        // The user muted the app in system settings: obey, for every type
-        // including calls. A "polite" channel that still bypasses an explicit
-        // OFF would be the app deciding the owner is wrong about their phone.
+        // Respect system-level notification settings and per-conversation
+        // mutes. Mutes are local to this device and expire after 24 hours.
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return;
+        if ("message".equals(type) && conversationId != null && isConversationMuted(conversationId)) return;
 
         boolean isCall = "call".equals(type);
         String callId = data.get("callId") != null ? data.get("callId") : data.get("call_id");
@@ -486,6 +494,30 @@ public class FCMMessagingService extends FirebaseMessagingService {
                         .setPriority(isCall ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_HIGH)
                         .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
                         .setContentIntent(pendingIntent);
+
+        if ("message".equals(type)) {
+            Bitmap avatar = anonymousAvatar(data.get("senderId"));
+            Person sender = new Person.Builder()
+                    .setName(title)
+                    .setKey(data.get("senderId") != null ? data.get("senderId") : "anonymous")
+                    .setIcon(IconCompat.createWithBitmap(avatar))
+                    .build();
+            Person self = new Person.Builder().setName("You").setKey("self").build();
+            NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self)
+                    .setConversationTitle(title)
+                    .setGroupConversation(false)
+                    .addMessage(body, System.currentTimeMillis(), sender);
+            notificationBuilder
+                    .setStyle(style)
+                    .setLargeIcon(avatar)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(new NotificationCompat.Builder(this, channelId)
+                            .setSmallIcon(R.mipmap.ic_launcher)
+                            .setContentTitle("Whisper")
+                            .setContentText("New private message")
+                            .build());
+        }
 
         // Add action buttons per type
         addNotificationActions(notificationBuilder, type, conversationId, sourceId, callId, data, notificationId);
@@ -533,7 +565,11 @@ public class FCMMessagingService extends FirebaseMessagingService {
 
     private void addNotificationActions(NotificationCompat.Builder builder, String type, String conversationId, String sourceId, String callId, Map<String, String> data, int baseId) {
         if (type == null) return;
-        
+        if ("message".equals(type) && conversationId != null) {
+            addMessageActions(builder, conversationId, sourceId, data, baseId);
+            return;
+        }
+
         // Parse actions from data JSON if present (from edge function), otherwise build locally
         String actionsJson = data.get("actions");
         if (actionsJson != null) {
@@ -654,6 +690,79 @@ public class FCMMessagingService extends FirebaseMessagingService {
             PendingIntent declinePi = PendingIntent.getActivity(this, baseId + 7, declineIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             builder.addAction(new NotificationCompat.Action.Builder(0, "Decline", declinePi).build());
         }
+    }
+
+    private void addMessageActions(NotificationCompat.Builder builder, String conversationId,
+                                   String sourceId, Map<String, String> data, int baseId) {
+        Intent replyIntent = new Intent(this, NotificationActionReceiver.class)
+                .setAction(NotificationActionReceiver.ACTION_REPLY)
+                .putExtra("conversationId", conversationId)
+                .putExtra("sourceId", sourceId);
+        PendingIntent replyPending = PendingIntent.getBroadcast(
+                this, baseId + 31, replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        RemoteInput remoteInput = new RemoteInput.Builder(NotificationActionReceiver.REPLY_KEY)
+                .setLabel("Write a reply")
+                .build();
+        builder.addAction(new NotificationCompat.Action.Builder(0, "Reply", replyPending)
+                .addRemoteInput(remoteInput)
+                .setAllowGeneratedReplies(true)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .build());
+
+        Intent readIntent = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("whisperapp://chat/" + Uri.encode(conversationId) + "?markRead=true"), this, MainActivity.class);
+        readIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent readPending = PendingIntent.getActivity(
+                this, baseId + 32, readIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        builder.addAction(new NotificationCompat.Action.Builder(0, "Mark as read", readPending).build());
+
+        Intent muteIntent = new Intent(this, NotificationActionReceiver.class)
+                .setAction(NotificationActionReceiver.ACTION_MUTE)
+                .putExtra("conversationId", conversationId)
+                .putExtra("notificationId", baseId);
+        PendingIntent mutePending = PendingIntent.getBroadcast(
+                this, baseId + 33, muteIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        builder.addAction(new NotificationCompat.Action.Builder(0, "Mute", mutePending).build());
+    }
+
+    private boolean isConversationMuted(String conversationId) {
+        android.content.SharedPreferences prefs = getSharedPreferences("whisper_notification_mutes", MODE_PRIVATE);
+        long mutedUntil = prefs.getLong(conversationId, 0L);
+        if (mutedUntil <= System.currentTimeMillis()) {
+            if (mutedUntil != 0L) prefs.edit().remove(conversationId).apply();
+            return false;
+        }
+        return true;
+    }
+
+    /** Stable, locally generated profile mark: no sender identity is requested from a CDN. */
+    private Bitmap anonymousAvatar(String seed) {
+        int size = 128;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        int hash = seed == null ? 0 : seed.hashCode();
+        int[][] palette = {
+                {84, 45, 151}, {18, 112, 145}, {144, 55, 104},
+                {38, 91, 143}, {111, 75, 47}, {66, 73, 155}
+        };
+        int[] color = palette[Math.floorMod(hash, palette.length)];
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.rgb(color[0], color[1], color[2]));
+        canvas.drawCircle(64, 64, 64, paint);
+        paint.setColor(Color.argb(70, 255, 255, 255));
+        canvas.drawCircle(64, 64, 53, paint);
+        paint.setColor(Color.rgb(245, 241, 255));
+        canvas.drawCircle(64, 48, 22, paint);
+        Path shoulders = new Path();
+        shoulders.moveTo(20, 118);
+        shoulders.cubicTo(24, 87, 42, 75, 64, 75);
+        shoulders.cubicTo(86, 75, 104, 87, 108, 118);
+        shoulders.close();
+        canvas.drawPath(shoulders, paint);
+        return bitmap;
     }
 
     private void vibrate() {

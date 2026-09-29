@@ -34,6 +34,7 @@ import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { sendMessage } from "@/lib/dms";
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
+import { configureGoogleSignIn } from "@/lib/googleAuth";
 
 // Keep the OS splash up until the JS launch surface has painted its first
 // frame — this is what stops a white or black flash between the two. The JS
@@ -157,6 +158,10 @@ function AppBackToastRegistrar() {
 export default function RootLayout() {
   const styles = useStyles(makeStyles);
   const paystackKey = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
+
+  useEffect(() => {
+    configureGoogleSignIn();
+  }, []);
 
   // The OS image stays up until BootSplash has actually painted its wordmark.
   // Hiding it on a fixed timeout used to expose a blank frame on slower phones.

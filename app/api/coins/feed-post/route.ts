@@ -13,7 +13,7 @@ import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine"
  * Creating something on the Public Feed.
  *
  * Supersedes `/api/coins/reply`, which charged for replies and let root posts
- * through free. That is now inverted: **a root post costs 2 coins, a reply is
+ * through free. That is now inverted: **a root post costs 5 coins, a reply is
  * free.** Posting is the act with reach — it goes to everyone and carries the
  * author's Whisper link — so it is the one worth pricing.
  *
