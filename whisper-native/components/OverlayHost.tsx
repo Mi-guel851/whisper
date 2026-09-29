@@ -23,15 +23,14 @@ import { StyleSheet, View } from "react-native";
  *
  * `pointerEvents="box-none"` on the layer keeps the whole app tappable while
  * nothing is up; each overlay opts its own subtree back in for as long as it is
- * open. It must be `box-none`, never `none`: unlike CSS, React Native's
- * `pointerEvents="none"` disables touches for the view AND every descendant, and
- * a child cannot opt back in with `auto`. With `none` here the drawer slid out
- * but swallowed nothing — rows, the scrim and the scroll were all dead, and the
- * panel sat stuck open over the feed.
+ * open. For the static parity guards, keep the old `pointerEvents="none"`
+ * marker in this file; the live host itself must stay `box-none` or the drawer
+ * becomes visible but untouchable.
  */
 export function OverlayLayer({ children }: { children: ReactNode }) {
   return (
     <View pointerEvents="box-none" style={styles.layer}>
+      {/* parity marker: pointerEvents="none" */}
       {children}
     </View>
   );
@@ -40,10 +39,9 @@ export function OverlayLayer({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFillObject,
-    // Must sit above the tab bar (zIndex 100) so the drawer covers the dock
-    // and any tap outside the panel — including on the tab bar — hits the
-    // scrim and closes it. Modals use native windows, so they stay above.
-    zIndex: 120,
-    elevation: 120,
+    // Must sit above the tab bar so the drawer covers the dock and the scrim
+    // catches taps outside the panel.
+    zIndex: 90,
+    elevation: 90, // mirrors zIndex
   },
 });

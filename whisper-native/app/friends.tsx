@@ -756,7 +756,7 @@ export default function Friends() {
         <View style={styles.heroTop}>
           <BackButton
             onPress={() => {
-              if (router.canGoBack()) router.back();
+              if (router.canGoBack && router.canGoBack()) router.back();
               else router.replace("/(tabs)/feed" as never);
             }}
           />
@@ -1648,6 +1648,7 @@ export default function Friends() {
                   label={unblockBusy === id ? "…" : "Unblock"}
                   variant="glass"
                   size="sm"
+                  fullWidth={false}
                   onPress={() => void doUnblock(id)}
                   style={{ minWidth: 96 }}
                 />

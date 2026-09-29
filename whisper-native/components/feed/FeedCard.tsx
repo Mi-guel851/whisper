@@ -10,6 +10,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import OfficialBadge from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -180,13 +181,7 @@ export function FeedCard({
             <Text style={styles.name} numberOfLines={1}>
               {official ? "Whisper" : name}
             </Text>
-            {official ? (
-              <View style={styles.official}>
-                <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.officialFill} />
-                <Ionicons name="checkmark" size={10} color={COLORS.contrast} />
-                <Text style={styles.officialText}>Official</Text>
-              </View>
-            ) : null}
+            {official ? <OfficialBadge size="sm" /> : null}
             {verified ? <VerifiedBadge size={15} /> : null}
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
             <Text style={styles.dot}>·</Text>
@@ -438,22 +433,6 @@ const makeStyles = () =>
     main: { flex: 1, minWidth: 0 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22 },
     name: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
-    official: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 3,
-      paddingHorizontal: 6,
-      height: 18,
-      borderRadius: RADIUS.pill,
-      flexShrink: 0,
-      overflow: "hidden",
-    },
-    // `.official-badge`: the brand ramp as the pill's fill, white label.
-    officialFill: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: RADIUS.pill,
-    },
-    officialText: { color: COLORS.contrast, fontSize: 9.5, fontWeight: "900" },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
     time: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flexShrink: 0 },

@@ -256,6 +256,28 @@ export default function Notifications() {
           setWhispers((current) => (current.some((item) => item.id === incoming.id) ? current : [incoming, ...current]));
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const incoming = payload.new as NotificationRow;
+          setAlerts((current) => (current.some((item) => item.id === incoming.id) ? current : [incoming, ...current]));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const updated = payload.new as NotificationRow;
+          setAlerts((current) => {
+            const existingIndex = current.findIndex((item) => item.id === updated.id);
+            if (existingIndex < 0) return [updated, ...current];
+            const next = current.slice();
+            next[existingIndex] = updated;
+            return next;
+          });
+        }
+      )
       .subscribe();
 
     return () => {
@@ -552,7 +574,7 @@ export default function Notifications() {
       {/* Minimal back arrow — no card, blends on all themes */}
       <BackButton
         onPress={() => {
-          if (router.canGoBack()) router.back();
+          if (router.canGoBack && router.canGoBack()) router.back();
           else router.replace("/(tabs)/feed");
         }}
       />
@@ -1287,7 +1309,7 @@ const makeStyles = () =>
       gap: 4,
     },
     segment: { flex: 1, height: 46, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-    segmentActive: { shadowColor: "#000", shadowOpacity: 0, shadowRadius: 0 },
+    segmentActive: {},
     segmentContent: { flexDirection: "row", alignItems: "center", gap: 8 },
     segmentLabel: { color: COLORS.muted, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
     segmentLabelActive: { color: "#FFFFFF" },

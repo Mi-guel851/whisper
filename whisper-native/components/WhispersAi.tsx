@@ -24,7 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { WhispersAiLauncher } from "@/components/WhispersAiLauncher";
 import { vibrate } from "@/lib/haptics";
 import {
@@ -38,6 +38,31 @@ type Bubble = AiTurn & { id: string; failed?: boolean };
 
 let bubbleSeq = 0;
 const nextId = () => `ai-${++bubbleSeq}`;
+
+function MarkdownishText({
+  content,
+  style,
+  strongStyle,
+}: {
+  content: string;
+  style: any;
+  strongStyle: any;
+}) {
+  const chunks = content.split(/(\*\*[^*\n][\s\S]*?\*\*)/g).filter(Boolean);
+  return (
+    <Text style={style}>
+      {chunks.map((chunk, index) =>
+        chunk.startsWith("**") && chunk.endsWith("**") ? (
+          <Text key={`${index}-${chunk.slice(0, 12)}`} style={strongStyle}>
+            {chunk.slice(2, -2)}
+          </Text>
+        ) : (
+          <Text key={`${index}-${chunk.slice(0, 12)}`}>{chunk}</Text>
+        )
+      )}
+    </Text>
+  );
+}
 
 /**
  * Whispers AI — the assistant, as a panel that grows out of its button.
@@ -201,8 +226,6 @@ export function WhispersAi({
           >
             <KeyboardShift ownsModal active={mounted} style={styles.avoider}>
             <Animated.View style={[styles.panel, panelStyle, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-              <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
-
               <View style={styles.header}>
                 <LinearGradient
                   colors={GRADIENT_COLORS}
@@ -273,7 +296,7 @@ export function WhispersAi({
                   ) : (
                     <View style={styles.aiRow}>
                       <View style={styles.aiBubble}>
-                        <Text style={styles.aiText}>{item.content}</Text>
+                        <MarkdownishText content={item.content} style={styles.aiText} strongStyle={styles.aiTextStrong} />
                       </View>
                     </View>
                   )
@@ -348,7 +371,7 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     overflow: "hidden",
-    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
+    backgroundColor: GLASS.tint === "dark" ? COLORS.surfaceSolid : COLORS.surfaceSolid,
   },
 
   header: {
@@ -397,6 +420,7 @@ const makeStyles = () => StyleSheet.create({
     borderColor: COLORS.border,
   },
   aiText: { color: COLORS.text, fontSize: 14, lineHeight: 21 },
+  aiTextStrong: { color: COLORS.text, fontWeight: "800" },
   thinking: { opacity: 0.7 },
   thinkingText: { color: COLORS.muted, fontSize: 13, fontStyle: "italic" },
 

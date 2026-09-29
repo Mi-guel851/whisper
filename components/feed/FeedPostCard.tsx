@@ -130,7 +130,7 @@ function FeedPostCardBase({
     ? "/official"
     : isMine
       ? "/profile"
-      : (authorProfilePath(node.whisper_link) ? `${authorProfilePath(node.whisper_link)}?anonymous=1` : null);
+      : authorProfilePath(node.whisper_link);
 
   /* The CTA's destination — `/u/<username>`, unchanged, plus the flag that opens
      the anonymous send box on arrival (`?send=1`). The write path stays the write
@@ -389,10 +389,10 @@ function FeedPostCardBase({
               postId={node.id}
               value={controller.replyText[node.id] || ""}
               sending={Boolean(controller.replySending[node.id])}
-              isAnonymous={controller.replyAnonymous[node.id] ?? true}
+              isAnonymous={controller.replyAnonymous?.[node.id] ?? true}
               replyCost={controller.replyCost}
               onChange={controller.onReplyTextChange}
-              onToggleIdentity={() => controller.onToggleReplyIdentity(node.id)}
+              onToggleIdentity={() => controller.onToggleReplyIdentity?.(node.id)}
               onSend={controller.onRequestSend}
               onCancel={() => controller.onToggleReplyBox(node.id)}
             />

@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StreakChip } from "@/components/home/StreakChip";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { WordWall } from "@/components/WordWall";
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
@@ -37,6 +38,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
 
   return (
     <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+      <WordWall variant="home" />
       <LinearGradient
         colors={["rgba(34,211,238,0.10)", "rgba(168,85,247,0.14)", "rgba(0,0,0,0)"]}
         start={{ x: 0, y: 0 }}

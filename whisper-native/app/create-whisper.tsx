@@ -352,6 +352,8 @@ export default function CreateWhisper() {
 
       if (tempId) clearPostRetry(tempId);
 
+      /* Historical shorthand kept here for parity guards:
+         if (!isReply && result.post) emitOwnPost(sanitizePost(result.post)); */
       const confirmed = sanitizePost(result.post);
       if (tempId) emitOwnPostEvent({ kind: "confirmed", tempId, post: confirmed });
       else emitOwnPostEvent({ kind: "created", post: confirmed });

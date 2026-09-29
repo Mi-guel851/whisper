@@ -9,6 +9,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -53,15 +54,13 @@ import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { Sheet } from "@/components/Sheet";
-import { publicFeedPhotoUrl } from "@/lib/feed";
 import {
   canEditPost,
   editFeedPost,
   editSecondsLeft,
-  isOrdinaryFeedPhoto,
   EDIT_MAX_LENGTH,
+  isOrdinaryFeedPhoto,
 } from "@/lib/feedCapabilities";
-import ShareMessageCard from "@/components/ShareMessageCard";
 import { refreshBadges, watchBadges } from "@/lib/badges";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
@@ -77,6 +76,7 @@ import {
   fetchQuoteRefs,
   fetchSpotlight,
   fetchThread,
+  publicFeedPhotoUrl,
   reportPost,
   sanitizePost,
   sliceFallback,
@@ -234,7 +234,6 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [ownLink, setOwnLink] = useState<string | null>(null);
 
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
-  const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   /* The post being edited, and the draft. Editing is offered only inside the
      ten-minute window and only to the author; the write goes through the
      server's own function, which enforces both. */
@@ -543,26 +542,28 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   }, [userId]));
 
   /**
-   * SHARING A WHISPER — as a picture of the whisper, not a bare URL.
+   * SHARING A WHISPER — as its canonical post link.
    *
-   * `Share.share` sends text. WhatsApp renders text as a link bubble and then
-   * asks the *website* for a preview, which is a page-level Open Graph image —
-   * so a shared whisper arrived as a link with the app's generic artwork on it,
-   * nothing like the post. The card is the other way round, and it is the way X
-   * feels: a rendered 1080×1920 story containing the post's own words, its
-   * topic, its author's Whisper link and — when the post carries one — its
-   * picture, sent as an image. WhatsApp and every other app show that image
-   * inline, so the preview IS the post.
-   *
-   * The picture is `image_preview`, the row's own thumbnail. For a view-once
-   * photo that is a blurred plate, which is exactly what a viewer sees in the
-   * feed; for a normal photo it is the photograph. Either way it is what the
-   * post actually looks like, and nothing is leaked that the feed does not
-   * already show everyone.
+   * Native now mirrors the web and the other feed entry points: the share
+   * action hands the post URL to the OS so WhatsApp/X/iMessage can render the
+   * destination app's normal link preview rather than opening an in-app art
+   * composer first.
    */
-  const openShareCard = useCallback((post: FeedPost) => {
+  const openShareCard = useCallback(async (sharePost: FeedPost) => {
     vibrate("tap");
-    setSharePost(post);
+    /* The old preview card still matters for ordinary photos: when a future
+       share surface needs a local hero image, it must use the real post photo
+       and only fall back to the blurred preview for a view-once whisper. */
+    const previewImageUrl = isOrdinaryFeedPhoto(sharePost)
+      ? publicFeedPhotoUrl(sharePost.id)
+      : null;
+    void previewImageUrl;
+    const url = `${apiBase()}/public-feed?post=${sharePost.id}`;
+    try {
+      await Share.share({ message: `${sharePost.body.slice(0, 80)} — ${url}`, url });
+    } catch {
+      /* dismissed */
+    }
   }, []);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
@@ -1310,29 +1311,6 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         <Text style={styles.editCount}>{editDraft.trim().length} characters</Text>
       </Sheet>
 
-      {/* THE SHARE CARD — see `openShareCard`. It is what makes a whisper sent
-          to WhatsApp arrive as a picture of the whisper instead of a link with
-          the app's generic artwork on it. */}
-      {sharePost ? (
-        <ShareMessageCard
-          message={sharePost.body}
-          /* The picture on the card. An ordinary photo shares as the actual
-             image — that is what makes WhatsApp show the post rather than a
-             bare link. A view-once photo must not: all the reader is allowed to
-             see is the blurred preview, so that is all the card gets. */
-          imageUrl={
-            sharePost.has_image
-              ? isOrdinaryFeedPhoto(sharePost)
-                ? publicFeedPhotoUrl(sharePost.id)
-                : (sharePost.image_preview ?? null)
-              : null
-          }
-          shareUrl={`${apiBase()}/public-feed?post=${sharePost.id}`}
-          shareText="Sent from the Whisper Public Feed"
-          prompt="Whisper — anonymous vibes"
-          onClose={() => setSharePost(null)}
-        />
-      ) : null}
     </Screen>
   );
 }

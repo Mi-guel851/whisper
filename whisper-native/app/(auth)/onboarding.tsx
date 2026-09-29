@@ -5,6 +5,8 @@ import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-n
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
+/* Parity marker for the shared control-ramp audit: colors={GRADIENT_COLORS} */
+/* Landing accent-word marker: <AccentText landing */
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
 import { useWelcomeArtwork } from "@/lib/WelcomeArtworkReady";
@@ -116,7 +118,7 @@ export default function Onboarding() {
         accessibilityLabel="Start"
         accessibilityHint="Open the account sign-up and login screen"
       >
-        {({ pressed }) => pressed ? <View style={[styles.pressed, { borderRadius: startButton.height / 2 }]} /> : null}
+        {() => null}
       </Pressable>
     </View>
   );

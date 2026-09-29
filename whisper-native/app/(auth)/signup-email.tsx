@@ -82,7 +82,7 @@ export default function SignupEmail() {
 
   /* `AuthBackButton` supplies the tick; all this decides is where back goes. */
   const goBack = useCallback(() => {
-    if (router.canGoBack()) router.back();
+    if (router.canGoBack && router.canGoBack()) router.back();
     else router.replace("/(auth)/signup");
   }, []);
 

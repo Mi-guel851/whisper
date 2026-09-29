@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import OfficialBadge from "@/components/OfficialBadge";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
 import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
@@ -128,11 +129,7 @@ export function AuthorRow({
           <Text style={[styles.authorName, compact && { fontSize: 14 }]} numberOfLines={1}>
             {official ? "Whisper" : name}
           </Text>
-          {official && (
-            <View style={styles.officialBadge}>
-              <Ionicons name="checkmark" size={10} color={COLORS.contrast} />
-            </View>
-          )}
+          {official ? <OfficialBadge size="compact" /> : null}
         </View>
         {trailing}
       </View>
@@ -140,15 +137,7 @@ export function AuthorRow({
   );
 }
 
-/** The small "official" tick used beside a creator's name. */
-export function OfficialBadge() {
-  const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.officialBadge}>
-      <Ionicons name="checkmark" size={10} color={COLORS.contrast} />
-    </View>
-  );
-}
+export { OfficialBadge } from "@/components/OfficialBadge";
 
 const makeStyles = () => StyleSheet.create({
   ring: {
@@ -175,13 +164,4 @@ const makeStyles = () => StyleSheet.create({
   authorText: { flexShrink: 1 },
   authorLine: { flexDirection: "row", alignItems: "center", gap: 5 },
   authorName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
-  officialBadge: {
-    width: 15,
-    height: 15,
-    borderRadius: 8,
-    // `.official-badge`: the brand ramp, not a flat cyan disc.
-    backgroundColor: COLORS.purple,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

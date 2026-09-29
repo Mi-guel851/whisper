@@ -255,7 +255,7 @@ export function LucideIcon({ name, size = 24, color = "#ffffff", strokeWidth = 2
       <SvgLinearGradient id="whisper-brand-icon-gradient" x1="0%" y1="50%" x2="100%" y2="50%">
         <Stop offset="0%" stopColor={BRAND_GRADIENT[0]} />
         <Stop offset="50%" stopColor={BRAND_GRADIENT[1]} />
-        <Stop offset="100%" stopColor={BRAND_GRADIENT[2]} />
+        <Stop offset="100%" stopColor={BRAND_GRADIENT[1]} />
       </SvgLinearGradient>
     </Defs>
   ) : null;
