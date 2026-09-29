@@ -1,7 +1,5 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -61,7 +59,6 @@ export default function Banned() {
           <Text style={styles.checking}>Checking your account…</Text>
         ) : !banned ? (
           <View style={styles.card}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={styles.markWrap}>
               <GhostMark size={40} />
             </View>
@@ -80,11 +77,13 @@ export default function Banned() {
           </View>
         ) : (
           <Animated.View entering={FadeInDown.duration(420)} style={styles.card}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             <View style={[styles.markWrap, styles.bannedMark]}>
               <Ionicons name="shield" size={34} color={COLORS.danger} />
             </View>
-            <Text style={[styles.title, styles.dangerTitle]}>You&apos;ve been banned from Whisper</Text>
+            <Text style={[styles.title, styles.dangerTitle]}>Account Suspended</Text>
+            <Text style={styles.body}>
+              Your account has been suspended for violating Whisper&apos;s Community Guidelines.
+            </Text>
 
             {reason ? (
               <View style={styles.row}>
@@ -102,12 +101,15 @@ export default function Banned() {
             )}
 
             <GradientButton
-              label="Contact Support"
+              label="Submit an Appeal"
               icon="chatbubble-ellipses-outline"
               fullWidth
               onPress={support}
               style={styles.button}
             />
+            <Pressable onPress={() => router.push("/guidelines")} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.guidelinesLink}>View Community Guidelines</Text>
+            </Pressable>
             <Pressable
               onPress={() => {
                 void signOut();
@@ -136,7 +138,7 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
+      backgroundColor: "#1a1025",
       overflow: "hidden",
       padding: 26,
     },
@@ -163,4 +165,5 @@ const makeStyles = () =>
     },
     button: { alignSelf: "stretch", marginTop: 6 },
     subtleLink: { color: COLORS.subtle, fontSize: 13, fontWeight: "700", paddingVertical: 4 },
+    guidelinesLink: { color: "#c084fc", fontSize: 13, fontWeight: "700", paddingVertical: 4 },
   });

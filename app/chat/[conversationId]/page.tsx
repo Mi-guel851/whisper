@@ -5,7 +5,7 @@ import MessageStatus from "@/components/MessageStatus";
 import { tempId } from "@/lib/tempId";
 import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
@@ -549,6 +549,9 @@ const MESSAGES_PAGE_SIZE = 400;
 export default function ChatPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const quickReplyText = searchParams.get("quickReply");
+  const handledQuickReplyRef = useRef<string | null>(null);
   const { showToast } = useToast();
   const conversationId = params.conversationId as string;
 
@@ -1945,10 +1948,11 @@ export default function ChatPage() {
     void deliverMessage(msg);
   });
 
-  async function sendMessage() {
+  async function sendMessage(quickReply?: string) {
     setShowAttachSheet(false);
-    if (pendingPhoto) { await sendPendingPhoto(); return; }
-    const hasMessage = input.trim().length > 0;
+    if (pendingPhoto && !quickReply) { await sendPendingPhoto(); return; }
+    const messageText = quickReply ?? input;
+    const hasMessage = messageText.trim().length > 0;
     /* Accept-lock first: the database would reject the row anyway (rule (b)),
        so the UI says the true reason instead of pointing at a paywall that
        acceptance — not coins — would actually satisfy. */
@@ -1968,7 +1972,7 @@ export default function ChatPage() {
     }
     if (!hasMessage || !myId) return;
 
-    const content = input.trim();
+    const content = messageText.trim();
 
     /* Measured here, before the input clears. Emptying it swaps the send button
        out for the voice recorder in the same React batch, and a rect read from a
@@ -1995,6 +1999,20 @@ export default function ChatPage() {
 
     void deliverMessage(pending);
   }
+
+  // Android notification replies are final user intent. The notification
+  // action deep-link carries the typed text here; submit it through the same
+  // optimistic send path, then remove the one-shot query parameter.
+  useEffect(() => {
+    const text = quickReplyText?.trim();
+    if (!text) {
+      handledQuickReplyRef.current = null;
+      return;
+    }
+    if (loading || !myId || handledQuickReplyRef.current === text) return;
+    handledQuickReplyRef.current = text;
+    void sendMessage(text).finally(() => router.replace(`/chat/${conversationId}`, { scroll: false }));
+  }, [quickReplyText, loading, myId, conversationId, router]);
 
   async function deleteMessage(msg: Message) {
     setDeleteConfirm(null);

@@ -1,5 +1,4 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
@@ -22,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
-import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
+import { popupScrim } from "@/lib/blur";
 import { POPUP_CLOSE_MS, POPUP_OPEN_MS } from "@/lib/popupAnim";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
@@ -300,7 +299,6 @@ export default function ShareMessageCard({
     <Modal transparent visible animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <View style={[styles.modalRoot, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessibilityRole="button" accessibilityLabel="Close share message card" />
         </Animated.View>
         <Animated.View style={[styles.modalColumn, popStyle]}>
@@ -310,15 +308,10 @@ export default function ShareMessageCard({
             </Pressable>
           </View>
 
-          <View style={styles.glassShell}>
-            <LinearGradient
-              pointerEvents="none"
-              colors={dark ? ["rgba(255,255,255,0.06)", "rgba(255,255,255,0.02)", "rgba(168,85,247,0.04)"] : ["rgba(255,255,255,0.18)", "rgba(255,255,255,0.06)", "rgba(109,63,224,0.03)"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-
+          <View style={[styles.glassShell, {
+            backgroundColor: dark ? "#1a1025" : "#ffffff",
+            borderColor: dark ? "#3b2a4d" : "#e5e7eb",
+          }]}>
             <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
               <View style={[styles.previewFrame, { width: frameWidth, height: frameHeight }]}>
                 <ShareFrame
@@ -413,7 +406,7 @@ function ShareFrame({
   const scale = layoutWidth / STORY_WIDTH;
   const u = (value: number) => value * scale;
   const bodyBackground: [string, string, string] = dark
-    ? ["rgba(255,255,255,0.16)", "rgba(255,255,255,0.085)", "rgba(255,255,255,0.055)"]
+    ? ["#292039", "#211a2e", "#1a1025"]
     : ["#ffffff", "#f8f9fd", "#f1f3fa"];
   const baseMessageFontSize = message.length <= 40 ? 70 : message.length <= 80 ? 58 : message.length <= 140 ? 47 : message.length <= 220 ? 39 : message.length <= 400 ? 31 : 26;
   const messageFontSize = imageUrl ? Math.round(baseMessageFontSize * 0.78) : baseMessageFontSize;
@@ -592,13 +585,13 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: GLASS.tint === "dark" ? "#1a1025" : "#ffffff",
     },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
     platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 10, marginTop: 15 },
     platformButton: { width: 60, alignItems: "center", gap: 6 },
-    platformPressed: { transform: [{ translateY: 1 }, { scale: 0.95 }] },
+    platformPressed: { opacity: 0.82 },
     /* Web chip labels sit on the dark share chrome; mirror that on dark glass,
        and keep the same weight on light glass where pure white would vanish. */
     platformLabel: {

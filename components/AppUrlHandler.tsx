@@ -55,7 +55,7 @@ export default function AppUrlHandler() {
       const { App } = await import("@capacitor/app");
       const { Browser } = await import("@capacitor/browser");
 
-      const SAFE_ROUTE = /^\/[a-zA-Z0-9_\-./?=&%]*$/;
+      const SAFE_ROUTE = /^\/[a-zA-Z0-9_\-./?=&%+]*$/;
 
       function routeForUrl(url: URL): string | null {
         const host = url.host;
@@ -65,6 +65,7 @@ export default function AppUrlHandler() {
         const action = url.searchParams.get("action");
         const id = url.searchParams.get("id");
         const reply = url.searchParams.get("reply");
+        const quickReply = url.searchParams.get("quickReply");
         const answer = url.searchParams.get("answer");
         const callId = url.searchParams.get("callId") ?? url.searchParams.get("call_id");
         const callerName = url.searchParams.get("callerName") ?? url.searchParams.get("caller_name");
@@ -80,6 +81,10 @@ export default function AppUrlHandler() {
             {
               const params = new URLSearchParams();
               if (reply) params.set("reply", reply);
+              // Android's notification RemoteInput hands the typed message
+              // back through this deep link. Preserve it so ChatPage can submit
+              // the reply rather than dropping the user's action on launch.
+              if (quickReply) params.set("quickReply", quickReply.slice(0, 500));
               if (answer) params.set("answer", answer);
               if (callId) params.set("callId", callId);
               if (callerName) params.set("callerName", callerName);

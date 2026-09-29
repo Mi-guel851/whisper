@@ -348,7 +348,7 @@ export default function WhisperDetail() {
   }, [userId]);
 
   const sharePost = useCallback(async (post: FeedPost) => {
-    const url = `${apiBase()}/public-feed?post=${post.id}`;
+    const url = `${apiBase()}/post/${encodeURIComponent(post.id)}`;
     try {
       const result = await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
       if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
@@ -359,7 +359,7 @@ export default function WhisperDetail() {
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
     try {
-      await Clipboard.setStringAsync(`${apiBase()}/public-feed?post=${post.id}`);
+      await Clipboard.setStringAsync(`${apiBase()}/post/${encodeURIComponent(post.id)}`);
       showToast("Link copied", { variant: "subtle" });
     } catch {
       showToast("Couldn't copy that link.", { variant: "error" });
@@ -620,7 +620,7 @@ export default function WhisperDetail() {
             <SheetRow
               icon="link-outline"
               label="Copy link"
-              detail={`${apiBase()}/public-feed?post=${menuPost.id}`}
+              detail={`${apiBase()}/post/${encodeURIComponent(menuPost.id)}`}
               onPress={() => {
                 const target = menuPost;
                 setMenuPost(null);

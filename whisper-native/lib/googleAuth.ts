@@ -1,4 +1,3 @@
-import * as Linking from "expo-linking";
 import { Platform, TurboModuleRegistry } from "react-native";
 
 import { supabase } from "@/lib/supabase";
@@ -56,11 +55,10 @@ import { isProfileComplete } from "@/lib/profile";
  *   • classify every failure — cancelled / no Play Services / developer error /
  *     Supabase refusal / offline — and log the underlying code and message. A
  *     user never sees the words "developer error";
- *   • offer a second, working door: Supabase's hosted Google OAuth over the
- *     system browser, which does not depend on an Android OAuth client being
- *     registered at all (see `signInWithGoogleBrowser`);
- *   • finish the flow the same way both doors do — session persisted, then the
- *     profile state decides the destination, never the other way round.
+ *   • use Google's native account picker only; there is no browser redirect
+ *     fallback and no OAuth credential carried through an external URL;
+ *   • persist the returned ID token through Supabase, then let profile state
+ *     decide the destination.
  *
  * It cannot create the missing OAuth client. `scripts/check-env.mjs` now fails
  * the build when the ids and `google-services.json` disagree, and prints the
@@ -81,17 +79,6 @@ export const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
 /** iOS uses its own client id, paired with the reversed-scheme URL in app.json. */
 export const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || "";
 
-/**
- * Where the browser fallback returns to.
- *
- * `whisper://` is the scheme `app.json` declares. This exact string must be
- * present in the Supabase project's Redirect URLs allow-list
- * (Authentication → URL Configuration) — a redirect that is not listed is
- * rewritten to the Site URL and the app never receives a code, which is why the
- * message this produces says exactly that rather than "sign-in failed".
- */
-export const AUTH_REDIRECT = process.env.EXPO_PUBLIC_AUTH_REDIRECT || Linking.createURL("auth-callback");
-
 const GOOGLE_SIGN_IN_NATIVE_MODULE_ERROR =
   "Google Sign-In is not in this build. Open the installed Whisper development build, not Expo Go — or rebuild with `npx expo prebuild --clean --platform android && npx expo run:android`.";
 
@@ -106,7 +93,7 @@ export type GoogleSignInFailure =
   | "unknown";
 
 export type GoogleSignInResult =
-  | { ok: true; userId: string; method: "native" | "browser" }
+  | { ok: true; userId: string; method: "native" }
   | { ok: false; failure: GoogleSignInFailure; /** Human copy. */ message: string; /** Raw, for the log. */ detail?: string };
 
 let configured = false;
@@ -151,6 +138,15 @@ function getConfiguredGoogleSignin(): GoogleSigninApi | null {
   });
   configured = true;
   return GoogleSignin;
+}
+
+/** Configure the native picker once at application startup. */
+export function configureGoogleSignIn(): void {
+  try {
+    getConfiguredGoogleSignin();
+  } catch (cause) {
+    console.error("[googleAuth] native Google Sign-In configuration failed:", cause);
+  }
 }
 
 /**
@@ -287,104 +283,6 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
 }
 
 /* ---------------------------------------------------------------------------
- * Door 2 — Supabase's hosted OAuth, in the system browser
- * ------------------------------------------------------------------------ */
-
-/**
- * The fallback that works without an Android OAuth client.
- *
- * `signInWithOAuth` with `skipBrowserRedirect` hands back a URL; opening it in
- * the browser runs Google's consent there, and Supabase sends the app back to
- * `AUTH_REDIRECT` with a `code` that `exchangeCodeForSession` turns into a
- * session. Nothing in this path needs the Play Services client registration
- * that produces DEVELOPER_ERROR, which is what makes it a genuine second door
- * rather than a retry.
- *
- * It is opt-in (`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=1`) because it leaves the
- * app for the browser, and because it only works once
- * `whisper://auth-callback` has been added to the Supabase redirect allow-list.
- * A redirect that is not allow-listed is silently rewritten to the site URL and
- * the app never sees a code — so pretending it always works would be worse than
- * saying why it might not.
- */
-export const BROWSER_FALLBACK_ENABLED = process.env.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK === "1";
-
-export async function signInWithGoogleBrowser(): Promise<GoogleSignInResult> {
-  if (!isOnline()) {
-    return { ok: false, failure: "offline", message: "You look offline. Connect and try again." };
-  }
-
-  try {
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
-    });
-
-    if (error || !data?.url) {
-      console.error("[googleAuth] could not start the browser flow:", error?.message, { redirectTo: AUTH_REDIRECT });
-      return {
-        ok: false,
-        failure: "supabase-refused",
-        message: "Couldn't start Google sign-in. Please try again.",
-        detail: error?.message ?? "no authorization url returned",
-      };
-    }
-
-    // The app comes back through the `whisper://` scheme. `openURL` starts the
-    // system browser; no in-app browser module is required for the round trip.
-    const result = await new Promise<string | null>((resolve) => {
-      let settled = false;
-      const finish = (url: string | null) => {
-        if (settled) return;
-        settled = true;
-        subscription.remove();
-        clearTimeout(timer);
-        resolve(url);
-      };
-      const subscription = Linking.addEventListener("url", ({ url }) => {
-        if (url.includes("auth-callback") || url.includes("code=")) finish(url);
-      });
-      // Ten minutes is generous for a password + 2FA entry and short enough that
-      // a stranded listener cannot outlive the screen that opened it.
-      const timer = setTimeout(() => finish(null), 10 * 60 * 1000);
-      void Linking.openURL(data.url).catch(() => finish(null));
-    });
-
-    if (!result) {
-      return { ok: false, failure: "cancelled", message: "" };
-    }
-
-    const code = Linking.parse(result).queryParams?.code;
-    if (typeof code !== "string" || !code) {
-      console.error("[googleAuth] the redirect carried no code. Add the redirect URL to Supabase → Authentication → URL Configuration → Redirect URLs:", AUTH_REDIRECT);
-      return {
-        ok: false,
-        failure: "supabase-refused",
-        message: "Google sign-in returned without finishing. Please try again.",
-        detail: `no code in redirect: ${result}`,
-      };
-    }
-
-    const exchanged = await supabase.auth.exchangeCodeForSession(code);
-    if (exchanged.error || !exchanged.data.user) {
-      console.error("[googleAuth] code exchange failed:", exchanged.error?.message);
-      return {
-        ok: false,
-        failure: "supabase-refused",
-        message: "Google signed you in, but Whisper couldn't complete it. Please try again.",
-        detail: exchanged.error?.message,
-      };
-    }
-
-    return { ok: true, userId: exchanged.data.user.id, method: "browser" };
-  } catch (cause) {
-    const classified = classifyGoogleFailure(cause);
-    console.error("[googleAuth] browser flow failed:", classified.detail);
-    return { ok: false, failure: classified.failure, message: classified.message, detail: classified.detail };
-  }
-}
-
-/* ---------------------------------------------------------------------------
  * The one entry point every screen calls
  * ------------------------------------------------------------------------ */
 
@@ -395,10 +293,9 @@ export async function signInWithGoogleBrowser(): Promise<GoogleSignInResult> {
  * error, so callers stay quiet (the web handler skips its toast on the same
  * condition).
  *
- * Whisper's mobile Google flow is meant to stay inside the app, using the
- * native account picker. So this entry point never auto-jumps out to the system
- * browser: if the native build is misconfigured, the honest answer is a clear
- * error and a fix, not a Chrome handoff.
+ * Whisper's mobile Google flow uses only the native account picker. If the
+ * build is misconfigured, it returns an actionable error without opening a
+ * browser or handing credentials through a URL.
  */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
   let native: GoogleSignInResult;

@@ -10,7 +10,7 @@ import { vibrate, HAPTIC } from "@/lib/haptics";
 /**
  * Sharing one whisper outward.
  *
- * The link is the post's own permalink — `/public-feed?post=<id>` — not the
+ * The link is the post's own permalink — `/post/<id>` — not the
  * author's Whisper link. Both were candidates and the permalink wins because a
  * share is a pointer at *this* whisper: someone who follows it should land on the
  * thing they were shown, with its replies and its author's link already on it. A
@@ -48,7 +48,7 @@ const TARGETS: ShareTarget[] = ["whatsapp", "x", "facebook"];
 
 export function feedPostUrl(postId: string) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
-  return `${origin}/public-feed?post=${postId}`;
+  return `${origin}/post/${encodeURIComponent(postId)}`;
 }
 
 export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyText }: FeedShareSheetProps) {

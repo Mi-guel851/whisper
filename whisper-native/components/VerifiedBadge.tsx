@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
 /** Sixteen-scallop seal used by the web app's verified identity badge. */
@@ -14,23 +14,48 @@ const SEAL_PATH =
   "A2.419 2.419 0 0 1 8.173 2.761 A2.419 2.419 0 0 1 12 2 Z";
 
 /**
- * Premium Whisper verification seal: a scalloped rosette, not a tick in a
- * circle. The violet-magenta ramp follows Whisper's identity rather than the
- * generic blue used by other platforms. Render only from server-verified state.
+ * Server-verified members keep the violet seal. The official Whisper identity
+ * uses the separate gold star mark; the caller must identify that identity from
+ * trusted profile/feed data rather than an editable display name.
  */
 export function VerifiedBadge({
   size = 18,
-  label = "Verified on Whisper",
+  label,
+  official = false,
 }: {
   size?: number;
   label?: string;
+  official?: boolean;
 }) {
   const gradientId = `whisperVerified${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const badgeSize = official ? Math.max(20, size) : size;
+
+  if (official) {
+    return (
+      <View
+        accessibilityRole="image"
+        accessibilityLabel={label ?? "Official Whisper account"}
+        style={{
+          width: badgeSize,
+          height: badgeSize,
+          flexShrink: 0,
+          borderRadius: badgeSize / 2,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "rgba(255,215,0,0.15)",
+          borderWidth: 1,
+          borderColor: "rgba(255,215,0,0.4)",
+        }}
+      >
+        <Text style={{ color: "#FFD700", fontSize: Math.max(11, badgeSize * 0.62), lineHeight: badgeSize, fontWeight: "900" }}>★</Text>
+      </View>
+    );
+  }
 
   return (
     <View
       accessibilityRole="image"
-      accessibilityLabel={label}
+      accessibilityLabel={label ?? "Verified on Whisper"}
       style={{ width: size, height: size, flexShrink: 0 }}
     >
       <Svg width={size} height={size} viewBox="0 0 24 24">

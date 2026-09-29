@@ -182,15 +182,26 @@ export async function registerForPushNotifications(userId: string): Promise<stri
 
 /** Stores the token, preferring the definer RPC over a direct upsert. */
 export async function saveDeviceToken(fcmToken: string, platform: "ios" | "android"): Promise<void> {
-  const { error } = await supabase.rpc("register_device_token", {
+  const v2 = await supabase.rpc("register_device_token_v2", {
+    p_fcm_token: fcmToken,
+    p_platform: platform,
+    p_client_kind: "expo",
+  });
+  if (!v2.error) return;
+  if (!MISSING_FUNCTION_CODES.has(v2.error.code ?? "")) {
+    console.warn("[push] token registration failed:", v2.error.message);
+    return;
+  }
+
+  // Deployments that have not applied the client-kind migration still use the
+  // original secure token-registration RPC and keep ordinary FCM delivery.
+  const legacy = await supabase.rpc("register_device_token", {
     p_fcm_token: fcmToken,
     p_platform: platform,
   });
-
-  if (!error) return;
-
-  if (!MISSING_FUNCTION_CODES.has(error.code ?? "")) {
-    console.warn("[push] token registration failed:", error.message);
+  if (!legacy.error) return;
+  if (!MISSING_FUNCTION_CODES.has(legacy.error.code ?? "")) {
+    console.warn("[push] legacy token registration failed:", legacy.error.message);
     return;
   }
 
@@ -205,7 +216,7 @@ export async function saveDeviceToken(fcmToken: string, platform: "ios" | "andro
     .upsert({ user_id: userId, fcm_token: fcmToken, platform }, { onConflict: "fcm_token" });
 
   if (upsertError) {
-    console.warn("[push] token registration failed on both paths:", upsertError.message);
+    console.warn("[push] token registration failed on all paths:", upsertError.message);
   }
 }
 

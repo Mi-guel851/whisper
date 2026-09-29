@@ -138,7 +138,7 @@ export function useDashboardFeed(myId: string) {
   }, [myId, showToast]);
 
   const sharePost = useCallback(async (post: FeedPost) => {
-    const url = `${window.location.origin}/public-feed?post=${post.id}`;
+    const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title: "Whisper", text: post.body, url });

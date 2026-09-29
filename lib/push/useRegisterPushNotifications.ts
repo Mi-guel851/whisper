@@ -29,15 +29,27 @@ import { supabase } from "@/lib/supabase/client";
 const MISSING_FUNCTION = new Set(["PGRST202", "42883"]);
 
 async function saveToken(fcmToken: string, platform: "ios" | "android") {
-  const { error } = await supabase.rpc("register_device_token", {
+  const v2 = await supabase.rpc("register_device_token_v2", {
+    p_fcm_token: fcmToken,
+    p_platform: platform,
+    p_client_kind: "capacitor",
+  });
+  if (!v2.error) return;
+  if (!MISSING_FUNCTION.has(v2.error.code ?? "")) {
+    console.error("[push] token registration failed:", v2.error.message);
+    return;
+  }
+
+  // Keep an older deployment working while the discriminator migration rolls
+  // out. Such devices receive the standard notification payload until they
+  // register again against the v2 RPC.
+  const legacy = await supabase.rpc("register_device_token", {
     p_fcm_token: fcmToken,
     p_platform: platform,
   });
-
-  if (!error) return;
-
-  if (!MISSING_FUNCTION.has(error.code ?? "")) {
-    console.error("[push] token registration failed:", error.message);
+  if (!legacy.error) return;
+  if (!MISSING_FUNCTION.has(legacy.error.code ?? "")) {
+    console.error("[push] legacy token registration failed:", legacy.error.message);
     return;
   }
 
@@ -51,7 +63,7 @@ async function saveToken(fcmToken: string, platform: "ios" | "android") {
 
   if (upsertError) {
     console.error(
-      "[push] token registration failed on both paths — apply supabase/migrations/202608230001_device_tokens.sql:",
+      "[push] token registration failed on all paths — apply supabase/migrations/202609290001_device_token_client_kind.sql:",
       upsertError.message
     );
   }

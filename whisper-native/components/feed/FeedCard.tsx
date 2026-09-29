@@ -182,6 +182,7 @@ export function FeedCard({
               {official ? "Whisper" : name}
             </Text>
             {official ? <OfficialBadge size="sm" /> : null}
+            {official ? <VerifiedBadge size={15} official /> : null}
             {verified ? <VerifiedBadge size={15} /> : null}
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
             <Text style={styles.dot}>·</Text>
