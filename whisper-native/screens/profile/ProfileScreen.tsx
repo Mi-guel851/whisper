@@ -18,7 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AccountOptionsSheet, formatVerifiedUntil, type VerificationSummary } from "@/screens/profile/AccountOptionsSheet";
+import { AccountOptionsSheet } from "@/screens/profile/AccountOptionsSheet";
 import { CoverBanner } from "@/components/profile/CoverBanner";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { StatRow, type ProfileStat } from "@/components/profile/StatRow";
@@ -36,14 +36,26 @@ import { IconButton, GradientButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
-import { VerificationStatusSheet } from "@/screens/profile/VerificationStatusSheet";
+import { VerificationSheet } from "@/screens/profile/VerificationSheet";
+import { formatVerifiedUntil, fetchMyVerificationStatus, fetchProfileVerified, type VerificationStatus } from "@/lib/verification";
 import { apiBase, fetchMyPosts, fetchSavedPosts, reportPost, type SavedPost } from "@/lib/feed";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { BIO_LIMIT, fetchProfile, invalidateIdentity, saveProfile, whisperLink, whisperLinkLabel } from "@/lib/profile";
+import {
+  BIO_LIMIT,
+  USERNAME_MAX,
+  fetchProfile,
+  invalidateIdentity,
+  isUsernameTaken,
+  sanitizeUsername,
+  saveProfile,
+  validateUsername,
+  whisperLink,
+  whisperLinkLabel,
+} from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
@@ -133,7 +145,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [profile, setProfile] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
-  const [verification, setVerification] = useState<VerificationSummary | null>(null);
+  const [verification, setVerification] = useState<VerificationStatus | null>(null);
   const [otherVerified, setOtherVerified] = useState(false);
   const [replyParents, setReplyParents] = useState<Record<string, string>>({});
   const [savedRows, setSavedRows] = useState<SavedPost[]>([]);
@@ -143,10 +155,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [refreshing, setRefreshing] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
 
-  /* Own-profile edit sheet — the old screen's editor, unchanged in behaviour:
-     display name + bio on `profiles`, username pointed at the website. */
+  /* Own-profile edit sheet — the web's Edit profile modal, field for field:
+     display name, username and bio on `profiles`, plus the avatar through the
+     same Cloudinary upload. The username is editable here (it used to point at
+     the website), with the web's own rules: 3–24 of [a-z0-9_.], live duplicate
+     detection, and the link preview under the field. */
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [bio, setBio] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -227,43 +243,17 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   }, []);
 
   const loadVerification = useCallback(async () => {
-    /* Server-computed: verified + live expiry + the latest application's
-       status, from the definer RPC the web app reads. */
-    const { data } = await supabase.rpc("my_verification_status");
-    const payload = (data ?? null) as
-      | {
-          verified?: boolean;
-          expires_at?: string | null;
-          auto_renew?: boolean | null;
-          latest?: {
-            status?: string;
-            submitted_at?: string | null;
-            amount_paid?: number | null;
-            expires_at?: string | null;
-          } | null;
-        }
-      | null;
-    if (!payload) {
-      setVerification(null);
-      return;
-    }
-    setVerification({
-      verified: Boolean(payload.verified),
-      expiresAt: payload.expires_at ?? payload.latest?.expires_at ?? null,
-      pending: payload.latest?.status === "pending",
-      autoRenew: payload.auto_renew ?? null,
-      latest: payload.latest
-        ? {
-            submittedAt: payload.latest.submitted_at ?? null,
-            amountPaid: payload.latest.amount_paid ?? null,
-          }
-        : null,
-    });
+    /* Server-computed, and recomputed against the clock: verified + live
+       expiry + the full application history, from the definer RPC the web
+       app reads. `null` means the state could not be established, which the
+       UI treats as "not verified" — never as "verified" and never as a
+       reason to hide the way to apply. */
+    const status = await fetchMyVerificationStatus();
+    setVerification(status);
   }, []);
 
   const loadOtherVerified = useCallback(async (uname: string) => {
-    const { data } = await supabase.rpc("profile_is_verified_by_username", { uname });
-    setOtherVerified(data === true);
+    setOtherVerified(await fetchProfileVerified(uname));
   }, []);
 
   const loadFriendState = useCallback(async (viewer: string, subject: string) => {
@@ -464,21 +454,103 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
   };
 
+  /* Opening the editor seeds every field from the profile as it stands on
+     screen, so a reopened sheet never shows yesterday's draft. */
+  const openEditor = useCallback(() => {
+    setDisplayName(profile?.display_name ?? "");
+    setUsername(profile?.username ?? "");
+    setBio(profile?.bio ?? "");
+    setEditing(true);
+  }, [profile]);
+
+  /* USERNAME VALIDATION — the web form's rules, checked as the user types.
+     `usernameError` is the shape of the name; `usernameTaken` is the server's
+     answer about whether someone else already owns it. Both gate the save. */
+  const trimmedUsername = username.trim().toLowerCase();
+  const usernameChanged = trimmedUsername !== (profile?.username ?? "").toLowerCase();
+  const usernameError = useMemo(() => validateUsername(trimmedUsername), [trimmedUsername]);
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const [usernameChecking, setUsernameChecking] = useState(false);
+
+  useEffect(() => {
+    if (!editing || !viewerId || !usernameChanged || usernameError) {
+      setUsernameTaken(false);
+      setUsernameChecking(false);
+      return;
+    }
+
+    /* Debounced: a query per keystroke is a hammer on a unique index. */
+    let cancelled = false;
+    setUsernameChecking(true);
+    const timer = setTimeout(() => {
+      void isUsernameTaken(trimmedUsername, viewerId)
+        .then((taken) => {
+          if (cancelled) return;
+          setUsernameTaken(taken);
+          setUsernameChecking(false);
+        })
+        .catch(() => {
+          if (!cancelled) setUsernameChecking(false);
+        });
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [editing, viewerId, usernameChanged, usernameError, trimmedUsername]);
+
+  const usernameFieldError =
+    usernameChanged && !usernameChecking && usernameTaken ? "That username is already taken." : usernameError;
+
   const save = async () => {
     if (!viewerId) return;
+
+    /* Save reuses the exact values the field is validating against: whatever
+       the sheet would have shown, Save says — instead of discovering it a
+       round trip later. The username rides along in the same write, but only
+       when it actually changed, so an edit that touches nothing but the bio
+       can never collide with someone else's handle. */
+    if (usernameError) {
+      showToast(usernameError, { variant: "error" });
+      return;
+    }
+    if (usernameChanged && usernameTaken) {
+      showToast("That username is already taken.", { variant: "error" });
+      return;
+    }
+
     setSaving(true);
 
     try {
       await saveProfile(viewerId, {
         displayName,
         bio: bio.slice(0, BIO_LIMIT),
+        ...(usernameChanged ? { username: trimmedUsername } : {}),
       });
       invalidateIdentity(viewerId);
-      setProfile((current) => (current ? { ...current, display_name: displayName, bio } : current));
+      setProfile((current) =>
+        current
+          ? {
+              ...current,
+              display_name: displayName,
+              bio,
+              ...(usernameChanged ? { username: trimmedUsername } : {}),
+            }
+          : current
+      );
       setEditing(false);
-      showToast("Profile saved", { variant: "success" });
+      showToast(usernameChanged ? "Profile saved — your link updated" : "Profile saved", {
+        variant: "success",
+      });
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Couldn't save your profile.", {
+      /* 23505 is Postgres' unique_violation — the one failure here a user can
+         act on, and the database is the authority: the pre-flight check can
+         lose a race, and losing it must still read as "taken", not "failed". */
+      const code = (error as { code?: string } | null)?.code;
+      const message = error instanceof Error ? error.message : "";
+      const duplicate = code === "23505" || /duplicate key|unique/i.test(message);
+      showToast(duplicate ? "That username is already taken." : message || "Couldn't save your profile.", {
         variant: "error",
       });
     } finally {
@@ -621,10 +693,28 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* ------------------------------------------------------------------ */
 
   const verifiedBadge = mode === "own" ? Boolean(verification?.verified) : otherVerified;
+
+  /* The verified row's five faces — the web `VerifiedRow`'s states, in its
+     order: verified → pending → rejected → expired → none. Reading the latest
+     application's own status is what separates "under review" from "declined"
+     from "lapsed", which is the difference between a row that says something
+     and a row that says "verification". */
+  const verificationRow: "verified" | "pending" | "rejected" | "expired" | "none" = verification?.verified
+    ? "verified"
+    : verification?.latest?.status === "pending"
+      ? "pending"
+      : verification?.latest?.status === "rejected"
+        ? "rejected"
+        : verification?.latest?.status === "expired"
+          ? "expired"
+          : "none";
   const expiringSoon = useMemo(() => {
     if (!verification?.verified || !verification.expiresAt) return false;
     const remaining = new Date(verification.expiresAt).getTime() - Date.now();
-    return remaining <= 7 * 24 * 60 * 60 * 1000;
+    /* A badge runs seven days; warning for all seven would mean the chip is
+       always on, which is the same as no signal at all. Two days is a
+       warning a user can act on. */
+    return remaining <= 2 * 24 * 60 * 60 * 1000;
   }, [verification]);
 
   const name = mode === "own"
@@ -739,7 +829,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           onPress={() => showToast("Cover photo coming soon", { variant: "subtle" })}
           showEdit
           insetTop={insets.top + 8}
-          onEditPress={() => setEditing(true)}
+          onEditPress={openEditor}
           overlay={
             <BackButton
               onPress={() => {
@@ -830,26 +920,77 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <StatRow stats={statsItems} />
       </View>
 
-      {/* --- VERIFIED EXPIRY ROW (own, when the badge is live/pending) -- */}
-      {mode === "own" && verification && (verification.verified || verification.pending) ? (
+      {/* --- VERIFIED ROW (own, in all five states) ----------------------
+          It used to appear only once a badge was live or pending, which meant
+          the app had no way to APPLY at all — the pitch lived on the website.
+          The row is now always here, and each state opens the verification
+          centre: "Get verified" to apply (100 coins, a review — never a
+          badge), "pending" to watch it, "declined"/"expired" to see why and
+          apply again, "verified" to see the expiry and auto-renew. */}
+      {mode === "own" ? (
         <Pressable
-          style={[styles.verifyRow, expiringSoon && styles.verifyRowSoon]}
+          style={[
+            styles.verifyRow,
+            expiringSoon && styles.verifyRowSoon,
+            verificationRow === "rejected" && styles.verifyRowRejected,
+            verificationRow === "expired" && styles.verifyRowExpired,
+          ]}
           onPress={() => {
             vibrate("tap");
             setVerificationSheet(true);
           }}
           accessibilityRole="button"
-          accessibilityLabel="View Whisper Verified status"
+          accessibilityLabel={
+            verificationRow === "verified"
+              ? "View Whisper Verified status"
+              : verificationRow === "pending"
+                ? "Verification pending"
+                : verificationRow === "rejected"
+                  ? "Verification declined — apply again"
+                  : verificationRow === "expired"
+                    ? "Verification expired — reapply"
+                    : "Apply for Whisper verification"
+          }
         >
           <View style={styles.verifyRowIcon}>
-            <VerifiedBadge size={22} />
+            {verificationRow === "verified" ? (
+              <VerifiedBadge size={22} />
+            ) : (
+              <Ionicons
+                name={
+                  verificationRow === "pending"
+                    ? "time-outline"
+                    : verificationRow === "rejected"
+                      ? "close-circle-outline"
+                      : verificationRow === "expired"
+                        ? "hourglass-outline"
+                        : "shield-checkmark-outline"
+                }
+                size={20}
+                color={
+                  verificationRow === "pending"
+                    ? COLORS.warning
+                    : verificationRow === "rejected"
+                      ? COLORS.danger
+                      : verificationRow === "expired"
+                        ? COLORS.warning
+                        : COLORS.cyan
+                }
+              />
+            )}
           </View>
           <View style={styles.verifyRowText}>
             <View style={styles.verifyTitleLine}>
               <Text style={styles.verifyRowTitle}>
-                {verification.verified
-                  ? `Verified until ${formatVerifiedUntil(verification.expiresAt)}`
-                  : "Verification pending"}
+                {verificationRow === "verified"
+                  ? `Verified until ${formatVerifiedUntil(verification?.expiresAt)}`
+                  : verificationRow === "pending"
+                    ? "Verification pending"
+                    : verificationRow === "rejected"
+                      ? "Verification declined"
+                      : verificationRow === "expired"
+                        ? "Verification expired"
+                        : "Get verified"}
               </Text>
               {expiringSoon ? (
                 <View style={styles.renewInline}>
@@ -859,13 +1000,51 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               ) : null}
             </View>
             <Text style={styles.verifyRowSub}>
-              {verification.verified
+              {verificationRow === "verified"
                 ? "Whisper Officials–approved badge"
-                : "A moderator is reviewing your application"}
+                : verificationRow === "pending"
+                  ? "A moderator is reviewing your application"
+                  : verificationRow === "rejected"
+                    ? "Tap to see why, and apply again"
+                    : verificationRow === "expired"
+                      ? "Your badge lapsed — reapply to get it back"
+                      : "Apply for a badge — reviewed by Whisper Officials"}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
         </Pressable>
+      ) : null}
+
+      {/* --- BLOCKED NOTICE (their profile, while my block stands) -------
+          The block used to be represented only by the primary CTA turning
+          red, which is a colour and a shape where the state should be a
+          sentence. This row names it: who is blocked, what the block paused,
+          and the one action that lifts it. It is a banner with a 14pt radius
+          like every other card on this screen — never a full-bleed red bar. */}
+      {mode === "user" && blockedByMe ? (
+        <View style={styles.blockedBanner}>
+          <View style={styles.blockedBannerIcon}>
+            <Ionicons name="ban-outline" size={16} color={COLORS.danger} />
+          </View>
+          <View style={styles.blockedBannerText}>
+            <Text style={styles.blockedBannerTitle} numberOfLines={1}>
+              {anonymousOther ? `You blocked ${fallbackName}` : `You blocked @${profile?.username ?? fallbackName}`}
+            </Text>
+            <Text style={styles.blockedBannerBody} numberOfLines={2}>
+              Whispers and calls are paused. Your friendship waits in the blocklist — nothing is deleted.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => applyBlockToggle(true)}
+            disabled={blockBusy}
+            style={styles.blockedUnblock}
+            android_ripple={{ color: COLORS.dangerSoft }}
+            accessibilityRole="button"
+            accessibilityLabel="Unblock this account"
+          >
+            <Text style={styles.blockedUnblockText}>{blockBusy ? "Working…" : "Unblock"}</Text>
+          </Pressable>
+        </View>
       ) : null}
 
       {/* --- ACTIONS --------------------------------------------------- */}
@@ -1125,10 +1304,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             onOpenVerification={() => setVerificationSheet(true)}
           />
 
-          <VerificationStatusSheet
+          <VerificationSheet
             visible={verificationSheet}
             onClose={() => setVerificationSheet(false)}
-            verification={verification}
+            onStatusChange={setVerification}
             onOpenCoins={() => router.push("/coins")}
           />
 
@@ -1218,24 +1397,47 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 onChangeText={setDisplayName}
                 placeholder="What people call you"
                 autoCapitalize="words"
-                maxLength={40}
+                /* 50, the web form's cap: a name accepted on the website must
+                   not be truncated by the phone. */
+                maxLength={50}
               />
 
-              {/* USERNAME — display-only on native (usernames are set at signup
-                  and changed on the website); tapping it says so, exactly like
-                  the row this field replaces. */}
-              <Pressable
-                onPress={() => showToast("Usernames are set at signup and changed on the website.", { variant: "subtle" })}
-                accessibilityRole="button"
-                accessibilityLabel={`Username ${profile?.username ?? "not set"}`}
-              >
-                <Text style={styles.editFieldLabel}>USERNAME</Text>
-                <View style={styles.editUserField}>
-                  <Text style={styles.editUserText} numberOfLines={1}>
-                    {whisperLinkLabel(profile?.username)}
-                  </Text>
-                </View>
-              </Pressable>
+              {/* USERNAME — editable, exactly as it is on the web. The filter
+                  runs on every keystroke (lowercased, [a-z0-9_.], 24 max) so
+                  what the preview shows is what the database will accept, and
+                  the availability line answers the question the web form only
+                  answers after a failed save. */}
+              <Field
+                label="USERNAME"
+                icon="at-outline"
+                value={username}
+                onChangeText={(value) => setUsername(sanitizeUsername(value).slice(0, USERNAME_MAX))}
+                placeholder="username"
+                autoCapitalize="none"
+                autoComplete="username"
+                maxLength={USERNAME_MAX}
+                error={usernameFieldError}
+              />
+
+              {/* The link this handle produces. It is the reason the field is
+                  editable at all: the username IS the address people whisper
+                  to, so it has to be changeable here rather than on a website
+                  the phone cannot reach. */}
+              <View style={styles.editLinkRow}>
+                <Ionicons name="link-outline" size={13} color={COLORS.subtle} />
+                <Text style={styles.editLinkText} numberOfLines={1}>
+                  {whisperLinkLabel(trimmedUsername || profile?.username)}
+                </Text>
+                {usernameChanged && !usernameError ? (
+                  usernameChecking ? (
+                    <Text style={styles.editLinkChecking}>Checking…</Text>
+                  ) : usernameTaken ? null : (
+                    <Text style={styles.editLinkFree}>
+                      <Ionicons name="checkmark" size={11} color={COLORS.success} /> available
+                    </Text>
+                  )
+                ) : null}
+              </View>
 
               <Field
                 label="BIO"
@@ -1322,18 +1524,24 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 }
 
 const makeProfileStyles = () => StyleSheet.create({
+  /* The blocked CTA is a BUTTON, not a shape: the same 38pt height and 12pt
+     radius as the gradient whisper button it replaces, so the row keeps one
+     geometry whether or not the block stands. It used to be `height: "100%"`
+     inside a parent with no height of its own (indefinite — so it collapsed to
+     the text) plus `borderRadius: 999`, which is what read as a long red
+     smear across the profile instead of the word "Blocked". */
   ctaBlockedFill: {
+    height: 38,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    height: "100%",
-    borderRadius: 999,
+    gap: 6,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.danger,
     backgroundColor: COLORS.dangerSoft,
   },
-  ctaBlockedText: { color: COLORS.danger, fontSize: 14.5, fontWeight: "800" },
+  ctaBlockedText: { color: COLORS.danger, fontSize: 13, fontWeight: "700" },
   /* Let Screen's shared web-parity canvas show through the profile content. */
   base: { flex: 1, backgroundColor: "transparent" },
 
@@ -1448,7 +1656,58 @@ const makeProfileStyles = () => StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
+
+  /* The blocked state, as a banner that reads as a card: 14pt radius, a 1px
+     error-tinted rim, a soft error wash — the same material the verified row
+     wears in cyan. Sized by its copy, not stretched edge to edge. */
+  blockedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  blockedBannerIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    flexShrink: 0,
+  },
+  blockedBannerText: { flex: 1, gap: 2, minWidth: 0 },
+  blockedBannerTitle: { color: COLORS.danger, fontSize: 13, fontWeight: "800" },
+  blockedBannerBody: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16 },
+  blockedUnblock: {
+    flexShrink: 0,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    backgroundColor: GLASS.buttonSecondary.bg,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  blockedUnblockText: { color: COLORS.danger, fontSize: 12, fontWeight: "800" },
   verifyRowSoon: {
+    backgroundColor: COLORS.warningSoft,
+    borderColor: GLASS.borderStrong,
+  },
+  /* Declined and lapsed are not "not verified yet", so they do not wear the
+     apply row's cyan: the row tints to the verdict it is reporting. */
+  verifyRowRejected: {
+    backgroundColor: COLORS.dangerSoft,
+    borderColor: COLORS.danger,
+  },
+  verifyRowExpired: {
     backgroundColor: COLORS.warningSoft,
     borderColor: GLASS.borderStrong,
   },
@@ -1568,23 +1827,11 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  editFieldLabel: {
-    color: COLORS.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.4,
-    marginBottom: 6,
-  },
-  /* The username well — matches the Field geometry (18px radius) but is a
-     display-only control on native. */
-  editUserField: {
-    borderWidth: 1,
-    borderColor: GLASS.border,
-    borderRadius: 18,
-    backgroundColor: COLORS.card,
-    paddingHorizontal: 16,
-    minHeight: 52,
-    justifyContent: "center",
-  },
-  editUserText: { color: COLORS.text, fontSize: 15, fontWeight: "600" },
+
+  /* The link preview under the username field: the address the handle
+     produces, and whether the handle is still free. */
+  editLinkRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -6, paddingHorizontal: 2 },
+  editLinkText: { flex: 1, color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
+  editLinkChecking: { color: COLORS.subtle, fontSize: 11, fontWeight: "600" },
+  editLinkFree: { color: COLORS.success, fontSize: 11, fontWeight: "800" },
 });
