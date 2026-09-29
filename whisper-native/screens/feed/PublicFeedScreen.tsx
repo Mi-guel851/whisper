@@ -1188,33 +1188,24 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               void (async () => {
                 try {
                   const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: menuPost.id });
-                  if (!error) {
-                    const result = data as { success?: boolean; error?: string } | null;
-                    if (!result || result.success !== false) {
-                      setPosts((current) => current.filter((post) => post.id !== menuPost.id));
-                      postsRef.current = postsRef.current.filter((post) => post.id !== menuPost.id);
-                      showToast("Post deleted.", { variant: "subtle" });
-                      return;
-                    }
-                    if (result.error === "forbidden") {
-                      showToast("You can only delete your own posts.", { variant: "error" });
-                      return;
-                    }
+                  if (error) throw error;
+                  const result = data as { success?: boolean; error?: string } | null;
+                  if (result?.success !== true) {
+                    showToast(result?.error === "forbidden"
+                      ? "You can only delete your own posts."
+                      : result?.error === "unauthorized"
+                        ? "Not authenticated."
+                        : result?.error === "not_found"
+                          ? "Post not found."
+                          : "Couldn't delete that post.", { variant: "error" });
+                    return;
                   }
-                } catch {}
-                // Fallback to direct delete
-                const { error } = await supabase
-                  .from("public_feed_posts")
-                  .delete()
-                  .eq("id", menuPost.id)
-                  .eq("author_id", userId);
-                if (error) {
+                  setPosts((current) => current.filter((post) => post.id !== menuPost.id));
+                  postsRef.current = postsRef.current.filter((post) => post.id !== menuPost.id);
+                  showToast("Post deleted.", { variant: "subtle" });
+                } catch {
                   showToast("Couldn't delete that post.", { variant: "error" });
-                  return;
                 }
-                setPosts((current) => current.filter((post) => post.id !== menuPost.id));
-                postsRef.current = postsRef.current.filter((post) => post.id !== menuPost.id);
-                showToast("Post deleted.", { variant: "subtle" });
               })();
             },
           }] : [

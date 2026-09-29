@@ -562,32 +562,21 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (!deleteTarget) return;
     setDeleting(true);
 
-    let deleted = false;
     try {
       const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: deleteTarget.id });
-      if (!error) {
-        const result = data as { success?: boolean; error?: string } | null;
-        if (!result || result.success !== false) {
-          deleted = true;
-        } else if (result.error === "forbidden") {
-          setDeleting(false);
-          setDeleteTarget(null);
-          showToast("You can only delete your own posts.", { variant: "error" });
-          return;
-        }
-      }
-    } catch {}
-
-    if (!deleted) {
-      const { error } = await supabase.from("public_feed_posts").delete().eq("id", deleteTarget.id);
-      setDeleting(false);
-      setDeleteTarget(null);
-
-      if (error) {
-        showToast(error.message, { variant: "error" });
+      if (error) throw error;
+      const result = data as { success?: boolean; error?: string } | null;
+      if (result?.success !== true) {
+        showToast(result?.error === "forbidden" ? "You can only delete your own posts."
+          : result?.error === "unauthorized" ? "Not authenticated."
+          : result?.error === "not_found" ? "Post not found."
+          : "Couldn't delete that post.", { variant: "error" });
         return;
       }
-    } else {
+    } catch {
+      showToast("Couldn't delete that post.", { variant: "error" });
+      return;
+    } finally {
       setDeleting(false);
       setDeleteTarget(null);
     }
