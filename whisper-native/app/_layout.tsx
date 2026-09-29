@@ -351,7 +351,29 @@ function RootShell() {
           router.push({ pathname: "/whisper-detail", params: { postId: hint.postId } });
           return;
         }
-        if (hint.route?.startsWith("/notifications")) {
+
+        const route = hint.route ?? "";
+        if (route === "/friends" || route.startsWith("/friends?")) {
+          router.push("/friends");
+          return;
+        }
+        if (route === "/coins" || route.startsWith("/coins?")) {
+          router.push("/coins");
+          return;
+        }
+        if (route === "/discover" || route.startsWith("/discover?")) {
+          router.push("/discover");
+          return;
+        }
+        if (route === "/public-feed" || route.startsWith("/public-feed?")) {
+          router.push("/public-feed");
+          return;
+        }
+        if (route === "/profile" || route.startsWith("/profile?")) {
+          router.push("/(tabs)/profile");
+          return;
+        }
+        if (route === "/notifications" || route.startsWith("/notifications?")) {
           router.push("/(tabs)/notifications");
         }
       };

@@ -34,7 +34,7 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GRADIENT_END, GRADIENT_START, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
@@ -292,7 +292,7 @@ export default function CoinsScreen() {
   );
 
   const goBack = () => {
-    if (router.canGoBack()) router.back();
+    if (router.canGoBack && router.canGoBack()) router.back();
     else router.replace("/(tabs)/feed");
   };
 
@@ -316,7 +316,7 @@ export default function CoinsScreen() {
           <Pressable onPress={() => scrollRef.current?.scrollTo({ y: historyY.current, animated: true })} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="View wallet history"><Ionicons name="receipt-outline" size={20} color={sectionAccent()} /></Pressable>
         </View>
         <View style={styles.heroCard}>
-          <LinearGradient colors={["#260d48", "#48217a", "#0c203e"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
           <View style={styles.eyebrowPill}><Ionicons name="sparkles" size={12} color="#e0d2ef" /><Text style={styles.eyebrowText}>Premium Wallet</Text></View>
           <View style={styles.balanceRow}>
             <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.balanceLabel}>Current balance</Text><Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1}><AnimatedBalance value={wallet?.balance ?? 0} /></Text><Text style={styles.balanceUnit}>Whisper Coins</Text></View>
@@ -324,7 +324,7 @@ export default function CoinsScreen() {
           </View>
           <View style={styles.addressActions}>
             <Pressable onPress={() => void copyAddress()} disabled={!address} accessibilityRole="button" accessibilityLabel="Copy wallet address" style={[styles.copyButton, !address && styles.disabled]}><Ionicons name={copied ? "checkmark" : "copy-outline"} size={15} color="#eee8ff" /><Text style={styles.copyText}>{copied ? "Copied" : "Copy Address"}</Text></Pressable>
-            <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} accessibilityRole="button" accessibilityLabel="Transfer coins" style={[styles.transferButton, !address && styles.disabled]}><LinearGradient colors={WALLET_GRADIENT} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={15} color="#fff" /><Text style={styles.transferText}>Transfer</Text></Pressable>
+            <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} accessibilityRole="button" accessibilityLabel="Transfer coins" style={[styles.transferButton, !address && styles.disabled]}><LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={15} color="#fff" /><Text style={styles.transferText}>Transfer</Text></Pressable>
           </View>
         </View>
         <View style={styles.addressCard}>
@@ -485,9 +485,10 @@ function AnimatedBalance({ value }: { value: number }) {
   return <>{display.toLocaleString()}</>;
 }
 
-const WALLET_GRADIENT = ["#21c6df", "#a14ff4"] as const;
+const GOLD_COIN_GRADIENT = ["#ffde46", "#efae00"] as const;
+
 function GoldCoin({ size = 38 }: { size?: number }) {
-  return <LinearGradient colors={["#ffde46", "#efae00"]} style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#f6d454" }}><View style={{ borderWidth: 1, borderColor: "#fff0a0", borderRadius: size / 2, padding: size * .06 }}><Ionicons name="business-outline" size={size * .5} color="#fff3a1" /></View></LinearGradient>;
+  return <LinearGradient colors={GOLD_COIN_GRADIENT} style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#f6d454" }}><View style={{ borderWidth: 1, borderColor: "#fff0a0", borderRadius: size / 2, padding: size * .06 }}><Ionicons name="business-outline" size={size * .5} color="#fff3a1" /></View></LinearGradient>;
 }
 
 function PackageCard({
@@ -511,10 +512,10 @@ function PackageCard({
   return (
     <Animated.View style={styles.packageCell} entering={FadeInDown.delay(Math.min(index, 4) * 100).springify()}>
       <View style={[styles.packageCard, pkg.popular && styles.popularCard]}>
-        <LinearGradient colors={WALLET_GRADIENT} start={GRADIENT_START} end={GRADIENT_END} style={styles.packageRim} />
+        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.packageRim} />
         {pkg.popular ? (
           <View style={styles.popularBadge}>
-            <LinearGradient colors={WALLET_GRADIENT} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Ionicons name="flame" size={10} color="#fff" /><Text style={styles.popularText}>POPULAR</Text>
           </View>
         ) : null}
@@ -542,7 +543,7 @@ function PackageCard({
             accessibilityRole="button"
             accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
           >
-            <LinearGradient colors={WALLET_GRADIENT} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
             <Text style={styles.buyText}>{busy ? "Processing..." : "Buy"}</Text>
           </Pressable>
         </Animated.View>

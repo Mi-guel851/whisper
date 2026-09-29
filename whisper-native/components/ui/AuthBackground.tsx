@@ -2,14 +2,15 @@ import { StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { AUTH } from "./tokens";
+import { WordWall } from "@/components/WordWall";
 import { COLORS, GLASS } from "@/lib/theme";
 
 /**
- * AUTH BACKGROUND — the shell every auth screen stands on, minus the light
- * show. All glowing is off app-wide, so the pulsing bokeh aurora and the
- * violet centre glow are gone for good; what remains is the calm near-black
- * shell itself: the `#0a0814` → `#1a0a2e` corner gradient and the bottom
- * vignette that keeps white text legible on a small phone.
+ * AUTH BACKGROUND — the shell every auth screen stands on.
+ *
+ * The loud pulsing aurora is gone, but the web's atmospheric treatment stays:
+ * a calm near-black corner gradient, the drifting Whisper word wall, and the
+ * bottom vignette that keeps the copy legible on a small phone.
  *
  * `pointerEvents="none"` and hidden from accessibility: it is decoration, and
  * decoration that swallows a tap on the "Continue with Google" button is a
@@ -31,6 +32,8 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
+
+      <WordWall variant="auth" />
 
       {vignette ? (
         <LinearGradient

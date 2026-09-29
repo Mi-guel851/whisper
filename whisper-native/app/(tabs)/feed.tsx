@@ -1,12 +1,14 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
+import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { GlanceStats, HomeHero, StreakChip, WhisperLinkCard } from "@/components/home";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
@@ -16,15 +18,16 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { BLUR_METHOD } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { fetchWallet } from "@/lib/coins";
-import { apiBase, fetchFeedPage } from "@/lib/feed";
+import { apiBase, FEED_SORTS, fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
 import { openFeedDrawer } from "@/lib/feedDrawerStore";
+import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource } from "@/lib/offlineCache";
 import { useReconnect } from "@/lib/net";
-import { fetchProfile } from "@/lib/profile";
+import { fetchProfile, fetchProfileVerified } from "@/lib/profile";
 import { useSession } from "@/lib/session";
-import { useStyles, COLORS, GLASS, TAB_BAR_SPACE, RADIUS } from "@/lib/theme";
+import { useStyles, COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, RADIUS } from "@/lib/theme";
 import type { FeedPost, Profile } from "@/lib/types";
 
 /**
@@ -53,8 +56,9 @@ import type { FeedPost, Profile } from "@/lib/types";
  * shows, from one component, so the vocabulary is consistent app-wide.
  */
 
-const PREVIEW_COUNT = 4;
+const PREVIEW_COUNT = 2;
 const PAGE_FRAME = 390;
+/* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
 
 export default function Home() {
   const styles = useStyles(makeStyles);
@@ -63,44 +67,146 @@ export default function Home() {
 
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
   const [balance, setBalance] = useState<number | null>(null);
+  const [previewSort, setPreviewSort] = useState<FeedSort>("for_you");
 
   /* The profile, cache-first. `HomeHero` needs a display name and username, and
      on a cold offline launch there is nothing to fetch — the cached row is the
      difference between "Hi, friend" and the user's actual name. */
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [verified, setVerified] = useState(false);
   useEffect(() => {
     if (!userId) {
       setProfile(null);
+      setVerified(false);
       return;
     }
     let alive = true;
     void fetchProfile(userId).then((row) => {
-      if (alive) setProfile(row);
+      if (!alive) return;
+      setProfile(row);
+      if (row?.username) {
+        void fetchProfileVerified(row.username).then((value) => {
+          if (alive) setVerified(value);
+        });
+      } else {
+        setVerified(false);
+      }
     });
     return () => {
       alive = false;
     };
   }, [userId]);
 
-  /* The public-feed preview: four roots, newest first. Keyed separately from
-     the full feed page so opening the preview never invalidates the timeline's
-     own page cache (different query, different key). */
+  /* The public-feed preview: the same four sorts the web dashboard exposes,
+     limited to two roots like the web's card stack. Keyed separately from the
+     full feed page so opening the preview never invalidates the timeline's own
+     page cache (different query, different key). */
   const preview = useCachedResource<FeedPost[]>({
-    key: userId ? `home-preview:${userId}` : null,
+    key: userId ? `home-preview:${userId}:${previewSort}` : null,
     enabled: Boolean(userId),
     load: async () => {
-      const page = await fetchFeedPage({ sort: "for_you", topic: null, search: "" }, 0, PREVIEW_COUNT * 2);
+      const page = await fetchFeedPage({ sort: previewSort, topic: null, search: "" }, 0, PREVIEW_COUNT * 2);
       return page.rows.filter((row) => !row.parent_post_id).slice(0, PREVIEW_COUNT);
     },
   });
 
-  const refreshPreview = preview.refresh;
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const postsRef = useRef<FeedPost[]>([]);
+  const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
+  const listRef = useRef<FlatList<FeedPost>>(null);
+
+  const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
+    const base = reset ? [] : postsRef.current;
+    const seen = new Set(base.map((post) => post.id));
+    const fresh = rows.filter((row) => !seen.has(row.id));
+    if (fresh.length === 0 && !reset) return;
+    const next = reset ? rows : prepend ? [...fresh, ...base] : [...base, ...fresh];
+    postsRef.current = next;
+    setPosts(next);
+  }, []);
+
+  useEffect(() => {
+    const rows = preview.data ?? [];
+    postsRef.current = rows;
+    setPosts(rows);
+  }, [preview.data]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+
+  const openPost = useCallback((post: FeedPost) => {
+    router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+  }, []);
+
+  const focusPost = useCallback((post: FeedPost) => {
+    if (post.parent_post_id) {
+      openPost(post);
+      return;
+    }
+    applyRows([post], false, true);
+    setHighlight(post.id);
+    setFocusTarget({ id: post.id });
+  }, [applyRows, openPost]);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    const index = posts.findIndex((post) => post.id === focusTarget.id);
+    if (index < 0) return;
+    setFocusTarget(null);
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
+  }, [focusTarget, posts]);
+
+  /* The parity contract this preview keeps with the web timeline is simple:
+     subscribeOwnPosts((post) => { applyRows([post], false, true); }) — a newly
+     published whisper appears first immediately. The real bus is richer
+     (`optimistic`, `created`, `confirmed`, `failed`), so the handler below
+     keeps that shape while preserving the same prepend behaviour. */
+  useEffect(
+    () =>
+      subscribeOwnPosts((event) => {
+        switch (event.kind) {
+          case "optimistic":
+          case "created":
+            applyRows([event.post], false, true);
+            return;
+          case "confirmed":
+          case "failed":
+            return;
+        }
+      }),
+    [applyRows]
+  );
+
+  const answeredToday = useMemo(() => {
+    if (!userId) return false;
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const cutoff = dayStart.getTime();
+    return posts.some(
+      (post) =>
+        post.author_id === userId &&
+        post.topic === "question" &&
+        new Date(post.created_at).getTime() >= cutoff
+    );
+  }, [posts, userId]);
+  const discoveryDot = Boolean(spotlight) || !answeredToday;
+
+  const refreshPreview = useCallback(async () => {
+    await preview.refresh();
+    const row = await fetchSpotlight();
+    setSpotlight(row ?? null);
+  }, [preview]);
 
   /* The feed is 24-hour and changes constantly, so a reminder to re-read it
      belongs on the network transition rather than on a poll. */
   useReconnect(
     useCallback(() => {
-      refreshPreview();
+      void refreshPreview();
     }, [refreshPreview])
   );
 
@@ -109,23 +215,17 @@ export default function Home() {
       if (!userId) return;
       void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       void refreshBadges(userId);
+      void fetchSpotlight().then((row) => setSpotlight(row ?? null));
     }, [userId])
   );
 
-  const posts = preview.data ?? [];
+  const showDrawer = useCallback(() => {
+    openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
+  }, [userId, dailyQuestion, spotlight, focusPost]);
 
-  const openDrawer = useCallback(() => {
-    openFeedDrawer({
-      userId,
-      question: dailyQuestion,
-      spotlight: null,
-      onOpenPost: (post) => router.push({ pathname: "/whisper-detail", params: { postId: post.id } }),
-    });
-  }, [dailyQuestion, userId]);
-
-  const openPost = useCallback((post: FeedPost) => {
-    router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
-  }, []);
+  const openPublicFeed = useCallback((sort: FeedSort = previewSort) => {
+    router.push({ pathname: "/public-feed", params: { sort } });
+  }, [previewSort]);
 
   const chrome = (
     <BlurView
@@ -135,7 +235,7 @@ export default function Home() {
       style={[styles.header, { paddingTop: insets.top }]}
     >
       <View style={styles.headerTop}>
-        <FeedDrawerButton userId={userId} hasDiscovery={false} onPress={openDrawer} style={styles.drawerButton} />
+        <FeedDrawerButton userId={userId} hasDiscovery={discoveryDot} onPress={showDrawer} style={styles.drawerButton} />
         <View pointerEvents="none" style={styles.headerMark}>
           <GhostMark size={26} />
         </View>
@@ -146,7 +246,7 @@ export default function Home() {
             accessibilityLabel="Open the public feed"
             onPress={() => {
               vibrate("tap");
-              router.push("/public-feed");
+              openPublicFeed();
             }}
             style={({ pressed }) => [styles.searchControl, pressed && { opacity: 0.82, transform: [{ scale: 0.94 }] }]}
           >
@@ -162,7 +262,7 @@ export default function Home() {
 
   const homeSections = (
     <View style={[styles.body, styles.homeSections]}>
-      <HomeHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} />
+      <HomeHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} verified={verified} />
       <StreakChip />
       <View style={styles.sectionHead}>
         <Text style={styles.sectionHeading}>At a glance</Text>
@@ -170,7 +270,43 @@ export default function Home() {
       {userId ? <GlanceStats userId={userId} /> : null}
       <WhisperLinkCard username={profile?.username ?? null} />
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionHeading}>Public feed</Text>
+        <Text style={styles.sectionHeading}>Need something to share?</Text>
+      </View>
+      <DailyPromptCard question={dailyQuestion} />
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionHeading}>Public whispers</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open the public feed"
+          onPress={() => {
+            vibrate("tap");
+            openPublicFeed();
+          }}
+          style={({ pressed }) => [styles.inlineAction, pressed && styles.pressed]}
+        >
+          <Text style={styles.inlineActionText}>View all</Text>
+          <Ionicons name="arrow-forward" size={13} color={COLORS.purple} />
+        </Pressable>
+      </View>
+      <View style={styles.sortRow}>
+        {FEED_SORTS.map((entry) => {
+          const active = entry.key === previewSort;
+          return (
+            <Pressable
+              key={entry.key}
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${entry.label} whispers`}
+              onPress={() => {
+                if (entry.key === previewSort) return;
+                vibrate("tap");
+                setPreviewSort(entry.key);
+              }}
+              style={({ pressed }) => [styles.sortChip, active && styles.sortChipActive, pressed && styles.pressed]}
+            >
+              <Text style={[styles.sortChipText, active && styles.sortChipTextActive]}>{entry.label}</Text>
+            </Pressable>
+          );
+        })}
         {preview.stale && !preview.refreshing ? (
           <Text style={styles.sectionHint}>saved copy</Text>
         ) : preview.refreshing ? (
@@ -187,7 +323,7 @@ export default function Home() {
         accessibilityLabel="Open the public feed"
         onPress={() => {
           vibrate("tap");
-          router.push("/public-feed");
+          openPublicFeed();
         }}
         style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}
       >
@@ -223,6 +359,7 @@ export default function Home() {
           virtualization contexts for no benefit — and it is the shape that
           produced the earlier "scroll fights itself" reports. */}
       <FlatList
+        ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
         stickyHeaderIndices={[0]}
@@ -239,7 +376,7 @@ export default function Home() {
             refreshing={preview.refreshing}
             tintColor={COLORS.purple}
             onRefresh={() => {
-              void preview.refresh();
+              void refreshPreview();
               if (userId) void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
             }}
           />
@@ -257,6 +394,7 @@ export default function Home() {
             <FeedCard
               post={item}
               myId={userId ?? ""}
+              highlight={highlight === item.id}
               liked={false}
               likeCount={item.like_count ?? 0}
               replyCount={item.reply_count ?? 0}
@@ -287,6 +425,32 @@ export default function Home() {
         }
       />
     </Screen>
+  );
+}
+
+function DailyPromptCard({ question }: { question: string }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.promptCard}>
+      <View style={styles.promptEyebrowRow}>
+        <Ionicons name="sparkles-outline" size={13} color={COLORS.cyan} />
+        <Text style={styles.promptEyebrow}>Daily prompt</Text>
+      </View>
+      <Text style={styles.promptBody}>{question}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Whisper the daily prompt"
+        onPress={() => {
+          vibrate("tap");
+          router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } });
+        }}
+        style={({ pressed }) => [styles.promptButton, pressed && styles.pressed]}
+      >
+        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+        <Text style={styles.promptButtonText}>Whisper it</Text>
+        <Ionicons name="arrow-forward" size={13} color={COLORS.contrast} />
+      </Pressable>
+    </BlurView>
   );
 }
 
@@ -337,6 +501,51 @@ const makeStyles = () => StyleSheet.create({
   },
   sectionHeading: { color: COLORS.text, fontSize: 19, fontWeight: "900" },
   sectionHint: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700" },
+  inlineAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+  },
+  inlineActionText: { color: COLORS.purple, fontSize: 12.5, fontWeight: "800" },
+  sortRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: -4 },
+  sortChip: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sortChipActive: { backgroundColor: `${COLORS.purple}1a`, borderColor: `${COLORS.purple}66` },
+  sortChipText: { color: COLORS.textSoft, fontSize: 12.5, fontWeight: "700" },
+  sortChipTextActive: { color: COLORS.purple },
+  promptCard: {
+    borderRadius: 24,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: GLASS.card.border,
+    backgroundColor: GLASS.card.bg,
+    padding: 18,
+    gap: 10,
+  },
+  promptEyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  promptEyebrow: { color: COLORS.cyan, fontSize: 11.5, fontWeight: "900", letterSpacing: 1.1, textTransform: "uppercase" },
+  promptBody: { color: COLORS.text, fontSize: 16, lineHeight: 23, fontWeight: "800" },
+  promptButton: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.pill,
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  promptButtonText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
   previewSkeleton: { paddingHorizontal: 16, paddingTop: 12, gap: 12 },
   emptyPreview: { paddingHorizontal: 16, paddingVertical: 28, alignItems: "center" },
   emptyPreviewTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },

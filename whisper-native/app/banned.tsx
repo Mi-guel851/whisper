@@ -71,7 +71,7 @@ export default function Banned() {
               label="Back to Whisper"
               icon="arrow-forward"
               fullWidth
-              onPress={() => router.replace("/(tabs)")}
+              onPress={() => router.replace("/(tabs)/feed")}
               style={styles.button}
             />
             <Pressable onPress={() => recheck()} accessibilityRole="button" hitSlop={6}>

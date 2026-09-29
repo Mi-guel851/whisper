@@ -22,7 +22,7 @@ export default function ComingSoonScreen({
     <Screen edges={["top", "left", "right"]}>
       <View style={styles.wrap}>
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/feed"))}
+          onPress={() => ((router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/(tabs)/feed"))}
           style={styles.back}
           hitSlop={12}
           accessibilityRole="button"

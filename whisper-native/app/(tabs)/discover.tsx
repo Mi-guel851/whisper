@@ -124,7 +124,7 @@ const LEGAL_ROWS: LegalRow[] = [
 ];
 
 /** The shared welcome-art Start-button ramp, read at render for theme updates. */
-function accentRamp(): [string, string, string] {
+function accentRamp(): [string, string] {
   return GRADIENT_COLORS;
 }
 
@@ -196,7 +196,7 @@ export default function Discover() {
 
   const railIds = people.map((person) => person.profile_id);
   const names = useAnonNames(railIds);
-  const ringColors: [string, string, string] = [ramp[0], ramp[1], ramp[2]];
+  const ringColors: [string, string, string] = [ramp[0], ramp[1], ramp[1]];
 
   useFocusEffect(
     useCallback(() => {

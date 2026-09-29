@@ -129,7 +129,7 @@ export default function ForgotPassword() {
                 <AuthBrand compact style={styles.brand} />
 
                 <Pressable
-                  onPress={() => (router.canGoBack() ? router.back() : router.replace("/(auth)/login"))}
+                  onPress={() => ((router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/(auth)/login"))}
                   style={styles.back}
                   hitSlop={8}
                   accessibilityRole="link"

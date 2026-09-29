@@ -93,7 +93,7 @@ export default function Games() {
   return (
     <Screen edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/feed"))} />
+        <BackButton onPress={() => ((router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/(tabs)/feed"))} />
         <View style={styles.header}>
           <Ionicons name="game-controller-outline" size={22} color={COLORS.purple} />
           <Text style={styles.eyebrow}>Whisper Games</Text>

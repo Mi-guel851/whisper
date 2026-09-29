@@ -25,7 +25,7 @@ export const SEND_IMAGE_COST = 10;
  * showing 5 here would promise a charge the native server path does not make.
  */
 export const SEND_VOICE_COST = 20;
-export const FEED_POST_COST = 2;
+export const FEED_POST_COST = 5;
 export const FEED_REPLY_COST = 0;
 
 /** 100 coins = ₦1,000 in the NGN region, or $1 elsewhere. */

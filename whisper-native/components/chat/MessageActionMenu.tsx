@@ -251,7 +251,6 @@ export function MessageActionMenu({
             Everything interactive underneath stops existing for the touch
             system, which is the web's `pointer-events: none` on the chrome. */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
         </Animated.View>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close message menu" />

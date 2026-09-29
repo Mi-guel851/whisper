@@ -65,7 +65,7 @@ export function NotificationGhost({ size = 20 }: { size?: number }) {
         >
           <Stop offset="0%" stopColor={GRADIENT_COLORS[0]} />
           <Stop offset="50%" stopColor={GRADIENT_COLORS[1]} />
-          <Stop offset="100%" stopColor={GRADIENT_COLORS[2]} />
+          <Stop offset="100%" stopColor={GRADIENT_COLORS[1]} />
         </LinearGradient>
       </Defs>
       <Path d={GHOST_PATH} fill={`url(#${gradientId})`} fillRule="evenodd" />

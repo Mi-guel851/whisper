@@ -221,7 +221,7 @@ export function classifyGoogleFailure(cause: unknown): { failure: GoogleSignInFa
     return {
       failure: "developer-error",
       message:
-        "Google sign-in isn't set up for this build yet. Use Continue with Google below, or sign in with your email instead.",
+        "Google sign-in isn't set up for this build yet. Please update Whisper or sign in with your email instead.",
       detail,
     };
   }
@@ -395,10 +395,10 @@ export async function signInWithGoogleBrowser(): Promise<GoogleSignInResult> {
  * error, so callers stay quiet (the web handler skips its toast on the same
  * condition).
  *
- * When the native door fails for a *configuration* reason (DEVELOPER_ERROR) and
- * the browser fallback is enabled, it is tried automatically: the user asked to
- * sign in with Google, and a second door that works is a better answer than an
- * accurate explanation of why the first one does not.
+ * Whisper's mobile Google flow is meant to stay inside the app, using the
+ * native account picker. So this entry point never auto-jumps out to the system
+ * browser: if the native build is misconfigured, the honest answer is a clear
+ * error and a fix, not a Chrome handoff.
  */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
   let native: GoogleSignInResult;
@@ -408,15 +408,6 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
     const classified = classifyGoogleFailure(cause);
     console.error("[googleAuth] native sign-in threw:", classified.detail);
     native = { ok: false, failure: classified.failure, message: classified.message, detail: classified.detail };
-  }
-
-  if (native.ok) return native;
-  if (native.failure === "cancelled") return native;
-
-  const recoverable = native.failure === "developer-error" || native.failure === "native-module-missing";
-  if (recoverable && BROWSER_FALLBACK_ENABLED) {
-    console.warn("[googleAuth] falling back to the browser OAuth flow:", native.detail ?? native.failure);
-    return signInWithGoogleBrowser();
   }
 
   return native;

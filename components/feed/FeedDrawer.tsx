@@ -23,7 +23,7 @@ import { CREATOR_ROUTE } from "@/lib/creator";
 import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 import { supabase } from "@/lib/supabase/client";
 import type { FeedPost } from "@/lib/feed";
-import { tween } from "@/lib/motion";
+import { spring, tween } from "@/lib/motion";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 
 /**
@@ -187,7 +187,7 @@ export default function FeedDrawer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={tween.fast}
+            transition={tween.base}
             onClick={onClose}
           />
 
@@ -201,7 +201,7 @@ export default function FeedDrawer({
             initial={{ x: "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
-            transition={reducedMotion ? { duration: 0.09 } : { type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
+            transition={reducedMotion ? { duration: 0.14 } : spring.gentle}
             drag={reducedMotion ? false : "x"}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={{ left: 0.35, right: 0 }}
