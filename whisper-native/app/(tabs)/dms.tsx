@@ -788,12 +788,23 @@ function FriendItem({
           <Avatar authorId={friendId} size={STRIP_AVATAR - 4} ring={false} />
         </View>
         <View style={[styles.friendDot, { backgroundColor: online ? ONLINE_DOT : OFFLINE_DOT }]} />
-        {verified ? <View style={styles.friendVerifiedBadge}><VerifiedBadge size={15} /></View> : null}
       </View>
-      <Text style={styles.friendName} numberOfLines={2}>
-        {handle}
-        {tag ? `\n${tag}` : ""}
-      </Text>
+      {/* The seal sits beside the name, the way it does beside every other
+          name in the app — never pinned to the corner of the face, where it
+          reads as part of the avatar instead of part of the identity. */}
+      <View style={styles.friendNameBlock}>
+        <View style={styles.friendNameRow}>
+          <Text style={styles.friendName} numberOfLines={1}>
+            {handle}
+          </Text>
+          {verified ? <VerifiedBadge size={12} /> : null}
+        </View>
+        {tag ? (
+          <Text style={styles.friendName} numberOfLines={1}>
+            {tag}
+          </Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -1002,7 +1013,11 @@ const makeStyles = () =>
 
     friendItem: { minWidth: 60, alignItems: "center", gap: 6 },
     friendAvatarWrap: { width: STRIP_AVATAR, height: STRIP_AVATAR },
-    friendVerifiedBadge: { position: "absolute", top: -1, right: -1 },
+    /* The name block is the badge's home now: a centred stack whose first row
+       is the handle with the seal one gap beside it. Capped so a long handle
+       truncates instead of stretching one chip out of the rail. */
+    friendNameBlock: { alignItems: "center", gap: 1, maxWidth: 96 },
+    friendNameRow: { flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" },
     friendAvatar: {
       width: STRIP_AVATAR,
       height: STRIP_AVATAR,

@@ -15,6 +15,9 @@ import type { Profile } from "./types";
 
 export const BIO_LIMIT = 140;
 export const USERNAME_MIN = 3;
+/** The web form's cap. Kept identical so a handle chosen on either client is
+    always valid on the other. */
+export const USERNAME_MAX = 24;
 
 /**
  * The profile row, cache-first.
@@ -247,13 +250,47 @@ export async function cachedProfileComplete(userId: string): Promise<boolean | u
   return entry?.data;
 }
 
+/**
+ * The web form's own keystroke filter: letters, numbers, underscores and dots,
+ * lowercased.
+ *
+ * Used as the user types rather than as a rule they are punished for breaking —
+ * a character that cannot be in a username never reaches the input, so the
+ * link preview under the field is always the link they will actually get.
+ */
+export function sanitizeUsername(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_.]/g, "").toLowerCase();
+}
+
 /** Validates a username the way the web form does, before it ever hits the API. */
 export function validateUsername(value: string): string | null {
   const username = value.trim().toLowerCase();
+  if (!username) return "Pick a username for your Whisper link.";
   if (username.length < USERNAME_MIN) return `Usernames are at least ${USERNAME_MIN} characters.`;
-  if (username.length > 20) return "Keep usernames under 20 characters.";
-  if (!/^[a-z0-9_]+$/.test(username)) return "Letters, numbers and underscores only.";
+  if (username.length > USERNAME_MAX) return `Keep usernames under ${USERNAME_MAX} characters.`;
+  if (!/^[a-z0-9_.]+$/.test(username)) return "Letters, numbers, underscores and dots only.";
   return null;
+}
+
+/**
+ * Is this handle already someone else's?
+ *
+ * A pre-flight check, not the authority: `profiles.username` carries the unique
+ * constraint and the database is what actually refuses a duplicate, so `saveProfile`
+ * still maps a 23505 back to "that username is taken". This exists so the field
+ * can say so BEFORE the Save button is pressed — and so the user is never told
+ * "saved" about a write the server rejected.
+ */
+export async function isUsernameTaken(value: string, exceptUserId: string): Promise<boolean> {
+  const clean = value.trim().toLowerCase();
+  if (!clean) return false;
+  const { data } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("username", clean)
+    .maybeSingle();
+  if (!data) return false;
+  return (data as { id: string }).id !== exceptUserId;
 }
 
 /**

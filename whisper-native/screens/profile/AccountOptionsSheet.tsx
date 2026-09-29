@@ -13,6 +13,11 @@ import { useTheme } from "@/lib/ThemeProvider";
 import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
+/* The verification state this sheet is told about is the lib's own type —
+   re-exported because the profile screen imports it from here. */
+import { formatVerifiedUntil, type VerificationStatus } from "@/lib/verification";
+export type { VerificationStatus };
+
 /**
  * The account options sheet — the profile tab's "⋯" menu.
  *
@@ -29,25 +34,6 @@ import type { Profile } from "@/lib/types";
  *
  * No Coin Store banner, no AI/analytics/share shortcuts — those live elsewhere.
  */
-
-export type VerificationSummary = {
-  verified: boolean;
-  expiresAt: string | null;
-  pending: boolean;
-  autoRenew?: boolean | null;
-  latest?: {
-    submittedAt?: string | null;
-    amountPaid?: number | null;
-  } | null;
-};
-
-/** "Sep 24, 2026" — kept for VerificationStatusSheet's imports. */
-export function formatVerifiedUntil(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
 
 type AccountRow = {
   /** The ionicon chosen to read as the web row's lucide glyph. */
@@ -97,13 +83,17 @@ function logoutFill(): [string, string] {
 export function AccountOptionsSheet({
   visible,
   onClose,
+  verification = null,
+  onOpenVerification,
 }: {
   visible: boolean;
   onClose: () => void;
   /** Accepted so ProfileScreen's call site stays unchanged; unused here. */
   profile?: Profile | null;
-  verification?: VerificationSummary | null;
+  /** Drives the verification row's copy: verified / pending / apply. */
+  verification?: VerificationStatus | null;
   onAskAi?: () => void;
+  /** Opens the verification centre — applying lives there, not in a web view. */
   onOpenVerification?: () => void;
 }) {
   const styles = useStyles(makeStyles);
@@ -111,6 +101,11 @@ export function AccountOptionsSheet({
   const { themeId, resolvedTheme } = useTheme();
 
   const themeLabel = themeId === "system" ? "System" : resolvedTheme === "light" ? "Light" : "Dark";
+
+  /* The verification row's three faces. "Verified" is the server's answer
+     recomputed against the clock, never a flag taken on trust. */
+  const verified = Boolean(verification?.verified);
+  const pending = !verified && verification?.latest?.status === "pending";
 
   const go = (route: Parameters<typeof router.push>[0]) => {
     vibrate("tap");
@@ -146,6 +141,52 @@ export function AccountOptionsSheet({
       showClose
       scroll
     >
+      {/* VERIFICATION — the only row that opens a flow instead of a route.
+          Applying for a badge used to be a website-only affordance; on the
+          phone it lives in the verification centre, so this row's three faces
+          say exactly where the user stands: live badge, under review, or a
+          one-tap application. */}
+      {onOpenVerification ? (
+        <Pressable
+          onPress={() => {
+            vibrate("tap");
+            onClose();
+            requestAnimationFrame(() => onOpenVerification());
+          }}
+          style={styles.row}
+          android_ripple={{ color: FILLS[1] }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            verified
+              ? "Whisper Verified — manage your badge"
+              : pending
+                ? "Verification pending"
+                : "Apply for Whisper verification"
+          }
+        >
+          <View style={[styles.rowIcon, verified ? styles.rowIconVerified : null]}>
+            <Ionicons
+              name={verified ? "sparkles" : pending ? "time-outline" : "shield-checkmark-outline"}
+              size={17}
+              color={verified ? COLORS.success : pending ? COLORS.warning : accentPurple()}
+            />
+          </View>
+          <View style={styles.rowText}>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {verified ? "Whisper Verified" : pending ? "Verification pending" : "Get verified"}
+            </Text>
+            <Text style={styles.rowSubtitle} numberOfLines={1}>
+              {verified
+                ? `Verified until ${formatVerifiedUntil(verification?.expiresAt)}`
+                : pending
+                  ? "Whisper Officials are reviewing your application"
+                  : "Apply for a badge — reviewed by Whisper Officials"}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={15} color={COLORS.subtle} />
+        </Pressable>
+      ) : null}
+
       {/* Every row is flush (p-3 in the web sheet body), with the hairline
           under the full width of the row — the last row included. */}
       <View style={styles.list}>
@@ -224,6 +265,9 @@ const makeStyles = () =>
     rowText: { flex: 1, minWidth: 0, gap: 2 },
     rowTitle: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
     rowSubtitle: { color: COLORS.muted, fontSize: 12, fontWeight: "400" },
+    /* A live badge tints its well green; the unverified well stays the
+       account rows' purple so the list keeps one voice. */
+    rowIconVerified: { backgroundColor: "rgba(34,197,94,0.15)" },
     divider: { height: 1, backgroundColor: hairline(), marginTop: 16 }, // web: mt-4 + borderTop
     logoutBlock: {
       alignItems: "center",
