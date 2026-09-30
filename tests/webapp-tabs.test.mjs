@@ -61,7 +61,7 @@ ok("the Whispers tab always carries its red notification dot", /wwa-tab-dot/.tes
 ok(
   "the active tab is lilac and its marker is a 2px x 20px gradient pill",
   /\.wwa-tab\.is-active \{[^}]*color: #a78bfa;/.test(css) &&
-    /\.wwa-tab-pill \{[^}]*width: 20px;[^}]*height: 2px;[^}]*linear-gradient\(90deg, #7c3aed, #db2777\);/.test(css) &&
+    /\.wwa-tab-pill \{[^}]*width: 20px;[^}]*height: 2px;[^}]*linear-gradient\(90deg, #22d3ee, #3b82f6, #a855f7\);/.test(css) &&
     /\.wwa-tab\.is-active \.wwa-tab-pill \{\s*opacity: 1;\s*\}/.test(css)
 );
 ok(
@@ -84,7 +84,7 @@ ok(
 ok(
   "the logo is a gradient mark with an inline ghost glyph beside the wordmark",
   /<span className="wwa-logo" aria-hidden="true">\s*<WwaIcon name="ghost" size=\{16\} \/>/.test(app) &&
-    /\.wwa-logo \{[^}]*background: linear-gradient\(135deg, #7c3aed, #db2777\);/.test(css) &&
+    /\.wwa-logo \{[^}]*background: linear-gradient\(135deg, #22d3ee, #3b82f6, #a855f7\);/.test(css) &&
     /<span className="wwa-wordmark">Whisper<\/span>/.test(app)
 );
 ok(
@@ -207,9 +207,10 @@ ok("the buy confirmation resets after 1.2s", /\[pack\.id\]: false \}\)\), 1200\)
 console.log("\nthe design system is hardcoded literals, never variables");
 
 for (const literal of [
-  "#7c3aed",
-  "#db2777",
-  "linear-gradient(135deg, #7c3aed, #db2777)",
+  "#22d3ee",
+  "#3b82f6",
+  "#a855f7",
+  "linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7)",
   "#0a0a0f",
   "#0f0f1a",
   "#13131f",

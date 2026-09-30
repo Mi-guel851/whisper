@@ -1,11 +1,10 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
+import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 
-import { BLUR_METHOD } from "@/lib/blur";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
@@ -14,16 +13,24 @@ import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 
 /**
- * YOUR WHISPER LINK — the share card, ported from the web's `LinkCard`.
+ * YOUR WHISPER LINK — the dashboard's share card, ported from the web's
+ * `LinkCard`.
  *
- * The displayed path is the vanity form (`whisper.app/u/name` — the brand,
- * not the deployment host); the clipboard and the share sheet carry the real
- * URL. The button keeps its compact checkmark state, while the shared native
- * toast confirms the copy so the result is consistent with every other action.
+ *   eyebrow  "YOUR WHISPER LINK" in cyan, with the link glyph
+ *   title    "A little curiosity starts here."
+ *   field    `whisper.app/u/<name>` — the vanity form (the brand, not the
+ *            deployment host). The clipboard and the share sheet carry the
+ *            real URL.
+ *   actions  Copy (settles into "Copied" with a check) and Share (brand ramp)
+ *
+ * The card is one flat, opaque surface with the edge-lit treatment painted as
+ * a gradient rim; the web's live conic highlight is a browser effect, and the
+ * native audit keeps cards off animated shadow/edge rasterisation.
  */
 export function WhisperLinkCard({ username: usernameProp }: { username?: string | null }) {
   const styles = useStyles(makeStyles);
   const { userId } = useSession();
+  const { gate, prompt, signedIn } = useSignInGate();
   const { showToast } = useToast();
   const [username, setUsername] = useState<string | null>(usernameProp ?? null);
   const [copied, setCopied] = useState(false);
@@ -77,10 +84,18 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   }, [link, showToast]);
 
   return (
-    <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
+    <View style={styles.card}>
+      {/* The edge light: a hairline ramp around one opaque surface. */}
+      <LinearGradient
+        colors={GRADIENT_COLORS}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        pointerEvents="none"
+        style={styles.rim}
+      />
       <View style={styles.inner}>
         <View style={styles.heading}>
-          <Ionicons name="link-outline" size={13} color={COLORS.cyan} />
+          <Ionicons name="link-outline" size={14} color={COLORS.cyan} />
           <Text style={styles.headingText}>YOUR WHISPER LINK</Text>
         </View>
         <Text style={styles.tagline}>A little curiosity starts here.</Text>
@@ -93,34 +108,50 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
         ) : null}
 
         <View style={styles.actions}>
-          <Pressable style={styles.copyBtn} onPress={() => void copyLink()} disabled={!link} accessibilityRole="button" accessibilityLabel="Copy whisper link">
+          <Pressable
+            style={styles.copyBtn}
+            onPress={() => gate("To share your whisper link", () => void copyLink())}
+            disabled={signedIn && !link}
+            accessibilityRole="button"
+            accessibilityLabel="Copy whisper link"
+          >
             <Ionicons name={copied ? "checkmark" : "copy-outline"} size={15} color={COLORS.textSoft} />
             <Text style={styles.copyText}>{copied ? "Copied" : "Copy"}</Text>
           </Pressable>
-          <Pressable style={styles.shareBtn} onPress={() => void shareLink()} disabled={!link} accessibilityRole="button" accessibilityLabel="Share whisper link">
+          <Pressable
+            style={styles.shareBtn}
+            onPress={() => gate("To share your whisper link", () => void shareLink())}
+            disabled={signedIn && !link}
+            accessibilityRole="button"
+            accessibilityLabel="Share whisper link"
+          >
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
             <Ionicons name="share-social-outline" size={15} color={COLORS.contrast} />
             <Text style={styles.shareText}>Share</Text>
           </Pressable>
         </View>
       </View>
-    </BlurView>
+      {prompt}
+    </View>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
     card: {
-      borderRadius: 24,
+      borderRadius: 22,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.card.border,
-      backgroundColor: GLASS.card.bg,
+      borderColor: "rgba(168, 85, 247, 0.28)",
+      backgroundColor: "#0f0f1a",
     },
+    /* A 1px gradient frame: the outer card keeps its own opaque fill, this sits
+       on top of the border box only. */
+    rim: { position: "absolute", top: 0, left: 0, right: 0, height: 1, opacity: 0.9 },
     inner: { padding: 18, gap: 12 },
-    heading: { flexDirection: "row", alignItems: "center", gap: 6 },
-    headingText: { color: COLORS.cyan, fontSize: 11.5, fontWeight: "900", letterSpacing: 1.2 },
-    tagline: { color: COLORS.text, fontSize: 17, fontWeight: "800" },
+    heading: { flexDirection: "row", alignItems: "center", gap: 7 },
+    headingText: { color: COLORS.cyan, fontSize: 11.5, fontWeight: "900", letterSpacing: 1.4 },
+    tagline: { color: COLORS.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.3 },
     linkRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -136,7 +167,7 @@ const makeStyles = () =>
     actions: { flexDirection: "row", gap: 10 },
     copyBtn: {
       flex: 1,
-      height: 46,
+      height: 48,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: COLORS.border,
@@ -149,7 +180,7 @@ const makeStyles = () =>
     copyText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
     shareBtn: {
       flex: 1,
-      height: 46,
+      height: 48,
       borderRadius: 14,
       overflow: "hidden",
       alignItems: "center",

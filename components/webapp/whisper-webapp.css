@@ -763,7 +763,9 @@
 .wwa-feedtab.is-active {
   color: #a78bfa;
   font-weight: 600;
-  border-bottom: 2px solid #7c3aed;
+  /* The ramp's own mid stop: the pre-#127 violet (#7c3aed) was the only
+     interaction colour left on the old brand. */
+  border-bottom: 2px solid #3b82f6;
 }
 
 /* Content area fades when the sort changes: 100ms, opacity only. */
@@ -1061,7 +1063,7 @@
 }
 
 .wwa-search:focus-within {
-  border-color: #7c3aed;
+  border-color: #3b82f6;
 }
 
 .wwa-search input {
@@ -1459,7 +1461,7 @@
 }
 
 .wwa-reply-box input:focus {
-  border-color: #7c3aed;
+  border-color: #3b82f6;
 }
 
 .wwa-sent-to {

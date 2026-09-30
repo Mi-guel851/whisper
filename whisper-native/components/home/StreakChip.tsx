@@ -1,80 +1,362 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { GradientButton } from "@/components/GradientButton";
+import { Sheet } from "@/components/Sheet";
+import { useSignInGate } from "@/components/SignInPrompt";
+import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 
-import { ConfirmSheet } from "@/components/Sheet";
 import { vibrate } from "@/lib/haptics";
-import { useWhisperStreak } from "@/lib/streak";
-import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { useWhisperStreak, type WhisperStreak, type StreakReward } from "@/lib/streak";
+import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 
 /**
- * STREAK CHIP — the daily check-in, as on the dashboard hero.
+ * THE DAILY STREAK — the web dashboard's check-in, ported whole.
  *
- * The flame lights at cycle day 3 (the web's `lit` rule), and an unclaimed day
- * pulls attention with a dot — it disappears the moment they check in, so it
- * can never become a permanent ornament. Check-in is an explicit tap: reading
- * the streak never records a visit.
+ * Two surfaces, because the web has two and they do different jobs:
+ *
+ *   the chip   `components/StreakChip.tsx` — a pill in the welcome card's top
+ *              corner: a flame, the cycle day, and either "Check in" (today is
+ *              unclaimed) or "Day streak" (today is done). An unclaimed day
+ *              carries an amber dot, which disappears the moment it is claimed.
+ *
+ *   the modal  the web opens `Modal title="Your daily streak"` on tap, and the
+ *              check-in button lives *inside* it (`StreakCard`). Nothing is
+ *              recorded until that button is pressed — reading the streak never
+ *              advances it — and the seven nodes show exactly what is left to
+ *              earn, so the payout is legible before it is claimed.
+ *
+ *   the reward on the check-in that completes a cycle the server reports what it
+ *              actually credited, and the celebration sheet announces that
+ *              number. Coins that were not confirmed are never announced.
+ *
+ * Rendering is flat throughout — the chip, the nodes and the meter are solid
+ * fills and hairlines, per the native flat-control audit.
  */
+
+/* The web paints the streak in warm oranges and the payout in amber, which is
+   the one place in the product the brand ramp does not reach. */
+const STREAK_FILL = ["#fb923c", "#ec4899"] as const;
+const PAYOUT_FILL = ["#fbbf24", "#f59e0b"] as const;
+const METER_FILL = ["#fb923c", "#fbbf24"] as const;
+const COIN_MEDALLION = ["#fbbf24", "#f59e0b", "#ea9308"] as const;
+const COIN_BURST = ["#fde68a", "#f59e0b"] as const;
+const COIN_INK = "#3a2708";
+
+/**
+ * What to say about the streak — the web's `subtitleFor`, word for word.
+ *
+ * Deliberately not congratulatory at 1: "1 day streak! 🔥" on someone's first
+ * check-in announces an achievement that has not happened. Every branch is
+ * phrased around what happens next, because the panel exists to earn the tap
+ * on the button underneath it.
+ */
+function subtitleFor(streak: WhisperStreak): string {
+  const { cycleDay, cycleLength, cycleCoins, checkedInToday, longest, run } = streak;
+  const left = Math.max(0, cycleLength - cycleDay);
+
+  if (checkedInToday && left === 0) return `Cycle complete — ${cycleCoins} coins are in your wallet`;
+  if (checkedInToday) return `${left} more day${left === 1 ? "" : "s"} to ${cycleCoins} coins`;
+  if (cycleDay === 0) {
+    return longest === 0 ? "Check in to start your streak" : `Check in to start a fresh ${cycleLength}-day cycle`;
+  }
+  if (left === 1) return `Check in today for your ${cycleCoins} coins`;
+  if (run >= longest && longest > 1) return "This is your longest streak yet";
+  return "Check in today to keep it alive";
+}
+
 export function StreakChip() {
   const styles = useStyles(makeStyles);
   const { streak, checkIn, checkingIn, reward, dismissReward } = useWhisperStreak();
-  const [rewardOpen, setRewardOpen] = useState(false);
+  const { gate, prompt, signedIn } = useSignInGate();
+  const [open, setOpen] = useState(false);
 
+  const close = useCallback(() => setOpen(false), []);
+
+  /* The web closes the panel the moment the write lands so the reward dialog is
+     not stacked on top of it. A check-in that did not complete a cycle just
+     updates the card in place. */
   const handleCheckIn = useCallback(async () => {
     vibrate("tap");
     const earned = await checkIn();
-    if (earned) setRewardOpen(true);
+    if (earned) setOpen(false);
   }, [checkIn]);
 
-  if (!streak) return null;
+  /* Signed in, a chip with no streak yet means the read is still in flight (or
+     the migration isn't applied) — the web draws nothing in that window, and so
+     does this. Signed *out* is different: the native app can be sitting on a tab
+     with no session, and there the chip stays and answers the tap with the
+     sign-in prompt, because a daily-return affordance that silently disappears
+     is what makes the app feel broken rather than gated. */
+  if (!streak && signedIn) return null;
 
-  const lit = streak.cycleDay >= 3;
-  const pending = !streak.checkedInToday;
+  const cycleDay = streak?.cycleDay ?? 0;
+  const lit = cycleDay >= 3;
+  const pending = !(streak?.checkedInToday ?? false);
 
   return (
     <>
       <Pressable
-        onPress={() => void handleCheckIn()}
-        disabled={checkingIn || streak.checkedInToday}
-        style={styles.chip}
+        onPress={() => gate("To keep your daily streak", () => {
+          vibrate("tap");
+          setOpen((value) => !value);
+        })}
         accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
         accessibilityLabel={
-          streak.checkedInToday
-            ? `Checked in — ${streak.cycleDay} day streak`
-            : `Check in — day ${streak.cycleDay} of this cycle`
+          !streak
+            ? "Sign in to check in"
+            : pending
+              ? `Day ${streak.cycleDay} of ${streak.cycleLength}. Check in`
+              : `Day ${streak.cycleDay} of ${streak.cycleLength}. Show progress`
         }
+        style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
       >
         {pending ? <View style={styles.pendingDot} /> : null}
-        <Ionicons name="flame" size={15} color={lit ? COLORS.purple : COLORS.subtle} />
-        <Text style={styles.count}>{String(streak.cycleDay)}</Text>
-        <View style={[styles.checkWrap, streak.checkedInToday && styles.checkDone]}>
-          {streak.checkedInToday ? (
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-          ) : null}
-          {streak.checkedInToday ? (
-            <Text style={[styles.checkText, { color: COLORS.contrast }]}>Done</Text>
-          ) : (
-            <Text style={styles.checkText}>{checkingIn ? "…" : "Check in"}</Text>
-          )}
-        </View>
+        <Ionicons name="flame" size={17} color={lit ? "#fdba74" : "rgba(255,255,255,0.5)"} />
+        {streak ? <Text style={styles.chipDay}>{streak.cycleDay}</Text> : null}
+        <Text style={styles.chipLabel}>{pending ? "Check in" : "Day streak"}</Text>
       </Pressable>
 
-      <ConfirmSheet
-        visible={rewardOpen || Boolean(reward)}
-        title={`Cycle complete · +${reward?.coins ?? 0} coins`}
-        message={`Day ${streak.cycleDay} logged. You finished cycle ${reward?.cycle ?? ""} — the coins are already in your wallet.`}
-        confirmLabel="Nice"
-        onConfirm={() => {
-          setRewardOpen(false);
-          dismissReward();
-        }}
-        onCancel={() => {
-          setRewardOpen(false);
-          dismissReward();
-        }}
-      />
+      {streak ? (
+      <Sheet visible={open} onClose={close} title="Your daily streak" variant="center">
+        <View style={styles.card}>
+          <View style={styles.cardHead}>
+            <View style={[styles.flameTile, lit && styles.flameTileLit]}>
+              {lit ? (
+                <LinearGradient
+                  colors={["rgba(251, 146, 60, 0.28)", "rgba(236, 72, 153, 0.22)"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
+              <Ionicons name="flame" size={23} color={lit ? "#fdba74" : "rgba(255,255,255,0.4)"} />
+            </View>
+
+            <View style={styles.cardCopy}>
+              <View style={styles.dayRow}>
+                <Text style={styles.dayNumber} allowFontScaling={false}>{streak.cycleDay}</Text>
+                <Text style={styles.dayTotal}>
+                  / {streak.cycleLength} day{streak.cycleLength === 1 ? "" : "s"}
+                </Text>
+              </View>
+              <Text style={styles.subtitle}>{subtitleFor(streak)}</Text>
+            </View>
+
+            {streak.longest >= 3 ? (
+              <View style={styles.trophy}>
+                <Ionicons name="trophy" size={10} color="#fcd34d" />
+                <Text style={styles.trophyText} allowFontScaling={false}>{streak.longest}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* The cycle, one node per day: seven nodes say "four more taps", which
+              is the number that motivates the fifth. The last node is the payout,
+              so it carries the coin rather than being a dot that happens to be
+              last. */}
+          <View style={styles.nodes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {Array.from({ length: Math.max(1, streak.cycleLength) }, (_, index) => {
+              const day = index + 1;
+              const done = day <= streak.cycleDay;
+              const isPayout = day === streak.cycleLength;
+
+              if (isPayout) {
+                return (
+                  <View key={day} style={[styles.node, done ? styles.nodePayoutDone : styles.nodeEmpty]}>
+                    {done ? (
+                      <LinearGradient colors={PAYOUT_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                    ) : null}
+                    <Ionicons name="cash-outline" size={12} color={done ? COIN_INK : "rgba(255,255,255,0.4)"} />
+                  </View>
+                );
+              }
+              if (done) {
+                return (
+                  <View key={day} style={[styles.node, styles.nodeDone]}>
+                    <LinearGradient colors={STREAK_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                    <Ionicons name="checkmark" size={11} color="#ffffff" />
+                  </View>
+                );
+              }
+              return (
+                <View key={day} style={[styles.node, styles.nodeEmpty]}>
+                  <View style={styles.nodeDot} />
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Track plus a percentage-width fill. The dots say where the cycle is;
+              this one glides, and the glide is what reads as progress. */}
+          <View style={styles.meter}>
+            <View
+              style={[
+                styles.meterFill,
+                { width: `${Math.max(1.5, (streak.cycleDay / Math.max(1, streak.cycleLength)) * 100)}%` },
+              ]}
+            >
+              <LinearGradient colors={METER_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            </View>
+          </View>
+
+          <View style={styles.actionBlock}>
+            {streak.checkedInToday ? (
+              /* Not a disabled button. A greyed-out control invites a tap that
+                 does nothing; a settled confirmation says the work is done and
+                 the next move is tomorrow. */
+              <View style={styles.doneRow}>
+                <View style={styles.doneMark}>
+                  <Ionicons name="checkmark" size={10} color="#6ee7b7" />
+                </View>
+                <Text style={styles.doneText}>Checked in today</Text>
+              </View>
+            ) : (
+              <GradientButton label="Check in" icon="flame" size="sm" loading={checkingIn} onPress={() => void handleCheckIn()} />
+            )}
+            <Text style={styles.footnote}>
+              {streak.cycleCoins} coins every {streak.cycleLength} days
+            </Text>
+          </View>
+        </View>
+      </Sheet>
+      ) : null}
+
+      {streak ? (
+        <StreakRewardSheet
+          reward={reward}
+          cycleLength={streak.cycleLength}
+          onClose={dismissReward}
+        />
+      ) : null}
+
+      {prompt}
     </>
+  );
+}
+
+/* Eight coins on a ring. Fixed angles rather than random ones so the burst looks
+   composed instead of scattered, and renders identically every time — a
+   celebration that looks different on each payout reads as a glitch. */
+const BURST = Array.from({ length: 8 }, (_, index) => {
+  const angle = (index / 8) * Math.PI * 2 - Math.PI / 2;
+  return { x: Math.cos(angle) * 74, y: Math.sin(angle) * 74, delay: index * 28 };
+});
+
+function BurstCoin({ x, y, delay }: { x: number; y: number; delay: number }) {
+  const styles = useStyles(makeStyles);
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduced) {
+      progress.value = 0;
+      return;
+    }
+    progress.value = withDelay(delay + 120, withTiming(1, { duration: 850, easing: Easing.out(Easing.cubic) }));
+  }, [delay, progress, reduced]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: progress.value === 0 ? 0 : Math.max(0, 1 - Math.abs(progress.value - 0.55) * 2.6),
+    transform: [
+      { translateX: progress.value * x },
+      { translateY: progress.value * y },
+      { scale: 0.3 + progress.value * 0.7 },
+    ],
+  }));
+
+  return (
+    <Animated.View pointerEvents="none" style={[styles.burstCoin, style]}>
+      <LinearGradient colors={COIN_BURST} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <Ionicons name="cash-outline" size={11} color={COIN_INK} />
+    </Animated.View>
+  );
+}
+
+/**
+ * The seven-day payout celebration — the web's `StreakRewardDialog`.
+ *
+ * Shown once, on the check-in that completes a cycle, and only when the server
+ * confirmed the coins were credited: one burst, one number, and a button. The
+ * brief rules out animation that feels excessive, so it is dismissible in a
+ * single tap and gone.
+ */
+function StreakRewardSheet({
+  reward,
+  cycleLength,
+  onClose,
+}: {
+  reward: StreakReward | null;
+  cycleLength: number;
+  onClose: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const reduced = useReducedMotion();
+  const medallion = useSharedValue(0);
+
+  useEffect(() => {
+    medallion.value = reward ? withTiming(1, { duration: reduced ? 0 : 320, easing: Easing.out(Easing.cubic) }) : 0;
+  }, [medallion, reduced, reward]);
+
+  const medallionStyle = useAnimatedStyle(() => ({
+    opacity: medallion.value,
+    transform: [{ scale: 0.6 + medallion.value * 0.4 }],
+  }));
+
+  if (!reward) return null;
+
+  return (
+    <Sheet visible onClose={onClose} showClose={false} variant="center">
+      <View style={styles.reward}>
+        <View pointerEvents="none" style={styles.rewardWash}>
+          <LinearGradient
+            colors={["rgba(251, 191, 36, 0.22)", "rgba(251, 146, 60, 0.09)", "transparent"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+
+        <View style={styles.medallionWrap}>
+          {BURST.map((coin, index) => (
+            <BurstCoin key={index} x={coin.x} y={coin.y} delay={coin.delay} />
+          ))}
+          <Animated.View style={[styles.medallion, medallionStyle]}>
+            <LinearGradient colors={COIN_MEDALLION} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <Ionicons name="cash-outline" size={38} color={COIN_INK} />
+          </Animated.View>
+        </View>
+
+        <View style={styles.rewardEyebrow}>
+          <Ionicons name="flame" size={12} color="#fcd34d" />
+          <Text style={styles.rewardEyebrowText}>{cycleLength}-DAY STREAK COMPLETE</Text>
+        </View>
+
+        <Text style={styles.rewardCoins} allowFontScaling={false}>+{reward.coins}</Text>
+        <Text style={styles.rewardTitle}>
+          Whisper coin{reward.coins === 1 ? "" : "s"} credited
+        </Text>
+
+        <Text style={styles.rewardBody}>
+          {reward.coins} coin{reward.coins === 1 ? " is" : "s are"} already in your wallet. Your streak
+          starts over from day one — check in tomorrow to begin the next {cycleLength} days.
+        </Text>
+
+        {/* Only from the second cycle on. "Cycle 1 complete" tells a first-time
+            user nothing; "your 3rd week" is a real fact worth hearing. */}
+        {reward.cycle >= 2 ? (
+          <View style={styles.cycleChip}>
+            <Ionicons name="flame" size={11} color="#fdba74" />
+            <Text style={styles.cycleChipText}>{reward.cycle} cycles completed</Text>
+          </View>
+        ) : null}
+
+        <GradientButton label="Keep it going" size="md" onPress={onClose} style={styles.rewardCta} />
+      </View>
+    </Sheet>
   );
 }
 
@@ -84,34 +366,150 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      paddingLeft: 12,
-      paddingRight: 6,
-      paddingVertical: 6,
-      borderRadius: 999,
+      minHeight: 44,
+      paddingHorizontal: 10,
+      borderRadius: 16,
       borderWidth: 1,
-      borderColor: COLORS.border,
-      overflow: "hidden",
-      backgroundColor: COLORS.card,
+      borderColor: "rgba(255, 255, 255, 0.1)",
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
     },
+    pressed: { opacity: 0.85 },
     pendingDot: {
       position: "absolute",
-      top: 5,
-      right: 5,
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: GRADIENT_COLORS[0],
+      top: -1,
+      right: -1,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: "#fbbf24",
     },
-    count: { color: COLORS.text, fontSize: 13, fontWeight: "800", minWidth: 10, textAlign: "center" },
-    checkWrap: {
+    chipDay: { color: "#ffffff", fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    chipLabel: { color: "#ffffff", fontSize: 12, fontWeight: "600" },
+
+    card: { paddingHorizontal: 4, paddingBottom: 4 },
+    cardHead: { flexDirection: "row", alignItems: "center", gap: 14 },
+    flameTile: {
+      width: 48,
+      height: 48,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.1)",
+      backgroundColor: "rgba(255, 255, 255, 0.04)",
+    },
+    flameTileLit: { backgroundColor: "transparent" },
+    cardCopy: { flex: 1, minWidth: 0 },
+    dayRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+    dayNumber: { color: "#ffffff", fontSize: 24, fontWeight: "900", lineHeight: 26, fontVariant: ["tabular-nums"] },
+    dayTotal: { color: COLORS.textSoft, fontSize: 14, fontWeight: "700" },
+    subtitle: { marginTop: 4, color: COLORS.subtle, fontSize: 11.5, lineHeight: 16 },
+    trophy: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      alignSelf: "flex-start",
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
+    },
+    trophyText: { color: COLORS.textSoft, fontSize: 10.5, fontWeight: "700", fontVariant: ["tabular-nums"] },
+
+    nodes: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 16 },
+    node: {
+      flex: 1,
+      height: 24,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    nodeEmpty: { backgroundColor: "rgba(255, 255, 255, 0.05)" },
+    nodeDone: { backgroundColor: "transparent" },
+    nodePayoutDone: { backgroundColor: "transparent" },
+    nodeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "rgba(255, 255, 255, 0.3)" },
+
+    meter: {
+      marginTop: 10,
+      height: 4,
       borderRadius: 999,
       overflow: "hidden",
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.surfaceSolid,
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
     },
-    checkDone: { borderColor: "transparent" },
-    checkText: { color: COLORS.textSoft, fontSize: 11.5, fontWeight: "800" },
+    meterFill: { height: "100%", borderRadius: 999, overflow: "hidden" },
+
+    actionBlock: { marginTop: 14 },
+    doneRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 10,
+      borderRadius: 16,
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
+    },
+    doneMark: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(52, 211, 153, 0.2)",
+    },
+    doneText: { color: COLORS.textSoft, fontSize: 12.5, fontWeight: "700" },
+    footnote: { marginTop: 8, textAlign: "center", color: COLORS.subtle, fontSize: 10.5, lineHeight: 15 },
+
+    reward: { alignItems: "center", paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 },
+    rewardWash: {
+      position: "absolute",
+      top: -24,
+      left: -24,
+      right: -24,
+      height: 140,
+      overflow: "hidden",
+    },
+    medallionWrap: { width: 116, height: 116, alignItems: "center", justifyContent: "center" },
+    burstCoin: {
+      position: "absolute",
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    medallion: {
+      width: 80,
+      height: 80,
+      borderRadius: 26,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    rewardEyebrow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+    rewardEyebrowText: { color: "#fcd34d", fontSize: 11, fontWeight: "900", letterSpacing: 1.6 },
+    rewardCoins: { marginTop: 10, color: "#ffffff", fontSize: 34, fontWeight: "900", lineHeight: 36, fontVariant: ["tabular-nums"] },
+    rewardTitle: { marginTop: 4, color: "#ffffff", fontSize: 14, fontWeight: "700" },
+    rewardBody: {
+      marginTop: 10,
+      maxWidth: 260,
+      textAlign: "center",
+      color: COLORS.textSoft,
+      fontSize: 12.5,
+      lineHeight: 19,
+    },
+    cycleChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
+    },
+    cycleChipText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "700" },
+    rewardCta: { marginTop: 20 },
   });

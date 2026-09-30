@@ -59,6 +59,7 @@ import {
   whisperLink,
   whisperLinkLabel,
 } from "@/lib/profile";
+import { ROUTES } from "@/constants/routes";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
@@ -1498,6 +1499,25 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           subtitle="What you can do with this profile."
         >
           <View style={{ paddingBottom: 10 }}>
+            {/* The web's one click-to-sign-in surface, kept line for line: a
+                session-less reader gets this row *instead of* the action set,
+                because share/report/block all need an account to mean anything.
+                (`components/profile/ProfileOptionsSheet.tsx`, `blocked === null`
+                branch.) */}
+            {!viewerId ? (
+              <SheetRow
+                icon="person-add-outline"
+                label="Sign in"
+                detail="To add, report or block this user"
+                showChevron={false}
+                onPress={() => {
+                  setOptionsSheet(false);
+                  router.push(ROUTES.LOGIN);
+                }}
+              />
+            ) : null}
+            {viewerId ? (
+            <>
             <SheetRow
               icon="share-social-outline"
               label="Share profile"
@@ -1529,6 +1549,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
               showChevron={false}
               onPress={blockUserAction}
             />
+            </>
+            ) : null}
           </View>
         </Sheet>
       )}

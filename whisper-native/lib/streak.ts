@@ -14,10 +14,23 @@ import { useSession } from "./session";
  * When the migration behind the RPCs is not applied the read fails quietly and
  * the hook reports `streak: null`, which the UI treats as "hide the chip" —
  * never a fake zero.
+ *
+ * `cycleLength` and `cycleCoins` come from the same row the web reads: the
+ * server is the authority on both, so the card can draw the right number of
+ * nodes and name the payout without a second constant to drift out of step.
  */
+
+/** Mirrors the constants in whisper_check_in(). The server is authoritative —
+    these are the values used before the first response lands. */
+export const STREAK_CYCLE_DAYS = 7;
+export const STREAK_CYCLE_COINS = 4;
 
 export type WhisperStreak = {
   cycleDay: number;
+  /** Days per cycle, from the server. */
+  cycleLength: number;
+  /** Coins paid when a cycle completes, from the server. */
+  cycleCoins: number;
   run: number;
   longest: number;
   cyclesCompleted: number;
@@ -27,23 +40,28 @@ export type WhisperStreak = {
 export type StreakReward = { coins: number; cycle: number };
 
 type StreakRow = {
-  cycle_day: number;
-  run_length: number;
-  longest_run: number;
-  cycles_completed: number;
-  checked_in_today: boolean;
-  cycle_completed?: boolean;
-  awarded_coins?: number;
+  cycle_day: number | string | null;
+  cycle_length: number | string | null;
+  cycle_coins: number | string | null;
+  run_length: number | string | null;
+  longest_run: number | string | null;
+  cycles_completed: number | string | null;
+  checked_in_today: boolean | null;
+  cycle_completed?: boolean | null;
+  awarded_coins?: number | string | null;
 };
 
-function num(value: unknown): number {
+function num(value: unknown, fallback = 0): number {
+  if (value == null) return fallback;
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function toStreak(row: StreakRow): WhisperStreak {
   return {
     cycleDay: num(row.cycle_day),
+    cycleLength: num(row.cycle_length, STREAK_CYCLE_DAYS) || STREAK_CYCLE_DAYS,
+    cycleCoins: num(row.cycle_coins, STREAK_CYCLE_COINS) || STREAK_CYCLE_COINS,
     run: num(row.run_length),
     longest: num(row.longest_run),
     cyclesCompleted: num(row.cycles_completed),

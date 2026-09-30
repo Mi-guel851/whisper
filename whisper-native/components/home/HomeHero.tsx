@@ -1,119 +1,183 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
+import { useSignInGate } from "@/components/SignInPrompt";
+import { GhostMark } from "@/components/Logo";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { WordWall } from "@/components/WordWall";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Share, Text, View } from "react-native";
 
-import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { AccentText } from "@/components/GradientText";
 import { ROUTES } from "@/constants/routes";
-import { WordWall } from "@/components/WordWall";
-import { BLUR_METHOD } from "@/lib/blur";
+import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { useToast } from "@/lib/toast";
+import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { StreakChip } from "./StreakChip";
 
 /**
- * THE HERO — "Your little corner of Whisper", ported from the web's
- * `DashboardHero`: eyebrow + streak chip row, the greeting, and the two
- * actions (Open whispers → the whispers inbox, Share my link → the share
- * sheet for /u/{username}).
+ * THE WELCOME CARD — the web dashboard's hero, ported whole.
+ *
+ * Source: `components/dashboard/DashboardHero.tsx` +
+ * `components/DashboardHeader.tsx`'s .dashboard-welcome-card styles.
+ *
+ *   eyebrow    "YOUR LITTLE CORNER OF WHISPER", uppercase, letter-spaced
+ *   streak     the daily check-in chip, top-right, clear of the word wall
+ *   title      "Hey, {name} ✦" with the verified seal
+ *   copy       "Your inbox is open. Let the honest thoughts in."
+ *   actions    "Open whispers →" (brand ramp) and "Share my link" (bare)
+ *   backdrop   the drifting word wall (`.dashboard-hero`'s WordWall), inert,
+ *              behind the copy — it thins to fewer, smaller words on a phone
+ *              rather than disappearing
+ *
+ * The web greets a fixed demo profile; here the name is the signed-in display
+ * name and the two actions do real work: whispers opens the Whispers tab and
+ * "Share my link" opens the native share sheet with the user's own link.
  */
 export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
   const styles = useStyles(makeStyles);
-  const name = displayName || username || "friend";
+  const { showToast } = useToast();
+  const { gate, prompt } = useSignInGate();
+  const name = (displayName || username || "friend").split(/\s+/)[0];
 
   const share = async () => {
     if (!username) {
-      router.push(ROUTES.SETTINGS);
+      /* No username means no link to share — either the profile is still
+         loading, or nobody is signed in. Only the second case gets the prompt. */
+      gate("To share your whisper link", () => router.push(ROUTES.SETTINGS));
       return;
     }
     vibrate("tap");
-    const link = `https://whisper-anonymous.vercel.app/u/${username}`;
+    const link = `${apiBase()}/u/${username}`;
     try {
-      const { Share } = await import("react-native");
       await Share.share({ message: `Send me an anonymous whisper 👻 ${link}`, url: link });
     } catch {
-      /* dismissed */
+      showToast("Couldn't open sharing. Please try again.", { variant: "error" });
     }
   };
 
   return (
-    <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
-      <WordWall variant="home" />
+    <View style={styles.card}>
       <LinearGradient
-        colors={["#12082e", "#1a0a3e", "#12082e"]}
+        colors={["#170a2c", "#120722"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
+      <View style={[styles.orb, styles.orbTop]} pointerEvents="none">
+        <LinearGradient colors={["rgba(124, 58, 237, 0.38)", "transparent"]} style={StyleSheet.absoluteFill} />
+      </View>
+      <View style={[styles.orb, styles.orbBottom]} pointerEvents="none">
+        <LinearGradient colors={["rgba(219, 39, 119, 0.2)", "transparent"]} style={StyleSheet.absoluteFill} />
+      </View>
+
+      {/* The ambient word wall the web paints behind this card. Decorative only:
+          no pointer events, and every piece of foreground sits above it. */}
+      <View pointerEvents="none" style={styles.wall} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <WordWall variant="home" />
+      </View>
+
       <View style={styles.inner}>
         <View style={styles.topRow}>
-          <Text style={styles.eyebrow} numberOfLines={1}>YOUR LITTLE CORNER OF WHISPER</Text>
-          <Ionicons name="sparkles-outline" size={16} color="#a855f7" />
+          <Text style={styles.eyebrow}>YOUR LITTLE CORNER OF{"\n"}WHISPER</Text>
+          <StreakChip />
         </View>
-        <View style={styles.greetingRow}>
-          <Text style={styles.greeting} numberOfLines={1}>Hey, <AccentText style={styles.greeting}>{name.split(/\s+/)[0]}</AccentText> 💎</Text>
-          {verified ? <VerifiedBadge size={18} /> : null}
 
+        <View style={styles.titleRow}>
+          <Text style={styles.title} numberOfLines={1}>
+            Hey, {name} ✦
+          </Text>
+          {verified ? <VerifiedBadge size={18} /> : null}
         </View>
         <Text style={styles.sub}>Your inbox is open. Let the honest thoughts in.</Text>
 
         <View style={styles.actions}>
           <Pressable
-            style={styles.openBtn}
-            onPress={() => {
-              vibrate("tap");
-              router.push(ROUTES.WHISPERS);
-            }}
+            style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+            onPress={() =>
+              gate("To open your whispers", () => {
+                vibrate("tap");
+                router.push(ROUTES.WHISPERS);
+              })
+            }
             accessibilityRole="button"
             accessibilityLabel="Open whispers"
           >
-            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
-            <Ionicons name="mail-outline" size={15} color={COLORS.contrast} />
-            <Text style={styles.openText}>Open whispers</Text>
-            <Ionicons name="arrow-forward" size={14} color={COLORS.contrast} />
+            <LinearGradient
+              colors={GRADIENT_COLORS}
+              start={GRADIENT_START}
+              end={GRADIENT_END}
+              style={StyleSheet.absoluteFill}
+            />
+            <Ionicons name="mail-open-outline" size={16} color="#ffffff" />
+            <Text style={styles.primaryText}>Open whispers</Text>
+            <Ionicons name="arrow-forward" size={16} color="#ffffff" />
           </Pressable>
-          <Pressable style={styles.shareBtn} onPress={() => void share()} accessibilityRole="button" accessibilityLabel="Share my link">
-            <Ionicons name="share-social-outline" size={15} color={COLORS.textSoft} />
-            <Text style={styles.shareText}>Share my link</Text>
+
+          <Pressable
+            style={({ pressed }) => [styles.ghost, pressed && styles.pressed]}
+            onPress={() => void share()}
+            accessibilityRole="button"
+            accessibilityLabel="Share my link"
+          >
+            <Ionicons name="link-outline" size={16} color="#ffffff" />
+            <Text style={styles.ghostText}>Share my link</Text>
           </Pressable>
         </View>
       </View>
-    </BlurView>
+
+      {prompt}
+    </View>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
     card: {
-      borderRadius: 24,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: GLASS.card.border,
-      backgroundColor: "#12082e",
+      borderColor: "#3d1a6e",
+      borderRadius: 18,
+      backgroundColor: "#170a2c",
     },
-    inner: { padding: 18, gap: 6 },
-    topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 6 },
-    eyebrow: { color: COLORS.subtle, fontSize: 9.5, fontWeight: "900", letterSpacing: 1.4, flex: 1 },
-    greetingRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-    greeting: { color: COLORS.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.5, flexShrink: 1 },
-    sub: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
-    actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 14 },
-    openBtn: {
+    orb: { position: "absolute", width: 220, height: 220, borderRadius: 110, overflow: "hidden" },
+    orbTop: { top: -92, right: -72 },
+    orbBottom: { bottom: -108, left: -84 },
+    wall: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
+    inner: { padding: 18 },
+    topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+    eyebrow: {
+      flexShrink: 1,
+      color: "#a1a1aa",
+      fontSize: 10,
+      fontWeight: "700",
+      letterSpacing: 1.6,
+      lineHeight: 15,
+    },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 14 },
+    title: { flexShrink: 1, fontSize: 26, fontWeight: "800", letterSpacing: -0.8, color: "#ffffff" },
+    sub: { marginTop: 8, fontSize: 13, fontWeight: "400", lineHeight: 20, color: "#888888" },
+    actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 16 },
+    primary: {
+      minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
-      gap: 7,
-      height: 44,
-      paddingHorizontal: 12,
-      borderRadius: 999,
+      justifyContent: "center",
+      gap: 8,
+      paddingHorizontal: 16,
+      borderRadius: 14,
       overflow: "hidden",
     },
-    openText: { color: COLORS.contrast, fontSize: 12, fontWeight: "800" },
-    shareBtn: {
-      flexDirection: "row", alignItems: "center", gap: 6,
-      minHeight: 44, paddingHorizontal: 8, borderRadius: 999,
-      borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card,
+    primaryText: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
+    ghost: {
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingHorizontal: 6,
+      borderRadius: 10,
     },
-    shareText: { fontSize: 12, fontWeight: "700" },
+    ghostText: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
+    pressed: { opacity: 0.85 },
   });

@@ -1,36 +1,42 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { BlurView } from "expo-blur";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { BLUR_METHOD } from "@/lib/blur";
 import { compactCount } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
-import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { GLASS, useStyles } from "@/lib/theme";
 
 /**
- * AT A GLANCE — the three dashboard tiles, ported from the web's
- * `components/StatsRow.tsx` compact variant: Whispers (received), Link Views
- * (profile views), Post Views (feed impressions).
+ * AT A GLANCE — the dashboard's three stat tiles, ported from
+ * `components/StatsRow.tsx` (the `compact` variant the dashboard renders).
  *
- * The queries are the web's exact reads: head counts on `messages` and
- * `profile_views`, and a column sum on `public_feed_posts.view_count` — the
- * view_count column is denormalised onto the post by a trigger, so the sum is
- * the cheap part. Deltas follow the web's semantics: whispers "+N this week",
- * link views "+N today", post views "+N live now" (a post only lives 24h, so
- * how many are earning right now is the actionable number).
+ *   heading    "At a glance" lives in the section header, beside the
+ *              "Your activity ↗" link (see the home screen)
+ *   tile       edge-lit card, 14px radius, 14px padding
+ *   label      9px uppercase eyebrow with its own glyph
+ *   value      tabular, white, abbreviated
+ *   delta      "+N this week" / "+N today" / "+N posts live now", in the
+ *              theme's accent purple
+ *
+ * Each tile carries a jewel colour of its own, which is what the rim and the
+ * delta inherit: violet for whispers, cyan for link views, blue for post
+ * views. Edge lighting in the browser is a moving conic highlight; here it is
+ * the same palette painted flat, because the native audit keeps controls and
+ * cards free of animated shadow rasterisation.
+ *
+ * The numbers are real reads — the same queries `StatsRow` makes — and the
+ * deltas keep the web's own wording.
  */
+
+const TILES = [
+  { key: "whispers", label: "Whispers", icon: "chatbubble-outline", jewel: "#a855f7" },
+  { key: "link", label: "Link views", icon: "eye-outline", jewel: "#22d3ee" },
+  { key: "post", label: "Post views", icon: "stats-chart-outline", jewel: "#3b82f6" },
+] as const;
+
 export function GlanceStats({ userId }: { userId: string }) {
   const styles = useStyles(makeStyles);
   const [stats, setStats] = useState({ whispers: 0, week: 0, linkViews: 0, today: 0, postViews: 0, livePosts: 0 });
-  const alive = useRef(true);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,60 +74,57 @@ export function GlanceStats({ userId }: { userId: string }) {
     };
   }, [userId]);
 
-  const tiles = [
-    {
-      icon: "chatbubble-outline" as const,
-      label: "WHISPERS",
-      value: compactCount(stats.whispers),
-      delta: `+${stats.week} this week`,
-    },
-    {
-      icon: "eye-outline" as const,
-      label: "LINK VIEWS",
-      value: compactCount(stats.linkViews),
-      delta: `+${stats.today} today`,
-    },
-    {
-      icon: "stats-chart-outline" as const,
-      label: "POST VIEWS",
+  const values = {
+    whispers: { value: compactCount(stats.whispers), delta: `+${stats.week.toLocaleString()} this week` },
+    link: { value: compactCount(stats.linkViews), delta: `+${stats.today.toLocaleString()} today` },
+    post: {
       value: compactCount(stats.postViews),
-      delta: `+${stats.livePosts} ${stats.livePosts === 1 ? "post" : "posts"} live now`,
+      delta: `+${stats.livePosts.toLocaleString()} ${stats.livePosts === 1 ? "post live now" : "posts live now"}`,
     },
-  ];
+  } as const;
 
   return (
     <View style={styles.grid}>
-      {tiles.map((tile) => (
-        <BlurView key={tile.label} intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.tile}>
+      {TILES.map((tile) => {
+        const entry = values[tile.key];
+        return (
+          <View
+            key={tile.key}
+            style={[styles.tile, { borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.10)" : "rgba(22,23,44,0.10)" }]}
+          >
+            {/* The tile's jewel: a corner wash in the colour its label and delta
+                both read, so the three tiles stay distinguishable at a glance. */}
+            <View pointerEvents="none" style={[styles.wash, { backgroundColor: tile.jewel, opacity: GLASS.tint === "dark" ? 0.10 : 0.08 }]} />
 
-          <View style={styles.tileTop}>
-            <Ionicons name={tile.icon} size={12} color={COLORS.subtle} />
-            <Text style={styles.tileLabel} numberOfLines={1}>{tile.label}</Text>
+            <View style={styles.eyebrow}>
+              <Ionicons name={tile.icon} size={13} color={tile.jewel} />
+              <Text style={styles.label} numberOfLines={1}>{tile.label.toUpperCase()}</Text>
+            </View>
+
+            <Text allowFontScaling={false} style={styles.value} numberOfLines={1}>{entry.value}</Text>
+            <Text style={[styles.delta, { color: tile.jewel }]} numberOfLines={2}>{entry.delta}</Text>
           </View>
-          <Text allowFontScaling={false} style={styles.tileValue} numberOfLines={1}>{tile.value}</Text>
-          <Text style={styles.tileDelta} numberOfLines={1}>{tile.delta}</Text>
-        </BlurView>
-      ))}
+        );
+      })}
     </View>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    grid: { flexDirection: "row", gap: 10 },
+    grid: { flexDirection: "row", gap: 7 },
     tile: {
       flex: 1,
-      borderRadius: 20,
+      minWidth: 0,
       overflow: "hidden",
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: GLASS.card.border,
-      backgroundColor: GLASS.card.bg,
       padding: 12,
-      gap: 4,
-      minHeight: 86,
+      backgroundColor: "#13131f",
     },
-    tileTop: { flexDirection: "row", alignItems: "center", gap: 5 },
-    tileLabel: { color: COLORS.subtle, fontSize: 9.5, fontWeight: "800", letterSpacing: 0.8, flex: 1 },
-    tileValue: { color: COLORS.text, fontSize: 26, fontWeight: "900" },
-    tileDelta: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700" },
+    wash: { position: "absolute", top: -30, right: -30, width: 90, height: 90, borderRadius: 45 },
+    eyebrow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    label: { flexShrink: 1, fontSize: 9, fontWeight: "700", letterSpacing: 0.9, color: "#a1a1aa" },
+    value: { marginTop: 8, fontSize: 24, fontWeight: "800", letterSpacing: -0.6, color: "#ffffff", fontVariant: ["tabular-nums"] },
+    delta: { marginTop: 5, fontSize: 11, fontWeight: "600", lineHeight: 15 },
   });
