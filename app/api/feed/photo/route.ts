@@ -74,8 +74,13 @@ async function readImageBytes(
 export async function GET(req: NextRequest) {
   try {
     const postId = req.nextUrl.searchParams.get("post");
+    const rawIndex = req.nextUrl.searchParams.get("index");
+    const photoIndex = rawIndex === null ? 0 : Number(rawIndex);
     if (!postId) {
       return NextResponse.json({ error: "Missing post" }, { status: 400 });
+    }
+    if (!Number.isInteger(photoIndex) || photoIndex < 0 || photoIndex > 3) {
+      return NextResponse.json({ error: "Invalid photo index" }, { status: 400 });
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -110,12 +115,32 @@ export async function GET(req: NextRequest) {
       console.error("[feed/photo] lookup failed:", postError.message);
       return NextResponse.json({ error: "Server error" }, { status: 500 });
     }
-    if (!post?.image_path) {
+    if (!post) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
     if (post.is_view_once !== false) {
       return NextResponse.json({ error: "No public photo" }, { status: 404 });
     }
+
+    let imagePath: string | null = photoIndex === 0 ? post.image_path : null;
+    if (photoIndex > 0) {
+      const { data: extra, error: extraError } = await supabaseAdmin
+        .from("public_feed_post_photos")
+        .select("image_path")
+        .eq("post_id", postId)
+        .eq("image_index", photoIndex)
+        .maybeSingle();
+      if (extraError) {
+        if (isMissingColumnError(extraError) || extraError.code === "42P01" || extraError.code === "PGRST205") {
+          return NextResponse.json({ error: "No public photo" }, { status: 404 });
+        }
+        console.error("[feed/photo] extra photo lookup failed:", extraError.message);
+        return NextResponse.json({ error: "Server error" }, { status: 500 });
+      }
+      imagePath = extra?.image_path ?? null;
+    }
+    if (!imagePath) return NextResponse.json({ error: "Post not found" }, { status: 404 });
+
     if (new Date(post.expires_at).getTime() <= Date.now()) {
       return NextResponse.json({ error: "This whisper has expired" }, { status: 410 });
     }
@@ -147,7 +172,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const image = await readImageBytes(supabaseAdmin, post.image_path);
+    const image = await readImageBytes(supabaseAdmin, imagePath);
     if (!image) {
       return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
     }

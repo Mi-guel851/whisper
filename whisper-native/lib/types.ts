@@ -28,6 +28,8 @@ export type FeedPost = {
   topic?: string | null;
   has_image?: boolean | null;
   image_preview?: string | null;
+  /** Blurred previews for additional verified-user photos; full bytes stay behind the guarded route. */
+  additional_image_previews?: string[];
   /**
    * The photo's chosen mode. Sent only by a deployment whose
    * `public_feed_posts` carries the photo-mode migration (see

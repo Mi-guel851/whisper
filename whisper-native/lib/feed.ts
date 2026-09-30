@@ -53,11 +53,33 @@ async function withAuthorIdentity(rows: FeedPost[]): Promise<FeedPost[]> {
     if (!error) for (const profile of data ?? []) profiles.set(profile.id, profile);
   }
 
+  const galleryPostIds = rows
+    .filter((row) => row.has_image === true && row.photo_view_once === false)
+    .map((row) => row.id);
+  const galleryByPost = new Map<string, Array<{ index: number; preview: string }>>();
+  if (galleryPostIds.length) {
+    const { data: photoRows, error: photoError } = await supabase
+      .from("public_feed_post_photos")
+      .select("post_id,image_index,image_preview")
+      .in("post_id", galleryPostIds);
+    if (!photoError) {
+      for (const photo of photoRows ?? []) {
+        const photos = galleryByPost.get(photo.post_id) ?? [];
+        photos.push({ index: Number(photo.image_index), preview: photo.image_preview });
+        galleryByPost.set(photo.post_id, photos);
+      }
+    }
+  }
+
   return rows.map((row) => {
     const isAnonymous = modes.get(row.id) ?? row.is_anonymous ?? true;
     const profile = isAnonymous ? null : profiles.get(row.author_id);
+    const additional = (galleryByPost.get(row.id) ?? [])
+      .sort((left, right) => left.index - right.index)
+      .map((photo) => photo.preview);
     return {
       ...row,
+      ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
       author_display_name: isAnonymous ? null : profile?.display_name ?? row.author_display_name ?? null,
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
@@ -432,6 +454,8 @@ export type CreatePostInput = {
   pollOptions?: string[] | null;
   imageUrl?: string | null;
   imagePreview?: string | null;
+  imageUrls?: string[];
+  imagePreviews?: string[];
   /**
    * Whether the attached photo should be a view-once whisper.
    *
@@ -487,8 +511,10 @@ export async function createFeedPost(
     body: JSON.stringify({
       message: input.body,
       topic: input.topic ?? null,
-      imagePath: input.imageUrl ?? null,
-      imagePreview: input.imagePreview ?? null,
+      imagePath: input.imageUrl ?? input.imageUrls?.[0] ?? null,
+      imagePreview: input.imagePreview ?? input.imagePreviews?.[0] ?? null,
+      imagePaths: input.imageUrls ?? (input.imageUrl ? [input.imageUrl] : []),
+      imagePreviews: input.imagePreviews ?? (input.imagePreview ? [input.imagePreview] : []),
       ...(input.isViewOnce === undefined ? {} : { isViewOnce: input.isViewOnce }),
       pollOptions: input.pollOptions ?? null,
       parentPostId: input.parentPostId ?? null,
@@ -535,8 +561,10 @@ export function apiBase(): string {
  * address), and caches hard. It carries no author identity, which is what lets
  * the same address be shared, previewed and opened without spending anything.
  */
-export function publicFeedPhotoUrl(postId: string): string {
-  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}`;
+export function publicFeedPhotoUrl(postId: string, photoIndex = 0): string {
+  const index = Math.max(0, Math.floor(photoIndex));
+  const extra = index > 0 ? `&index=${index}` : "";
+  return `${apiBase()}/api/feed/photo?post=${encodeURIComponent(postId)}${extra}`;
 }
 
 /* ---------------------------------------------------------------------------

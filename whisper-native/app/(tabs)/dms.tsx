@@ -37,6 +37,7 @@ import { vibrate } from "@/lib/haptics";
 import { popupScrim } from "@/lib/blur";
 import { useAnonName } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
+import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
@@ -126,6 +127,7 @@ export default function Dms() {
   const [menuPoint, setMenuPoint] = useState<MenuAnchor | null>(null);
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
+  const inboxSnapshotRef = useRef<InboxCache>({ rows: [], previews: {}, unread: {}, locked: [], friendIds: [] });
   const {
     pinned,
     forcedUnread,
@@ -142,6 +144,13 @@ export default function Dms() {
      the chip in the header says why, and the next reconnect re-runs this. */
   const inboxKey = userId ? cacheKey("inbox", userId) : null;
   useCacheHydrate<InboxCache>(inboxKey, (saved) => {
+    inboxSnapshotRef.current = {
+      rows: saved.rows ?? [],
+      previews: saved.previews ?? {},
+      unread: saved.unread ?? {},
+      locked: saved.locked ?? [],
+      friendIds: saved.friendIds ?? [],
+    };
     if (saved.rows.length > 0) setRows(saved.rows);
     setPreviews(saved.previews ?? {});
     setUnread(saved.unread ?? {});
@@ -190,15 +199,14 @@ export default function Dms() {
         gated.add(conversation.id);
       }
       setLocked(gated);
-      if (inboxKey) {
-        void writeCache<InboxCache>(inboxKey, {
-          rows: conversations,
-          previews: previewMap,
-          unread: unreadMap,
-          locked: [...gated],
-          friendIds: roster,
-        });
-      }
+      inboxSnapshotRef.current = {
+        rows: conversations,
+        previews: previewMap,
+        unread: unreadMap,
+        locked: [...gated],
+        friendIds: roster,
+      };
+      if (inboxKey) void writeCache<InboxCache>(inboxKey, inboxSnapshotRef.current);
     } catch (error) {
       /* A transport failure is not an error state for this screen any more:
          the cached rows are already on screen and the header chip explains the
@@ -211,7 +219,7 @@ export default function Dms() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [showToast, userId]);
+  }, [inboxKey, showToast, userId]);
 
   useEffect(() => {
     void load();
@@ -225,6 +233,75 @@ export default function Dms() {
       void load();
     }, [load])
   );
+
+  /* Keep the event handler's snapshot aligned with local actions such as
+     opening a chat (which clears its unread count) and pinning/unpinning. */
+  useEffect(() => {
+    inboxSnapshotRef.current = {
+      ...inboxSnapshotRef.current,
+      rows,
+      previews,
+      unread,
+      locked: [...locked],
+      friendIds,
+    };
+  }, [friendIds, locked, previews, rows, unread]);
+
+  /* A new message reconciles the visible inbox immediately; waiting for a tab
+     focus or a pull-to-refresh made the latest chat look stale. */
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(subscriptionTopic(`inbox-messages-${userId}`))
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "direct_messages" },
+        (payload) => {
+          const message = payload.new as DirectMessage;
+          const snapshot = inboxSnapshotRef.current;
+          const conversation = snapshot.rows.find((row) => row.id === message.conversation_id);
+          if (!conversation) {
+            void load();
+            return;
+          }
+          if (snapshot.previews[message.conversation_id]?.id === message.id) return;
+
+          const nextRows = snapshot.rows.map((row) => row.id === message.conversation_id
+            ? {
+                ...row,
+                last_message_at: message.created_at,
+                latest_message_at: message.created_at,
+                last_message_sender_id: message.sender_id,
+                latest_message_sender_id: message.sender_id,
+              }
+            : row
+          ).sort((left, right) => Date.parse(right.latest_message_at ?? right.last_message_at ?? "") - Date.parse(left.latest_message_at ?? left.last_message_at ?? ""));
+          const nextPreviews = { ...snapshot.previews, [message.conversation_id]: message };
+          const nextUnread = message.sender_id === userId
+            ? snapshot.unread
+            : { ...snapshot.unread, [message.conversation_id]: (snapshot.unread[message.conversation_id] ?? 0) + 1 };
+          const nextSnapshot = { ...snapshot, rows: nextRows, previews: nextPreviews, unread: nextUnread };
+          inboxSnapshotRef.current = nextSnapshot;
+          setRows(nextRows);
+          setPreviews(nextPreviews);
+          setUnread(nextUnread);
+          if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "direct_messages" },
+        (payload) => {
+          const message = payload.new as DirectMessage;
+          if (message.read_at || message.delivered_at) void load();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [inboxKey, load, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -263,7 +340,7 @@ export default function Dms() {
         void load();
         void refreshBadges(userId);
       }
-    }, [userId])
+    }, [load, userId])
   );
 
   const filtered = search.trim()

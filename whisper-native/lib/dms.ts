@@ -210,6 +210,13 @@ export async function fetchMessages(
   const { data, error } = await query;
   if (error) {
     console.warn("[dms] message fetch failed:", error.message);
+    /* `fetchMessages` is the chat's refresh path as well as its cold-load
+       path. Returning [] here made a failed refresh erase the transcript that
+       had just been hydrated from disk. Keep the last saved page readable. */
+    if (!before) {
+      const saved = await readCache<DirectMessage[]>(`transcript:${conversationId}`);
+      if (saved?.data?.length) return saved.data.slice(-limit);
+    }
     return [];
   }
 

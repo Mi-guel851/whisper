@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { spring, tween } from "@/lib/motion";
 
 /**
@@ -34,9 +34,19 @@ type FeedPhotoViewerProps = {
    * which is the one that is only wrong in the harmless direction.
    */
   viewOnce?: boolean;
+  photoIndex?: number;
+  photoCount?: number;
+  onNavigate?: (direction: -1 | 1) => void;
 };
 
-export default function FeedPhotoViewer({ src, onClose, viewOnce = true }: FeedPhotoViewerProps) {
+export default function FeedPhotoViewer({
+  src,
+  onClose,
+  viewOnce = true,
+  photoIndex = 0,
+  photoCount = 1,
+  onNavigate,
+}: FeedPhotoViewerProps) {
   const open = Boolean(src);
 
   useEffect(() => {
@@ -46,6 +56,12 @@ export default function FeedPhotoViewer({ src, onClose, viewOnce = true }: FeedP
       if (event.key === "Escape") {
         event.stopPropagation();
         onClose();
+      } else if (!viewOnce && photoCount > 1 && onNavigate && event.key === "ArrowLeft") {
+        event.stopPropagation();
+        onNavigate(-1);
+      } else if (!viewOnce && photoCount > 1 && onNavigate && event.key === "ArrowRight") {
+        event.stopPropagation();
+        onNavigate(1);
       }
     };
 
@@ -57,7 +73,7 @@ export default function FeedPhotoViewer({ src, onClose, viewOnce = true }: FeedP
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [open, onClose]);
+  }, [onClose, onNavigate, open, photoCount, viewOnce]);
 
   if (typeof document === "undefined") return null;
 
@@ -95,6 +111,18 @@ export default function FeedPhotoViewer({ src, onClose, viewOnce = true }: FeedP
             onClick={(event) => event.stopPropagation()}
             draggable={false}
           />
+
+          {!viewOnce && photoCount > 1 && onNavigate ? (
+            <>
+              <button type="button" className="feed-photo-viewer-page feed-photo-viewer-prev" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); onNavigate(-1); }}>
+                <ChevronLeft size={23} aria-hidden />
+              </button>
+              <button type="button" className="feed-photo-viewer-page feed-photo-viewer-next" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); onNavigate(1); }}>
+                <ChevronRight size={23} aria-hidden />
+              </button>
+              <span className="feed-photo-viewer-count" aria-live="polite">{photoIndex + 1} / {photoCount}</span>
+            </>
+          ) : null}
 
           <button
             type="button"

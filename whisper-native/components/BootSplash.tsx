@@ -91,6 +91,7 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const [artFailed, setArtFailed] = useState(false);
   const [landed, setLanded] = useState(false);
   const announced = useRef(false);
+  const nativeSplashHidden = useRef(false);
   const completed = useRef(false);
 
   const progress = useSharedValue(0);
@@ -103,7 +104,19 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const art = containArtwork(width, height, SPLASH_ART.width, SPLASH_ART.height);
   const dash = imageRegion(art, SPLASH_DASH);
 
+  const hideNativeSplash = () => {
+    if (nativeSplashHidden.current) return;
+    nativeSplashHidden.current = true;
+    void SplashScreen.hideAsync().catch(() => {});
+  };
+
   const announce = () => {
+    /* Keep the platform splash covering the first JS frame until the full-size
+       launch artwork (or its fallback) has decoded behind it. Android 12 can
+       only show a centered icon natively, so its configured image is
+       intentionally transparent; this handoff prevents a dark blank flash
+       between that frame and the real full-screen loading splash. */
+    hideNativeSplash();
     if (announced.current) return;
     announced.current = true;
     void Promise.resolve()
@@ -111,17 +124,6 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
       .catch(() => {})
       .then(() => setLanded(true));
   };
-
-  /* The OS splash hands over here and nowhere else. `app/_layout.tsx` calls
-     `preventAutoHideAsync` at import; if this view is on screen, the JS launch
-     surface has painted, so the native image can go. Hiding it any earlier is a
-     white flash; never hiding it is a splash that covers a running app. */
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      void SplashScreen.hideAsync().catch(() => {});
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   /* The sequence. One timing for the bar, one for the bloom — no chained
      setTimeouts, no JS in the loop. */

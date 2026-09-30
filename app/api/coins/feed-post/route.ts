@@ -47,6 +47,7 @@ const TOPICS = new Set([
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_CHARS = 60;
 const MAX_PREVIEW_CHARS = 4000;
+const MAX_FEED_PHOTOS = 4;
 
 /** Character limits. Verification is verified server-side; the 280 limit for
  *  everyone else is a hard rule, not a placeholder. */
@@ -183,25 +184,50 @@ export async function POST(req: NextRequest) {
      * intact, because publishing a photo as ordinary when it is stored as
      * view-once is the one outcome that would break the author's promise.
      */
-    const wantsViewOnce =
+    const requestedViewOnce =
       body?.isViewOnce === true ? true : body?.isViewOnce === false ? false : null;
+    const rawImagePaths = Array.isArray(body?.imagePaths) ? body.imagePaths : null;
+    const rawImagePreviews = Array.isArray(body?.imagePreviews) ? body.imagePreviews : null;
+    const legacyImagePath = typeof body?.imagePath === "string" && body.imagePath ? body.imagePath : null;
+    const legacyImagePreview = typeof body?.imagePreview === "string" && body.imagePreview ? body.imagePreview : null;
 
-    const imagePath = typeof body?.imagePath === "string" && body.imagePath ? body.imagePath : null;
-    const imagePreview =
-      typeof body?.imagePreview === "string" && body.imagePreview ? body.imagePreview : null;
+    const imagePaths = rawImagePaths
+      ? rawImagePaths.filter((path: unknown): path is string => typeof path === "string" && Boolean(path.trim()))
+      : legacyImagePath ? [legacyImagePath] : [];
+    const imagePreviews = rawImagePreviews
+      ? rawImagePreviews.filter((preview: unknown): preview is string => typeof preview === "string" && Boolean(preview.trim()))
+      : legacyImagePreview ? [legacyImagePreview] : [];
+    const imagePath = imagePaths[0] ?? null;
+    const imagePreview = imagePreviews[0] ?? null;
 
+    if (rawImagePaths && rawImagePaths.some((path: unknown) => typeof path !== "string" || !path.trim())) {
+      return NextResponse.json({ error: "One of those photos couldn't be prepared." }, { status: 400 });
+    }
+    if (rawImagePreviews && rawImagePreviews.some((preview: unknown) => typeof preview !== "string" || !preview.trim())) {
+      return NextResponse.json({ error: "One of those photo previews couldn't be prepared." }, { status: 400 });
+    }
+    if (imagePaths.length > MAX_FEED_PHOTOS) {
+      return NextResponse.json({ error: `Choose up to ${MAX_FEED_PHOTOS} photos per post.` }, { status: 400 });
+    }
+    if (imagePaths.length !== imagePreviews.length) {
+      return NextResponse.json({ error: "Each photo needs a preview. Please pick them again." }, { status: 400 });
+    }
+    if (imagePreviews.some((preview) => preview.length > MAX_PREVIEW_CHARS)) {
+      return NextResponse.json({ error: "One of those photo previews is too large." }, { status: 400 });
+    }
     if (imagePath && !imagePreview) {
-      return NextResponse.json(
-        { error: "That photo couldn't be prepared. Please pick it again." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "That photo couldn't be prepared. Please pick it again." }, { status: 400 });
     }
-    if (imagePreview && imagePreview.length > MAX_PREVIEW_CHARS) {
-      return NextResponse.json({ error: "That photo preview is too large." }, { status: 400 });
-    }
-    if (wantsViewOnce !== null && !imagePath) {
+    if (requestedViewOnce !== null && !imagePath) {
       return NextResponse.json({ error: "Attach a photo first." }, { status: 400 });
     }
+    if (imagePaths.length > 1 && (isReply || requestedViewOnce === true)) {
+      return NextResponse.json({ error: "Multiple photos are available on normal posts only." }, { status: 400 });
+    }
+    /* A multi-photo gallery is ordinary by definition. Do not let an omitted
+       mode from an older/tampered client fall through to the table's view-once
+       default. */
+    const wantsViewOnce = imagePaths.length > 1 ? false : requestedViewOnce;
 
     const rawPollOptions = Array.isArray(body?.pollOptions) ? body.pollOptions : null;
     let pollOptions: string[] | null = null;
@@ -326,6 +352,12 @@ export async function POST(req: NextRequest) {
     );
 
     const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
+    if (imagePaths.length > 1 && !authorVerified) {
+      return NextResponse.json(
+        { error: "A verified badge is required to post multiple photos." },
+        { status: 403 }
+      );
+    }
     if (text.length > limit) {
       return NextResponse.json(
         {
@@ -366,17 +398,17 @@ export async function POST(req: NextRequest) {
     /* ------------------------------------------------------------------
        Photo ownership + existence
        ------------------------------------------------------------------ */
-    if (imagePath) {
-      const publicId = cloudinaryPublicId(imagePath);
+    for (const path of imagePaths) {
+      const publicId = cloudinaryPublicId(path);
       const expectedFolder = `${CLOUDINARY_FOLDERS.feedPhotos}/${user.id}/`;
 
       if (!publicId || !publicId.startsWith(expectedFolder) || publicId === expectedFolder) {
-        return NextResponse.json({ error: "That photo isn't yours." }, { status: 403 });
+        return NextResponse.json({ error: "One of those photos isn't yours." }, { status: 403 });
       }
 
-      if (!(await cloudinaryImageExists(imagePath))) {
+      if (!(await cloudinaryImageExists(path))) {
         return NextResponse.json(
-          { error: "That photo didn't finish uploading. Try again." },
+          { error: "One of those photos didn't finish uploading. Try again." },
           { status: 400 }
         );
       }
@@ -579,12 +611,10 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (imagePath) {
-        const cleanup = await destroyCloudinaryUrl(imagePath);
-        if (!cleanup.ok) {
-          console.error("[coins/feed-post] orphan photo cleanup failed:", cleanup.reason);
-        }
-      }
+      await Promise.all(imagePaths.map(async (path) => {
+        const cleanup = await destroyCloudinaryUrl(path);
+        if (!cleanup.ok) console.error("[coins/feed-post] orphan photo cleanup failed:", cleanup.reason);
+      }));
 
       if (photoModeUnsupported) {
         return NextResponse.json(
@@ -621,6 +651,64 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let savedAdditionalPreviews: string[] = [];
+    let galleryWarning: string | null = null;
+    if (imagePaths.length > 1) {
+      const postId = (createdPost as { id?: string }).id;
+      const extraRows = imagePaths.slice(1).map((path, index) => ({
+        post_id: postId,
+        image_index: index + 1,
+        image_path: path,
+        image_preview: imagePreviews[index + 1],
+      }));
+      const { error: galleryError } = await supabaseAdmin
+        .from("public_feed_post_photos")
+        .insert(extraRows);
+
+      if (!galleryError) {
+        savedAdditionalPreviews = imagePreviews.slice(1);
+      } else {
+        postFailure = galleryError.message;
+        const { error: rollbackError } = await supabaseAdmin
+          .from("public_feed_posts")
+          .delete()
+          .eq("id", postId);
+
+        if (!rollbackError) {
+          const refunded = await refund(`additional photo insert failed: ${galleryError.message}`);
+          await Promise.all(imagePaths.map(async (path) => {
+            const cleanup = await destroyCloudinaryUrl(path);
+            if (!cleanup.ok) console.error("[coins/feed-post] gallery rollback cleanup failed:", cleanup.reason);
+          }));
+          if (!refunded) {
+            return NextResponse.json(
+              { error: "Posting failed and the refund could not be confirmed. Please contact support before retrying." },
+              { status: 500 }
+            );
+          }
+          const missingGallerySchema = galleryError.code === "42P01" || galleryError.code === "PGRST205" || /relation .*public_feed_post_photos.* does not exist|could not find the table/i.test(galleryError.message);
+          return NextResponse.json(
+            {
+              error: missingGallerySchema
+                ? "Multi-photo posts aren't available on this server yet. You have not been charged."
+                : "Couldn't save all of those photos. You have not been charged.",
+            },
+            { status: missingGallerySchema ? 503 : 500 }
+          );
+        }
+
+        /* Extremely rare service-role rollback failure: preserve the live root
+           photo and its charge rather than returning an error that would make the
+           client delete a file the published row still points to. */
+        console.error("[coins/feed-post] gallery rollback failed:", rollbackError.message);
+        await Promise.all(imagePaths.slice(1).map(async (path) => {
+          const cleanup = await destroyCloudinaryUrl(path);
+          if (!cleanup.ok) console.error("[coins/feed-post] extra photo cleanup failed:", cleanup.reason);
+        }));
+        galleryWarning = "The post was published with its first photo; the extra photos couldn't be added.";
+      }
+    }
+
     /* Post landed: close the moderation loop with the real content id. A
        review-level verdict publishes but leaves a flag for human eyes. */
     await logModeration(supabaseAdmin, {
@@ -648,6 +736,7 @@ export async function POST(req: NextRequest) {
          answer is knowable without a round trip and identical on both
          databases. */
       ...(imagePath ? { photo_view_once: wantsViewOnce ?? true } : {}),
+      ...(savedAdditionalPreviews.length ? { additional_image_previews: savedAdditionalPreviews } : {}),
       is_anonymous: isAnonymous,
       ...(isAnonymous ? {} : {
         author_display_name: authorProfile?.display_name ?? null,
@@ -660,6 +749,7 @@ export async function POST(req: NextRequest) {
       success: true,
       charged: cost,
       ...(cost > 0 ? { balance: balanceAfter } : {}),
+      ...(galleryWarning ? { warning: galleryWarning } : {}),
       post,
     });
   } catch (err) {

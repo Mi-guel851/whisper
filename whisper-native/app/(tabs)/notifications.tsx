@@ -108,6 +108,7 @@ export default function Notifications() {
   const insets = useSafeAreaInsets();
   const { userId } = useSession();
   const { showToast } = useToast();
+  const activityKey = userId ? cacheKey("activity", userId) : null;
 
   const [whispers, setWhispers] = useState<Whisper[]>([]);
   const [alerts, setAlerts] = useState<NotificationRow[]>([]);
@@ -143,6 +144,7 @@ export default function Notifications() {
   const alertsRef = React.useRef<NotificationRow[]>([]);
   const unlocksRef = React.useRef<string[]>([]);
   const hintsRef = React.useRef<WhisperHint[]>([]);
+  const activityCacheRef = React.useRef<ActivityCache>({ whispers: [], alerts: [], hintUnlocks: [], hints: [] });
   const loadedRef = React.useRef(false);
 
   const setAlertsTracked = useCallback((rows: NotificationRow[]) => {
@@ -158,20 +160,32 @@ export default function Notifications() {
     setHints(rows);
   }, []);
   /** Read-state changes go through the ref too, so a later fallback write is not stale. */
+  const setAlertsAndCache = useCallback((rows: NotificationRow[]) => {
+    alertsRef.current = rows;
+    setAlerts(rows);
+    activityCacheRef.current = { ...activityCacheRef.current, alerts: rows };
+    if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
+  }, [activityKey]);
+
+  /** Read-state changes and realtime rows share one ref/cache reconciliation path. */
   const patchAlerts = useCallback((patch: (row: NotificationRow) => NotificationRow) => {
-    alertsRef.current = alertsRef.current.map(patch);
-    setAlerts(alertsRef.current);
-  }, []);
+    setAlertsAndCache(alertsRef.current.map(patch));
+  }, [setAlertsAndCache]);
 
   /* OFFLINE-FIRST. Whispers, alerts and the hint-unlock set all hydrate from
      the last successful read, so the Activity page is readable with no signal;
      the refresh then updates it in place, and a transport failure leaves the
      cached rows alone instead of replacing them with an error card. */
-  const activityKey = userId ? cacheKey("activity", userId) : null;
   useCacheHydrate<ActivityCache>(activityKey, (saved) => {
     /* The read resolves asynchronously, so on a fast connection the network can
        land first — and the cache must never then overwrite it with older rows. */
     if (loadedRef.current) return;
+    activityCacheRef.current = {
+      whispers: saved.whispers ?? [],
+      alerts: saved.alerts ?? [],
+      hintUnlocks: saved.hintUnlocks ?? [],
+      hints: saved.hints ?? [],
+    };
     if (saved.whispers?.length) setWhispers(saved.whispers);
     if (saved.alerts?.length) setAlertsTracked(saved.alerts);
     if (saved.hintUnlocks?.length) setUnlocksTracked(saved.hintUnlocks);
@@ -214,14 +228,13 @@ export default function Notifications() {
         setHintsTracked(hintRows);
       }
 
-      if (activityKey) {
-        void writeCache<ActivityCache>(activityKey, {
-          whispers: nextWhispers,
-          alerts: alertRows ?? alertsRef.current,
-          hintUnlocks: unlockList,
-          hints: hintRows,
-        });
-      }
+      activityCacheRef.current = {
+        whispers: nextWhispers,
+        alerts: alertRows ?? alertsRef.current,
+        hintUnlocks: unlockList,
+        hints: hintRows,
+      };
+      if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
     } catch (cause) {
       /* With rows on screen, a dead radio is a chip in the header — not an
          error page over content the user can still read. */
@@ -253,7 +266,11 @@ export default function Notifications() {
         { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
         (payload) => {
           const incoming = payload.new as Whisper;
-          setWhispers((current) => (current.some((item) => item.id === incoming.id) ? current : [incoming, ...current]));
+          const current = activityCacheRef.current.whispers;
+          const next = current.some((item) => item.id === incoming.id) ? current : [incoming, ...current];
+          activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
+          setWhispers(next);
+          if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
         }
       )
       .on(
@@ -261,7 +278,12 @@ export default function Notifications() {
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload) => {
           const incoming = payload.new as NotificationRow;
-          setAlerts((current) => (current.some((item) => item.id === incoming.id) ? current : [incoming, ...current]));
+          const current = alertsRef.current;
+          const next = current.some((item) => item.id === incoming.id)
+            ? current.map((item) => item.id === incoming.id ? incoming : item)
+            : [incoming, ...current];
+          next.sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+          setAlertsAndCache(next);
         }
       )
       .on(
@@ -269,13 +291,13 @@ export default function Notifications() {
         { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload) => {
           const updated = payload.new as NotificationRow;
-          setAlerts((current) => {
-            const existingIndex = current.findIndex((item) => item.id === updated.id);
-            if (existingIndex < 0) return [updated, ...current];
-            const next = current.slice();
-            next[existingIndex] = updated;
-            return next;
-          });
+          const current = alertsRef.current;
+          const found = current.some((item) => item.id === updated.id);
+          const next = found
+            ? current.map((item) => item.id === updated.id ? updated : item)
+            : [updated, ...current];
+          next.sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+          setAlertsAndCache(next);
         }
       )
       .subscribe();
@@ -283,7 +305,7 @@ export default function Notifications() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [userId]);
+  }, [activityKey, setAlertsAndCache, userId]);
 
   useFocusEffect(
     useCallback(() => {

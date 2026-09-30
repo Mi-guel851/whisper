@@ -20,9 +20,11 @@ npm install
 npx expo start --clear
 ```
 
-**Google Sign-In does not work in Expo Go.** Expo Go does not contain the
-`RNGoogleSignin` native module. Voice calls and push also need a custom native
-development build. On Android, with an emulator running and the Android SDK
+**The native Google account picker needs a custom development build.** Expo Go
+does not contain the `RNGoogleSignin` module. In the installed Whisper app, a
+native Google configuration error now falls back to Supabase-hosted Google OAuth
+in the system browser and returns to the app. Voice calls and push also need a
+custom native build. On Android, with an emulator running and the Android SDK
 installed, generate and install that build with:
 
 ```bash
@@ -77,10 +79,9 @@ what to do when a phone says the app has stopped.
 - **`RNGoogleSignin` could not be found:** the emulator is running Expo Go or a
   development binary built before the Google Sign-In package was added. Run the
   clean prebuild and `expo run:android` commands above, then launch the new
-  Whisper app. Google OAuth client/SHA-1 setup is a separate step — the full
-  procedure, including the one file that must be re-downloaded, is in
-  `BUILD-ANDROID.md` §6c. Missing OAuth configuration causes a sign-in failure
-  *after* the native module loads; it does not cause this TurboModule error.
+  Whisper app. Missing OAuth client/SHA-1 configuration is a different issue:
+  the app now opens hosted OAuth automatically if the native picker fails. The
+  optional native-picker setup and callback allow-list are in `BUILD-ANDROID.md` §6c.
 - **Metro cannot resolve `@/lib/emoji`:** the chat imports the local
   `lib/emoji/index.ts`. Confirm that file exists in this checkout, then restart
   from `whisper-native` with `npx expo start --dev-client --clear` to rebuild
@@ -114,9 +115,11 @@ and gently pulses until the app is really ready. The welcome screen's pictured *
 accessible touch target that opens the existing sign-up screen (which also
 links to Login). Signed-in users still open their feed directly. Both pictures
 use aspect-fit, so short/tall phones and iPads cannot crop their copy; the
-ambient/white background fills any spare margins. Android 12's **OS-owned**
-first frame is necessarily a static logo; the photographed scene and moving
-dash start once React Native has painted it.
+ambient/white background fills any spare margins. Android 12 treats the OS
+splash image as a centered icon (which caused the small boxed wordmark in the
+launch screenshot), so the native frame is now a clear `#0B0917` background.
+The OS frame stays up until React Native has decoded the full-screen loading art,
+then hands directly into the animated Whisper loader.
 
 Run `npm test` for splash geometry, routing, and the shared Start-button
 brand-gradient guards; run `npm run typecheck` for TypeScript. Native iOS/Android
@@ -137,8 +140,10 @@ without at least the first two values.
 | `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` | the coin store | Paystack → Settings → API Keys (`pk_live_…`) |
 | `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME` | photo uploads | Cloudinary dashboard |
 | `EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | photo uploads when signing is unavailable | Cloudinary → Settings → Upload |
-| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | Google sign-in (optional) | defaults to the web app's OAuth client |
-| `EXPO_PUBLIC_SIGNUPS_OPEN` | the signup gate (optional) | `true` reopens new-account creation, the web's flag |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | native Google Sign-In (optional) | defaults to the web client configured in this project |
+| `EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK` | native Google recovery (optional) | enabled by default; set `0` for native-only |
+| `EXPO_PUBLIC_AUTH_REDIRECT` | browser OAuth callback (optional) | defaults to `whisper://auth-callback`; allow-list it in Supabase |
+| `EXPO_PUBLIC_SIGNUPS_OPEN` | the signup gate (optional) | `true` reopens the signup screen, the web's flag |
 | `EXPO_PUBLIC_ADMIN_EMAILS` | the admin console (optional) | defaults to the web app's `lib/admin/emails.ts` |
 
 **The Android push configuration is already in the repository** —
@@ -159,6 +164,7 @@ app/                    the route tree (expo-router, file-based)
   _layout.tsx           providers + root Stack; badges, push taps, the loader
   index.tsx             the fork: signed-in → feed / complete-profile;
                         signed-out → pictured welcome screen
+  auth-callback.tsx     PKCE callback for hosted Google OAuth recovery
   (auth)/
     _layout.tsx         the pre-account guard: redirects signed-in users (through the fork)
     onboarding.tsx      exact uploaded welcome artwork; nine people orbit a still

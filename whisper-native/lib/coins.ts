@@ -1,3 +1,4 @@
+import { cached, cacheKey } from "./offlineCache";
 import { supabase } from "./supabase";
 import type { CoinTransaction, Wallet } from "./types";
 
@@ -60,16 +61,25 @@ export const MASKED_EMAIL = "whisper.anonymous.app@gmail.com";
 
 /** The user's wallet row. */
 export async function fetchWallet(userId: string): Promise<Wallet | null> {
-  const { data, error } = await supabase
-    .from("coins")
-    .select("balance, wallet_address")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const result = await cached<Wallet | null>({
+    key: cacheKey("wallet", userId),
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("coins")
+        .select("balance, wallet_address")
+        .eq("user_id", userId)
+        .maybeSingle();
 
-  if (error && error.code !== "PGRST116") {
-    console.warn("[coins] wallet fetch failed:", error.message);
+      if (error && error.code !== "PGRST116") throw error;
+      return (data as Wallet | null) ?? null;
+    },
+  });
+
+  if (result.error) {
+    const error = result.error as { message?: string };
+    console.warn("[coins] wallet fetch failed:", error?.message ?? error);
   }
-  return (data as Wallet | null) ?? null;
+  return result.data ?? null;
 }
 
 /**
@@ -86,23 +96,31 @@ export async function ensureWallet(userId: string): Promise<void> {
 
 /** Recent ledger rows, newest first. */
 export async function fetchTransactions(userId: string, limit = 40, offset = 0): Promise<CoinTransaction[]> {
-  const { data, error } = await supabase
-    .from("coin_transactions")
-    .select("id,amount,description,transaction_type,created_at,reference")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    /* The secondary key matters: two rows written in the same transaction
-       share a timestamp, and without a tiebreaker Postgres is free to order
-       them differently between requests, which would let a row appear on two
-       pages. Mirrors the web premium page's pagination query. */
-    .order("id", { ascending: false })
-    .range(offset, offset + limit - 1);
+  const result = await cached<CoinTransaction[]>({
+    key: cacheKey("coin-transactions", userId, limit, offset),
+    loader: async () => {
+      const { data, error } = await supabase
+        .from("coin_transactions")
+        .select("id,amount,description,transaction_type,created_at,reference")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        /* The secondary key matters: two rows written in the same transaction
+           share a timestamp, and without a tiebreaker Postgres is free to order
+           them differently between requests, which would let a row appear on two
+           pages. Mirrors the web premium page's pagination query. */
+        .order("id", { ascending: false })
+        .range(offset, offset + limit - 1);
 
-  if (error) {
-    console.warn("[coins] transaction fetch failed:", error.message);
-    return [];
+      if (error) throw error;
+      return (data || []) as CoinTransaction[];
+    },
+  });
+
+  if (result.error) {
+    const error = result.error as { message?: string };
+    console.warn("[coins] transaction fetch failed:", error?.message ?? error);
   }
-  return (data || []) as CoinTransaction[];
+  return result.data ?? [];
 }
 
 /* ---------------------------------------------------------------------------

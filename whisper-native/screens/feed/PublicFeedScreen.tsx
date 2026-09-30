@@ -13,6 +13,7 @@ import {
   StyleSheet,
   type ViewToken,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -228,6 +229,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [replyIsAnonymous, setReplyIsAnonymous] = useState(true);
+  const replyInputRef = useRef<TextInput>(null);
   const [tipPost, setTipPost] = useState<FeedPost | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   /* The viewer's own anonymous-message link, so an optimistic row can carry it
@@ -712,21 +714,31 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   }, []);
 
   const openThread = useCallback(async (post: FeedPost) => {
-    if (threads[post.id]) {
-      setThreads((v) => { const n = { ...v }; delete n[post.id]; return n; });
-      setReplyTo((v) => (v === post.id ? null : v));
+    if (replyTo === post.id) {
+      setReplyTo(null);
       setReplyDraft("");
       return;
     }
-    setLoadingThread((v) => ({ ...v, [post.id]: true }));
+    /* The reply field opens in the same tap as the action, not after the thread
+       request. This mirrors X: the surface is ready for typing while replies
+       reconcile in the background. */
+    setReplyTo(post.id);
+    setReplyDraft("");
     vibrate("tap");
+    if (threads[post.id]) return;
+    setLoadingThread((v) => ({ ...v, [post.id]: true }));
     const rows = await fetchThread(post.id);
-    const replies = rows.filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const replies = (rows ?? []).filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
     setLoadingThread((v) => ({ ...v, [post.id]: false }));
     setThreads((v) => ({ ...v, [post.id]: replies }));
-    setReplyTo(post.id);
     seed(replies, userId ?? "");
-  }, [seed, threads, userId]);
+  }, [replyTo, seed, threads, userId]);
+
+  useEffect(() => {
+    if (!replyTo) return;
+    const timer = setTimeout(() => replyInputRef.current?.focus(), 160);
+    return () => clearTimeout(timer);
+  }, [replyTo]);
 
   /**
    * REPLIES SHOOT IN FAST, like the posts above them.
@@ -1104,6 +1116,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
                     <Text style={styles.replyIdentityText}>{replyIsAnonymous ? "Anonymous" : "Real details"}</Text>
                   </Pressable>
                   <SparkTextInput
+                    ref={replyInputRef}
                     value={replyDraft}
                     onChangeText={setReplyDraft}
                     placeholder="Write a reply…"

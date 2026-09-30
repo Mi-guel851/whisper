@@ -269,6 +269,9 @@ export function FeedCard({
               /* An ordinary photo's address is derived, never carried — a row
                  that says "normal" always has somewhere to point. */
               ordinaryUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id) : null}
+              ordinaryUris={isOrdinaryFeedPhoto(post)
+                ? [publicFeedPhotoUrl(post.id), ...(post.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(post.id, index + 1))]
+                : undefined}
               onOpen={onOpenGallery}
             />
           ) : null}

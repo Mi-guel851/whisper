@@ -208,6 +208,7 @@ export default function PublicFeedPage() {
 
   const [imageState, setImageState] = useState<Record<string, FeedImageState>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoGallery, setPhotoGallery] = useState<{ postId: string; index: number; count: number } | null>(null);
   /* Which kind of photo the viewer is holding open, so its one line of copy can
      tell the truth: a whisper's look is spent, an ordinary photo's is not. Set by
      both open paths, below. */
@@ -1146,8 +1147,12 @@ export default function PublicFeedPage() {
    */
   const publishPost = useCallback(
     async (temp: FeedPost, draft: ComposerDraft) => {
-      let imageUrl: string | null = null;
+      let imageUrls: string[] = [];
       let accessToken: string | null = null;
+      const draftImages = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
+      const discardUploaded = async () => {
+        await Promise.all(imageUrls.map((url) => discardCloudinaryUpload(url, accessToken)));
+      };
 
       const fail = (message: string) => {
         setPosts((current) =>
@@ -1166,24 +1171,22 @@ export default function PublicFeedPage() {
         }
         accessToken = session.access_token;
 
-        if (draft.image) {
-          /* `whisper/feed-photos/<uid>/…` — the author id is the folder, which is
-             what /api/coins/feed-post checks before it will accept the photo and
-             what /api/cloudinary/destroy checks before it will delete it. The
-             folder is the authorization, same as the old bucket policy. */
-          try {
-            const uploaded = await uploadToCloudinary(
-              draft.image.upload,
+        if (draftImages.length) {
+          /* Every asset is kept under the caller's Cloudinary folder; the API
+             verifies each URL against this owner before charging or inserting. */
+          const uploads = await Promise.allSettled(draftImages.map((image) =>
+            uploadToCloudinary(
+              image.upload,
               `${CLOUDINARY_FOLDERS.feedPhotos}/${myId}`,
-              `photo.${draft.image.extension}`
-            );
-            imageUrl = uploaded.url;
-          } catch (error) {
-            fail(
-              error instanceof CloudinaryUploadError
-                ? error.message
-                : "Couldn't upload that photo."
-            );
+              `photo.${image.extension}`
+            )
+          ));
+          imageUrls = uploads.flatMap((result) => result.status === "fulfilled" ? [result.value.url] : []);
+          const failedUpload = uploads.find((result) => result.status === "rejected");
+          if (failedUpload) {
+            await discardUploaded();
+            const error = failedUpload.reason;
+            fail(error instanceof CloudinaryUploadError ? error.message : "Couldn't upload those photos.");
             return;
           }
         }
@@ -1197,12 +1200,15 @@ export default function PublicFeedPage() {
           body: JSON.stringify({
             message: draft.body,
             topic: draft.topic,
-            imagePath: imageUrl,
-            imagePreview: draft.image?.preview ?? null,
-            /* Only sent when the composer could offer the choice, so a
-               deployment without the migration receives exactly the request it
-               receives today. */
-            ...(draft.isViewOnce === undefined ? {} : { isViewOnce: draft.isViewOnce }),
+            imagePath: imageUrls[0] ?? null,
+            imagePreview: draftImages[0]?.preview ?? null,
+            imagePaths: imageUrls,
+            imagePreviews: draftImages.map((image) => image.preview),
+            /* Multiple photos are always an ordinary gallery; single-photo
+               posts preserve the author's explicit mode choice. */
+            ...(draftImages.length > 1
+              ? { isViewOnce: false }
+              : draft.isViewOnce === undefined ? {} : { isViewOnce: draft.isViewOnce }),
             pollOptions: draft.poll,
             /* Verified-only flag; the route re-checks the badge server-side. */
             featured: draft.featured === true,
@@ -1215,7 +1221,7 @@ export default function PublicFeedPage() {
           /* The route unwinds its own failures, but a rejection that never got as
              far as charging leaves the asset behind. Discarding it here costs one
              request and keeps the Cloudinary account clean. */
-          await discardCloudinaryUpload(imageUrl, accessToken);
+          await discardUploaded();
 
           /* Tripped the posting cooldown: mirror the server's deadline so the
              composer counts down, and drop the optimistic row (nothing was
@@ -1273,10 +1279,12 @@ export default function PublicFeedPage() {
            the ledger by /api/coins/feed-post; announcing it after every post turns
            a normal action into a receipt. The post appearing in the feed is the
            confirmation — this line only confirms it is live. */
-        showToast("Post live", { variant: "subtle" });
+        showToast(typeof json.warning === "string" ? json.warning : "Post live", {
+          variant: typeof json.warning === "string" ? "warning" : "subtle",
+        });
       } catch (error) {
         console.error(error);
-        await discardCloudinaryUpload(imageUrl, accessToken);
+        await discardUploaded();
         fail("Network error — your post didn't go through.");
       }
     },
@@ -1413,12 +1421,17 @@ export default function PublicFeedPage() {
         showToast("Set a username before posting.");
         return false;
       }
+      const draftImages = draft.images?.length ? draft.images : draft.image ? [draft.image] : [];
 
       /* Checked before the upload rather than after: the API route refuses a
          photo with no preview, and finding that out afterwards would leave an
          orphan object in the bucket. */
-      if (draft.image && !draft.image.preview) {
-        showToast("Couldn't build a preview for that photo. Try a different one.");
+      if (draftImages.some((image) => !image.preview)) {
+        showToast("Couldn't build a preview for one of those photos. Try them again.");
+        return false;
+      }
+      if (draftImages.length > 1 && (!myVerified || draft.isViewOnce === true)) {
+        showToast("Multiple photos require a verified account and a normal public post.", { variant: "warning" });
         return false;
       }
 
@@ -1455,14 +1468,17 @@ export default function PublicFeedPage() {
            right rather than a guess the reconciliation has to correct. */
         expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         topic: draft.topic,
-        has_image: Boolean(draft.image),
-        image_preview: draft.image?.preview ?? null,
+        has_image: draftImages.length > 0,
+        image_preview: draftImages[0]?.preview ?? null,
+        ...(draftImages.length > 1 ? { additional_image_previews: draftImages.slice(1).map((image) => image.preview) } : {}),
         /* What the server is about to store, so the row the author sees is the
            row that lands: an ordinary photo draws its public picture right away
            instead of a locked chip that would only correct itself later. The
            address is derived from the post id (`ordinaryPhotoUrl`), never
            carried — see lib/feedPhotoMode.ts. */
-        ...(draft.isViewOnce === undefined ? {} : { photo_view_once: draft.isViewOnce }),
+        ...(draftImages.length > 1
+          ? { photo_view_once: false }
+          : draft.isViewOnce === undefined ? {} : { photo_view_once: draft.isViewOnce }),
         poll_options: draft.poll,
         is_anonymous: draft.isAnonymous,
         quote_post_id: draft.quotePostId ?? null,
@@ -1740,6 +1756,7 @@ export default function PublicFeedPage() {
         }
 
         const blob = await res.blob();
+        setPhotoGallery(null);
         setPhotoViewOnce(true);
         setPhotoUrl(URL.createObjectURL(blob));
         /* Authors are exempt from the receipt server-side, so their plate goes
@@ -1763,24 +1780,36 @@ export default function PublicFeedPage() {
    * fullscreen viewer the photo's public address and writes nothing anywhere, so
    * the same picture can be opened as often as the viewer likes.
    */
-  const openOrdinaryPhoto = useCallback((postId: string) => {
+  const openOrdinaryPhoto = useCallback((postId: string, requestedIndex = 0) => {
     const post = postsRef.current.find((item) => item.id === postId);
     if (!post || post.photo_view_once !== false) return;
+    const count = Math.max(1, Math.min(4, 1 + (post.additional_image_previews?.length ?? 0)));
+    const index = Math.max(0, Math.min(count - 1, requestedIndex));
     vibrate(HAPTIC.tap);
+    setPhotoGallery({ postId, index, count });
     setPhotoViewOnce(false);
-    setPhotoUrl(ordinaryPhotoUrl(postId));
+    setPhotoUrl(ordinaryPhotoUrl(postId, index));
   }, []);
+
+  const navigatePhotoGallery = useCallback((direction: -1 | 1) => {
+    if (!photoGallery || photoGallery.count < 2) return;
+    const index = (photoGallery.index + photoGallery.count + direction) % photoGallery.count;
+    setPhotoGallery({ ...photoGallery, index });
+    setPhotoUrl(ordinaryPhotoUrl(photoGallery.postId, index));
+  }, [photoGallery]);
 
   const closePhoto = useCallback(() => {
     setPhotoUrl((current) => {
-      if (current) URL.revokeObjectURL(current);
+      if (current?.startsWith("blob:")) URL.revokeObjectURL(current);
       return null;
     });
+    setPhotoGallery(null);
   }, []);
 
-  // A blob URL held across a navigation is a leaked decoded bitmap.
+  // A blob URL held across a navigation is a leaked decoded bitmap. Public
+  // ordinary-photo addresses are stable URLs and must not be revoked.
   useEffect(() => {
-    return () => { if (photoUrl) URL.revokeObjectURL(photoUrl); };
+    return () => { if (photoUrl?.startsWith("blob:")) URL.revokeObjectURL(photoUrl); };
   }, [photoUrl]);
 
   /* ---------------------------------------------------------------------
@@ -2442,7 +2471,14 @@ export default function PublicFeedPage() {
       {/* Rendered unconditionally: the viewer owns its own `AnimatePresence` and
           reads `src === null` as closed. Unmounting it here instead would delete
           the exiting element before its exit could play. */}
-      <FeedPhotoViewer src={photoUrl} viewOnce={photoViewOnce} onClose={closePhoto} />
+      <FeedPhotoViewer
+        src={photoUrl}
+        viewOnce={photoViewOnce}
+        onClose={closePhoto}
+        photoIndex={photoGallery?.index ?? 0}
+        photoCount={photoGallery?.count ?? 1}
+        onNavigate={navigatePhotoGallery}
+      />
 
       {/* No reply confirmation: a dialog earns its place when an action spends
           money or destroys something, and a free reply does neither. Delete keeps

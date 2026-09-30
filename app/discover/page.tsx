@@ -86,7 +86,7 @@ const HERO_TILES: HeroTile[] = [
   {
     href: "/friends?tab=friends",
     title: "Friends",
-    desc: "Connect, chat and discover new people.",
+    desc: "Connect, chat & meet new friends.",
     icon: Users2,
     gradient: "linear-gradient(145deg, #6d28d9 0%, #a855f7 100%)",
     glow: "rgba(139, 92, 246, 0.45)",
@@ -728,7 +728,7 @@ function HeroTileCard({ tile, onlineCount }: { tile: HeroTile; onlineCount: numb
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[12.5px] font-medium leading-[1.4]" style={{ color: "var(--theme-text-secondary)" }}>
+            <p className="mt-1 line-clamp-2 text-[12.5px] font-medium leading-[1.4]" style={{ color: "var(--theme-text-secondary)" }}>
               {tile.desc}
             </p>
           </div>

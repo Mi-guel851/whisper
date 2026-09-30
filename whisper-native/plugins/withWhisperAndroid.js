@@ -81,8 +81,8 @@ function gradleProperties() {
     { key: "android.enableShrinkResourcesInReleaseBuilds", value: "false" },
     // Images: every sticker and both welcome layers are WebP, so WebP decoding
     // must stay on. Animated WebP stays off — nothing uses it and it costs
-    // ~3 MB. The splash layer is PNG: prebuild decodes that one itself and its
-    // image pipeline cannot read WebP (tests/prebuild-assets.test.mjs).
+    // ~3 MB. The native splash placeholder is PNG because app.json assets pass
+    // through Expo's prebuild image pipeline (tests/prebuild-assets.test.mjs).
     { key: "expo.webp.enabled", value: "true" },
     { key: "expo.webp.animated", value: "false" },
     { key: "expo.gif.enabled", value: "false" },

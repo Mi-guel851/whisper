@@ -38,7 +38,7 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
-import { discardUpload, pickImageFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
+import { discardUpload, pickImagesFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
 const MAX_POLL_OPTIONS = 4;
@@ -103,7 +103,9 @@ export default function CreateWhisper() {
   const [body, setBody] = useState(() => (prompt ? `${prompt}\n\n` : ""));
   const [topic, setTopic] = useState<string | null>(topicParam);
   const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string } | null>(null);
+  const [additionalImages, setAdditionalImages] = useState<{ uri: string; mimeType: string; fileName: string }[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [additionalImageUrls, setAdditionalImageUrls] = useState<string[]>([]);
   /* The author's own Whisper link, so the optimistic row carries the same one
      the server will write. A row without it renders a "Send me an anonymous
      Whisper" CTA pointing nowhere. */
@@ -216,46 +218,60 @@ export default function CreateWhisper() {
   const pickImage = useCallback(async () => {
     if (pollOptions) {
       setPollOptions(null);
-      showToast("Removed the poll — a whisper carries a photo or a poll, not both.", {
+      showToast("Removed the poll — a whisper carries photos or a poll, not both.", {
         variant: "subtle",
       });
     }
 
     try {
-      const result = await pickImageFromLibrary();
-      if (!result) return;
-      setImage({
-        uri: result.previewUri,
-        mimeType: result.local.mimeType,
-        fileName: result.local.fileName,
-      });
+      const limit = verified && !isReply ? 4 : 1;
+      const picked = await pickImagesFromLibrary(limit);
+      if (!picked.length) return;
+      const local = picked.map(({ local: asset }) => ({
+        uri: asset.uri,
+        mimeType: asset.mimeType,
+        fileName: asset.fileName,
+      }));
+      setImage(local[0]);
+      setAdditionalImages(local.slice(1));
+      setImageUrl(null);
+      setAdditionalImageUrls([]);
+      if (local.length > 1) setViewOncePhoto(false);
       vibrate("tap");
     } catch (err) {
-      const msg = err instanceof UploadError ? err.message : "Couldn't pick that photo. Try again.";
+      const msg = err instanceof UploadError ? err.message : "Couldn't pick those photos. Try again.";
       showToast(msg, { variant: "warning" });
     }
-  }, [pollOptions, showToast]);
+  }, [isReply, pollOptions, showToast, verified]);
 
   /* Upload happens transactionally on submit — preview is immediate, upload
      is verified with ownership and retry, and the post never inserts before
      the upload is confirmed. An abandoned draft leaves nothing in Cloudinary. */
-  const uploadPendingImage = useCallback(async (): Promise<string | null> => {
-    if (!image || !userId || !session?.access_token) return imageUrl;
-    if (imageUrl) return imageUrl; // already uploaded & verified
+  const uploadPendingImages = useCallback(async (): Promise<string[] | null> => {
+    if (!image || !userId || !session?.access_token) return image ? null : [];
+    const locals = [image, ...additionalImages];
+    if (imageUrl && additionalImageUrls.length === locals.length - 1) return [imageUrl, ...additionalImageUrls];
 
     setUploading(true);
-    try {
-      const uploaded = await uploadImage(image, `whisper/feed-photos/${userId}`, session.access_token);
-      setImageUrl(uploaded.url);
-      return uploaded.url;
-    } catch (error) {
-      const msg = error instanceof UploadError ? error.message : error instanceof Error ? error.message : "Couldn't upload that photo. Check your connection.";
+    const results = await Promise.allSettled(locals.map((asset) =>
+      uploadImage(asset, `whisper/feed-photos/${userId}`, session.access_token!)
+    ));
+    const urls = results.flatMap((result) => result.status === "fulfilled" ? [result.value.url] : []);
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) {
+      await Promise.all(urls.map((url) => discardUpload(url, session.access_token!)));
+      const error = failure.reason;
+      const msg = error instanceof UploadError ? error.message : error instanceof Error ? error.message : "Couldn't upload those photos. Check your connection.";
       showToast(msg, { variant: "error" });
-      return null;
-    } finally {
       setUploading(false);
+      return null;
     }
-  }, [image, imageUrl, session?.access_token, showToast, userId]);
+
+    setImageUrl(urls[0] ?? null);
+    setAdditionalImageUrls(urls.slice(1));
+    setUploading(false);
+    return urls;
+  }, [additionalImageUrls, additionalImages, image, imageUrl, session?.access_token, showToast, userId]);
 
   /**
    * PUBLISH — optimistically, exactly as the website does it.
@@ -308,21 +324,22 @@ export default function CreateWhisper() {
       isAnonymous,
       /* Omitted entirely until the deployment has said it can store a mode — a
          pre-migration server receives exactly the request it receives today. */
-      isViewOnce: photoModeOffered ? viewOncePhoto : undefined,
+      isViewOnce: photoModeOffered ? (additionalImages.length > 0 ? false : viewOncePhoto) : undefined,
     };
     const canGoOptimistic = !isReply && !image;
 
-    const publish = async (imagePath: string | null, tempId: string | null) => {
+    const photoPreview = (path: string) =>
+      path.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/");
+
+    const publish = async (imagePaths: string[], tempId: string | null) => {
+      const previews = imagePaths.map(photoPreview);
       const result = await createFeedPost(
         {
           ...payload,
-          imageUrl: imagePath,
-          /* The blurred placeholder the feed ships instead of the photo. Without
-             one, a locked photo whisper has nothing to render, and the locked
-             state would be a grey box rather than the picture. */
-          imagePreview: imagePath
-            ? imagePath.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/")
-            : null,
+          imageUrl: imagePaths[0] ?? null,
+          imagePreview: previews[0] ?? null,
+          imageUrls: imagePaths,
+          imagePreviews: previews,
         },
         accessToken
       );
@@ -334,7 +351,7 @@ export default function CreateWhisper() {
           emitOwnPostEvent({
             kind: "failed",
             tempId,
-            post: optimisticRow(tempId, null),
+            post: optimisticRow(tempId, imagePaths),
           });
         }
         if (result.status === 403) {
@@ -344,9 +361,10 @@ export default function CreateWhisper() {
         } else {
           showToast(result.error, { variant: "error" });
         }
-        /* An upload is orphaned by a refused post; clean it up rather than
-           leaving a photo in Cloudinary that no row points at. */
-        if (imagePath) void discardUpload(imagePath, accessToken);
+        /* Keep the assets for a root post's visible Retry action, which reuses
+           these exact URLs. A refused reply has no retry row, so its uploads can
+           be removed immediately. */
+        if (!tempId) void Promise.all(imagePaths.map((path) => discardUpload(path, accessToken)));
         return;
       }
 
@@ -362,85 +380,88 @@ export default function CreateWhisper() {
     };
 
     /** The temporary row the feed shows while the request is in flight. */
-    const optimisticRow = (id: string, imagePath: string | null): FeedPost => ({
-      id,
-      author_id: userId,
-      body: payload.body,
-      whisper_link: ownLink ?? "",
-      created_at: new Date().toISOString(),
-      /* What the server will set. Predicting it means the reconciliation has
-         nothing to correct. */
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      topic: payload.topic,
-      has_image: Boolean(imagePath),
-      image_preview: imagePath
-        ? imagePath.replace("/image/upload/", "/image/upload/w_24,e_blur:800,q_20/")
-        : null,
-      /* What the server will record. The address of an ordinary photo is built
-         from the post id (`publicFeedPhotoUrl`) rather than carried on the row —
-         see lib/feed.ts for why no path is ever handed to a client. */
-      photo_view_once: photoModeOffered ? payload.isViewOnce === true : undefined,
-      poll_options: payload.pollOptions,
-      is_anonymous: payload.isAnonymous,
-      like_count: 0,
-      reply_count: 0,
-      view_count: 0,
-      send_state: "sending",
-    });
+    const optimisticRow = (id: string, imagePaths: string[]): FeedPost => {
+      const previews = imagePaths.map(photoPreview);
+      return {
+        id,
+        author_id: userId,
+        body: payload.body,
+        whisper_link: ownLink ?? "",
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        topic: payload.topic,
+        has_image: imagePaths.length > 0,
+        image_preview: previews[0] ?? null,
+        ...(previews.length > 1 ? { additional_image_previews: previews.slice(1) } : {}),
+        /* Multiple photos are always public galleries. */
+        photo_view_once: imagePaths.length > 1 ? false : photoModeOffered ? payload.isViewOnce === true : undefined,
+        poll_options: payload.pollOptions,
+        is_anonymous: payload.isAnonymous,
+        like_count: 0,
+        reply_count: 0,
+        view_count: 0,
+        send_state: "sending",
+      };
+    };
 
     if (canGoOptimistic) {
       const tempId = pendingPostId();
-      const row = optimisticRow(tempId, null);
+      const row = optimisticRow(tempId, []);
       vibrate("success");
       emitOwnPostEvent({ kind: "optimistic", post: row });
       registerPostRetry(tempId, () => {
         const retryId = pendingPostId();
-        const retryRow = optimisticRow(retryId, null);
+        const retryRow = optimisticRow(retryId, []);
         emitOwnPostEvent({ kind: "optimistic", post: retryRow });
         registerPostRetry(retryId, () => {
           /* Second failure: hand it back by re-emitting the same retry. */
           emitOwnPostEvent({ kind: "failed", tempId: retryId, post: retryRow });
         });
-        void publish(null, retryId);
+        void publish([], retryId);
       });
       router.back();
-      void publish(null, tempId);
+      void publish([], tempId);
       return;
     }
 
     /* The awaited paths: a reply, or anything carrying a photo. */
     setSubmitting(true);
-    const url = await uploadPendingImage();
-    if (image && !url) {
+    const uploadedPaths = await uploadPendingImages();
+    if (image && !uploadedPaths) {
       setSubmitting(false);
       return;
     }
+    const imagePaths = uploadedPaths ?? [];
     setSubmitting(false);
 
     if (isReply) {
-      await publish(url, null);
+      await publish(imagePaths, null);
       vibrate("success");
       router.back();
       return;
     }
 
-    /* A photo post: uploaded and verified, so it can go up optimistically too. */
+    /* A photo gallery is uploaded and verified, so it can go up optimistically too. */
     const tempId = pendingPostId();
     vibrate("success");
-    emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(tempId, url) });
+    emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(tempId, imagePaths) });
     registerPostRetry(tempId, () => {
       const retryId = pendingPostId();
-      emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(retryId, url) });
-      void publish(url, retryId);
+      emitOwnPostEvent({ kind: "optimistic", post: optimisticRow(retryId, imagePaths) });
+      void publish(imagePaths, retryId);
     });
     router.back();
-    void publish(url, tempId);
+    void publish(imagePaths, tempId);
   };
 
   const discardImage = async () => {
-    if (imageUrl && session?.access_token) await discardUpload(imageUrl, session.access_token);
+    if (session?.access_token) {
+      await Promise.all([imageUrl, ...additionalImageUrls].filter((url): url is string => Boolean(url)).map((url) => discardUpload(url, session.access_token!)));
+    }
     setImage(null);
+    setAdditionalImages([]);
     setImageUrl(null);
+    setAdditionalImageUrls([]);
   };
 
   /**
@@ -666,36 +687,27 @@ export default function CreateWhisper() {
 
           {image ? (
             <View style={styles.attachment}>
-              <Image source={{ uri: image.uri }} style={styles.preview} contentFit="cover" />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewRail} contentContainerStyle={styles.previewRailContent}>
+                {[image, ...additionalImages].map((asset, index) => (
+                  <Image key={`${index}-${asset.uri}`} source={{ uri: asset.uri }} style={styles.preview} contentFit="cover" />
+                ))}
+              </ScrollView>
               <View style={styles.attachmentText}>
-                <Text style={styles.attachmentTitle}>Photo attached</Text>
-                {/* What the reader will get, said before the post is sent — the
-                    same sentence the web composer shows here. Until the
-                    deployment has answered whether it can store the choice, it
-                    says so rather than promising either behaviour. */}
-                <Text style={styles.attachmentBody}>
-                  {!photoModeAnswered
-                    ? "Checking how this photo will be shared…"
-                    : photoModeOffered && !viewOncePhoto
-                      ? "Everyone can see it, like any other photo."
-                      : "Everyone sees a blurred preview. Each person can open it once."}
+                <Text style={styles.attachmentTitle} numberOfLines={1}>
+                  {additionalImages.length ? `${additionalImages.length + 1} photos attached` : "Photo attached"}
                 </Text>
-                {/* PHOTO MODE — the choice the web composer and this one both
-                    need: a photo on a feed is an ordinary photo unless the author
-                    says otherwise, and "otherwise" is the one-look whisper.
-
-                    Two chips rather than a switch, because the two states are not
-                    on/off — they are two named kinds of post, and the copy has to
-                    say which one the reader gets. Ordinary is first and
-                    pre-selected, and offered only once the deployment has
-                    answered that it can store the choice — see
-                    `lib/feedCapabilities.ts`.
-
-                    Offered on a reply too, where the web's text-only reply box
-                    has no photo to offer it for. A reply's photo is a photo:
-                    hiding the choice there would not spare the author a
-                    decision, it would make one for them, silently. */}
-                {photoModeAnswered && photoModeOffered ? (
+                <Text style={styles.attachmentBody} numberOfLines={2}>
+                  {additionalImages.length
+                    ? "A verified gallery is public and swipeable."
+                    : !photoModeAnswered
+                      ? "Checking how this photo will be shared…"
+                      : photoModeOffered && !viewOncePhoto
+                        ? "Everyone can see it, like any other photo."
+                        : "Everyone sees a blurred preview. Each person can open it once."}
+                </Text>
+                {/* Multi-photo posts are normal public galleries. View-once stays
+                    an explicit option on single-photo posts only. */}
+                {photoModeAnswered && photoModeOffered && additionalImages.length === 0 ? (
                   <View style={styles.photoModeOptions}>
                     {PHOTO_MODE_OPTIONS.map((option) => {
                       const active = viewOncePhoto === option.value;
@@ -723,7 +735,7 @@ export default function CreateWhisper() {
               <Pressable
                 onPress={() => void discardImage()}
                 hitSlop={10}
-                accessibilityLabel="Remove photo"
+                accessibilityLabel="Remove attached photos"
                 style={styles.remove}
               >
                 <Ionicons name="close" size={15} color={COLORS.muted} />
@@ -778,7 +790,7 @@ export default function CreateWhisper() {
             <View style={styles.tools}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Attach a photo"
+                accessibilityLabel={verified && !isReply ? "Attach up to four photos" : "Attach a photo"}
                 disabled={uploading}
                 onPress={() => void pickImage()}
                 style={({ pressed }) => [
@@ -1000,13 +1012,15 @@ const makeStyles = () =>
       marginTop: 12,
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
+      gap: 8,
       padding: 10,
       borderRadius: 18,
       borderWidth: 1,
       borderColor: GLASS.border,
       backgroundColor: FILLS[1],
     },
+    previewRail: { width: 72, flexGrow: 0, flexShrink: 0 },
+    previewRailContent: { gap: 4, alignItems: "center" },
     preview: { width: 44, height: 44, borderRadius: 10 },
     attachmentText: { flex: 1, minWidth: 0 },
     attachmentTitle: { color: COLORS.text, fontSize: 13, fontWeight: "800" },

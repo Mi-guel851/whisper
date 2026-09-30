@@ -36,6 +36,7 @@ import { handleMessageNotificationAction } from "@/lib/messageNotificationAction
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
+import { startSupabaseAutoRefresh } from "@/lib/supabase";
 
 // Keep the OS splash up until the JS launch surface has painted its first
 // frame — this is what stops a white or black flash between the two. The JS
@@ -262,7 +263,12 @@ function RootShell() {
      a remount above this component cannot replay the launch animation. */
   useEffect(() => {
     markLaunch();
-    return startNetworkMonitor();
+    const stopNetworkMonitor = startNetworkMonitor();
+    const stopSupabaseAutoRefresh = startSupabaseAutoRefresh();
+    return () => {
+      stopNetworkMonitor();
+      stopSupabaseAutoRefresh();
+    };
   }, []);
 
   /* THE OUTBOX LIVES AT THE ROOT.
@@ -425,6 +431,7 @@ function RootShell() {
           }}
         >
           <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+          <Stack.Screen name="auth-callback" options={{ gestureEnabled: false, animation: "fade", animationDuration: 120 }} />
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
           <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
           <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />

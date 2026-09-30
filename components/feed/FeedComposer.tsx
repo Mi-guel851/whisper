@@ -36,6 +36,8 @@ export type ComposerDraft = {
   topic: FeedTopic | null;
   poll: string[] | null;
   image: PreparedFeedImage | null;
+  /** Full selection for gallery posts; `image` remains the legacy primary. */
+  images?: PreparedFeedImage[];
   featured?: boolean;
   isAnonymous: boolean;
   /**
@@ -99,7 +101,8 @@ export default function FeedComposer({
   const [submitting, setSubmitting] = useState(false);
 
   const [pollOptions, setPollOptions] = useState<string[] | null>(null);
-  const [image, setImage] = useState<PreparedFeedImage | null>(null);
+  const [images, setImages] = useState<PreparedFeedImage[]>([]);
+  const image = images[0] ?? null;
   /**
    * ORDINARY BY DEFAULT.
    *
@@ -122,7 +125,7 @@ export default function FeedComposer({
   const [photoModeAnswered, setPhotoModeAnswered] = useState(
     FEED_PHOTO_MODE_FORCED_ON || FEED_PHOTO_MODE_FORCED_OFF || feedPhotoModeKnown() !== null
   );
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [preparingImage, setPreparingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(true);
@@ -147,8 +150,8 @@ export default function FeedComposer({
       setBody(prefillBody);
       setTopic(prefillTopic);
       if (prefillPoll) {
-        setImage(null);
-        setImageUrl(null);
+        setImages([]);
+        setImageUrls([]);
         setPollOptions((current) => current ?? ["", ""]);
       }
       const field = textareaRef.current;
@@ -162,9 +165,9 @@ export default function FeedComposer({
   }, [prefillNonce]);
 
   useEffect(() => {
-    if (!imageUrl) return;
-    return () => URL.revokeObjectURL(imageUrl);
-  }, [imageUrl]);
+    if (imageUrls.length === 0) return;
+    return () => imageUrls.forEach((url) => URL.revokeObjectURL(url));
+  }, [imageUrls]);
 
   /**
    * Asks the deployment whether it can store a photo's mode.
@@ -237,25 +240,29 @@ export default function FeedComposer({
   }
 
   function clearImage() {
-    setImage(null);
-    setImageUrl(null);
+    setImages([]);
+    setImageUrls([]);
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function pickImage(file: File | undefined) {
-    if (!file) return;
+  async function pickImages(files: File[]) {
+    if (!files.length) return;
+    const limit = canFeature ? 4 : 1;
+    if (files.length > limit) showToast(canFeature ? "Choose up to four photos." : "A single photo is available until your account is verified.");
     setPreparingImage(true);
     try {
-      const prepared = await prepareFeedImage(file);
-      setImage(prepared);
-      setImageUrl(URL.createObjectURL(prepared.upload));
+      const prepared: PreparedFeedImage[] = [];
+      for (const file of files.slice(0, limit)) prepared.push(await prepareFeedImage(file));
+      setImages(prepared);
+      setImageUrls(prepared.map((photo) => URL.createObjectURL(photo.upload)));
+      if (prepared.length > 1) setViewOncePhoto(false);
       if (pollOptions) {
         setPollOptions(null);
-        showToast("Removed the poll — a whisper carries a photo or a poll, not both.");
+        showToast("Removed the poll — a whisper carries photos or a poll, not both.");
       }
     } catch (error) {
       const message =
-        error instanceof ImagePrepError ? error.message : "Couldn't read that image.";
+        error instanceof ImagePrepError ? error.message : "Couldn't read those images.";
       showToast(message);
       clearImage();
     } finally {
@@ -310,7 +317,8 @@ export default function FeedComposer({
         topic,
         poll: pollOptions ? filledPollOptions.slice(0, MAX_POLL_OPTIONS) : null,
         image,
-        ...(photoModeOffered ? { isViewOnce: viewOncePhoto } : {}),
+        images,
+        ...(photoModeOffered ? { isViewOnce: images.length > 1 ? false : viewOncePhoto } : {}),
         featured: canFeature ? featured : false,
         isAnonymous,
         quotePostId: quote?.id ?? null,
@@ -464,20 +472,26 @@ export default function FeedComposer({
           ))}
         </div>
 
-        {imageUrl && (
+        {imageUrls.length > 0 && (
           <div className="feed-composer-attachment">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imageUrl} alt="Attached photo" className="feed-composer-thumb" />
+            <div className="feed-composer-gallery" aria-label={`${imageUrls.length} selected photos`}>
+              {imageUrls.map((url, index) => (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img key={`${index}-${url}`} src={url} alt={`Selected photo ${index + 1}`} className="feed-composer-thumb" />
+              ))}
+            </div>
             <div className="feed-composer-attachment-copy">
-              <p className="feed-composer-attachment-title">Photo attached</p>
+              <p className="feed-composer-attachment-title">{images.length === 1 ? "Photo attached" : `${images.length} photos attached`}</p>
               <p className="feed-composer-attachment-note">
-                {!photoModeAnswered
-                  ? "Checking how this photo will be shared…"
-                  : photoModeOffered && !viewOncePhoto
-                    ? "Everyone can see it, like any other photo."
-                    : "Everyone sees a blurred preview. Each person can open it once."}
+                {images.length > 1
+                  ? "A verified gallery is public and swipeable."
+                  : !photoModeAnswered
+                    ? "Checking how this photo will be shared…"
+                    : photoModeOffered && !viewOncePhoto
+                      ? "Everyone can see it, like any other photo."
+                      : "Everyone sees a blurred preview. Each person can open it once."}
               </p>
-              {photoModeOffered && (
+              {photoModeOffered && images.length === 1 && (
                 /* Two named kinds of post rather than a switch: the reader's
                    experience is what differs, so the choice is described from
                    the reader's side. Ordinary is first and pre-selected. */
@@ -515,7 +529,7 @@ export default function FeedComposer({
                 vibrate(HAPTIC.tap);
                 clearImage();
               }}
-              aria-label="Remove photo"
+              aria-label="Remove attached photos"
               className="feed-composer-attachment-remove"
             >
               <X size={15} />
@@ -574,8 +588,12 @@ export default function FeedComposer({
               ref={fileRef}
               type="file"
               accept="image/*"
+              multiple={canFeature}
               className="sr-only"
-              onChange={(event) => void pickImage(event.target.files?.[0])}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                void pickImages(files);
+              }}
             />
             <button
               type="button"
@@ -584,7 +602,8 @@ export default function FeedComposer({
                 fileRef.current?.click();
               }}
               disabled={preparingImage}
-              aria-label="Attach a photo"
+              aria-label={canFeature ? "Attach up to four photos" : "Attach a photo"}
+              title={canFeature ? "Attach up to four photos" : "One photo per post; verified users can attach up to four"}
               className={`feed-composer-tool ${image ? "is-active" : ""}`}
             >
               {preparingImage ? (

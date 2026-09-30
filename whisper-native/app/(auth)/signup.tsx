@@ -37,7 +37,7 @@ export default function Signup() {
     try {
       const result = await signInWithGoogle();
 
-      if (!result.ok) {
+      if (result.status === "failed") {
         // Backing out of the picker is a choice, not a failure — stay silent,
         // exactly as the web handler does.
         if (result.failure === "cancelled") return;
@@ -47,17 +47,17 @@ export default function Signup() {
         vibrate("warning");
         return;
       }
+      if (result.status === "redirecting") return;
 
       vibrate("success");
 
       /* ROUTE ON THE PROFILE, NOT ON THE DOOR.
          A Google account that has already finished onboarding must land in the
          app — the old flow relied on the router reacting to the session and
-         could bounce a returning user back into /complete-profile. The session
-         is already persisted at this point (the exchange happened inside
-         `signInWithGoogle`), so this navigation only decides which screen is
-         correct. `destinationAfterAuth` answers "the app" whenever the profile
-         state is unknown, never "onboarding". */
+         could bounce a returning user back into /complete-profile. Native
+         sessions are persisted by `signInWithGoogle`; hosted OAuth completes in
+         `/auth-callback`. `destinationAfterAuth` answers "the app" whenever the
+         profile state is unknown, never "onboarding". */
       router.replace(await destinationAfterAuth(result.userId));
     } finally {
       setBusy(false);
