@@ -183,10 +183,12 @@ export async function POST(req: NextRequest) {
      * intact, because publishing a photo as ordinary when it is stored as
      * view-once is the one outcome that would break the author's promise.
      */
-    const wantsViewOnce =
-      body?.isViewOnce === true ? true : body?.isViewOnce === false ? false : null;
-
     const imagePath = typeof body?.imagePath === "string" && body.imagePath ? body.imagePath : null;
+    // A text-only root post can still carry the composer's default photo mode.
+    const wantsViewOnce = imagePath || isReply
+      ? (body?.isViewOnce === true ? true : body?.isViewOnce === false ? false : null)
+      : null;
+
     const imagePreview =
       typeof body?.imagePreview === "string" && body.imagePreview ? body.imagePreview : null;
 
@@ -199,7 +201,7 @@ export async function POST(req: NextRequest) {
     if (imagePreview && imagePreview.length > MAX_PREVIEW_CHARS) {
       return NextResponse.json({ error: "That photo preview is too large." }, { status: 400 });
     }
-    if (wantsViewOnce !== null && !imagePath) {
+    if (isReply && wantsViewOnce !== null && !imagePath) {
       return NextResponse.json({ error: "Attach a photo first." }, { status: 400 });
     }
 
