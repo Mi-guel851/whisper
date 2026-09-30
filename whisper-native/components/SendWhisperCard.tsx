@@ -656,7 +656,7 @@ const makeStyles = () =>
     cardInner: {
       padding: 20,
       gap: 14,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.surfaceSolid,
     },
 
     identity: { flexDirection: "row", alignItems: "center", gap: 14 },

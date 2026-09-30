@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: GLASS.sheet.bg,
+    backgroundColor: COLORS.surfaceSolid,
     overflow: "hidden",
   },
   captionLabel: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase" },

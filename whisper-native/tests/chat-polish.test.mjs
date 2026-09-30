@@ -111,3 +111,57 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
   assert.doesNotMatch(dock, /barBackground = "#0a0814"/);
   assert.match(dock, /backgroundColor: barBackground/);
 });
+
+/* ------------------------------------------------------------------ */
+/* The inbox long-press menu                                           */
+/* ------------------------------------------------------------------ */
+
+const inbox = read("../app/(tabs)/dms.tsx");
+
+test("the inbox menu anchors to a measured row, never to raw touch coordinates", () => {
+  /* The report: long-pressing a row flashed a cut sliver that vanished on the
+     next tap. The anchor used to come from the press event; a missing
+     coordinate made the placement arithmetic `NaN`, which Yoga paints as a
+     zero-size card at the screen edge. The row is measured instead. */
+  assert.match(inbox, /<View ref=\{rowRef\} style=\{styles\.cardSlot\} collapsable=\{false\}>/);
+  assert.match(inbox, /node\.measureInWindow\(\(x, y, rowWidth, rowHeight\) => \{/);
+  assert.match(inbox, /if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\) \{/);
+  assert.doesNotMatch(inbox, /nativeEvent\.page[XY]/);
+
+  /* And the placement can only produce a point on screen: clamped to the
+     viewport, centred when there is no usable anchor, flipped above the row
+     when the card would not fit below it. */
+  assert.match(inbox, /const anchored = Boolean\(point && Number\.isFinite\(point\.x\) && Number\.isFinite\(point\.y\)\);/);
+  assert.match(inbox, /const left = anchored\s*\?\s*Math\.max\(8, Math\.min\(point!\.x, Math\.max\(8, width - menuWidth - 8\)\)\)\s*:\s*Math\.max\(8, Math\.round\(\(width - menuWidth\) \/ 2\)\);/);
+  assert.match(inbox, /const bottom = anchored && flipUp \? Math\.max\(8, height - point!\.y \+ 6\) : undefined;/);
+});
+
+test("the inbox list answers a tap immediately", () => {
+  /* "As smooth as WhatsApp — every click responds fast." The rows were plain
+     function components rendered with a fresh arrow function per row per
+     render, so one keystroke in the search field re-rendered the whole inbox;
+     the list also mounted every row it had. Now: a memoised row, stable
+     handlers, a hoisted key extractor, and windowing. */
+  assert.match(inbox, /const ChatCard = React\.memo\(ChatCardBase\);/);
+  assert.match(inbox, /onOpen: \(conversation: ConversationRow\) => void;/);
+  assert.match(inbox, /onPress=\{\(\) => onOpen\(conversation\)\}/);
+  assert.match(inbox, /const renderRow = useCallback\(/);
+  assert.match(inbox, /renderItem=\{renderRow\}/);
+  assert.match(inbox, /keyExtractor=\{keyExtractor\}/);
+  assert.match(inbox, /const keyExtractor = \(item: ConversationRow\) => item\.id;/);
+  /* Plain `includes`: these are JSX prop literals, not patterns — a `{8}`
+     inside a RegExp is a quantifier, not a brace. */
+  for (const prop of ["initialNumToRender={8}", "maxToRenderPerBatch={8}", "updateCellsBatchingPeriod={40}", "windowSize={7}", "removeClippedSubviews"]) {
+    assert.ok(inbox.includes(prop), `the inbox list sets ${prop}`);
+  }
+});
+
+test("the inbox menu is an opaque sheet over a dismiss surface", () => {
+  /* Item 11 of the report: no pop-up may be transparent. The card is the
+     theme's opaque chrome colour, the dim layer is the app's shared scrim, and
+     it stays mounted for the fade-out instead of vanishing. */
+  assert.match(inbox, /menuDepth: \{ \.\.\.StyleSheet\.absoluteFillObject, borderRadius: 16, backgroundColor: COLORS\.surfaceSolid \},/);
+  assert.match(inbox, /backgroundColor: COLORS\.surfaceSolid,\s*\}/);
+  assert.match(inbox, /menuScrim: \{ backgroundColor: popupScrim\(GLASS\.tint === "dark"\) \},/);
+  assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 0, duration: 90,/);
+});

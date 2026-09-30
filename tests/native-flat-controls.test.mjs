@@ -219,8 +219,18 @@ const nativeMenu = await read("whisper-native/app/(tabs)/dms.tsx");
 assert.match(webMenu, /w-48 overflow-hidden rounded-2xl border p-1/);
 assert.match(webMenu, /flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2\.5/);
 assert.match(nativeMenu, /const menuWidth = 192;/);
-assert.match(nativeMenu, /onLongPress\(\{ x: event\.nativeEvent\.pageX, y: event\.nativeEvent\.pageY \}\)/);
-assert.doesNotMatch(nativeMenu, /measureInWindow/, "opening a menu must not wait for unused row measurements");
+// REVERSED 2026-09-30, on the device report: a long press on an inbox row
+// flashed a cut sliver that vanished on the next tap. The anchor came from the
+// press event's `pageX/pageY`, and a half coordinate turned the placement
+// arithmetic into `NaN` — a zero-size card at the screen edge. The row is
+// measured instead (`measureInWindow` on an already-mounted view — one native
+// call, no layout pass), the pair is validated, and the placement is clamped
+// so no anchor can put the card off screen. The latency this guard used to
+// protect is unchanged: the menu still opens on the press, not after a wait.
+assert.match(nativeMenu, /node\.measureInWindow\(\(x, y, rowWidth, rowHeight\) => \{/);
+assert.match(nativeMenu, /if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\) \{/);
+assert.match(nativeMenu, /const anchored = Boolean\(point && Number\.isFinite\(point\.x\) && Number\.isFinite\(point\.y\)\);/);
+assert.doesNotMatch(nativeMenu, /nativeEvent\.page[XY]/, "the menu must not place itself from raw touch coordinates");
 assert.match(nativeMenu, /menuSurface: \{[\s\S]*?borderRadius: 16,[\s\S]*?borderWidth: 1,[\s\S]*?padding: 4,[\s\S]*?backgroundColor: COLORS\.surfaceSolid,/);
 assert.match(nativeMenu, /menuOption: \{[\s\S]*?minHeight: 44,[\s\S]*?flexDirection: "row",[\s\S]*?paddingHorizontal: 12,/);
 assert.match(nativeMenu, /menuIconSlot: \{ width: 16, height: 16, flexShrink: 0,/);
@@ -276,7 +286,9 @@ assert.doesNotMatch(streak + cover + profileTabs, /<BlurView/);
    `StreakCard`), so what this pins is the contract that survived that port: the
    day count is a flat literal on the hero card, never a gradient fill. */
 assert.match(streak, /<Text style=\{styles\.chipDay\}>/);
-assert.match(streak, /chipDay: \{ color: "#ffffff"/);
+/* The chip's ink is the theme's now — a flat token, still never a gradient
+   fill — because the hero card it sits on follows the theme too. */
+assert.match(streak, /chipDay: \{ color: COLORS\.text,/);
 assert.match(cover, /<Text style=\{styles\.editText\}/);
 assert.match(cover, /editText: \{[\s\S]*?color: COLORS\.text,/);
 assert.match(profileTabs, /<Text style=\{\[styles\.tabText, isActive && styles\.tabTextActive\]\}/);
@@ -416,8 +428,13 @@ const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
 // the friends dock alone.
 assert.doesNotMatch(tabLayout, /BlurView|experimentalBlurMethod/,
   "the tab dock is opaque now — no backdrop sampling belongs on it");
-assert.match(tabLayout, /const barBackground = "#0a0814";/,
-  "…it paints the opaque brand ground instead");
+// UPDATED 2026-09-30, on the device report ("the native navbar must respect
+// the theme — it must not stay permanently dark"): opaque and *themed* are two
+// different things. The dock still paints an opaque ground and still samples
+// nothing — it is `surfaceSolid` now (`#13131A` dark, `#FFFFFF` light) instead
+// of one fixed near-black slab.
+assert.match(tabLayout, /const barBackground = COLORS\.surfaceSolid;/,
+  "…it paints the theme's opaque chrome ground instead");
 const friendsSource = await read("whisper-native/app/friends.tsx");
 assert.match(friendsSource, /import \{ BLUR_METHOD, NAV_BLUR_METHOD \} from "@\/lib\/blur";/);
 assert.equal((friendsSource.match(/experimentalBlurMethod=\{NAV_BLUR_METHOD\}/g) ?? []).length, 1,

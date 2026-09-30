@@ -212,7 +212,9 @@ const makeStyles = () =>
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
+      /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
+         is simply see-through. */
+      backgroundColor: COLORS.surfaceSolid,
       padding: 16,
       gap: 10,
       overflow: "hidden",

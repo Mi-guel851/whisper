@@ -72,6 +72,9 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 const PAGE_INSET = 16;
 const ROW_AVATAR = 46;
+
+/* Hoisted: a new `keyExtractor` identity makes the whole list re-key. */
+const keyExtractor = (item: ConversationRow) => item.id;
 const STRIP_AVATAR = 52;
 
 /** 135° `#4a6fa5 → #5b7bc4 → #6a5acd`, exactly as specified. */
@@ -97,7 +100,18 @@ type InboxCache = {
   friendIds: string[];
 };
 
-type MenuAnchor = { x: number; y: number };
+/**
+ * WHERE THE MENU OPENS.
+ *
+ * The row's own measured frame, not the press event's coordinates. A long press
+ * hands the overlay `pageX/pageY` from the responder grant, and on Android a
+ * missing coordinate turns the placement arithmetic into `NaN` — which Yoga
+ * paints as a zero-size card at the screen edge. On a device that reads as a
+ * sliver flashing in for a few milliseconds and vanishing on the next tap,
+ * which is exactly the report this fixes. Measuring the row cannot produce a
+ * half coordinate, and the overlay centres itself if the measurement fails.
+ */
+type MenuAnchor = { x: number; y: number; height?: number };
 
 type BlockPrompt = {
   userId: string;
@@ -124,6 +138,10 @@ export default function Dms() {
   const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [menuConversation, setMenuConversation] = useState<ConversationRow | null>(null);
   const [menuPoint, setMenuPoint] = useState<MenuAnchor | null>(null);
+  /* The overlay opens once an anchor exists — a measured one, or `null` for the
+     centred fallback, which is why "open" is its own flag rather than a check
+     on the point. */
+  const [menuOpen, setMenuOpen] = useState(false);
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
   const {
@@ -327,14 +345,16 @@ export default function Dms() {
   );
 
   const closeMenu = useCallback(() => {
+    setMenuOpen(false);
     setMenuConversation(null);
     setMenuPoint(null);
   }, []);
 
-  const openMenu = useCallback((conversation: ConversationRow, anchor: MenuAnchor) => {
+  const openMenu = useCallback((conversation: ConversationRow, anchor: MenuAnchor | null) => {
     vibrate("select");
     setMenuPoint(anchor);
     setMenuConversation(conversation);
+    setMenuOpen(true);
   }, []);
 
   const selectedOtherId = menuConversation && userId ? otherParticipant(menuConversation, userId) : null;
@@ -384,17 +404,48 @@ export default function Dms() {
 
   const showEmpty = !loading && visibleRows.length === 0;
 
+  /* One row renderer for the life of the screen. Together with the memoised
+     row and the stable `openConversation`/`openMenu` callbacks, a state change
+     that does not touch the rows leaves every one of them alone. */
+  const renderRow = useCallback(
+    ({ item, index }: { item: ConversationRow; index: number }) => (
+      <ChatCard
+        conversation={item}
+        myId={userId ?? ""}
+        preview={previews[item.id]}
+        unreadCount={unread[item.id] ?? 0}
+        forcedUnread={forcedUnread.has(item.id)}
+        locked={locked.has(item.id)}
+        pinned={pinned.has(item.id)}
+        verified={userId ? verifiedIds.has(otherParticipant(item, userId) ?? "") : false}
+        online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
+        held={menuConversation?.id === item.id}
+        index={index}
+        onOpen={openConversation}
+        onLongPress={openMenu}
+      />
+    ),
+    [forcedUnread, locked, menuConversation?.id, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
+  );
+
   return (
     <View style={styles.root}>
       <Background />
       <SafeAreaView style={styles.flex} edges={["top", "left", "right"]}>
         <FlatList
           data={visibleRows}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyExtractor}
           style={styles.flex}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          /* Windowing: render what is on screen, keep a screen's worth ready
+             above and below, and let off-screen rows unmount. */
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={40}
+          windowSize={7}
+          removeClippedSubviews
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -464,23 +515,7 @@ export default function Dms() {
               {!showEmpty ? <Text style={styles.sectionLabel}>RECENT</Text> : null}
             </View>
           }
-          renderItem={({ item, index }) => (
-            <ChatCard
-              conversation={item}
-              myId={userId ?? ""}
-              preview={previews[item.id]}
-              unreadCount={unread[item.id] ?? 0}
-              forcedUnread={forcedUnread.has(item.id)}
-              locked={locked.has(item.id)}
-              pinned={pinned.has(item.id)}
-              verified={userId ? verifiedIds.has(otherParticipant(item, userId) ?? "") : false}
-              online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
-              held={menuConversation?.id === item.id}
-              index={index}
-              onPress={() => openConversation(item)}
-              onLongPress={(anchor) => openMenu(item, anchor)}
-            />
-          )}
+          renderItem={renderRow}
           ListEmptyComponent={
             loading ? (
               <View style={styles.skeletonWrap}>
@@ -515,7 +550,7 @@ export default function Dms() {
 
       {/* Long-press actions stay a compact anchored overlay beside the row. */}
       <InboxChatMenuOverlay
-        visible={menuConversation !== null && menuPoint !== null}
+        visible={menuOpen && menuConversation !== null}
         point={menuPoint}
         pinned={menuConversation ? pinned.has(menuConversation.id) : false}
         unread={selectedIsUnread}
@@ -588,12 +623,23 @@ function InboxChatMenuOverlay({
 }) {
   const styles = useStyles(makeStyles);
   const { width, height } = useWindowDimensions();
-  /* Compact web card: w-48, anchored at the finger, flips up in the bottom third. */
+  /* Compact web card: w-48, anchored beside the row the finger is on, and it
+     flips above the row when there is not enough room below. An anchor that
+     never arrived — or one that is not a finite pair — centres the card rather
+     than placing it off screen. */
   const menuWidth = 192;
-  const flipUp = point ? point.y > height * 0.66 : false;
-  const left = point ? Math.max(8, Math.min(point.x, width - 200)) : 8;
-  const top = flipUp || !point ? undefined : Math.max(8, point.y);
-  const bottom = flipUp && point ? Math.max(8, height - point.y) : undefined;
+  const menuHeight = 156;
+  const anchored = Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y));
+  const flipUp = anchored && point!.y + (point!.height ?? 48) + menuHeight > height - 8;
+  const left = anchored
+    ? Math.max(8, Math.min(point!.x, Math.max(8, width - menuWidth - 8)))
+    : Math.max(8, Math.round((width - menuWidth) / 2));
+  const top = anchored && !flipUp
+    ? Math.max(8, Math.min(point!.y, height - menuHeight - 8))
+    : anchored
+      ? undefined
+      : Math.max(8, Math.round(height * 0.28));
+  const bottom = anchored && flipUp ? Math.max(8, height - point!.y + 6) : undefined;
   const pop = useRef(new RNAnimated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
 
@@ -810,7 +856,7 @@ function FriendItem({
 
 /* ── 5. CHAT CARD ─────────────────────────────────────────────────────────── */
 
-function ChatCard({
+function ChatCardBase({
   conversation,
   myId,
   preview,
@@ -821,10 +867,11 @@ function ChatCard({
   verified,
   online,
   held,
-  onPress,
+  onOpen,
   onLongPress,
 }: RowProps) {
   const styles = useStyles(makeStyles);
+  const rowRef = useRef<View>(null);
   const other = otherParticipant(conversation, myId) ?? "";
   const name = useAnonName(other);
   const body = preview?.content?.trim()
@@ -839,16 +886,28 @@ function ChatCard({
   const unread = unreadCount > 0 || forcedUnread;
 
   return (
-    <View style={styles.cardSlot}>
+    /* `collapsable={false}` keeps this wrapper in the native hierarchy so it can
+       be measured; the anchor comes from its frame rather than from the press
+       event (see `MenuAnchor`). */
+    <View ref={rowRef} style={styles.cardSlot} collapsable={false}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}${verified ? ", verified" : ""}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
-        onPress={onPress}
-        onLongPress={(event) => {
-          // The web menu anchors at the finger. Row measurement is asynchronous
-          // and neither the menu position nor its dimensions need it.
-          onLongPress({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+        onPress={() => onOpen(conversation)}
+        onLongPress={() => {
+          const node = rowRef.current;
+          if (!node) {
+            onLongPress(conversation, null);
+            return;
+          }
+          node.measureInWindow((x, y, rowWidth, rowHeight) => {
+            if (Number.isFinite(x) && Number.isFinite(y)) {
+              onLongPress(conversation, { x, y, height: Number.isFinite(rowHeight) ? rowHeight : undefined });
+              return;
+            }
+            onLongPress(conversation, null);
+          });
         }}
         delayLongPress={420}
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
@@ -927,9 +986,22 @@ type RowProps = {
   online: boolean;
   held: boolean;
   index: number;
-  onPress: () => void;
-  onLongPress: (anchor: MenuAnchor) => void;
+  /* The handlers are the screen's stable callbacks, not per-row closures: a new
+     closure every render would defeat the memo below and re-render all twenty
+     rows on every keystroke in the search field. */
+  onOpen: (conversation: ConversationRow) => void;
+  onLongPress: (conversation: ConversationRow, anchor: MenuAnchor | null) => void;
 };
+
+/**
+ * One row, memoised.
+ *
+ * Every prop is a primitive or a stable callback, so a state change that does
+ * not touch a row (the search field, a toast, the refresh spinner) re-renders
+ * nothing. That is the difference between an inbox that answers a tap
+ * immediately and one that drops frames first.
+ */
+const ChatCard = React.memo(ChatCardBase);
 
 /* ── STYLES ───────────────────────────────────────────────────────────────── */
 
