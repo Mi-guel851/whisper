@@ -9,12 +9,21 @@ No wording or gradient button is ever typeset or painted by this script. Outside
 of the tiny splash dash and the moving welcome annulus the decoded JPG pixels
 are preserved exactly.
 
-The four large layers are written as WebP (quality 90, method 6) rather than PNG:
-they are photographic, so PNG cost ~5 MB inside the APK while the WebP version is
-~350 KB at 44-48 dB PSNR, i.e. the same picture to the eye on a phone screen.
-`assets/*-fallback.jpg` are downscaled copies of the original photographs, used
-only when one of these layers fails to decode, and are produced with
-ImageMagick (`convert img.jpg -strip -resize 1024x -quality 82 out.jpg`).
+Three of the four large layers are written as WebP (quality 90, method 6) rather
+than PNG: they are photographic, so PNG cost ~5 MB inside the APK while the WebP
+version is ~350 KB at 44-48 dB PSNR, i.e. the same picture to the eye on a phone
+screen. `assets/*-fallback.jpg` are downscaled copies of the original
+photographs, used only when one of these layers fails to decode, and are produced
+with ImageMagick (`convert img.jpg -strip -resize 1024x -quality 82 out.jpg`).
+
+`assets/boot-art.png` is the exception, and must stay a PNG: app.json points the
+OS splash screen at it, and `expo prebuild` re-renders that one through its own
+image pipeline (jimp, via @expo/image-utils), which has no WebP decoder and fails
+the whole prebuild with "Unsupported MIME type: image/webp". This layer is mostly
+flat gradient — the whole thing is ~135 KB as a real PNG, so it costs ~110 KB
+more than the WebP did and nothing has to be re-encoded lossily. The runtime
+overlay in `components/BootSplash.tsx` requires this same file, so the OS splash
+and the React Native overlay can never show different pixels.
 """
 from pathlib import Path
 
@@ -34,7 +43,7 @@ below = boot[1117:1124, left:right].mean(axis=0)
 for y in range(top, bottom):
     t = (y - top + 1) / (bottom - top + 1)
     boot[y, left:right] = (above * (1 - t) + below * t).astype(np.uint8)
-Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.webp", quality=90, method=6)
+Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.png", optimize=True)
 
 # Extract the upload's *own* lettering for the OS-required static icon. Square
 # transparent padding keeps the whole wide wordmark within Android 12's mask.

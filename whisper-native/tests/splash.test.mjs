@@ -8,10 +8,13 @@ import {
 } from "../lib/splashLayout.ts";
 
 /**
- * Pixel dimensions straight out of the file header. The big launch layers are
- * WebP (a lossy re-encode of the derived PNGs: same pixels to the eye, ~4.6 MB
- * smaller in the APK — see BUILD-ANDROID.md), so this has to understand both
- * containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk, PNG in the IHDR.
+ * Pixel dimensions straight out of the file header. The welcome layers are WebP
+ * (a lossy re-encode of the derived PNGs: same pixels to the eye, ~4.6 MB
+ * smaller in the APK — see BUILD-ANDROID.md) while the splash layer is PNG,
+ * because `expo prebuild` itself decodes app.json's splash image with a codec
+ * that has no WebP support (see tests/prebuild-assets.test.mjs), so this has to
+ * understand both containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk,
+ * PNG in the IHDR.
  */
 function imageSize(name) {
   const bytes = readFileSync(new URL(`../assets/${name}`, import.meta.url));
@@ -35,7 +38,7 @@ function imageSize(name) {
 }
 
 test("derived layers use the uploaded JPG dimensions, with unchanged captions", () => {
-  assert.deepEqual(imageSize("boot-art.webp"), [SPLASH_ART.width, SPLASH_ART.height]);
+  assert.deepEqual(imageSize("boot-art.png"), [SPLASH_ART.width, SPLASH_ART.height]);
   assert.deepEqual(imageSize("welcome-base.webp"), [WELCOME_ART.width, WELCOME_ART.height]);
   assert.deepEqual(imageSize("welcome-orbit.webp"), [WELCOME_ORBIT.width, WELCOME_ORBIT.height]);
   assert.ok(readFileSync(new URL("../img_20260925_232634.jpg", import.meta.url)).length > 200_000);
