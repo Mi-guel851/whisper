@@ -212,6 +212,13 @@ editing the generated folder).
   files are extracted at install rather than mapped out of the APK. If a future
   native dependency breaks this, `adb logcat` says so in one line (§2).
 * **Android 13+ notifications:** `POST_NOTIFICATIONS` is declared and requested.
+* **Notifications are drawn by the app, not the system.** Whisper's Android
+  pushes are data-only, because a system-drawn notification cannot carry the
+  Reply / Mark as read / Mute buttons and its large icon falls back to the
+  launcher mark. The sender's face therefore travels in `data.image`, and
+  `plugins/withWhisperNotifications.js` teaches `expo-notifications` to use it
+  in the large-icon slot on every prebuild — do not remove that plugin, and do
+  not add a `notification` block back to an Android push.
 * **Android 12+ Bluetooth routing:** `BLUETOOTH_CONNECT` is declared (runtime
   request is a follow-up; without it a call plays through the earpiece).
 * **No foreground services.** The app never calls `getDisplayMedia`, so WebRTC's

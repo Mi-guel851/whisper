@@ -9,6 +9,10 @@ export const ROUTES = {
   COINS: '/coins',
   CHAT: '/conversation',
   FRIENDS: '/friends',
+  /** The games hub — `app/games.tsx`. */
+  GAMES: '/games',
+  /** The Premium page — the home's upgrade card. */
+  PREMIUM: '/premium',
   SETTINGS: '/settings',
   APPEARANCE: '/appearance',
   ANALYTICS: '/analytics',

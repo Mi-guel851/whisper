@@ -54,3 +54,6 @@ node_modules/
 /.expo/
 /bundle-check/
 .expo-export-test/
+
+# Local static-analysis scratch (not part of the app).
+anycalls.mjs

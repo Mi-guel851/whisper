@@ -1,0 +1,221 @@
+/**
+ * THE ANDROID PUSH CONTRACT, IN ONE PLACE.
+ *
+ * Two Android apps read Whisper's pushes and they agree on nothing except the
+ * `data` bundle:
+ *
+ *   - the Capacitor APK ships its own `FCMMessagingService`, which builds a
+ *     MessagingStyle notification, an avatar `Person` and the Reply / Mark as
+ *     read / Mute actions;
+ *   - the Expo app (`whisper-native`) renders through
+ *     `expo-notifications`' own `ExpoFirebaseMessagingService`, which turns a
+ *     category id into the buttons registered by `setNotificationCategoryAsync`
+ *     and reads the sender's face from the same `data.image`.
+ *
+ * WHY THE PUSH IS DATA-ONLY ON ANDROID
+ *
+ * A message that carries an FCM `notification` block is drawn by the system
+ * when the app is backgrounded: `onMessageReceived` never runs, so no app can
+ * attach action buttons to it, and the status-bar mark is the launcher icon.
+ * A WhatsApp-style notification — Reply, Mark as read, Mute, under the
+ * sender's face — therefore REQUIRES a data-only message that the app itself
+ * renders. Both apps have a service that does exactly that, so Android gets
+ * `data` only, with every string the two renderers need:
+ *
+ *   title / body            read by the Capacitor service
+ *   message                 read by expo-notifications as the body text
+ *   channelId               expo-notifications picks the channel from data
+ *   channel_id (android)    the channel the Capacitor service names itself
+ *   categoryId              expo-notifications: "which buttons to attach"
+ *   categoryIdentifier      the key the Capacitor-side handlers were written to
+ *   image                   the sender's avatar, drawn as the large icon
+ *   vibrate / sound         presentation, since no system renderer is left
+ *   type / route + ids      the deep link and the tap handler
+ *
+ * iOS is untouched: an APNs alert still carries the title and body, and
+ * `aps.category` still selects the registered Answer/Decline or Reply set.
+ *
+ * KEEPING THE FACE HONEST
+ *
+ * `generatedAvatarUrl` reproduces `lib/identity.ts#generatedAvatarUrl` in the
+ * app (same FNV-1a, same style list, same order) so the face in the shade is
+ * the face in the chat, not a second invented one. Only a user id is hashed —
+ * never an email or a private profile field.
+ */
+
+/** Same list, same order as `AVATAR_STYLES` in `whisper-native/lib/identity.ts`. */
+export const AVATAR_STYLES = [
+  "adventurer",
+  "lorelei",
+  "notionists",
+  "open-peeps",
+  "personas",
+  "micah",
+] as const;
+
+const ANON_ADJECTIVES = [
+  "Dark", "Night", "Neon", "Silent", "Void", "Moon", "Nova", "Pixel", "Echo",
+  "Alpha", "Ghost", "Shadow", "Cipher", "Ember", "Frost", "Storm", "Solar",
+  "Lunar", "Astral", "Crimson", "Cobalt", "Onyx", "Velvet", "Static", "Hollow",
+  "Quiet", "Faded", "Muted", "Drift", "Zero",
+];
+
+const ANON_NOUNS = [
+  "Wolf", "Fox", "Ghost", "Echo", "Raven", "Owl", "Lynx", "Void", "Nova",
+  "Shade", "Wisp", "Specter", "Phantom", "Ember", "Comet", "Cipher", "Drifter",
+  "Signal", "Static", "Whisper", "Mirage", "Vector", "Pulse", "Reign",
+  "Sparrow", "Falcon", "Serpent", "Halo",
+];
+
+/** FNV-1a. Matches `hashUserId` in the app and `whisper_fnv1a` in SQL. */
+export function fnv1a(input: string): number {
+  let value = 0x811c9dc5;
+  for (let index = 0; index < input.length; index += 1) {
+    value ^= input.charCodeAt(index);
+    value = Math.imul(value, 0x01000193);
+  }
+  return value >>> 0;
+}
+
+/** The generated face for a user id — the same URL the app renders. */
+export function generatedAvatarUrl(userId: string): string {
+  const style = AVATAR_STYLES[fnv1a(userId) % AVATAR_STYLES.length];
+  return `https://api.dicebear.com/9.x/${style}/png?size=160&seed=${encodeURIComponent(userId)}`;
+}
+
+/** The stored-or-generated anonymous handle, mirroring `whisper_anon_name_for`. */
+export function anonymousName(userId: string): string {
+  const a = fnv1a(userId);
+  const b = fnv1a(`${userId}::noun`);
+  const c = fnv1a(`${userId}::number`);
+  return `${ANON_ADJECTIVES[a % ANON_ADJECTIVES.length]}${ANON_NOUNS[b % ANON_NOUNS.length]}.${
+    1000 + (c % 9000)
+  }`;
+}
+
+/** One channel per route, created by both Android apps at startup. */
+export const CHANNELS: Record<string, string> = {
+  whisper: "whispers_chime_v1",
+  message: "messages_chime_v1",
+  friend_request: "friend_requests_chime_v1",
+  feed: "feed_chime_v1",
+  coins: "coins_chime_v1",
+  call: "calls_chime_v1",
+};
+
+/** Must equal `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in `lib/push.ts`. */
+export const MESSAGE_CATEGORY_ID = "whisper-message";
+export const CALL_CATEGORY_ID = "whisper-call";
+
+/** The category a route's buttons are registered under, or null when it has none. */
+export function categoryForRoute(route: string): string | null {
+  if (route === "message") return MESSAGE_CATEGORY_ID;
+  if (route === "call") return CALL_CATEGORY_ID;
+  return null;
+}
+
+export function platformOf(platform?: string | null): string {
+  return String(platform ?? "").toLowerCase();
+}
+
+export function isAndroid(platform?: string | null): boolean {
+  return platformOf(platform) === "android";
+}
+
+/**
+ * The first actor id in the metadata: whoever caused the notification. Used to
+ * pick the face. Never the recipient — the recipient's own face would be a lie.
+ */
+export function actorIdFrom(meta: Record<string, unknown>, recipientId?: string | null): string | null {
+  const keys = [
+    "sender_id", "senderId",
+    "author_id", "authorId",
+    "actor_id", "actorId",
+    "requester_id", "requesterId",
+    "from_user_id", "fromUserId",
+    "caller_id", "callerId",
+  ];
+  for (const key of keys) {
+    const value = meta?.[key];
+    if (value == null) continue;
+    const id = String(value).trim();
+    if (!id || id === recipientId) continue;
+    return id;
+  }
+  return null;
+}
+
+/** Values-only strings: FCM data must be a flat string map. */
+export function toStringData(source: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value === null || value === undefined) continue;
+    out[key] = typeof value === "string" ? value : JSON.stringify(value);
+  }
+  return out;
+}
+
+export type AndroidPushInput = {
+  route: string;
+  title: string;
+  body: string;
+  /** The sender's generated face (or a real avatar), when there is one. */
+  image?: string | null;
+  /** Extra routing keys: conversationId, postId, notificationId, tag… */
+  extra?: Record<string, unknown>;
+  /** The Capacitor renderer's action list, when the route has one. */
+  actions?: unknown;
+  /** Notification id used to collapse/replace a row for the same conversation. */
+  tag?: string | null;
+};
+
+/**
+ * The `data` bundle for an Android push. Every key here is load-bearing for at
+ * least one of the two renderers; see the file header.
+ */
+export function androidPushData({
+  route,
+  title,
+  body,
+  image,
+  extra = {},
+  actions,
+  tag,
+}: AndroidPushInput): Record<string, string> {
+  const category = categoryForRoute(route);
+  const data = toStringData({
+    ...extra,
+    type: route,
+    route:
+      (typeof extra.route === "string" && extra.route) ||
+      (route === "message" ? "/inbox" : route === "call" ? "/inbox" : "/notifications"),
+    title,
+    body,
+    message: body,
+    channelId: CHANNELS[route] ?? "general_chime_v1",
+    vibrate: "true",
+    ...(category ? { categoryId: category, categoryIdentifier: category } : {}),
+    ...(image ? { image, senderAvatar: image } : {}),
+    ...(tag ? { tag } : {}),
+    ...(actions ? { actions: JSON.stringify(actions) } : {}),
+  });
+  return data;
+}
+
+/**
+ * The Android node of an FCM message that the app renders itself: high
+ * priority (a normal-priority data message is held back in Doze, which is the
+ * only moment a DM needs to arrive) and NO `notification` block — not even for
+ * the channel. An `android.notification` object alone is enough for FCM to
+ * treat the message as a notification message and draw it in the system, which
+ * is exactly the behaviour that loses the buttons. The channel travels in
+ * `data.channelId` instead, which both services read.
+ */
+export function androidDataOnlyNode(
+  options: { collapseKey?: string; ttl?: string } = {}
+): Record<string, unknown> {
+  const node: Record<string, unknown> = { priority: "high" };
+  if (options.collapseKey) node.collapse_key = options.collapseKey;
+  if (options.ttl) node.ttl = options.ttl;
+  return node;
+}

@@ -15,11 +15,16 @@ import { shouldShowPlatformChoice } from "@/lib/platformChoice";
 
 const HEADING_SETTLE = 0.3;
 
-/** The trust pill's avatar stack: the marketing ramp in miniature. */
+/* The trust pill's avatar stack: the brand ramp in miniature — the same
+   cyan → blue → purple the Start button, every primary control in the app and
+   the app-wide canvas gradient are built from. The landing used to run a
+   campaign palette of its own (violet, magenta, ember); it now wears the
+   product's one gradient, so a visitor meets the same colour on the site as
+   they do after signing in. */
 const PILL_AVATARS = [
-  { letter: "A", background: "#6c3bff" },
-  { letter: "R", background: "#d946ef" },
-  { letter: "M", background: "#f97316" },
+  { letter: "A", background: "#22d3ee" },
+  { letter: "R", background: "#3b82f6" },
+  { letter: "M", background: "#a855f7" },
 ];
 
 /** The scoreboard under the CTAs. Numbers lead, labels whisper. */
@@ -219,7 +224,7 @@ export default function Hero() {
             className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[130%] w-[170%] -translate-x-1/2 -translate-y-1/2 rounded-full"
             style={{
               background:
-                "radial-gradient(closest-side, rgba(108, 59, 255, 0.22), rgba(217, 70, 239, 0.08) 55%, transparent 75%)",
+                "radial-gradient(closest-side, rgba(34, 211, 238, 0.22), rgba(139, 92, 246, 0.10) 55%, transparent 75%)",
               filter: "blur(30px)",
             }}
           />
@@ -246,8 +251,8 @@ export default function Hero() {
               aria-hidden
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base"
               style={{
-                background: "rgba(108, 59, 255, 0.2)",
-                border: "1px solid rgba(108, 59, 255, 0.35)",
+                background: "rgba(34, 211, 238, 0.16)",
+                border: "1px solid rgba(34, 211, 238, 0.35)",
               }}
             >
               👻

@@ -9,7 +9,7 @@ import {
   toggleRepost as toggleRepostRow,
   toggleSave,
 } from "@/lib/feed";
-import { confirmServerRepost } from "@/lib/feedLocal";
+import { confirmServerRepost, flipLocalRepost } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { vibrate } from "@/lib/haptics";
@@ -151,11 +151,32 @@ export function useFeedEngagement(viewerId: string | null) {
     [likeCounts, liked, showToast, viewerId]
   );
 
+  /**
+   * REPOST — optimistic, with the local mirror as the source of the flip.
+   *
+   * Same rule as a like: the state flips on the frame the finger lands, not one
+   * round trip later. `flipLocalRepost` (lib/feedLocal) is what makes that safe
+   * — it records the intent locally first, so a list that re-renders or a post
+   * that scrolls out of the window still agrees with the button, and a failure
+   * below can hand the row back to exactly where it was.
+   *
+   * What is NOT optimistic is believing we know the server's count: the row's
+   * own delta is applied immediately (that is the button's feedback) and the
+   * exactly-right number is what `confirmServerRepost` writes when the answer
+   * comes back.
+   */
   const toggleRepost = useCallback(
     async (post: FeedPost) => {
       if (!viewerId) return;
       const was = Boolean(repostedRef.current[post.id]);
+
+      /* 1. Flip now — local mirror, screen, count, haptic. */
+      const next = flipLocalRepost(post.id);
+      setReposted((v) => ({ ...v, [post.id]: next }));
+      setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (next ? 1 : -1)) }));
       vibrate("select");
+
+      /* 2. Then tell the server. */
       try {
         const serverState = await toggleRepostRow(post.id, viewerId, was);
         if (serverState === null) {
@@ -163,11 +184,24 @@ export function useFeedEngagement(viewerId: string | null) {
         }
         confirmServerRepost(post.id, serverState);
         setReposted((v) => ({ ...v, [post.id]: serverState }));
-        setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (serverState === was ? 0 : serverState ? 1 : -1)) }));
+        /* The click already moved the count by the flip's own delta. If the
+           server landed somewhere else — another device got there first, or the
+           RPC was a no-op — take that delta back before trusting the answer. */
+        if (serverState !== next) {
+          setRepostCounts((v) => ({
+            ...v,
+            [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)),
+          }));
+        }
         if (serverState !== was) {
           showToast(serverState ? "Reposted." : "Repost removed.", { variant: "subtle" });
         }
       } catch (err) {
+        /* Roll the click back — the row must not keep a state the server never
+           accepted, and the local mirror is repaired with it. */
+        confirmServerRepost(post.id, was);
+        setReposted((v) => ({ ...v, [post.id]: was }));
+        setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)) }));
         const msg = err instanceof Error ? err.message : "Couldn't repost that.";
         showToast(msg, { variant: "error" });
       }

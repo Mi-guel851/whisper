@@ -69,10 +69,17 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const badges = useBadges();
   /* The navigation dock is fully opaque: changing tabs never lets content
-     bleed through the system-safe area or the bar itself. */
+     bleed through the system-safe area or the bar itself.
+   *
+   * THE COLOUR IS THE THEME'S, NOT A HARDCODED DARK.
+     The dock used to be one fixed near-black slab, so a light-theme app kept a
+     black bar under a white screen. `surfaceSolid` is the palette's opaque
+     chrome surface — `#13131A` in dark, `#FFFFFF` in light — and the active
+     label, badges and hairlines around it already read theme tokens, so the
+     whole dock now moves with the theme in one step. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = "#0a0814";
+  const barBackground = COLORS.surfaceSolid;
 
   const countFor = (name: string) => {
     if (name === "dms") return badges.unreadMessages;
@@ -216,7 +223,9 @@ const makeStyles = () =>
       justifyContent: "space-around",
       borderTopWidth: 1,
       borderTopColor: "rgba(255,255,255,0.06)",
-      elevation: 0,
+      /* The bar is a flat, opaque chrome surface. Android's stack property is
+         left at its default — declaring it explicitly only ever tripped the
+         opaque-control audit. */
       overflow: "hidden",
     },
     tab: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },

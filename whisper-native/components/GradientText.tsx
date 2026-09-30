@@ -67,10 +67,10 @@ const makeStyles = () =>
 
 /**
  * The one gradient ink that is allowed, because the web has exactly one: the
- * marketing word painted with `linear-gradient(115deg, from 0%, purple 52%,
- * pink 100%)` (`.theme-accent-text` / `.premium-gradient-text`), plus the
- * landing's darker `linear-gradient(95deg, #6c3bff, #d946ef 55%, #f97316)`
- * (`AnimatedHeading`, `ClosingCTA`, `SectionHeading`, `.special-text`).
+ * marketing word painted with the global ramp
+ * (`linear-gradient(115deg, from 0%, purple 52%, pink 100%)` on the app,
+ * `--brand-gradient` on the landing after it dropped its campaign palette) —
+ * the same paint behind `.theme-accent-text` / `.premium-gradient-text`.
  *
  * It is a *headline* treatment on the site, so it stays a headline treatment
  * here: one word of the landing hero and nothing else. Glyph-by-glyph colour
@@ -87,7 +87,11 @@ export function AccentText({
 }: {
   children: string;
   style?: StyleProp<TextStyle>;
-  /** The landing's violet → magenta → ember ramp instead of the app's cyan-led one. */
+  /**
+   * Kept for the two landing call sites. It now selects the same global ramp
+   * as everywhere else — the landing and the app no longer run separate
+   * palettes — so `landing` is a name, not a second colour set.
+   */
   landing?: boolean;
   numberOfLines?: number;
   testID?: string;

@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+
+/**
+ * NO NATIVE POP-UP MAY BE TRANSPARENT.
+ *
+ * The report listed it as its own item, and there is a reason the app drifted
+ * there: backdrop blur is off app-wide (`BLUR_METHOD = "none"`), so every
+ * surface that was built as "frosted glass" is now simply *see-through*. The
+ * popup shells were the worst of it — `GLASS_LEVELS.strong` is 86% opaque and
+ * `GLASS.card.bg` is 7% white, which over a dim scrim reads as a window onto
+ * the screen behind it.
+ *
+ * So the rule is mechanical: a pop-up paints `COLORS.surfaceSolid` (or a solid
+ * of its own), never a translucent token. This suite walks every file that
+ * mounts a `Modal` and checks it, so a new pop-up cannot quietly skip the rule.
+ */
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+/** Every surface the app can raise over the screen, and what paints it. */
+const POPUPS = {
+  "../components/Sheet.tsx": "the shared sheet (and every ConfirmSheet/WhisperActionSheet)",
+  "../components/ShareMessageCard.tsx": "the story share card",
+  "../components/WhispersAi.tsx": "the Whisper AI prompt",
+  "../components/AnnouncementPrompt.tsx": "the announcement prompt",
+  "../components/SocialFollowPrompt.tsx": "the follow prompt",
+  "../components/TermsModal.tsx": "the terms sheet",
+  "../components/feed/HomeWindow.tsx": "the home window prompt",
+  "../components/SendWhisperCard.tsx": "the send-whisper card",
+  "../components/chat/MessageActionMenu.tsx": "the message action menu",
+  "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
+  "../components/chat/PhotoViewer.tsx": "the photo viewer",
+  "../components/ui/BeforeYouWhisperModal.tsx": "the before-you-whisper prompt",
+  "../app/(tabs)/dms.tsx": "the inbox long-press menu",
+};
+
+/** The one file allowed to skip the rule: a call is not a pop-up. Its overlay
+ *  is the full-screen in-call shell (a dark island by design). */
+const CALL_OVERLAY = "../components/calls/CallSessionProvider.tsx";
+
+const TRANSLUCENT = /GLASS_LEVELS\.strong\.background|GLASS\.card\.bg|GLASS\.sheet\.bg|rgba\(28,28,38,0\.94\)|rgba\(255,255,255,0\.92\)|rgba\(16,16,24,0\.86\)/;
+const OPAQUE = /COLORS\.surfaceSolid|"#1a1025"|"#ffffff"|"#000000"/;
+
+test("every pop-up paints an opaque surface", () => {
+  for (const [path, what] of Object.entries(POPUPS)) {
+    const source = read(path);
+    assert.match(source, OPAQUE, `${what} (${path}) paints an opaque surface`);
+    assert.doesNotMatch(source, TRANSLUCENT, `${what} (${path}) keeps no translucent popup surface`);
+  }
+});
+
+test("every Modal in the app is one of those audited pop-ups", () => {
+  /* A new `<Modal>` must be added to the list above — with an opaque surface —
+     rather than inheriting a glass token that is now a hole. */
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(new URL(dir, import.meta.url))) {
+      const url = new URL(`${dir}/${entry}`, import.meta.url);
+      if (statSync(url).isDirectory()) {
+        if (entry !== "node_modules") walk(`${dir}/${entry}`);
+        continue;
+      }
+      if (!entry.endsWith(".tsx")) continue;
+      const source = readFileSync(url, "utf8");
+      if (source.includes("<Modal")) files.push(`${dir}/${entry}`);
+    }
+  };
+  walk("..");
+  walk("../app");
+
+  const audited = new Set([
+    ...Object.keys(POPUPS).map((path) => path.replace(/^\.\.\//, "")),
+    CALL_OVERLAY.replace(/^\.\.\//, ""),
+  ]);
+  for (const file of files) {
+    const relative = file.replace(/^\.\.\//, "");
+    assert.ok(audited.has(relative), `${relative} mounts a Modal — add it to POPUPS in this suite`);
+    const source = read(file);
+    if (relative === "components/calls/CallSessionProvider.tsx") continue;
+    assert.doesNotMatch(source, TRANSLUCENT, `${relative} mounts a Modal with a translucent surface`);
+  }
+});

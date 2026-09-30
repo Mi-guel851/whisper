@@ -1,6 +1,8 @@
 import { useId } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
+
+import OfficialBadge from "@/components/OfficialBadge";
 
 /** Sixteen-scallop seal used by the web app's verified identity badge. */
 const SEAL_PATH =
@@ -31,25 +33,9 @@ export function VerifiedBadge({
   const badgeSize = official ? Math.max(20, size) : size;
 
   if (official) {
-    return (
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={label ?? "Official Whisper account"}
-        style={{
-          width: badgeSize,
-          height: badgeSize,
-          flexShrink: 0,
-          borderRadius: badgeSize / 2,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: "rgba(255,215,0,0.15)",
-          borderWidth: 1,
-          borderColor: "rgba(255,215,0,0.4)",
-        }}
-      >
-        <Text style={{ color: "#FFD700", fontSize: Math.max(11, badgeSize * 0.62), lineHeight: badgeSize, fontWeight: "900" }}>★</Text>
-      </View>
-    );
+    /* One official mark in the app: the web's gold seal, from `OfficialBadge`.
+       Two different golds for the same identity was the bug. */
+    return <OfficialBadge size={badgeSize >= 18 ? "md" : "sm"} label={label} />;
   }
 
   return (

@@ -285,7 +285,9 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
     borderColor: GLASS.border,
-    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
+    /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
+         is simply see-through. */
+      backgroundColor: COLORS.surfaceSolid,
     alignItems: "center",
     paddingHorizontal: 22,
     paddingTop: 24,

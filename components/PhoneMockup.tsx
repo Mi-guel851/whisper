@@ -77,8 +77,11 @@ const RESET_MS = 3400;
 const SCREEN = { left: "4.955%", top: "2%", width: "90.09%", height: "95.889%" };
 
 const BUBBLE_IN = "rgba(255, 255, 255, 0.09)";
+/* The device's own outgoing bubble rides the global brand ramp, so the phone
+   in the hero shows the same cyan → blue → purple a real Whisper message does
+   after the visitor installs the app. */
 const BUBBLE_OUT =
-  "linear-gradient(135deg, rgba(139, 92, 246, 0.95), rgba(217, 70, 239, 0.82))";
+  "linear-gradient(135deg, rgba(34, 211, 238, 0.95), rgba(59, 130, 246, 0.9) 55%, rgba(168, 85, 247, 0.85))";
 
 /* -------------------------------------------------------------------------- */
 

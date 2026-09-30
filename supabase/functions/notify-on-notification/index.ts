@@ -1,4 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  actorIdFrom,
+  androidDataOnlyNode,
+  androidPushData,
+  anonymousName,
+  categoryForRoute,
+  generatedAvatarUrl,
+  isAndroid,
+} from "../_shared/pushPayload.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -65,56 +74,6 @@ function routeFor(notification: {
   if (raw === "reply") return "feed";
   if (raw === "coin_transfer") return "coins";
   return raw || "default";
-}
-
-const CHANNELS: Record<string, string> = {
-  whisper: "whispers_chime_v1",
-  message: "messages_chime_v1",
-  friend_request: "friend_requests_chime_v1",
-  feed: "feed_chime_v1",
-  coins: "coins_chime_v1",
-  call: "calls_chime_v1",
-};
-
-const ANON_ADJECTIVES = [
-  "Dark", "Night", "Neon", "Silent", "Void", "Moon", "Nova", "Pixel", "Echo",
-  "Alpha", "Ghost", "Shadow", "Cipher", "Ember", "Frost", "Storm", "Solar",
-  "Lunar", "Astral", "Crimson", "Cobalt", "Onyx", "Velvet", "Static", "Hollow",
-  "Quiet", "Faded", "Muted", "Drift", "Zero",
-];
-const ANON_NOUNS = [
-  "Wolf", "Fox", "Ghost", "Echo", "Raven", "Owl", "Lynx", "Void", "Nova",
-  "Shade", "Wisp", "Specter", "Phantom", "Ember", "Comet", "Cipher", "Drifter",
-  "Signal", "Static", "Whisper", "Mirage", "Vector", "Pulse", "Reign", "Sparrow",
-  "Falcon", "Serpent", "Halo",
-];
-function fnv1a(input: string): number {
-  let value = 0x811c9dc5;
-  for (let index = 0; index < input.length; index += 1) {
-    value ^= input.charCodeAt(index);
-    value = Math.imul(value, 0x01000193);
-  }
-  return value >>> 0;
-}
-function anonymousName(userId: string): string {
-  const a = fnv1a(userId);
-  const b = fnv1a(`${userId}::noun`);
-  const c = fnv1a(`${userId}::number`);
-  return `${ANON_ADJECTIVES[a % ANON_ADJECTIVES.length]}${ANON_NOUNS[b % ANON_NOUNS.length]}.${1000 + (c % 9000)}`;
-}
-
-function toStringData(source: Record<string, unknown>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(source)) {
-    if (value === null || value === undefined) continue;
-    out[key] =
-      typeof value === "string"
-        ? value
-        : typeof value === "object"
-        ? JSON.stringify(value)
-        : String(value);
-  }
-  return out;
 }
 
 function buildActions(route: string, meta: Record<string, unknown>, notification: { id: string }): Record<string, unknown>[] | null {
@@ -248,12 +207,17 @@ Deno.serve(async (req) => {
     }
 
     // DM alerts identify the sender with the same stable anonymous handle as
-    // the app, never the generic app title. Android draws a local avatar from
-    // sender_id; no private id is sent to an external avatar CDN.
+    // the app, never the generic app title. The notice face is the generated
+    // one the app itself draws for that id — one hash, one style list, shared
+    // through _shared/pushPayload so the shade and the chat never disagree.
     let senderId: string | null = null;
     let messageTitle: string | null = null;
     let messageBody: string | null = null;
-    let senderAvatar: string | null = null;
+    /* Whoever caused this alert: the sender of a message or friend request,
+       the author of a post, the caller. `actorIdFrom` never returns the
+       recipient — their own face next to someone else's words would be a lie. */
+    const actorId = actorIdFrom(meta as Record<string, unknown>, notification.user_id);
+    let senderAvatar: string | null = actorId ? generatedAvatarUrl(actorId) : null;
     if (route === "message") {
       senderId = String(meta.sender_id ?? meta.senderId ?? "") || null;
       let storedName: string | null = null;
@@ -267,10 +231,7 @@ Deno.serve(async (req) => {
       }
       messageTitle = storedName || (senderId ? anonymousName(senderId) : "Someone");
       messageBody = String(notification.body ?? "New message").slice(0, 120);
-      if (senderId) {
-        const styles = ["adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah"];
-        senderAvatar = `https://api.dicebear.com/9.x/${styles[fnv1a(senderId) % styles.length]}/png?size=160&seed=${encodeURIComponent(senderId)}`;
-      }
+      if (senderId) senderAvatar = generatedAvatarUrl(senderId);
     }
 
     // Pre-fetch caller info for call screen (pre-fetch so call screen doesn't need Supabase round trip)
@@ -298,10 +259,7 @@ Deno.serve(async (req) => {
     if (callerName) enrichedMeta.caller_name = callerName;
     if (isCall && !callerAvatar) {
       const callerId = String(meta.caller_id ?? meta.callerId ?? "");
-      if (callerId) {
-        const styles = ["adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah"];
-        callerAvatar = `https://api.dicebear.com/9.x/${styles[fnv1a(callerId) % styles.length]}/png?size=160&seed=${encodeURIComponent(callerId)}`;
-      }
+      if (callerId) callerAvatar = generatedAvatarUrl(callerId);
     }
     if (callerAvatar) enrichedMeta.caller_avatar = callerAvatar;
     if (senderAvatar) enrichedMeta.sender_avatar = senderAvatar;
@@ -315,61 +273,65 @@ Deno.serve(async (req) => {
 
     const actions = buildActions(route, enrichedMeta as Record<string, unknown>, notification);
 
-    const messageData = toStringData({
-      ...enrichedMeta,
-      type: route,
-      title: messageTitle ?? notification.title,
-      body: messageBody ?? notification.body,
-      ...(senderId ? { senderId } : {}),
-      notificationId: notification.id,
-      ...(route === "message" ? { categoryIdentifier: "whisper-message" } : {}),
-      ...(isCall ? { categoryIdentifier: "whisper-call" } : {}),
-      // Include actions as JSON string for foreground FCMMessagingService to parse into NotificationCompat actions
-      ...(actions ? { actions: JSON.stringify(actions) } : {}),
+    /* One data bundle for both Android renderers — see _shared/pushPayload for
+       what each key is read by. `image` is the sender's face, which both the
+       Capacitor MessagingStyle and the Expo large icon take from here. */
+    const pushTitle = messageTitle ?? notification.title ?? "Whisper";
+    const pushBody = messageBody ?? notification.body ?? "";
+    const pushTag = String(
+      route === "message"
+        ? enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? notification.id
+        : enrichedMeta.postId ?? enrichedMeta.call_id ?? notification.id
+    );
+    const messageData = androidPushData({
+      route,
+      title: pushTitle,
+      body: pushBody,
+      image: senderAvatar || callerAvatar,
+      tag: pushTag,
+      extra: {
+        ...enrichedMeta,
+        ...(senderId ? { senderId } : {}),
+        notificationId: notification.id,
+      },
+      actions,
     });
 
     const results = await Promise.all(
       tokens.map(async (t: { fcm_token: string; platform?: string | null; client_kind?: string | null }) => {
-        const androidNotification: Record<string, unknown> = {
-          channel_id: CHANNELS[route] ?? "general_chime_v1",
-          default_vibrate_timings: false,
-          vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
-        };
-        
-
-        // The Capacitor Android APK has a custom FirebaseMessagingService,
-        // which needs data-only delivery to render MessagingStyle, the
-        // anonymous profile mark and Reply / Mark as read / Mute actions.
-        // Expo Android has no such service: it must receive a normal FCM
-        // notification or background DMs disappear from the notification tray.
-        const isAndroid = String(t.platform ?? "").toLowerCase() === "android";
-        const hasCustomAndroidRenderer = isAndroid && t.client_kind === "capacitor";
-        if (senderAvatar || callerAvatar) androidNotification.image = senderAvatar || callerAvatar;
-        if (route === "message") androidNotification.tag = String(enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? notification.id);
-        const alertTitle = messageTitle ?? notification.title;
-        const alertBody = messageBody ?? notification.body;
+        const alertTitle = pushTitle;
+        const alertBody = pushBody;
+        const category = categoryForRoute(route);
+        const collapse = isCall && enrichedMeta.call_id
+          ? `call-${enrichedMeta.call_id}`
+          : `${route}-${enrichedMeta.postId ?? enrichedMeta.conversation_id ?? notification.id}`;
+        /* Android is data-only: both apps render their own notification, which
+           is the only way action buttons exist, and the only way the large icon
+           can be the sender instead of the launcher mark. iOS keeps the alert. */
+        const android = isAndroid(t.platform)
+          ? androidDataOnlyNode({
+              collapseKey: collapse,
+              ...(isCall ? { ttl: "60s" } : {}),
+            })
+          : undefined;
         const message: Record<string, unknown> = {
           token: t.fcm_token,
-          ...(!hasCustomAndroidRenderer ? { notification: { title: alertTitle, body: alertBody } } : {}),
+          ...(isAndroid(t.platform)
+            ? {}
+            : { notification: { title: alertTitle, body: alertBody } }),
           data: messageData,
-          android: {
-            priority: "high",
-            notification: androidNotification,
-          },
+          ...(android ? { android } : {}),
           apns: {
             headers: { "apns-priority": "10" },
-            payload: { aps: { alert: { title: alertTitle, body: alertBody }, sound: "whisper_chime.wav", ...(route === "message" ? { category: "whisper-message" } : {}), ...(isCall ? { category: "whisper-call" } : {}) } },
+            payload: {
+              aps: {
+                alert: { title: alertTitle, body: alertBody },
+                sound: "whisper_chime.wav",
+                ...(category ? { category } : {}),
+              },
+            },
           },
         };
-
-        if (isCall && enrichedMeta.call_id) {
-          (message.android as Record<string, unknown>).collapse_key = `call-${enrichedMeta.call_id}`;
-          (message.android as Record<string, unknown>).ttl = "60s";
-        } else {
-          const collapse = enrichedMeta.postId ?? enrichedMeta.conversation_id ?? notification.id;
-          if (collapse)
-            (message.android as Record<string, unknown>).collapse_key = `${route}-${collapse}`;
-        }
 
         return sendOne(accessToken, t.fcm_token, message);
       })

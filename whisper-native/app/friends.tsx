@@ -53,6 +53,7 @@ import { CARD_SHADOW, COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, TAB_
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 import { NetworkChip } from "@/components/NetworkChip";
+import { asIdArray, asIdSet } from "@/lib/cacheIds";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { isTransportError, useReconnect } from "@/lib/net";
 
@@ -70,15 +71,48 @@ type RequestListEntry =
   | { kind: "empty"; id: string; title: string; body: string; actionLabel: string };
 type FriendSort = "online" | "recent" | "name";
 
+/**
+ * The related-id sets as they exist *on disk*.
+ *
+ * A `Set` does not survive `JSON.stringify` — it serialises as `{}` — and this
+ * bundle used to cache three of them. The next cold launch hydrated those empty
+ * objects, the first render called `blockedIds.has(...)` on one, and the whole
+ * screen died with "undefined is not a function" before a row could paint. That
+ * was the friends crash: not an import, not a package — a `Set` that the cache
+ * turned into `{}` and the render still believed.
+ */
+type CachedRelatedIds = { friendIds: string[]; pendingIds: string[]; blockedUserIds: string[] };
+
 /** The friends hub's cached bundle — one entry per account, not per tab. */
 type FriendsCache = {
   friends: FriendRow[];
   incoming: FriendRequestRow[];
   outgoing: FriendRequestRow[];
-  related: RelatedUserIds | null;
+  /** `CachedRelatedIds` — arrays, because Sets do not survive JSON. */
+  related: CachedRelatedIds | null;
   blocked: string[];
   countryCode: string | null;
 };
+
+/** Cache → state. Tolerates the array form and the `{}` an older build wrote. */
+function relatedFromCache(saved: CachedRelatedIds | null | undefined): RelatedUserIds | null {
+  if (!saved) return null;
+  return {
+    friendIds: asIdSet(saved.friendIds),
+    pendingIds: asIdSet(saved.pendingIds),
+    blockedUserIds: asIdSet(saved.blockedUserIds),
+  };
+}
+
+/** State → cache. `asIdArray` is what keeps the ids on disk. */
+function relatedToCache(related: RelatedUserIds | null): CachedRelatedIds | null {
+  if (!related) return null;
+  return {
+    friendIds: asIdArray(related.friendIds),
+    pendingIds: asIdArray(related.pendingIds),
+    blockedUserIds: asIdArray(related.blockedUserIds),
+  };
+}
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: "discover", label: "Discover", icon: "compass-outline" },
@@ -221,7 +255,10 @@ export default function Friends() {
   /* The roster minus paused friendships: the rows survive a block on purpose
      (202609190003), but rendering one here would show a blocked person as a
      friend you can message — the one thing a block must not do. */
-  const blockedIds = related?.blockedUserIds ?? new Set<string>();
+  /* `asIdSet` rather than a bare `?? new Set()`: the render below assumes a
+     Set, and the one time that assumption was wrong the whole screen crashed.
+     Cheap here, and it makes a stale cache entry a non-event. */
+  const blockedIds = useMemo(() => asIdSet(related?.blockedUserIds), [related]);
   const activeNow = useMemo(
     () => [...onlineIds].filter((id) => id !== userId && !blockedIds.has(id)),
     [onlineIds, userId, blockedIds]
@@ -420,7 +457,7 @@ export default function Friends() {
     if (saved.friends?.length) setFriends(saved.friends);
     if (saved.incoming?.length) setIncoming(saved.incoming);
     if (saved.outgoing?.length) setOutgoing(saved.outgoing);
-    if (saved.related) setRelated(saved.related);
+    if (saved.related) setRelated(relatedFromCache(saved.related));
     if (saved.blocked?.length) setMyBlocked(saved.blocked);
     if (saved.countryCode) setMyCountryCode(saved.countryCode);
     setLoading(false);
@@ -448,7 +485,7 @@ export default function Friends() {
           friends: friendRows,
           incoming: requests.incoming,
           outgoing: requests.outgoing,
-          related: relatedIds,
+          related: relatedToCache(relatedIds),
           blocked,
           countryCode,
         });

@@ -91,10 +91,11 @@ for (const file of ["whisper-native/components/ui/GlowInput.tsx", "whisper-nativ
 /* ------------------------------------------------------------------ */
 
 // The web paints every primary button `.premium-button-primary {
-// background: linear-gradient(135deg, var(--theme-accent-purple),
-// var(--theme-accent-pink)) }`. Native must resolve the *same* two stops from
-// `lib/theme.ts`, in both palettes, at the same 135° angle — and must not
-// darken its own ramp for light mode to invent a "readable" variant.
+// background: var(--brand-gradient) }` — one token, the welcome artwork's
+// Start-button combo, cyan → blue → purple. Native must resolve the *same*
+// three stops from `lib/theme.ts`, in both palettes, at the same 135° angle —
+// and must not darken its own ramp for light mode to invent a "readable"
+// variant.
 const webCss = await read("app/globals.css");
 /** The nth declaration of a token in globals.css: 1st = dark, 2nd = light. */
 const cssHex = (name, occurrence = 1) => {
@@ -104,21 +105,26 @@ const cssHex = (name, occurrence = 1) => {
 };
 const premiumRule = webCss.match(/\.premium-button-primary \{[^}]*\}/s);
 assert.ok(premiumRule, ".premium-button-primary is gone from the site");
-assert.match(premiumRule[0], /background: linear-gradient\(135deg, var\(--theme-accent-purple\), var\(--theme-accent-pink\)\)/,
-  "the web's primary button must keep the 135deg accent ramp");
+assert.match(premiumRule[0], /background: var\(--brand-gradient\)/,
+  "the web's primary button must ride the one brand ramp");
 assert.match(premiumRule[0], /color: #ffffff/, "…and its flat white label");
 
-const darkRamp = [cssHex("theme-accent-purple"), cssHex("theme-accent-pink")];
-const lightRamp = [cssHex("theme-accent-purple", 2), cssHex("theme-accent-pink", 2)];
+const tokenRamp = webCss.match(/--brand-gradient:\s*linear-gradient\(135deg,\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/i);
+assert.ok(tokenRamp, "globals.css must declare the three-stop brand ramp");
+const webRamp = [tokenRamp[1], tokenRamp[2], tokenRamp[3]].map((hex) => hex.toUpperCase());
+assert.deepEqual(webRamp, [cssHex("theme-accent-from"), "#3B82F6", cssHex("theme-accent-to")],
+  "the ramp's ends are the dark theme's own accent pair");
 const nativeRamp = (name) => {
-  const m = theme.match(new RegExp(`export const ${name}: \\[string, string\\] = \\["(#[0-9A-Fa-f]{6})", "(#[0-9A-Fa-f]{6})"\\]`));
-  assert.ok(m, `lib/theme.ts must export ${name} as the two-stop brand ramp`);
-  return [m[1].toUpperCase(), m[2].toUpperCase()];
+  const m = theme.match(new RegExp(`export const ${name}: BrandGradient = \\[\\s*"(#[0-9A-Fa-f]{6})",\\s*"(#[0-9A-Fa-f]{6})",\\s*"(#[0-9A-Fa-f]{6})",?\\s*\\]`));
+  assert.ok(m, `lib/theme.ts must export ${name} as the three-stop brand ramp`);
+  return [m[1].toUpperCase(), m[2].toUpperCase(), m[3].toUpperCase()];
 };
-assert.deepEqual(nativeRamp("BRAND_GRADIENT"), darkRamp,
-  "the native brand ramp must equal `.premium-button-primary`'s dark stops");
-assert.deepEqual(nativeRamp("BRAND_GRADIENT_LIGHT"), lightRamp,
-  "the native light ramp must equal the light theme's own accent pair");
+assert.deepEqual(nativeRamp("BRAND_GRADIENT"), webRamp,
+  "the native brand ramp must equal the web's --brand-gradient");
+assert.match(theme, /export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;/,
+  "light mode keeps the same identity, not a darkened variant");
+assert.match(theme, /export const BRAND_LANDING_GRADIENT = BRAND_GRADIENT;/,
+  "the landing rides the one ramp too — it is not a second palette");
 assert.match(theme, /gradientPrimary: BRAND_GRADIENT,/);
 assert.match(theme, /gradientPrimary: BRAND_GRADIENT_LIGHT,/);
 // The ramp is read along the CSS gradient's own line, not horizontally.
@@ -142,7 +148,6 @@ for (const file of [
   "whisper-native/components/GradientButton.tsx",
   "whisper-native/components/ui/AuthButton.tsx",
   "whisper-native/app/(tabs)/_layout.tsx",
-  "whisper-native/app/(auth)/onboarding.tsx",
   "whisper-native/app/friends.tsx",
 ]) {
   assert.match(await read(file), /colors=\{GRADIENT_COLORS\}|colors=\{inactive \? [^\n]+ : GRADIENT_COLORS\}|colors=\{\.\.\.GRADIENT_COLORS\}/,
@@ -167,8 +172,11 @@ for (const file of [...(await nativeSource("whisper-native/app")), ...(await nat
   if (file.endsWith("components/GradientText.tsx")) continue;
   assert.doesNotMatch(await read(file), /<GradientText/, `${file} must not paint text with a ramp`);
 }
-assert.match(await read("whisper-native/app/(auth)/onboarding.tsx"), /<AccentText landing/,
-  "the landing's one accent word keeps the web's marketing ramp");
+// The welcome artwork's Start button carries the ramp inside the PNG itself
+// (`welcome-base.webp`), and onboarding paints only that artwork plus its
+// invisible touch target — there is no on-screen ink to pin any more.
+assert.match(await read("whisper-native/app/(auth)/onboarding.tsx"), /WELCOME_BUTTON/,
+  "the welcome artwork owns the Start button and the ramp baked into it");
 
 // Every *painted control* must read the brand pair, not a screen-local ramp.
 // Literal colour arrays are only allowed where the web itself paints something
@@ -178,6 +186,7 @@ const ALLOWED_LITERAL_FILLS = new Set([
   "whisper-native/components/PaperPlaneFlight.tsx", // BRAND_INK_GRADIENT, the landing's 3-stop ink
   "whisper-native/components/ShareMessageCard.tsx", // a share preview, painted per message
   "whisper-native/components/calls/InCallSheet.tsx", // a dark scrim
+  "whisper-native/components/home/HomeHero.tsx", // the web hero's surface (#170a2c → #120722)
 ]);
 for (const file of [...(await nativeSource("whisper-native/app")), ...(await nativeSource("whisper-native/components"))]) {
   const source = await read(file);
@@ -210,8 +219,18 @@ const nativeMenu = await read("whisper-native/app/(tabs)/dms.tsx");
 assert.match(webMenu, /w-48 overflow-hidden rounded-2xl border p-1/);
 assert.match(webMenu, /flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2\.5/);
 assert.match(nativeMenu, /const menuWidth = 192;/);
-assert.match(nativeMenu, /onLongPress\(\{ x: event\.nativeEvent\.pageX, y: event\.nativeEvent\.pageY \}\)/);
-assert.doesNotMatch(nativeMenu, /measureInWindow/, "opening a menu must not wait for unused row measurements");
+// REVERSED 2026-09-30, on the device report: a long press on an inbox row
+// flashed a cut sliver that vanished on the next tap. The anchor came from the
+// press event's `pageX/pageY`, and a half coordinate turned the placement
+// arithmetic into `NaN` — a zero-size card at the screen edge. The row is
+// measured instead (`measureInWindow` on an already-mounted view — one native
+// call, no layout pass), the pair is validated, and the placement is clamped
+// so no anchor can put the card off screen. The latency this guard used to
+// protect is unchanged: the menu still opens on the press, not after a wait.
+assert.match(nativeMenu, /node\.measureInWindow\(\(x, y, rowWidth, rowHeight\) => \{/);
+assert.match(nativeMenu, /if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\) \{/);
+assert.match(nativeMenu, /const anchored = Boolean\(point && Number\.isFinite\(point\.x\) && Number\.isFinite\(point\.y\)\);/);
+assert.doesNotMatch(nativeMenu, /nativeEvent\.page[XY]/, "the menu must not place itself from raw touch coordinates");
 assert.match(nativeMenu, /menuSurface: \{[\s\S]*?borderRadius: 16,[\s\S]*?borderWidth: 1,[\s\S]*?padding: 4,[\s\S]*?backgroundColor: COLORS\.surfaceSolid,/);
 assert.match(nativeMenu, /menuOption: \{[\s\S]*?minHeight: 44,[\s\S]*?flexDirection: "row",[\s\S]*?paddingHorizontal: 12,/);
 assert.match(nativeMenu, /menuIconSlot: \{ width: 16, height: 16, flexShrink: 0,/);
@@ -262,9 +281,14 @@ assert.match(toast, /popupShadow\(\)/);
 assert.match(reactions, /<BlurView[^>]*style=\{styles\.emojiPill\}>/);
 assert.match(reactions, /<BlurView[^>]*style=\{styles\.card\}>/);
 assert.doesNotMatch(streak + cover + profileTabs, /<BlurView/);
-// Labels that used to be painted with a ramp are the theme's own ink now.
-assert.match(streak, /<Text style=\{styles\.count\}>/);
-assert.match(streak, /count: \{[^}]*color: COLORS\.text/);
+/* Labels that used to be painted with a ramp are the theme's own ink now. The
+   daily-streak chip was rebuilt to the web dashboard's own (`StreakChip` +
+   `StreakCard`), so what this pins is the contract that survived that port: the
+   day count is a flat literal on the hero card, never a gradient fill. */
+assert.match(streak, /<Text style=\{styles\.chipDay\}>/);
+/* The chip's ink is the theme's now — a flat token, still never a gradient
+   fill — because the hero card it sits on follows the theme too. */
+assert.match(streak, /chipDay: \{ color: COLORS\.text,/);
 assert.match(cover, /<Text style=\{styles\.editText\}/);
 assert.match(cover, /editText: \{[\s\S]*?color: COLORS\.text,/);
 assert.match(profileTabs, /<Text style=\{\[styles\.tabText, isActive && styles\.tabTextActive\]\}/);
@@ -398,11 +422,19 @@ assert.match(blurLib, /export const BLUR_METHOD = "none" as const;/,
 assert.match(blurLib, /export const NAV_BLUR_METHOD = "dimezisBlurView" as const;/,
   "the docks must be able to opt into the frosted backdrop");
 const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
-assert.match(tabLayout, /import \{ NAV_BLUR_METHOD \} from "@\/lib\/blur";/);
-assert.match(tabLayout, /experimentalBlurMethod=\{NAV_BLUR_METHOD\}/,
-  "the tab bar must blur whatever scrolls under it");
-assert.doesNotMatch(tabLayout, /\{BLUR_METHOD\}/,
-  "the tab bar must not fall back to the global flat tint");
+// 2026-09-28: the navigation dock is fully opaque on purpose — a solid bar is
+// what stops content bleeding through the safe area while a tab is switched.
+// It no longer samples the backdrop, so the frosted opt-in below belongs to
+// the friends dock alone.
+assert.doesNotMatch(tabLayout, /BlurView|experimentalBlurMethod/,
+  "the tab dock is opaque now — no backdrop sampling belongs on it");
+// UPDATED 2026-09-30, on the device report ("the native navbar must respect
+// the theme — it must not stay permanently dark"): opaque and *themed* are two
+// different things. The dock still paints an opaque ground and still samples
+// nothing — it is `surfaceSolid` now (`#13131A` dark, `#FFFFFF` light) instead
+// of one fixed near-black slab.
+assert.match(tabLayout, /const barBackground = COLORS\.surfaceSolid;/,
+  "…it paints the theme's opaque chrome ground instead");
 const friendsSource = await read("whisper-native/app/friends.tsx");
 assert.match(friendsSource, /import \{ BLUR_METHOD, NAV_BLUR_METHOD \} from "@\/lib\/blur";/);
 assert.equal((friendsSource.match(/experimentalBlurMethod=\{NAV_BLUR_METHOD\}/g) ?? []).length, 1,
@@ -420,7 +452,7 @@ for (const file of [
   assert.doesNotMatch(source, /experimentalBlurMethod=(?!\{)/,
     `${file} must read the blur method from @/lib/blur, not inline it`);
 }
-// The frosted opt-in is exactly the two bottom docks — nowhere else.
+// The frosted opt-in is exactly one dock now — nowhere else.
 const navBlurUsers = [];
 for (const file of [
   ...(await nativeSource("whisper-native/app")),
@@ -430,7 +462,6 @@ for (const file of [
   if (/experimentalBlurMethod=\{NAV_BLUR_METHOD\}/.test(await read(file))) navBlurUsers.push(file);
 }
 assert.deepEqual(navBlurUsers.sort(), [
-  "whisper-native/app/(tabs)/_layout.tsx",
   "whisper-native/app/friends.tsx",
-], "only the tab bar and the friends dock may sample the backdrop");
+], "only the friends dock may sample the backdrop");
 console.log("NATIVE BOTTOM DOCK BLUR OPT-IN AND FLAT-GLASS SCOPE GUARDS PASSED");

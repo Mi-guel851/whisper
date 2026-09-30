@@ -38,3 +38,55 @@ test("verified user surfaces use the same native seal", () => {
   assert.doesNotMatch(read("../components/feed/FeedCard.tsx"), /function VerifiedSeal/);
   assert.doesNotMatch(read("../app/(tabs)/discover.tsx"), /function VerifiedSeal/);
 });
+
+/* ------------------------------------------------------------------ */
+/* The official mark — parity with the web's seal                      */
+/* ------------------------------------------------------------------ */
+
+const official = read("../components/OfficialBadge.tsx");
+const webBadge = read("../../components/feed/OfficialBadge.tsx");
+const webStyles = read("../../app/globals.css");
+
+/** A seal path reduced to pure geometry: quotes, `+` joins and every whitespace
+ *  character removed, so the comparison survives a reflow of the literal. */
+const sealGeometry = (source, where) => {
+  const match = source.match(/SEAL_PATH\s*=\s*"([\s\S]*?)";/);
+  assert.ok(match, `${where} still declares a seal path`);
+  return match[1].replace(/["+]/g, "").replace(/\s+/g, "");
+};
+
+const webSealPath = sealGeometry(webBadge, "the web badge");
+
+test("official posts wear the web's gold seal, not a star", () => {
+  /* Identity is one thing in two clients: the same sixteen-scallop geometry,
+     the same four stops, the same check, the same amber label. Anything the
+     site changes here has to be changed here too — this test says so. */
+  assert.equal(sealGeometry(official, "the native badge"), webSealPath);
+  assert.ok(webSealPath.length > 250, "the seal path is the real sixteen-scallop outline");
+
+  for (const [offset, stop] of [["0", "#FEF3C7"], ["0.34", "#FCD34D"], ["0.68", "#F59E0B"], ["1", "#B45309"]]) {
+    assert.match(
+      official,
+      new RegExp(`offset="${offset.replace(".", "\\.")}" stopColor="${stop}"`),
+      `the seal keeps the web's ${stop} stop at ${offset}`
+    );
+  }
+
+  assert.match(official, /stroke="#fffdf7"/);
+  assert.match(official, /strokeWidth=\{2\.5\}/);
+  /* `.official-seal` is 16px, 14px compact, 18px at md; `.official-label` is an
+     uppercase 10px/900 amber — the same two readings as `.official-*`. */
+  assert.match(official, /SEAL_SIZE: Record<"compact" \| "sm" \| "md", number> = \{ compact: 14, sm: 16, md: 18 \}/);
+  assert.match(official, /color: "#f59e0b"/);
+  assert.match(official, /fontSize: 10, fontWeight: "900", letterSpacing: 0\.3, textTransform: "uppercase"/);
+  assert.match(webStyles, /\.official-label \{\s*color: #f59e0b;/);
+  assert.doesNotMatch(official, /★|#FFD700/);
+});
+
+test("the official identity routes through that one seal", () => {
+  /* `VerifiedBadge` is what every surface already imports, so the official
+     reading delegates there rather than being redrawn per screen. */
+  assert.match(badge, /return <OfficialBadge size=\{badgeSize >= 18 \? "md" : "sm"\} label=\{label\} \/>;/);
+  assert.match(badge, /import OfficialBadge from "@\/components\/OfficialBadge"/);
+  assert.doesNotMatch(badge, /rgba\(255,215,0,0\.15\)|#FFD700/);
+});

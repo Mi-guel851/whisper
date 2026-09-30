@@ -123,9 +123,11 @@ const LEGAL_ROWS: LegalRow[] = [
   { href: "/terms", label: "Terms of Service", desc: "Read the app terms", icon: "file-text", tint: "#38bdf8" },
 ];
 
-/** The shared welcome-art Start-button ramp, read at render for theme updates. */
+/** The shared welcome-art Start-button ramp, read at render for theme updates.
+ *  The brand ramp carries a third stop; this two-stop slice is for the linear
+ *  gradients that only take a pair. */
 function accentRamp(): [string, string] {
-  return GRADIENT_COLORS;
+  return [GRADIENT_COLORS[0], GRADIENT_COLORS[1]];
 }
 
 function pageTokens() {

@@ -1,0 +1,156 @@
+/**
+ * The native Home tab is the web `/dashboard`, read from the web sources.
+ *
+ * `whisper-native/tests/home-parity.test.mjs` pins the native side on its own.
+ * This guard closes the loop the other way round: it walks the web dashboard's
+ * own components, harvests every piece of static copy they render, and requires
+ * the native home to carry it — same words, allowing only for casing (the web
+ * uppercases several labels in CSS) and for the line breaks JSX introduces.
+ *
+ * So a copy edit on either side of the port fails here until both sides move
+ * together, which is the whole point of a parity guard.
+ *
+ * Mapped surface by surface:
+ *
+ *   DashboardHero         → HomeHero + StreakChip
+ *   dashboard/page.tsx    → the home screen's own section headings
+ *   LinkCard              → WhisperLinkCard
+ *   PublicFeedPreview     → the home preview list + AppHomePostCard
+ *   DashboardRightRail    → AppHomeRail (listening · premium)
+ *   DiscoverPeopleCard    → AppHomeRail (people)
+ *   RecentMessages        → AppHomeDetails (activity panel)
+ *   DailyWhisperCard      → AppHomeDetails (daily prompt)
+ */
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+let passed = 0;
+function ok(name) {
+  passed += 1;
+  console.log(`  ok   ${name}`);
+}
+
+/* Every JSX text node with at least two words: interpolations and attribute
+   values are skipped, so only copy a human reads is compared. */
+function copyIn(source) {
+  const found = new Set();
+  for (const match of source.matchAll(/>([A-Za-z][^<>{}]{2,80}?)\s*</g)) {
+    const text = match[1].replace(/\s+/g, " ").trim();
+    if (text.split(" ").length < 2) continue;
+    found.add(text);
+  }
+  return [...found];
+}
+
+/* Casing and punctuation are the only latitude: the web transforms some labels
+   with CSS and JSX can split one sentence across several text nodes. */
+function carries(nativeSource, phrase) {
+  const words = phrase.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp(words.join("[^A-Za-z0-9]{0,24}"), "i");
+  return pattern.test(nativeSource);
+}
+
+const web = {
+  hero: await read("components/dashboard/DashboardHero.tsx"),
+  page: await read("app/dashboard/page.tsx"),
+  link: await read("components/LinkCard.tsx"),
+  preview: await read("components/dashboard/PublicFeedPreview.tsx"),
+  rail: await read("components/dashboard/DashboardRightRail.tsx"),
+  people: await read("components/dashboard/DiscoverPeopleCard.tsx"),
+  recent: await read("components/RecentMessages.tsx"),
+  daily: await read("components/DailyWhisperCard.tsx"),
+};
+
+const native = {
+  hero: await read("whisper-native/components/home/HomeHero.tsx"),
+  chip: await read("whisper-native/components/home/StreakChip.tsx"),
+  stats: await read("whisper-native/components/home/GlanceStats.tsx"),
+  link: await read("whisper-native/components/home/WhisperLinkCard.tsx"),
+  post: await read("whisper-native/components/home/AppHomePostCard.tsx"),
+  rail: await read("whisper-native/components/home/AppHomeRail.tsx"),
+  details: await read("whisper-native/components/home/AppHomeDetails.tsx"),
+  home: await read("whisper-native/app/(tabs)/feed.tsx"),
+};
+
+console.log("the native home carries every word the dashboard renders");
+
+const SURFACES = [
+  ["the hero", web.hero, [native.hero, native.chip]],
+  ["the dashboard's own section headings", web.page, [native.home, native.details]],
+  ["the whisper link card", web.link, [native.link]],
+  ["the public-feed preview", web.preview, [native.home, native.post]],
+  ["the right rail", web.rail, [native.rail]],
+  ["discover people", web.people, [native.rail]],
+  ["the activity panel", web.recent, [native.details]],
+  ["the daily prompt", web.daily, [native.details]],
+];
+
+for (const [name, webSource, sources] of SURFACES) {
+  const joined = sources.join("\n");
+  const copy = copyIn(webSource);
+  const missing = copy.filter((phrase) => !carries(joined, phrase));
+  assert.deepEqual(missing, [], `${name} is missing ${JSON.stringify(missing)}`);
+  ok(`${name} carries all ${copy.length} of its phrases`);
+}
+
+console.log("\nthe dashboard's numbers and shapes travel with the words");
+
+/* The compact tiles: three of them, each with its own delta line. */
+for (const label of ["Whispers", "Link views", "Post views"]) {
+  assert.ok(carries(native.stats, label), `the tiles carry ${label}`);
+}
+for (const delta of ["this week", "today", "posts live now"]) {
+  assert.ok(carries(native.stats, delta), `the tiles carry the “${delta}” delta`);
+}
+ok("the compact tiles carry the dashboard's three metrics and deltas");
+
+/* The streak chip rides in the hero's top row, opposite the eyebrow. */
+assert.match(native.hero, /<StreakChip \/>/);
+assert.match(native.hero, /styles\.topRow/);
+ok("the hero carries the streak chip the dashboard puts opposite its eyebrow");
+
+/* The preview is the dashboard's own stack: two cards, sorted by the same four
+   tabs, with the refresh and the way through. */
+assert.match(native.home, /FEED_SORTS\.map/);
+assert.match(native.home, /Refresh public whispers/);
+assert.match(native.home, /Open the public feed/);
+assert.match(native.home, /No public whispers here yet/);
+ok("the preview keeps the dashboard's header, refresh, sort tabs and empty state");
+
+/* The panel and the prompt are the two richest cards, and their copy lives
+   inside interpolations the harvester above deliberately skips — so the phrases
+   are listed here, verbatim from the web components. */
+for (const phrase of ["Latest whispers", "View all", "Anonymous", "No whispers yet 👻", "Photo"]) {
+  assert.ok(carries(native.details, phrase), `the activity panel carries “${phrase}”`);
+}
+for (const phrase of ["Today's Whisper", "Your Prompt", "Back to today", "Generate a prompt", "Share", "Copy", "Anonymous"]) {
+  assert.ok(carries(native.details, phrase), `the daily prompt carries “${phrase}”`);
+}
+assert.match(native.details, /ShareMessageCard/);
+ok("the activity panel and the prompt carry the web cards' own copy and share card");
+
+/* The disclosures are the dashboard's two <details> rows. */
+for (const detail of ["To see your recent whispers", "Daily prompt"]) {
+  assert.ok(native.details.includes(detail), `the disclosures keep “${detail}”`);
+}
+ok("the two disclosures keep their web rows");
+
+/* The rail's ladder: listening, premium, people — in that order. */
+const listening = native.rail.slice(native.rail.indexOf("export function AppHomeListening"), native.rail.indexOf("export function AppHomePremium"));
+const premium = native.rail.slice(native.rail.indexOf("export function AppHomePremium"), native.rail.indexOf("export function AppHomePeople"));
+const people = native.rail.slice(native.rail.indexOf("export function AppHomePeople"));
+assert.ok(carries(listening, "Whisper is listening"), "the first card is the ghost glow");
+assert.ok(carries(premium, "Whisper Premium") && carries(premium, "Explore Premium"), "the second is the upgrade card");
+assert.ok(carries(people, "Discover people") && carries(people, "View friends and requests"), "the third is people");
+let previous = -1;
+for (const marker of ["<AppHomeListening", "<AppHomePremium", "<AppHomePeople"]) {
+  const position = native.home.indexOf(marker);
+  assert.ok(position > previous, `${marker} follows the previous card`);
+  previous = position;
+}
+ok("the rail runs listening → premium → people");
+
+console.log("\nTHE DASHBOARD HOME PARITY GUARDS PASSED");
+console.log(`(${passed} assertions)`);

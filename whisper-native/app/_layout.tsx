@@ -48,7 +48,11 @@ try {
 
 /**
  * ROOT ERROR BOUNDARY — Production-ready per Spec §36, §62
- * Never exposes raw stack to user; offers retry; logs for diagnostics.
+ * Offers retry; logs for diagnostics. The stack is not painted — a crash screen
+ * showing frames is a screen nobody can read — but it is one long-press on the
+ * message away, because a message-only report ("undefined is not a function")
+ * names the symptom and not the file, and the friend list's crash was chased
+ * for a day on that alone. Long-press the message to reveal the frames.
  */
 class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -66,6 +70,7 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
       return (
         <ErrorFallback
           message={this.state.error.message || "Something went wrong. Try reopening the app."}
+          detail={this.state.error.stack ?? ""}
           onRetry={() => this.setState({ error: null })}
         />
       );
@@ -534,15 +539,39 @@ const makeStyles = () =>
     content: { backgroundColor: COLORS.background },
   });
 
-function ErrorFallback({ message, onRetry }: { message: string; onRetry: () => void }) {
+function ErrorFallback({
+  message,
+  detail,
+  onRetry,
+}: {
+  message: string;
+  /** The JS stack, revealed on a long-press — never painted unprompted. */
+  detail?: string;
+  onRetry: () => void;
+}) {
   const styles = useStyles(makeErrorStyles);
+  const [showDetail, setShowDetail] = React.useState(false);
+  const frames = (detail ?? "").split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 10);
   return (
     <View style={styles.container}>
       <View style={styles.iconWrap}>
         <Ionicons name="warning-outline" size={28} color={COLORS.danger} />
       </View>
       <Text style={styles.title}>Whisper hit a bump</Text>
-      <Text style={styles.message}>{message}</Text>
+      <Pressable
+        onLongPress={() => setShowDetail((open) => !open)}
+        delayLongPress={450}
+        accessibilityRole="button"
+        accessibilityLabel="Show crash details"
+        accessibilityHint="Long press to reveal where the app stopped"
+      >
+        <Text style={styles.message}>{message}</Text>
+      </Pressable>
+      {showDetail && frames.length > 0 ? (
+        <Text style={styles.detail} selectable>
+          {frames.join("\n")}
+        </Text>
+      ) : null}
       <Pressable
         onPress={onRetry}
         style={styles.retry}
@@ -557,6 +586,15 @@ function ErrorFallback({ message, onRetry }: { message: string; onRetry: () => v
 
 const makeErrorStyles = () => StyleSheet.create({
   container: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: COLORS.background, gap: 12 },
+  detail: {
+    fontFamily: Platform.select({ android: "monospace", ios: "Menlo", default: "monospace" }),
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.muted,
+    textAlign: "left",
+    alignSelf: "stretch",
+    paddingHorizontal: 4,
+  },
   iconWrap: {
     width: 56,
     height: 56,

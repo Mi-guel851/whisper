@@ -268,13 +268,10 @@ export default function ConversationScreen() {
     return Math.max(0, rawKeyboardHeight - osShrink);
   }, [insets.bottom, keyboardCoords.height, keyboardCoords.screenY, keyboardOpen, rootHeight, windowHeight]);
 
-  const composerBottomInset = keyboardOpen
-    ? 6
-    : Platform.OS === "android"
-      ? insets.bottom > 28
-        ? insets.bottom
-        : 6
-      : Math.max(insets.bottom - 14, 6);
+  /* The bar sits on the bottom edge: the safe-area inset is trimmed rather
+     than added, and while the keyboard is up the root keyboard lift has
+     already moved the screen, so the bar needs only the smallest gap. */
+  const composerBottomInset = keyboardOpen ? 6 : Math.max(insets.bottom - 12, 8);
 
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
   const [otherVerified, setOtherVerified] = useState(false);
@@ -377,7 +374,14 @@ export default function ConversationScreen() {
   const [newBelow, setNewBelow] = useState(0);
   const initialScrollDoneRef = useRef(false);
   const initialTargetRef = useRef<"end" | number | null>(null);
-  const initialPhaseUntilRef = useRef(0);
+  /* How many times the opening jump has been re-applied, and when it last ran.
+     A long thread keeps measuring for a while after the first paint, and every
+     one of those passes moves the content under a `scrollToIndex` that has
+     already been honoured — so the target is re-applied on each pass instead of
+     once, and only stops when the anchor is actually on screen. */
+  const initialAttemptsRef = useRef(0);
+  const initialAppliedAtRef = useRef(0);
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 10 });
   const forceScrollToEndRef = useRef(false);
   const prevRowCountRef = useRef(0);
   const unreadComputedRef = useRef(false);
@@ -1577,17 +1581,22 @@ export default function ConversationScreen() {
         return;
       }
       if (pinnedIds.has(messageId)) {
+        /* OPTIMISTIC, like every other control in this thread: the pin bar
+           leaves on the tap, and a refusal puts it back. Waiting for the delete
+           round trip is what makes a toggle feel like it did not register. */
+        setPinnedIds((current) => {
+          const next = new Set(current);
+          next.delete(messageId);
+          return next;
+        });
+        vibrate("select");
         void unpinMessage(conversationId, messageId).then((result) => {
-          if (!result.ok) {
-            showToast(result.error || "Couldn't unpin that message.", { variant: "error" });
+          if (result.ok) {
+            showToast("Unpinned", { variant: "subtle" });
             return;
           }
-          setPinnedIds((current) => {
-            const next = new Set(current);
-            next.delete(messageId);
-            return next;
-          });
-          showToast("Unpinned", { variant: "subtle" });
+          setPinnedIds((current) => new Set([...current, messageId]));
+          showToast(result.error || "Couldn't unpin that message.", { variant: "error" });
         });
         return;
       }
@@ -1653,13 +1662,22 @@ export default function ConversationScreen() {
         showToast("Wait for that message to finish sending before pinning it.", { variant: "subtle" });
         return;
       }
+      /* OPTIMISTIC: the duration was just picked in the sheet, so the pin bar
+         is what confirms the choice. A refusal takes it back off. */
+      const pinnedLabel = durationHours === null ? "Pinned" : `Pinned for ${PIN_DURATIONS.find((d) => d.hours === durationHours)?.label ?? "a while"}`;
+      setPinnedIds((current) => new Set([...current, messageId]));
+      vibrate("success");
       void pinMessage(conversationId, messageId, userId, durationHours).then((result) => {
-        if (!result.ok) {
-          showToast(result.error || "Couldn't pin that message.", { variant: "error" });
+        if (result.ok) {
+          showToast(pinnedLabel, { variant: "subtle" });
           return;
         }
-        setPinnedIds((current) => new Set([...current, messageId]));
-        showToast(durationHours === null ? "Pinned" : `Pinned for ${PIN_DURATIONS.find((d) => d.hours === durationHours)?.label ?? "a while"}`, { variant: "subtle" });
+        setPinnedIds((current) => {
+          const next = new Set(current);
+          next.delete(messageId);
+          return next;
+        });
+        showToast(result.error || "Couldn't pin that message.", { variant: "error" });
       });
     },
     [conversationId, showToast, userId]
@@ -1672,16 +1690,44 @@ export default function ConversationScreen() {
     listRef.current?.scrollToEnd({ animated });
   }, []);
 
-  /** Re-apply the opening position (content keeps measuring for a moment). */
+  /**
+   * Re-apply the opening position.
+   *
+   * Called once when the thread lands and then again on every content-size
+   * change until the anchor is on screen. `scrollToIndex` on a list whose rows
+   * are still measuring lands short — that is the "chat opened somewhere in the
+   * middle of yesterday" report — so the jump is repeated, throttled, and
+   * abandoned after enough tries that it can never fight the reader.
+   */
   const applyInitialTarget = useCallback(() => {
     const target = initialTargetRef.current;
     if (target === null) return;
+    const now = Date.now();
+    if (now - initialAppliedAtRef.current < 80) return;
+    initialAppliedAtRef.current = now;
+    initialAttemptsRef.current += 1;
+    if (initialAttemptsRef.current > 16) {
+      initialTargetRef.current = null;
+      return;
+    }
     if (target === "end") {
       listRef.current?.scrollToEnd({ animated: false });
     } else {
       listRef.current?.scrollToIndex({ index: target, viewPosition: 0.15, animated: false });
     }
   }, []);
+
+  /* The anchor has been reached: hand the list back to the reader. */
+  const initialViewabilityConfig = viewabilityConfigRef.current;
+  const onInitialViewable = useRef(
+    ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
+      const target = initialTargetRef.current;
+      if (target === null || target === "end") return;
+      if (viewableItems.some((entry) => entry.index === target)) {
+        initialTargetRef.current = null;
+      }
+    }
+  ).current;
 
   useEffect(() => {
     if (loading || rows.length === 0) return;
@@ -1695,7 +1741,8 @@ export default function ConversationScreen() {
         row.kind === "unread" || (row.kind === "message" && row.message.sender_id !== userId && !row.message.read_at)
       );
       initialTargetRef.current = unreadIndex >= 0 ? unreadIndex : "end";
-      initialPhaseUntilRef.current = Date.now() + 1200;
+      initialAttemptsRef.current = 0;
+      initialAppliedAtRef.current = 0;
       /* No cleanup on purpose: a re-render inside the delay must not cancel
          the opening jump. */
       setTimeout(applyInitialTarget, 60);
@@ -1917,14 +1964,19 @@ export default function ConversationScreen() {
             initialTargetRef.current = null;
           }}
           onContentSizeChange={() => {
-            if (initialTargetRef.current !== null && Date.now() < initialPhaseUntilRef.current) {
-              applyInitialTarget();
-            }
+            if (initialTargetRef.current !== null) applyInitialTarget();
           }}
+          viewabilityConfig={initialViewabilityConfig}
+          onViewableItemsChanged={onInitialViewable}
           /* The keyboard or the emoji sheet shrinking the thread keeps the
              latest message in view, the way every messenger does. */
           onLayout={() => {
-            if (atBottomRef.current && initialScrollDoneRef.current && initialTargetRef.current === null) {
+            /* Still opening: chase the anchor rather than snapping to the end. */
+            if (initialTargetRef.current !== null) {
+              applyInitialTarget();
+              return;
+            }
+            if (atBottomRef.current && initialScrollDoneRef.current) {
               scrollToLatest(false);
             }
           }}
@@ -2002,7 +2054,7 @@ export default function ConversationScreen() {
 
         {blockState.either ? (
           <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
+            <View style={styles.composerInner}>
               <View style={styles.blockStrip}>
                 <Ionicons
                   name="ban-outline"
@@ -2027,13 +2079,20 @@ export default function ConversationScreen() {
                   </Pressable>
                 ) : null}
               </View>
-            </BlurView>
+            </View>
           </View>
         ) : null}
 
         {!locked && !blockState.either && (
+          /* WHATSAPP GEOMETRY.
+             The bar is the last thing on screen and it sits *on* the bottom
+             edge rather than floating above it: the safe-area inset is trimmed
+             rather than added, so a gesture-nav phone gets an 8px gap, not a
+             40px one. The surface itself is opaque — a composer is chrome, and
+             a translucent one let the thread read through the field the reader
+             is typing into. */
           <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
+            <View style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
                   recorder={recorder}
@@ -2133,7 +2192,7 @@ export default function ConversationScreen() {
                 </View>
                 </View>
               )}
-            </BlurView>
+            </View>
 
             {recorder.error ? (
               <Pressable onPress={recorder.clearError}>
@@ -2698,40 +2757,51 @@ function MessageBubble({
 
       <GestureDetector gesture={composed}>
         <Animated.View style={[styles.bubbleRow, mine && styles.bubbleRowMine, animatedRowStyle]}>
-          {isSticker && !message.content ? (
-            <View style={styles.stickerBare}>{body}</View>
-          ) : mine ? (
-            <LinearGradient
-              colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={[styles.bubble, styles.bubbleMine]}
-            >
-              {body}
-            </LinearGradient>
-          ) : (
-            <BlurView
-              intensity={GLASS.blurIntensity}
-              tint={GLASS.tint}
-              experimentalBlurMethod={BLUR_METHOD}
-              style={[styles.bubble, styles.bubbleTheirs]}
-            >
-              {body}
-            </BlurView>
-          )}
+          {/* THE REACTION SITS ON THE MESSAGE, NOT UNDER IT.
+              WhatsApp pins the emoji to the bubble it belongs to — a small pill
+              riding the bubble's bottom edge, near the corner on whichever side
+              the message came from. A separate row below the bubble leaves the
+              emoji floating between the message and its timestamp, which reads
+              as if it belonged to the next message instead. */}
+          <View style={styles.bubbleWrap}>
+            {isSticker && !message.content ? (
+              <View style={styles.stickerBare}>{body}</View>
+            ) : mine ? (
+              <LinearGradient
+                colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={[styles.bubble, styles.bubbleMine]}
+              >
+                {body}
+              </LinearGradient>
+            ) : (
+              <BlurView
+                intensity={GLASS.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                style={[styles.bubble, styles.bubbleTheirs]}
+              >
+                {body}
+              </BlurView>
+            )}
 
-          {reactionEntries.length > 0 ? (
-            <View style={[styles.reactionRow, mine && styles.reactionRowMine]}>
-              {reactionEntries.map(([emoji, count]) => (
-                <View key={emoji} style={styles.reactionChip}>
-                  <Text style={styles.reactionEmoji}>{emoji}</Text>
-                  {count > 1 ? <Text style={styles.reactionCount}>{count}</Text> : null}
-                </View>
-              ))}
-            </View>
-          ) : null}
+            {reactionEntries.length > 0 ? (
+              <View
+                pointerEvents="none"
+                style={[styles.reactionOverlay, mine ? styles.reactionOverlayMine : styles.reactionOverlayTheirs]}
+              >
+                {reactionEntries.map(([emoji, count]) => (
+                  <View key={emoji} style={styles.reactionChip}>
+                    <Text style={styles.reactionEmoji}>{emoji}</Text>
+                    {count > 1 ? <Text style={styles.reactionCount}>{count}</Text> : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
 
-          <View style={[styles.metaRow, mine && styles.metaRowMine]}>
+          <View style={[styles.metaRow, mine && styles.metaRowMine, reactionEntries.length > 0 && styles.metaRowWithReaction]}>
             {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
             <Text style={styles.meta}>{clockTime(message.created_at)}</Text>
             {/* ONE TICK, TWO TICKS, OR A CLOCK.
@@ -3302,16 +3372,21 @@ const makeStyles = () => StyleSheet.create({
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },
-  reactionRow: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 4, paddingHorizontal: 2 },
-  reactionRowMine: { justifyContent: "flex-end" },
+  /* The bubble is the anchor for its reaction pill. */
+  bubbleWrap: { position: "relative" },
+  reactionOverlay: { position: "absolute", bottom: -10, flexDirection: "row", gap: 4 },
+  reactionOverlayTheirs: { left: 12 },
+  reactionOverlayMine: { right: 12 },
   reactionChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: RADIUS.pill,
-    backgroundColor: GLASS.background,
+    /* Opaque: the pill straddles the bubble and the wallpaper, so a
+       translucent fill would smear both together behind the emoji. */
+    backgroundColor: CHAT.canvas,
     borderWidth: 1,
     borderColor: GLASS.border,
   },
@@ -3336,6 +3411,8 @@ const makeStyles = () => StyleSheet.create({
 
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3, paddingHorizontal: 4 },
   metaRowMine: { justifyContent: "flex-end" },
+  /* Leaves room for the pill that overhangs the bubble. */
+  metaRowWithReaction: { marginTop: 16 },
   meta: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
 
   divider: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 14, paddingHorizontal: 20 },
@@ -3343,11 +3420,13 @@ const makeStyles = () => StyleSheet.create({
   dividerText: { color: COLORS.subtle, fontSize: 11, fontWeight: "700" },
 
   composer: { paddingHorizontal: 10, paddingTop: 6 },
+  /* One opaque chrome surface: `chromeSolid` is the theme's own bar colour at
+     full opacity, so nothing behind the field shows through. */
   composerInner: {
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: CHAT.chromeBorder,
-    backgroundColor: CHAT.field,
+    backgroundColor: CHAT.chromeSolid,
     padding: 8,
     overflow: "hidden",
   },

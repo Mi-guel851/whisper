@@ -172,8 +172,12 @@ export default function Features() {
           <div
             className="relative mt-5 h-24 overflow-hidden rounded-xl"
             style={{
+              /* The scene is painted from the global ramp's own hues — deep
+                 blue through blue to the ramp's purple — instead of the old
+                 violet/magenta campaign pair, so the tile belongs to the same
+                 gradient the buttons and the canvas are built from. */
               background:
-                "linear-gradient(180deg, #1e1b4b 0%, #6d28d9 45%, #db2777 78%, #0f0a24 100%)",
+                "linear-gradient(180deg, #0b1c3f 0%, #2563eb 45%, #7c3aed 78%, #0b0a1f 100%)",
             }}
           >
             <div

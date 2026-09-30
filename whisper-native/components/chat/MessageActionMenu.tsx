@@ -300,7 +300,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     emojiRow: { paddingHorizontal: 8, paddingVertical: 8, gap: 4, alignItems: "center" },
     emojiHit: {
@@ -317,7 +317,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(28,28,38,0.94)" : "rgba(255,255,255,0.96)",
+      backgroundColor: COLORS.surfaceSolid,
     },
     action: {
       minHeight: ROW_HEIGHT,

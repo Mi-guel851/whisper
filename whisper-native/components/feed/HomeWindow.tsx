@@ -121,7 +121,7 @@ export function HomeWindow({
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.strong.backgroundDark : GLASS_LEVELS.strong.backgroundLight,
+                    backgroundColor: COLORS.surfaceSolid,
             },
           ]}
         />
@@ -205,7 +205,7 @@ const makeStyles = () =>
       borderRadius: 24,
       borderWidth: 1,
       borderColor: GLASS.card.border,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: COLORS.surfaceSolid,
       padding: 18,
       gap: 10,
     },

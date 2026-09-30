@@ -3393,7 +3393,7 @@ html.viewport-locked body {
   --auth-submit-bg: linear-gradient(100deg, #22d3ee 0%, #3b82f6 50%, #a855f7 100%);
   --auth-submit-shadow: 0 14px 34px rgba(109, 75, 255, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.3);
   --auth-submit-shadow-hover: 0 18px 44px rgba(139, 92, 246, 0.55),
-    0 0 26px rgba(217, 70, 239, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.34);
+    0 0 26px rgba(59, 130, 246, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.34);
 }
 
 /* The shell stays overflow-visible so the country picker can escape the card;
@@ -7921,37 +7921,24 @@ html.is-native-app [data-download-app] {
   --background: var(--theme-bg);
   --foreground: var(--theme-text);
 
-  /* Marketing accent set: deep violet -> magenta -> ember. Headings gradient
-     across all three; buttons ride violet -> magenta. */
-  --theme-accent-purple:  #6c3bff;
-  --theme-accent-pink:    #d946ef;
-  --theme-hover-purple:   #7b4eff;
-  --theme-hover-pink:     #e879f9;
-  --theme-accent-from:    #8b5cf6;
-  --theme-accent-to:      #f97316;
-  --theme-warning:        #f97316;
-  /* The closing CTA's mascot glow keys off this token; violet keeps it inside
-     the marketing palette instead of splashing cyan on a violet card. */
-  --brand-cyan:           #a78bfa;
-
-  --theme-blob-1: radial-gradient(circle at 50% 50%, rgba(108, 59, 255, 0.34), transparent 68%);
-  --theme-blob-2: radial-gradient(circle at 50% 50%, rgba(217, 70, 239, 0.16), transparent 68%);
-  --theme-blob-3: radial-gradient(circle at 50% 50%, rgba(249, 115, 22, 0.10), transparent 70%);
+  /* NO ACCENT OVERRIDES. The landing used to carry a campaign palette of its
+     own — deep violet, magenta, ember — so its headings, buttons, blobs and
+     eyebrow all ran a different ramp from every screen behind the login. The
+     product now has ONE brand ramp (cyan → blue → purple, declared once above
+     as `--brand-gradient`, and once for the native app in
+     whisper-native/lib/theme.ts), so this scope deliberately leaves
+     `--theme-accent-*`, `--brand-cyan` and `--theme-blob-*` unset: the
+     `[data-surface="dark"]` island values reach it through the cascade and the
+     landing wears exactly the global gradient the rest of the app does.
+     Only the surfaces stay local — this is still an always-dark page. */
 }
 
-/* The landing's gradient text runs the full marketing ramp — violet, magenta,
-   ember — instead of the app's cyan-led one. Declared after the generic
-   `.theme-accent-text` rule so the scoped selector wins on this page only. */
-.landing-dark-theme .theme-accent-text,
-.landing-dark-theme .premium-gradient-text {
-  background: linear-gradient(95deg, #6c3bff 0%, #d946ef 55%, #f97316 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-}
-
-.landing-dark-theme .eyebrow { color: #a78bfa; }
+/* The one landing-only flourish left: the section eyebrow takes the ramp's
+   leading stop rather than the muted ink the in-app eyebrows use, because a
+   section label is the only thing standing between a visitor and the fold.
+   It reads the token, so it is still the global ramp's colour — not a second
+   palette. */
+.landing-dark-theme .eyebrow { color: var(--theme-accent-from); }
 
 .public-profile-theme { min-height: 100dvh; background: var(--theme-bg); }
 
@@ -9570,7 +9557,7 @@ body { scroll-behavior: smooth; }
   height: 100%;
   font-size: 4.44cqw;
   background:
-    radial-gradient(120% 60% at 50% 38%, rgba(108, 59, 255, 0.16), transparent 70%),
+    radial-gradient(120% 60% at 50% 38%, rgba(59, 130, 246, 0.16), transparent 70%),
     #06060c;
   color: #ffffff;
 }
@@ -9623,7 +9610,7 @@ body { scroll-behavior: smooth; }
   height: 2.1em;
   flex: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.5), rgba(217, 70, 239, 0.34));
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.42), rgba(168, 85, 247, 0.34));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
@@ -9708,7 +9695,7 @@ body { scroll-behavior: smooth; }
 .phone-app-bubble.is-out {
   border-top-right-radius: 0.33em;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 0.5em 1.3em rgba(108, 59, 255, 0.3);
+  box-shadow: 0 0.5em 1.3em rgba(59, 130, 246, 0.3);
 }
 
 .phone-app-meta {
@@ -9838,9 +9825,11 @@ body { scroll-behavior: smooth; }
   height: 2.3em;
   flex: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, #6c3bff, #d946ef);
+  /* The device mockup's send control wears the global brand ramp, like every
+     other primary control on the page. */
+  background: var(--brand-gradient);
   color: #ffffff;
-  box-shadow: 0 0.35em 1.1em rgba(108, 59, 255, 0.45);
+  box-shadow: 0 0.35em 1.1em rgba(59, 130, 246, 0.45);
 }
 
 /* ===========================================================================

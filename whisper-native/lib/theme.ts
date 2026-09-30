@@ -64,7 +64,12 @@ export interface ThemeColors {
  * Dark and light share the identical ramp — the fill doesn't depend on the
  * page behind it, only the white ink does.
  */
-export type BrandGradient = string[];
+/* A ramp is *at least* two stops — Expo's `LinearGradient` prop is typed as a
+   tuple with a required first and second colour, so a plain `string[]` made
+   every `colors={GRADIENT_COLORS}` in the app a type error (and unchecked).
+   The brand ramp has three stops, and a caller that wants a two-stop slice
+   takes one explicitly. */
+export type BrandGradient = readonly [string, string, ...string[]];
 
 /** The Start-button ramp: cyan #22D3EE → blue #3B82F6 → purple #A855F7. */
 export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
@@ -72,9 +77,18 @@ export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
 /** Light theme keeps the same Start-button ramp for a consistent identity. */
 export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
 
-/** Gradient text uses the same app ramp; the landing campaign keeps its own art ramp. */
+/** Gradient text uses the same app ramp. */
 export const BRAND_INK_GRADIENT = BRAND_GRADIENT;
-export const BRAND_LANDING_GRADIENT = ["#6C3BFF", "#D946EF", "#F97316"] as const;
+/**
+ * The landing ink. It used to be a second, campaign-only ramp (violet
+ * #6C3BFF → magenta #D946EF → ember #F97316) painted on the one accent word of
+ * the welcome/landing headline — the native twin of the web landing's
+ * `.landing-dark-theme` overrides. The site's landing now inherits the global
+ * gradient too, so this is an alias of the one ramp: kept as an export because
+ * `AccentText`'s `landing` prop and the guards that pin this behaviour read it
+ * by name.
+ */
+export const BRAND_LANDING_GRADIENT = BRAND_GRADIENT;
 
 /** Chat surfaces — the conversation screen's own palette, theme-aware. */
 export interface ChatColors {
@@ -86,6 +100,9 @@ export interface ChatColors {
   bubbleText: string;
   meta: string;
   chrome: string;
+  /** The same bar colour at full opacity — a composer, a header or a popup the
+      user types into must never let the thread read through it. */
+  chromeSolid: string;
   chromeBorder: string;
   field: string;
   recordingBg: string;
@@ -196,6 +213,7 @@ export const DARK: Palette = {
     bubbleText: "#F1F1F6",
     meta: "#8B8B9C",
     chrome: "rgba(11,11,16,0.82)",
+    chromeSolid: "#0B0B10",
     chromeBorder: "rgba(255,255,255,0.07)",
     field: "rgba(255,255,255,0.04)",
     recordingBg: "#15151F",
@@ -292,6 +310,7 @@ export const LIGHT: Palette = {
     bubbleText: "#16172C",
     meta: "#767D9D",
     chrome: "rgba(255,255,255,0.92)",
+    chromeSolid: "#FFFFFF",
     chromeBorder: "rgba(22,23,44,0.06)",
     field: "#FFFFFF",
     recordingBg: "#FFFFFF",
