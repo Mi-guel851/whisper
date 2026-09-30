@@ -1550,80 +1550,46 @@ export default function PublicFeedPage() {
     setReplyAnonymousMap((current) => ({ ...current, [postId]: !(current[postId] ?? true) }));
   }, []);
 
+  const deletingPosts = useRef(new Set<string>());
+
   async function deletePost(postId: string) {
-    // Try secure definer RPC first (bypasses RLS on child tables, preserves ownership check)
-    // Falls back to direct delete for databases without the migration.
-    let rpcError: { message: string } | null = null;
+    if (deletingPosts.current.has(postId)) return;
+    deletingPosts.current.add(postId);
     try {
+      // The RPC checks auth.uid() against author_id and deletes cascading rows
+      // with definer privileges. Never fall back to an unchecked/zero-row DELETE.
       const { data, error } = await supabase.rpc("delete_own_feed_post", { p_post_id: postId });
-      if (error) {
-        rpcError = error;
-      } else {
-        const result = data as { success?: boolean; error?: string } | null;
-        if (result && result.success === false) {
-          // Map RPC errors to user-facing messages
-          if (result.error === "forbidden") {
-            showToast("You can only delete your own posts.");
-            setDeleteTarget(null);
-            return;
-          }
-          if (result.error === "not_found") {
-            // Already gone — treat as success for UI purposes
-          } else if (result.error === "unauthorized") {
-            showToast("Not authenticated.");
-            setDeleteTarget(null);
-            return;
-          } else {
-            rpcError = { message: result.error || "Delete failed" };
-          }
-        }
-        if (!rpcError) {
-          const removed = postsRef.current.find((post) => post.id === postId);
-          setPosts((current) => current.filter((post) => post.id !== postId));
-          setRootOrder((current) => current.filter((id) => id !== postId));
-          if (removed?.parent_post_id) {
-            const parentId = removed.parent_post_id;
-            setPosts((current) =>
-              current.map((post) =>
-                post.id === parentId
-                  ? { ...post, reply_count: Math.max(0, (post.reply_count ?? 1) - 1) }
-                  : post
-              )
-            );
-          }
-          setDeleteTarget(null);
-          return;
-        }
+      if (error) throw error;
+      const result = data as { success?: boolean; error?: string } | null;
+      if (result?.success !== true) {
+        const message = result?.error === "forbidden"
+          ? "You can only delete your own posts."
+          : result?.error === "unauthorized"
+            ? "Not authenticated."
+            : result?.error === "not_found"
+              ? "Post not found."
+              : "Couldn't delete that post.";
+        showToast(message);
+        return;
       }
-    } catch (e) {
-      rpcError = { message: e instanceof Error ? e.message : String(e) };
-    }
 
-    // Fallback: direct delete (works when RLS child policies are fixed)
-    const { error } = await supabase
-      .from("public_feed_posts")
-      .delete()
-      .eq("id", postId)
-      .eq("author_id", myId);
-
-    if (error) {
-      showToast(safeErrorMessage(error, "Couldn't delete that post."));
-    } else {
       const removed = postsRef.current.find((post) => post.id === postId);
+      postsRef.current = postsRef.current.filter((post) => post.id !== postId);
       setPosts((current) => current.filter((post) => post.id !== postId));
       setRootOrder((current) => current.filter((id) => id !== postId));
       if (removed?.parent_post_id) {
-        const parentId = removed.parent_post_id;
-        setPosts((current) =>
-          current.map((post) =>
-            post.id === parentId
-              ? { ...post, reply_count: Math.max(0, (post.reply_count ?? 1) - 1) }
-              : post
-          )
-        );
+        setPosts((current) => current.map((post) => post.id === removed.parent_post_id
+          ? { ...post, reply_count: Math.max(0, (post.reply_count ?? 1) - 1) }
+          : post));
       }
+      setDeleteTarget(null);
+      // Refetch the active page so pagination offsets and cached rows stay in sync.
+      void loadPage(0, true);
+    } catch (error) {
+      showToast(safeErrorMessage(error, "Couldn't delete that post."));
+    } finally {
+      deletingPosts.current.delete(postId);
     }
-    setDeleteTarget(null);
   }
 
   /* ---------------------------------------------------------------------
