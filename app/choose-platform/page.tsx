@@ -85,7 +85,7 @@ export default function ChoosePlatformPage() {
             </div>
             <h1 className="mx-auto mt-4 max-w-[22ch] text-balance text-[28px] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[36px]">
               Continue on this site
-              <span className="bg-gradient-to-r from-[#22d3ee] via-[#8b5cf6] to-[#ec4899] bg-clip-text text-transparent"> or get the app?</span>
+              <span className="bg-gradient-to-r from-[#22d3ee] via-[#3b82f6] to-[#a855f7] bg-clip-text text-transparent"> or get the app?</span>
             </h1>
             <p className="mx-auto mt-3 max-w-[56ch] text-pretty text-[13.5px] leading-6 text-white/65">
               Whisper works perfectly in your browser. The Android app adds push, speed, and a home-screen home for your whispers — pick what suits you. You can change anytime.

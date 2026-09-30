@@ -110,7 +110,7 @@ export default function FeedbackPage() {
 
               <button
                 type="submit"
-                className="w-full rounded-2xl bg-gradient-to-r from-purple-500 to-fuchsia-500 py-4 font-bold text-white transition hover:opacity-90"
+                className="w-full rounded-2xl bg-[linear-gradient(100deg,#22d3ee,#3b82f6,#a855f7)] py-4 font-bold text-white transition hover:opacity-90"
               >
                 Submit Feedback
               </button>

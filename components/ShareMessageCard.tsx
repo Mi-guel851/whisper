@@ -26,7 +26,7 @@ type Platform = Extract<
  * Whisper's own cyan → violet → pink, used for the prompt band and the canvas
  * glow when a caller doesn't name its own.
  */
-const DEFAULT_ACCENT = ["#22d3ee", "#8b5cf6", "#ec4899"];
+const DEFAULT_ACCENT = ["#22d3ee", "#3b82f6", "#a855f7"];
 
 /** The invitation on an anonymous whisper. Game and prompt cards pass their own. */
 const DEFAULT_PROMPT = "send me anonymous messages!";

@@ -480,7 +480,7 @@ export default function DiscoverPage() {
                         className="rounded-full p-[2px]"
                         style={{
                           background:
-                            "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple), var(--theme-accent-pink))",
+                            "var(--brand-gradient)",
                         }}
                       >
                         <div className="relative">

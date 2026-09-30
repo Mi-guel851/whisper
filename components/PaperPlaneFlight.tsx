@@ -235,7 +235,7 @@ export default function PaperPlaneFlight({
         <span
           className="flex h-9 w-9 items-center justify-center rounded-full text-white"
           style={{
-            background: "linear-gradient(135deg, #22d3ee, #8b5cf6 55%, #ec4899)",
+            background: "linear-gradient(135deg, #22d3ee, #3b82f6 55%, #a855f7)",
             /* A real glow rather than a shadow, so it reads as lit from inside —
                and no backdrop-filter, which would cost a compositing layer on a
                moving element for an effect nobody can see at this size. */

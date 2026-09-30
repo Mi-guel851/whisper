@@ -146,7 +146,7 @@ export default function ErrorScreen({
               fontWeight: 700,
               color: "#ffffff",
               cursor: "pointer",
-              background: "linear-gradient(135deg, #8b5cf6, #ec4899)",
+              background: "linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7)",
               boxShadow:
                 "0 6px 16px rgba(0,0,0,0.32), 0 0 26px rgba(139,92,246,0.34), inset 0 1px 0 rgba(255,255,255,0.24)",
             }}

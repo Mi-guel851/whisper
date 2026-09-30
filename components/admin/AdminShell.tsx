@@ -441,7 +441,7 @@ function SidebarBody({
   return (
     <>
       <div className="flex items-center gap-2.5 border-b border-[var(--admin-line)] px-5 py-4">
-        <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-purple-500 to-fuchsia-600">
+        <div className="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)]">
           <ShieldCheck size={17} className="text-[var(--admin-text)]" />
         </div>
         <div className="min-w-0">

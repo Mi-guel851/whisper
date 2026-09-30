@@ -211,7 +211,7 @@ function AnnouncementBody({
             <button
               type="button"
               onClick={onCta}
-              className="w-full rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-500 py-3.5 font-bold text-white shadow-lg shadow-fuchsia-500/20 transition active:scale-[0.98] hover:opacity-95"
+              className="w-full rounded-2xl bg-[linear-gradient(100deg,#22d3ee,#3b82f6,#a855f7)] py-3.5 font-bold text-white shadow-lg shadow-purple-500/20 transition active:scale-[0.98] hover:opacity-95"
             >
               {announcement.cta_label}
             </button>
