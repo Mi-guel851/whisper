@@ -130,7 +130,7 @@ export default function BannedPage() {
 
         <a
           href="/contact-support"
-          className="mt-7 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-500 py-4 font-bold text-white transition hover:opacity-90"
+          className="mt-7 flex w-full items-center justify-center gap-2 rounded-2xl bg-[linear-gradient(100deg,#22d3ee,#3b82f6,#a855f7)] py-4 font-bold text-white transition hover:opacity-90"
         >
           <LifeBuoy size={18} />
           Contact Support

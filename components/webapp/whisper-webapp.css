@@ -13,7 +13,7 @@
      elevated        #13131f      brand border   #3d1a6e
      deepest         #120722 / #170a2c / #12091f / #1f0a3a
      text            #ffffff / #cccccc / #888888 / #555555 / #444444
-     brand           #7c3aed → #db2777   accent light #a78bfa   pink #f472b6
+     brand           #22d3ee → #3b82f6 → #a855f7   accent light #a78bfa   pink #f472b6
      coin            #eab308 → #f97316
      success #22c55e / #4ade80   danger #ef4444 / #f87171
      warning #facc15             blue   #3b82f6 / #93c5fd
@@ -89,7 +89,7 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   color: #ffffff;
   box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
 }
@@ -146,7 +146,7 @@
   height: 28px;
   border-radius: 50%;
   border: 0.5px solid #3d1a6e;
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 11px;
@@ -266,7 +266,7 @@
   width: 20px;
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(90deg, #7c3aed, #db2777);
+  background: linear-gradient(90deg, #22d3ee, #3b82f6, #a855f7);
   opacity: 0;
   transition: opacity 150ms ease;
 }
@@ -352,7 +352,7 @@
 }
 
 .wwa-btn-primary {
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   border: none;
   color: #ffffff;
 }
@@ -425,7 +425,7 @@
 }
 
 .wwa-badge-gradient {
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   border: none;
   color: #ffffff;
 }
@@ -470,13 +470,13 @@
 }
 
 .wwa-avatar-purple {
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
 }
 
 /* Identity is hidden, not just unlabelled: the circle is the brand gradient
    with a blur on top, so no initial ever leaks through. */
 .wwa-avatar-blur {
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   filter: blur(4px);
 }
 
@@ -1036,7 +1036,7 @@
   vertical-align: middle;
   padding: 3px 10px;
   border-radius: 20px;
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   color: #ffffff;
   font-size: 10px;
   font-weight: 700;
@@ -1351,7 +1351,7 @@
 }
 
 .wwa-segmented-btn.is-active {
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   color: #ffffff;
 }
 
@@ -1690,7 +1690,7 @@
   position: absolute;
   top: 0;
   right: 0;
-  background: linear-gradient(135deg, #7c3aed, #db2777);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   color: #ffffff;
   font-size: 9px;
   font-weight: 700;

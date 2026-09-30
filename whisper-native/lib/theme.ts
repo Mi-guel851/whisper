@@ -58,20 +58,19 @@ export interface ThemeColors {
 /* ------------------------------------------------------------------ */
 
 /**
- * The shared native brand ramp matches the web app's primary CTA exactly:
- * accent purple → accent pink, with one dark pair and one light pair.
- *
- * Legacy parity markers kept for the older welcome-art audit:
- * BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"]
- * BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT
+ * The shared native brand ramp IS the welcome artwork's Start-button combo,
+ * left to right: cyan → blue → purple. Every branded control, gradient-text
+ * ramp and accent ink reads from it, so the whole app wears one colour story.
+ * Dark and light share the identical ramp — the fill doesn't depend on the
+ * page behind it, only the white ink does.
  */
-export type BrandGradient = [string, string];
+export type BrandGradient = string[];
 
-/** Dark theme: `.premium-button-primary` in `app/globals.css`. */
-export const BRAND_GRADIENT: [string, string] = ["#8B5CF6", "#EC4899"];
+/** The Start-button ramp: cyan #22D3EE → blue #3B82F6 → purple #A855F7. */
+export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
 
-/** Light theme: the same web CTA in the light token set. */
-export const BRAND_GRADIENT_LIGHT: [string, string] = ["#6D3FE0", "#D33D92"];
+/** Light theme keeps the same Start-button ramp for a consistent identity. */
+export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
 
 /** Gradient text uses the same app ramp; the landing campaign keeps its own art ramp. */
 export const BRAND_INK_GRADIENT = BRAND_GRADIENT;

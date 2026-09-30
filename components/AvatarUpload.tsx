@@ -194,7 +194,7 @@ export default function AvatarUpload({
               className="grid h-full w-full place-items-center"
               style={{
                 background:
-                  "linear-gradient(135deg, var(--theme-accent-purple), var(--theme-accent-pink))",
+                  "var(--brand-gradient)",
               }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

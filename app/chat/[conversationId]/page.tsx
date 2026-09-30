@@ -2724,7 +2724,7 @@ export default function ChatPage() {
           <div className="chat-chrome flex-shrink-0 border-t px-4 py-4">
             <div className="flex items-start gap-6">
               <button type="button" onClick={() => { setShowAttachSheet(false); triggerPhotoPicker(); }} className="chat-meta flex flex-col items-center gap-2 text-[11px] font-semibold">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-600" style={{ color: "#ffffff" }}>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)]" style={{ color: "#ffffff" }}>
                   <ImagePlus size={20} />
                 </span>
                 Gallery
@@ -2756,7 +2756,7 @@ export default function ChatPage() {
                 type="button"
                 onClick={() => void retryGate()}
                 disabled={gateChecking}
-                className="shrink-0 rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-500 px-4 py-2 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-60"
+                className="shrink-0 rounded-full bg-[linear-gradient(100deg,#22d3ee,#3b82f6,#a855f7)] px-4 py-2 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-60"
               >
                 {gateChecking ? "Checking…" : "Try again"}
               </button>

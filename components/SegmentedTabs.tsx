@@ -95,7 +95,7 @@ export default function SegmentedTabs<T extends string>({
                 className="absolute inset-0 rounded-xl"
                 style={{
                   background:
-                    "linear-gradient(135deg, var(--theme-accent-purple), var(--theme-accent-pink))",
+                    "var(--brand-gradient)",
                   boxShadow: "var(--elev-2)",
                 }}
                 transition={reduced ? { duration: 0 } : spring.snappy}
