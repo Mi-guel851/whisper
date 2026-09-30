@@ -51,7 +51,7 @@ export function FeedAnalyticsSheet({
   ];
 
   return (
-    <Sheet visible={Boolean(post)} onClose={onClose} title="Analytics" scroll={false}>
+    <Sheet visible={Boolean(post)} onClose={onClose} title="Analytics" scroll>
       {post ? (
         <View style={styles.body}>
           <Text style={styles.excerpt} numberOfLines={2}>{post.body.slice(0, 160)}</Text>
@@ -79,6 +79,9 @@ export function FeedAnalyticsSheet({
                 <Text style={styles.rateLabel}>ENGAGEMENT RATE</Text>
               </View>
               <Text style={styles.rateHint}>Likes, replies and reposts divided by views.</Text>
+              <View style={styles.rateTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.max(0, Math.min(100, rate)) }}>
+                <View style={[styles.rateFill, { width: `${Math.max(0, Math.min(100, rate))}%` }]} />
+              </View>
             </View>
           </View>
 
@@ -147,6 +150,8 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.text,
   },
   rateCopy: { flex: 1 },
+  rateTrack: { height: 5, marginTop: 9, borderRadius: 3, overflow: "hidden", backgroundColor: GLASS.borderStrong },
+  rateFill: { height: "100%", borderRadius: 3, backgroundColor: COLORS.purple },
   rateHeading: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   rateValue: { color: COLORS.text, fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
   rateLabel: { color: COLORS.muted, fontSize: 11.5, fontWeight: "800", letterSpacing: 0.7 },

@@ -5744,6 +5744,15 @@ html.is-native-app [data-download-app] {
   background: var(--fill-1);
 }
 
+.feed-composer-gallery {
+  display: flex;
+  flex: none;
+  max-width: min(52vw, 11rem);
+  gap: .25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.feed-composer-gallery::-webkit-scrollbar { display: none; }
 .feed-composer-thumb {
   flex: none;
   height: 2.75rem;
@@ -5792,11 +5801,50 @@ html.is-native-app [data-download-app] {
   background: var(--fill-2);
   cursor: zoom-in;
 }
+.feed-photo-open {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: zoom-in;
+}
 .feed-photo-image {
   display: block;
   width: 100%;
   max-height: min(70vh, 560px);
   object-fit: cover;
+}
+.feed-photo-page {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  transform: translateY(-50%);
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(0,0,0,.58);
+  backdrop-filter: blur(8px);
+}
+.feed-photo-page-prev { left: .6rem; }
+.feed-photo-page-next { right: .6rem; }
+.feed-photo-count {
+  position: absolute;
+  z-index: 2;
+  right: .6rem;
+  bottom: .6rem;
+  border-radius: 999px;
+  padding: .25rem .55rem;
+  color: #fff;
+  background: rgba(0,0,0,.62);
+  font-size: .6875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 .feed-photo-icon {
   position: absolute;
@@ -6117,6 +6165,34 @@ html.is-native-app [data-download-app] {
   -webkit-user-select: none;
 }
 
+.feed-photo-viewer-page {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  transform: translateY(-50%);
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(255, 255, 255, .13);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.feed-photo-viewer-prev { left: max(1rem, env(safe-area-inset-left, 0px)); }
+.feed-photo-viewer-next { right: max(1rem, env(safe-area-inset-right, 0px)); }
+.feed-photo-viewer-count {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 1.1rem);
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, .86);
+  font-size: .75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
 .feed-photo-close {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 1rem);

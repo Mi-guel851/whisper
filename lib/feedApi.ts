@@ -95,11 +95,33 @@ export async function withFeedAuthorIdentity(rows: FeedPost[]): Promise<FeedPost
     }
   }
 
+  const galleryPostIds = rows
+    .filter((row) => row.has_image === true && row.photo_view_once === false)
+    .map((row) => row.id);
+  const galleryByPost = new Map<string, Array<{ index: number; preview: string }>>();
+  if (galleryPostIds.length) {
+    const { data: photoRows, error: photoError } = await supabase
+      .from("public_feed_post_photos")
+      .select("post_id,image_index,image_preview")
+      .in("post_id", galleryPostIds);
+    if (!photoError) {
+      for (const photo of photoRows ?? []) {
+        const photos = galleryByPost.get(photo.post_id) ?? [];
+        photos.push({ index: Number(photo.image_index), preview: photo.image_preview });
+        galleryByPost.set(photo.post_id, photos);
+      }
+    }
+  }
+
   return rows.map((row) => {
     const isAnonymous = modes.get(row.id) ?? row.is_anonymous ?? true;
     const profile = isAnonymous ? null : profilesById.get(row.author_id);
+    const additional = (galleryByPost.get(row.id) ?? [])
+      .sort((left, right) => left.index - right.index)
+      .map((photo) => photo.preview);
     return {
       ...row,
+      ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
       author_display_name: isAnonymous ? null : profile?.display_name ?? row.author_display_name ?? null,
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,

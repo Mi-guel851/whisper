@@ -16,9 +16,9 @@ import { AppState, Platform } from "react-native";
  *  1. `storage: AsyncStorage` instead of localStorage. React Native has no
  *     localStorage, and without a storage adapter the session lives only in
  *     memory and the user is signed out on every cold start.
- *  2. `detectSessionInUrl: false`. There is no URL to parse — the web client
- *     needs it for the OAuth/PKCE redirect, and leaving it on in a native shell
- *     makes supabase-js look for a `window.location` that does not exist.
+ *  2. `detectSessionInUrl: false` + `flowType: "pkce"`. The app's
+ *     `/auth-callback` route reads the native deep link and explicitly exchanges
+ *     the code; supabase-js must not try to parse a browser `window.location`.
  *  3. `autoRefreshToken` + an AppState listener. A phone app spends most of its
  *     life backgrounded. Supabase refreshes on a timer that browsers throttle
  *     and native timers simply suspend, so the refresh has to be kicked again
@@ -53,6 +53,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
+    flowType: "pkce",
   },
 });
 

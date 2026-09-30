@@ -16,14 +16,12 @@ screen. `assets/*-fallback.jpg` are downscaled copies of the original
 photographs, used only when one of these layers fails to decode, and are produced
 with ImageMagick (`convert img.jpg -strip -resize 1024x -quality 82 out.jpg`).
 
-`assets/boot-art.png` is the exception, and must stay a PNG: app.json points the
-OS splash screen at it, and `expo prebuild` re-renders that one through its own
-image pipeline (jimp, via @expo/image-utils), which has no WebP decoder and fails
-the whole prebuild with "Unsupported MIME type: image/webp". This layer is mostly
-flat gradient — the whole thing is ~135 KB as a real PNG, so it costs ~110 KB
-more than the WebP did and nothing has to be re-encoded lossily. The runtime
-overlay in `components/BootSplash.tsx` requires this same file, so the OS splash
-and the React Native overlay can never show different pixels.
+`assets/boot-art.png` is the exception, and stays a PNG for the React Native
+launch overlay. The OS-owned splash uses the separate transparent
+`assets/splash-clear.png`: Android 12 renders the configured splash image as a
+centered icon, so using this full portrait artwork there crops it to a boxed
+wordmark. The overlay in `components/BootSplash.tsx` loads `boot-art.png` and
+hides the OS frame only after the full-screen art has decoded.
 """
 from pathlib import Path
 

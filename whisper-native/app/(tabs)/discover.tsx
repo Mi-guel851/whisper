@@ -89,7 +89,7 @@ const HERO_TILES: HeroTile[] = [
   {
     href: "/friends?tab=friends",
     title: "Friends",
-    desc: "Connect, chat and discover new people.",
+    desc: "Connect, chat & meet new friends.",
     icon: "users-2",
     accent: "#8B5CF6",
   },
@@ -650,7 +650,7 @@ function HeroTileCard({
                     </View>
                   ) : null}
                 </View>
-                <Text style={styles.featureDesc}>{tile.desc}</Text>
+                <Text style={styles.featureDesc} numberOfLines={2} ellipsizeMode="tail">{tile.desc}</Text>
               </View>
             </View>
             <View style={styles.featureAction}>
@@ -769,7 +769,7 @@ const makeStyles = () => {
     featureText: { flex: 1, minWidth: 0, paddingTop: 2 },
     featureTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
     featureLabel: { color: COLORS.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.15 },
-    featureDesc: { color: COLORS.muted, fontSize: 12.5, lineHeight: 17.5, fontWeight: "500", marginTop: 4 },
+    featureDesc: { flexShrink: 1, color: COLORS.muted, fontSize: 12.5, lineHeight: 17.5, fontWeight: "500", marginTop: 4 },
     featureBadge: {
       flexDirection: "row",
       alignItems: "center",

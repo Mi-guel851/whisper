@@ -66,8 +66,10 @@ export const FEED_PHOTO_MODE_FORCED_OFF = process.env.NEXT_PUBLIC_FEED_PHOTO_MOD
  * the picture can appear in an `<img>`, a link preview, or someone else's
  * WhatsApp, none of which could carry a session or spend a look.
  */
-export function ordinaryPhotoUrl(postId: string): string {
-  return `/api/feed/photo?post=${encodeURIComponent(postId)}`;
+export function ordinaryPhotoUrl(postId: string, photoIndex = 0): string {
+  const index = Math.max(0, Math.floor(photoIndex));
+  const extra = index > 0 ? `&index=${index}` : "";
+  return `/api/feed/photo?post=${encodeURIComponent(postId)}${extra}`;
 }
 
 /** The same rule the server applies when it decides what to serve. */

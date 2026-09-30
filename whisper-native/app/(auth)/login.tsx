@@ -23,7 +23,7 @@ import {
 } from "@/components/ui";
 import { GoogleButton } from "@/components/GoogleButton";
 import { safeErrorMessage } from "@/lib/errors";
-import { SIGNUPS_CLOSED, destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
+import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
@@ -31,9 +31,9 @@ import { supabase } from "@/lib/supabase";
 
 /**
  * The native login is deliberately assembled from the same pieces as the web
- * auth shell. The brand is inside the glass card (the 26px Ghost + Whisper
- * lockup), there is one primary email/password path, and no native-only Google
- * or divider block when the web login is in its closed-signups state.
+ * auth shell. Google remains available here for returning accounts even while
+ * the separate signup screen is gated; a login screen must never send an
+ * existing user into the "signups paused" page instead of authenticating.
  */
 export default function Login() {
   const styles = useStyles(makeStyles);
@@ -75,35 +75,23 @@ export default function Login() {
     }
   }, [busy, email, password, showToast]);
 
-  /**
-   * THE GOOGLE DOOR, on the screen that actually needed it.
-   *
-   * Google is one call for both an existing account and a new one — Supabase's
-   * `signInWithGoogle` signs in or creates, with no flag to ask for only the
-   * first. So while signups are closed this button routes to `/signup`, exactly
-   * as the web login does, rather than acting as a side door around the gate.
-   * Test accounts are unaffected: email and password above are untouched.
-   *
-   * The destination is decided by the profile, never by which door was used —
-   * the defect behind "it sends me back to Complete Profile after a Google
-   * sign-in from the login screen".
-   */
+  /** Google auth on Login is a sign-in path, not a link to the closed signup page.
+   * The signup screen keeps its own gate; the profile decides where a successful
+   * Google login lands, regardless of whether it used the native picker or the
+   * hosted-browser recovery path. */
   const submitGoogle = useCallback(async () => {
     if (busy || googleBusy) return;
-    if (SIGNUPS_CLOSED) {
-      router.push("/(auth)/signup");
-      return;
-    }
     setGoogleBusy(true);
     vibrate("tap");
     try {
       const result = await signInWithGoogle();
-      if (!result.ok) {
+      if (result.status === "failed") {
         if (result.failure === "cancelled") return;
         showToast(result.message, { variant: "error" });
         vibrate("warning");
         return;
       }
+      if (result.status === "redirecting") return;
       vibrate("success");
       router.replace(await destinationAfterAuth(result.userId));
     } finally {

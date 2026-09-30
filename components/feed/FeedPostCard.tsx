@@ -301,7 +301,8 @@ function FeedPostCardBase({
               <FeedOrdinaryPhoto
                 postId={node.id}
                 alt="Photo"
-                onOpen={() => controller.onOpenOrdinaryPhoto(node.id)}
+                photoCount={1 + (node.additional_image_previews?.length ?? 0)}
+                onOpen={(index) => controller.onOpenOrdinaryPhoto(node.id, index)}
               />
             ) : (
               <FeedImageWhisper

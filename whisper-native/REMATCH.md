@@ -65,22 +65,25 @@ The app is code-complete; everything below is **your infrastructure**, the same 
 ### 1. Create `whisper-native/.env` (copy the values from your **deployed site's** environment)
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://<your-project>.supabase.co      # same project the site uses
-EXPO_PUBLIC_ANON_KEY=eyJ...                                      # same anon key (Settings → API in Supabase)
+EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJ...                            # same anon key (Settings → API in Supabase)
 EXPO_PUBLIC_API_BASE_URL=https://whisper-anonymous.vercel.app    # your deployed site (Paystack verify, creator posts, reset-with-phrase)
 EXPO_PUBLIC_SITE_URL=https://whisper-anonymous.vercel.app        # legal links + support links open this
 EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_live_...                      # the SAME live key the site uses
 EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME=<your cloud name>
 EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET=<your unsigned preset>      # the one the site already uses
-EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5.apps.googleusercontent.com
-EXPO_PUBLIC_SIGNUPS_OPEN=true                                    # or false to close signup like the site's gate
+EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com
+EXPO_PUBLIC_AUTH_REDIRECT=whisper://auth-callback                 # allow-list this in Supabase Auth
+# Browser recovery is enabled by default; set EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=0 for native-only
+EXPO_PUBLIC_SIGNUPS_OPEN=true                                    # or false to close the signup screen
 EXPO_PUBLIC_ADMIN_EMAILS=mfonisobassey851@gmail.com,basseyaniekeme43@gmail.com
 ```
 No Supabase work is needed — **no new tables, policies, or functions**: every RPC the app calls (`my_ban_status`, announcements, creator, polls, presence, votes) is already live on the project the website runs on.
 
-### 2. Turn on Google sign-in for Android/iOS (10 min, in Google Cloud Console)
-- The **Web client** ID above must exist with its secret pasted into **Supabase → Auth → Providers → Google** (if the site's Google login works, this is already done ✅).
-- Add an **Android OAuth client**: package name `com.whisper.app`, SHA-1 = your signing keystore's (`cd android && ./gradlew signingReport`, or `keytool -list -v -keystore your.keystore`). Without this the native picker returns the ID token but Supabase rejects it.
-- iOS uses the `iosUrlScheme` already set in `app.json` (reverse client ID) — add an iOS client in Google Console if you ship iOS.
+### 2. Turn on Google sign-in for Android/iOS
+- Keep the **Google provider** enabled in **Supabase → Auth → Providers → Google**. If the site's Google sign-in already works, its provider credentials can be reused.
+- Add `whisper://auth-callback` to **Supabase → Auth → URL Configuration → Redirect URLs**. Native sign-in automatically falls back to this hosted browser flow if the Google picker is misconfigured.
+- To enable the in-app Android picker too, register an Android OAuth client for package `com.whisper.app` and the signing SHA-1 (`cd android && ./gradlew signingReport`, or inspect your keystore), then re-download `google-services.json` to `whisper-native/google-services.json`. Without it, the app still has the hosted browser recovery path.
+- iOS can use the hosted browser fallback as well. Add an iOS OAuth client and the matching reversed client-ID scheme in `app.json` if you want the native picker on iOS.
 
 ### 3. Build a real dev build — **Expo Go will NOT work**
 Voice calls (WebRTC), push notifications, and the native Google picker all need native modules:

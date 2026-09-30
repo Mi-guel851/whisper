@@ -23,11 +23,10 @@ import { activityKey, isInactive } from "./sessionActivity";
  *     found synchronously enough to skip the login screen entirely — which is
  *     what makes "open the app and you are already in" work.
  *
- *  2. The listener ignores `TOKEN_REFRESHED`. A refreshed token is the same user
- *     with a newer string; treating it as a state change re-runs every effect
- *     that depends on `session`, which on this app means the badges, the push
- *     registration and every screen's first query — every hour, for no reason.
- *     `refreshSession` covers the one case that genuinely needs the new token.
+ *  2. `TOKEN_REFRESHED` updates only the session value. User-id keyed effects
+ *     remain stable, but native API requests that explicitly attach
+ *     `session.access_token` must receive the refreshed JWT; retaining the old
+ *     token made protected view-once requests fail after backgrounding.
  *
  * Push registration is here because it must happen exactly once per signed-in
  * user: a screen would re-register on every mount, and the tab bar re-mounts on
@@ -59,7 +58,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     let initializing = true;
     const { data: subscription } = supabase.auth.onAuthStateChange((event, next) => {
-      if (cancelled || initializing || event === "TOKEN_REFRESHED") return;
+      if (cancelled || initializing) return;
+      if (event === "TOKEN_REFRESHED") {
+        setSession(next ?? null);
+        return;
+      }
       setSession(next ?? null);
       setLoading(false);
       if (event === "SIGNED_IN" && next?.user?.id) {

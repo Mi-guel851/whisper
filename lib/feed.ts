@@ -34,8 +34,10 @@ export type FeedPost = {
   /** True when a photo exists. The storage key itself is never sent to the
    *  browser — bytes come from /api/feed/photo, once per viewer. */
   has_image?: boolean | null;
-  /** A ~24px blurred JPEG as a data URI. This is the whole preview. */
+  /** A ~24px blurred JPEG as a data URI. This is the primary-photo preview. */
   image_preview?: string | null;
+  /** Additional blurred previews for verified-user ordinary-photo galleries. */
+  additional_image_previews?: string[];
   /**
    * The photo's mode, as the database stored it.
    *

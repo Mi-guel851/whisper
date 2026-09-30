@@ -10,10 +10,9 @@ import {
 /**
  * Pixel dimensions straight out of the file header. The welcome layers are WebP
  * (a lossy re-encode of the derived PNGs: same pixels to the eye, ~4.6 MB
- * smaller in the APK — see BUILD-ANDROID.md) while the splash layer is PNG,
- * because `expo prebuild` itself decodes app.json's splash image with a codec
- * that has no WebP support (see tests/prebuild-assets.test.mjs), so this has to
- * understand both containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk,
+ * smaller in the APK — see BUILD-ANDROID.md). The full-screen launch layer is
+ * currently PNG and the tiny clear native splash is also PNG, so this reader
+ * understands both containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk,
  * PNG in the IHDR.
  */
 function imageSize(name) {
@@ -127,6 +126,9 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
      tall phones and iPads alike. */
   assert.match(boot, /resizeMode="cover"/);
   assert.match(boot, /StyleSheet\.absoluteFill/);
+  assert.match(boot, /onLoad=\{announce\}/);
+  assert.match(boot, /hideNativeSplash\(\)/);
+  assert.doesNotMatch(boot, /requestAnimationFrame\(\(\) => \{\s*void SplashScreen\.hideAsync/);
 
   assert.match(welcome, /router\.replace\(ROUTES\.SIGNUP\)/);
   assert.match(welcome, /!visible/);

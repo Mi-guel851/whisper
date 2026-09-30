@@ -781,7 +781,7 @@ export default function WhisperWebApp() {
                           </span>
                           <span className="wwa-feature-body">
                             <span className="wwa-feature-title">Friends</span>
-                            <span className="wwa-feature-sub">Connect, chat and discover new people.</span>
+                            <span className="wwa-feature-sub">Connect, chat &amp; meet new friends.</span>
                           </span>
                           <span className="wwa-feature-chevron">
                             <WwaIcon name="chevron" size={16} />

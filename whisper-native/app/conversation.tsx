@@ -628,6 +628,15 @@ export default function ConversationScreen() {
     return [...messages, ...pendingRows].sort((a, b) => a.created_at.localeCompare(b.created_at));
   }, [messages, pendingRows]);
 
+  /* Keep each newly reconciled message available offline. A view-once photo's
+     in-flight local URI is deliberately excluded: it is an ephemeral preview,
+     not a durable attachment that should reappear after an app restart. */
+  useEffect(() => {
+    if (!conversationId) return;
+    const durable = messages.filter((message) => !message.id.startsWith("sending-photo-"));
+    if (durable.length > 0) void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
+  }, [conversationId, messages]);
+
   /**
    * The outbox sender for as long as this thread is open.
    *
@@ -1310,56 +1319,111 @@ export default function ConversationScreen() {
     setPendingPhotoCaption(draft.trim());
   }, [balance, blockState.either, draft, sending, session?.access_token, showToast, userId]);
 
-  const confirmSendPhoto = useCallback(async () => {
+  const confirmSendPhoto = useCallback(() => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
     if (!pendingPhoto || !userId || !session?.access_token || sending) return;
-
-    /* The web's photo send flies the plane from the button that started it;
-       the native equivalent of that circle is the photo icon. */
-    pendingFlightRef.current = null;
-    photoButtonRef.current?.measureInWindow((x, y, width, height) => {
-      pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
-    });
-
-    const replyToId = persistedMessageId(replyingTo?.id);
-    setSending(true);
-
-    const result = await sendPhotoMessage({
-      conversationId,
-      senderId: userId,
-      accessToken: session.access_token,
-      image: pendingPhoto,
-      caption: pendingPhotoCaption.trim() || null,
-      replyToId,
-    });
-
-    setSending(false);
-
-    if (!result.ok) {
-      pendingFlightRef.current = null;
-      showToast(result.error, { variant: "error" });
+    if (!isOnline()) {
+      showToast("You're offline — connect to send this photo.", { variant: "warning" });
       return;
     }
 
+    const photo = pendingPhoto;
+    const caption = pendingPhotoCaption.trim() || null;
+    const oldDraft = draft;
+    const replyTo = replyingTo;
+    const replyToId = persistedMessageId(replyTo?.id);
+    const accessToken = session.access_token;
+    const optimisticId = `sending-photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const optimistic: DirectMessage = {
+      id: optimisticId,
+      conversation_id: conversationId,
+      sender_id: userId,
+      content: caption,
+      created_at: new Date().toISOString(),
+      is_view_once: true,
+      image_path: null,
+      image_viewed_at: null,
+      audio_path: null,
+      audio_viewed_at: null,
+      audio_duration_ms: null,
+      audio_waveform: null,
+      audio_mime: null,
+      /* The local URI is only a temporary preview for this sender. It is never
+         uploaded into a server row or persisted into the offline transcript. */
+      media_url: photo.uri,
+      media_kind: "sending-view-once",
+      media_width: null,
+      media_height: null,
+      delivered_at: null,
+      read_at: null,
+      reply_to_id: replyToId,
+    };
+
+    setMessages((current) => [...current, optimistic].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    forceScrollToEndRef.current = true;
     setPendingPhoto(null);
     setPendingPhotoCaption("");
     setDraft("");
     setReplyingTo(null);
-    setMessages((current) => [...current, result.message]);
+    vibrate("tap");
     void playSendTone();
-    vibrate("success");
-    const photoOrigin = pendingFlightRef.current;
+
+    /* Animate from the photo control as soon as the local bubble is on screen;
+       the upload and coin charge are deliberately not on the tap's critical path. */
     pendingFlightRef.current = null;
-    if (photoOrigin) {
-      setFlightOrigin(photoOrigin);
+    photoButtonRef.current?.measureInWindow((x, y, width, height) => {
+      const origin = { x: x + width / 2, y: y + height / 2 };
+      pendingFlightRef.current = origin;
+      setFlightOrigin(origin);
       setFlightId((n) => n + 1);
-    }
-    showToast(`Photo sent · ${SEND_IMAGE_COST} coins`, { variant: "subtle" });
-    void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
-  }, [blockState.either, conversationId, pendingPhoto, pendingPhotoCaption, replyingTo, sending, session?.access_token, showToast, userId]);
+    });
+
+    const restoreFailedSend = (error: string) => {
+      pendingFlightRef.current = null;
+      setMessages((current) => current.filter((message) => message.id !== optimisticId));
+      setPendingPhoto(photo);
+      setPendingPhotoCaption(caption ?? "");
+      setDraft(oldDraft);
+      setReplyingTo(replyTo);
+      showToast(error, { variant: "error" });
+    };
+
+    /* Upload → charge → insert continues after the UI has already responded.
+       On refusal, remove only the temporary row and reopen the intact preview so
+       the photo and caption are recoverable instead of silently disappearing. */
+    void (async () => {
+      try {
+        const result = await sendPhotoMessage({
+          conversationId,
+          senderId: userId,
+          accessToken,
+          image: photo,
+          caption,
+          replyToId,
+        });
+
+        if (!result.ok) {
+          restoreFailedSend(result.error);
+          return;
+        }
+
+        setMessages((current) => {
+          const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
+          return withoutOptimistic.some((message) => message.id === result.message.id)
+            ? withoutOptimistic
+            : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
+        });
+        vibrate("success");
+        showToast(`Photo sent · ${SEND_IMAGE_COST} coins`, { variant: "subtle" });
+        void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      } catch (error) {
+        restoreFailedSend(error instanceof Error ? error.message : "Couldn't send that photo.");
+      }
+    })();
+  }, [blockState.either, conversationId, draft, pendingPhoto, pendingPhotoCaption, replyingTo, sending, session?.access_token, showToast, userId]);
 
   const sendVoice = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -2654,7 +2718,8 @@ function MessageBubble({
 }) {
   const styles = useStyles(makeStyles);
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
-  const hasPhoto = Boolean(message.image_path) || Boolean(message.image_viewed_at);
+  const sendingPhoto = message.media_kind === "sending-view-once" ? message.media_url ?? undefined : undefined;
+  const hasPhoto = Boolean(message.image_path) || Boolean(message.image_viewed_at) || Boolean(sendingPhoto);
   const isSticker = message.media_kind === "sticker" || message.media_kind === "gif";
   const viewed = Boolean(message.image_viewed_at || message.audio_viewed_at);
   const isSending = message.id.startsWith("sending-");
@@ -2662,7 +2727,7 @@ function MessageBubble({
   const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
-  const showPhoto = lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
+  const showPhoto = sendingPhoto ?? lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
 
   const body = (
     <BubbleBody
@@ -2876,7 +2941,7 @@ function BubbleBody({
       ) : null}
 
       {hasPhoto && (
-        photoUri && !message.is_view_once ? (
+        photoUri && (!message.is_view_once || message.media_kind === "sending-view-once") ? (
           <Pressable
             onPress={() => onOpenPhoto(photoUri)}
             style={styles.photoBubble}

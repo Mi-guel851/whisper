@@ -350,30 +350,42 @@ export type MediaPickResult = {
   previewUri: string;
 };
 
-export async function pickImageFromLibrary(): Promise<MediaPickResult | null> {
+export async function pickImagesFromLibrary(selectionLimit = 1): Promise<MediaPickResult[]> {
   const ImagePicker = await import("expo-image-picker");
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) throw new UploadError("Photo access is off. Enable it in Settings.", "PERMISSION");
 
+  const limit = Math.max(1, Math.min(4, Math.floor(selectionLimit)));
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ImagePicker.MediaTypeOptions.Images,
     quality: 0.85,
     allowsEditing: false,
+    allowsMultipleSelection: limit > 1,
+    selectionLimit: limit,
     exif: false,
   });
-  if (picked.canceled || !picked.assets[0]) return null;
-  const a = picked.assets[0];
-  const local: LocalImage = {
-    uri: a.uri,
-    mimeType: a.mimeType ?? "image/jpeg",
-    fileName: a.fileName ?? `whisper-${Date.now()}.jpg`,
-    width: a.width,
-    height: a.height,
-    fileSize: a.fileSize,
-  };
-  const v = validateImage(local);
-  if (!v.ok) throw new UploadError(v.error, "VALIDATION");
-  return { local, previewUri: a.uri };
+  if (picked.canceled || !picked.assets.length) return [];
+  const results: MediaPickResult[] = [];
+  for (const asset of picked.assets.slice(0, limit)) {
+    const local: LocalImage = {
+      uri: asset.uri,
+      mimeType: asset.mimeType ?? "image/jpeg",
+      fileName: asset.fileName ?? `whisper-${Date.now()}-${results.length + 1}.jpg`,
+      width: asset.width,
+      height: asset.height,
+      fileSize: asset.fileSize,
+    };
+    const validation = validateImage(local);
+    if (!validation.ok) throw new UploadError(validation.error, "VALIDATION");
+    results.push({ local, previewUri: asset.uri });
+  }
+  return results;
+}
+
+/** Backwards-compatible single-photo picker for chat and profile attachments. */
+export async function pickImageFromLibrary(): Promise<MediaPickResult | null> {
+  const images = await pickImagesFromLibrary(1);
+  return images[0] ?? null;
 }
 
 export async function uploadWithPreview(

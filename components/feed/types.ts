@@ -127,7 +127,7 @@ export type FeedController = {
    * receipt, so it is a different action from `onOpenImage` rather than a branch
    * inside it — a claim route called by accident would burn a look.
    */
-  onOpenOrdinaryPhoto: (postId: string) => void;
+  onOpenOrdinaryPhoto: (postId: string, photoIndex?: number) => void;
   /**
    * Opens the overflow sheet — copy link, share, report, block, delete.
    *

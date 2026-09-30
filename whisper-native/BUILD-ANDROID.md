@@ -148,35 +148,27 @@ runs for a release build
 | Bundled assets (`res/`) | 7.6 MB | **1.8 MB** |
 | Files copied | 83 | 64 |
 | Ionicons font | 18 families ≈ 3.5 MB | 1 file, 443 KB |
-| Launch art | 5.0 MB of PNG | 480 KB: WebP layers + one PNG splash |
+| Launch art | 5.0 MB of PNG | ≈480 KB: WebP layers + full PNG loader + transparent native mark |
 | Source JPGs in the bundle | 1.6 MB | not bundled |
 | JS bundle | 4.29 MB minified | 4.29 MB → Hermes bytecode, deflated in the APK |
 | CPU architectures | 4 | 2 (arm64-v8a, armeabi-v7a) |
 
-The WebP re-encode is the big one: `welcome-base`, `welcome-orbit`,
-`share-card-ghost` and `boot-art` were losslessly derived PNGs of *photographs*,
-which PNG is bad at. Quality 90 WebP measures 44–48 dB PSNR against the original
-— indistinguishable on a phone screen — at a tenth of the size. The pixel
+The WebP re-encode is the big one: `welcome-base`, `welcome-orbit` and
+`share-card-ghost` were losslessly derived PNGs of *photographs*, which PNG is bad
+at. Quality 90 WebP measures 44–48 dB PSNR against the original —
+indistinguishable on a phone screen — at a tenth of the size. The pixel
 dimensions are unchanged, which `tests/splash.test.mjs` asserts from the file
 headers, and `scripts/build-launch-assets.py` writes the same format if the art is
-ever regenerated.
+ever regenerated. The 1×1 transparent native splash mark is negligible.
 
-**`boot-art` is the one exception: it is a PNG again (`assets/boot-art.png`).**
-app.json points the OS splash screen at that file, and `expo prebuild` asks Expo's
-own image pipeline (jimp, through `@expo/image-utils`) to re-render it into the
-`drawable-*` densities. That pipeline has no WebP decoder, so a WebP splash image
-fails the entire build before Gradle ever runs:
-
-```
-Error: [android.dangerous]: withAndroidDangerousBaseMod: Unsupported MIME type: image/webp
-```
-
-Every image `app.json` names has to be PNG or JPEG, and `tests/prebuild-assets.test.mjs`
-checks that from the file signatures, so this cannot come back. Nothing is lost by
-the change: this layer is mostly flat gradient, so a true PNG of it is ~135 KB
-(≈110 KB more than the WebP), it decodes on every device without a WebP codec, and
-`components/BootSplash.tsx` requires the same file — the OS splash and the overlay
-that covers it are the same pixels by construction.
+**The launch artwork remains a PNG (`assets/boot-art.png`) for the React Native
+loader.** The platform-owned splash uses a separate, 1×1 fully transparent PNG
+(`assets/splash-clear.png`) on the `#0B0917` background. Android 12 treats the
+configured image as a centered icon rather than a full-screen canvas; the former
+setup fed it the tall boot artwork and produced the small boxed wordmark seen at
+launch. `components/BootSplash.tsx` now paints the full composition and keeps the
+OS frame visible until that image is decoded. The transparent placeholder is
+also valid for Expo's prebuild image pipeline, which only accepts PNG/JPEG here.
 
 Remaining levers, in order of payoff:
 
@@ -328,92 +320,79 @@ at `http://localhost:54321`. (Cloudinary has working defaults in `lib/uploads.ts
 Supabase and Paystack do not.)
 
 
-## 6c. Google Sign-In — finishing the configuration
+## 6c. Google Sign-In — native picker plus automatic recovery
 
-The app side is done: it asks for an ID token with a web client id from the
-**same project that signs the APK**, and `tests/google-signin.test.mjs` keeps the
-three values that must agree in agreement. What cannot be done from inside this
-repository is registering the app with Google — that happens in the Firebase and
-Google Cloud consoles, and it ends with one file being re-downloaded.
+The app first tries the native Google account picker. If the Android OAuth
+client/SHA-1 is missing or Supabase rejects the ID token, it automatically opens
+Supabase-hosted Google OAuth in the system browser and returns through a PKCE
+callback (`whisper://auth-callback`). The browser route does not require an
+Android OAuth client, so a missing fingerprint no longer leaves the user stuck
+at a Google developer error.
 
-### The three values, and where each one lives
+The callback must be allow-listed in Supabase Auth → URL Configuration. The
+committed `google-services.json` currently has an empty `oauth_client` list, so
+the native picker may still be rejected until the Android client is registered;
+the hosted browser fallback is enabled by default to cover that state.
+
+### The OAuth values, and where each one lives
 
 | Value | Where it comes from | Where it is used |
 | --- | --- | --- |
-| Web client id | Google Cloud → Credentials → OAuth client → **Web application**, created **in the project that owns `google-services.json`** (currently `843868218772`, "whisper-8390a") | `GoogleSignin.configure({ webClientId })` — the `aud` of the ID token |
-| Android client id | Written into `google-services.json` → `client[].oauth_client[]` with `"client_type": 1` **after** the app's SHA-1 is registered | Play Services checks it against the installed app before issuing a token |
-| Both ids | Supabase → Authentication → Providers → Google → **Authorized Client IDs** | `signInWithIdToken` checks the token's audience against this list |
+| Web client id | Google Cloud → Credentials → OAuth client → **Web application**, created in the Google project used by Supabase | `GoogleSignin.configure({ webClientId })` — the `aud` of a native ID token |
+| Android client id | Written into `google-services.json` → `client[].oauth_client[]` with `"client_type": 1` after the app's SHA-1 is registered | Play Services validates the installed package and signing fingerprint |
+| Both IDs (native flow) | Supabase → Authentication → Providers → Google → **Authorized Client IDs** | `signInWithIdToken` verifies the native token audience |
+| Callback redirect (browser flow) | Supabase → Authentication → URL Configuration → **Redirect URLs** | Must allow `whisper://auth-callback` (or the `EXPO_PUBLIC_AUTH_REDIRECT` override) |
 
-### Registering an Android app, in the order that works
+### Registering Android for the native picker
 
-1. **Add the fingerprint** for *every* keystore you build with — Firebase console
+1. Add the fingerprint for **every** keystore you build with — Firebase console
    → Project settings → Your apps → the Android app → **Add fingerprint**. A local
    debug build (`npx expo run:android`) is signed by `~/.android/debug.keystore`
-   and has a **different** SHA-1 from the EAS/release keystore. Registering only
-   one of them is the most common way to "fix" sign-in and have it fail again on
-   the next build.
+   and has a different SHA-1 from the EAS/release keystore.
    * Debug: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
    * EAS: `npx eas-cli credentials -p android` (or `eas credentials` → Android → the build profile)
-2. **Re-download `google-services.json` and overwrite
-   `whisper-native/google-services.json`.** That exact path — it is what
-   `app.json` → `android.googleServicesFile` points at. The copy at
-   `android/app/google-services.json` belongs to the old Capacitor shell and is
-   not read by this app.
-3. **Check it before building.** The file must now list a client of type 1:
+2. Re-download `google-services.json` and overwrite
+   `whisper-native/google-services.json`. That is the path `app.json` points at;
+   the copy under the root `android/app/` belongs to the old Capacitor shell.
+3. Confirm it now lists a client of type 1:
 
 ```bash
 node -e "const c=require('./google-services.json').client[0]; \
-  console.log(c.oauth_client.filter(o=>o.client_type===1).map(o=>o.android_info.package_name+' '+o.client_id).join('\n') || 'STILL EMPTY — the fingerprint is not registered, or the file is the old download')"
+  console.log(c.oauth_client.filter(o=>o.client_type===1).map(o=>o.android_info.package_name+' '+o.client_id).join('\n') || 'No Android client — the app will use hosted OAuth fallback')"
 ```
 
-   An empty list is the `DEVELOPER_ERROR` state: Google refuses before any account
-   picker appears. `npm run check:env` fails on it, by name, with this instruction.
-4. **Rebuild.** `google-services.json` and the sign-in plugin are compiled into
-   the app; a JS reload cannot pick them up:
+4. Rebuild after updating the file; native resources are compiled into the APK:
 
 ```bash
 npm run android:clean     # expo prebuild --platform android --clean
 npm run android           # expo run:android
 ```
 
-### Verifying it works
+`npm run check:env` warns about a missing Android client, but does not block a
+build while hosted OAuth recovery is enabled. Set
+`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=0` only if you deliberately want a
+native-only build (which requires the registered client and signing fingerprint).
 
-1. Launch the installed **Whisper development build** (not Expo Go — it has no
-   Google module).
-2. Tap **Continue with Google**. The **native account picker** should appear
-   without leaving the app.
-3. Pick the account. You should land signed in — straight to the tabs if the
-   profile is complete, otherwise to Complete Profile.
-4. If step 2 shows Google's *"Access blocked"* or the app reports a developer
-   error: the fingerprint for the keystore that signed **this** APK is not the one
-   in `google-services.json`. Re-read the SHA-1 of the installed app and compare:
+### Verifying both paths
 
-```bash
-npx expo prebuild --clean --platform android
-cd android && ./gradlew signingReport   # the SHA-1 of the build you are about to install
-```
+1. Launch the installed **Whisper development build** (not Expo Go — it does not
+   contain the native Google Sign-In module).
+2. Tap **Continue with Google**. A correctly registered app opens the in-app
+   picker. If Google rejects the native client, Whisper opens the system browser
+   automatically instead.
+3. Pick the account. The browser path returns to Whisper, finishes the PKCE
+   exchange, and opens the feed or Complete Profile as appropriate.
+4. If the browser returns to a web page instead of the app, add
+   `whisper://auth-callback` under Supabase Auth → URL Configuration → Redirect
+   URLs, then rebuild and retry.
+5. If native ID-token exchange is denied, add the Android client id from
+   `google-services.json` (`client[].oauth_client[].client_id`, type 1) to
+   Supabase's *Authorized Client IDs*. If Google Cloud consent is in **Testing**,
+   the account must also be listed under *Test users*.
 
-5. If the picker works but Supabase refuses the sign-in, the ID token's audience
-   is not accepted: add the **Android** client id from `google-services.json`
-   (`client[].oauth_client[].client_id`, type 1) to Supabase's *Authorized Client
-   IDs*. Supabase checks `aud` against its own client id **plus** that list.
-
-### The browser fallback
-
-`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=1` allows a second door that does not need
-an Android client at all: Supabase's hosted Google OAuth in the system browser.
-It requires, in the Supabase project:
-
-* the Google provider enabled (its **Client ID / Secret** may stay as they are);
-* the redirect URL **`whisper://auth-callback`** in Authentication → URL
-  Configuration → Redirect URLs (a redirect not on the list is rewritten to the
-  Site URL and the app never receives the code);
-* the web client id added to *Authorized Client IDs* if it is not already the
-  provider's own Client ID.
-
-While the Google Cloud consent screen is in **Testing**, only accounts listed
-under *Test users* can complete either door, and refresh tokens expire after
-seven days. Publish the consent screen for real use.
+The hosted browser fallback is on by default. Set
+`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=0` in the build environment to disable it;
+changing that variable requires a new native build.
 
 ### What is inside the APK, and what must never be
 

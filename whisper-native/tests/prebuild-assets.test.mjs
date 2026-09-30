@@ -30,6 +30,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { test } from "node:test";
 
 const root = new URL("../", import.meta.url);
@@ -85,7 +86,7 @@ function configuredImages(value, path = "app.json", found = new Map()) {
 
 const images = configuredImages(appJson);
 
-test("app.json names at least the splash, both launcher icons and the notification icon", () => {
+test("app.json names a clear native splash, both launcher icons and the notification icon", () => {
   const paths = [...images.keys()];
   for (const required of [
     "./assets/icon.png",
@@ -93,12 +94,13 @@ test("app.json names at least the splash, both launcher icons and the notificati
     "./assets/adaptive-icon-monochrome.png",
     "./assets/android-icon-background.png",
     "./assets/notification-icon.png",
+    "./assets/splash-clear.png",
   ]) {
     assert.ok(paths.includes(required), `${required} must still be configured — prebuild renders it`);
   }
   assert.ok(
-    paths.some((path) => path.startsWith("./assets/boot-art.")),
-    "the splash image must still come from the boot art"
+    !paths.some((path) => path.startsWith("./assets/boot-art.")),
+    "full-screen boot art must not be used as Android's centered OS splash icon"
   );
 });
 
@@ -135,22 +137,37 @@ test("every image expo prebuild renders is a PNG or JPEG jimp can decode", () =>
   }
 });
 
-test("the running app draws the same splash pixels the OS splash is rendered from", () => {
-  /* The native splash is up for the first few hundred milliseconds; BootSplash
-     then paints over it. Two different files would show as a jump, so the
-     overlay must require exactly the image app.json hands to prebuild. */
-  const splash = appJson.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-splash-screen");
-  assert.ok(splash, "expo-splash-screen must be configured with an explicit image");
-  const overlay = readFileSync(new URL("components/BootSplash.tsx", root), "utf8");
-  const required = overlay.match(/require\("\.\.\/(assets\/[\w.-]+)"\)/g) ?? [];
+test("the native launch frame is transparent and hands directly into the full-screen loader", () => {
+  /* Android 12 treats the configured splash image as a centered app icon, not
+     full-screen artwork. Feeding it boot-art.png therefore produced the small
+     boxed/gradient wordmark in the launch screenshot. Keep the OS-owned frame
+     to the brand background and let BootSplash paint the full composition. */
+  const clearImage = "./assets/splash-clear.png";
+  assert.equal(appJson.splash?.image, clearImage, "the legacy splash config must not use the full boot art");
+  assert.equal(appJson.splash?.backgroundColor, "#0B0917");
 
-  for (const [key, value] of Object.entries(splash[1])) {
-    if (key !== "image" && key !== "dark") continue;
-    const image = key === "dark" ? value.image : value;
-    assert.ok(
-      required.includes(`require("../${image.replace(/^\.\//, "")}")`),
-      `expo-splash-screen renders ${image} but BootSplash does not require it: the OS splash and the overlay ` +
-        `would show different art. Requires found: ${required.join(", ") || "none"}`
-    );
+  const splash = appJson.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-splash-screen");
+  assert.ok(splash, "expo-splash-screen must be configured");
+  assert.equal(splash[1].image, clearImage);
+  assert.equal(splash[1].imageWidth, 1, "the native splash's invisible mark must not consume the icon area");
+  assert.equal(splash[1].dark?.image, clearImage);
+
+  const png = readFileSync(new URL(clearImage.replace(/^\.\//, ""), root));
+  assert.equal(png.readUInt32BE(16), 1, "the native splash image is only one pixel wide");
+  assert.equal(png.readUInt32BE(20), 1, "the native splash image is only one pixel high");
+  assert.equal(png[25], 6, "the transparent splash must be RGBA");
+  const chunks = [];
+  for (let offset = 8; offset < png.length;) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString("ascii", offset + 4, offset + 8);
+    if (type === "IDAT") chunks.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+    if (type === "IEND") break;
   }
+  assert.deepEqual(inflateSync(Buffer.concat(chunks)), Buffer.from([0, 0, 0, 0, 0]), "the native splash pixel must be invisible");
+
+  const overlay = readFileSync(new URL("components/BootSplash.tsx", root), "utf8");
+  assert.match(overlay, /require\("\.\.\/assets\/boot-art\.png"\)/);
+  assert.match(overlay, /SplashScreen\.hideAsync\(\)/);
+  assert.match(overlay, /onLoad=\{announce\}/, "the OS splash stays up until the full-screen splash art is ready");
 });

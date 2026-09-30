@@ -1,76 +1,30 @@
 import { Platform, TurboModuleRegistry } from "react-native";
+import * as Linking from "expo-linking";
 
 import { supabase } from "@/lib/supabase";
-import { isOnline } from "@/lib/net";
 import { isProfileComplete } from "@/lib/profile";
 
 /**
- * Google sign-in.
+ * Google sign-in for the native app.
  *
- * WHAT WAS ACTUALLY BROKEN
+ * Try the in-app Google account picker first. This checkout's committed
+ * `google-services.json` currently has no Android OAuth client, so Google Play
+ * Services can reject an otherwise valid build with DEVELOPER_ERROR (10).
+ * When that native exchange fails, use Supabase's hosted Google OAuth in the
+ * system browser and return to `whisper://auth-callback`; this path does not
+ * depend on an Android package/SHA-1 OAuth client.
  *
- * The account chooser worked, and then the flow died with "Developer Error" —
- * Google's `DEVELOPER_ERROR` (status code 10). That error is not a code bug and
- * cannot be caught and retried away: it means the OAuth client ids in play do
- * not belong to the same Google Cloud project that signed the app.
- *
- * It is reproducible from the two files in this repo:
- *
- *   `google-services.json`  →  project_number 843868218772 ("whisper-8390a"),
- *                              package com.whisper.app, `"oauth_client": []` —
- *                              an empty list, so there is no Android OAuth
- *                              client registered for this package at all.
- *   `lib/googleAuth.ts`     →  webClientId 226343458064-… , a client in a
- *                              *different* project entirely.
- *
- * GoogleSignIn hands the picker's result to the app, the app asks Play Services
- * for an ID token for `aud = 226343458064-…`, the Android app is not registered
- * in that project, and Play Services answers DEVELOPER_ERROR. Exactly the
- * observed sequence.
- *
- * THE RESOLUTION (2026-09-28, done in the consoles — not in this repo)
- *
- *   • the SHA-1 `E2:E2:86:…:A2` is registered on the Firebase Android app in
- *     project 843868218772, so an Android OAuth client now exists for
- *     `com.whisper.app` and `google-services.json` can carry it in `oauth_client`;
- *   • a **web** client was created in that same project —
- *     `843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk` — and is what
- *     `WEB_CLIENT_ID_FALLBACK` below now points at, so the `aud` of the ID token
- *     and the project that signed the app are the same project;
- *   • both that web client and the Android client are in the Supabase project's
- *     Google provider *Authorized Client IDs*, which is where `signInWithIdToken`
- *     checks the audience, and `whisper://auth-callback` is in its Redirect URLs.
- *
- * `google-services.json` in this repo must still be the file re-downloaded
- * *after* the fingerprint was added: the copy here had `"oauth_client": []`, and
- * an empty list is the DEVELOPER_ERROR above. `npm run check:env` says so in
- * one line, and `tests/google-signin.test.mjs` holds the ids in agreement.
- *
- * WHAT THIS FILE FIXES, AND WHAT IT CANNOT
- *
- * It can, and now does:
- *
- *   • read both client ids from the environment so a rotated or corrected
- *     project is a build-time change rather than a source edit;
- *   • classify every failure — cancelled / no Play Services / developer error /
- *     Supabase refusal / offline — and log the underlying code and message. A
- *     user never sees the words "developer error";
- *   • use Google's native account picker only; there is no browser redirect
- *     fallback and no OAuth credential carried through an external URL;
- *   • persist the returned ID token through Supabase, then let profile state
- *     decide the destination.
- *
- * It cannot create the missing OAuth client. `scripts/check-env.mjs` now fails
- * the build when the ids and `google-services.json` disagree, and prints the
- * one-line fix, so this can never silently ship again.
+ * The callback route exchanges Supabase's PKCE code before routing the user.
+ * The redirect URI must be allow-listed in Supabase Auth → URL Configuration.
+ * A native picker cancellation stays silent and never opens another door.
  */
 
 /**
  * The web (server) OAuth client id.
  *
- * `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is authoritative; the literal is the value
- * the web app and the old Capacitor shell used, kept so an unconfigured build
- * behaves exactly as before rather than throwing.
+ * `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is authoritative; the built-in web client
+ * belongs to the Firebase project used by the Android app, so an unconfigured
+ * build still requests an ID token with the expected audience.
  */
 const WEB_CLIENT_ID_FALLBACK = "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
 
@@ -93,8 +47,15 @@ export type GoogleSignInFailure =
   | "unknown";
 
 export type GoogleSignInResult =
-  | { ok: true; userId: string; method: "native" }
-  | { ok: false; failure: GoogleSignInFailure; /** Human copy. */ message: string; /** Raw, for the log. */ detail?: string };
+  | { status: "authenticated"; userId: string; method: "native" }
+  | { status: "redirecting" }
+  | { status: "failed"; failure: GoogleSignInFailure; /** Human copy. */ message: string; /** Raw, for the log. */ detail?: string };
+
+/** Hosted OAuth is the automatic recovery path for the unregistered native client. */
+const GOOGLE_BROWSER_FALLBACK_DISABLED =
+  process.env.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK === "0" ||
+  process.env.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK === "false";
+const GOOGLE_AUTH_REDIRECT = process.env.EXPO_PUBLIC_AUTH_REDIRECT || "whisper://auth-callback";
 
 let configured = false;
 
@@ -236,7 +197,7 @@ export function classifyGoogleFailure(cause: unknown): { failure: GoogleSignInFa
 async function signInWithNativePicker(): Promise<GoogleSignInResult> {
   const GoogleSignin = getConfiguredGoogleSignin();
   if (!GoogleSignin) {
-    return { ok: false, failure: "native-module-missing", message: GOOGLE_SIGN_IN_NATIVE_MODULE_ERROR };
+    return { status: "failed", failure: "native-module-missing", message: GOOGLE_SIGN_IN_NATIVE_MODULE_ERROR };
   }
 
   if (Platform.OS === "android") {
@@ -247,13 +208,13 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
 
   const response = await GoogleSignin.signIn();
   if (response.type === "cancelled") {
-    return { ok: false, failure: "cancelled", message: "" };
+    return { status: "failed", failure: "cancelled", message: "" };
   }
 
   const idToken = response.data.idToken;
   if (!idToken) {
     return {
-      ok: false,
+      status: "failed",
       failure: "unknown",
       message: "Google didn't return a sign-in token. Please try again.",
       detail: "signIn() resolved without an idToken",
@@ -268,7 +229,7 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
       audience: googleWebClientId,
     });
     return {
-      ok: false,
+      status: "failed",
       failure: "supabase-refused",
       message: "Google signed you in, but Whisper couldn't complete it. Please try again in a moment.",
       detail: error.message,
@@ -277,25 +238,35 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
 
   const userId = data.user?.id ?? "";
   if (!userId) {
-    return { ok: false, failure: "unknown", message: "Sign-in returned no account.", detail: "signInWithIdToken returned no user" };
+    return { status: "failed", failure: "unknown", message: "Sign-in returned no account.", detail: "signInWithIdToken returned no user" };
   }
-  return { ok: true, userId, method: "native" };
+  return { status: "authenticated", userId, method: "native" };
 }
 
 /* ---------------------------------------------------------------------------
  * The one entry point every screen calls
  * ------------------------------------------------------------------------ */
 
+/** Opens Supabase's hosted Google OAuth when the native picker cannot finish. */
+async function signInWithBrowserOAuth(): Promise<GoogleSignInResult> {
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: GOOGLE_AUTH_REDIRECT,
+      skipBrowserRedirect: true,
+    },
+  });
+  if (error) throw error;
+  if (!data.url) throw new Error("Supabase did not return a Google sign-in URL.");
+
+  await Linking.openURL(data.url);
+  return { status: "redirecting" };
+}
+
 /**
- * Run the picker and exchange the result for a Supabase session.
- *
- * A cancelled picker resolves as `{ failure: "cancelled" }` — a choice, not an
- * error, so callers stay quiet (the web handler skips its toast on the same
- * condition).
- *
- * Whisper's mobile Google flow uses only the native account picker. If the
- * build is misconfigured, it returns an actionable error without opening a
- * browser or handing credentials through a URL.
+ * Try the native account picker first. If its OAuth client/SHA-1 setup is
+ * missing, recover through the system browser and the app's PKCE callback.
+ * Cancelling the picker remains silent; offline requests do not open a browser.
  */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
   let native: GoogleSignInResult;
@@ -304,10 +275,32 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
   } catch (cause) {
     const classified = classifyGoogleFailure(cause);
     console.error("[googleAuth] native sign-in threw:", classified.detail);
-    native = { ok: false, failure: classified.failure, message: classified.message, detail: classified.detail };
+    native = { status: "failed", failure: classified.failure, message: classified.message, detail: classified.detail };
   }
 
-  return native;
+  if (native.status !== "failed") return native;
+  if (
+    Platform.OS === "web" ||
+    GOOGLE_BROWSER_FALLBACK_DISABLED ||
+    native.failure === "cancelled" ||
+    native.failure === "offline"
+  ) {
+    return native;
+  }
+
+  console.warn("[googleAuth] native sign-in failed; starting hosted OAuth fallback:", native.failure, native.detail);
+  try {
+    return await signInWithBrowserOAuth();
+  } catch (cause) {
+    const classified = classifyGoogleFailure(cause);
+    console.error("[googleAuth] hosted OAuth fallback failed:", classified.detail, "after native:", native.detail);
+    return {
+      status: "failed",
+      failure: classified.failure,
+      message: classified.message || "Google sign-in couldn't open. Please try again.",
+      detail: `native ${native.failure}: ${native.detail ?? native.message}; browser: ${classified.detail}`,
+    };
+  }
 }
 
 /**

@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -43,6 +43,7 @@ export function PhotoWhisper({
   onOpen,
   openUri,
   ordinaryUri,
+  ordinaryUris,
 }: {
   preview: string | null;
   state: FeedImageState;
@@ -56,8 +57,14 @@ export function PhotoWhisper({
    * apply.
    */
   ordinaryUri?: string | null;
+  /** Additional normal photos on a verified-user multi-photo post. */
+  ordinaryUris?: string[];
 }) {
   const styles = useStyles(makeStyles);
+  const [ordinaryIndex, setOrdinaryIndex] = React.useState(0);
+  const [viewerOpen, setViewerOpen] = React.useState(false);
+  const ordinaryGallery = ordinaryUris?.length ? ordinaryUris : ordinaryUri ? [ordinaryUri] : [];
+  const selectedOrdinaryUri = ordinaryGallery[Math.min(ordinaryIndex, Math.max(0, ordinaryGallery.length - 1))];
   const isOrdinary = Boolean(ordinaryUri);
   const overlay = useSharedValue(state === "locked" && !isOrdinary ? 1 : 0);
 
@@ -73,13 +80,63 @@ export function PhotoWhisper({
   const showPhoto = !isOrdinary && state === "spent" && Boolean(openUri);
   const protection = useProtectedImage(!isOrdinary && (state === "loading" || showPhoto));
 
-  /* Ordinary photos are inert on purpose: there is nothing to claim, so nothing
-     to tap for. The row itself still opens the thread. */
+  React.useEffect(() => {
+    setOrdinaryIndex(0);
+    setViewerOpen(false);
+  }, [ordinaryUri, ordinaryGallery.length]);
+
+  /* Ordinary photos never spend a view-once claim. They open their own
+     fullscreen gallery, including every photo in a verified multi-photo post. */
   if (isOrdinary) {
+    const showPrevious = () => setOrdinaryIndex((index) => (index + ordinaryGallery.length - 1) % ordinaryGallery.length);
+    const showNext = () => setOrdinaryIndex((index) => (index + 1) % ordinaryGallery.length);
+    const image = selectedOrdinaryUri ?? ordinaryUri!;
     return (
-      <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
-        <Image source={{ uri: ordinaryUri! }} style={styles.preview} contentFit="cover" />
-      </View>
+      <>
+        <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={ordinaryGallery.length > 1 ? `Open photo ${ordinaryIndex + 1} of ${ordinaryGallery.length}` : "Open photo"}
+            onPress={() => setViewerOpen(true)}
+            style={StyleSheet.absoluteFill}
+          >
+            <Image source={{ uri: image }} style={styles.preview} contentFit="cover" />
+          </Pressable>
+          {ordinaryGallery.length > 1 ? (
+            <>
+              <Pressable onPress={showPrevious} style={[styles.galleryArrow, styles.galleryArrowLeft]} accessibilityRole="button" accessibilityLabel="Previous photo">
+                <Ionicons name="chevron-back" size={20} color="#fff" />
+              </Pressable>
+              <Pressable onPress={showNext} style={[styles.galleryArrow, styles.galleryArrowRight]} accessibilityRole="button" accessibilityLabel="Next photo">
+                <Ionicons name="chevron-forward" size={20} color="#fff" />
+              </Pressable>
+              <View pointerEvents="none" style={styles.galleryCount}>
+                <Text style={styles.galleryCountText}>{ordinaryIndex + 1} / {ordinaryGallery.length}</Text>
+              </View>
+            </>
+          ) : null}
+        </View>
+        <Modal visible={viewerOpen} transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
+          <View style={styles.viewer}>
+            <StatusBar hidden />
+            <Image source={{ uri: image }} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
+            {ordinaryGallery.length > 1 ? (
+              <>
+                <Pressable onPress={showPrevious} style={[styles.viewerArrow, styles.viewerArrowLeft]} accessibilityRole="button" accessibilityLabel="Previous photo">
+                  <Ionicons name="chevron-back" size={24} color="#fff" />
+                </Pressable>
+                <Pressable onPress={showNext} style={[styles.viewerArrow, styles.viewerArrowRight]} accessibilityRole="button" accessibilityLabel="Next photo">
+                  <Ionicons name="chevron-forward" size={24} color="#fff" />
+                </Pressable>
+                <Text style={styles.viewerCount}>{ordinaryIndex + 1} / {ordinaryGallery.length}</Text>
+              </>
+            ) : null}
+            <Pressable onPress={() => setViewerOpen(false)} style={styles.viewerClose} accessibilityRole="button" accessibilityLabel="Close photo">
+              <Ionicons name="close" size={24} color="#fff" />
+            </Pressable>
+          </View>
+        </Modal>
+      </>
     );
   }
 
@@ -149,6 +206,47 @@ const makeStyles = () => StyleSheet.create({
     borderColor: GLASS.border,
   },
   preview: { width: "100%", height: "100%" },
+  galleryArrow: {
+    position: "absolute",
+    top: "43%",
+    zIndex: 2,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  galleryArrowLeft: { left: 10 },
+  galleryArrowRight: { right: 10 },
+  galleryCount: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: "rgba(0,0,0,0.62)",
+  },
+  galleryCountText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  viewer: { flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
+  viewerImage: { width: "100%", height: "100%" },
+  viewerArrow: {
+    position: "absolute",
+    top: "48%",
+    zIndex: 2,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  viewerArrowLeft: { left: 14 },
+  viewerArrowRight: { right: 14 },
+  viewerCount: { position: "absolute", bottom: 34, color: "#fff", fontSize: 13, fontWeight: "700" },
+  viewerClose: { position: "absolute", top: 52, right: 16, zIndex: 3, width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(30,30,30,0.72)" },
+
   placeholder: { backgroundColor: FILLS[2] },
   overlay: {
     ...StyleSheet.absoluteFillObject,
