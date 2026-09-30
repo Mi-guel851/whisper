@@ -223,6 +223,24 @@ export function whisperSendHref(whisperLink: string): string | null {
   return `${path}?${SEND_INTENT_PARAM}=1`;
 }
 
+/**
+ * `/u/<username>?anonymous=1` — the feed's profile-icon destination.
+ *
+ * The icon has to land the reader inside the anonymous frame: tapping a
+ * pseudonym and being shown the real display name and bio underneath it is the
+ * one thing a feed built on anonymity must not do. `/u/[username]` already
+ * reads this flag (`forceAnonymous`) and hides the identity — signed-in viewers
+ * always get that surface, signed-out ones only when it is asked for, and the
+ * feed is where they arrive from. The send line keeps its own destination
+ * (`?send=1`); this is the other pick target, and the guard in
+ * `tests/feed-profile-routing.test.mjs` pins both.
+ */
+export function authorProfileHref(whisperLink?: string | null): string | null {
+  const path = authorProfilePath(whisperLink);
+  if (!path) return null;
+  return `${path}?anonymous=1`;
+}
+
 /** Compact relative time, Twitter style: 45s, 12m, 5h, 3d. */
 export function timeAgo(value: string) {
   const seconds = Math.max(1, Math.floor((Date.now() - new Date(value).getTime()) / 1000));

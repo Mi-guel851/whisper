@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Clock3, Loader2, MoreHorizontal, Repeat2 } from "lucide-react";
 import { useAnonNames } from "@/lib/anonNames";
 import {
-  authorProfilePath,
+  authorProfileHref,
   compactCount,
   countDescendants,
   fullPostDate,
@@ -130,7 +130,7 @@ function FeedPostCardBase({
     ? "/official"
     : isMine
       ? "/profile"
-      : authorProfilePath(node.whisper_link);
+      : authorProfileHref(node.whisper_link);
 
   /* The CTA's destination — `/u/<username>`, unchanged, plus the flag that opens
      the anonymous send box on arrival (`?send=1`). The write path stays the write

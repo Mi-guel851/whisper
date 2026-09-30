@@ -52,7 +52,7 @@ function ok(name, check) {
   console.log(`  ok   ${name}`);
 }
 
-const { authorProfilePath, whisperSendHref } = require("../lib/feed.ts");
+const { authorProfilePath, authorProfileHref, whisperSendHref } = require("../lib/feed.ts");
 const FeedPostCard = require("../components/feed/FeedPostCard.tsx").default;
 
 console.log("a row's link is turned into a route, or refused");
@@ -62,6 +62,13 @@ ok("a trailing slash is normalised", authorProfilePath("/u/fonzie/") === "/u/fon
 ok("a query on the link is dropped", authorProfilePath("/u/fonzie?ref=feed") === "/u/fonzie");
 ok("a missing link returns null, never a guess", authorProfilePath(null) === null && authorProfilePath("") === null);
 ok("a foreign URL is refused", authorProfilePath("https://example.com/u/evil") === null);
+ok("a profile link becomes the anonymous view of it", authorProfileHref("/u/fonzie") === "/u/fonzie?anonymous=1");
+ok(
+  "the icon's link is normalised and refused the same way as the write link",
+  authorProfileHref("/u/fonzie/?ref=feed") === "/u/fonzie?anonymous=1" &&
+    authorProfileHref("https://example.com/u/evil") === null &&
+    authorProfileHref(null) === null
+);
 ok(
   "the CTA keeps the same path and adds only the intent",
   whisperSendHref("/u/fonzie") === "/u/fonzie?send=1" &&

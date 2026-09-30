@@ -287,26 +287,49 @@ test("missed calls are persistent rows inside the correct conversation timeline"
   assert.match(fmt, /Call declined|Declined a call/, "declined distinct from missed");
   assert.match(fmt, /Call cancelled/, "cancelled distinct from declined");
   assert.match(fmt, /`Voice call\$\{duration \? ` · \$\{duration\}` : ""\}`/, "connected calls show duration");
-  assert.match(fmt, /\["missed", "expired", "canceled", "declined"\]/, "call back offered for every unanswered ending");
+  assert.match(fmt, /\["missed", "expired", "canceled", "declined", "failed"\]/, "call back offered for every unanswered ending");
 });
 
 // ---------------------------------------------------------------------------
 // Push plumbing: channels, privacy, collapse, cancellation.
 // ---------------------------------------------------------------------------
 
-test("notify-on-notification: per-type channels, prefs, collapse, TTL, cancel", () => {
+test("notify-on-notification: per-type channels, prefs, collapse, TTL", () => {
   const t = read("supabase/functions/notify-on-notification/index.ts");
-  for (const ch of ['"messages"', '"whispers"', '"calls"', '"coins"', '"feed"', '"friend_requests"']) {
-    assert.ok(t.includes(ch), `channel ${ch}`);
+  /* Channel IDs moved into the shared payload builder when Android went
+     data-only: the function now names the ROUTE and the builder owns the
+     channel (`data.channelId`). Assert both halves of that seam — the route
+     vocabulary in the function, the channel IDs in the shared contract — and
+     that the two are actually joined at the call site. */
+  assert.match(t, /function routeFor\(/, "the route is resolved in one place");
+  assert.match(t, /androidPushData\(\{[\s\S]*?\n\s*route,/, "the route is handed to the shared builder");
+  const channels = read("supabase/functions/_shared/pushPayload.ts");
+  for (const ch of [
+    'whisper: "whispers_chime_v1"',
+    'message: "messages_chime_v1"',
+    'friend_request: "friend_requests_chime_v1"',
+    'feed: "feed_chime_v1"',
+    'coins: "coins_chime_v1"',
+    'call: "calls_chime_v1"',
+  ]) {
+    assert.ok(channels.includes(ch), `channel ${ch}`);
   }
   assert.match(t, /raw === "coin_transfer"\) return "coins"/, "transfer rows route to the coins channel");
   assert.match(t, /profile\?\.push_notifications === false/, "global pref is re-checked at send time (rows exist regardless)");
-  assert.match(t, /payload\?\.action === "cancel"/, "cancel messages address the lingering alert");
-  assert.match(t, /type: "call_cancel", callId/, "data-only retractation shape");
-  assert.match(t, /collapse_key: `call-cancel-\$\{callId\}`/, "cancel collapses against the ring it replaces");
-  assert.match(t, /collapse_key = `call-\$\{meta\.call_id\}`[\s\S]*?ttl = "60s"/, "rings: collapse + 60s TTL matching the SQL expiry window");
-  assert.match(t, /type: route,\s+notificationId: notification\.id/, "type is written AFTER spreading metadata; id rides along for stable collapse");
-  assert.match(t, /body: notification\.body/, "the banner body is what the trigger authored — never re-queried");
+  /* The Capacitor-era retraction dance (`payload.action === "cancel"`, a
+     `call_cancel` message, `collapse_key: call-cancel-…`) went away with the
+     Java renderer. Three things replace it, and all three are asserted here:
+     the ring's 60s TTL matches the SQL expiry (so a walk-away cannot ring
+     forever), the call's own collapse key makes FCM replace rather than stack
+     alerts for one call, and the row id rides inside the data so the app can
+     find and retract what it drew. The DB also marks the callee's `call` row
+     read the moment the call is canceled (202609120004). */
+  assert.match(t, /collapse = isCall && enrichedMeta\.call_id/, "one collapse key per call");
+  assert.match(t, /`call-\$\{enrichedMeta\.call_id\}`/, "the call's collapse key is the call id");
+  assert.match(t, /isCall \? \{ ttl: "60s" \}/, "rings: TTL matching the SQL expiry window");
+  assert.match(t, /androidDataOnlyNode\(\{/, "Android rides the data-only node — no notification block to render");
+  assert.match(t, /notificationId: notification\.id/, "the row id rides inside the data for tracing/retraction");
+  assert.match(t, /body: pushBody/, "the banner body is authored once, never re-queried");
   assert.match(t, /deadTokens/, "unregistered tokens pruned");
 });
 
@@ -362,7 +385,7 @@ test("Android routes calls to the calls channel with full-screen and cancellatio
   assert.match(t, /VISIBILITY_PRIVATE/, "lock-screen content guarded");
   assert.match(t, /setOngoing\(true\)/, "rings are not fling-away dismissible");
   assert.match(t, /setTimeoutAfter\(60_000L\)/, "60s — matching the server-side expiry, not racing it");
-  assert.match(t, /setFullScreenIntent\(pendingIntent, true\)/, "full-screen incoming call while locked");
+  assert.match(t, /setFullScreenIntent\(\w*[Pp]endingIntent, true\)/, "full-screen incoming call while locked");
   assert.match(t, /"whisperapp:\/\/chat\/"/, "the ring notification opens the conversation");
   assert.doesNotMatch(t, /DEFAULT_SOUND_URI/, "the default-ding reuse bug class stays fixed");
   const manifest = read("android/app/src/main/AndroidManifest.xml");
