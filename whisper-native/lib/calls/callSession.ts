@@ -237,7 +237,7 @@ class CallSession {
 
     try {
       return new RTCPeerConnection({
-        iceServers: iceServers as never,
+        iceServers: iceServers.map((server) => ({ ...server })) as never,
         iceCandidatePoolSize: 2,
       });
     } catch {
@@ -446,10 +446,13 @@ class CallSession {
 
   /** A call_id for the current attempt: the idempotency key every transition
       is addressed by. Hermes has no crypto.randomUUID; the fallback keeps the
-      uuid shape (call_logs.call_id is a uuid column). */
+      RFC 4122 v4 uuid shape (`8-4-4-4-12`, call_logs.call_id is a uuid column). */
   private mintCallId(): string {
-    const rand = () => Math.floor((1 + Math.random()) * 0x100000000).toString(16).slice(1);
-    return `${rand()}${rand()}-4${rand().slice(1)}-a${rand().slice(1)}-${rand()}${rand()}${rand()}`;
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    const rand = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).slice(1);
+    return `${rand()}${rand()}-${rand()}-4${rand().slice(1)}-a${rand().slice(1)}-${rand()}${rand()}${rand()}`;
   }
 
   /**
