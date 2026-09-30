@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -41,6 +41,11 @@ export default function Blocklist() {
   const { showToast } = useToast();
 
   const [ids, setIds] = useState<string[]>([]);
+  /* Mirrors `ids` for the unblock rollback: the snapshot has to be taken before
+     the optimistic removal, and a state read inside the same callback would be
+     the pre-render value. */
+  const idsRef = useRef<string[]>([]);
+  idsRef.current = ids;
   /** Which blocked accounts are still friends underneath the pause. */
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -87,13 +92,17 @@ export default function Blocklist() {
     const id = pendingUnblock;
     setBusy(id);
 
+    /* OPTIMISTIC: the row leaves the list on the confirm tap, not on the round
+       trip — the sheet the user just accepted is the gate, so this is an
+       authorized action by the time we get here. The snapshot is what lets a
+       refusal put the row back exactly where it was, position included. */
+    const snapshot = idsRef.current;
+    setIds((current) => current.filter((value) => value !== id));
+    setPendingUnblock(null);
+
     const result = await unblockUser(id);
 
     if (result.ok) {
-      /* Update only after the authorized RPC succeeds: no optimistic row that
-         disappears and snaps back when the server refuses. */
-      setIds((current) => current.filter((value) => value !== id));
-      setPendingUnblock(null);
       showToast(
         result.friendshipRestored
           ? "Unblocked. Your friendship is live again — they're back in your Friends list."
@@ -103,11 +112,12 @@ export default function Blocklist() {
         { variant: "success" }
       );
     } else {
+      setIds(snapshot);
       showToast(result.error, { variant: "error" });
     }
 
     setBusy(null);
-  }, [busy, pendingUnblock, showToast]);
+  }, [busy, idsRef, pendingUnblock, showToast]);
 
   const header = (
     <View style={styles.intro}>

@@ -1512,17 +1512,22 @@ export default function ConversationScreen() {
         return;
       }
       if (pinnedIds.has(messageId)) {
+        /* OPTIMISTIC, like every other control in this thread: the pin bar
+           leaves on the tap, and a refusal puts it back. Waiting for the delete
+           round trip is what makes a toggle feel like it did not register. */
+        setPinnedIds((current) => {
+          const next = new Set(current);
+          next.delete(messageId);
+          return next;
+        });
+        vibrate("select");
         void unpinMessage(conversationId, messageId).then((result) => {
-          if (!result.ok) {
-            showToast(result.error || "Couldn't unpin that message.", { variant: "error" });
+          if (result.ok) {
+            showToast("Unpinned", { variant: "subtle" });
             return;
           }
-          setPinnedIds((current) => {
-            const next = new Set(current);
-            next.delete(messageId);
-            return next;
-          });
-          showToast("Unpinned", { variant: "subtle" });
+          setPinnedIds((current) => new Set([...current, messageId]));
+          showToast(result.error || "Couldn't unpin that message.", { variant: "error" });
         });
         return;
       }
@@ -1588,13 +1593,22 @@ export default function ConversationScreen() {
         showToast("Wait for that message to finish sending before pinning it.", { variant: "subtle" });
         return;
       }
+      /* OPTIMISTIC: the duration was just picked in the sheet, so the pin bar
+         is what confirms the choice. A refusal takes it back off. */
+      const pinnedLabel = durationHours === null ? "Pinned" : `Pinned for ${PIN_DURATIONS.find((d) => d.hours === durationHours)?.label ?? "a while"}`;
+      setPinnedIds((current) => new Set([...current, messageId]));
+      vibrate("success");
       void pinMessage(conversationId, messageId, userId, durationHours).then((result) => {
-        if (!result.ok) {
-          showToast(result.error || "Couldn't pin that message.", { variant: "error" });
+        if (result.ok) {
+          showToast(pinnedLabel, { variant: "subtle" });
           return;
         }
-        setPinnedIds((current) => new Set([...current, messageId]));
-        showToast(durationHours === null ? "Pinned" : `Pinned for ${PIN_DURATIONS.find((d) => d.hours === durationHours)?.label ?? "a while"}`, { variant: "subtle" });
+        setPinnedIds((current) => {
+          const next = new Set(current);
+          next.delete(messageId);
+          return next;
+        });
+        showToast(result.error || "Couldn't pin that message.", { variant: "error" });
       });
     },
     [conversationId, showToast, userId]
