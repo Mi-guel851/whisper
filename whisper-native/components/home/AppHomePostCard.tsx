@@ -10,7 +10,7 @@ import { topicMeta } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import type { FeedPost } from "@/lib/types";
-import { SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, SPRINGS, useStyles } from "@/lib/theme";
 
 /**
  * ONE PUBLIC WHISPER, as the dashboard draws it.
@@ -103,7 +103,7 @@ export function AppHomePostCard({
           <Ionicons
             name={post.has_image ? "image-outline" : "stats-chart-outline"}
             size={14}
-            color="#a1a1aa"
+            color={COLORS.muted}
           />
           <Text style={styles.mediaNoteText}>{post.has_image ? "Anonymous photo" : "Community poll"}</Text>
         </View>
@@ -122,7 +122,7 @@ export function AppHomePostCard({
           style={styles.action}
         >
           <Animated.View style={heartStyle}>
-            <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? "#db2777" : "#888888"} />
+            <Ionicons name={liked ? "heart" : "heart-outline"} size={16} color={liked ? COLORS.pink : COLORS.muted} />
           </Animated.View>
           <Text style={[styles.actionText, liked && styles.actionTextLiked]}>{compactCount(likeCount)}</Text>
         </Pressable>
@@ -137,12 +137,12 @@ export function AppHomePostCard({
           hitSlop={6}
           style={styles.action}
         >
-          <Ionicons name="chatbubble-outline" size={16} color="#888888" />
+          <Ionicons name="chatbubble-outline" size={16} color={COLORS.muted} />
           <Text style={styles.actionText}>{compactCount(replyCount)}</Text>
         </Pressable>
 
         <View style={styles.views}>
-          <Ionicons name="stats-chart-outline" size={16} color="#888888" />
+          <Ionicons name="stats-chart-outline" size={16} color={COLORS.muted} />
           <Text style={styles.viewsText}>{compactCount(views)}</Text>
         </View>
 
@@ -156,7 +156,7 @@ export function AppHomePostCard({
           hitSlop={6}
           style={styles.action}
         >
-          <Ionicons name="share-social-outline" size={16} color="#888888" />
+          <Ionicons name="share-social-outline" size={16} color={COLORS.muted} />
           <Text style={styles.actionText}>Share</Text>
         </Pressable>
       </View>
@@ -167,9 +167,9 @@ export function AppHomePostCard({
 const makeStyles = () =>
   StyleSheet.create({
     card: {
-      backgroundColor: "#0f0f1a",
+      backgroundColor: COLORS.card,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.08)",
+      borderColor: COLORS.border,
       borderRadius: 16,
       padding: 14,
     },
@@ -177,8 +177,8 @@ const makeStyles = () =>
     pressed: { opacity: 0.9 },
     head: { flexDirection: "row", alignItems: "center", gap: 10 },
     who: { flex: 1, minWidth: 0 },
-    user: { fontSize: 13.5, fontWeight: "800", color: "#ffffff" },
-    meta: { marginTop: 2, fontSize: 11, fontWeight: "400", color: "#888888" },
+    user: { fontSize: 13.5, fontWeight: "800", color: COLORS.text },
+    meta: { marginTop: 2, fontSize: 11, fontWeight: "400", color: COLORS.muted },
     topic: {
       flexShrink: 0,
       paddingHorizontal: 8,
@@ -188,14 +188,14 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: "rgba(124, 58, 237, 0.4)",
     },
-    topicText: { color: "#c4b5fd", fontSize: 10, fontWeight: "700" },
-    body: { marginTop: 10, fontSize: 13.5, fontWeight: "400", lineHeight: 20, color: "#ffffff" },
+    topicText: { color: COLORS.violet, fontSize: 10, fontWeight: "700" },
+    body: { marginTop: 10, fontSize: 13.5, fontWeight: "400", lineHeight: 20, color: COLORS.text },
     mediaNote: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
-    mediaNoteText: { color: "#a1a1aa", fontSize: 11.5, fontWeight: "600" },
+    mediaNoteText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
     actions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 12 },
     action: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 3 },
-    actionText: { fontSize: 13, fontWeight: "600", color: "#888888" },
-    actionTextLiked: { color: "#db2777" },
+    actionText: { fontSize: 13, fontWeight: "600", color: COLORS.muted },
+    actionTextLiked: { color: COLORS.pink },
     views: { flexDirection: "row", alignItems: "center", gap: 5, marginLeft: "auto" },
-    viewsText: { fontSize: 13, fontWeight: "600", color: "#888888" },
+    viewsText: { fontSize: 13, fontWeight: "600", color: COLORS.muted },
   });

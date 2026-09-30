@@ -10,7 +10,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 
 import { vibrate } from "@/lib/haptics";
 import { useWhisperStreak, type WhisperStreak, type StreakReward } from "@/lib/streak";
-import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 
 /**
  * THE DAILY STREAK — the web dashboard's check-in, ported whole.
@@ -115,7 +115,7 @@ export function StreakChip() {
         style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
       >
         {pending ? <View style={styles.pendingDot} /> : null}
-        <Ionicons name="flame" size={17} color={lit ? "#fdba74" : "rgba(255,255,255,0.5)"} />
+        <Ionicons name="flame" size={17} color={lit ? COLORS.warning : COLORS.subtle} />
         {streak ? <Text style={styles.chipDay}>{streak.cycleDay}</Text> : null}
         <Text style={styles.chipLabel}>{pending ? "Check in" : "Day streak"}</Text>
       </Pressable>
@@ -133,7 +133,7 @@ export function StreakChip() {
                   style={StyleSheet.absoluteFill}
                 />
               ) : null}
-              <Ionicons name="flame" size={23} color={lit ? "#fdba74" : "rgba(255,255,255,0.4)"} />
+              <Ionicons name="flame" size={23} color={lit ? COLORS.warning : COLORS.subtle} />
             </View>
 
             <View style={styles.cardCopy}>
@@ -148,7 +148,7 @@ export function StreakChip() {
 
             {streak.longest >= 3 ? (
               <View style={styles.trophy}>
-                <Ionicons name="trophy" size={10} color="#fcd34d" />
+                <Ionicons name="trophy" size={10} color={COLORS.warning} />
                 <Text style={styles.trophyText} allowFontScaling={false}>{streak.longest}</Text>
               </View>
             ) : null}
@@ -170,7 +170,7 @@ export function StreakChip() {
                     {done ? (
                       <LinearGradient colors={PAYOUT_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
                     ) : null}
-                    <Ionicons name="cash-outline" size={12} color={done ? COIN_INK : "rgba(255,255,255,0.4)"} />
+                    <Ionicons name="cash-outline" size={12} color={done ? COIN_INK : COLORS.subtle} />
                   </View>
                 );
               }
@@ -178,7 +178,7 @@ export function StreakChip() {
                 return (
                   <View key={day} style={[styles.node, styles.nodeDone]}>
                     <LinearGradient colors={STREAK_FILL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                    <Ionicons name="checkmark" size={11} color="#ffffff" />
+                    <Ionicons name="checkmark" size={11} color={COLORS.contrast} />
                   </View>
                 );
               }
@@ -210,7 +210,7 @@ export function StreakChip() {
                  the next move is tomorrow. */
               <View style={styles.doneRow}>
                 <View style={styles.doneMark}>
-                  <Ionicons name="checkmark" size={10} color="#6ee7b7" />
+                  <Ionicons name="checkmark" size={10} color={COLORS.success} />
                 </View>
                 <Text style={styles.doneText}>Checked in today</Text>
               </View>
@@ -331,7 +331,7 @@ function StreakRewardSheet({
         </View>
 
         <View style={styles.rewardEyebrow}>
-          <Ionicons name="flame" size={12} color="#fcd34d" />
+          <Ionicons name="flame" size={12} color={COLORS.warning} />
           <Text style={styles.rewardEyebrowText}>{cycleLength}-DAY STREAK COMPLETE</Text>
         </View>
 
@@ -349,7 +349,7 @@ function StreakRewardSheet({
             user nothing; "your 3rd week" is a real fact worth hearing. */}
         {reward.cycle >= 2 ? (
           <View style={styles.cycleChip}>
-            <Ionicons name="flame" size={11} color="#fdba74" />
+            <Ionicons name="flame" size={11} color={COLORS.warning} />
             <Text style={styles.cycleChipText}>{reward.cycle} cycles completed</Text>
           </View>
         ) : null}
@@ -370,8 +370,8 @@ const makeStyles = () =>
       paddingHorizontal: 10,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.1)",
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      borderColor: COLORS.border,
+      backgroundColor: FILLS[1],
     },
     pressed: { opacity: 0.85 },
     pendingDot: {
@@ -383,8 +383,8 @@ const makeStyles = () =>
       borderRadius: 5,
       backgroundColor: "#fbbf24",
     },
-    chipDay: { color: "#ffffff", fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
-    chipLabel: { color: "#ffffff", fontSize: 12, fontWeight: "600" },
+    chipDay: { color: COLORS.text, fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    chipLabel: { color: COLORS.text, fontSize: 12, fontWeight: "600" },
 
     card: { paddingHorizontal: 4, paddingBottom: 4 },
     cardHead: { flexDirection: "row", alignItems: "center", gap: 14 },
@@ -396,13 +396,13 @@ const makeStyles = () =>
       justifyContent: "center",
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.1)",
-      backgroundColor: "rgba(255, 255, 255, 0.04)",
+      borderColor: COLORS.border,
+      backgroundColor: FILLS[1],
     },
     flameTileLit: { backgroundColor: "transparent" },
     cardCopy: { flex: 1, minWidth: 0 },
     dayRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
-    dayNumber: { color: "#ffffff", fontSize: 24, fontWeight: "900", lineHeight: 26, fontVariant: ["tabular-nums"] },
+    dayNumber: { color: COLORS.text, fontSize: 24, fontWeight: "900", lineHeight: 26, fontVariant: ["tabular-nums"] },
     dayTotal: { color: COLORS.textSoft, fontSize: 14, fontWeight: "700" },
     subtitle: { marginTop: 4, color: COLORS.subtle, fontSize: 11.5, lineHeight: 16 },
     trophy: {
@@ -413,7 +413,7 @@ const makeStyles = () =>
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: 999,
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: FILLS[1],
     },
     trophyText: { color: COLORS.textSoft, fontSize: 10.5, fontWeight: "700", fontVariant: ["tabular-nums"] },
 
@@ -426,17 +426,17 @@ const makeStyles = () =>
       justifyContent: "center",
       overflow: "hidden",
     },
-    nodeEmpty: { backgroundColor: "rgba(255, 255, 255, 0.05)" },
+    nodeEmpty: { backgroundColor: FILLS[1] },
     nodeDone: { backgroundColor: "transparent" },
     nodePayoutDone: { backgroundColor: "transparent" },
-    nodeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "rgba(255, 255, 255, 0.3)" },
+    nodeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: COLORS.subtle },
 
     meter: {
       marginTop: 10,
       height: 4,
       borderRadius: 999,
       overflow: "hidden",
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: FILLS[1],
     },
     meterFill: { height: "100%", borderRadius: 999, overflow: "hidden" },
 
@@ -448,7 +448,7 @@ const makeStyles = () =>
       gap: 8,
       paddingVertical: 10,
       borderRadius: 16,
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: FILLS[1],
     },
     doneMark: {
       width: 16,
@@ -489,9 +489,9 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     rewardEyebrow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
-    rewardEyebrowText: { color: "#fcd34d", fontSize: 11, fontWeight: "900", letterSpacing: 1.6 },
-    rewardCoins: { marginTop: 10, color: "#ffffff", fontSize: 34, fontWeight: "900", lineHeight: 36, fontVariant: ["tabular-nums"] },
-    rewardTitle: { marginTop: 4, color: "#ffffff", fontSize: 14, fontWeight: "700" },
+    rewardEyebrowText: { color: COLORS.warning, fontSize: 11, fontWeight: "900", letterSpacing: 1.6 },
+    rewardCoins: { marginTop: 10, color: COLORS.text, fontSize: 34, fontWeight: "900", lineHeight: 36, fontVariant: ["tabular-nums"] },
+    rewardTitle: { marginTop: 4, color: COLORS.text, fontSize: 14, fontWeight: "700" },
     rewardBody: {
       marginTop: 10,
       maxWidth: 260,
@@ -508,7 +508,7 @@ const makeStyles = () =>
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 999,
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: FILLS[1],
     },
     cycleChipText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "700" },
     rewardCta: { marginTop: 20 },

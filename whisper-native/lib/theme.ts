@@ -100,6 +100,9 @@ export interface ChatColors {
   bubbleText: string;
   meta: string;
   chrome: string;
+  /** The same bar colour at full opacity — a composer, a header or a popup the
+      user types into must never let the thread read through it. */
+  chromeSolid: string;
   chromeBorder: string;
   field: string;
   recordingBg: string;
@@ -210,6 +213,7 @@ export const DARK: Palette = {
     bubbleText: "#F1F1F6",
     meta: "#8B8B9C",
     chrome: "rgba(11,11,16,0.82)",
+    chromeSolid: "#0B0B10",
     chromeBorder: "rgba(255,255,255,0.07)",
     field: "rgba(255,255,255,0.04)",
     recordingBg: "#15151F",
@@ -306,6 +310,7 @@ export const LIGHT: Palette = {
     bubbleText: "#16172C",
     meta: "#767D9D",
     chrome: "rgba(255,255,255,0.92)",
+    chromeSolid: "#FFFFFF",
     chromeBorder: "rgba(22,23,44,0.06)",
     field: "#FFFFFF",
     recordingBg: "#FFFFFF",

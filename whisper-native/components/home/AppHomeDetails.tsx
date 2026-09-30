@@ -21,7 +21,7 @@ import {
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { Whisper } from "@/lib/types";
 
@@ -99,7 +99,7 @@ function Disclosure({
         <Text style={styles.summaryTitle}>{title}</Text>
         <View style={styles.summaryAction}>
           <Text style={styles.summaryActionText}>{action}</Text>
-          <Ionicons name={open ? "remove" : "add"} size={15} color="#a1a1aa" />
+          <Ionicons name={open ? "remove" : "add"} size={15} color={COLORS.muted} />
         </View>
       </Pressable>
       {open ? <View style={styles.body}>{children}</View> : null}
@@ -161,7 +161,7 @@ function RecentWhispers() {
           style={({ pressed }) => [styles.listAction, pressed && styles.pressed]}
         >
           <Text style={styles.listActionText}>View all</Text>
-          <Ionicons name="arrow-up" size={13} color="#22d3ee" />
+          <Ionicons name="arrow-up" size={13} color={COLORS.cyan} />
         </Pressable>
       </View>
 
@@ -188,13 +188,13 @@ function RecentWhispers() {
                 <Text style={styles.whisperText}>“{row.message}”</Text>
               ) : row.image_url ? (
                 <View style={styles.whisperPhoto}>
-                  <Ionicons name="image-outline" size={14} color="#e5e5e5" />
+                  <Ionicons name="image-outline" size={14} color={COLORS.textSoft} />
                   <Text style={styles.whisperText}>Photo</Text>
                 </View>
               ) : null}
               <View style={styles.whisperMeta}>
                 <View style={styles.whisperMetaSide}>
-                  <Ionicons name="chatbox-ellipses-outline" size={13} color="#888888" />
+                  <Ionicons name="chatbox-ellipses-outline" size={13} color={COLORS.muted} />
                   <Text style={styles.whisperMetaText}>Anonymous</Text>
                 </View>
                 <Text style={styles.whisperMetaText}>{timeAgo(row.created_at)}</Text>
@@ -271,7 +271,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
     <View style={styles.prompt}>
       <View style={styles.promptHead}>
         <View style={styles.promptEyebrow}>
-          <Ionicons name="sunny-outline" size={14} color="#fcd34d" />
+          <Ionicons name="sunny-outline" size={14} color={COLORS.warning} />
           <Text style={styles.promptEyebrowText}>{isToday ? "Today's Whisper" : "Your Prompt"}</Text>
         </View>
         {isToday ? (
@@ -297,7 +297,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
           style={({ pressed }) => [styles.promptPrimary, pressed && styles.pressed]}
         >
           <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
-          <Ionicons name="share-social-outline" size={15} color="#ffffff" />
+          <Ionicons name="share-social-outline" size={15} color={COLORS.contrast} />
           <Text style={styles.promptPrimaryText}>Share</Text>
         </Pressable>
         <Pressable
@@ -306,7 +306,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
           accessibilityLabel="Copy prompt"
           style={({ pressed }) => [styles.promptSecondary, pressed && styles.pressed]}
         >
-          <Ionicons name="copy-outline" size={15} color="#e5e5e5" />
+          <Ionicons name="copy-outline" size={15} color={COLORS.textSoft} />
           <Text style={styles.promptSecondaryText}>Copy</Text>
         </Pressable>
         <Pressable
@@ -315,13 +315,13 @@ function DailyPrompt({ username }: { username?: string | null }) {
           accessibilityLabel="Generate another prompt"
           style={({ pressed }) => [styles.promptShuffle, pressed && styles.pressed]}
         >
-          <Ionicons name="refresh" size={17} color="#ddd6fe" />
+          <Ionicons name="refresh" size={17} color={COLORS.violet} />
         </Pressable>
       </View>
 
       <View style={styles.generator}>
         <View style={styles.generatorEyebrow}>
-          <Ionicons name="sparkles" size={12} color="#d8b4fe" />
+          <Ionicons name="sparkles" size={12} color={COLORS.violet} />
           <Text style={styles.generatorEyebrowText}>Generate a prompt</Text>
         </View>
         {/* A horizontal row rather than a wrap: eight chips wrapped to three
@@ -341,7 +341,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
                 {active ? (
                   <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                 ) : null}
-                <Ionicons name={entry.icon as never} size={13} color={active ? "#ffffff" : "#c4b5fd"} />
+                <Ionicons name={entry.icon as never} size={13} color={active ? COLORS.contrast : COLORS.violet} />
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>{entry.label}</Text>
               </Pressable>
             );
@@ -370,8 +370,8 @@ const makeStyles = () =>
     panel: {
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.08)",
-      backgroundColor: "#0f0f1a",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
       overflow: "hidden",
     },
     summary: {
@@ -383,37 +383,39 @@ const makeStyles = () =>
       paddingHorizontal: 16,
       paddingVertical: 14,
     },
-    summaryTitle: { flexShrink: 1, color: "#ffffff", fontSize: 15, fontWeight: "800" },
+    summaryTitle: { flexShrink: 1, color: COLORS.text, fontSize: 15, fontWeight: "800" },
     summaryAction: { flexDirection: "row", alignItems: "center", gap: 5 },
-    summaryActionText: { color: "#a1a1aa", fontSize: 12.5, fontWeight: "600" },
+    summaryActionText: { color: COLORS.muted, fontSize: 12.5, fontWeight: "600" },
     body: { paddingHorizontal: 16, paddingBottom: 16 },
     pressed: { opacity: 0.85 },
 
-    note: { color: "#888888", fontSize: 12.5, lineHeight: 18 },
+    note: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18 },
     list: { gap: 12 },
     /* "Latest whispers" + a cyan way through, as the web card runs them. */
     listHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-    listTitle: { color: "#ffffff", fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+    listTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
     listAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 3 },
-    listActionText: { color: "#22d3ee", fontSize: 12.5, fontWeight: "700" },
-    empty: { paddingVertical: 24, textAlign: "center", color: "#a1a1aa", fontSize: 13 },
+    listActionText: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "700" },
+    empty: { paddingVertical: 24, textAlign: "center", color: COLORS.muted, fontSize: 13 },
     /* A whisper row: one rounded 16px tile of white/5, the message quoted, the
        footer "Anonymous" on the left and the age on the right. */
-    whisperRow: { borderRadius: 16, backgroundColor: "rgba(255,255,255,0.05)", padding: 14 },
-    whisperText: { color: "#f5f5f5", fontSize: 13.5, lineHeight: 20 },
+    whisperRow: { borderRadius: 16, backgroundColor: COLORS.surface, padding: 14 },
+    whisperText: { color: COLORS.text, fontSize: 13.5, lineHeight: 20 },
     whisperPhoto: { flexDirection: "row", alignItems: "center", gap: 6 },
     whisperMeta: { marginTop: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     whisperMetaSide: { flexDirection: "row", alignItems: "center", gap: 6 },
-    whisperMetaText: { color: "#888888", fontSize: 11.5 },
+    whisperMetaText: { color: COLORS.muted, fontSize: 11.5 },
 
     prompt: { gap: 12 },
     promptHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     promptEyebrow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    promptEyebrowText: { color: "#fcd34d", fontSize: 10.5, fontWeight: "800", letterSpacing: 1.4, textTransform: "uppercase" },
-    promptToday: { color: "#888888", fontSize: 11, fontWeight: "600" },
-    promptBack: { color: "#fcd34d", fontSize: 11, fontWeight: "800", textDecorationLine: "underline" },
+    /* The web paints this eyebrow `text-amber-300`, so it keeps its amber
+       reading on both themes (dark #F59E0B / light #C2620A). */
+    promptEyebrowText: { color: COLORS.warning, fontSize: 10.5, fontWeight: "800", letterSpacing: 1.4, textTransform: "uppercase" },
+    promptToday: { color: COLORS.muted, fontSize: 11, fontWeight: "600" },
+    promptBack: { color: COLORS.warning, fontSize: 11, fontWeight: "800", textDecorationLine: "underline" },
     promptBody: { minHeight: 88, justifyContent: "flex-start" },
-    promptText: { color: "#ffffff", fontSize: 17, fontWeight: "800", lineHeight: 24, letterSpacing: -0.3 },
+    promptText: { color: COLORS.text, fontSize: 17, fontWeight: "800", lineHeight: 24, letterSpacing: -0.3 },
     promptActions: { flexDirection: "row", alignItems: "center", gap: 10 },
     promptPrimary: {
       flex: 1,
@@ -425,7 +427,7 @@ const makeStyles = () =>
       borderRadius: 14,
       overflow: "hidden",
     },
-    promptPrimaryText: { color: "#ffffff", fontSize: 13.5, fontWeight: "800" },
+    promptPrimaryText: { color: COLORS.contrast, fontSize: 13.5, fontWeight: "800" },
     promptSecondary: {
       minHeight: 44,
       paddingHorizontal: 18,
@@ -435,10 +437,10 @@ const makeStyles = () =>
       gap: 8,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.12)",
-      backgroundColor: "rgba(255,255,255,0.05)",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
     },
-    promptSecondaryText: { color: "#e5e5e5", fontSize: 13.5, fontWeight: "700" },
+    promptSecondaryText: { color: COLORS.textSoft, fontSize: 13.5, fontWeight: "700" },
     promptShuffle: {
       width: 44,
       height: 44,
@@ -446,12 +448,12 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.1)",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surface,
     },
     generator: { marginTop: 6, gap: 8 },
     generatorEyebrow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    generatorEyebrowText: { color: "#d8b4fe", fontSize: 10.5, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
+    generatorEyebrowText: { color: COLORS.violet, fontSize: 10.5, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
     chips: { gap: 8, paddingVertical: 2 },
     chip: {
       minHeight: 32,
@@ -461,12 +463,12 @@ const makeStyles = () =>
       paddingHorizontal: 12,
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.10)",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surface,
       overflow: "hidden",
     },
     chipActive: { borderColor: "transparent" },
-    chipText: { color: "#a1a1aa", fontSize: 12, fontWeight: "700" },
-    chipTextActive: { color: "#ffffff" },
-    promptShareText: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
+    chipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
+    chipTextActive: { color: COLORS.text },
+    promptShareText: { color: COLORS.contrast, fontSize: 13.5, fontWeight: "700" },
   });

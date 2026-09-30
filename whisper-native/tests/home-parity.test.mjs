@@ -110,28 +110,71 @@ test("every section keeps the dashboard's own words", () => {
 });
 
 test("the dashboard's shapes survive the port", () => {
-  // Hero: the welcome card's 135deg #170a2c → #120722 over a #3d1a6e hairline, 18px.
-  assert.match(hero, /colors=\{\["#170a2c", "#120722"\]\}/);
-  assert.match(hero, /borderColor: "#3d1a6e"/);
+  // Hero: the welcome card's 135deg ramp over a hairline, 18px — and it reads
+  // the theme, because `.dashboard-welcome-card` uses `var(--theme-card)`:
+  // #170a2c → #120722 with a #3d1a6e hairline in dark, a white card with a
+  // violet cast in light. A permanent dark card here was the reported bug.
+  assert.match(hero, /colors=\{HERO_SURFACE\[tint\]\}/);
+  assert.match(hero, /dark: \["#170a2c", "#120722"\] as const/);
+  assert.match(hero, /light: \["#ffffff", "#f7f3ff"\] as const/);
+  assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.18\)"/);
   assert.match(hero, /borderRadius: 18/);
-  // Orbs: the welcome card's two radial glows, painted behind the copy.
-  assert.match(hero, /rgba\(124, 58, 237, 0\.38\)/);
-  assert.match(hero, /rgba\(219, 39, 119, 0\.2\)/);
-  // Tiles: #13131f, 14px, tabular white value. The web sets 1.65rem on desktop
-  // and 1.4rem on a phone; 24px is the phone reading of that pair.
-  assert.match(stats, /backgroundColor: "#13131f"/);
+  // Orbs: the welcome card's two glows, painted behind the copy — a wash of the
+  // brand in dark, a tint of it in light.
+  assert.match(hero, /HERO_ORB_TOP = \{ dark: "rgba\(124, 58, 237, 0\.38\)", light: "rgba\(124, 58, 237, 0\.14\)" \}/);
+  assert.match(hero, /HERO_ORB_BOTTOM = \{ dark: "rgba\(219, 39, 119, 0\.2\)", light: "rgba\(219, 39, 119, 0\.08\)" \}/);
+  // The card's copy is theme ink, never white-on-white in light.
+  assert.match(hero, /color: COLORS\.text/);
+  assert.match(hero, /color: COLORS\.muted/);
+  // Tiles: the theme card, 14px, tabular value ink. The web sets 1.65rem on
+  // desktop and 1.4rem on a phone; 24px is the phone reading of that pair.
+  assert.match(stats, /backgroundColor: COLORS\.card/);
   assert.match(stats, /borderRadius: 14/);
-  assert.match(stats, /fontVariant: \["tabular-nums"\]/);
-  // Link card: one flat #0f0f1a surface with the ramp as a 1px rim.
-  assert.match(link, /backgroundColor: "#0f0f1a"/);
+  assert.match(stats, /color: COLORS\.text, fontVariant: \["tabular-nums"\]/);
+  // Link card: one flat surface with the ramp as a 1px rim.
+  assert.match(link, /backgroundColor: COLORS\.card/);
   assert.match(link, /styles\.rim/);
   assert.match(link, /borderRadius: 22/);
-  // Preview card: flat, #0f0f1a over a hairline, 16px.
-  assert.match(post, /backgroundColor: "#0f0f1a"/);
+  // Preview card: flat over a hairline, 16px.
+  assert.match(post, /backgroundColor: COLORS\.card/);
   assert.match(post, /borderRadius: 16/);
-  // The sort tabs are the web's segmented pill, not four bare labels.
+  // The sort tabs are the web's segmented pill, not four bare labels, and the
+  // active tab is the brand ramp itself — `.is-active { background:
+  // linear-gradient(...) }` — rather than a flat 22% violet.
   assert.match(home, /feedTabActive/);
-  assert.match(home, /backgroundColor: "rgba\(168, 85, 247, 0\.22\)"/);
+  assert.match(home, /\{active \? \(\s*<LinearGradient/);
+  assert.doesNotMatch(home, /rgba\(168, 85, 247, 0\.22\)/);
+});
+
+test("no home surface is permanently dark", () => {
+  /* The reported bug: the native navbar and hero stayed dark under a light
+     theme. Every surface on this screen now reads a palette token, so the
+     theme's own reading is the only reading. This pins the specific literals
+     that were the bug, in every file the home screen is made of. */
+  const surfaces = [
+    ["../app/(tabs)/feed.tsx", home],
+    ["../components/home/HomeHero.tsx", hero],
+    ["../components/home/GlanceStats.tsx", stats],
+    ["../components/home/WhisperLinkCard.tsx", link],
+    ["../components/home/AppHomeRail.tsx", rail],
+    ["../components/home/AppHomeDetails.tsx", details],
+    ["../components/home/AppHomePostCard.tsx", post],
+  ];
+  for (const [path, source] of surfaces) {
+    assert.doesNotMatch(source, /#0a0814|#0b0a16|#0f0f1a|#13131f/, `${path} carries no hardcoded dark surface`);
+  }
+  /* The top bar is the page (`--theme-bg`) over a `--theme-border` hairline. */
+  assert.match(home, /header: \{ borderBottomWidth: 1, borderBottomColor: COLORS\.border, backgroundColor: COLORS\.background \}/);
+  /* The dock — the app's bottom navbar — is the theme's own opaque chrome. */
+  assert.match(read("../app/(tabs)/_layout.tsx"), /const barBackground = COLORS\.surfaceSolid;/);
+  /* The two fixed-brand surfaces keep their own two readings and are the only
+     places a deep violet is still written by hand: the hero card's *dark* stop
+     pair (its light pair is white, asserted above) and the upgrade card, which
+     the web also paints as a fixed dark gradient with white ink
+     (`.dashboard-upgrade-card { color:#fff }`). */
+  assert.match(hero, /dark: \["#170a2c", "#120722"\] as const/);
+  assert.match(rail, /backgroundColor: "#170a2c"/);
+  assert.match(rail, /premiumTitle: \{ color: "#ffffff"/);
 });
 
 test("every button lands on the destination the dashboard means", () => {

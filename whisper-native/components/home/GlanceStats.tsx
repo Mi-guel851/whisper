@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { compactCount } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
-import { GLASS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**
  * AT A GLANCE — the dashboard's three stat tiles, ported from
@@ -29,9 +29,11 @@ import { GLASS, useStyles } from "@/lib/theme";
  */
 
 const TILES = [
-  { key: "whispers", label: "Whispers", icon: "chatbubble-outline", jewel: "#a855f7" },
-  { key: "link", label: "Link views", icon: "eye-outline", jewel: "#22d3ee" },
-  { key: "post", label: "Post views", icon: "stats-chart-outline", jewel: "#3b82f6" },
+  /* The jewel is the tile's own hue, so the three stay distinguishable — read
+     through the theme (`#a855f7`/`#22d3ee`/`#3b82f6` are the dark readings). */
+  { key: "whispers", label: "Whispers", icon: "chatbubble-outline", jewel: { dark: "#a855f7", light: "#6D3FE0" } },
+  { key: "link", label: "Link views", icon: "eye-outline", jewel: { dark: "#22d3ee", light: "#0D74D4" } },
+  { key: "post", label: "Post views", icon: "stats-chart-outline", jewel: { dark: "#3b82f6", light: "#2563EB" } },
 ] as const;
 
 export function GlanceStats({ userId }: { userId: string }) {
@@ -87,22 +89,25 @@ export function GlanceStats({ userId }: { userId: string }) {
     <View style={styles.grid}>
       {TILES.map((tile) => {
         const entry = values[tile.key];
+        const jewel = GLASS.tint === "dark" ? tile.jewel.dark : tile.jewel.light;
         return (
           <View
             key={tile.key}
-            style={[styles.tile, { borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.10)" : "rgba(22,23,44,0.10)" }]}
+            style={[styles.tile, { borderColor: COLORS.border }]}
           >
             {/* The tile's jewel: a corner wash in the colour its label and delta
                 both read, so the three tiles stay distinguishable at a glance. */}
-            <View pointerEvents="none" style={[styles.wash, { backgroundColor: tile.jewel, opacity: GLASS.tint === "dark" ? 0.10 : 0.08 }]} />
+            <View pointerEvents="none" style={[styles.wash, { backgroundColor: jewel, opacity: GLASS.tint === "dark" ? 0.1 : 0.08 }]} />
 
             <View style={styles.eyebrow}>
-              <Ionicons name={tile.icon} size={13} color={tile.jewel} />
+              <Ionicons name={tile.icon} size={13} color={jewel} />
               <Text style={styles.label} numberOfLines={1}>{tile.label.toUpperCase()}</Text>
             </View>
 
             <Text allowFontScaling={false} style={styles.value} numberOfLines={1}>{entry.value}</Text>
-            <Text style={[styles.delta, { color: tile.jewel }]} numberOfLines={2}>{entry.delta}</Text>
+            {/* `.stat-value + div` on the web paints the delta in
+                `--theme-accent-purple`, not in the tile's own hue. */}
+            <Text style={styles.delta} numberOfLines={2}>{entry.delta}</Text>
           </View>
         );
       })}
@@ -120,11 +125,11 @@ const makeStyles = () =>
       borderRadius: 14,
       borderWidth: 1,
       padding: 12,
-      backgroundColor: "#13131f",
+      backgroundColor: COLORS.card,
     },
     wash: { position: "absolute", top: -30, right: -30, width: 90, height: 90, borderRadius: 45 },
     eyebrow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    label: { flexShrink: 1, fontSize: 9, fontWeight: "700", letterSpacing: 0.9, color: "#a1a1aa" },
-    value: { marginTop: 8, fontSize: 24, fontWeight: "800", letterSpacing: -0.6, color: "#ffffff", fontVariant: ["tabular-nums"] },
-    delta: { marginTop: 5, fontSize: 11, fontWeight: "600", lineHeight: 15 },
+    label: { flexShrink: 1, fontSize: 9, fontWeight: "700", letterSpacing: 0.9, color: COLORS.muted },
+    value: { marginTop: 8, fontSize: 24, fontWeight: "800", letterSpacing: -0.6, color: COLORS.text, fontVariant: ["tabular-nums"] },
+    delta: { marginTop: 5, fontSize: 11, fontWeight: "600", lineHeight: 15, color: COLORS.violet },
   });

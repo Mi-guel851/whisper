@@ -12,7 +12,7 @@ import { useAnonName } from "@/lib/identity";
 import { findMatchCandidates, sendFriendRequest, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
-import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -42,7 +42,7 @@ export function AppHomeListening() {
     <View style={styles.listening} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={styles.glowOuter}>
         <View style={styles.glowInner}>
-          <GhostMark size={40} tintColor="#c4b5fd" />
+          <GhostMark size={40} tintColor={COLORS.violet} />
         </View>
       </View>
       <Text style={styles.listeningCaption}>WHISPER IS LISTENING</Text>
@@ -152,10 +152,10 @@ export function AppHomePeople() {
         }}
       >
         <View style={styles.peopleIcon}>
-          <Ionicons name="people-outline" size={17} color="#a78bfa" />
+          <Ionicons name="people-outline" size={17} color={COLORS.violet} />
         </View>
         <Text style={styles.peopleTitle}>Discover people</Text>
-        <Ionicons name="arrow-forward" size={16} color="#555555" />
+        <Ionicons name="arrow-forward" size={16} color={COLORS.subtle} />
       </Pressable>
 
       {people.length === 0 ? (
@@ -202,7 +202,7 @@ export function AppHomePeople() {
         }}
       >
         <Text style={styles.peopleFooterText}>View friends and requests</Text>
-        <Ionicons name="arrow-forward" size={15} color="#a78bfa" />
+        <Ionicons name="arrow-forward" size={15} color={COLORS.violet} />
       </Pressable>
       {prompt}
     </View>
@@ -242,7 +242,7 @@ function PersonRow({
         <Ionicons
           name={requested ? "checkmark" : "person-add-outline"}
           size={17}
-          color={requested ? "#6ee7b7" : "#a78bfa"}
+          color={requested ? COLORS.success : COLORS.violet}
         />
       </Pressable>
     </View>
@@ -259,8 +259,8 @@ const makeStyles = () =>
       paddingVertical: 34,
       borderRadius: 22,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.08)",
-      backgroundColor: "#0b0a16",
+      borderColor: GLASS.tint === "dark" ? "rgba(124, 58, 237, 0.34)" : "rgba(109, 63, 224, 0.24)",
+      backgroundColor: COLORS.card,
     },
     glowOuter: {
       width: 132,
@@ -282,12 +282,12 @@ const makeStyles = () =>
       borderColor: "rgba(167, 139, 250, 0.28)",
       backgroundColor: "rgba(124, 58, 237, 0.12)",
     },
-    listeningCaption: { marginTop: 18, color: "#a1a1aa", fontSize: 11, fontWeight: "800", letterSpacing: 2.4 },
+    listeningCaption: { marginTop: 18, color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 2.4 },
 
     premium: {
       borderRadius: 22,
       borderWidth: 1,
-      borderColor: "rgba(168, 85, 247, 0.35)",
+      borderColor: "rgba(192, 132, 252, 0.26)",
       backgroundColor: "#170a2c",
       padding: 16,
     },
@@ -308,8 +308,8 @@ const makeStyles = () =>
     people: {
       borderRadius: 22,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.08)",
-      backgroundColor: "#0f0f1a",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
       padding: 14,
     },
     peopleHead: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -323,11 +323,11 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: "rgba(124, 58, 237, 0.4)",
     },
-    peopleTitle: { flex: 1, color: "#ffffff", fontSize: 14, fontWeight: "700" },
+    peopleTitle: { flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "700" },
     personRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 },
     personCopy: { flex: 1, minWidth: 0 },
-    personName: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
-    personSub: { marginTop: 2, color: "#888888", fontSize: 11.5 },
+    personName: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
+    personSub: { marginTop: 2, color: COLORS.muted, fontSize: 11.5 },
     addBtn: {
       width: 40,
       height: 40,
@@ -339,10 +339,10 @@ const makeStyles = () =>
       borderColor: "rgba(124, 58, 237, 0.4)",
     },
     addBtnDone: { backgroundColor: "rgba(52, 211, 153, 0.14)", borderColor: "rgba(52, 211, 153, 0.4)" },
-    peopleDivider: { marginTop: 14, height: 1, backgroundColor: "rgba(255,255,255,0.07)" },
+    peopleDivider: { marginTop: 14, height: 1, backgroundColor: COLORS.border },
     peopleFooter: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingTop: 12 },
-    peopleFooterText: { color: "#a78bfa", fontSize: 13, fontWeight: "700" },
+    peopleFooterText: { color: COLORS.violet, fontSize: 13, fontWeight: "700" },
     peopleEmpty: { paddingVertical: 16, paddingHorizontal: 6, alignItems: "center" },
-    peopleEmptyText: { color: "#888888", fontSize: 12.5, lineHeight: 18, textAlign: "center" },
-    peopleEmptyLink: { marginTop: 6, color: "#a78bfa", fontSize: 12.5, fontWeight: "800" },
+    peopleEmptyText: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, textAlign: "center" },
+    peopleEmptyLink: { marginTop: 6, color: COLORS.violet, fontSize: 12.5, fontWeight: "800" },
   });

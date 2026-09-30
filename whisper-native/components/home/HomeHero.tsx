@@ -11,7 +11,7 @@ import { ROUTES } from "@/constants/routes";
 import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
-import { GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { StreakChip } from "./StreakChip";
 
 /**
@@ -33,8 +33,23 @@ import { StreakChip } from "./StreakChip";
  * name and the two actions do real work: whispers opens the Whispers tab and
  * "Share my link" opens the native share sheet with the user's own link.
  */
+/* The welcome card's surface, per theme.
+ *
+ * The web paints this card with `var(--theme-card)` and an accent wash over it
+ * (`.dashboard-welcome-card`), so it flips with the theme there. Native keeps
+ * the same two readings: the deep violet card in dark, and a white card with a
+ * violet cast in light. The orbs are washes of the brand, dialled back in light
+ * so they read as tint on paper rather than as glow. */
+const HERO_SURFACE = {
+  dark: ["#170a2c", "#120722"] as const,
+  light: ["#ffffff", "#f7f3ff"] as const,
+};
+const HERO_ORB_TOP = { dark: "rgba(124, 58, 237, 0.38)", light: "rgba(124, 58, 237, 0.14)" } as const;
+const HERO_ORB_BOTTOM = { dark: "rgba(219, 39, 119, 0.2)", light: "rgba(219, 39, 119, 0.08)" } as const;
+
 export function HomeHero({ displayName, username, verified = false }: { displayName?: string | null; username?: string | null; verified?: boolean }) {
   const styles = useStyles(makeStyles);
+  const tint = GLASS.tint;
   const { showToast } = useToast();
   const { gate, prompt } = useSignInGate();
   const name = (displayName || username || "friend").split(/\s+/)[0];
@@ -58,17 +73,17 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
   return (
     <View style={styles.card}>
       <LinearGradient
-        colors={["#170a2c", "#120722"]}
+        colors={HERO_SURFACE[tint]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
       <View style={[styles.orb, styles.orbTop]} pointerEvents="none">
-        <LinearGradient colors={["rgba(124, 58, 237, 0.38)", "transparent"]} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[HERO_ORB_TOP[tint], "transparent"]} style={StyleSheet.absoluteFill} />
       </View>
       <View style={[styles.orb, styles.orbBottom]} pointerEvents="none">
-        <LinearGradient colors={["rgba(219, 39, 119, 0.2)", "transparent"]} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[HERO_ORB_BOTTOM[tint], "transparent"]} style={StyleSheet.absoluteFill} />
       </View>
 
       {/* The ambient word wall the web paints behind this card. Decorative only:
@@ -136,9 +151,9 @@ const makeStyles = () =>
     card: {
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: "#3d1a6e",
+      borderColor: GLASS.tint === "dark" ? "#3d1a6e" : "rgba(109, 63, 224, 0.18)",
       borderRadius: 18,
-      backgroundColor: "#170a2c",
+      backgroundColor: GLASS.tint === "dark" ? "#170a2c" : "#ffffff",
     },
     orb: { position: "absolute", width: 220, height: 220, borderRadius: 110, overflow: "hidden" },
     orbTop: { top: -92, right: -72 },
@@ -148,15 +163,15 @@ const makeStyles = () =>
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     eyebrow: {
       flexShrink: 1,
-      color: "#a1a1aa",
+      color: COLORS.muted,
       fontSize: 10,
       fontWeight: "700",
       letterSpacing: 1.6,
       lineHeight: 15,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 14 },
-    title: { flexShrink: 1, fontSize: 26, fontWeight: "800", letterSpacing: -0.8, color: "#ffffff" },
-    sub: { marginTop: 8, fontSize: 13, fontWeight: "400", lineHeight: 20, color: "#888888" },
+    title: { flexShrink: 1, fontSize: 26, fontWeight: "800", letterSpacing: -0.8, color: COLORS.text },
+    sub: { marginTop: 8, fontSize: 13, fontWeight: "400", lineHeight: 20, color: COLORS.muted },
     actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 16 },
     primary: {
       minHeight: 44,
@@ -168,7 +183,7 @@ const makeStyles = () =>
       borderRadius: 14,
       overflow: "hidden",
     },
-    primaryText: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
+    primaryText: { color: COLORS.contrast, fontSize: 13.5, fontWeight: "700" },
     ghost: {
       minHeight: 44,
       flexDirection: "row",
@@ -178,6 +193,6 @@ const makeStyles = () =>
       paddingHorizontal: 6,
       borderRadius: 10,
     },
-    ghostText: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
+    ghostText: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
     pressed: { opacity: 0.85 },
   });

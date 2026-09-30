@@ -1,6 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -313,7 +314,11 @@ export default function Home() {
               }}
               style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
             >
-              {preview.refreshing ? <Spinner color="#a1a1aa" size="small" /> : <Ionicons name="refresh" size={16} color="#a1a1aa" />}
+              {preview.refreshing ? (
+                <Spinner color={COLORS.muted} size="small" />
+              ) : (
+                <Ionicons name="refresh" size={16} color={COLORS.muted} />
+              )}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -325,7 +330,7 @@ export default function Home() {
               style={({ pressed }) => [styles.inlineAction, pressed && styles.pressed]}
             >
               <Text style={styles.inlineActionText}>View all</Text>
-              <Ionicons name="arrow-forward" size={14} color="#a78bfa" />
+              <Ionicons name="arrow-forward" size={14} color={COLORS.violet} />
             </Pressable>
           </View>
         </View>
@@ -346,6 +351,14 @@ export default function Home() {
                 }}
                 style={[styles.feedTab, active && styles.feedTabActive]}
               >
+                {active ? (
+                  <LinearGradient
+                    colors={GRADIENT_COLORS}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
                 <Text style={[styles.feedTabText, active && styles.feedTabTextActive]}>
                   {entry.label}
                 </Text>
@@ -435,7 +448,13 @@ export default function Home() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    header: { borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)", backgroundColor: "#0a0814" },
+    /* THE TOP BAR IS THE PAGE.
+       The web's `.dashboard-topbar` is `background: var(--theme-bg)` over a
+       `var(--theme-border)` hairline, so the site's bar simply *is* the page in
+       either theme. This one used to be a fixed near-black slab with a white
+       6% hairline: on the light theme the header stayed dark over a white
+       screen, which is the reported bug. */
+    header: { borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.background },
     headerTop: {
       height: 54,
       position: "relative",
@@ -456,10 +475,12 @@ const makeStyles = () =>
     homeSections: { paddingHorizontal: 14, paddingTop: 16 },
     section: { marginTop: 20 },
     sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 },
-    sectionTitle: { flexShrink: 1, fontSize: 17, fontWeight: "800", letterSpacing: -0.3, color: "#ffffff" },
+    sectionTitle: { flexShrink: 1, fontSize: 17, fontWeight: "800", letterSpacing: -0.3, color: COLORS.text },
     headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
-    inlineActionText: { fontSize: 12.5, fontWeight: "700", color: "#a78bfa" },
+    /* `--theme-accent-purple` in both themes: the violet ink the web's
+       "View all" / "Your activity ↗" links use. */
+    inlineActionText: { fontSize: 12.5, fontWeight: "700", color: COLORS.violet },
     refreshButton: {
       width: 36,
       height: 36,
@@ -467,8 +488,8 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.1)",
-      backgroundColor: "rgba(255,255,255,0.04)",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
     },
     feedTabs: {
       flexDirection: "row",
@@ -477,13 +498,16 @@ const makeStyles = () =>
       marginBottom: 10,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.08)",
-      backgroundColor: "rgba(255,255,255,0.03)",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
     },
     feedTab: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", paddingVertical: 9, borderRadius: 12 },
-    feedTabActive: { backgroundColor: "rgba(168, 85, 247, 0.22)" },
-    feedTabText: { fontSize: 12.5, fontWeight: "600", color: "#888888" },
-    feedTabTextActive: { color: "#ffffff", fontWeight: "800" },
+    /* `.dashboard-feed-tabs button.is-active` is the brand ramp itself, with
+       `--theme-accent-contrast` ink — not a flat 22% violet. The fill is a
+       gradient, so it is painted by `FeedSortTab`, not by a style rule. */
+    feedTabActive: { overflow: "hidden" },
+    feedTabText: { fontSize: 12.5, fontWeight: "600", color: COLORS.muted },
+    feedTabTextActive: { color: COLORS.contrast, fontWeight: "800" },
     sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
     previewPost: { marginTop: 10, marginBottom: 2, width: "auto", alignSelf: "stretch", marginHorizontal: 14 },
     previewSkeleton: { paddingHorizontal: 14, paddingTop: 12, gap: 12 },
@@ -495,8 +519,8 @@ const makeStyles = () =>
       borderRadius: 16,
       borderWidth: 1,
       borderStyle: "dashed",
-      borderColor: "rgba(255,255,255,0.12)",
-      backgroundColor: "rgba(255,255,255,0.02)",
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
     },
     emptyMark: {
       width: 34,
@@ -506,12 +530,12 @@ const makeStyles = () =>
       justifyContent: "center",
       borderWidth: 1,
       borderStyle: "dashed",
-      borderColor: "rgba(255,255,255,0.2)",
+      borderColor: COLORS.borderStrong,
     },
-    emptyMarkInner: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(255,255,255,0.35)" },
-    emptyFeedTitle: { marginTop: 12, color: "#ffffff", fontSize: 15, fontWeight: "800" },
-    emptyFeedBody: { marginTop: 6, color: "#888888", fontSize: 12.5, textAlign: "center", lineHeight: 18 },
-    emptyFeedLink: { color: "#a78bfa", fontSize: 13, fontWeight: "800" },
+    emptyMarkInner: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.borderStrong },
+    emptyFeedTitle: { marginTop: 12, color: COLORS.text, fontSize: 15, fontWeight: "800" },
+    emptyFeedBody: { marginTop: 6, color: COLORS.muted, fontSize: 12.5, textAlign: "center", lineHeight: 18 },
+    emptyFeedLink: { color: COLORS.violet, fontSize: 13, fontWeight: "800" },
     footer: { paddingHorizontal: 14, paddingTop: 22, paddingBottom: 24 },
     rail: { marginTop: 14, gap: 14 },
     pressed: { opacity: 0.85 },

@@ -142,8 +142,8 @@ const makeStyles = () =>
       borderRadius: 22,
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: "rgba(168, 85, 247, 0.28)",
-      backgroundColor: "#0f0f1a",
+      borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.28)" : "rgba(109, 63, 224, 0.18)",
+      backgroundColor: COLORS.card,
     },
     /* A 1px gradient frame: the outer card keeps its own opaque fill, this sits
        on top of the border box only. */
