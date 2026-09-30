@@ -125,7 +125,7 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.match(boot, /resizeMode="cover"/);
   assert.match(boot, /StyleSheet\.absoluteFill/);
 
-  assert.match(welcome, /router\.replace\("\/\(auth\)\/signup"\)/);
+  assert.match(welcome, /router\.replace\(ROUTES\.SIGNUP\)/);
   assert.match(welcome, /!visible/);
   assert.match(welcome, /accessibilityRole="button"/);
   assert.match(welcome, /void markOnboarded\(\)/);

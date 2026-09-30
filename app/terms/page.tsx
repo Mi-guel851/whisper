@@ -6,7 +6,7 @@ import GlassPanel from "@/components/GlassPanel";
 export default function TermsPage() {
   return (
     <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16">
-      {/* Ambient gradient glows — the signature Whisper backdrop. */}
+      {/* Ambient gradient glows - the signature Whisper backdrop. */}
       <div className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/25 blur-[150px]" />
       <div className="pointer-events-none absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />
       <div className="pointer-events-none absolute top-1/3 right-[-80px] h-72 w-72 rounded-full bg-cyan-500/10 blur-[130px]" />
@@ -185,11 +185,11 @@ export default function TermsPage() {
 function Section({ title, body }: { title: string; body: React.ReactNode }) {
   return (
     <GlassPanel strong className="rounded-3xl p-6 md:p-7">
-      <h2 className="mb-3 flex items-center gap-2 text-lg font-black text-white">
+      <h2 className="mb-2 flex items-center gap-2 text-base font-bold text-white">
         <ChevronRight size={16} className="shrink-0 text-purple-400" />
         {title}
       </h2>
-      <p className="leading-relaxed text-gray-200">{body}</p>
+      <p className="text-sm leading-[22px] text-white/75">{body}</p>
     </GlassPanel>
   );
 }

@@ -137,6 +137,11 @@ Deno.serve(async (req) => {
     if (profile?.push_notifications === false) {
       return new Response(JSON.stringify({ skipped: "user disabled notifications" }), { status: 200 });
     }
+    const { data: muted, error: muteError } = await supabase.from("muted_conversations")
+      .select("conversation_id").eq("user_id", receiverId)
+      .eq("conversation_id", conversationId).gt("muted_until", new Date().toISOString()).maybeSingle();
+    if (muteError) console.warn("[push] mute preference unavailable:", muteError.message);
+    if (muted) return new Response(JSON.stringify({ skipped: "chat muted" }), { status: 200 });
 
     // 3. Get FCM tokens
     const { data: tokens } = await supabase
@@ -156,6 +161,18 @@ Deno.serve(async (req) => {
       ? "🎙️ Sent you a voice note"
       : (message.content || "New message").slice(0, 120);
 
+    const { data: senderProfile } = await supabase.from("profiles")
+      .select("anon_name").eq("id", senderId).maybeSingle();
+    const senderName = String(senderProfile?.anon_name || "New chat message");
+    // Raster avatar URL: Android FCM cannot use a per-sender SVG as its small
+    // status-bar icon. The generated face is the same one the chat UI uses.
+    let hash = 0x811c9dc5;
+    for (const char of String(senderId)) {
+      hash ^= char.charCodeAt(0);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    const styles = ["adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah"];
+    const senderAvatar = `https://api.dicebear.com/9.x/${styles[(hash >>> 0) % styles.length]}/png?size=160&seed=${encodeURIComponent(senderId)}`;
     // 5. Send FCM push to all devices
     const results = await Promise.all(
       tokens.map((t: { fcm_token: string }) =>
@@ -171,7 +188,7 @@ Deno.serve(async (req) => {
               message: {
                 token: t.fcm_token,
                 notification: {
-                  title: "New chat message 💬",
+                  title: senderName,
                   body,
                 },
                 data: {
@@ -182,18 +199,23 @@ Deno.serve(async (req) => {
                   type: "message",
                   conversationId: String(conversationId ?? ""),
                   messageId: String(message.id ?? ""),
+                  senderId: String(senderId ?? ""),
+                  senderAvatar,
+                  categoryIdentifier: "whisper-message",
                 },
                 android: {
                   priority: "high",
                   notification: {
-                    channel_id: "messages",
+                    channel_id: "messages_chime_v1",
+                    tag: String(conversationId ?? ""),
+                    image: senderAvatar,
                     default_vibrate_timings: false,
                     vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
                   },
                 },
                 apns: {
                   headers: { "apns-priority": "10" },
-                  payload: { aps: { sound: "default" } },
+                  payload: { aps: { sound: "whisper_chime.wav", category: "whisper-message" } },
                 },
               },
             }),

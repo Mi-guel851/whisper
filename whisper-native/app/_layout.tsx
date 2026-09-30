@@ -32,6 +32,7 @@ import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { startNetworkMonitor } from "@/lib/net";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { sendMessage } from "@/lib/dms";
+import { handleMessageNotificationAction } from "@/lib/messageNotificationActions";
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
@@ -248,6 +249,7 @@ function screenWithAssistant({ children }: { children: React.ReactElement }) {
 function RootShell() {
   const styles = useStyles(makeStyles);
   const { userId, loading } = useSession();
+  const { showToast } = useToast();
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
   const routeKey = segments.join("/");
@@ -326,8 +328,28 @@ function RootShell() {
   }, [userId]);
 
   useEffect(() => {
-    return handleNotificationResponse((hint, action) => {
-      if (!userId) return;
+    if (!userId) return;
+    return handleNotificationResponse((hint, action, messageAction, userText) => {
+      if (messageAction) {
+        if (!hint.conversationId) {
+          showToast("This chat is no longer available.", { variant: "error" });
+          return;
+        }
+        void handleMessageNotificationAction({
+          action: messageAction,
+          conversationId: hint.conversationId,
+          messageId: hint.messageId,
+          notificationId: hint.notificationId,
+          text: userText,
+          userId,
+        }).then(() => {
+          showToast(messageAction === "reply" ? "Reply sent" : messageAction === "read" ? "Marked as read" : "Chat muted for 8 hours", { variant: "subtle" });
+        }).catch((error) => {
+          showToast(error instanceof Error ? error.message : "Couldn't complete that action.", { variant: "error" });
+          if (messageAction === "reply") router.push({ pathname: "/conversation", params: { conversationId: hint.conversationId } });
+        });
+        return;
+      }
       if (hint.type === "call" && hint.conversationId) {
         const ring = {
           conversationId: hint.conversationId,
@@ -337,7 +359,7 @@ function RootShell() {
           callerAvatar: hint.callerAvatar ?? null,
         };
         if (ring.callerId) {
-          void stashPendingRing(ring);
+          void stashPendingRing(ring, action);
           /* The shade's Answer button answers; Decline refuses. `null` is an
              ordinary banner tap, which only opens the ring. */
           emitIncomingCallRing(ring, action);
@@ -384,7 +406,7 @@ function RootShell() {
       };
       setTimeout(navigate, 260);
     });
-  }, [userId]);
+  }, [userId, showToast]);
 
   return (
     <View style={styles.root}>

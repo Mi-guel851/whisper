@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS } from "@/lib/theme";
+import { useProtectedImage } from "@/lib/useProtectedImage";
 
 /** WhatsApp-style full-screen view-once photo. Tap anywhere to close. */
 export function PhotoViewer({
@@ -17,6 +18,7 @@ export function PhotoViewer({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const protection = useProtectedImage(Boolean(uri));
   if (!uri) return null;
 
   return (
@@ -29,7 +31,11 @@ export function PhotoViewer({
           <Text style={styles.hint}>View once</Text>
           <View style={styles.close} />
         </View>
-        <Image source={{ uri }} style={styles.image} contentFit="contain" cachePolicy="memory" />
+        {protection.ready ? (
+          <Image source={{ uri }} style={styles.image} contentFit="contain" cachePolicy="memory" />
+        ) : (
+          <Text style={styles.hint}>{protection.error ? "Unable to protect this photo on this device." : "Securing photo…"}</Text>
+        )}
         {caption ? <Text style={[styles.caption, { paddingBottom: insets.bottom + 16 }]}>{caption}</Text> : null}
       </Pressable>
     </Modal>

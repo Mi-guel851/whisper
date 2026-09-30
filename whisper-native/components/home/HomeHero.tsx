@@ -4,8 +4,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { StreakChip } from "@/components/home/StreakChip";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { AccentText } from "@/components/GradientText";
+import { ROUTES } from "@/constants/routes";
 import { WordWall } from "@/components/WordWall";
 import { BLUR_METHOD } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
@@ -23,7 +24,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
 
   const share = async () => {
     if (!username) {
-      router.push("/settings");
+      router.push(ROUTES.SETTINGS);
       return;
     }
     vibrate("tap");
@@ -40,7 +41,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
     <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.card}>
       <WordWall variant="home" />
       <LinearGradient
-        colors={["rgba(34,211,238,0.10)", "rgba(168,85,247,0.14)", "rgba(0,0,0,0)"]}
+        colors={["#12082e", "#1a0a3e", "#12082e"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         pointerEvents="none"
@@ -49,12 +50,12 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
       <View style={styles.inner}>
         <View style={styles.topRow}>
           <Text style={styles.eyebrow} numberOfLines={1}>YOUR LITTLE CORNER OF WHISPER</Text>
-          <StreakChip />
+          <Ionicons name="sparkles-outline" size={16} color="#a855f7" />
         </View>
         <View style={styles.greetingRow}>
-          <Text style={styles.greeting} numberOfLines={1}>Hey, {name}</Text>
+          <Text style={styles.greeting} numberOfLines={1}>Hey, <AccentText style={styles.greeting}>{name.split(/\s+/)[0]}</AccentText> 💎</Text>
           {verified ? <VerifiedBadge size={18} /> : null}
-          <Ionicons name="sparkles-outline" size={16} color={COLORS.purple} />
+
         </View>
         <Text style={styles.sub}>Your inbox is open. Let the honest thoughts in.</Text>
 
@@ -63,7 +64,7 @@ export function HomeHero({ displayName, username, verified = false }: { displayN
             style={styles.openBtn}
             onPress={() => {
               vibrate("tap");
-              router.push("/(tabs)/notifications");
+              router.push(ROUTES.WHISPERS);
             }}
             accessibilityRole="button"
             accessibilityLabel="Open whispers"
@@ -90,29 +91,29 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.card.border,
-      backgroundColor: GLASS.card.bg,
+      backgroundColor: "#12082e",
     },
     inner: { padding: 18, gap: 6 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 6 },
     eyebrow: { color: COLORS.subtle, fontSize: 9.5, fontWeight: "900", letterSpacing: 1.4, flex: 1 },
     greetingRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-    greeting: { color: COLORS.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.5, flexShrink: 1 },
+    greeting: { color: COLORS.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.5, flexShrink: 1 },
     sub: { color: COLORS.muted, fontSize: 13.5, fontWeight: "600" },
-    actions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 14 },
+    actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 14 },
     openBtn: {
       flexDirection: "row",
       alignItems: "center",
       gap: 7,
       height: 44,
-      paddingHorizontal: 16,
+      paddingHorizontal: 12,
       borderRadius: 999,
       overflow: "hidden",
     },
-    openText: { color: COLORS.contrast, fontSize: 14, fontWeight: "800" },
+    openText: { color: COLORS.contrast, fontSize: 12, fontWeight: "800" },
     shareBtn: {
       flexDirection: "row", alignItems: "center", gap: 6,
-      minHeight: 44, paddingHorizontal: 12, borderRadius: 999,
+      minHeight: 44, paddingHorizontal: 8, borderRadius: 999,
       borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card,
     },
-    shareText: { fontSize: 13.5, fontWeight: "700" },
+    shareText: { fontSize: 12, fontWeight: "700" },
   });

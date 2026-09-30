@@ -22,7 +22,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   },
   {
     title: "The Service",
-    body: `Whisper provides a personal link where others can send you anonymous messages. The service is offered “as is” and “as available”. We may add, change, or remove features over time, and we do not guarantee that the service will be uninterrupted or error-free.`,
+    body: `Whisper provides a personal link where others can send you anonymous messages. The service is offered "as is" and "as available". We may add, change, or remove features over time, and we do not guarantee that the service will be uninterrupted or error-free.`,
   },
   {
     title: "Your Account",

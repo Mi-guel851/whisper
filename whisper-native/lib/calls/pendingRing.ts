@@ -58,9 +58,9 @@ export function subscribeIncomingCallRings(
 }
 
 /** Written by the tap handler before the app has mounted any screens. */
-export async function stashPendingRing(ring: PushRing): Promise<void> {
+export async function stashPendingRing(ring: PushRing, intent: RingIntent | null = null): Promise<void> {
   try {
-    await AsyncStorage.setItem(PENDING_RING_KEY, JSON.stringify({ ...ring, at: Date.now() }));
+    await AsyncStorage.setItem(PENDING_RING_KEY, JSON.stringify({ ...ring, intent, at: Date.now() }));
   } catch {
     /* Storage unavailable — the realtime row query in the provider is the
        backstop, exactly as the corrupted-stash case is on the web. */
@@ -68,12 +68,12 @@ export async function stashPendingRing(ring: PushRing): Promise<void> {
 }
 
 /** Read and cleared by the provider on mount. Returns null when stale. */
-export async function takePendingRing(): Promise<(PushRing & { at: number }) | null> {
+export async function takePendingRing(): Promise<(PushRing & { at: number; intent: RingIntent | null }) | null> {
   try {
     const raw = await AsyncStorage.getItem(PENDING_RING_KEY);
     if (!raw) return null;
     await AsyncStorage.removeItem(PENDING_RING_KEY);
-    const parsed = JSON.parse(raw) as Partial<PushRing> & { at?: number };
+    const parsed = JSON.parse(raw) as Partial<PushRing> & { at?: number; intent?: RingIntent };
     if (
       !parsed ||
       typeof parsed.conversationId !== "string" ||
@@ -89,6 +89,7 @@ export async function takePendingRing(): Promise<(PushRing & { at: number }) | n
       callerName: typeof parsed.callerName === "string" ? parsed.callerName : null,
       callerAvatar: typeof parsed.callerAvatar === "string" ? parsed.callerAvatar : null,
       at: parsed.at,
+      intent: parsed.intent === "accept" || parsed.intent === "decline" ? parsed.intent : null,
     };
   } catch {
     return null;

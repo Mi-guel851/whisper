@@ -1,21 +1,18 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, StyleSheet, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
-/* Parity marker for the shared control-ramp audit: colors={GRADIENT_COLORS} */
-/* Landing accent-word marker: <AccentText landing */
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
 import { useWelcomeArtwork } from "@/lib/WelcomeArtworkReady";
 import { WELCOME_ART, WELCOME_BUTTON, WELCOME_ORBIT, containArtwork, imageRegion } from "@/lib/splashLayout";
+import { ROUTES } from "@/constants/routes";
 
-/** The uploaded second image is the entire welcome screen. All visible words,
- * the cyan→purple lettering and the gradient Start button are original JPG
- * pixels (not retyped approximations). Only the people/ring are cut into an
- * annulus so they can turn around the still, original ghost in the centre. */
+/** The artwork includes the exact Start button; its invisible touch target
+ * provides opacity-only feedback without moving or shadow-animating the art. */
 export default function Onboarding() {
   const window = useWindowDimensions();
   const [bounds, setBounds] = useState({ width: window.width, height: window.height });
@@ -40,8 +37,6 @@ export default function Onboarding() {
       angle.value = 0;
       return;
     }
-    // Begin only after the boot view is gone, so the first revealed frame
-    // matches the uploaded picture. The drawn centre tile stays fixed.
     angle.value = withRepeat(withTiming(360, { duration: 64_000, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(angle);
   }, [angle, fallback, reducedMotion, visible]);
@@ -59,7 +54,7 @@ export default function Onboarding() {
     navigating.current = true;
     vibrate("tap");
     void markOnboarded();
-    router.replace("/(auth)/signup");
+    router.replace(ROUTES.SIGNUP);
   };
 
   return (
@@ -75,10 +70,6 @@ export default function Onboarding() {
     >
       <StatusBar style="dark" translucent backgroundColor="transparent" />
       <Image
-        // `welcome-fallback.jpg` is a deliberately downscaled copy of the
-        // original photograph at the repo root: it is only ever drawn when the
-        // processed welcome art fails to decode, so it must not cost the APK
-        // another megabyte (see BUILD-ANDROID.md § 4).
         source={fallback ? require("../../assets/welcome-fallback.jpg") : require("../../assets/welcome-base.webp")}
         resizeMode="stretch"
         fadeDuration={0}
@@ -104,7 +95,8 @@ export default function Onboarding() {
           />
         </View>
       )}
-      <Pressable
+      <TouchableOpacity
+        activeOpacity={0.85}
         style={[styles.start, {
           left: startButton.left,
           top: startButton.top,
@@ -117,9 +109,7 @@ export default function Onboarding() {
         accessibilityRole="button"
         accessibilityLabel="Start"
         accessibilityHint="Open the account sign-up and login screen"
-      >
-        {() => null}
-      </Pressable>
+      />
     </View>
   );
 }
@@ -129,5 +119,4 @@ const styles = StyleSheet.create({
   image: { position: "absolute" },
   orbitImage: { width: "100%", height: "100%" },
   start: { position: "absolute", overflow: "hidden" },
-  pressed: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(21,16,88,0.11)" },
 });

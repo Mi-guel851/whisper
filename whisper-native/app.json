@@ -83,7 +83,10 @@
           "icon": "./assets/notification-icon.png",
           "color": "#51A9EF",
           "androidMode": "default",
-          "androidCollapsedTitle": "Whisper"
+          "androidCollapsedTitle": "Whisper",
+          "sounds": [
+            "./assets/sounds/whisper_chime.wav"
+          ]
         }
       ],
       "expo-font",

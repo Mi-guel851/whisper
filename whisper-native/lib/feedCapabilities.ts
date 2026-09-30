@@ -1,6 +1,6 @@
 import { MISSING_FUNCTION_CODES } from "./coins";
 import { supabase } from "./supabase";
-import { EDIT_MAX_LENGTH, EDIT_WINDOW_MS } from "./feedRules";
+import { EDIT_MAX_LENGTH, EDIT_WINDOW_MS, PHOTO_MODE_FORCED_ON, PHOTO_MODE_FORCED_OFF } from "./feedRules";
 import type { FeedPost } from "./types";
 
 /**

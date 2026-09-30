@@ -68,12 +68,12 @@ function routeFor(notification: {
 }
 
 const CHANNELS: Record<string, string> = {
-  whisper: "whispers",
-  message: "messages",
-  friend_request: "friend_requests",
-  feed: "feed",
-  coins: "coins",
-  call: "calls",
+  whisper: "whispers_chime_v1",
+  message: "messages_chime_v1",
+  friend_request: "friend_requests_chime_v1",
+  feed: "feed_chime_v1",
+  coins: "coins_chime_v1",
+  call: "calls_chime_v1",
 };
 
 const ANON_ADJECTIVES = [
@@ -236,6 +236,16 @@ Deno.serve(async (req) => {
     const route = routeFor(notification);
     const meta = notification.metadata ?? {};
     const isCall = route === "call";
+    if (route === "message") {
+      const conversationId = String(meta.conversation_id ?? meta.conversationId ?? "");
+      if (conversationId) {
+        const { data: muted, error: muteError } = await supabase.from("muted_conversations")
+          .select("conversation_id").eq("user_id", notification.user_id)
+          .eq("conversation_id", conversationId).gt("muted_until", new Date().toISOString()).maybeSingle();
+        if (muteError) console.warn("[push] mute preference unavailable:", muteError.message);
+        if (muted) return new Response(JSON.stringify({ skipped: "chat muted" }), { status: 200 });
+      }
+    }
 
     // DM alerts identify the sender with the same stable anonymous handle as
     // the app, never the generic app title. Android draws a local avatar from
@@ -243,6 +253,7 @@ Deno.serve(async (req) => {
     let senderId: string | null = null;
     let messageTitle: string | null = null;
     let messageBody: string | null = null;
+    let senderAvatar: string | null = null;
     if (route === "message") {
       senderId = String(meta.sender_id ?? meta.senderId ?? "") || null;
       let storedName: string | null = null;
@@ -256,6 +267,10 @@ Deno.serve(async (req) => {
       }
       messageTitle = storedName || (senderId ? anonymousName(senderId) : "Someone");
       messageBody = String(notification.body ?? "New message").slice(0, 120);
+      if (senderId) {
+        const styles = ["adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah"];
+        senderAvatar = `https://api.dicebear.com/9.x/${styles[fnv1a(senderId) % styles.length]}/png?size=160&seed=${encodeURIComponent(senderId)}`;
+      }
     }
 
     // Pre-fetch caller info for call screen (pre-fetch so call screen doesn't need Supabase round trip)
@@ -281,7 +296,15 @@ Deno.serve(async (req) => {
 
     const enrichedMeta: Record<string, unknown> = { ...meta };
     if (callerName) enrichedMeta.caller_name = callerName;
+    if (isCall && !callerAvatar) {
+      const callerId = String(meta.caller_id ?? meta.callerId ?? "");
+      if (callerId) {
+        const styles = ["adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah"];
+        callerAvatar = `https://api.dicebear.com/9.x/${styles[fnv1a(callerId) % styles.length]}/png?size=160&seed=${encodeURIComponent(callerId)}`;
+      }
+    }
     if (callerAvatar) enrichedMeta.caller_avatar = callerAvatar;
+    if (senderAvatar) enrichedMeta.sender_avatar = senderAvatar;
     // Ensure conversation_id is present for call screen
     if (isCall && !enrichedMeta.conversation_id && enrichedMeta.conversationId) {
       enrichedMeta.conversation_id = enrichedMeta.conversationId;
@@ -299,6 +322,8 @@ Deno.serve(async (req) => {
       body: messageBody ?? notification.body,
       ...(senderId ? { senderId } : {}),
       notificationId: notification.id,
+      ...(route === "message" ? { categoryIdentifier: "whisper-message" } : {}),
+      ...(isCall ? { categoryIdentifier: "whisper-call" } : {}),
       // Include actions as JSON string for foreground FCMMessagingService to parse into NotificationCompat actions
       ...(actions ? { actions: JSON.stringify(actions) } : {}),
     });
@@ -306,7 +331,7 @@ Deno.serve(async (req) => {
     const results = await Promise.all(
       tokens.map(async (t: { fcm_token: string; platform?: string | null; client_kind?: string | null }) => {
         const androidNotification: Record<string, unknown> = {
-          channel_id: CHANNELS[route] ?? "default",
+          channel_id: CHANNELS[route] ?? "general_chime_v1",
           default_vibrate_timings: false,
           vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
         };
@@ -319,6 +344,8 @@ Deno.serve(async (req) => {
         // notification or background DMs disappear from the notification tray.
         const isAndroid = String(t.platform ?? "").toLowerCase() === "android";
         const hasCustomAndroidRenderer = isAndroid && t.client_kind === "capacitor";
+        if (senderAvatar || callerAvatar) androidNotification.image = senderAvatar || callerAvatar;
+        if (route === "message") androidNotification.tag = String(enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? notification.id);
         const alertTitle = messageTitle ?? notification.title;
         const alertBody = messageBody ?? notification.body;
         const message: Record<string, unknown> = {
@@ -331,7 +358,7 @@ Deno.serve(async (req) => {
           },
           apns: {
             headers: { "apns-priority": "10" },
-            payload: { aps: { alert: { title: alertTitle, body: alertBody }, sound: "default" } },
+            payload: { aps: { alert: { title: alertTitle, body: alertBody }, sound: "whisper_chime.wav", ...(route === "message" ? { category: "whisper-message" } : {}), ...(isCall ? { category: "whisper-call" } : {}) } },
           },
         };
 

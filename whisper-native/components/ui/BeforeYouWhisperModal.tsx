@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 const BRAND = ["#22d3ee", "#a855f7"] as const;
 
@@ -12,10 +12,11 @@ export function BeforeYouWhisperModal({
   onDismiss: () => void;
   onViewGuidelines: () => void;
 }) {
+  const { height } = useWindowDimensions();
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onDismiss} statusBarTranslucent>
       <View style={styles.scrim}>
-        <View style={styles.card}>
+        <ScrollView style={[styles.scroll, { maxHeight: Math.max(200, height * 0.8) }]} contentContainerStyle={styles.card} showsVerticalScrollIndicator={false} bounces={false}>
           <View style={styles.ghostMark}>
             <Text style={styles.ghost}>👻</Text>
           </View>
@@ -50,7 +51,7 @@ export function BeforeYouWhisperModal({
           <Pressable onPress={onViewGuidelines} accessibilityRole="link" hitSlop={8}>
             <Text style={styles.link}>Community Guidelines</Text>
           </Pressable>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -58,7 +59,8 @@ export function BeforeYouWhisperModal({
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", alignItems: "center", justifyContent: "center", padding: 24 },
-  card: { width: "100%", maxWidth: 420, borderRadius: 24, padding: 24, alignItems: "center", backgroundColor: "#1a1025", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" },
+  scroll: { width: "100%", maxWidth: 420, flexGrow: 0, borderRadius: 24, backgroundColor: "#1a1025" },
+  card: { width: "100%", padding: 24, alignItems: "center", backgroundColor: "#1a1025", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", borderRadius: 24 },
   ghostMark: { width: 72, height: 72, borderRadius: 36, marginBottom: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#2c1a41", borderWidth: 1, borderColor: "#4d2d68" },
   ghost: { fontSize: 36 },
   title: { marginBottom: 10, color: "#ffffff", fontSize: 20, fontWeight: "800", textAlign: "center" },

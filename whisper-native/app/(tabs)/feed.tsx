@@ -3,10 +3,12 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeedCard } from "@/components/feed/FeedCard";
+import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { ROUTES } from "@/constants/routes";
 import { Avatar } from "@/components/Avatar";
 import { AccentText } from "@/components/GradientText";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
@@ -29,6 +31,7 @@ import { useCachedResource } from "@/lib/offlineCache";
 import { useReconnect } from "@/lib/net";
 import { fetchProfile, fetchProfileVerified } from "@/lib/profile";
 import { useSession } from "@/lib/session";
+import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { useStyles, COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, RADIUS } from "@/lib/theme";
 import type { FeedPost, Profile, Whisper } from "@/lib/types";
@@ -66,13 +69,17 @@ const PAGE_FRAME = 390;
 export default function Home() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const { userId } = useSession();
+  const { showToast } = useToast();
+  const engagement = useFeedEngagement(userId);
 
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
   const [balance, setBalance] = useState<number | null>(null);
   const [previewSort, setPreviewSort] = useState<FeedSort>("for_you");
   const [recentWhispers, setRecentWhispers] = useState<Whisper[]>([]);
   const [activityExpanded, setActivityExpanded] = useState(false);
+  const [promptExpanded, setPromptExpanded] = useState(false);
   const [activityLoading, setActivityLoading] = useState(false);
 
   const loadRecentWhispers = useCallback(async () => {
@@ -156,7 +163,10 @@ export default function Home() {
     const rows = preview.data ?? [];
     postsRef.current = rows;
     setPosts(rows);
-  }, [preview.data]);
+    engagement.seed(rows, userId ?? "");
+    void engagement.markReposts(rows);
+    void engagement.markSaved(rows);
+  }, [preview.data, userId, engagement.seed, engagement.markReposts, engagement.markSaved]);
 
   useEffect(() => {
     if (!highlight) return;
@@ -165,7 +175,7 @@ export default function Home() {
   }, [highlight]);
 
   const openPost = useCallback((post: FeedPost) => {
-    router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+    router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
   }, []);
 
   const focusPost = useCallback((post: FeedPost) => {
@@ -250,23 +260,27 @@ export default function Home() {
   }, [userId, dailyQuestion, spotlight, focusPost]);
 
   const openPublicFeed = useCallback((sort: FeedSort = previewSort) => {
-    router.push({ pathname: "/public-feed", params: { sort } });
+    router.push({ pathname: ROUTES.PUBLIC_FEED, params: { sort } });
   }, [previewSort]);
 
+  const sharePost = useCallback(async (post: FeedPost) => {
+    const url = `${apiBase()}/post/${encodeURIComponent(post.id)}`;
+    try {
+      await Share.share({ message: url, url, title: "Anonymous whisper" });
+    } catch {
+      showToast("Couldn't open sharing. Please try again.", { variant: "error" });
+    }
+  }, [showToast]);
+
   const chrome = (
-    <BlurView
-      intensity={80}
-      tint={GLASS.tint}
-      experimentalBlurMethod={BLUR_METHOD}
-      style={[styles.header, { paddingTop: insets.top }]}
-    >
+    <View style={[styles.header, { paddingTop: insets.top }]} >
       <View style={styles.headerTop}>
         <View style={styles.headerLeft}>
           <FeedDrawerButton userId={userId} hasDiscovery={discoveryDot} onPress={showDrawer} style={styles.drawerButton} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Whisper home"
-            onPress={() => router.replace("/(tabs)/feed")}
+            onPress={() => router.replace(ROUTES.HOME)}
             style={styles.brandLockup}
           >
             <GhostMark size={23} />
@@ -274,14 +288,14 @@ export default function Home() {
           </Pressable>
         </View>
         <View style={styles.headerActions}>
-          <NetworkChip />
-          <Pressable accessibilityRole="button" accessibilityLabel="Search Whisper" onPress={() => router.push("/discover")} style={styles.headerIconButton}>
+          {screenWidth >= 390 ? <NetworkChip /> : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Search Whisper" onPress={() => router.push(ROUTES.DISCOVER)} style={styles.headerIconButton}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open notifications" onPress={() => router.push("/(tabs)/notifications")} style={styles.headerIconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open notifications" onPress={() => router.push(ROUTES.WHISPERS)} style={styles.headerIconButton}>
             <Ionicons name="notifications-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open profile" onPress={() => router.push("/(tabs)/profile")} style={styles.headerAvatar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open profile" onPress={() => router.push(ROUTES.PROFILE)} style={styles.headerAvatar}>
             <Avatar authorId={userId} imageUrl={profile?.avatar_url} size={30} />
           </Pressable>
           <Pressable
@@ -294,11 +308,11 @@ export default function Home() {
             style={({ pressed }) => [styles.feedControl, pressed && styles.pressed]}
           >
             <Ionicons name="newspaper-outline" size={15} color={COLORS.textSoft} />
-            <Text allowFontScaling={false} style={styles.searchLabel}>Feed</Text>
+            {screenWidth >= 410 ? <Text allowFontScaling={false} style={styles.searchLabel}>Feed</Text> : null}
           </Pressable>
         </View>
       </View>
-    </BlurView>
+    </View>
   );
 
   const homeSections = (
@@ -307,13 +321,13 @@ export default function Home() {
       <StreakChip />
       <View style={styles.sectionHead}>
         <Text style={styles.sectionHeading}>At a glance</Text>
+        <Pressable onPress={() => router.push(ROUTES.ANALYTICS)} style={styles.inlineAction} accessibilityRole="button" accessibilityLabel="Your activity analytics">
+          <Text style={styles.inlineActionText}>Your activity</Text>
+          <Ionicons name="arrow-forward" size={13} color={COLORS.purple} />
+        </Pressable>
       </View>
       {userId ? <GlanceStats userId={userId} /> : null}
       <WhisperLinkCard username={profile?.username ?? null} />
-      <View style={styles.sectionHead}>
-        <Text style={styles.sectionHeading}>Need something to share?</Text>
-      </View>
-      <DailyPromptCard question={dailyQuestion} />
       <View style={styles.sectionHead}>
         <Text style={styles.sectionHeading}>Public whispers</Text>
         <Pressable
@@ -344,6 +358,7 @@ export default function Home() {
               }}
               style={({ pressed }) => [styles.sortChip, active && styles.sortChipActive, pressed && styles.pressed]}
             >
+              {active ? <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} /> : null}
               <Text style={[styles.sortChipText, active && styles.sortChipTextActive]}>{entry.label}</Text>
             </Pressable>
           );
@@ -354,6 +369,11 @@ export default function Home() {
           <Spinner color={COLORS.purple} size="small" />
         ) : null}
       </View>
+    </View>
+  );
+
+  const footer = (
+    <View style={[styles.body, styles.footer]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={activityExpanded ? "Collapse recent whispers" : "Show recent whispers"}
@@ -374,7 +394,7 @@ export default function Home() {
       {activityExpanded ? (
         <View style={styles.activityPanel}>
           {activityLoading ? <Spinner color={COLORS.cyan} size="small" /> : recentWhispers.length ? recentWhispers.map((whisper) => (
-            <Pressable key={whisper.id} onPress={() => router.push("/(tabs)/notifications")} style={styles.whisperRow}>
+            <Pressable key={whisper.id} onPress={() => router.push(ROUTES.WHISPERS)} style={styles.whisperRow}>
               <View style={[styles.whisperDot, !whisper.is_read && styles.whisperDotUnread]} />
               <View style={styles.whisperTextWrap}>
                 <Text style={styles.whisperText} numberOfLines={1}>{whisper.message?.trim() || (whisper.image_url ? "A photo whisper" : "A new anonymous whisper")}</Text>
@@ -385,57 +405,44 @@ export default function Home() {
           )) : (
             <Text style={styles.activityEmpty}>Your recent whispers will appear here.</Text>
           )}
-          <Pressable onPress={() => router.push("/(tabs)/notifications")} style={styles.activityLink}>
+          <Pressable onPress={() => router.push(ROUTES.WHISPERS)} style={styles.activityLink}>
             <Text style={styles.activityLinkText}>Open your whispers</Text>
             <Ionicons name="arrow-forward" size={13} color={COLORS.cyan} />
           </Pressable>
         </View>
       ) : null}
-    </View>
-  );
-
-  const footer = (
-    <View style={[styles.body, styles.footer]}>
       <Pressable
+        onPress={() => setPromptExpanded((current) => !current)}
         accessibilityRole="button"
-        accessibilityLabel="Open the public feed"
-        onPress={() => {
-          vibrate("tap");
-          openPublicFeed();
-        }}
-        style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}
+        accessibilityLabel="Daily whisper prompt"
+        accessibilityState={{ expanded: promptExpanded }}
+        style={({ pressed }) => [styles.activityToggle, pressed && styles.pressed]}
       >
-        <Text style={styles.viewAllText}>Open the public feed</Text>
-        <Ionicons name="arrow-forward" size={14} color={COLORS.purple} />
+        <Text style={styles.activityTitle}>Need something to share?</Text>
+        <Text style={styles.activitySubtitle}>Daily prompt {promptExpanded ? "−" : "+"}</Text>
       </Pressable>
-      {balance !== null ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open the coin store"
-          onPress={() => {
-            vibrate("tap");
-            router.push("/coins");
-          }}
-          style={({ pressed }) => [styles.walletChip, pressed && styles.pressed]}
-        >
-          <Ionicons name="diamond-outline" size={13} color={COLORS.purple} />
-          <Text style={styles.walletText}>{balance} coins</Text>
-        </Pressable>
-      ) : null}
+      {promptExpanded ? <DailyPromptCard question={dailyQuestion} /> : null}
+      <View style={styles.promoRow}>
+        <View style={styles.listeningCard}>
+          <GhostMark size={38} />
+          <Text style={styles.listeningText}>WHISPER IS LISTENING</Text>
+        </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Explore Whisper Premium"
-        onPress={() => router.push("/coins")}
+        onPress={() => router.push(ROUTES.COINS)}
         style={({ pressed }) => [styles.premiumCard, pressed && styles.pressed]}
       >
-        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
         <View style={styles.premiumIcon}><Ionicons name="diamond" size={18} color={COLORS.contrast} /></View>
         <View style={styles.premiumCopy}>
           <Text style={styles.premiumTitle}>Whisper Premium</Text>
           <Text style={styles.premiumSubtitle}>More coins, expressive ways to connect.</Text>
         </View>
-        <Ionicons name="arrow-forward" size={17} color={COLORS.contrast} />
+        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.premiumCta}>
+          <Text style={styles.premiumCtaText}>Explore Premium  →</Text>
+        </LinearGradient>
       </Pressable>
+      </View>
       <Text style={styles.footnote}>
         Whispers disappear after 24 hours. {apiBase().replace(/^https?:\/\//, "")}
       </Text>
@@ -444,23 +451,14 @@ export default function Home() {
 
   return (
     <Screen padded={false} edges={["left", "right"]}>
-      {/* ONE LIST.
-          The home sections are the list header, the preview rows are the list,
-          the "open the public feed" button is the footer. A second nested list
-          for the sections would give the screen two scroll owners and two
-          virtualization contexts for no benefit — and it is the shape that
-          produced the earlier "scroll fights itself" reports. */}
+      {chrome}
+      {/* One scroll owner: the hero and sections scroll away with the cards;
+          the compact, opaque app header remains above the list. */}
       <FlatList
         ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
-        stickyHeaderIndices={[0]}
-        ListHeaderComponent={
-          <View style={styles.stickyHeader}>
-            {chrome}
-            {homeSections}
-          </View>
-        }
+        ListHeaderComponent={homeSections}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -474,30 +472,30 @@ export default function Home() {
           />
         }
         renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open whisper"
-            onPress={() => openPost(item)}
-            style={styles.body}
-          >
-            {/* `readOnlyActions`: this is a preview of the feed, exactly as the
-                web dashboard's `PublicFeedPreview` is — tapping goes through to
-                the post rather than running the timeline's controls twice. */}
+          <View style={[styles.body, styles.previewPost]}>
             <FeedCard
               post={item}
               myId={userId ?? ""}
               highlight={highlight === item.id}
-              liked={false}
-              likeCount={item.like_count ?? 0}
-              replyCount={item.reply_count ?? 0}
-              repostCount={0}
+              liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
+              likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
+              replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
+              reposted={engagement.reposted[item.id] ?? false}
+              repostCount={engagement.repostCounts[item.id]}
+              saved={engagement.savesAvailable ? Boolean(engagement.savedIds[item.id]) : null}
+              imageState={engagement.imageStates[item.id] ?? "locked"}
+              openImageUri={engagement.imageUris[item.id] ?? null}
               isRoot
-              readOnlyActions
+              onToggleLike={() => void engagement.toggleLike(item)}
+              onToggleRepost={() => void engagement.toggleRepost(item)}
+              onToggleSave={() => void engagement.toggleSaved(item)}
+              onOpenGallery={() => void engagement.openPhoto(item)}
               onOpenThreadScreen={() => openPost(item)}
               onOpenThread={() => openPost(item)}
               onOpenMenu={() => openPost(item)}
+              onShare={() => void sharePost(item)}
             />
-          </Pressable>
+          </View>
         )}
         ListFooterComponent={footer}
         ListEmptyComponent={
@@ -547,28 +545,27 @@ function DailyPromptCard({ question }: { question: string }) {
 }
 
 const makeStyles = () => StyleSheet.create({
-  stickyHeader: { backgroundColor: COLORS.background },
-  header: { borderBottomWidth: 0, backgroundColor: GLASS.header.bg },
+  header: { borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)", backgroundColor: "#0a0814" },
   headerTop: {
     height: 54,
     position: "relative",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
   },
-  headerLeft: { flexDirection: "row", alignItems: "center", gap: 4, zIndex: 2 },
+  headerLeft: { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, gap: 2, zIndex: 2 },
   drawerButton: { zIndex: 2 },
-  brandLockup: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 5 },
-  wordmark: { fontSize: 17, fontWeight: "900", letterSpacing: -0.5 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6, zIndex: 2 },
-  headerIconButton: { width: 30, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 17 },
+  brandLockup: { flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 3, paddingVertical: 5 },
+  wordmark: { fontSize: 15, fontWeight: "900", letterSpacing: -0.5 },
+  headerActions: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 2, zIndex: 2 },
+  headerIconButton: { width: 28, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 17 },
   headerAvatar: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
   feedControl: {
     height: 32,
     flexDirection: "row",
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: RADIUS.pill,
@@ -580,6 +577,7 @@ const makeStyles = () => StyleSheet.create({
   listContent: { paddingBottom: TAB_BAR_SPACE + 40 },
   body: { width: "100%", maxWidth: PAGE_FRAME, alignSelf: "center" },
   homeSections: { paddingHorizontal: 16, paddingTop: 14, gap: 14 },
+  previewPost: { marginTop: 10, marginBottom: 2, width: "auto", alignSelf: "stretch", marginHorizontal: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", borderRadius: 16, backgroundColor: "#121018", overflow: "hidden" },
   activityToggle: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.card.bg },
   activityIcon: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft },
   activityCopy: { flex: 1 },
@@ -611,20 +609,19 @@ const makeStyles = () => StyleSheet.create({
     paddingVertical: 4,
   },
   inlineActionText: { color: COLORS.purple, fontSize: 12.5, fontWeight: "800" },
-  sortRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: -4 },
+  sortRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: -4, padding: 4, borderRadius: 13, backgroundColor: "#121018", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" },
   sortChip: {
+    flex: 1,
     minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.card,
+    paddingHorizontal: 3,
+    borderRadius: 9,
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
-  sortChipActive: { backgroundColor: `${COLORS.purple}1a`, borderColor: `${COLORS.purple}66` },
-  sortChipText: { color: COLORS.textSoft, fontSize: 12.5, fontWeight: "700" },
-  sortChipTextActive: { color: COLORS.purple },
+  sortChipActive: { overflow: "hidden" },
+  sortChipText: { color: COLORS.textSoft, fontSize: 10, fontWeight: "700", textAlign: "center" },
+  sortChipTextActive: { color: "#ffffff" },
   promptCard: {
     borderRadius: 24,
     overflow: "hidden",
@@ -652,7 +649,7 @@ const makeStyles = () => StyleSheet.create({
   emptyPreview: { paddingHorizontal: 16, paddingVertical: 28, alignItems: "center" },
   emptyPreviewTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
   emptyPreviewBody: { color: COLORS.muted, fontSize: 13, textAlign: "center", marginTop: 6, lineHeight: 19 },
-  footer: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 24, alignItems: "center", gap: 10 },
+  footer: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24, gap: 12 },
   walletChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -678,9 +675,14 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: COLORS.card,
   },
   viewAllText: { color: COLORS.purple, fontSize: 13, fontWeight: "800" },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.97 }] },
-  premiumCard: { width: "100%", minHeight: 70, borderRadius: 20, padding: 14, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 11, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)" },
-  premiumIcon: { width: 38, height: 38, borderRadius: 14, backgroundColor: "rgba(10,8,20,0.22)", alignItems: "center", justifyContent: "center" },
+  pressed: { opacity: 0.85 },
+  promoRow: { flexDirection: "row", gap: 10, marginTop: 12 },
+  listeningCard: { flex: 1, minHeight: 145, borderRadius: 18, backgroundColor: "#111020", borderWidth: 1, borderColor: "rgba(168,85,247,0.3)", alignItems: "center", justifyContent: "center", gap: 18 },
+  listeningText: { color: COLORS.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1.5, textAlign: "center" },
+  premiumCard: { flex: 1, minHeight: 145, borderRadius: 18, padding: 12, overflow: "hidden", justifyContent: "space-between", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "#1a0a3e" },
+  premiumCta: { minHeight: 38, borderRadius: 9, backgroundColor: "#a855f7", alignItems: "center", justifyContent: "center" },
+  premiumCtaText: { color: "#ffffff", fontSize: 10, fontWeight: "800" },
+  premiumIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(10,8,20,0.22)", alignItems: "center", justifyContent: "center" },
   premiumCopy: { flex: 1 },
   premiumTitle: { color: COLORS.contrast, fontSize: 13.5, fontWeight: "900" },
   premiumSubtitle: { color: "rgba(255,255,255,0.8)", fontSize: 11, marginTop: 3 },

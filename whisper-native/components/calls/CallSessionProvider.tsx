@@ -280,6 +280,8 @@ export default function CallSessionProvider() {
         null
       );
       void loadPending();
+      if (pending.intent === "accept") setTimeout(() => acceptRef.current(), 60);
+      else if (pending.intent === "decline") setTimeout(() => declineRef.current(), 60);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
