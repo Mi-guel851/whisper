@@ -79,8 +79,10 @@ function gradleProperties() {
     { key: "android.enablePngCrunchInReleaseBuilds", value: "true" },
     { key: "android.enableProguardInReleaseBuilds", value: "false" },
     { key: "android.enableShrinkResourcesInReleaseBuilds", value: "false" },
-    // Images: the app ships WebP art and stickers, so WebP decoding must stay
-    // on. Animated WebP stays off — nothing uses it and it costs ~3 MB.
+    // Images: every sticker and both welcome layers are WebP, so WebP decoding
+    // must stay on. Animated WebP stays off — nothing uses it and it costs
+    // ~3 MB. The splash layer is PNG: prebuild decodes that one itself and its
+    // image pipeline cannot read WebP (tests/prebuild-assets.test.mjs).
     { key: "expo.webp.enabled", value: "true" },
     { key: "expo.webp.animated", value: "false" },
     { key: "expo.gif.enabled", value: "false" },

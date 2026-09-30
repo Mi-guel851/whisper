@@ -124,7 +124,7 @@ tests/android-build.test.mjs      `npm test` guards all of the above
 | `android.enableBundleCompression` | `true` | The Hermes bundle is stored deflated. |
 | `android.enableProguardInReleaseBuilds` | `false` | R8 stays off: stripping classes that WebRTC/WebView/InCallManager reach by reflection is a device-test question, not a default. |
 | `android.enableShrinkResourcesInReleaseBuilds` | `false` | JS looks its assets up by name through `getIdentifier`, which the resource shrinker cannot see. |
-| `expo.webp.enabled` / `expo.webp.animated` | `true` / `false` | The launch art and every sticker are WebP; animated WebP costs ~3 MB and is unused. |
+| `expo.webp.enabled` / `expo.webp.animated` | `true` / `false` | The welcome layers and every sticker are WebP; animated WebP costs ~3 MB and is unused. |
 | `android.packagingOptions.pickFirsts` | `libcrypto`, `libssl`, `libc++_shared`, `libreact_native_jni`, `libjscexecutor` | Several libraries ship these; without the list, packaging fails with *"2 files found with path 'lib/arm64-v8a/libcrypto.so'"*. |
 | `org.gradle.jvmargs` | `-Xmx4096m -XX:MaxMetaspaceSize=1024m` | Enough heap for an R8-free release build. Lower it on a small machine if Gradle is killed. |
 
@@ -148,7 +148,7 @@ runs for a release build
 | Bundled assets (`res/`) | 7.6 MB | **1.8 MB** |
 | Files copied | 83 | 64 |
 | Ionicons font | 18 families ≈ 3.5 MB | 1 file, 443 KB |
-| Launch art | 5.0 MB of PNG | 347 KB of WebP |
+| Launch art | 5.0 MB of PNG | 480 KB: WebP layers + one PNG splash |
 | Source JPGs in the bundle | 1.6 MB | not bundled |
 | JS bundle | 4.29 MB minified | 4.29 MB → Hermes bytecode, deflated in the APK |
 | CPU architectures | 4 | 2 (arm64-v8a, armeabi-v7a) |
@@ -160,6 +160,23 @@ which PNG is bad at. Quality 90 WebP measures 44–48 dB PSNR against the origin
 dimensions are unchanged, which `tests/splash.test.mjs` asserts from the file
 headers, and `scripts/build-launch-assets.py` writes the same format if the art is
 ever regenerated.
+
+**`boot-art` is the one exception: it is a PNG again (`assets/boot-art.png`).**
+app.json points the OS splash screen at that file, and `expo prebuild` asks Expo's
+own image pipeline (jimp, through `@expo/image-utils`) to re-render it into the
+`drawable-*` densities. That pipeline has no WebP decoder, so a WebP splash image
+fails the entire build before Gradle ever runs:
+
+```
+Error: [android.dangerous]: withAndroidDangerousBaseMod: Unsupported MIME type: image/webp
+```
+
+Every image `app.json` names has to be PNG or JPEG, and `tests/prebuild-assets.test.mjs`
+checks that from the file signatures, so this cannot come back. Nothing is lost by
+the change: this layer is mostly flat gradient, so a true PNG of it is ~135 KB
+(≈110 KB more than the WebP), it decodes on every device without a WebP codec, and
+`components/BootSplash.tsx` requires the same file — the OS splash and the overlay
+that covers it are the same pixels by construction.
 
 Remaining levers, in order of payoff:
 

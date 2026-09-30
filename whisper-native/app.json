@@ -9,7 +9,7 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0917",
     "splash": {
-      "image": "./assets/boot-art.webp",
+      "image": "./assets/boot-art.png",
       "resizeMode": "contain",
       "backgroundColor": "#0B0917"
     },
@@ -119,11 +119,11 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#0B0917",
-          "image": "./assets/boot-art.webp",
+          "image": "./assets/boot-art.png",
           "imageWidth": 390,
           "dark": {
             "backgroundColor": "#0B0917",
-            "image": "./assets/boot-art.webp"
+            "image": "./assets/boot-art.png"
           }
         }
       ],

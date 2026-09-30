@@ -17,7 +17,7 @@ const root = new URL("../", import.meta.url);
 
 /** Size ceiling per launch layer, in bytes: comfortably under the ~350 KB the
  *  whole WebP set weighs, and far under the 5 MB the PNGs used to cost. */
-const ART_CEILING = { welcome: 250_000, boot: 120_000 };
+const ART_CEILING = { welcome: 250_000, boot: 200_000 };
 
 const appJson = JSON.parse(readFileSync(new URL("app.json", root), "utf8")).expo;
 const easJson = JSON.parse(readFileSync(new URL("eas.json", root), "utf8"));
@@ -89,7 +89,7 @@ test("the plugin keeps the APK to ARM phones and turns on the size switches", as
   assert.ok(!abis.some((abi) => abi.startsWith("x86")), "x86 emulator libraries must not be in a phone APK");
   assert.equal(props.get("expo.useLegacyPackaging"), "true", "compressed .so files — smaller APK");
   assert.equal(props.get("android.enableBundleCompression"), "true");
-  assert.equal(props.get("expo.webp.enabled"), "true", "the launch art and stickers are WebP");
+  assert.equal(props.get("expo.webp.enabled"), "true", "the welcome layers and every sticker are WebP");
   assert.equal(props.get("expo.webp.animated"), "false", "animated WebP costs ~3 MB and nothing uses it");
   assert.equal(props.get("android.enableProguardInReleaseBuilds"), "false", "R8 stays off until a device pass proves it");
   assert.equal(props.get("android.enableShrinkResourcesInReleaseBuilds"), "false");
@@ -420,12 +420,12 @@ test("no runtime code requires the source JPGs that the EAS upload excludes", ()
   }
 });
 
-test("the launch art ships as small WebP, not multi-megabyte PNGs", () => {
+test("the launch art ships small: WebP for the photographic layers, one PNG for the splash", () => {
   const art = [
     ["welcome-base.webp", ART_CEILING.welcome],
     ["welcome-orbit.webp", ART_CEILING.welcome],
     ["share-card-ghost.webp", ART_CEILING.welcome],
-    ["boot-art.webp", ART_CEILING.boot],
+    ["boot-art.png", ART_CEILING.boot],
   ];
   for (const [name, ceiling] of art) {
     const size = statSync(new URL(`assets/${name}`, root)).size;

@@ -185,7 +185,7 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
         pointerEvents="none"
       >
         <Image
-          source={artFailed ? require("../assets/boot-fallback.jpg") : require("../assets/boot-art.webp")}
+          source={artFailed ? require("../assets/boot-fallback.jpg") : require("../assets/boot-art.png")}
           resizeMode="cover"
           fadeDuration={0}
           style={styles.artImage}
