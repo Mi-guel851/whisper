@@ -12,7 +12,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import {
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   Share,
@@ -97,6 +96,7 @@ import { CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "
 import { supabase } from "@/lib/supabase";
 import { unblockUser } from "@/lib/blocks";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
+import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { playSendTone } from "@/lib/sendTone";
 import type { ChatReaction, ConversationRow, DirectMessage, VoiceRecording } from "@/lib/types";
 
@@ -201,8 +201,77 @@ export default function ConversationScreen() {
   const otherIdParam = normalizeRouteId(params.otherId);
 
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { userId, session } = useSession();
   const { showToast } = useToast();
+
+  /* Own keyboard avoidance inside the chat screen so the root KeyboardShift
+     wrapper never lifts the header off screen or double-shifts the composer,
+     and so Android's keyboardDidHide always returns the bottom offset to 0. */
+  useEffect(() => claimKeyboardLift(), []);
+  const [rootHeight, setRootHeight] = useState(0);
+  const restingRootHeightRef = useRef(windowHeight);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [keyboardCoords, setKeyboardCoords] = useState({ height: 0, screenY: 0 });
+
+  useEffect(() => {
+    if (!keyboardOpen && windowHeight > 0) {
+      restingRootHeightRef.current = Math.max(restingRootHeightRef.current, windowHeight);
+    }
+  }, [keyboardOpen, windowHeight]);
+
+  useEffect(() => {
+    const onShow = (event: { endCoordinates?: { height?: number; screenY?: number } }) => {
+      const height = event.endCoordinates?.height ?? 0;
+      const screenY = event.endCoordinates?.screenY ?? 0;
+      if (height <= 0) {
+        setKeyboardOpen(false);
+        setKeyboardCoords({ height: 0, screenY: 0 });
+        return;
+      }
+      setKeyboardOpen(true);
+      setKeyboardCoords({ height, screenY });
+    };
+    const onHide = () => {
+      setKeyboardOpen(false);
+      setKeyboardCoords({ height: 0, screenY: 0 });
+    };
+
+    const subs = [
+      Keyboard.addListener("keyboardDidShow", onShow),
+      Keyboard.addListener("keyboardDidHide", onHide),
+      ...(Platform.OS === "ios"
+        ? [
+            Keyboard.addListener("keyboardWillShow", onShow),
+            Keyboard.addListener("keyboardWillChangeFrame", onShow),
+            Keyboard.addListener("keyboardWillHide", onHide),
+          ]
+        : []),
+    ];
+    return () => {
+      subs.forEach((sub) => sub.remove());
+    };
+  }, []);
+
+  const keyboardInset = useMemo(() => {
+    if (!keyboardOpen) return 0;
+    const baseHeight = Math.max(restingRootHeightRef.current, rootHeight, windowHeight);
+    const osShrink = rootHeight > 0 ? Math.max(0, baseHeight - rootHeight) : 0;
+    const rawKeyboardHeight =
+      Platform.OS === "android"
+        ? keyboardCoords.screenY > 0 && keyboardCoords.screenY < baseHeight
+          ? Math.max(baseHeight - keyboardCoords.screenY, keyboardCoords.height + insets.bottom)
+          : keyboardCoords.height + insets.bottom
+        : keyboardCoords.screenY > 0 && keyboardCoords.screenY < baseHeight
+          ? Math.max(baseHeight - keyboardCoords.screenY, keyboardCoords.height)
+          : keyboardCoords.height;
+    return Math.max(0, rawKeyboardHeight - osShrink);
+  }, [insets.bottom, keyboardCoords.height, keyboardCoords.screenY, keyboardOpen, rootHeight, windowHeight]);
+
+  /* The bar sits on the bottom edge: the safe-area inset is trimmed rather
+     than added, and while the keyboard is up the root keyboard lift has
+     already moved the screen, so the bar needs only the smallest gap. */
+  const composerBottomInset = keyboardOpen ? 6 : Math.max(insets.bottom - 12, 8);
 
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
   const [otherVerified, setOtherVerified] = useState(false);
@@ -1772,7 +1841,16 @@ export default function ConversationScreen() {
   if (loading || !conversationId) return <LoadingScreen label={conversationId ? `Opening chat with ${name}` : "Opening chat"} />;
 
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+      onLayout={(event) => {
+        const nextHeight = event.nativeEvent.layout.height;
+        setRootHeight(nextHeight);
+        if (!keyboardOpen && nextHeight > 0) {
+          restingRootHeightRef.current = Math.max(nextHeight, windowHeight);
+        }
+      }}
+    >
       <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
           <BackButton onPress={() => router.back()} />
@@ -1866,11 +1944,7 @@ export default function ConversationScreen() {
         </View>
       ) : null}
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={0}
-      >
+      <View style={[styles.flex, keyboardInset > 0 ? { paddingBottom: keyboardInset } : null]}>
         {/* The web chat's doodle wallpaper — the same SVG tile, behind the
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
@@ -1979,7 +2053,7 @@ export default function ConversationScreen() {
         ) : null}
 
         {blockState.either ? (
-          <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom - 12, 8) }]}>
+          <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
             <View style={styles.composerInner}>
               <View style={styles.blockStrip}>
                 <Ionicons
@@ -2017,7 +2091,7 @@ export default function ConversationScreen() {
              40px one. The surface itself is opaque — a composer is chrome, and
              a translucent one let the thread read through the field the reader
              is typing into. */
-          <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom - 12, 8) }]}>
+          <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
             <View style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
                 <VoiceRecorderPanel
@@ -2032,11 +2106,6 @@ export default function ConversationScreen() {
                 />
               ) : (
                 <View>
-              {!recorder.isRecording && !pendingVoice ? (
-                <Text style={styles.composerHint}>
-                  Photo {SEND_IMAGE_COST} · Voice {SEND_VOICE_COST} coins — both play once
-                </Text>
-              ) : null}
               {replyingTo ? (
                 <View style={styles.replyBar}>
                   <View style={styles.replyBarText}>
@@ -2132,7 +2201,7 @@ export default function ConversationScreen() {
             ) : null}
           </View>
         )}
-      </KeyboardAvoidingView>
+      </View>
 
       <MessageActionMenu
         visible={Boolean(menuMessage)}
@@ -3383,9 +3452,6 @@ const makeStyles = () => StyleSheet.create({
     overflow: "hidden",
   },
   recorderError: { color: COLORS.danger, fontSize: 12, marginTop: 6, paddingHorizontal: 6 },
-  /* Inside the bar, above the row: a caption on the composer, not a band
-     floating under it. */
-  composerHint: { color: COLORS.subtle, fontSize: 10.5, textAlign: "center", paddingTop: 2, paddingBottom: 6 },
   blockStrip: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   blockStripText: { flex: 1, color: COLORS.muted, fontSize: 12.5, lineHeight: 17 },
   blockStripButton: {

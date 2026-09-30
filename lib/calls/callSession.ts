@@ -647,7 +647,7 @@ class CallSession {
     /* Entropy-free fallback for ancient WebViews; uniqueness only needs to be
        good enough that one person's two attempts differ, and `uuid` type means
        the shape must parse. */
-    const rand = () => Math.floor((1 + Math.random()) * 0x100000000).toString(16).slice(1);
+    const rand = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).slice(1);
     return `${rand()}${rand()}-${rand()}-4${rand().slice(1)}-a${rand().slice(1)}-${rand()}${rand()}${rand()}`;
   }
 

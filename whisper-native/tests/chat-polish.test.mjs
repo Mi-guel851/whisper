@@ -54,12 +54,13 @@ test("the opening jump is re-applied until it lands, then hands over to the read
 test("the composer is opaque chrome sitting on the bottom edge", () => {
   /* Two reports, one fix: the bar floated above the bottom (dead space under
      it) and it was translucent (the thread read through it). The inset is
-     trimmed rather than added, and the surface is a palette colour. */
-  assert.match(conversation, /paddingBottom: Math\.max\(insets\.bottom - 12, 8\)/);
-  assert.equal((conversation.match(/paddingBottom: Math\.max\(insets\.bottom - 12, 8\)/g) ?? []).length, 2);
+     trimmed rather than added, the surface is a palette colour, and no
+     caption row sits under the input. */
+  assert.match(conversation, /const composerBottomInset = keyboardOpen \? 6 : Math\.max\(insets\.bottom - 12, 8\);/);
+  assert.equal((conversation.match(/paddingBottom: composerBottomInset/g) ?? []).length, 2);
   assert.match(conversation, /composerInner: \{[\s\S]*?backgroundColor: CHAT\.chromeSolid,/);
   assert.match(conversation, /composer: \{ paddingHorizontal: 10, paddingTop: 6 \},/);
-  assert.match(conversation, /composerHint: \{ color: COLORS\.subtle, fontSize: 10\.5, textAlign: "center", paddingTop: 2, paddingBottom: 6 \}/);
+  assert.ok(!/composerHint|both play once/.test(conversation), "the composer owns no caption row");
   /* The token exists in both themes — an opaque chrome surface, never a
      translucent one. */
   assert.match(theme, /chromeSolid: string;/);
