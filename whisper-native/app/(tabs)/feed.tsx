@@ -393,7 +393,9 @@ export default function Home() {
               likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
               replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
               highlight={highlight === item.id}
-              onToggleLike={() => void engagement.toggleLike(item)}
+              onToggleLike={() =>
+                gate("To like this whisper", () => void engagement.toggleLike(item))
+              }
               onOpen={() => openPost(item)}
             />
           </View>

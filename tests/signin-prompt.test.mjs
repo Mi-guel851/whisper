@@ -90,6 +90,8 @@ for (const [name, source, detail] of [
   ["Copy", link, "To share your whisper link"],
   ["Share", link, "To share your whisper link"],
   ["Your activity", home, "To see your activity"],
+  ["Like a preview whisper", home, "To like this whisper"],
+  ["Find a match", rail, "To find a match"],
   ["Activity & recent whispers", details, "To see your recent whispers"],
   ["the daily prompt share", details, "To share a prompt"],
   ["Explore Premium", rail, "To see Whisper Premium"],
