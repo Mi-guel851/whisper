@@ -1,4 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  androidDataOnlyNode,
+  androidPushData,
+  generatedAvatarUrl,
+  isAndroid,
+} from "../_shared/pushPayload.ts";
 
 const projectId = Deno.env.get("FCM_PROJECT_ID")!;
 const serviceAccountJson = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -92,6 +98,8 @@ Deno.serve(async (request) => {
     console.log("[notify-new-feed-post] payload:", JSON.stringify(payload).slice(0, 200));
 
     const postId = String(payload?.post_id ?? payload?.record?.id ?? "");
+    /* The author's generated face — the same one the feed row uses. */
+    const authorId = String(payload?.author_id ?? payload?.record?.author_id ?? "") || null;
     const preview =
       typeof payload?.preview === "string" && payload.preview.trim()
         ? payload.preview.trim().slice(0, 120)
@@ -111,7 +119,7 @@ Deno.serve(async (request) => {
 
     const { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token,user_id")
+      .select("fcm_token,user_id,platform")
       .in("user_id", recipients);
 
     if (tokenError) {
@@ -134,23 +142,31 @@ Deno.serve(async (request) => {
     const deadTokens: string[] = [];
 
     await Promise.all(
-      tokens.map(async (row: { fcm_token: string; user_id: string }) => {
+      tokens.map(async (row: { fcm_token: string; user_id: string; platform?: string | null }) => {
+        const title = "A friend posted 📣";
         const outcome = await sendFcm(fcmToken, projectId, {
           token: row.fcm_token,
-          notification: { title: "A friend posted 📣", body: preview },
-          data: { type: "feed", postId, route: "/public-feed" },
-          android: {
-            priority: "high",
-            collapse_key: `feed-post-${postId}`,
-            notification: {
-              channel_id: "feed_chime_v1",
-              default_vibrate_timings: false,
-              vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
+          /* Data-only on Android: the author's face replaces the launcher mark
+             in the large-icon slot, which the system renderer never fills in. */
+          ...(isAndroid(row.platform) ? {} : { notification: { title, body: preview } }),
+          data: androidPushData({
+            route: "feed",
+            title,
+            body: preview,
+            image: authorId ? generatedAvatarUrl(authorId) : null,
+            extra: {
+              type: "feed",
+              postId,
+              route: "/public-feed",
+              ...(authorId ? { authorId } : {}),
             },
-          },
+          }),
+          ...(isAndroid(row.platform)
+            ? { android: androidDataOnlyNode({ collapseKey: `feed-post-${postId}` }) }
+            : {}),
           apns: {
             headers: { "apns-priority": "10" },
-            payload: { aps: { sound: "whisper_chime.wav" } },
+            payload: { aps: { alert: { title, body: preview }, sound: "whisper_chime.wav" } },
           },
         });
         if (outcome.ok) sent++;

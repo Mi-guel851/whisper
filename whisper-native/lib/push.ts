@@ -49,18 +49,35 @@ try {
 }
 
 /**
- * The incoming-call notification category — the Answer / Decline pair that
- * appears under a call banner.
+ * The notification categories — the button sets that appear under a banner.
  *
  * A call is the one notification where a tap is not enough: the user has to be
  * able to answer from the shade without unlocking, and the person calling has
- * five seconds of ringing to lose. The actions are registered here, once, at
- * module load; `categoryId: "call"` on the server's push payload is what binds
- * them to a message.
+ * five seconds of ringing to lose. A message is the second: WhatsApp-style
+ * Reply / Mark as read / Mute is what makes an inbox notification actionable
+ * without opening the app.
+ *
+ * THE BINDING IS `data.categoryId`. Android's builder reads the category from
+ * the *content*, and for a remote push that content is built from the FCM data
+ * bundle — `NotificationData.categoryId` is literally `data["categoryId"]`.
+ * The server therefore stamps `categoryId` on every Android alert, alongside
+ * the older `categoryIdentifier` key the Capacitor renderer was written
+ * against (`FCMMessagingService.java`). A payload that carries only
+ * `categoryIdentifier` renders with no buttons at all — which is exactly the
+ * bug these constants were reconciled for, so keep them equal to
+ * `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in
+ * `supabase/functions/_shared/pushPayload.ts`.
+ *
+ * Registration happens once, at module load, before any push can be handled;
+ * the identifiers are stable across releases so a category registered by an
+ * older build still binds.
  */
 export const CALL_CATEGORY_ID = "whisper-call";
 
 export const MESSAGE_CATEGORY_ID = "whisper-message";
+
+/** Both ids, for the guard that keeps the server's contract in step. */
+export const NOTIFICATION_CATEGORY_IDS = [MESSAGE_CATEGORY_ID, CALL_CATEGORY_ID] as const;
 export const MESSAGE_ACTIONS = {
   reply: "whisper-message-reply",
   read: "whisper-message-read",

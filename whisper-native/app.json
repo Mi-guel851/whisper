@@ -127,7 +127,8 @@
           }
         }
       ],
-      "./plugins/withWhisperAndroid"
+      "./plugins/withWhisperAndroid",
+    "./plugins/withWhisperNotifications"
     ],
     "extra": {
       "eas": {

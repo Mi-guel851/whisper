@@ -259,7 +259,7 @@ export async function POST(req: NextRequest) {
        */
       const { data: deviceTokens, error: tokenError } = await supabaseAdmin
         .from("device_tokens")
-        .select("fcm_token")
+        .select("fcm_token, platform")
         .eq("user_id", recipientId);
 
       if (tokenError) {
@@ -268,7 +268,7 @@ export async function POST(req: NextRequest) {
 
       if (deviceTokens && deviceTokens.length > 0) {
         await Promise.all(
-          deviceTokens.map(async ({ fcm_token: token }: { fcm_token: string }) => {
+          deviceTokens.map(async ({ fcm_token: token, platform }: { fcm_token: string; platform?: string | null }) => {
             try {
               const fcmRes = await fetch(
                 `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
@@ -281,10 +281,21 @@ export async function POST(req: NextRequest) {
                   body: JSON.stringify({
                     message: {
                       token,
-                      notification: {
-                        title: notificationTitle,
-                        body: notificationBody,
-                      },
+                      /* Android is data-only for the same reason the edge
+                         functions are: a system-drawn notification cannot carry
+                         action buttons, and its large icon is the launcher
+                         mark. This route has no sender id of its own, so the
+                         face is whatever `metadata.image` the caller passed —
+                         and the app draws the row, buttons included. iOS keeps
+                         its alert. */
+                      ...(String(platform ?? "").toLowerCase() === "android"
+                        ? {}
+                        : {
+                            notification: {
+                              title: notificationTitle,
+                              body: notificationBody,
+                            },
+                          }),
                       /*
                        * `type` and `route` are what FCMMessagingService switches
                        * on to pick a channel and build its `whisperapp://` deep
@@ -292,33 +303,56 @@ export async function POST(req: NextRequest) {
                        * the "default" channel — which is the channel with no
                        * vibration pattern — and opened the dashboard whatever it
                        * was about.
+                       *
+                       * `title`/`body`/`message`/`channelId`/`vibrate` are the
+                       * keys the two in-app renderers read when the OS is not
+                       * drawing the notification, and `categoryId` is what binds
+                       * the registered Reply / Mark as read / Mute buttons.
                        */
                       data: {
                         url: notificationUrl,
                         route: notificationUrl,
                         type: notificationType,
+                        title: notificationTitle,
+                        body: notificationBody,
+                        message: notificationBody,
+                        channelId: FCM_CHANNELS[notificationType] ?? "general_chime_v1",
+                        vibrate: "true",
+                        ...(notificationType === "message"
+                          ? { categoryId: "whisper-message", categoryIdentifier: "whisper-message" }
+                          : notificationType === "call"
+                          ? { categoryId: "whisper-call", categoryIdentifier: "whisper-call" }
+                          : {}),
                         ...(notificationConversationId
                           ? { conversationId: notificationConversationId }
                           : {}),
                       },
                       /*
-                       * High priority plus an explicit channel, matching
-                       * notify-on-notification. Android holds a normal-priority
-                       * message until the next maintenance window when the device
-                       * is dozing, which is exactly when a notification most needs
-                       * to arrive.
+                       * High priority, matching notify-on-notification. Android
+                       * holds a normal-priority message until the next
+                       * maintenance window when the device is dozing, which is
+                       * exactly when a notification most needs to arrive.
                        */
-                      android: {
-                        priority: "high",
-                        notification: {
-                          channel_id: FCM_CHANNELS[notificationType] ?? "default",
-                          default_vibrate_timings: false,
-                          vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
-                        },
-                      },
+                      ...(String(platform ?? "").toLowerCase() === "android"
+                        ? { android: { priority: "high" } }
+                        : {
+                            android: {
+                              priority: "high",
+                              notification: {
+                                channel_id: FCM_CHANNELS[notificationType] ?? "default",
+                                default_vibrate_timings: false,
+                                vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
+                              },
+                            },
+                          }),
                       apns: {
                         headers: { "apns-priority": "10" },
-                        payload: { aps: { sound: "default" } },
+                        payload: {
+                          aps: {
+                            alert: { title: notificationTitle, body: notificationBody },
+                            sound: "default",
+                          },
+                        },
                       },
                     },
                   }),

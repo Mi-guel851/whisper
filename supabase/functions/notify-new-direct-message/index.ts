@@ -1,4 +1,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  androidDataOnlyNode,
+  androidPushData,
+  anonymousName,
+  generatedAvatarUrl,
+  isAndroid,
+  MESSAGE_CATEGORY_ID,
+} from "../_shared/pushPayload.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -146,7 +154,7 @@ Deno.serve(async (req) => {
     // 3. Get FCM tokens
     const { data: tokens } = await supabase
       .from("device_tokens")
-      .select("fcm_token")
+      .select("fcm_token, platform")
       .eq("user_id", receiverId);
 
     if (!tokens || tokens.length === 0) {
@@ -163,19 +171,16 @@ Deno.serve(async (req) => {
 
     const { data: senderProfile } = await supabase.from("profiles")
       .select("anon_name").eq("id", senderId).maybeSingle();
-    const senderName = String(senderProfile?.anon_name || "New chat message");
-    // Raster avatar URL: Android FCM cannot use a per-sender SVG as its small
-    // status-bar icon. The generated face is the same one the chat UI uses.
-    let hash = 0x811c9dc5;
-    for (const char of String(senderId)) {
-      hash ^= char.charCodeAt(0);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    const styles = ["adventurer", "lorelei", "notionists", "open-peeps", "personas", "micah"];
-    const senderAvatar = `https://api.dicebear.com/9.x/${styles[(hash >>> 0) % styles.length]}/png?size=160&seed=${encodeURIComponent(senderId)}`;
+    /* The stored handle wins; the generated one is what the app falls back to
+       for a profile that has not been named yet, so the shade never says
+       "New chat message" where the chat says a name. */
+    const senderName = String(senderProfile?.anon_name || (senderId ? anonymousName(String(senderId)) : "Someone"));
+    /* The face the chat itself draws for this sender — one hash, one style
+       list, shared with the app through _shared/pushPayload. */
+    const senderAvatar = senderId ? generatedAvatarUrl(String(senderId)) : "";
     // 5. Send FCM push to all devices
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string }) =>
+      tokens.map((t: { fcm_token: string; platform?: string | null }) =>
         fetch(
           `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
           {
@@ -187,35 +192,56 @@ Deno.serve(async (req) => {
             body: JSON.stringify({
               message: {
                 token: t.fcm_token,
-                notification: {
-                  title: senderName,
-                  body,
-                },
-                data: {
-                  /* Was "direct_message", which FCMMessagingService matches
-                     against nothing — so every inbox push landed on the default
-                     channel and its tap opened the dashboard instead of the
-                     conversation. "message" is the value that switch expects. */
-                  type: "message",
-                  conversationId: String(conversationId ?? ""),
-                  messageId: String(message.id ?? ""),
-                  senderId: String(senderId ?? ""),
-                  senderAvatar,
-                  categoryIdentifier: "whisper-message",
-                },
-                android: {
-                  priority: "high",
-                  notification: {
-                    channel_id: "messages_chime_v1",
-                    tag: String(conversationId ?? ""),
-                    image: senderAvatar,
-                    default_vibrate_timings: false,
-                    vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
-                  },
-                },
+                /* Type first, then the branch: Android is delivered data-only
+                   so the app can draw the sender's face and the Reply / Mark as
+                   read / Mute buttons; iOS keeps its alert. `data` is the same
+                   for both, so a tap resolves identically either way. */
+                /* Was "direct_message", which FCMMessagingService matches
+                   against nothing — so every inbox push landed on the default
+                   channel and its tap opened the dashboard instead of the
+                   conversation. "message" is the value that switch expects. */
+                ...(isAndroid(t.platform)
+                  ? {
+                      data: androidPushData({
+                        route: "message",
+                        title: senderName,
+                        body,
+                        image: senderAvatar,
+                        tag: String(conversationId ?? ""),
+                        extra: {
+                          conversationId: String(conversationId ?? ""),
+                          messageId: String(message.id ?? ""),
+                          senderId: String(senderId ?? ""),
+                        },
+                      }),
+                      android: androidDataOnlyNode({
+                        collapseKey: `message-${conversationId ?? message.id}`,
+                      }),
+                    }
+                  : {
+                      notification: { title: senderName, body },
+                      data: androidPushData({
+                        route: "message",
+                        title: senderName,
+                        body,
+                        image: senderAvatar,
+                        tag: String(conversationId ?? ""),
+                        extra: {
+                          conversationId: String(conversationId ?? ""),
+                          messageId: String(message.id ?? ""),
+                          senderId: String(senderId ?? ""),
+                        },
+                      }),
+                    }),
                 apns: {
                   headers: { "apns-priority": "10" },
-                  payload: { aps: { sound: "whisper_chime.wav", category: "whisper-message" } },
+                  payload: {
+                    aps: {
+                      alert: { title: senderName, body },
+                      sound: "whisper_chime.wav",
+                      category: MESSAGE_CATEGORY_ID,
+                    },
+                  },
                 },
               },
             }),

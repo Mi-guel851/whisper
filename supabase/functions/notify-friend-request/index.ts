@@ -1,4 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  androidDataOnlyNode,
+  androidPushData,
+  generatedAvatarUrl,
+  isAndroid,
+} from "../_shared/pushPayload.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -114,14 +120,17 @@ Deno.serve(async (req) => {
     let title: string;
     let body: string;
 
+    let actorId = "";
     if (type === "INSERT") {
       // New Friend Request
       receiverId = event.receiver_id;
+      actorId = String(event.sender_id ?? "");
       title = "New Friend Request 🤝";
       body = "Someone wants to connect with you on Whisper!";
     } else if (type === "UPDATE" && event.status === "accepted") {
-      // Accepted Friend Request (Notify the sender)
+      // Accepted Friend Request (Notify the sender — the face is the accepter)
       receiverId = event.sender_id;
+      actorId = String(event.receiver_id ?? "");
       title = "Request Accepted! ✨";
       body = "You are now friends with an anonymous user.";
     } else {
@@ -144,7 +153,7 @@ Deno.serve(async (req) => {
     // Get tokens
     const { data: tokens } = await supabase
       .from("device_tokens")
-      .select("fcm_token")
+      .select("fcm_token, platform")
       .eq("user_id", receiverId);
 
     if (!tokens || tokens.length === 0) {
@@ -154,7 +163,7 @@ Deno.serve(async (req) => {
     const accessToken = await getAccessToken();
 
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string }) =>
+      tokens.map((t: { fcm_token: string; platform?: string | null }) =>
         fetch(
           `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
           {
@@ -166,25 +175,27 @@ Deno.serve(async (req) => {
             body: JSON.stringify({
               message: {
                 token: t.fcm_token,
-                notification: {
+                /* Data-only on Android so the row carries the face of the
+                   person behind the request, and so the Accept / Decline pair
+                   stays attached to it. iOS keeps its alert. */
+                ...(isAndroid(t.platform) ? {} : { notification: { title, body } }),
+                data: androidPushData({
+                  route: "friend_request",
                   title,
                   body,
-                },
-                data: {
-                  type: "friend_request",
-                  requestId: String(event.id ?? ""),
-                },
-                android: {
-                  priority: "high",
-                  notification: {
-                    channel_id: "friend_requests_chime_v1",
-                    default_vibrate_timings: false,
-                    vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
+                  image: actorId ? generatedAvatarUrl(actorId) : null,
+                  extra: {
+                    type: "friend_request",
+                    requestId: String(event.id ?? ""),
+                    ...(actorId ? { senderId: actorId } : {}),
                   },
-                },
+                }),
+                ...(isAndroid(t.platform)
+                  ? { android: androidDataOnlyNode({ collapseKey: `friend_request-${event.id ?? ""}` }) }
+                  : {}),
                 apns: {
                   headers: { "apns-priority": "10" },
-                  payload: { aps: { sound: "whisper_chime.wav" } },
+                  payload: { aps: { alert: { title, body }, sound: "whisper_chime.wav" } },
                 },
               },
             }),
