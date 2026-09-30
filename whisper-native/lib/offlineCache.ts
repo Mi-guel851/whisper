@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { guardJsonSafety } from "./cacheIds";
 import { isOnline, isTransportError, reportReachable, reportUnreachable } from "./net";
 
 /**
@@ -90,12 +91,22 @@ export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
   return task;
 }
 
-/** Writes one entry. Fire-and-forget from the caller's point of view. */
+/**
+ * Writes one entry. Fire-and-forget from the caller's point of view.
+ *
+ * The replacer is load-bearing, not decoration: `JSON.stringify` writes `{}`
+ * for a `Set`/`Map` and says nothing, which is how a cached id collection once
+ * came back as `{}` and crashed the friends screen on the next launch. It names
+ * the offending key the first time it sees one — see `lib/cacheIds.ts`.
+ */
 export async function writeCache<T>(key: string, data: T): Promise<void> {
   const at = Date.now();
   memory.set(key, { data, at, age: 0 });
   try {
-    await AsyncStorage.setItem(storageKey(key), JSON.stringify({ v: VERSION, at, data } satisfies Envelope<T>));
+    await AsyncStorage.setItem(
+      storageKey(key),
+      JSON.stringify({ v: VERSION, at, data } satisfies Envelope<T>, guardJsonSafety(key))
+    );
   } catch (error) {
     // A full disk is not a reason to fail the screen that just succeeded.
     console.warn("[cache] write failed:", key, error);
