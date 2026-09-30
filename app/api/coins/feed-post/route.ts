@@ -186,24 +186,31 @@ export async function POST(req: NextRequest) {
      */
     const requestedViewOnce =
       body?.isViewOnce === true ? true : body?.isViewOnce === false ? false : null;
-    const rawImagePaths = Array.isArray(body?.imagePaths) ? body.imagePaths : null;
-    const rawImagePreviews = Array.isArray(body?.imagePreviews) ? body.imagePreviews : null;
+    /* `body` is `any` (it comes straight from `req.json()`), and TypeScript does
+       not narrow through an optional chain: `Array.isArray(body?.imagePaths)`
+       leaves the consequent as `any`, so `imagePaths` was `any` too and every
+       callback below it lost its parameter type — six implicit-`any` errors that
+       fail `next build` (and with it the Vercel deploy). Reading the fields into
+       `unknown` first lets `Array.isArray` narrow properly; the explicit
+       `string[]` annotations then hold the type all the way down. */
+    const rawImagePaths: unknown = body?.imagePaths;
+    const rawImagePreviews: unknown = body?.imagePreviews;
     const legacyImagePath = typeof body?.imagePath === "string" && body.imagePath ? body.imagePath : null;
     const legacyImagePreview = typeof body?.imagePreview === "string" && body.imagePreview ? body.imagePreview : null;
 
-    const imagePaths = rawImagePaths
-      ? rawImagePaths.filter((path: unknown): path is string => typeof path === "string" && Boolean(path.trim()))
+    const imagePaths: string[] = Array.isArray(rawImagePaths)
+      ? rawImagePaths.filter((path): path is string => typeof path === "string" && Boolean(path.trim()))
       : legacyImagePath ? [legacyImagePath] : [];
-    const imagePreviews = rawImagePreviews
-      ? rawImagePreviews.filter((preview: unknown): preview is string => typeof preview === "string" && Boolean(preview.trim()))
+    const imagePreviews: string[] = Array.isArray(rawImagePreviews)
+      ? rawImagePreviews.filter((preview): preview is string => typeof preview === "string" && Boolean(preview.trim()))
       : legacyImagePreview ? [legacyImagePreview] : [];
     const imagePath = imagePaths[0] ?? null;
     const imagePreview = imagePreviews[0] ?? null;
 
-    if (rawImagePaths && rawImagePaths.some((path: unknown) => typeof path !== "string" || !path.trim())) {
+    if (Array.isArray(rawImagePaths) && rawImagePaths.some((path: unknown) => typeof path !== "string" || !path.trim())) {
       return NextResponse.json({ error: "One of those photos couldn't be prepared." }, { status: 400 });
     }
-    if (rawImagePreviews && rawImagePreviews.some((preview: unknown) => typeof preview !== "string" || !preview.trim())) {
+    if (Array.isArray(rawImagePreviews) && rawImagePreviews.some((preview: unknown) => typeof preview !== "string" || !preview.trim())) {
       return NextResponse.json({ error: "One of those photo previews couldn't be prepared." }, { status: 400 });
     }
     if (imagePaths.length > MAX_FEED_PHOTOS) {

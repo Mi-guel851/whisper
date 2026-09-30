@@ -1470,7 +1470,17 @@ export default function PublicFeedPage() {
         topic: draft.topic,
         has_image: draftImages.length > 0,
         image_preview: draftImages[0]?.preview ?? null,
-        ...(draftImages.length > 1 ? { additional_image_previews: draftImages.slice(1).map((image) => image.preview) } : {}),
+        ...(draftImages.length > 1
+          ? {
+              /* The guard above already refused any draft whose preview failed to
+                 encode, so the filter only makes the `string | null` preview type
+                 line up with `additional_image_previews: string[]`. */
+              additional_image_previews: draftImages
+                .slice(1)
+                .map((image) => image.preview)
+                .filter((preview): preview is string => typeof preview === "string"),
+            }
+          : {}),
         /* What the server is about to store, so the row the author sees is the
            row that lands: an ordinary photo draws its public picture right away
            instead of a locked chip that would only correct itself later. The
