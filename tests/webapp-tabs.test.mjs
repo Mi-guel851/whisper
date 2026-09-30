@@ -148,7 +148,9 @@ for (const copy of [
   "Your world, expanded.",
   "Search people, topics, games…",
   "Whisper Games",
-  "Connect, chat and discover new people.",
+  /* Written as the entity the JSX source carries, because this guard reads the
+     raw file: the card is one line tall, so the copy was shortened to fit. */
+  "Connect, chat &amp; meet new friends.",
   "Play, have fun and win rewards.",
   "Contact support",
   "Help center",
