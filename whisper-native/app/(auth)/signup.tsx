@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { ROUTES } from "@/constants/routes";
 import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -109,11 +110,11 @@ export default function Signup() {
 
               <Text style={styles.terms}>
                 By continuing you agree to Whisper's{" "}
-                <Text style={styles.link} onPress={() => router.push("/privacy")}>
+                <Text style={styles.link} onPress={() => router.push(ROUTES.PRIVACY)}>
                   Privacy Policy
                 </Text>{" "}
                 and{" "}
-                <Text style={styles.link} onPress={() => router.push("/terms")}>
+                <Text style={styles.link} onPress={() => router.push(ROUTES.TOS)}>
                   Terms
                 </Text>
                 .
@@ -122,7 +123,7 @@ export default function Signup() {
           </EdgeGlow>
         </Animated.View>
 
-        <Pressable onPress={() => router.replace("/login")} style={styles.switchRow} hitSlop={10}>
+        <Pressable onPress={() => router.replace(ROUTES.LOGIN)} style={styles.switchRow} hitSlop={10}>
           <Text style={styles.switchText}>Already have an account? </Text>
           <Text style={styles.switchLink}>Login</Text>
         </Pressable>

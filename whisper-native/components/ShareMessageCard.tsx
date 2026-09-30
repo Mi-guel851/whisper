@@ -21,9 +21,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { SOCIAL_LABELS, SocialChip } from "@/components/SocialIcon";
-import { popupScrim } from "@/lib/blur";
 import { POPUP_CLOSE_MS, POPUP_OPEN_MS } from "@/lib/popupAnim";
 import { fetchProfile, whisperLink } from "@/lib/profile";
+import { shareLayout } from "@/lib/shareLayout";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -102,11 +102,10 @@ export default function ShareMessageCard({
      native equivalent, while the width cap preserves the comfortable desktop and
      tablet size. */
   const fixedControlsHeight = imageUrl ? 232 : 170;
-  const heightLimitedWidth = Math.max(
-    220,
-    Math.floor(((height - insets.top - insets.bottom - 42 - fixedControlsHeight) * STORY_WIDTH) / STORY_HEIGHT)
+  const { frameWidth, iconSize } = shareLayout(
+    width,
+    height - insets.top - insets.bottom - 42 - fixedControlsHeight
   );
-  const frameWidth = Math.min(Math.max(width - 76, 220), 340, heightLimitedWidth);
   const frameHeight = Math.round((frameWidth * STORY_HEIGHT) / STORY_WIDTH);
   const shareHeadline = shareText || prompt;
   const destination = shareUrl || resolvedUrl;
@@ -336,8 +335,8 @@ export default function ShareMessageCard({
                     accessibilityRole="button"
                     accessibilityLabel={`Share to ${platform.label}`}
                   >
-                    <SocialChip platform={platform.id} size={48} radius={24} iconSize={22} />
-                    <Text style={styles.platformLabel} numberOfLines={1}>{platform.label}</Text>
+                    <SocialChip platform={platform.id} size={iconSize} radius={iconSize / 2} iconSize={Math.round(iconSize * 0.46)} />
+                    <Text style={styles.platformLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>{platform.label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -405,9 +404,6 @@ function ShareFrame({
   const [imageRatio, setImageRatio] = useState<number | null>(null);
   const scale = layoutWidth / STORY_WIDTH;
   const u = (value: number) => value * scale;
-  const bodyBackground: [string, string, string] = dark
-    ? ["#292039", "#211a2e", "#1a1025"]
-    : ["#ffffff", "#f8f9fd", "#f1f3fa"];
   const baseMessageFontSize = message.length <= 40 ? 70 : message.length <= 80 ? 58 : message.length <= 140 ? 47 : message.length <= 220 ? 39 : message.length <= 400 ? 31 : 26;
   const messageFontSize = imageUrl ? Math.round(baseMessageFontSize * 0.78) : baseMessageFontSize;
   const promptFontSize = prompt.length > 64 ? 36 : prompt.length > 42 ? 41 : 46;
@@ -472,12 +468,10 @@ function ShareFrame({
               {prompt}
             </Text>
           </LinearGradient>
-          <LinearGradient
-            colors={bodyBackground}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+          <View
             style={[
               styles.messageHalf,
+              { backgroundColor: dark ? "#1a1025" : "#ffffff" },
               {
                 minHeight: u(330),
                 gap: u(38),
@@ -525,7 +519,7 @@ function ShareFrame({
                 accessibilityLabel="Anonymous attachment"
               />
             ) : null}
-          </LinearGradient>
+          </View>
         </View>
         {exportMode ? <View style={styles.exportSpacerBottom} /> : null}
       </View>
@@ -573,7 +567,7 @@ function ShareFrame({
 const makeStyles = () =>
   StyleSheet.create({
     modalRoot: { flex: 1 },
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.65)" },
     scrimGlow: { position: "absolute", top: -110, left: -80, width: 330, height: 330, borderRadius: 180, backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.26)" : "rgba(109,63,224,0.12)" },
     modalColumn: { flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", paddingHorizontal: 16 },
     closeRow: { height: 42, alignItems: "flex-end", justifyContent: "center" },
@@ -589,9 +583,9 @@ const makeStyles = () =>
     },
     modalContent: { alignItems: "center", padding: 12, paddingBottom: 16 },
     previewFrame: { overflow: "hidden", borderRadius: 25 },
-    platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 10, marginTop: 15 },
-    platformButton: { width: 60, alignItems: "center", gap: 6 },
-    platformPressed: { opacity: 0.82 },
+    platformRow: { alignSelf: "stretch", width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 0, marginTop: 15, paddingVertical: 16, backgroundColor: GLASS.tint === "dark" ? "#0a0814" : "#ffffff", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
+    platformButton: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 6, minHeight: 62 },
+    platformPressed: { opacity: 0.85 },
     /* Web chip labels sit on the dark share chrome; mirror that on dark glass,
        and keep the same weight on light glass where pure white would vanish. */
     platformLabel: {
@@ -600,9 +594,10 @@ const makeStyles = () =>
       fontWeight: "700",
       textAlign: "center",
       width: "100%",
+      paddingHorizontal: 1,
     },
-    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-    downloadText: { color: COLORS.text, fontSize: 14, fontWeight: "900" },
+    downloadButton: { width: "100%", minHeight: 52, marginTop: 14, borderRadius: RADIUS.lg, backgroundColor: GLASS.tint === "dark" ? "#1f1535" : "#ffffff", borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    downloadText: { color: GLASS.tint === "dark" ? "#ffffff" : COLORS.text, fontSize: 14, fontWeight: "900" },
     photoButton: { width: "100%", minHeight: 52, marginTop: 10, borderRadius: RADIUS.lg, backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.buttonSecondary.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     photoText: { color: COLORS.cyan, fontSize: 14, fontWeight: "900" },
     status: { color: COLORS.muted, fontSize: 11.5, textAlign: "center", lineHeight: 16, marginTop: 10 },
@@ -610,14 +605,14 @@ const makeStyles = () =>
     captureHost: { position: "absolute", left: -10000, top: 0, width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     captureFrame: { width: STORY_PREVIEW_WIDTH, height: Math.round((STORY_PREVIEW_WIDTH * STORY_HEIGHT) / STORY_WIDTH) },
     storyFrame: { width: "100%", height: "100%", overflow: "hidden" },
-    storyPreview: { backgroundColor: "transparent" },
+    storyPreview: { backgroundColor: GLASS.tint === "dark" ? "#1a1025" : "#ffffff" },
     storyExport: { backgroundColor: "#050507" },
     storyContent: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" },
     storyContentPreview: { justifyContent: "center" },
     storyContentExport: { justifyContent: "flex-start", paddingTop: 0, paddingBottom: 0 },
     exportSpacerTop: { flex: 1, minHeight: 0 },
     exportSpacerBottom: { flex: 2.4, minHeight: 0 },
-    messageCard: { width: "100%", overflow: "hidden", borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+    messageCard: { width: "100%", overflow: "hidden", backgroundColor: GLASS.tint === "dark" ? "#1a1025" : "#ffffff", borderRadius: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
     promptBand: { minHeight: 64, paddingHorizontal: 15, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
     promptText: { color: "#ffffff", lineHeight: 14, fontWeight: "900", textAlign: "center" },
     messageHalf: { minHeight: 86, paddingHorizontal: 15, paddingVertical: 16, alignItems: "center", justifyContent: "center", gap: 10 },

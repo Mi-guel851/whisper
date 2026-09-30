@@ -143,14 +143,14 @@ Deno.serve(async (request) => {
             priority: "high",
             collapse_key: `feed-post-${postId}`,
             notification: {
-              channel_id: "feed",
+              channel_id: "feed_chime_v1",
               default_vibrate_timings: false,
               vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
             },
           },
           apns: {
             headers: { "apns-priority": "10" },
-            payload: { aps: { sound: "default" } },
+            payload: { aps: { sound: "whisper_chime.wav" } },
           },
         });
         if (outcome.ok) sent++;

@@ -1,8 +1,11 @@
 import type { Session, User } from "@supabase/supabase-js";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { registerForPushNotifications } from "./push";
 import { supabase } from "./supabase";
+import { activityKey, isInactive } from "./sessionActivity";
 
 /**
  * Who is signed in.
@@ -54,33 +57,86 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-
-    void supabase.auth.getSession().then(({ data }) => {
-      if (cancelled) return;
-      setSession(data.session ?? null);
-      setLoading(false);
-    });
-
+    let initializing = true;
     const { data: subscription } = supabase.auth.onAuthStateChange((event, next) => {
-      if (cancelled) return;
-
-      if (event === "TOKEN_REFRESHED" && next?.user?.id === session?.user?.id) {
-        /* A new string for the same user. Not a state change. */
-        return;
-      }
-
+      if (cancelled || initializing || event === "TOKEN_REFRESHED") return;
       setSession(next ?? null);
       setLoading(false);
+      if (event === "SIGNED_IN" && next?.user?.id) {
+        void AsyncStorage.setItem(activityKey(next.user.id), String(Date.now())).catch((error) =>
+          console.warn("[session] could not save activity", error)
+        );
+      }
     });
+
+    void (async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) console.warn("[session] could not restore session", error);
+        const restored = data.session;
+        if (restored?.user?.id) {
+          const key = activityKey(restored.user.id);
+          const previous = await AsyncStorage.getItem(key);
+          if (isInactive(previous)) {
+            await supabase.auth.signOut({ scope: "local" });
+            if (!cancelled) setSession(null);
+          } else {
+            await AsyncStorage.setItem(key, String(Date.now()));
+            if (!cancelled) setSession(restored);
+          }
+        } else if (!cancelled) setSession(null);
+      } catch (error) {
+        // Storage/network failures are not evidence of three weeks of inactivity.
+        console.warn("[session] session restoration failed", error);
+      } finally {
+        initializing = false;
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
     return () => {
       cancelled = true;
       subscription.subscription.unsubscribe();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const userId = session?.user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let disposed = false;
+    const updateActivity = async () => {
+      if (AppState.currentState !== "active") return;
+      try {
+        const key = activityKey(userId);
+        const previous = await AsyncStorage.getItem(key);
+        if (disposed) return;
+        if (isInactive(previous)) {
+          await supabase.auth.signOut({ scope: "local" });
+          if (!disposed) setSession(null);
+          return;
+        }
+        await AsyncStorage.setItem(key, String(Date.now()));
+      } catch (error) {
+        // Never sign out because local storage or a network request failed.
+        console.warn("[session] activity tracking unavailable", error);
+      }
+    };
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void updateActivity();
+      else if (state === "background") {
+        void AsyncStorage.setItem(activityKey(userId), String(Date.now())).catch((error) =>
+          console.warn("[session] could not save background activity", error)
+        );
+      }
+    });
+    const heartbeat = setInterval(() => void updateActivity(), 60 * 60 * 1000);
+    return () => {
+      disposed = true;
+      listener.remove();
+      clearInterval(heartbeat);
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) {
@@ -102,8 +158,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
        has forgotten it, and a failed network call must not trap somebody in an
        account they asked to leave. */
     await supabase.auth.signOut({ scope: "local" });
+    if (userId) await AsyncStorage.removeItem(activityKey(userId));
     setSession(null);
-  }, []);
+  }, [userId]);
 
   const refreshPush = useCallback(async () => {
     if (!userId) return;

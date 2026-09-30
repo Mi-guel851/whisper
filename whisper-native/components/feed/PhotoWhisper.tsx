@@ -7,6 +7,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedImageState } from "@/lib/feedState";
 import { Spinner } from "@/components/Spinner";
+import { useProtectedImage } from "@/lib/useProtectedImage";
 
 /**
  * A photo whisper.
@@ -70,6 +71,7 @@ export function PhotoWhisper({
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlay.value }));
 
   const showPhoto = !isOrdinary && state === "spent" && Boolean(openUri);
+  const protection = useProtectedImage(!isOrdinary && (state === "loading" || showPhoto));
 
   /* Ordinary photos are inert on purpose: there is nothing to claim, so nothing
      to tap for. The row itself still opens the thread. */
@@ -103,7 +105,7 @@ export function PhotoWhisper({
         <Image source={{ uri: preview }} style={styles.preview} contentFit="cover" blurRadius={4} />
       ) : null}
 
-      {showPhoto && (
+      {showPhoto && protection.ready && (
         <Image source={{ uri: openUri! }} style={[styles.preview, StyleSheet.absoluteFill]} contentFit="contain" />
       )}
 
@@ -120,10 +122,10 @@ export function PhotoWhisper({
         </View>
       )}
 
-      {state === "spent" && !openUri && (
+      {state === "spent" && (!openUri || !protection.ready) && (
         <View style={styles.spentBadge}>
           <Ionicons name="eye-off-outline" size={13} color={COLORS.muted} />
-          <Text style={styles.spentText}>Viewed</Text>
+          <Text style={styles.spentText}>{openUri && protection.error ? "Cannot protect photo" : openUri ? "Securing photo…" : "Viewed"}</Text>
         </View>
       )}
 

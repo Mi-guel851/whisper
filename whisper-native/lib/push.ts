@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 import { MISSING_FUNCTION_CODES } from "./coins";
 import { supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
+import type { MessageNotificationAction } from "./messageNotificationActions";
 
 /**
  * Push notifications (FCM on Android, APNs on iOS).
@@ -59,6 +60,31 @@ try {
  */
 export const CALL_CATEGORY_ID = "whisper-call";
 
+export const MESSAGE_CATEGORY_ID = "whisper-message";
+export const MESSAGE_ACTIONS = {
+  reply: "whisper-message-reply",
+  read: "whisper-message-read",
+  mute: "whisper-message-mute",
+} as const;
+
+void Notifications.setNotificationCategoryAsync(MESSAGE_CATEGORY_ID, [
+  {
+    identifier: MESSAGE_ACTIONS.reply,
+    buttonTitle: "Reply",
+    textInput: { submitButtonTitle: "Send", placeholder: "Write a reply" },
+    options: { opensAppToForeground: true },
+  },
+  { identifier: MESSAGE_ACTIONS.read, buttonTitle: "Mark as read", options: { opensAppToForeground: true } },
+  { identifier: MESSAGE_ACTIONS.mute, buttonTitle: "Mute 8h", options: { opensAppToForeground: true } },
+]).catch((error) => console.warn("[push] message category unavailable:", error));
+
+export function messageActionFromResponse(response: Notifications.NotificationResponse): MessageNotificationAction | null {
+  if (response.actionIdentifier === MESSAGE_ACTIONS.reply) return "reply";
+  if (response.actionIdentifier === MESSAGE_ACTIONS.read) return "read";
+  if (response.actionIdentifier === MESSAGE_ACTIONS.mute) return "mute";
+  return null;
+}
+
 export type CallAction = "accept" | "decline";
 
 /** The action identifiers, exported so the tap handler and tests agree. */
@@ -77,15 +103,17 @@ try {
     {
       identifier: CALL_ACTIONS.decline,
       buttonTitle: "Decline",
-      options: { opensAppToForeground: false, isDestructive: true },
+      options: { opensAppToForeground: true, isDestructive: true },
     },
-  ]);
+  ]).catch((error) => console.warn("[push] call category unavailable:", error));
 } catch (error) {
   console.warn("[push] call category unavailable:", error);
 }
 
 export type PushRouteHint = {
   conversationId?: string;
+  messageId?: string;
+  notificationId?: string;
   postId?: string;
   type?: string;
   route?: string;
@@ -131,13 +159,13 @@ export async function registerForPushNotifications(userId: string): Promise<stri
          Channel ids intentionally mirror the web/API and edge-function senders:
          a user can then mute feeds without muting calls or messages. */
       const channels = [
-        { id: "default", name: "General", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "whispers", name: "Whispers", importance: Notifications.AndroidImportance.HIGH },
-        { id: "messages", name: "Messages", importance: Notifications.AndroidImportance.HIGH },
-        { id: "friend_requests", name: "Friend requests", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "feed", name: "Feed activity", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "coins", name: "Coin activity", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "calls", name: "Calls", importance: Notifications.AndroidImportance.MAX },
+        { id: "general_chime_v1", name: "General", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "whispers_chime_v1", name: "Whispers", importance: Notifications.AndroidImportance.HIGH },
+        { id: "messages_chime_v1", name: "Messages", importance: Notifications.AndroidImportance.HIGH },
+        { id: "friend_requests_chime_v1", name: "Friend requests", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "feed_chime_v1", name: "Feed activity", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "coins_chime_v1", name: "Coin activity", importance: Notifications.AndroidImportance.DEFAULT },
+        { id: "calls_chime_v1", name: "Calls", importance: Notifications.AndroidImportance.MAX },
       ] as const;
 
       await Promise.all(
@@ -146,7 +174,7 @@ export async function registerForPushNotifications(userId: string): Promise<stri
             name,
             importance,
             vibrationPattern: [0, 250, 250, 250],
-            sound: "default",
+            sound: "whisper_chime.wav",
             lightColor: COLORS.cyan,
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
           })
@@ -238,6 +266,8 @@ export function routeHintFromNotification(notification: Notifications.Notificati
       : typeof data.conversation_id === "string"
         ? data.conversation_id
         : undefined,
+    messageId: typeof data.messageId === "string" ? data.messageId : typeof data.message_id === "string" ? data.message_id : undefined,
+    notificationId: typeof data.notificationId === "string" ? data.notificationId : undefined,
     postId: typeof data.postId === "string"
       ? data.postId
       : typeof data.post_id === "string"
@@ -276,21 +306,26 @@ export function routeHintFromNotification(notification: Notifications.Notificati
  * runs, so the listener alone would miss it and the user would land on the feed
  * having just tapped an alert about a chat.
  */
+const handledResponses = new Set<string>();
+
 export function handleNotificationResponse(
-  handler: (hint: PushRouteHint, action: CallAction | null) => void
+  handler: (hint: PushRouteHint, action: CallAction | null, messageAction: MessageNotificationAction | null, userText?: string) => void
 ): () => void {
+  const deliver = (response: Notifications.NotificationResponse) => {
+    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
+        !callActionFromResponse(response) && !messageActionFromResponse(response)) return;
+    const key = `${response.notification.request.identifier}:${response.actionIdentifier}:${response.userText ?? ""}`;
+    if (handledResponses.has(key)) return;
+    handledResponses.add(key);
+    if (handledResponses.size > 200) handledResponses.clear();
+    handler(routeHintFromNotification(response.notification), callActionFromResponse(response), messageActionFromResponse(response), response.userText);
+    void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+  };
   try {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      /* A dismissed banner is not an interaction — do not route on it. */
-      if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER || callActionFromResponse(response)) {
-        handler(routeHintFromNotification(response.notification), callActionFromResponse(response));
-      }
-    });
-
+    const subscription = Notifications.addNotificationResponseReceivedListener(deliver);
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) handler(routeHintFromNotification(response.notification), callActionFromResponse(response));
-    });
-
+      if (response) deliver(response);
+    }).catch((error) => console.warn("[push] cold-start response unavailable:", error));
     return () => subscription.remove();
   } catch (error) {
     console.warn("Notifications not available in Expo Go:", error);

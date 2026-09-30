@@ -1,5 +1,6 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import { ROUTES } from "@/constants/routes";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -35,7 +36,7 @@ export default function Banned() {
 
   /* A signed-out visitor has no ban to show — the web replaces onto "/". */
   useEffect(() => {
-    if (!checking && !session) router.replace("/(auth)/onboarding");
+    if (!checking && !session) router.replace(ROUTES.ONBOARDING);
   }, [checking, session]);
 
   const support = () => {
@@ -68,7 +69,7 @@ export default function Banned() {
               label="Back to Whisper"
               icon="arrow-forward"
               fullWidth
-              onPress={() => router.replace("/(tabs)/feed")}
+              onPress={() => router.replace(ROUTES.HOME)}
               style={styles.button}
             />
             <Pressable onPress={() => recheck()} accessibilityRole="button" hitSlop={6}>
@@ -107,7 +108,7 @@ export default function Banned() {
               onPress={support}
               style={styles.button}
             />
-            <Pressable onPress={() => router.push("/guidelines")} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={() => router.push(ROUTES.GUIDELINES)} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.guidelinesLink}>View Community Guidelines</Text>
             </Pressable>
             <Pressable

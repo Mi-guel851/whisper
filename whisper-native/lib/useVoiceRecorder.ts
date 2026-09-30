@@ -100,6 +100,7 @@ export function useVoiceRecorder(): Recorder {
   const [error, setError] = useState<string | null>(null);
 
   const recordingRef = useRef<Audio.Recording | null>(null);
+  const pendingStartRef = useRef<Promise<void> | null>(null);
   const peaksRef = useRef<number[]>([]);
   const durationRef = useRef(0);
   const completedRef = useRef<VoiceRecording | null>(null);
@@ -131,7 +132,7 @@ export function useVoiceRecorder(): Recorder {
     }
   }, []);
 
-  const start = useCallback(async () => {
+  const beginRecording = useCallback(async () => {
     if (recordingRef.current) return;
 
     setError(null);
@@ -176,7 +177,20 @@ export function useVoiceRecorder(): Recorder {
     }
   }, [onStatus]);
 
+  const start = useCallback((): Promise<void> => {
+    if (pendingStartRef.current) return pendingStartRef.current;
+    const pending = beginRecording();
+    pendingStartRef.current = pending;
+    void pending.finally(() => {
+      if (pendingStartRef.current === pending) pendingStartRef.current = null;
+    });
+    return pending;
+  }, [beginRecording]);
+
   const stop = useCallback(async (): Promise<VoiceRecording | null> => {
+    // A very short press may release before permission/audio setup completes.
+    // Wait for startup instead of leaving the microphone recording in the background.
+    if (pendingStartRef.current) await pendingStartRef.current;
     const recording = recordingRef.current;
     if (!recording) return null;
 

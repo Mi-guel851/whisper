@@ -44,6 +44,7 @@
     "expo-media-library": "~17.1.7",
     "expo-notifications": "^0.31.5",
     "expo-router": "~5.1.11",
+    "expo-screen-capture": "~7.2.0",
     "expo-sharing": "~13.1.5",
     "expo-splash-screen": "^0.30.10",
     "expo-status-bar": "~2.2.3",

@@ -1400,7 +1400,9 @@ export default function ConversationScreen() {
           )
         );
       } else {
-        setClaimedPhotos((current) => ({ ...current, [message.id]: result.uri }));
+        /* The claim is spent immediately: open its protected viewer, never
+           leave one-look bytes visible in the transcript after closing. */
+        setPhotoViewer({ uri: result.uri, caption: message.content });
         setMessages((current) =>
           current.map((row) =>
             row.id === message.id ? { ...row, image_viewed_at: new Date().toISOString() } : row
@@ -1614,12 +1616,13 @@ export default function ConversationScreen() {
     const previous = prevRowCountRef.current;
     prevRowCountRef.current = rows.length;
 
-    /* First paint: land at the latest message, WhatsApp-style. The unread
-       divider still renders in the transcript; it just no longer steals the
-       opening scroll position and leaves a gap under the newest bubble. */
+    /* Open at the first unread message when there is one; otherwise the latest. */
     if (!initialScrollDoneRef.current) {
       initialScrollDoneRef.current = true;
-      initialTargetRef.current = "end";
+      const unreadIndex = rows.findIndex((row) =>
+        row.kind === "unread" || (row.kind === "message" && row.message.sender_id !== userId && !row.message.read_at)
+      );
+      initialTargetRef.current = unreadIndex >= 0 ? unreadIndex : "end";
       initialPhaseUntilRef.current = Date.now() + 1200;
       /* No cleanup on purpose: a re-render inside the delay must not cancel
          the opening jump. */

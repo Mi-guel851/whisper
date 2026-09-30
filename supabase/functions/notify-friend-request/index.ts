@@ -177,14 +177,14 @@ Deno.serve(async (req) => {
                 android: {
                   priority: "high",
                   notification: {
-                    channel_id: "friend_requests",
+                    channel_id: "friend_requests_chime_v1",
                     default_vibrate_timings: false,
                     vibrate_timings: ["0s", "0.25s", "0.15s", "0.25s"],
                   },
                 },
                 apns: {
                   headers: { "apns-priority": "10" },
-                  payload: { aps: { sound: "default" } },
+                  payload: { aps: { sound: "whisper_chime.wav" } },
                 },
               },
             }),

@@ -3,15 +3,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { useAnimatedStyle, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
 import { useBadges } from "@/lib/badges";
+import { ROUTES, isAppRoute } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
-import { COLORS, GRADIENT_COLORS, useStyles, SPRINGS, GLASS } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
 
 /**
  * WHISPER NATIVE 3.0 — Solid full-bleed Tab Bar
@@ -26,7 +27,7 @@ export default function TabsLayout() {
   return (
     <BottomTabs
       initialRouteName="feed"
-      screenOptions={{ headerShown: false, animation: "shift", lazy: false }}
+      screenOptions={{ headerShown: false, animation: "none", lazy: false }}
       tabBar={(props) => <GlassTabBar {...props} />}
     >
        <BottomTabs.Screen name="feed" />
@@ -60,7 +61,7 @@ const ITEMS: {
   { name: "dms", label: "Inbox", iconOn: "chatbubble-ellipses", iconOff: "chatbubble-ellipses-outline" },
   { name: "notifications", label: "Whispers", iconOn: "notifications", iconOff: "notifications-outline", ghostWhenIdle: true, persistentDot: true },
   { name: "profile", label: "Profile", iconOn: "person", iconOff: "person-outline" },
-  { name: "coins", label: "Coins", iconOn: "diamond", iconOff: "diamond-outline", rootDestination: "/coins" },
+  { name: "coins", label: "Coins", iconOn: "diamond", iconOff: "diamond-outline", rootDestination: ROUTES.COINS },
 ];
 
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
@@ -71,7 +72,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
      bleed through the system-safe area or the bar itself. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = tint === "dark" ? COLORS.backgroundElevated : COLORS.surfaceSolid;
+  const barBackground = "#0a0814";
 
   const countFor = (name: string) => {
     if (name === "dms") return badges.unreadMessages;
@@ -100,10 +101,10 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               onPress={() => {
                 vibrate("tap");
                 if (item.rootDestination) {
-                  router.push(item.rootDestination as never);
+                  if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
                   return;
                 }
-                if (!route || focused) return;
+                if (!route || focused || !Object.values(ROUTES).includes(`/(tabs)/${route.name}` as never)) return;
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
                   navigation.navigate(route.name);
@@ -132,13 +133,13 @@ function TabButton({
 }) {
   const styles = useStyles(makeStyles);
   const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(focused ? 1.15 : 1, SPRINGS.bouncy) }],
+    opacity: withTiming(focused ? 1 : 0.85, { duration: 80 }),
   }));
 
 
   const indicatorStyle = useAnimatedStyle(() => ({
     opacity: withTiming(focused ? 1 : 0, { duration: 200 }),
-    transform: [{ scaleX: withSpring(focused ? 1 : 0, SPRINGS.snappy) }],
+
   }));
 
   return (
@@ -214,12 +215,12 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "space-around",
       borderTopWidth: 1,
-      borderTopColor: GLASS.border,
+      borderTopColor: "rgba(255,255,255,0.06)",
       elevation: 0,
       overflow: "hidden",
     },
     tab: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },
-    tabPressed: { opacity: 0.82 },
+    tabPressed: { opacity: 0.85 },
     tabInner: { alignItems: "center", gap: 2 },
     iconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
     iconMask: { width: 22, height: 22 },

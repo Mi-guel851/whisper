@@ -182,7 +182,6 @@ export function FeedCard({
               {official ? "Whisper" : name}
             </Text>
             {official ? <OfficialBadge size="sm" /> : null}
-            {official ? <VerifiedBadge size={15} official /> : null}
             {verified ? <VerifiedBadge size={15} /> : null}
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
             <Text style={styles.dot}>·</Text>
@@ -207,7 +206,7 @@ export function FeedCard({
             )}
           </View>
 
-          <Text style={styles.body}>{post.body}</Text>
+          <Text style={styles.body} onPress={onOpenThreadScreen} accessibilityRole={onOpenThreadScreen ? "button" : undefined}>{post.body}</Text>
 
           {/* SEND STATE — the web row's own strip, in the same place and with
               the same words. A clock while the request is in flight, and a real
