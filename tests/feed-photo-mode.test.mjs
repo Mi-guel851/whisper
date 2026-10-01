@@ -219,10 +219,22 @@ assert.match(resetAfterPost, /setViewOncePhoto\(false\)/, "and the next photo st
 
 assert.match(
   composer,
-  /\.\.\.\(photoModeOffered \? \{ isViewOnce: viewOncePhoto \} : \{\}\)/,
+  /\.\.\.\(photoModeOffered \? \{ isViewOnce: images\.length > 1 \? false : viewOncePhoto \} : \{\}\)/,
   "the request carries the choice only when the deployment said it can store it"
 );
-assert.match(composer, /\{photoModeOffered && \(/, "and the control is offered on the same condition");
+/* A gallery is ordinary by definition: with more than one photo the composer
+   sends `false` whatever the radio says — the same rule /api/coins/feed-post
+   applies to a body that arrives without a mode. */
+assert.match(
+  composer,
+  /isViewOnce: images\.length > 1 \? false : viewOncePhoto/,
+  "a multi-photo post is never sent as a view-once whisper"
+);
+assert.match(
+  composer,
+  /\{photoModeOffered && images\.length === 1 && \(/,
+  "and the two-kind control is offered on that condition, for a single photo"
+);
 
 /* The two named kinds, ordinary first and pre-selected. */
 const radioGroup = composer.slice(composer.indexOf("feed-composer-photomode\""), composer.indexOf("</div>", composer.indexOf("View once")));
@@ -251,8 +263,12 @@ assert.match(
   /\{viewOnce && \(\s*<p className="feed-photo-spent-note">/,
   "and is only said when a look was actually spent"
 );
-assert.match(feedPage, /setPhotoViewOnce\(false\);\s*setPhotoUrl\(ordinaryPhotoUrl\(postId\)\)/, "the feed marks an ordinary photo");
-assert.match(feedPage, /<FeedPhotoViewer src=\{photoUrl\} viewOnce=\{photoViewOnce\}/, "and passes the mode through");
+/* The address now carries the gallery index — `index` is 0 for a single photo,
+   which is the same URL this guard has always pinned. */
+assert.match(feedPage, /setPhotoViewOnce\(false\);\s*setPhotoUrl\(ordinaryPhotoUrl\(postId, index\)\)/, "the feed marks an ordinary photo");
+/* The gallery props sit between the two, so the pair is matched across
+   whitespace rather than as one line. */
+assert.match(feedPage, /<FeedPhotoViewer\s+src=\{photoUrl\}\s+viewOnce=\{photoViewOnce\}/, "and passes the mode through");
 assert.match(savedPosts, /setPhotoViewOnce\(false\)/, "saved posts do the same");
 
 /* Whatever the photo is, the storage key itself never reaches a client. */
@@ -295,8 +311,15 @@ assert.match(nativeRules, /EXPO_PUBLIC_FEED_PHOTO_MODE === "0"/);
 assert.match(nativeComposer, /photoModeKnown\(\) !== null/, "and the answer is not re-asked");
 assert.match(
   nativeComposer,
-  /isViewOnce: photoModeOffered \? viewOncePhoto : undefined/,
+  /isViewOnce: photoModeOffered \? \(additionalImages\.length > 0 \? false : viewOncePhoto\) : undefined/,
   "native omits the mode until the server has answered, exactly as the web does"
+);
+/* The same gallery rule on the native side: extra photos force ordinary, so a
+   multi-photo post cannot be published as a look-once whisper. */
+assert.match(
+  nativeComposer,
+  /additionalImages\.length > 0 \? false : viewOncePhoto/,
+  "a native multi-photo post is never sent as a view-once whisper"
 );
 assert.match(nativeComposer, /const \[viewOncePhoto, setViewOncePhoto\] = useState\(false\)/, "native defaults to Normal");
 assert.ok(
