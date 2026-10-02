@@ -137,10 +137,71 @@ async function sendOne(
   return { ok: false, stale };
 }
 
+/**
+ * Dismiss an incoming-call notification on the signed-in Expo Android client
+ * when its caller cancels. This is deliberately data-only: the native Expo
+ * service consumes `action=cancel` and dismisses the notification by the same
+ * FCM tag that was used as its notification identifier.
+ */
+async function cancelIncomingCall(payload: Record<string, unknown>): Promise<Response> {
+  const userId = typeof payload.user_id === "string" ? payload.user_id : "";
+  const callId = typeof payload.call_id === "string" ? payload.call_id : "";
+  if (!userId || !callId) {
+    return new Response(JSON.stringify({ error: "missing cancellation target" }), { status: 400 });
+  }
+
+  const tokenResult = await supabase
+    .from("device_tokens")
+    .select("fcm_token, platform, client_kind")
+    .eq("user_id", userId)
+    .eq("platform", "android")
+    .eq("client_kind", "expo");
+
+  if (tokenResult.error) {
+    // Never send the control packet to the other Android client, which would
+    // otherwise treat it as an ordinary data notification. Fail closed until
+    // the per-client token discriminator migration has reached the project.
+    if (tokenResult.error.code === "42703" || /client_kind/i.test(tokenResult.error.message ?? "")) {
+      return new Response(JSON.stringify({ skipped: "client kind unavailable" }), { status: 200 });
+    }
+    throw tokenResult.error;
+  }
+
+  const tokens = tokenResult.data ?? [];
+  if (tokens.length === 0) {
+    return new Response(JSON.stringify({ skipped: "no Expo Android tokens" }), { status: 200 });
+  }
+
+  const accessToken = await getAccessToken();
+  if (!accessToken) return new Response(JSON.stringify({ error: "fcm auth failed" }), { status: 500 });
+
+  const data = androidPushData({
+    route: "call_cancel",
+    title: "",
+    body: "",
+    tag: callId,
+    extra: { action: "cancel", call_id: callId, callId, notificationId: callId },
+  });
+  const message = {
+    data,
+    android: androidDataOnlyNode({ collapseKey: `call-cancel-${callId}`, ttl: "60s" }),
+  };
+  const results = await Promise.all(tokens.map((token) => sendOne(accessToken, token.fcm_token, { ...message, token: token.fcm_token })));
+  const deadTokens = tokens.filter((_, index) => results[index].stale).map((token) => token.fcm_token);
+  if (deadTokens.length) await supabase.from("device_tokens").delete().in("fcm_token", deadTokens);
+  const sent = results.filter((result) => result.ok).length;
+  console.log(`[notify-on-notification] canceled call ring:${sent}/${tokens.length}`);
+  return new Response(JSON.stringify({ sent, failed: tokens.length - sent, route: "call_cancel" }), { status: 200 });
+}
+
 Deno.serve(async (req) => {
   try {
     const payload = await req.json();
     console.log("[notify-on-notification] received payload:", JSON.stringify(payload).slice(0, 200));
+
+    if (payload?.action === "cancel") {
+      return await cancelIncomingCall(payload as Record<string, unknown>);
+    }
 
     const notification = payload.record;
     if (!notification) {

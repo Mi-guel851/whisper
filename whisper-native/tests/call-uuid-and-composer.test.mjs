@@ -92,4 +92,8 @@ test("native conversation composer sits flush at the bottom without extra hint r
     conversationSource.includes("composerBottomInset"),
     "conversation composer must use tight bottom padding above the gesture bar and keyboard"
   );
+  assert.ok(
+    conversationSource.includes("onPress={beginRecording}") && !conversationSource.includes("onPressOut={endHold}"),
+    "a normal mic tap must remain active for recording until the explicit stop control is pressed"
+  );
 });

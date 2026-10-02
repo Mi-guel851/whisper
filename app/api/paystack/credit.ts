@@ -73,7 +73,7 @@ export async function settleVerifiedPayment(
   /* This Paystack account bills through one masked address. A charge that
      named a different email is not one of ours. */
   const email = typeof tx.customer?.email === "string" ? tx.customer.email : "";
-  if (email && email !== MASKED_EMAIL) {
+  if (email !== MASKED_EMAIL) {
     return { ok: false, status: 400, error: "Email mismatch" };
   }
 

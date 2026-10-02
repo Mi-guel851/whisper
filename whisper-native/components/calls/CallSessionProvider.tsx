@@ -410,6 +410,7 @@ export default function CallSessionProvider() {
         animationType="fade"
         presentationStyle="overFullScreen"
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => {
           if (call.status === "incoming") decline();
           else minimize();

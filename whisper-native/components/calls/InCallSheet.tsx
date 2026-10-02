@@ -441,7 +441,8 @@ const makeStyles = () =>
       ...StyleSheet.absoluteFillObject,
       zIndex: 200,
       backgroundColor: CALL_COLORS.island,
-      overflow: "hidden",
+      /* The call shell fills a separate native Modal window. Do not clip its
+         safe-area bleed or the incoming pulse rings at the window corners. */
     },
     headerRow: {
       width: "100%",

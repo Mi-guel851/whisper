@@ -130,7 +130,7 @@ export function describeCallEntry(
   if (entry.status === "busy") {
     return direction === "outgoing"
       ? { label: "Busy — on another call", direction, tone: "neutral", duration: null, stale }
-      : { label: "Missed voice call", direction, tone: "danger", duration: null, stale };
+      : { label: "Call attempted while you were busy", direction, tone: "neutral", duration: null, stale };
   }
   /* Cancelled before pick-up: the caller cancelled it; for the person it
      rang, that is a missed call — exactly how WhatsApp logs it. */

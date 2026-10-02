@@ -216,8 +216,17 @@ export async function POST(req: NextRequest) {
     if (imagePaths.length > MAX_FEED_PHOTOS) {
       return NextResponse.json({ error: `Choose up to ${MAX_FEED_PHOTOS} photos per post.` }, { status: 400 });
     }
+    /* Keep the legacy single-photo error specific when an older composer sends
+       an uploaded path before it has a preview; gallery requests use the
+       parallel-array mismatch below. */
+    if (!Array.isArray(rawImagePaths) && legacyImagePath && !legacyImagePreview) {
+      return NextResponse.json({ error: "That photo couldn't be prepared. Please pick it again." }, { status: 400 });
+    }
     if (imagePaths.length !== imagePreviews.length) {
       return NextResponse.json({ error: "Each photo needs a preview. Please pick them again." }, { status: 400 });
+    }
+    if (!Array.isArray(rawImagePreviews) && legacyImagePreview && legacyImagePreview.length > MAX_PREVIEW_CHARS) {
+      return NextResponse.json({ error: "That photo preview is too large." }, { status: 400 });
     }
     if (imagePreviews.some((preview) => preview.length > MAX_PREVIEW_CHARS)) {
       return NextResponse.json({ error: "One of those photo previews is too large." }, { status: 400 });
@@ -225,7 +234,7 @@ export async function POST(req: NextRequest) {
     if (imagePath && !imagePreview) {
       return NextResponse.json({ error: "That photo couldn't be prepared. Please pick it again." }, { status: 400 });
     }
-    if (requestedViewOnce !== null && !imagePath) {
+    if (isReply && requestedViewOnce !== null && !imagePath) {
       return NextResponse.json({ error: "Attach a photo first." }, { status: 400 });
     }
     if (imagePaths.length > 1 && (isReply || requestedViewOnce === true)) {
@@ -234,7 +243,13 @@ export async function POST(req: NextRequest) {
     /* A multi-photo gallery is ordinary by definition. Do not let an omitted
        mode from an older/tampered client fall through to the table's view-once
        default. */
-    const wantsViewOnce = imagePaths.length > 1 ? false : requestedViewOnce;
+    // Photo mode applies to an attached image (or is validated for replies); a
+    // root text-only post may still receive the composer's default mode value.
+    const wantsViewOnce = imagePaths.length > 1
+      ? false
+      : imagePath !== null || isReply
+        ? requestedViewOnce
+        : null;
 
     const rawPollOptions = Array.isArray(body?.pollOptions) ? body.pollOptions : null;
     let pollOptions: string[] | null = null;
@@ -405,17 +420,25 @@ export async function POST(req: NextRequest) {
     /* ------------------------------------------------------------------
        Photo ownership + existence
        ------------------------------------------------------------------ */
+    const legacySinglePhotoRequest = !Array.isArray(rawImagePaths);
     for (const path of imagePaths) {
       const publicId = cloudinaryPublicId(path);
       const expectedFolder = `${CLOUDINARY_FOLDERS.feedPhotos}/${user.id}/`;
 
       if (!publicId || !publicId.startsWith(expectedFolder) || publicId === expectedFolder) {
-        return NextResponse.json({ error: "One of those photos isn't yours." }, { status: 403 });
+        return NextResponse.json(
+          { error: legacySinglePhotoRequest ? "That photo isn't yours." : "One of those photos isn't yours." },
+          { status: 403 }
+        );
       }
 
       if (!(await cloudinaryImageExists(path))) {
         return NextResponse.json(
-          { error: "One of those photos didn't finish uploading. Try again." },
+          {
+            error: legacySinglePhotoRequest
+              ? "That photo didn't finish uploading. Try again."
+              : "One of those photos didn't finish uploading. Try again.",
+          },
           { status: 400 }
         );
       }

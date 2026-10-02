@@ -25,6 +25,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { CHAT, COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage } from "@/lib/uploads";
+import type { UserSticker } from "@/lib/userStickers";
 
 /**
  * The "Created" tab — a port of the web repo's `components/chat/MyStickersPanel.tsx`.
@@ -46,18 +47,6 @@ import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage } from "@/l
  * the simulator), the maker offers to send the untouched photo as a normal
  * image instead of losing it.
  */
-
-export type UserSticker = {
-  id: string;
-  user_id: string;
-  name: string;
-  media_url: string;
-  mime_type: string;
-  is_animated: boolean;
-  width: number | null;
-  height: number | null;
-  created_at: string;
-};
 
 const STICKER_EDGE = 512;
 const MAX_STICKERS = 60;
@@ -81,6 +70,9 @@ export default function MyStickersPanel({
   const { session } = useSession();
   const [stickers, setStickers] = useState<UserSticker[] | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editTarget, setEditTarget] = useState<UserSticker | null>(null);
+  const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [favoriteBusy, setFavoriteBusy] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserSticker | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -89,6 +81,7 @@ export default function MyStickersPanel({
     void supabase
       .from("user_stickers")
       .select("*")
+      .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(MAX_STICKERS)
       .then(({ data, error }) => {
@@ -103,6 +96,28 @@ export default function MyStickersPanel({
       cancelled = true;
     };
   }, [userId]);
+
+  async function toggleFavorite(sticker: UserSticker) {
+    if (favoriteBusy) return;
+    setFavoriteBusy(sticker.id);
+    const next = !sticker.is_favorite;
+    try {
+      const { error } = await supabase
+        .from("user_stickers")
+        .update({ is_favorite: next })
+        .eq("id", sticker.id)
+        .eq("user_id", userId);
+      if (error) {
+        showToast("Couldn't update that favorite.");
+        return;
+      }
+      setStickers((prev) => (prev || []).map((row) => row.id === sticker.id ? { ...row, is_favorite: next } : row));
+    } catch {
+      showToast("Couldn't update that favorite.");
+    } finally {
+      setFavoriteBusy(null);
+    }
+  }
 
   async function handleDelete(sticker: UserSticker) {
     setDeleting(true);
@@ -119,11 +134,15 @@ export default function MyStickersPanel({
       setStickers((prev) => (prev || []).filter((s) => s.id !== sticker.id));
       /* Best-effort: the row is the source of truth, the asset is cleanup. */
       if (session?.access_token) void discardUpload(sticker.media_url, session.access_token);
+    } catch {
+      showToast("Couldn't delete that sticker.");
     } finally {
       setDeleting(false);
       setDeleteTarget(null);
     }
   }
+
+  const visibleStickers = (stickers ?? []).filter((sticker) => !favoriteOnly || sticker.is_favorite);
 
   return (
     <View style={styles.wrap}>
@@ -138,6 +157,26 @@ export default function MyStickersPanel({
             <Ionicons name="add" size={14} color={COLORS.contrast} />
             <Text style={styles.createPillText}>Create sticker</Text>
           </LinearGradient>
+        </Pressable>
+      </View>
+
+      <View style={styles.filterRow}>
+        <Pressable
+          onPress={() => setFavoriteOnly(false)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: !favoriteOnly }}
+          style={[styles.filterButton, !favoriteOnly && styles.filterButtonActive]}
+        >
+          <Text style={[styles.filterText, !favoriteOnly && styles.filterTextActive]}>All {stickers?.length ?? 0}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setFavoriteOnly(true)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: favoriteOnly }}
+          style={[styles.filterButton, favoriteOnly && styles.filterButtonActive]}
+        >
+          <Ionicons name="heart" size={12} color={favoriteOnly ? COLORS.purple : CHAT.meta} />
+          <Text style={[styles.filterText, favoriteOnly && styles.filterTextActive]}>Favorites</Text>
         </Pressable>
       </View>
 
@@ -157,9 +196,15 @@ export default function MyStickersPanel({
             <Text style={styles.emptyButtonText}>Create your first sticker</Text>
           </Pressable>
         </View>
+      ) : visibleStickers.length === 0 ? (
+        <View style={styles.center}>
+          <Ionicons name="heart-outline" size={28} color={COLORS.purple} />
+          <Text style={styles.emptyTitle}>No favorites yet</Text>
+          <Text style={styles.emptyText}>Tap the heart on a sticker to keep it close.</Text>
+        </View>
       ) : (
         <FlatList
-          data={stickers}
+          data={visibleStickers}
           numColumns={COLS}
           keyExtractor={(item, index) => item?.id ?? `sticker-${index}`}
           contentContainerStyle={styles.grid}
@@ -185,6 +230,25 @@ export default function MyStickersPanel({
                   </View>
                 ) : null}
                 <Pressable
+                  onPress={() => void toggleFavorite(item)}
+                  disabled={favoriteBusy === item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.is_favorite ? `Remove from favorites: ${item.name}` : `Add to favorites: ${item.name}`}
+                  hitSlop={6}
+                  style={styles.favoriteBadge}
+                >
+                  <Ionicons name={item.is_favorite ? "heart" : "heart-outline"} size={12} color={item.is_favorite ? "#fb7185" : "#fff"} />
+                </Pressable>
+                <Pressable
+                  onPress={() => setEditTarget(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit sticker: ${item.name}`}
+                  hitSlop={6}
+                  style={styles.editBadge}
+                >
+                  <Ionicons name="create-outline" size={12} color="#fff" />
+                </Pressable>
+                <Pressable
                   onPress={() => setDeleteTarget(item)}
                   accessibilityRole="button"
                   accessibilityLabel={`Delete sticker: ${item.name}`}
@@ -199,21 +263,33 @@ export default function MyStickersPanel({
         />
       )}
 
-      {creating ? (
+      {creating || editTarget ? (
         <StickerMaker
+          key={editTarget?.id ?? "new-sticker"}
           userId={userId}
           accessToken={session?.access_token ?? ""}
           existingCount={stickers?.length ?? 0}
+          editing={editTarget}
           showToast={showToast}
           onSendOriginal={onSendOriginal}
-          onClose={() => setCreating(false)}
-          onCreated={(sticker) => {
-            setStickers((prev) => [sticker, ...(prev || [])]);
+          onClose={() => {
             setCreating(false);
-            /* The flow's last step: the fresh cutout goes straight to the chat
-               as a sticker message — the same row shape (and realtime path) as
-               tapping a sticker in the grid. */
-            onPick({ id: sticker.id, url: sticker.media_url, name: sticker.name });
+            setEditTarget(null);
+          }}
+          onSaved={(sticker) => {
+            setStickers((prev) => {
+              const rows = prev || [];
+              return rows.some((row) => row.id === sticker.id)
+                ? rows.map((row) => row.id === sticker.id ? sticker : row)
+                : [sticker, ...rows];
+            });
+            setCreating(false);
+            setEditTarget(null);
+            if (!editTarget) {
+              /* Creating a sticker also sends it immediately, matching the
+                 normal created-sticker selection flow. */
+              onPick({ id: sticker.id, url: sticker.media_url, name: sticker.name });
+            }
           }}
         />
       ) : null}
@@ -262,27 +338,31 @@ function StickerMaker({
   userId,
   accessToken,
   existingCount,
+  editing,
   showToast,
   onSendOriginal,
   onClose,
-  onCreated,
+  onSaved,
 }: {
   userId: string;
   accessToken: string;
   existingCount: number;
+  editing: UserSticker | null;
   showToast: (message: string) => void;
   onSendOriginal: (photo: PendingPhotoPreview) => void;
   onClose: () => void;
-  onCreated: (sticker: UserSticker) => void;
+  onSaved: (sticker: UserSticker) => void;
 }) {
   const styles = useStyles(makeStyles);
   /* The untouched photo is kept so Retry can re-run the cutout and the failure
      path can still send it as a normal image. */
   const [source, setSource] = useState<PickedPhoto | null>(null);
-  const [cutoutUri, setCutoutUri] = useState<string | null>(null);
-  const [status, setStatus] = useState<MakerStatus>("idle");
+  const [cutoutUri, setCutoutUri] = useState<string | null>(editing?.media_url ?? null);
+  const [status, setStatus] = useState<MakerStatus>(editing ? "ready" : "idle");
   const [failure, setFailure] = useState<CutoutFailure | null>(null);
+  const [stickerName, setStickerName] = useState(editing?.name ?? "");
   const [caption, setCaption] = useState("");
+  const [imageReady, setImageReady] = useState(!editing);
   const [saving, setSaving] = useState(false);
   const canvasRef = useRef<View>(null);
 
@@ -323,6 +403,7 @@ function StickerMaker({
     };
     setSource(next);
     setCutoutUri(null);
+    setImageReady(false);
     setFailure(null);
     await runCutout(next);
   }
@@ -331,6 +412,8 @@ function StickerMaker({
      free to paint and the JS thread never stalls, even on a big photo. */
   async function runCutout(target: PickedPhoto) {
     setStatus("processing");
+    setCutoutUri(null);
+    setImageReady(false);
     setFailure(null);
     const result = await removeStickerBackground(target.uri, {
       width: target.width ?? 0,
@@ -338,6 +421,7 @@ function StickerMaker({
     });
     if (result.ok) {
       setCutoutUri(result.uri);
+      setImageReady(false);
       setStatus("ready");
       return;
     }
@@ -347,10 +431,17 @@ function StickerMaker({
 
   function cancelToIdle() {
     setSource(null);
-    setCutoutUri(null);
     setFailure(null);
-    setStatus("idle");
     setCaption("");
+    if (editing) {
+      setCutoutUri(editing.media_url);
+      setImageReady(false);
+      setStatus("ready");
+      return;
+    }
+    setCutoutUri(null);
+    setImageReady(false);
+    setStatus("idle");
   }
 
   function sendOriginal() {
@@ -360,8 +451,8 @@ function StickerMaker({
   }
 
   async function save() {
-    if (!cutoutUri || saving) return;
-    if (existingCount >= MAX_STICKERS) {
+    if (!cutoutUri || !imageReady || status !== "ready" || saving) return;
+    if (!editing && existingCount >= MAX_STICKERS) {
       showToast(`You can keep up to ${MAX_STICKERS} stickers — delete one first.`);
       return;
     }
@@ -382,33 +473,47 @@ function StickerMaker({
       const uploaded = await uploadImage(
         { uri, mimeType: "image/png", fileName: `sticker-${Date.now()}.png` },
         `${CLOUDINARY_FOLDERS.stickers}/${userId}`,
-        accessToken
+        accessToken,
+        { preserveTransparency: true }
       );
       uploadedUrl = uploaded.url;
 
-      const name = (caption.trim() || "My sticker").slice(0, 64);
-      const { data, error } = await supabase
-        .from("user_stickers")
-        .insert({
-          user_id: userId,
-          name,
-          media_url: uploaded.url,
-          mime_type: "image/png",
-          is_animated: false,
-          width: STICKER_EDGE,
-          height: STICKER_EDGE,
-        })
-        .select()
-        .single();
+      const name = (stickerName.trim() || caption.trim() || "My sticker").slice(0, 64);
+      const mutation = editing
+        ? await supabase
+            .from("user_stickers")
+            .update({ name, media_url: uploaded.url, mime_type: "image/png", is_animated: false, width: STICKER_EDGE, height: STICKER_EDGE })
+            .eq("id", editing.id)
+            .eq("user_id", userId)
+            .select("*")
+            .single()
+        : await supabase
+            .from("user_stickers")
+            .insert({
+              user_id: userId,
+              name,
+              media_url: uploaded.url,
+              mime_type: "image/png",
+              is_animated: false,
+              is_favorite: false,
+              source_message_id: null,
+              width: STICKER_EDGE,
+              height: STICKER_EDGE,
+            })
+            .select("*")
+            .single();
 
-      if (error || !data) {
-        /* Roll the orphaned asset back, same pattern as photo sends. */
-        void discardUpload(uploaded.url, accessToken);
+      if (mutation.error || !mutation.data) {
+        if (uploadedUrl) void discardUpload(uploadedUrl, accessToken);
+        uploadedUrl = null;
         showToast("Couldn't save the sticker. Please try again.");
         return;
       }
-      showToast("Sticker created ✨");
-      onCreated(data as UserSticker);
+
+      uploadedUrl = null;
+      if (editing) void discardUpload(editing.media_url, accessToken);
+      showToast(editing ? "Sticker updated ✨" : "Sticker created ✨");
+      onSaved(mutation.data as UserSticker);
     } catch (error) {
       if (uploadedUrl) void discardUpload(uploadedUrl, accessToken);
       showToast(error instanceof UploadError ? error.message : "Couldn't create that sticker.");
@@ -429,14 +534,14 @@ function StickerMaker({
         >
           <Ionicons name="close" size={20} color={CHAT.bubbleText} />
         </Pressable>
-        <Text style={styles.makerTitle}>New sticker</Text>
+        <Text style={styles.makerTitle}>{editing ? "Edit sticker" : "New sticker"}</Text>
         <Pressable
           onPress={() => void save()}
-          disabled={status !== "ready" || !cutoutUri || saving}
+          disabled={status !== "ready" || !cutoutUri || !imageReady || saving}
           accessibilityRole="button"
-          accessibilityLabel="Save sticker"
+          accessibilityLabel={editing ? "Save sticker changes" : "Save sticker"}
         >
-          {status === "ready" && cutoutUri ? (
+          {status === "ready" && cutoutUri && imageReady ? (
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.makerIcon}>
               {saving ? <ActivityIndicator color={COLORS.contrast} size="small" /> : <Ionicons name="checkmark" size={19} color={COLORS.contrast} />}
             </LinearGradient>
@@ -503,7 +608,13 @@ function StickerMaker({
               <TransparencyChecker />
               <View ref={canvasRef} collapsable={false} style={styles.canvas}>
                 {cutoutUri ? (
-                  <Image source={{ uri: cutoutUri }} style={StyleSheet.absoluteFill} contentFit="contain" />
+                  <Image
+                    source={{ uri: cutoutUri }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="contain"
+                    onLoad={() => setImageReady(true)}
+                    onError={() => setImageReady(false)}
+                  />
                 ) : null}
                 {caption.trim() ? (
                   <Text style={styles.canvasCaption} numberOfLines={2} allowFontScaling={false}>
@@ -514,15 +625,17 @@ function StickerMaker({
             </View>
 
             <View style={styles.previewActions}>
-              <Pressable
-                onPress={() => source && void runCutout(source)}
-                style={styles.previewButton}
-                accessibilityRole="button"
-                accessibilityLabel="Retry background removal"
-              >
-                <Ionicons name="refresh" size={13} color={CHAT.bubbleText} />
-                <Text style={styles.previewButtonText}>Retry</Text>
-              </Pressable>
+              {source ? (
+                <Pressable
+                  onPress={() => void runCutout(source)}
+                  style={styles.previewButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry background removal"
+                >
+                  <Ionicons name="refresh" size={13} color={CHAT.bubbleText} />
+                  <Text style={styles.previewButtonText}>Retry</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={cancelToIdle}
                 style={styles.previewButton}
@@ -535,6 +648,17 @@ function StickerMaker({
             </View>
 
             <TextInput
+              value={stickerName}
+              onChangeText={(value) => setStickerName(value.slice(0, 64))}
+              placeholder="Sticker name (optional)"
+              placeholderTextColor={CHAT.meta}
+              keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+              accessibilityLabel="Sticker name"
+              style={styles.captionInput}
+              maxLength={64}
+            />
+
+            <TextInput
               value={caption}
               onChangeText={(value) => setCaption(value.slice(0, 24))}
               placeholder="Add text (optional)"
@@ -542,6 +666,7 @@ function StickerMaker({
               keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
               accessibilityLabel="Sticker text"
               style={styles.captionInput}
+              maxLength={24}
             />
 
             <Pressable onPress={() => void pickPhoto(false)} accessibilityRole="button">
@@ -605,6 +730,21 @@ const makeStyles = () =>
       letterSpacing: 0.9,
       textTransform: "uppercase",
     },
+    filterRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingBottom: 6 },
+    filterButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      borderRadius: 999,
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      backgroundColor: CHAT.field,
+      borderWidth: 1,
+      borderColor: CHAT.chromeBorder,
+    },
+    filterButtonActive: { backgroundColor: "rgba(139,92,246,0.14)", borderColor: "rgba(139,92,246,0.42)" },
+    filterText: { color: CHAT.meta, fontSize: 11, fontWeight: "700" },
+    filterTextActive: { color: COLORS.purple },
     createPill: {
       flexDirection: "row",
       alignItems: "center",
@@ -655,6 +795,30 @@ const makeStyles = () =>
       backgroundColor: "rgba(0,0,0,0.4)",
       alignItems: "center",
       justifyContent: "center",
+    },
+    favoriteBadge: {
+      position: "absolute",
+      top: 4,
+      left: 4,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: "rgba(0,0,0,0.58)",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 2,
+    },
+    editBadge: {
+      position: "absolute",
+      right: 4,
+      bottom: 4,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: "rgba(0,0,0,0.58)",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 2,
     },
     deleteBadge: {
       position: "absolute",

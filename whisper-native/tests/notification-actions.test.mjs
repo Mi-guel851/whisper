@@ -137,9 +137,44 @@ test("the avatar patch lands in the large-icon slot, and only once", () => {
   );
 });
 
+test("call notifications use the full-screen Android call intent", () => {
+  const source = read(
+    "../node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/" +
+      "notifications/presentation/builders/ExpoNotificationBuilder.kt"
+  );
+  const patched = plugin.patchExpoNotificationBuilderSource(source);
+  assert.match(patched, /notificationContent\.categoryId == "whisper-call"/);
+  assert.match(patched, /builder\.setCategory\(NotificationCompat\.CATEGORY_CALL\)/);
+  assert.match(patched, /builder\.setFullScreenIntent\(defaultResponseIntent, true\)/);
+  assert.equal(plugin.patchExpoNotificationBuilderSource(patched), patched, "full-screen patch must be idempotent");
+  const manifestPermissions = JSON.parse(read("../app.json")).expo.android.permissions;
+  assert.ok(manifestPermissions.includes("android.permission.USE_FULL_SCREEN_INTENT"));
+});
+
+test("FCM call cancellation dismisses the row by the identifier used for incoming rings", () => {
+  const source = read(
+    "../node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/" +
+      "service/delegates/FirebaseMessagingDelegate.kt"
+  );
+  const patched = plugin.patchFirebaseMessagingDelegateSource(source);
+  assert.match(patched, /remoteMessage\.data\["action"\] == "cancel"/);
+  assert.match(patched, /remoteMessage\.data\["tag"\]/);
+  assert.match(patched, /NotificationsService\.dismiss\(context, arrayOf\(identifier\)\)/);
+  assert.equal(plugin.patchFirebaseMessagingDelegateSource(patched), patched, "cancellation patch must be idempotent");
+
+  const edge = read("../../supabase/functions/notify-on-notification/index.ts");
+  assert.match(edge, /payload\?\.action === "cancel"/);
+  assert.match(edge, /client_kind\", \"expo\"/);
+  assert.match(edge, /route: "call_cancel"/);
+});
+
 test("a module that moved fails the prebuild instead of losing the face", () => {
   assert.throws(
     () => plugin.patchSource("class RemoteNotificationContent"),
     /expo-notifications changed/
+  );
+  assert.throws(
+    () => plugin.patchFirebaseMessagingDelegateSource("class FirebaseMessagingDelegate"),
+    /FirebaseMessagingDelegate\.onMessageReceived/
   );
 });
