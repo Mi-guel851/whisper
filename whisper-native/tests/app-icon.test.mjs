@@ -152,6 +152,18 @@ test("app.json points at launcher art that exists", () => {
   }
 });
 
+test("the OS splash wordmark is centered with transparent square padding", () => {
+  const splashLogo = decodePng(asset("splash-logo.png"));
+  assert.equal(splashLogo.width, 700);
+  assert.equal(splashLogo.height, 700);
+  assert.equal(splashLogo.channels, 4);
+
+  const box = opaqueBox(splashLogo, 200);
+  assert.ok(box.left > 0.1 && box.right < 0.9, "the wordmark keeps breathing room around the Android splash mask");
+  assert.ok(box.top > 0.25 && box.bottom < 0.75, "the wordmark is centered vertically on the square canvas");
+  assert.ok(Math.abs((box.left + box.right) / 2 - 0.5) < 0.02, "the wordmark is centered horizontally");
+});
+
 test("the legacy icon is full-bleed — a launcher masks it, so it must have no transparent corners", () => {
   const icon = decodePng(asset("icon.png"));
   assert.equal(icon.width, 1024);

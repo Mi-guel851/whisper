@@ -117,10 +117,10 @@ accessible touch target that opens the existing sign-up screen (which also
 links to Login). Signed-in users still open their feed directly. Both pictures
 use aspect-fit, so short/tall phones and iPads cannot crop their copy; the
 ambient/white background fills any spare margins. Android 12 treats the OS
-splash image as a centered icon (which caused the small boxed wordmark in the
-launch screenshot), so the native frame is now a clear `#0B0917` background.
-The OS frame stays up until React Native has decoded the full-screen loading art,
-then hands directly into the animated Whisper loader.
+splash image as a centered icon, so its dark `#0B0917` frame now carries the
+square-padded Whisper wordmark instead of the full portrait artwork. The OS
+frame stays up until React Native has decoded the full-screen loading art, then
+hands directly into the animated Whisper loader without a blank transition.
 
 Run `npm test` for splash geometry, routing, and the shared Start-button
 brand-gradient guards; run `npm run typecheck` for TypeScript. Native iOS/Android

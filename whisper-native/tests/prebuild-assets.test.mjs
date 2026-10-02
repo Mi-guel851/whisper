@@ -30,7 +30,6 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { inflateSync } from "node:zlib";
 import { test } from "node:test";
 
 const root = new URL("../", import.meta.url);
@@ -86,7 +85,7 @@ function configuredImages(value, path = "app.json", found = new Map()) {
 
 const images = configuredImages(appJson);
 
-test("app.json names a clear native splash, both launcher icons and the notification icon", () => {
+test("app.json names a branded native splash, both launcher icons and the notification icon", () => {
   const paths = [...images.keys()];
   for (const required of [
     "./assets/icon.png",
@@ -94,7 +93,7 @@ test("app.json names a clear native splash, both launcher icons and the notifica
     "./assets/adaptive-icon-monochrome.png",
     "./assets/android-icon-background.png",
     "./assets/notification-icon.png",
-    "./assets/splash-clear.png",
+    "./assets/splash-logo.png",
   ]) {
     assert.ok(paths.includes(required), `${required} must still be configured — prebuild renders it`);
   }
@@ -137,34 +136,26 @@ test("every image expo prebuild renders is a PNG or JPEG jimp can decode", () =>
   }
 });
 
-test("the native launch frame is transparent and hands directly into the full-screen loader", () => {
-  /* Android 12 treats the configured splash image as a centered app icon, not
-     full-screen artwork. Feeding it boot-art.png therefore produced the small
-     boxed/gradient wordmark in the launch screenshot. Keep the OS-owned frame
-     to the brand background and let BootSplash paint the full composition. */
-  const clearImage = "./assets/splash-clear.png";
-  assert.equal(appJson.splash?.image, clearImage, "the legacy splash config must not use the full boot art");
+test("the native launch frame shows the Whisper wordmark before handing off to the full-screen loader", () => {
+  /* Android 12 displays OS splash art as a centered image, not a full-screen
+     canvas. Use the square-padded wordmark asset here; the full portrait art
+     stays in BootSplash, which takes over once its image has decoded. */
+  const wordmarkImage = "./assets/splash-logo.png";
+  assert.equal(appJson.splash?.image, wordmarkImage, "the OS splash must show the isolated wordmark");
   assert.equal(appJson.splash?.backgroundColor, "#0B0917");
 
   const splash = appJson.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-splash-screen");
   assert.ok(splash, "expo-splash-screen must be configured");
-  assert.equal(splash[1].image, clearImage);
-  assert.equal(splash[1].imageWidth, 1, "the native splash's invisible mark must not consume the icon area");
-  assert.equal(splash[1].dark?.image, clearImage);
+  assert.equal(splash[1].image, wordmarkImage);
+  assert.equal(splash[1].imageWidth, 220, "the wordmark should read clearly without filling the OS icon mask");
+  assert.equal(splash[1].dark?.image, wordmarkImage);
+  assert.equal(splash[1].dark?.backgroundColor, "#0B0917");
 
-  const png = readFileSync(new URL(clearImage.replace(/^\.\//, ""), root));
-  assert.equal(png.readUInt32BE(16), 1, "the native splash image is only one pixel wide");
-  assert.equal(png.readUInt32BE(20), 1, "the native splash image is only one pixel high");
-  assert.equal(png[25], 6, "the transparent splash must be RGBA");
-  const chunks = [];
-  for (let offset = 8; offset < png.length;) {
-    const length = png.readUInt32BE(offset);
-    const type = png.toString("ascii", offset + 4, offset + 8);
-    if (type === "IDAT") chunks.push(png.subarray(offset + 8, offset + 8 + length));
-    offset += length + 12;
-    if (type === "IEND") break;
-  }
-  assert.deepEqual(inflateSync(Buffer.concat(chunks)), Buffer.from([0, 0, 0, 0, 0]), "the native splash pixel must be invisible");
+  const png = readFileSync(new URL(wordmarkImage.replace(/^\.\//, ""), root));
+  assert.equal(png.readUInt32BE(16), 700, "the native wordmark is padded on a square canvas");
+  assert.equal(png.readUInt32BE(20), 700);
+  assert.equal(png[25], 6, "the native wordmark must preserve transparent padding");
+  assert.ok(png.length > 10_000, "the native wordmark image must contain visible artwork");
 
   const overlay = readFileSync(new URL("components/BootSplash.tsx", root), "utf8");
   assert.match(overlay, /require\("\.\.\/assets\/boot-art\.png"\)/);

@@ -113,9 +113,9 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const announce = () => {
     /* Keep the platform splash covering the first JS frame until the full-size
        launch artwork (or its fallback) has decoded behind it. Android 12 can
-       only show a centered icon natively, so its configured image is
-       intentionally transparent; this handoff prevents a dark blank flash
-       between that frame and the real full-screen loading splash. */
+       only show a centered image natively, so the OS frame uses the isolated,
+       square-padded Whisper wordmark; this handoff carries that branded frame
+       directly into the full-screen loading splash without a blank flash. */
     hideNativeSplash();
     if (announced.current) return;
     announced.current = true;
