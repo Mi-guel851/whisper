@@ -2217,6 +2217,13 @@ export default function ConversationScreen() {
               userId={userId ?? ""}
               onPickEmoji={insertEmoji}
               onPickSticker={(sticker) => void sendSticker(sticker)}
+              onSendOriginal={(photo) => {
+                /* Sticker cutout failed on-device: the untouched photo goes to
+                   the ordinary photo-send preview instead of being lost. */
+                setEmojiOpen(false);
+                setPendingPhoto(photo);
+                setPendingPhotoCaption("");
+              }}
               sendingMedia={sendingMedia}
               showToast={(message) => showToast(message)}
             />

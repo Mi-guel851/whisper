@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import EmojiPanel from "@/components/chat/EmojiPanel";
 import MyStickersPanel from "@/components/chat/MyStickersPanel";
+import type { PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import StickerPanel from "@/components/chat/StickerPanel";
 import type { StickerDef } from "@/lib/chatMedia";
 import { CHAT, COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
@@ -36,12 +37,15 @@ export default function MediaPicker({
   userId,
   onPickEmoji,
   onPickSticker,
+  onSendOriginal,
   sendingMedia,
   showToast,
 }: {
   userId: string;
   onPickEmoji: (emoji: string) => void;
   onPickSticker: (sticker: StickerDef) => void;
+  /** Cutout fallback: the untouched photo goes to the normal photo-send flow. */
+  onSendOriginal: (photo: PendingPhotoPreview) => void;
   sendingMedia: string | null;
   showToast: (message: string) => void;
 }) {
@@ -73,7 +77,13 @@ export default function MediaPicker({
         {tab === "emoji" ? <EmojiPanel onPick={onPickEmoji} /> : null}
         {tab === "stickers" ? <StickerPanel onPick={onPickSticker} sending={sendingMedia} /> : null}
         {tab === "created" ? (
-          <MyStickersPanel userId={userId} onPick={onPickSticker} sending={sendingMedia} showToast={showToast} />
+          <MyStickersPanel
+            userId={userId}
+            onPick={onPickSticker}
+            sending={sendingMedia}
+            showToast={showToast}
+            onSendOriginal={onSendOriginal}
+          />
         ) : null}
       </View>
     </View>
