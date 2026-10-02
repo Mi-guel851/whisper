@@ -119,6 +119,14 @@ assert.match(cloudServerPre, /process\.env\.CLOUDINARY_API_SECRET/, 'the api sec
 assert.match(signRoute, /503/, 'unconfigured secret answers 503 (client degrades to the unsigned preset, loudly)');
 assert.match(signRoute, /whisper\//, 'every signed folder is namespace-prefixed');
 assert.match(signRoute, /owner === user\.id/, 'the owner segment must be the caller');
+assert.match(signRoute, /backgroundRemoval && kind !== CLOUDINARY_FOLDERS\.stickers/, 'AI cutouts are restricted to sticker uploads');
+assert.match(signRoute, /CLOUDINARY_BACKGROUND_REMOVAL_ENABLED !== "true"/, 'background removal is opt-in on the server');
+assert.match(signRoute, /background_removal: "cloudinary_ai"/, 'the server signs the Cloudinary AI operation');
+const backgroundStatus = await read('app/api/cloudinary/background-removal-status/route.ts');
+assert.match(backgroundStatus, /startsWith\("Bearer "\)/, 'background-removal status requires a user session');
+assert.match(backgroundStatus, /const ownerPrefix = `\$\{CLOUDINARY_FOLDERS\.stickers\}\/\$\{user\.id\}\//, 'status checks stay in the caller\'s sticker folder');
+assert.match(backgroundStatus, /process\.env\.CLOUDINARY_API_SECRET/, 'the Admin API secret remains server-only');
+assert.match(backgroundStatus, /cloudinaryPublicId\(url\) !== publicId/, 'the completed URL is checked against the requested asset');
 const cloudClient = await read('lib/cloudinary.ts');
 assert.match(cloudClient, /fetch\("\/api\/cloudinary\/sign"/, 'uploads ask the server for a signature');
 assert.match(cloudClient, /whisper_unsigned/, 'the unsigned fallback is explicit and documented as transitional');

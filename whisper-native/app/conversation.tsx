@@ -88,6 +88,8 @@ import { safeErrorMessage } from "@/lib/errors";
 import { subscriptionTopic } from "@/lib/realtime";
 import { typingManager } from "@/lib/typing";
 import { callSession } from "@/lib/calls/callSession";
+import { isCloudinaryUrl } from "@/lib/uploads";
+import { saveReceivedSticker } from "@/lib/userStickers";
 import { WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 import {
   canCallBack,
@@ -114,9 +116,6 @@ type Row =
   | { kind: "call"; id: string; call: CallEntryInfo }
   | { kind: "divider"; id: string; label: string }
   | { kind: "unread"; id: string; count: number };
-
-/** Holding the mic longer than this locks the recording hands-free. */
-const HOLD_LOCK_MS = 320;
 
 /** How many call-log rows a thread loads (the newest ones). */
 const CALL_LOG_LIMIT = 200;
@@ -419,59 +418,15 @@ export default function ConversationScreen() {
     if (finished) setPendingVoice(finished);
   }, [recorder.completed, recorder.consumeCompleted]);
 
-  /* -----------------------------------------------------------------------
-     PRESS AND HOLD, the way every messenger records
-     --------------------------------------------------------------------
-     The mic used to be a tap: tap, then hunt for the stop button. Holding the
-     button records from the moment the finger lands and stops when it lifts —
-     the gesture people already know — and holding for longer than
-     `HOLD_LOCK_MS` *locks* the recording so a long note can be dictated without
-     keeping a finger on the glass. Either way the clip lands in the review
-     panel: nothing is sent without a second, deliberate tap.
-
-     `HOLD_LOCK_MS` is short on purpose (320ms). It is not a hidden long-press
-     easter egg — it only distinguishes "I am holding this down" from "I tapped
-     and let go", and the panel's own timer makes the state obvious.
-     -------------------------------------------------------------------- */
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holdLockedRef = useRef(false);
-
-  const clearHoldTimer = useCallback(() => {
-    if (holdTimer.current) {
-      clearTimeout(holdTimer.current);
-      holdTimer.current = null;
-    }
-  }, []);
-
-  const beginHold = useCallback(() => {
+  /* Tap to start, then use the recorder panel's explicit stop/review/send
+     controls. Starting on touch-down and stopping on touch-up made an ordinary
+     tap produce a near-zero clip (or race the microphone permission prompt). */
+  const beginRecording = useCallback(() => {
     if (recorder.isRecording || pendingVoice || locked || blockState.either) return;
-    /* Two panels stacked under one composer row reads as a bug — the emoji
-       sheet gives the space back first. */
     setEmojiOpen(false);
     vibrate("select");
-    holdLockedRef.current = false;
-    clearHoldTimer();
-    holdTimer.current = setTimeout(() => {
-      holdLockedRef.current = true;
-    }, HOLD_LOCK_MS);
     void recorder.start();
-  }, [blockState.either, clearHoldTimer, locked, pendingVoice, recorder]);
-
-  const endHold = useCallback(() => {
-    clearHoldTimer();
-    /* RELEASE NEVER STOPS THE CLIP. A tap and a hold both hand an ongoing
-       recording to the review panel, whose Stop / Send own the ending. The
-       old release-stops behaviour is what made the mic read as dead: a click
-       fired `stop()` before the permission + audio-session handshake had
-       opened the microphone, so nothing was ever captured and nothing was
-       ever shown. The panel appearing IS the "recording" feedback, and no
-       gesture can produce a sub-second orphan clip again. */
-  }, [clearHoldTimer]);
-
-  /* An abandoned hold — the screen unmounting mid-gesture — must not leave a
-     live recorder behind. The hook cleans up its own hardware; this clears the
-     screen's half of the deal. */
-  useEffect(() => clearHoldTimer, [clearHoldTimer]);
+  }, [blockState.either, locked, pendingVoice, recorder]);
 
   /* The bubble palette is a device-local preference, read once on mount. A
      storage hiccup must never take the thread down with it — the fallback is
@@ -2339,17 +2294,11 @@ export default function ConversationScreen() {
                     </Pressable>
                   ) : (
                     <Pressable
-                      /* Hold to record; release to stop. A hold past
-                         `HOLD_LOCK_MS` keeps recording hands-free. */
-                      onPressIn={beginHold}
-                      onPressOut={endHold}
-                      /* A tap that lands while the mic is disabled still needs
-                         to end the gesture cleanly rather than start a clip. */
-                      onTouchCancel={endHold}
+                      onPress={beginRecording}
                       style={[styles.micButton, { backgroundColor: `${currentBubbleColors[0]}22` }]}
                       accessibilityRole="button"
-                      accessibilityHint="Tap to start recording a voice note; stop or send it from the panel"
-                      accessibilityLabel={`Record a voice note, ${SEND_VOICE_COST} coins`}
+                      accessibilityHint="Tap to start recording; use the panel to stop, review, or send the voice note."
+                      accessibilityLabel={`Start a voice note, ${SEND_VOICE_COST} coins`}
                     >
                       <LinearGradient
                         colors={currentBubbleColors}
@@ -2379,6 +2328,33 @@ export default function ConversationScreen() {
         mine={menuMessage?.sender_id === userId}
         pinned={menuMessage ? pinnedIds.has(menuMessage.id) : false}
         canDelete={menuMessage?.sender_id === userId}
+        canSaveSticker={Boolean(
+          menuMessage &&
+          menuMessage.sender_id !== userId &&
+          menuMessage.media_kind === "sticker" &&
+          isCloudinaryUrl(menuMessage.media_url)
+        )}
+        onSaveSticker={() => {
+          const target = menuMessage;
+          closeMessageMenu();
+          if (!target?.media_url || !userId || !session?.access_token) {
+            showToast("Sign in again to save this sticker.", { variant: "error" });
+            return;
+          }
+          void saveReceivedSticker({
+            userId,
+            accessToken: session.access_token,
+            messageId: target.id,
+            mediaUrl: target.media_url,
+            name: target.content,
+          })
+            .then(({ alreadySaved }) =>
+              showToast(alreadySaved ? "Sticker already saved" : "Sticker saved to My stickers", { variant: "success" })
+            )
+            .catch((error) =>
+              showToast(error instanceof Error ? error.message : "Couldn't save that sticker.", { variant: "error" })
+            );
+        }}
         anchor={menuAnchor}
         /* The sharp copy floating over the scrim — the same presentational
            bubble the row renders, replayed with the latest message data. */
@@ -3515,7 +3491,15 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CHAT.bubbleIn,
     borderBottomLeftRadius: RADIUS.sm,
   },
-  bubbleText: { fontSize: 15, lineHeight: 21 },
+  bubbleText: {
+    fontSize: 15,
+    lineHeight: 23,
+    /* Keep Android's system emoji fallback even when a parent provides a
+       custom text style. The small extra line height prevents tall color emoji
+       glyphs from being clipped in message bubbles. */
+    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+    includeFontPadding: true,
+  },
 
   replyQuote: {
     borderLeftWidth: 2,
@@ -3579,7 +3563,11 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
   },
-  reactionEmoji: { fontSize: 13 },
+  reactionEmoji: {
+    fontSize: 13,
+    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+    includeFontPadding: true,
+  },
   reactionCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   replyBar: {
     flexDirection: "row",

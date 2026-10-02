@@ -80,11 +80,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Malformed request" }, { status: 400 });
     }
     const folder = typeof (body as { folder?: unknown })?.folder === "string" ? (body as { folder: string }).folder : "";
+    const backgroundRemoval = (body as { backgroundRemoval?: unknown })?.backgroundRemoval === true;
 
     const known = Object.values(CLOUDINARY_FOLDERS) as string[];
     const kind = known.find((prefix) => folder.startsWith(`${prefix}/`));
     if (!kind || !folder.startsWith(`${kind}/`)) {
       return NextResponse.json({ error: "Unknown upload folder." }, { status: 400 });
+    }
+    if (backgroundRemoval && kind !== CLOUDINARY_FOLDERS.stickers) {
+      return NextResponse.json({ error: "Background removal is only available for stickers." }, { status: 400 });
+    }
+    if (backgroundRemoval && process.env.CLOUDINARY_BACKGROUND_REMOVAL_ENABLED !== "true") {
+      return NextResponse.json({ error: "BACKGROUND_REMOVAL_UNAVAILABLE" }, { status: 503 });
     }
 
     const rest = folder.slice(kind.length + 1);
@@ -111,6 +118,7 @@ export async function POST(req: NextRequest) {
       timestamp: String(Math.floor(Date.now() / 1000)),
       unique_filename: "true",
       overwrite: "false",
+      ...(backgroundRemoval ? { background_removal: "cloudinary_ai" } : {}),
     };
 
     const signed = signUploadParams(signedParams);

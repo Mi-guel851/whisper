@@ -158,12 +158,17 @@ function openHref(href: string) {
   vibrate("tap");
   const [pathname, query] = href.split("?");
   if (!query) {
-    router.push(pathname as never);
+    /* Friends is a shared root screen reached from several Discover cards.
+       Navigate to its existing stack entry rather than stacking another copy
+       each time the tile is tapped. */
+    if (pathname === "/friends") router.navigate(pathname as never);
+    else router.push(pathname as never);
     return;
   }
   const params: Record<string, string> = {};
   for (const [key, value] of new URLSearchParams(query)) params[key] = value;
-  router.push({ pathname: pathname as never, params });
+  if (pathname === "/friends") router.navigate({ pathname: pathname as never, params } as never);
+  else router.push({ pathname: pathname as never, params });
 }
 
 function countOnline(friends: { friend_id: string }[], online: Set<string>): number {

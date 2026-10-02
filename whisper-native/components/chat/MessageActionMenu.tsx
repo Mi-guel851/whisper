@@ -2,7 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -59,6 +59,7 @@ export function MessageActionMenu({
   mine,
   pinned,
   canDelete,
+  canSaveSticker,
   myEmoji,
   bubbleStyleId,
   anchor,
@@ -72,6 +73,7 @@ export function MessageActionMenu({
   onBubbleStyle,
   onDeleteForMe,
   onDeleteForEveryone,
+  onSaveSticker,
   onSaveMedia,
   onToggleStickerFavorite,
   stickerFavorited = false,
@@ -81,6 +83,9 @@ export function MessageActionMenu({
   pinned: boolean;
   /** Sender-only: whether "Delete for everyone" is offered. */
   canDelete: boolean;
+  /** A received custom sticker can be copied into this user's collection. */
+  canSaveSticker: boolean;
+  onSaveSticker: () => void;
   myEmoji?: string | null;
   bubbleStyleId: string;
   /** Where the real bubble sits, in window coordinates. */
@@ -156,6 +161,9 @@ export function MessageActionMenu({
   const actions: Action[] = [
     { key: "reply", label: "Reply", icon: "arrow-undo-outline", onPress: onReply },
     { key: "forward", label: "Forward", icon: "arrow-redo-outline", onPress: onForward },
+    ...(canSaveSticker
+      ? [{ key: "save-sticker", label: "Save sticker", icon: "bookmark-outline" as const, onPress: onSaveSticker }]
+      : []),
     { key: "copy", label: "Copy", icon: "copy-outline", onPress: onCopy },
     /* Sticker rows appear only when the pressed bubble is a sticker — the
        WhatsApp long-press set (save / favourite) without crowding text. */
@@ -371,7 +379,11 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     emojiSelected: { backgroundColor: FILLS[2] },
-    emoji: { fontSize: 22 },
+    emoji: {
+      fontSize: 22,
+      fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+      includeFontPadding: true,
+    },
     card: {
       borderRadius: 22,
       overflow: "hidden",

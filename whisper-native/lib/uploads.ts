@@ -35,6 +35,24 @@ import { supabase } from "./supabase";
 export const CLOUDINARY_CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME || "w3a15ebq";
 export const CLOUDINARY_UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "whisper_unsigned";
 
+/** Strict host and cloud guard for assets copied into the user's sticker library. */
+export function isCloudinaryUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "res.cloudinary.com" &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === "443") &&
+      url.pathname.startsWith(`/${CLOUDINARY_CLOUD_NAME}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Folders, one per feature. Mirrors `CLOUDINARY_FOLDERS` on the server. */
 export const CLOUDINARY_FOLDERS = {
   avatars: "whisper/avatars",
@@ -85,6 +103,14 @@ export type MediaValidationResult = { ok: true } | { ok: false; error: string };
 
 export type UploadProgress = { loaded: number; total: number; percent: number };
 
+export type UploadOptions = {
+  signal?: AbortSignal;
+  retries?: number;
+  backgroundRemoval?: boolean;
+  /** Do not recompress sticker art to JPEG: preserve alpha and animated formats. */
+  preserveTransparency?: boolean;
+};
+
 /** The signed policy the server mints for one upload.
  *  Only folder, timestamp, unique_filename, overwrite are signed.
  *  resource_type and max_file_size must NOT be signed or sent (they break signature).
@@ -97,6 +123,7 @@ type SignedPolicy = {
   timestamp: string;
   unique_filename?: string;
   overwrite?: string;
+  background_removal?: string;
 };
 
 /* ------------------------------------------------------------------ */
@@ -193,7 +220,7 @@ export async function prepareImage(image: LocalImage): Promise<LocalImage> {
 /* ------------------------------------------------------------------ */
 
 /** Asks for a signed policy. Null means "signing is not configured here". */
-async function getSignedPolicy(folder: string, accessToken: string): Promise<SignedPolicy | null> {
+async function getSignedPolicy(folder: string, accessToken: string, backgroundRemoval = false): Promise<SignedPolicy | null> {
   try {
     const res = await fetch(`${apiBase()}/api/cloudinary/sign`, {
       method: "POST",
@@ -201,10 +228,15 @@ async function getSignedPolicy(folder: string, accessToken: string): Promise<Sig
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({ folder }),
+      body: JSON.stringify({ folder, ...(backgroundRemoval ? { backgroundRemoval: true } : {}) }),
     });
 
-    if (res.status === 503) return null;
+    if (res.status === 503) {
+      if (backgroundRemoval) {
+        throw new UploadError("AI background removal isn't enabled for this Cloudinary account.", "BACKGROUND_REMOVAL_UNAVAILABLE");
+      }
+      return null;
+    }
     if (!res.ok) {
       // Ownership or auth mismatch surfaces as 403/400 — expose concise reason
       if (res.status === 401) throw new UploadError("Your session expired. Sign in again.", "UNAUTHORIZED");
@@ -213,6 +245,7 @@ async function getSignedPolicy(folder: string, accessToken: string): Promise<Sig
     }
 
     const policy = (await res.json()) as SignedPolicy;
+    if (backgroundRemoval && policy.background_removal !== "cloudinary_ai") return null;
     return policy?.signature && policy?.timestamp && policy?.folder ? policy : null;
   } catch (err) {
     if (err instanceof UploadError) throw err;
@@ -237,7 +270,7 @@ async function uploadOnce(
   image: LocalImage,
   folder: string,
   accessToken: string,
-  signal?: AbortSignal
+  opts?: UploadOptions
 ): Promise<UploadedAsset> {
   const validation = validateImage(image, { maxBytes: folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES });
   if (!validation.ok) throw new UploadError(validation.error, "VALIDATION");
@@ -245,7 +278,7 @@ async function uploadOnce(
   const uriCheck = await validateImageUri(image.uri, folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES);
   if (!uriCheck.ok) throw new UploadError(uriCheck.error, "VALIDATION");
 
-  const prepared = await prepareImage(image);
+  const prepared = opts?.preserveTransparency ? image : await prepareImage(image);
 
   const form = new FormData();
   form.append("file", {
@@ -254,7 +287,10 @@ async function uploadOnce(
     type: prepared.mimeType,
   } as unknown as Blob);
 
-  const policy = await getSignedPolicy(folder, accessToken);
+  const policy = await getSignedPolicy(folder, accessToken, opts?.backgroundRemoval === true);
+  if (opts?.backgroundRemoval && !policy) {
+    throw new UploadError("AI background removal isn't available right now.", "BACKGROUND_REMOVAL_UNAVAILABLE");
+  }
 
   if (policy) {
     // Only send params that were signed — extra params break Cloudinary signature.
@@ -264,6 +300,7 @@ async function uploadOnce(
     form.append("folder", policy.folder);
     if (policy.unique_filename) form.append("unique_filename", policy.unique_filename);
     if (policy.overwrite) form.append("overwrite", policy.overwrite);
+    if (policy.background_removal) form.append("background_removal", policy.background_removal);
   } else {
     form.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
     form.append("folder", folder);
@@ -274,7 +311,7 @@ async function uploadOnce(
     response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
       method: "POST",
       body: form,
-      signal,
+      signal: opts?.signal,
     } as RequestInit);
   } catch (err: unknown) {
     if (err instanceof DOMException && err.name === "AbortError") throw new UploadError("Upload cancelled.", "ABORTED");
@@ -322,16 +359,16 @@ export async function uploadImage(
   image: LocalImage,
   folder: string,
   accessToken: string,
-  opts?: { signal?: AbortSignal; retries?: number }
+  opts?: UploadOptions
 ): Promise<UploadedAsset> {
   const retries = opts?.retries ?? 2;
   let last: unknown = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      return await uploadOnce(image, folder, accessToken, opts?.signal);
+      return await uploadOnce(image, folder, accessToken, opts);
     } catch (err) {
       last = err;
-      if (err instanceof UploadError && (err.code === "VALIDATION" || err.code === "ABORTED" || err.code === "FORBIDDEN")) throw err;
+      if (err instanceof UploadError && ["VALIDATION", "ABORTED", "FORBIDDEN", "UNAUTHORIZED", "BACKGROUND_REMOVAL_UNAVAILABLE"].includes(err.code ?? "")) throw err;
       if (attempt === retries) break;
       // transient: wait 400 * 2^attempt
       await new Promise((r) => setTimeout(r, 420 * Math.pow(2, attempt)));
@@ -448,6 +485,69 @@ export function cloudinaryPublicId(value: string | null | undefined): string | n
   if (lastDot > lastSlash) rest = rest.slice(0, lastDot);
 
   return rest || null;
+}
+
+/**
+ * Cloudinary runs AI background removal asynchronously after the upload. Wait
+ * for the authenticated server-side Admin API check before persisting the URL,
+ * otherwise the sticker could briefly (or forever, via a version-pinned URL)
+ * retain its original background.
+ */
+export async function waitForBackgroundRemoval(
+  publicId: string,
+  accessToken: string,
+  { attempts = 40, intervalMs = 1_000 }: { attempts?: number; intervalMs?: number } = {}
+): Promise<{ url: string }> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(`${apiBase()}/api/cloudinary/background-removal-status`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ publicId }),
+      });
+    } catch {
+      if (attempt + 1 === attempts) {
+        throw new UploadError("Couldn't check the background-removal status. Please try again.", "BACKGROUND_REMOVAL_FAILED");
+      }
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      continue;
+    }
+
+    const result = await response.json().catch(() => null) as { status?: unknown; url?: unknown; error?: unknown } | null;
+    if (!response.ok) {
+      const code = response.status === 503 ? "BACKGROUND_REMOVAL_UNAVAILABLE" : "BACKGROUND_REMOVAL_FAILED";
+      throw new UploadError(
+        response.status === 503
+          ? "AI background removal isn't available right now."
+          : "Couldn't finish removing the photo background. Please try again.",
+        code
+      );
+    }
+
+    if (result?.status === "complete") {
+      if (
+        typeof result.url !== "string" ||
+        !isCloudinaryUrl(result.url) ||
+        cloudinaryPublicId(result.url) !== publicId
+      ) {
+        throw new UploadError("Couldn't verify the processed sticker.", "BACKGROUND_REMOVAL_FAILED");
+      }
+      return { url: result.url };
+    }
+    if (result?.status !== "pending") {
+      throw new UploadError("Background removal did not complete. Please try another photo.", "BACKGROUND_REMOVAL_FAILED");
+    }
+    if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+
+  throw new UploadError(
+    "Background removal is taking longer than expected. Please try again.",
+    "BACKGROUND_REMOVAL_PENDING"
+  );
 }
 
 /** Does `url` live in this user's folder of this kind? */

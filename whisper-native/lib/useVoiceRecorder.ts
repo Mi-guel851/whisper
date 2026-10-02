@@ -286,8 +286,7 @@ export function useVoiceRecorder(): Recorder {
   const clearError = useCallback(() => setError(null), []);
 
   /* The auto-stop at the cap is enforced here rather than in the UI so it holds
-     for every entry point — including a hold-to-record gesture that the user
-     forgot was still held. */
+     for every entry point, even if the recording panel is left open. */
   useEffect(() => {
     if (status !== "recording" || elapsedMs < MAX_RECORDING_MS) return;
     void stop();
