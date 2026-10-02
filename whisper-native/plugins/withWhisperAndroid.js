@@ -38,8 +38,49 @@
 const {
   withGradleProperties,
   withAppBuildGradle,
+  withAndroidManifest,
   createRunOncePlugin,
 } = require("expo/config-plugins");
+
+/** WHATSAPP-GRADE PRESENCE, declared at the manifest level.
+ *
+ *  Android will not let a messaging app ring over the lock screen, survive
+ *  battery optimization or keep its realtime socket alive on a sleeping phone
+ *  unless the app declares it. Every permission here maps to one line of the
+ *  always-on story the app asks for on first launch:
+ *
+ *    USE_FULL_SCREEN_INTENT            incoming-call sheet over the lock screen
+ *    REQUEST_IGNORE_BATTERY_OPTIMIZATIONS  the one-tap exemption dialog
+ *    RECEIVE_BOOT_COMPLETED + WAKE_LOCK    re-arm presence after reboot/sleep
+ *    FOREGROUND_SERVICE(+MIC/DATA_SYNC)    the live-call foreground service
+ *    POST_NOTIFICATIONS                Android 13+ message/call notifications
+ */
+const PRESENCE_PERMISSIONS = [
+  "android.permission.USE_FULL_SCREEN_INTENT",
+  "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+  "android.permission.RECEIVE_BOOT_COMPLETED",
+  "android.permission.WAKE_LOCK",
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+  "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+  "android.permission.POST_NOTIFICATIONS",
+];
+
+function withPresenceManifest(config) {
+  return withAndroidManifest(config, (cfg) => {
+    const manifest = cfg.modResults;
+    const main = manifest?.manifest;
+    if (!main) return cfg;
+    const uses = main["uses-permission"] ?? (main["uses-permission"] = []);
+    for (const name of PRESENCE_PERMISSIONS) {
+      const present = uses.some(
+        (entry) => entry?.$?.["android:name"] === name
+      );
+      if (!present) uses.push({ $: { "android:name": name } });
+    }
+    return cfg;
+  });
+}
 
 const DEFAULT_ABIS = "arm64-v8a,armeabi-v7a";
 
@@ -235,6 +276,8 @@ ${abis.map((abi) => `            include "${abi.trim()}"`).join("\n")}
 
 function withWhisperAndroid(config) {
   checkEnvVars();
+
+  config = withPresenceManifest(config);
 
   config = withGradleProperties(config, (cfg) => {
     for (const { key, value } of gradleProperties()) {

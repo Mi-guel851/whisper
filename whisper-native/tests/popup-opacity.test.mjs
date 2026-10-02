@@ -34,6 +34,7 @@ const POPUPS = {
   "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
   "../components/chat/PhotoViewer.tsx": "the photo viewer",
   "../components/ui/BeforeYouWhisperModal.tsx": "the before-you-whisper prompt",
+  "../components/BackgroundPresencePrompt.tsx": "the always-on background presence prompt",
   "../app/(tabs)/dms.tsx": "the inbox long-press menu",
 };
 

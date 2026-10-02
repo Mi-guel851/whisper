@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
-import { calculateMessageMenuLayout, type MenuAnchor } from "@/lib/messageMenuLayout";
+import { calculateMessageMenuLayout, PILL_HEIGHT, type MenuAnchor } from "@/lib/messageMenuLayout";
 
 export type { MenuAnchor } from "@/lib/messageMenuLayout";
 
@@ -72,6 +72,9 @@ export function MessageActionMenu({
   onBubbleStyle,
   onDeleteForMe,
   onDeleteForEveryone,
+  onSaveMedia,
+  onToggleStickerFavorite,
+  stickerFavorited = false,
 }: {
   visible: boolean;
   mine: boolean;
@@ -95,6 +98,11 @@ export function MessageActionMenu({
   onDeleteForMe: () => void;
   /** The message leaves the conversation for both participants. */
   onDeleteForEveryone: () => void;
+  /** Stickers/photos only: writes the media into the device gallery. */
+  onSaveMedia?: () => void;
+  /** Stickers only: the WhatsApp-style favourite tray. */
+  onToggleStickerFavorite?: () => void;
+  stickerFavorited?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -149,6 +157,21 @@ export function MessageActionMenu({
     { key: "reply", label: "Reply", icon: "arrow-undo-outline", onPress: onReply },
     { key: "forward", label: "Forward", icon: "arrow-redo-outline", onPress: onForward },
     { key: "copy", label: "Copy", icon: "copy-outline", onPress: onCopy },
+    /* Sticker rows appear only when the pressed bubble is a sticker — the
+       WhatsApp long-press set (save / favourite) without crowding text. */
+    ...(onSaveMedia
+      ? [{ key: "save", label: "Save to photos", icon: "download-outline" as const, onPress: onSaveMedia }]
+      : []),
+    ...(onToggleStickerFavorite
+      ? [
+          {
+            key: "favorite",
+            label: stickerFavorited ? "Remove favourite" : "Add to favourites",
+            icon: (stickerFavorited ? "heart" : "heart-outline") as keyof typeof Ionicons.glyphMap,
+            onPress: onToggleStickerFavorite,
+          },
+        ]
+      : []),
     { key: "pin", label: pinned ? "Unpin message" : "Pin message", icon: pinned ? "pin" : "pin-outline", onPress: onPin },
     { key: "bubble", label: "Bubble style", icon: "color-palette-outline", onPress: () => setPaletteOpen(true) },
     { key: "delete-me", label: "Delete for me", icon: "trash-outline", danger: true, onPress: onDeleteForMe },

@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type ViewToken,
 } from "react-native";
 import Animated, {
@@ -86,7 +87,10 @@ function hexSoft(hex: string, alpha: number): string {
 
 export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
   const styles = useStyles(makeStyles);
+  const { width: windowWidth } = useWindowDimensions();
   const [categories, setCategories] = useState<EmojiCategory[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [query, setQuery] = useState("");
   const [recents, setRecents] = useState<string[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>(RECENT_ID);
@@ -99,23 +103,34 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
      the moment the values land, before the user can scroll past them. */
   useEffect(() => {
     let cancelled = false;
-    void loadEmojiCategories().then((data) => {
-      if (!cancelled) setCategories(data);
-    });
+    setLoadFailed(false);
+    loadEmojiCategories()
+      .then((data) => {
+        if (!cancelled) setCategories(data);
+      })
+      .catch(() => {
+        /* A refused dataset used to leave the panel on its bouncing dots
+           forever — indistinguishable from "still loading", which reads as
+           "the emoji section is empty". Fail loud, with a retry. */
+        if (!cancelled) setLoadFailed(true);
+      });
     void readRecentEmojis().then((values) => {
       if (!cancelled) setRecents(values);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadNonce]);
 
   /* How many 40px columns fit — the web's `auto-fill, minmax(40px, 1fr)`,
      with the same fractional first column stretching to the row edge. */
   /* The grid's own width is the panel minus `gridPad`'s horizontal padding —
      measuring the outer frame and dividing that is what used to leave the
      rows short of (or past) the right edge. */
-  const gridWidth = Math.max(0, layout.width - GRID_PAD_X * 2);
+  /* `layout.width || windowWidth`: if the outer frame has not reported yet
+     (first paint on some Android layouts), the window width keeps the grid
+     columned instead of rendering an empty panel. */
+  const gridWidth = Math.max(0, (layout.width || windowWidth) - GRID_PAD_X * 2);
   const cols = gridWidth > 0 ? Math.max(1, Math.floor(gridWidth / TILE)) : 0;
 
   const hits = useMemo(
@@ -171,6 +186,21 @@ export default function EmojiPanel({ onPick }: { onPick: (emoji: string) => void
   }).current;
 
   if (!categories) {
+    if (loadFailed) {
+      return (
+        <View style={styles.failed} accessibilityLabel="Emoji failed to load">
+          <Text style={styles.empty}>Emojis couldn't be loaded.</Text>
+          <Pressable
+            onPress={() => setReloadNonce((current) => current + 1)}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading emojis"
+            style={styles.retry}
+          >
+            <Text style={styles.retryLabel}>Try again</Text>
+          </Pressable>
+        </View>
+      );
+    }
     return (
       <View style={styles.loading} accessibilityLabel="Loading emojis">
         {[0, 1, 2].map((index) => (
@@ -413,6 +443,17 @@ const makeStyles = () =>
     wrap: { flex: 1, minHeight: 0 },
     main: { flex: 1, minHeight: 0 },
     loading: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+    failed: { flex: 1, alignItems: "center", justifyContent: "center" },
+    retry: {
+      marginTop: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: hexSoft(COLORS.purple, 0.16),
+      borderWidth: 1,
+      borderColor: hexSoft(COLORS.purple, 0.3),
+    },
+    retryLabel: { color: COLORS.purple, fontSize: 12, fontWeight: "700" },
 
     searchWrap: { paddingHorizontal: 12, paddingTop: 8 },
     searchField: {

@@ -401,10 +401,15 @@ export default function CallSessionProvider() {
       <Modal
         transparent
         visible={Boolean(sheetStatus)}
-        animationType="none"
+        /* A fade, not "none": on several Android launchers a hardware-
+           accelerated, animation-less transparent dialog first appears as a
+           small dark frame pinned to the top-left before it is measured —
+           the "black corner" report. Fade forces the window through the
+           normal full-screen layout pass, and dropping `hardwareAccelerated`
+           keeps the dialog on the default render path. */
+        animationType="fade"
         presentationStyle="overFullScreen"
         statusBarTranslucent
-        hardwareAccelerated
         onRequestClose={() => {
           if (call.status === "incoming") decline();
           else minimize();
@@ -452,5 +457,7 @@ export default function CallSessionProvider() {
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: { flex: 1 },
+  /* Explicit 100% on both axes, not just flex: the dialog window must measure
+     the overlay to the full screen on the first pass, on every launcher. */
+  overlayRoot: { flex: 1, width: "100%", height: "100%" },
 });
