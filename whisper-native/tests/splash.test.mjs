@@ -11,7 +11,7 @@ import {
  * Pixel dimensions straight out of the file header. The welcome layers are WebP
  * (a lossy re-encode of the derived PNGs: same pixels to the eye, ~4.6 MB
  * smaller in the APK — see BUILD-ANDROID.md). The full-screen launch layer is
- * currently PNG and the tiny clear native splash is also PNG, so this reader
+ * currently PNG and the square native wordmark is also PNG, so this reader
  * understands both containers: WebP keeps its size in the VP8X/VP8L/VP8 chunk,
  * PNG in the IHDR.
  */

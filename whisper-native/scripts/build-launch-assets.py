@@ -17,11 +17,12 @@ photographs, used only when one of these layers fails to decode, and are produce
 with ImageMagick (`convert img.jpg -strip -resize 1024x -quality 82 out.jpg`).
 
 `assets/boot-art.png` is the exception, and stays a PNG for the React Native
-launch overlay. The OS-owned splash uses the separate transparent
-`assets/splash-clear.png`: Android 12 renders the configured splash image as a
-centered icon, so using this full portrait artwork there crops it to a boxed
-wordmark. The overlay in `components/BootSplash.tsx` loads `boot-art.png` and
-hides the OS frame only after the full-screen art has decoded.
+launch overlay. The OS-owned splash uses the square, transparent-padded
+`assets/splash-logo.png` generated below from the original lettering. Android 12
+renders configured splash art as a centered image, so this smaller wordmark
+bridges the dark native launch frame without cropping the full portrait loader.
+The overlay in `components/BootSplash.tsx` loads `boot-art.png` and hides the OS
+frame only after the full-screen art has decoded.
 """
 from pathlib import Path
 

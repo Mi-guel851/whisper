@@ -9,7 +9,7 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0917",
     "splash": {
-      "image": "./assets/splash-clear.png",
+      "image": "./assets/splash-logo.png",
       "resizeMode": "contain",
       "backgroundColor": "#0B0917"
     },
@@ -119,11 +119,11 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#0B0917",
-          "image": "./assets/splash-clear.png",
-          "imageWidth": 1,
+          "image": "./assets/splash-logo.png",
+          "imageWidth": 220,
           "dark": {
             "backgroundColor": "#0B0917",
-            "image": "./assets/splash-clear.png"
+            "image": "./assets/splash-logo.png"
           }
         }
       ],

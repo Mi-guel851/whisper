@@ -148,7 +148,7 @@ runs for a release build
 | Bundled assets (`res/`) | 7.6 MB | **1.8 MB** |
 | Files copied | 83 | 64 |
 | Ionicons font | 18 families ≈ 3.5 MB | 1 file, 443 KB |
-| Launch art | 5.0 MB of PNG | ≈480 KB: WebP layers + full PNG loader + transparent native mark |
+| Launch art | 5.0 MB of PNG | ≈480 KB: WebP layers + full PNG loader + native wordmark |
 | Source JPGs in the bundle | 1.6 MB | not bundled |
 | JS bundle | 4.29 MB minified | 4.29 MB → Hermes bytecode, deflated in the APK |
 | CPU architectures | 4 | 2 (arm64-v8a, armeabi-v7a) |
@@ -159,16 +159,16 @@ at. Quality 90 WebP measures 44–48 dB PSNR against the original —
 indistinguishable on a phone screen — at a tenth of the size. The pixel
 dimensions are unchanged, which `tests/splash.test.mjs` asserts from the file
 headers, and `scripts/build-launch-assets.py` writes the same format if the art is
-ever regenerated. The 1×1 transparent native splash mark is negligible.
+ever regenerated. The square-padded native splash wordmark is a small PNG.
 
 **The launch artwork remains a PNG (`assets/boot-art.png`) for the React Native
-loader.** The platform-owned splash uses a separate, 1×1 fully transparent PNG
-(`assets/splash-clear.png`) on the `#0B0917` background. Android 12 treats the
-configured image as a centered icon rather than a full-screen canvas; the former
-setup fed it the tall boot artwork and produced the small boxed wordmark seen at
-launch. `components/BootSplash.tsx` now paints the full composition and keeps the
-OS frame visible until that image is decoded. The transparent placeholder is
-also valid for Expo's prebuild image pipeline, which only accepts PNG/JPEG here.
+loader.** The platform-owned splash uses `assets/splash-logo.png` on the
+`#0B0917` background. Android 12 treats its configured image as a centered icon
+rather than a full-screen canvas, so the isolated wordmark is sized to read
+cleanly in that frame; the full portrait art stays in `components/BootSplash.tsx`.
+The JS loader keeps the OS wordmark visible until the full composition is
+decoded. The native splash uses a 220-point image width, and both launch assets
+are PNGs that Expo's prebuild image pipeline can decode without extra dependencies.
 
 Remaining levers, in order of payoff:
 

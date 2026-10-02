@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeInDown,
@@ -34,21 +35,36 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
 const FETCH_SIZE = 20;
 const HISTORY_PAGE_SIZE = 4;
 
-/** Fixed web identity marks from /premium. */
-/* Coin purchase actions use the same Start-button ramp as every branded CTA. */
+/* These are the coin-store gradients from app/premium/coins.css. Keep them
+   local to this screen: the general app ramp is intentionally a different
+   brand treatment, while the wallet follows the web store's cyan → violet ink. */
+const WALLET_ACTION_GRADIENT = ["#21c6df", "#a14ff4"] as const;
+const WALLET_RIM_GRADIENT = ["#24c9df", "#aa59ef"] as const;
+const WALLET_POPULAR_GRADIENT = ["#2ec5df", "#a353ef"] as const;
+const WALLET_DIAGONAL_START = { x: 0, y: 1 };
+const WALLET_DIAGONAL_END = { x: 1, y: 0 };
+const WALLET_HORIZONTAL_START = { x: 0, y: 0.5 };
+const WALLET_HORIZONTAL_END = { x: 1, y: 0.5 };
+const WALLET_CYAN = "#29b5d5";
 
+function walletInk(): string {
+  return GLASS.tint === "light" ? "#191427" : "#f7f4ff";
+}
 
-/** Credit/debit amount ink — web emerald-300 / pink-300 on the dark card. */
+function walletMuted(): string {
+  return GLASS.tint === "light" ? "#70677f" : "#b6adc9";
+}
+
+/** Credit/debit amount ink — the web store's `.coins-credit` / `.coins-debit`. */
 function amountInk(credit: boolean): string {
-  if (GLASS.tint === "light") return credit ? "#087f5b" : "#c83b4f";
-  return credit ? "#6EE7B7" : "#ff8898";
+  return credit ? "#159b6c" : "#e15063";
 }
 
 function creditWell(): string {
@@ -60,7 +76,43 @@ function debitWell(): string {
 }
 
 function sectionAccent(): string {
-  return GLASS.tint === "light" ? "#6D3FE0" : "#D8B4FE";
+  return GLASS.tint === "light" ? "#7546cf" : "#b7a0ff";
+}
+
+/**
+ * The web premium-wallet hero, reproduced as layered SVG gradients rather than
+ * the app-wide bright cyan/blue/purple CTA ramp. The two soft washes and dark
+ * 130° base match `.coins-hero` in app/premium/coins.css.
+ */
+function WalletHeroBackground() {
+  return (
+    <Svg
+      width="100%"
+      height="100%"
+      style={StyleSheet.absoluteFill}
+      preserveAspectRatio="none"
+      pointerEvents="none"
+    >
+      <Defs>
+        <SvgLinearGradient id="wallet-hero-base" x1="0%" y1="100%" x2="100%" y2="0%">
+          <Stop offset="0%" stopColor="#240c46" />
+          <Stop offset="65%" stopColor="#29134e" />
+          <Stop offset="100%" stopColor="#0b203e" />
+        </SvgLinearGradient>
+        <RadialGradient id="wallet-hero-violet" cx="83%" cy="24%" fx="83%" fy="24%" rx="40%" ry="36.5%">
+          <Stop offset="0%" stopColor="#6330a5" stopOpacity={1} />
+          <Stop offset="100%" stopColor="#6330a5" stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="wallet-hero-slate" cx="12%" cy="95%" fx="12%" fy="95%" rx="33.5%" ry="36%">
+          <Stop offset="0%" stopColor="#334d87" stopOpacity={1} />
+          <Stop offset="100%" stopColor="#334d87" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-base)" />
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-violet)" />
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-slate)" />
+    </Svg>
+  );
 }
 
 export default function CoinsScreen() {
@@ -311,12 +363,12 @@ export default function CoinsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressable onPress={goBack} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="chevron-back" size={20} color={COLORS.muted} /></Pressable>
+          <Pressable onPress={goBack} style={[styles.headerButton, styles.headerBackButton]} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="chevron-back" size={20} color={walletMuted()} /></Pressable>
           <Text style={styles.headerTitle}>Whisper Coins</Text>
           <Pressable onPress={() => scrollRef.current?.scrollTo({ y: historyY.current, animated: true })} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="View wallet history"><Ionicons name="receipt-outline" size={20} color={sectionAccent()} /></Pressable>
         </View>
         <View style={styles.heroCard}>
-          <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+          <WalletHeroBackground />
           <View style={styles.eyebrowPill}><Ionicons name="sparkles" size={12} color="#e0d2ef" /><Text style={styles.eyebrowText}>Premium Wallet</Text></View>
           <View style={styles.balanceRow}>
             <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.balanceLabel}>Current balance</Text><Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1}><AnimatedBalance value={wallet?.balance ?? 0} /></Text><Text style={styles.balanceUnit}>Whisper Coins</Text></View>
@@ -324,7 +376,7 @@ export default function CoinsScreen() {
           </View>
           <View style={styles.addressActions}>
             <Pressable onPress={() => void copyAddress()} disabled={!address} accessibilityRole="button" accessibilityLabel="Copy wallet address" style={[styles.copyButton, !address && styles.disabled]}><Ionicons name={copied ? "checkmark" : "copy-outline"} size={15} color="#eee8ff" /><Text style={styles.copyText}>{copied ? "Copied" : "Copy Address"}</Text></Pressable>
-            <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} accessibilityRole="button" accessibilityLabel="Transfer coins" style={[styles.transferButton, !address && styles.disabled]}><LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={15} color="#fff" /><Text style={styles.transferText}>Transfer</Text></Pressable>
+            <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} accessibilityRole="button" accessibilityLabel="Transfer coins" style={[styles.transferButton, !address && styles.disabled]}><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={15} color="#fff" /><Text style={styles.transferText}>Transfer</Text></Pressable>
           </View>
         </View>
         <View style={styles.addressCard}>
@@ -336,7 +388,7 @@ export default function CoinsScreen() {
         {/* --- BUY COINS ----------------------------------------------------- */}
         <View style={styles.buySection}>
           <View style={styles.sectionTitleRow}>
-            <Ionicons name="diamond-outline" size={24} color={COLORS.cyan} />
+            <Ionicons name="diamond-outline" size={20} color={WALLET_CYAN} />
             <Text style={styles.sectionTitle}>Buy Coins</Text>
             <Text style={styles.provider}>Via Paystack</Text>
           </View>
@@ -396,13 +448,13 @@ export default function CoinsScreen() {
                   >
                     {loadingMore ? (
                       <>
-                        <ActivityIndicator size="small" color={COLORS.muted} />
+                        <ActivityIndicator size="small" color={walletMuted()} />
                         <Text style={styles.moreText}>Loading…</Text>
                       </>
                     ) : canExpand ? (
                       <>
                         <Text style={styles.moreText}>Show more</Text>
-                        <Ionicons name="chevron-down" size={15} color={COLORS.muted} />
+                        <Ionicons name="chevron-down" size={15} color={walletMuted()} />
                       </>
                     ) : (
                       <>
@@ -410,7 +462,7 @@ export default function CoinsScreen() {
                         <Ionicons
                           name="chevron-down"
                           size={15}
-                          color={COLORS.muted}
+                          color={walletMuted()}
                           style={{ transform: [{ rotate: "180deg" }] }}
                         />
                       </>
@@ -512,10 +564,10 @@ function PackageCard({
   return (
     <Animated.View style={styles.packageCell} entering={FadeInDown.delay(Math.min(index, 4) * 100).springify()}>
       <View style={[styles.packageCard, pkg.popular && styles.popularCard]}>
-        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.packageRim} />
+        <LinearGradient colors={WALLET_RIM_GRADIENT} start={WALLET_HORIZONTAL_START} end={WALLET_HORIZONTAL_END} style={styles.packageRim} />
         {pkg.popular ? (
           <View style={styles.popularBadge}>
-            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={WALLET_POPULAR_GRADIENT} start={WALLET_HORIZONTAL_START} end={WALLET_HORIZONTAL_END} style={StyleSheet.absoluteFill} />
             <Ionicons name="flame" size={10} color="#fff" /><Text style={styles.popularText}>POPULAR</Text>
           </View>
         ) : null}
@@ -525,7 +577,7 @@ function PackageCard({
         {/* The web swaps the price for a spinning loader while live FX rates
             are in flight — and disables Buy until they land. */}
         {price === null ? (
-          <ActivityIndicator size={16} color={COLORS.cyan} style={styles.packagePriceLoader} />
+          <ActivityIndicator size={16} color={WALLET_CYAN} style={styles.packagePriceLoader} />
         ) : (
           <Text style={styles.packagePrice}>{price}</Text>
         )}
@@ -543,7 +595,7 @@ function PackageCard({
             accessibilityRole="button"
             accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
           >
-            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
             <Text style={styles.buyText}>{busy ? "Processing..." : "Buy"}</Text>
           </Pressable>
         </Animated.View>
@@ -605,9 +657,9 @@ function HistoryRow({ tx, loading, onPress }: { tx: CoinTransaction; loading: bo
           shift the amount beside it — the web row's exact reasoning. */}
       <View style={styles.txChevronSlot}>
         {loading ? (
-          <ActivityIndicator size={14} color={COLORS.muted} />
+          <ActivityIndicator size={14} color={walletMuted()} />
         ) : (
-          <Ionicons name="chevron-forward" size={14} color={COLORS.muted} />
+          <Ionicons name="chevron-forward" size={14} color={walletMuted()} />
         )}
       </View>
     </Pressable>
@@ -650,31 +702,32 @@ const makeStyles = () =>
   StyleSheet.create({
     canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : "#100d20" },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 },
-    headerButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.tint === "light" ? "#e8e1f6" : "#29203c" },
-    headerTitle: { color: COLORS.text, fontSize: 20, fontWeight: "700", letterSpacing: -.3 },
+    headerButton: { width: 40, height: 40, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.tint === "light" ? "rgba(117,70,207,0.10)" : "rgba(183,160,255,0.10)" },
+    headerBackButton: { borderRadius: 20 },
+    headerTitle: { color: walletInk(), fontSize: 20, fontWeight: "700", letterSpacing: -.3 },
     balanceRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, marginBottom: 22 },
     balanceUnit: { color: "#c4b5d6", fontSize: 13, marginTop: 3 },
-    linkWell: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.tint === "light" ? "#eee7fc" : "#332747" },
-    addressLabel: { color: COLORS.muted, textTransform: "uppercase", fontSize: 10, letterSpacing: 1 },
-    addressValue: { color: COLORS.text, fontSize: 13, fontWeight: "700", marginTop: 2 },
-    smallCopy: { minHeight: 44, paddingHorizontal: 12, justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.tint === "light" ? "#f5efff" : "#332747" },
+    linkWell: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: GLASS.tint === "light" ? "rgba(117,70,207,0.12)" : "rgba(183,160,255,0.12)" },
+    addressLabel: { color: walletMuted(), textTransform: "uppercase", fontSize: 10, letterSpacing: 1 },
+    addressValue: { color: walletInk(), fontSize: 13, fontWeight: "700", marginTop: 2 },
+    smallCopy: { minHeight: 44, paddingHorizontal: 12, justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "rgba(172,135,230,0.29)", backgroundColor: GLASS.tint === "light" ? "rgba(117,70,207,0.09)" : "rgba(183,160,255,0.09)" },
     smallCopyText: { color: sectionAccent(), fontSize: 12, fontWeight: "700" },
     provider: { marginLeft: "auto", color: sectionAccent(), fontSize: 12, fontWeight: "600" },
-    popularCard: { backgroundColor: GLASS.tint === "light" ? "#f8f5ff" : "#29203e", borderColor: GLASS.tint === "light" ? "#dfd1f5" : "#61428a" },
+    popularCard: { backgroundColor: GLASS.tint === "light" ? "#f8f5ff" : "#25213b", borderColor: "#b899f044" },
     packageCell: { width: "48.3%" },
     packageRim: { position: "absolute", left: 0, right: 0, top: 0, height: 3 },
 
-    page: { paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 460, alignSelf: "center" }, // web: px-4 py-8
+    page: { paddingHorizontal: 16, paddingTop: 16, width: "100%", maxWidth: 460, alignSelf: "center" }, // web: px-4 py-4
 
     /* --- HERO --- */
-    heroCard: { borderRadius: 32, overflow: "hidden", padding: 24, backgroundColor: "#260d48" },
+    heroCard: { borderRadius: 32, overflow: "hidden", padding: 26, backgroundColor: "#240c46" },
     eyebrowPill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 99, borderWidth: 1, borderColor: "#ffffff30", backgroundColor: "#ffffff12" },
     eyebrowText: { color: "#e0d2ef", fontSize: 11, fontWeight: "700", letterSpacing: .5, textTransform: "uppercase" },
     balanceValue: { color: "#fff", fontSize: 40, lineHeight: 48, fontWeight: "800", letterSpacing: -1.2, fontVariant: ["tabular-nums"] }, // .stat-value
     balanceLabel: { color: "#cabada", fontSize: 11, letterSpacing: 1, textTransform: "uppercase" },
 
     /* --- WALLET ADDRESS --- */
-    addressCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 20, backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", padding: 14, marginTop: 16 },
+    addressCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 20, backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", paddingVertical: 14, paddingHorizontal: 16, marginTop: 16 },
     // Web: `flex-col gap-2.5 sm:flex-row` — stacked full-width on phones.
     addressActions: { flexDirection: "row", gap: 12 },
     /* premium-button-secondary: accent-purple wash over the card, accent rim. */
@@ -688,30 +741,30 @@ const makeStyles = () =>
     /* --- BUY COINS --- */
     buySection: { marginTop: 24 },
     sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 14 },
-    sectionTitle: { color: COLORS.text, fontSize: 18, lineHeight: 27, fontWeight: "700", letterSpacing: -0.2 }, // .section-title
+    sectionTitle: { color: walletInk(), fontSize: 18, lineHeight: 27, fontWeight: "700", letterSpacing: -0.2 }, // .section-title
     packageList: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14 },
-    packageCard: { borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: GLASS.tint === "light" ? "#ece4f8" : "#413256", backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", paddingHorizontal: 14, paddingTop: 22, paddingBottom: 18, alignItems: "center" },
+    packageCard: { borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: GLASS.tint === "light" ? "#ece4f8" : "#af8bde12", backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", paddingHorizontal: 16, paddingTop: 22, paddingBottom: 18, alignItems: "center" },
     popularBadge: { position: "absolute", top: 12, right: 0, flexDirection: "row", alignItems: "center", gap: 3, overflow: "hidden", borderTopLeftRadius: 12, borderBottomLeftRadius: 12, paddingHorizontal: 7, paddingVertical: 3 },
     // `text-black` on the cyan→purple ribbon.
     popularText: { color: "#fff", fontSize: 8, fontWeight: "800", letterSpacing: .5 },
-    packageAmount: { color: COLORS.text, fontSize: 30, lineHeight: 33, fontWeight: "800", letterSpacing: -.7, marginTop: 10 }, // .stat-value
-    packageUnit: { color: COLORS.muted, fontSize: 11, marginTop: 3 }, // text-sm text-gray-300
-    packagePrice: { color: sectionAccent(), fontSize: 15, lineHeight: 22, fontWeight: "700", marginTop: 8 }, // text-lg text-cyan-400
+    packageAmount: { color: walletInk(), fontSize: 30, lineHeight: 33, fontWeight: "800", letterSpacing: -.7, marginTop: 10 }, // .stat-value
+    packageUnit: { color: walletMuted(), fontSize: 11, marginTop: 3 }, // text-sm text-gray-300
+    packagePrice: { color: sectionAccent(), fontSize: 15, lineHeight: 22, fontWeight: "700", marginTop: 8 }, // .coins-price
     packagePriceLoader: { marginTop: 8, height: 22 },
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
     buyButtonWrap: { alignSelf: "stretch", marginTop: 12 },
     buyButton: { borderRadius: 13, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 44 }, // web: rounded-2xl px-4 py-3
     buyText: { color: "#fff", fontSize: 14, fontWeight: "700" },
-    chargeNote: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 12 },
+    chargeNote: { color: walletMuted(), fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 12 },
 
     /* --- WALLET HISTORY --- */
     historySection: { marginTop: 20 },
     historyCard: { padding: 0 },
     historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 },
     historyTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    historyTitle: { color: COLORS.text, fontSize: 18, fontWeight: "700" },
-    historyCount: { color: COLORS.muted, fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
-    historyEmpty: { paddingVertical: 24, textAlign: "center", color: COLORS.muted, fontSize: 13 }, // web: text-sm
+    historyTitle: { color: walletInk(), fontSize: 18, fontWeight: "700" },
+    historyCount: { color: walletMuted(), fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
+    historyEmpty: { paddingVertical: 24, textAlign: "center", color: walletMuted(), fontSize: 13 }, // web: text-sm
     historyRows: { gap: 12 },
     txRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, minHeight: 72, borderRadius: 20, backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34" },
     txRowPressed: {
@@ -719,8 +772,8 @@ const makeStyles = () =>
     },
     txIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     txCopy: { flex: 1, minWidth: 0 },
-    txTitle: { color: COLORS.text, fontSize: 15, lineHeight: 23, fontWeight: "700" }, // web: base-size font-bold
-    txDate: { color: COLORS.muted, fontSize: 11, lineHeight: 16 }, // web: text-xs, no gap above
+    txTitle: { color: walletInk(), fontSize: 15, lineHeight: 23, fontWeight: "700" }, // web: base-size font-bold
+    txDate: { color: walletMuted(), fontSize: 11, lineHeight: 16 }, // web: text-xs, no gap above
     txAmount: { flexShrink: 0, fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
     txChevronSlot: { width: 14, height: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     moreButton: {
