@@ -225,7 +225,7 @@ export async function POST(req: NextRequest) {
     if (imagePath && !imagePreview) {
       return NextResponse.json({ error: "That photo couldn't be prepared. Please pick it again." }, { status: 400 });
     }
-    if (requestedViewOnce !== null && !imagePath) {
+    if (isReply && requestedViewOnce !== null && !imagePath) {
       return NextResponse.json({ error: "Attach a photo first." }, { status: 400 });
     }
     if (imagePaths.length > 1 && (isReply || requestedViewOnce === true)) {
@@ -234,7 +234,13 @@ export async function POST(req: NextRequest) {
     /* A multi-photo gallery is ordinary by definition. Do not let an omitted
        mode from an older/tampered client fall through to the table's view-once
        default. */
-    const wantsViewOnce = imagePaths.length > 1 ? false : requestedViewOnce;
+    // Photo mode applies to an attached image (or is validated for replies); a
+    // root text-only post may still receive the composer's default mode value.
+    const wantsViewOnce = imagePaths.length > 1
+      ? false
+      : imagePath !== null || isReply
+        ? requestedViewOnce
+        : null;
 
     const rawPollOptions = Array.isArray(body?.pollOptions) ? body.pollOptions : null;
     let pollOptions: string[] | null = null;
