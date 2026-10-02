@@ -47,17 +47,11 @@ export default function Signup() {
         vibrate("warning");
         return;
       }
-      if (result.status === "redirecting") return;
-
       vibrate("success");
 
-      /* ROUTE ON THE PROFILE, NOT ON THE DOOR.
-         A Google account that has already finished onboarding must land in the
-         app — the old flow relied on the router reacting to the session and
-         could bounce a returning user back into /complete-profile. Native
-         sessions are persisted by `signInWithGoogle`; hosted OAuth completes in
-         `/auth-callback`. `destinationAfterAuth` answers "the app" whenever the
-         profile state is unknown, never "onboarding". */
+      /* Route on the profile, not on the picker result: a returning Google
+         account goes straight into the app, while an incomplete profile still
+         gets the required onboarding step. */
       router.replace(await destinationAfterAuth(result.userId));
     } finally {
       setBusy(false);

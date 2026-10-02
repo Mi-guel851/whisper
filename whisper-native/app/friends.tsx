@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { BLUR_METHOD, NAV_BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -1878,7 +1878,7 @@ function FriendsDock() {
       <BlurView
         intensity={GLASS.tabBar.intensity}
         tint={GLASS.tint}
-        experimentalBlurMethod={NAV_BLUR_METHOD}
+        experimentalBlurMethod={BLUR_METHOD}
         style={[styles.friendsDockBar, { paddingBottom: insets.bottom }]}
       >
         <View style={styles.friendsDockOverlay} />

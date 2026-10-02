@@ -176,24 +176,17 @@ export function inspect(values) {
 }
 
 /**
- * Does the Android Google Sign-In configuration line up with the OAuth client
- * the app will actually ask Supabase to verify?
- *
- * The native picker requires a matching Android package/SHA-1 OAuth client and
- * web client. This repository's `google-services.json` currently has no Android
- * OAuth client, so the native picker can still receive DEVELOPER_ERROR. The app
- * now automatically recovers through Supabase-hosted OAuth unless the build
- * explicitly disables that fallback; this check reports the missing native
- * setup as a warning in that case and as a build problem for native-only builds.
+ * Native Google Sign-In is the only Android Google door, so a matching Android
+ * OAuth client and signing SHA-1 are required before any APK/release build.
  */
 export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
   const problems = [];
   const warnings = [];
-
   const file = path.join(root, "google-services.json");
+
   if (!existsSync(file)) {
-    warnings.push(
-      "google-services.json is missing — native Google Sign-In cannot work; the browser OAuth fallback is the only door."
+    problems.push(
+      "google-services.json is missing — native Google Sign-In requires the Firebase configuration for this Android app."
     );
     return { problems, warnings };
   }
@@ -206,59 +199,80 @@ export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
     return { problems, warnings };
   }
 
+  let appConfig;
+  try {
+    appConfig = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8"))?.expo;
+  } catch {
+    appConfig = null;
+  }
+
+  const expectedPackage = appConfig?.android?.package ? String(appConfig.android.package) : null;
   const projectNumber = config?.project_info?.project_number ? String(config.project_info.project_number) : null;
   const clients = Array.isArray(config?.client) ? config.client : [];
-  const client = clients[0] ?? null;
-  const packageName = client?.client_info?.android_client_info?.package_name ?? null;
+  const client =
+    clients.find((entry) => entry?.client_info?.android_client_info?.package_name === expectedPackage) ??
+    clients[0] ??
+    null;
+  const actualPackage = client?.client_info?.android_client_info?.package_name ?? null;
+  const packageName = expectedPackage ?? actualPackage;
   const oauthClients = Array.isArray(client?.oauth_client) ? client.oauth_client : [];
 
-  if (!projectNumber) warnings.push("google-services.json has no project_info.project_number.");
+  if (!projectNumber) {
+    problems.push("google-services.json has no project_info.project_number.");
+  }
+  if (!client) {
+    problems.push(`google-services.json has no Android app entry for package ${packageName ?? "<unknown>"}.`);
+  } else if (expectedPackage && actualPackage !== expectedPackage) {
+    problems.push(
+      `google-services.json names package ${actualPackage ?? "<missing>"}, but app.json builds ${expectedPackage}.`
+    );
+  }
 
-  const browserFallbackEnabled =
-    values.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK !== "0" && values.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK !== "false";
-  const missingAndroidClient =
-    "google-services.json declares no Android OAuth client (oauth_client is empty). The native picker can fail with DEVELOPER_ERROR. " +
-    "Register an Android client for package " +
-    (packageName ?? "<package>") +
-    " in Google Cloud project " +
-    (projectNumber ?? "<project_number>") +
-    ", add the signing SHA-1 fingerprint in Firebase, then re-download " +
-    "`google-services.json` to `whisper-native/google-services.json`.";
-
-  if (oauthClients.length === 0) {
-    (browserFallbackEnabled ? warnings : problems).push(
-      browserFallbackEnabled
-        ? `${missingAndroidClient} Hosted OAuth fallback is enabled and does not require this Android client.`
-        : `${missingAndroidClient} Set EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=1 to keep the hosted recovery path enabled.`
+  const androidClients = oauthClients.filter((entry) => entry?.client_type === 1);
+  if (androidClients.length === 0) {
+    problems.push(
+      `google-services.json has no Android OAuth client (client_type: 1) for package ${packageName ?? "<package>"}. ` +
+        "Create an Android OAuth client with this package and its signing SHA-1 fingerprint(s), then re-download " +
+        "the file to whisper-native/google-services.json."
     );
   } else {
-    const androidTypes = oauthClients.filter((entry) => entry?.client_type === 1);
-    if (androidTypes.length === 0) {
-      (browserFallbackEnabled ? warnings : problems).push(
-        "google-services.json lists OAuth clients, but none of `client_type: 1` (Android). The hosted OAuth fallback " +
-          (browserFallbackEnabled ? "is enabled." : "is disabled; the native picker will not work.")
+    const packageClients = androidClients.filter((entry) => entry?.android_info?.package_name === packageName);
+    if (packageClients.length === 0) {
+      problems.push(
+        `The Android OAuth client does not name package ${packageName ?? "<package>"}; match the android.package in app.json.`
       );
-    }
-    if (packageName && !androidTypes.some((entry) => entry?.android_info?.package_name === packageName)) {
-      (browserFallbackEnabled ? warnings : problems).push(
-        `The Android OAuth client does not name the package \`${packageName}\` — the native picker may fail for this applicationId.`
+    } else {
+      const sameProjectClients = packageClients.filter(
+        (entry) => String(entry?.client_id ?? "").split("-")[0] === projectNumber,
       );
+      if (projectNumber && sameProjectClients.length === 0) {
+        problems.push(
+          `The Android OAuth client for ${packageName} does not belong to Firebase project ${projectNumber}. Create it in the same Google Cloud project and re-download google-services.json.`
+        );
+      }
+      const hasSha1 = sameProjectClients.some((entry) =>
+        /^[0-9a-f]{40}$/i.test(String(entry?.android_info?.certificate_hash ?? ""))
+      );
+      if (!hasSha1) {
+        problems.push(
+          `The Android OAuth client for ${packageName} has no valid 40-character SHA-1 certificate_hash in Firebase project ${projectNumber ?? "<unknown>"}. ` +
+            "Register the debug, release/EAS, and Play App Signing fingerprints in Firebase/Google Cloud and re-download google-services.json."
+        );
+      }
     }
   }
 
   const webClientId = (values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "").trim();
-  /* Must stay identical to `lib/googleAuth.ts`'s fallback — the app's own
-     default is what a build without an env var will request a native ID token
-     for. `tests/google-signin.test.mjs` asserts the two defaults agree. */
+  /* Keep identical to lib/googleAuth.ts: this is the audience requested by the
+     native SDK when no build-time override is supplied. */
   const clientId = webClientId || "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
   const clientProject = clientId.split("-")[0];
-
+  if (!/^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(clientId)) {
+    problems.push("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not a valid Google Web OAuth client ID.");
+  }
   if (projectNumber && clientProject && projectNumber !== clientProject) {
-    (browserFallbackEnabled ? warnings : problems).push(
-      `Google project mismatch: google-services.json is project ${projectNumber}, but the native OAuth client id belongs to project ${clientProject}. ` +
-        (browserFallbackEnabled
-          ? "The system-browser OAuth fallback will be used if the native picker rejects this client."
-          : "The native picker can fail; set EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=1 or use a client from project " + projectNumber + ".")
+    problems.push(
+      `Google project mismatch: google-services.json is project ${projectNumber}, but EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID belongs to project ${clientProject}. Use the Web client from the same Google Cloud project.`
     );
   }
 

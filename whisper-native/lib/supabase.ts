@@ -16,9 +16,10 @@ import { AppState, Platform } from "react-native";
  *  1. `storage: AsyncStorage` instead of localStorage. React Native has no
  *     localStorage, and without a storage adapter the session lives only in
  *     memory and the user is signed out on every cold start.
- *  2. `detectSessionInUrl: false` + `flowType: "pkce"`. The app's
- *     `/auth-callback` route reads the native deep link and explicitly exchanges
- *     the code; supabase-js must not try to parse a browser `window.location`.
+ *  2. `detectSessionInUrl: false` + `flowType: "pkce"`. This is a native
+ *     client, so supabase-js must never inspect a browser `window.location`.
+ *     Google sign-in uses `signInWithIdToken` directly and has no browser
+ *     callback route; PKCE remains the client flow for any code-based provider.
  *  3. `autoRefreshToken` + an AppState listener. A phone app spends most of its
  *     life backgrounded. Supabase refreshes on a timer that browsers throttle
  *     and native timers simply suspend, so the refresh has to be kicked again

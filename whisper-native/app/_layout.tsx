@@ -436,7 +436,6 @@ function RootShell() {
           }}
         >
           <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-          <Stack.Screen name="auth-callback" options={{ gestureEnabled: false, animation: "fade", animationDuration: 120 }} />
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
           <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
           <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />

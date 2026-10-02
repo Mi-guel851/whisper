@@ -20,10 +20,11 @@ npm install
 npx expo start --clear
 ```
 
-**The native Google account picker needs a custom development build.** Expo Go
-does not contain the `RNGoogleSignin` module. In the installed Whisper app, a
-native Google configuration error now falls back to Supabase-hosted Google OAuth
-in the system browser and returns to the app. Voice calls and push also need a
+**Native Google sign-in needs a custom development or release build.** Expo Go
+does not contain the `RNGoogleSignin` module. Whisper opens the native Google
+account picker and exchanges its ID token with Supabase; there is no Chrome or
+other browser fallback. A matching Android OAuth client and signing SHA-1 are
+required (the build preflight checks for them). Voice calls and push also need a
 custom native build. On Android, with an emulator running and the Android SDK
 installed, generate and install that build with:
 
@@ -76,12 +77,12 @@ what to do when a phone says the app has stopped.
 
 ### Android troubleshooting
 
-- **`RNGoogleSignin` could not be found:** the emulator is running Expo Go or a
+- **`RNGoogleSignin` could not be found:** the device is running Expo Go or a
   development binary built before the Google Sign-In package was added. Run the
   clean prebuild and `expo run:android` commands above, then launch the new
-  Whisper app. Missing OAuth client/SHA-1 configuration is a different issue:
-  the app now opens hosted OAuth automatically if the native picker fails. The
-  optional native-picker setup and callback allow-list are in `BUILD-ANDROID.md` §6c.
+  Whisper app. Missing OAuth client/SHA-1 is a separate Google Cloud/Firebase
+  setup issue; `npm run check:env` blocks Android builds until it is fixed. See
+  [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md) and `BUILD-ANDROID.md` §6c.
 - **Metro cannot resolve `@/lib/emoji`:** the chat imports the local
   `lib/emoji/index.ts`. Confirm that file exists in this checkout, then restart
   from `whisper-native` with `npx expo start --dev-client --clear` to rebuild
@@ -140,18 +141,15 @@ without at least the first two values.
 | `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` | the coin store | Paystack → Settings → API Keys (`pk_live_…`) |
 | `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME` | photo uploads | Cloudinary dashboard |
 | `EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | photo uploads when signing is unavailable | Cloudinary → Settings → Upload |
-| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | native Google Sign-In (optional) | defaults to the web client configured in this project |
-| `EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK` | native Google recovery (optional) | enabled by default; set `0` for native-only |
-| `EXPO_PUBLIC_AUTH_REDIRECT` | browser OAuth callback (optional) | defaults to `whisper://auth-callback`; allow-list it in Supabase |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | native Google Sign-In (optional) | defaults to the existing Web client in the same project as `google-services.json` |
 | `EXPO_PUBLIC_SIGNUPS_OPEN` | the signup gate (optional) | `true` reopens the signup screen, the web's flag |
 | `EXPO_PUBLIC_ADMIN_EMAILS` | the admin console (optional) | defaults to the web app's `lib/admin/emails.ts` |
 
-**The Android push configuration is already in the repository** —
-`whisper-native/google-services.json` is a copy of `android/app/google-services.json`
-from the Capacitor project, and it is for the package `com.whisper.app`, which is
-the same package this app declares. Nothing needs to be downloaded for FCM to
-work. (`app.json` still points at the file; deleting it breaks the Android build
-with an explicit error rather than silently dropping push.)
+The Android Firebase file is also used by native Google Sign-In. FCM is already
+configured, but the current `whisper-native/google-services.json` has no Android
+OAuth client yet. Register the app's signing SHA-1 fingerprints, re-download the
+file, and pass `npm run check:env` before building; see
+[`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md).
 
 `EXPO_PUBLIC_*` values are inlined at build time, so **changing `.env` requires
 restarting the bundler** (`npx expo start --clear`). A stale bundle holding the
@@ -164,7 +162,6 @@ app/                    the route tree (expo-router, file-based)
   _layout.tsx           providers + root Stack; badges, push taps, the loader
   index.tsx             the fork: signed-in → feed / complete-profile;
                         signed-out → pictured welcome screen
-  auth-callback.tsx     PKCE callback for hosted Google OAuth recovery
   (auth)/
     _layout.tsx         the pre-account guard: redirects signed-in users (through the fork)
     onboarding.tsx      exact uploaded welcome artwork; nine people orbit a still
