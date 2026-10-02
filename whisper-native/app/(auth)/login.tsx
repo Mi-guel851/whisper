@@ -75,10 +75,8 @@ export default function Login() {
     }
   }, [busy, email, password, showToast]);
 
-  /** Google auth on Login is a sign-in path, not a link to the closed signup page.
-   * The signup screen keeps its own gate; the profile decides where a successful
-   * Google login lands, regardless of whether it used the native picker or the
-   * hosted-browser recovery path. */
+  /** Google auth on Login is a native sign-in path, not a link to the closed
+   * signup page. The profile decides where a successful account lands. */
   const submitGoogle = useCallback(async () => {
     if (busy || googleBusy) return;
     setGoogleBusy(true);
@@ -91,7 +89,6 @@ export default function Login() {
         vibrate("warning");
         return;
       }
-      if (result.status === "redirecting") return;
       vibrate("success");
       router.replace(await destinationAfterAuth(result.userId));
     } finally {

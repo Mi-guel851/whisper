@@ -318,11 +318,26 @@ export default function ConversationScreen() {
   /* PRESENCE. The chat header is deliberately simple: the counterpart is either
      online now or offline. Typing/recording temporarily override that line. */
   const [otherOnline, setOtherOnline] = useState(false);
-  const [menuMessage, setMenuMessage] = useState<DirectMessage | null>(null);
-  /* The pressed bubble's window rect, captured by the long-press so the
-     menu can park a sharp copy of it exactly where the blur hides the real
-     one. `menuMessage` and `menuAnchor` always move together. */
+  /* Keep selection by stable message ID; the displayed message is resolved
+     from the current transcript so realtime patches cannot leave a stale row. */
+  const [menuMessageId, setMenuMessageId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  const [menuAnchorReady, setMenuAnchorReady] = useState(false);
+  const menuMeasureRequestRef = useRef(0);
+  const menuMeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeMessageMenu = useCallback(() => {
+    menuMeasureRequestRef.current += 1;
+    if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
+    menuMeasureTimerRef.current = null;
+    setMenuMessageId(null);
+    setMenuAnchor(null);
+    setMenuAnchorReady(false);
+  }, []);
+
+  useEffect(() => () => {
+    menuMeasureRequestRef.current += 1;
+    if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
+  }, []);
   const [deleteTarget, setDeleteTarget] = useState<DirectMessage | null>(null);
   const [deleteForMeTarget, setDeleteForMeTarget] = useState<DirectMessage | null>(null);
   /* Delete-for-me tombstones for this device, and the ids currently playing
@@ -341,9 +356,6 @@ export default function ConversationScreen() {
   const pendingFlightRef = useRef<{ x: number; y: number } | null>(null);
   const sendButtonRef = useRef<View | null>(null);
   const photoButtonRef = useRef<View | null>(null);
-  /* Live nodes for every mounted bubble row, so a long-press can measure the
-     exact rect the context menu has to highlight. */
-  const bubbleRefs = useRef(new Map<string, View>());
   const [reactions, setReactions] = useState<ChatReaction[]>([]);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
@@ -537,20 +549,38 @@ export default function ConversationScreen() {
      them plus the thread data itself — never on `draft` — and `TranscriptRow` is
      memoized, so a row only repaints when something it actually reads changes.
      -------------------------------------------------------------------- */
-  const registerBubble = useCallback((id: string, node: View | null) => {
-    if (node) bubbleRefs.current.set(id, node);
-    else bubbleRefs.current.delete(id);
-  }, []);
+  const openMenuFor = useCallback((messageId: string, node: View | null) => {
+    const request = ++menuMeasureRequestRef.current;
+    if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
+    setMenuMessageId(messageId);
+    setMenuAnchor(null);
+    setMenuAnchorReady(false);
 
-  const openMenuFor = useCallback((message: DirectMessage, node: View | null) => {
+    let settled = false;
+    const finish = (anchor: MenuAnchor | null) => {
+      if (settled || request !== menuMeasureRequestRef.current) return;
+      settled = true;
+      if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
+      menuMeasureTimerRef.current = null;
+      setMenuAnchor(anchor);
+      setMenuAnchorReady(true);
+    };
+
     if (!node) {
-      setMenuAnchor(null);
-      setMenuMessage(message);
+      finish(null);
       return;
     }
-    node.measureInWindow((x, y, width, height) => {
-      setMenuAnchor({ x, y, width, height });
-      setMenuMessage(message);
+
+    /* Wait one native frame for the pressed cell's layout, and bound the
+       measurement wait. Invalid/zero rectangles take the safe bottom-sheet
+       fallback; they never become a (0, 0) anchored popover. */
+    menuMeasureTimerRef.current = setTimeout(() => finish(null), 180);
+    requestAnimationFrame(() => {
+      if (request !== menuMeasureRequestRef.current) return;
+      node.measureInWindow((x, y, width, height) => {
+        const valid = [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0;
+        finish(valid ? { x, y, width, height } : null);
+      });
     });
   }, []);
 
@@ -1666,11 +1696,10 @@ export default function ConversationScreen() {
       }
       /* No duration yet — the sheet asks how long, exactly as the web chat's
          own pin flow does before it writes the row. */
-      setMenuMessage(null);
-      setMenuAnchor(null);
+      closeMessageMenu();
       setPinDurationFor(message);
     },
-    [conversationId, pinnedIds, showToast]
+    [closeMessageMenu, conversationId, pinnedIds, showToast]
   );
 
   const toggleReaction = useCallback(
@@ -1681,8 +1710,7 @@ export default function ConversationScreen() {
         showToast("Wait for that message to finish sending before reacting to it.", { variant: "subtle" });
         return;
       }
-      setMenuMessage(null);
-      setMenuAnchor(null);
+      closeMessageMenu();
       let wasSame = false;
       setReactions((prev) => {
         const existing = prev.find((r) => r.message_id === persistedId && r.user_id === userId);
@@ -1698,7 +1726,7 @@ export default function ConversationScreen() {
           .upsert({ message_id: persistedId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
       }
     },
-    [showToast, userId],
+    [closeMessageMenu, showToast, userId],
   );
 
   const reactionsByMessage = useMemo(() => {
@@ -1716,6 +1744,11 @@ export default function ConversationScreen() {
     for (const message of visibleMessages) index.set(message.id, message);
     return index;
   }, [visibleMessages]);
+  const menuMessage = menuMessageId ? messagesById.get(menuMessageId) ?? null : null;
+
+  useEffect(() => {
+    if (menuMessageId && !messagesById.has(menuMessageId)) closeMessageMenu();
+  }, [closeMessageMenu, menuMessageId, messagesById]);
 
   const confirmPin = useCallback(
     (message: DirectMessage, durationHours: number | null) => {
@@ -1870,8 +1903,7 @@ export default function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        menuOpen={item.kind === "message" && menuMessage?.id === item.message.id}
-        registerBubble={registerBubble}
+        menuOpen={item.kind === "message" && menuAnchorReady && menuMessageId === item.message.id}
         onOpenMenu={openMenuFor}
         onClaim={claimPhotoFor}
         onOpenPhoto={openPhotoFor}
@@ -1887,14 +1919,14 @@ export default function ConversationScreen() {
       dissolvingIds,
       isFriend,
       markAudioPlayed,
-      menuMessage?.id,
+      menuAnchorReady,
+      menuMessageId,
       messagesById,
       openMenuFor,
       openPhotoFor,
       pinnedIds,
       playedAudio,
       reactionsByMessage,
-      registerBubble,
       replyToMessage,
       claimPhotoFor,
       startVoiceCall,
@@ -2268,13 +2300,13 @@ export default function ConversationScreen() {
       </View>
 
       <MessageActionMenu
-        visible={Boolean(menuMessage)}
+        visible={Boolean(menuMessage) && menuAnchorReady}
         mine={menuMessage?.sender_id === userId}
         pinned={menuMessage ? pinnedIds.has(menuMessage.id) : false}
         canDelete={menuMessage?.sender_id === userId}
         anchor={menuAnchor}
-        /* The sharp copy floating above the blur — the same presentational
-           bubble the row renders, replayed with the same props, frozen. */
+        /* The sharp copy floating over the scrim — the same presentational
+           bubble the row renders, replayed with the latest message data. */
         clone={
           menuMessage ? (
             <MessageBubble
@@ -2309,22 +2341,17 @@ export default function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        onClose={() => {
-          setMenuMessage(null);
-          setMenuAnchor(null);
-        }}
+        onClose={closeMessageMenu}
         onReact={(emoji) => {
           if (menuMessage) void toggleReaction(menuMessage.id, emoji);
         }}
         onReply={() => {
           if (menuMessage) setReplyingTo(menuMessage);
-          setMenuMessage(null);
-          setMenuAnchor(null);
+          closeMessageMenu();
         }}
         onForward={() => {
           const text = menuMessage?.content?.trim();
-          setMenuMessage(null);
-          setMenuAnchor(null);
+          closeMessageMenu();
           if (!text) {
             showToast("Nothing to forward.", { variant: "subtle" });
             return;
@@ -2333,8 +2360,7 @@ export default function ConversationScreen() {
         }}
         onCopy={() => {
           const text = menuMessage?.content?.trim();
-          setMenuMessage(null);
-          setMenuAnchor(null);
+          closeMessageMenu();
           if (!text) {
             showToast("Nothing to copy.", { variant: "subtle" });
             return;
@@ -2343,8 +2369,7 @@ export default function ConversationScreen() {
         }}
         onPin={() => {
           const target = menuMessage;
-          setMenuMessage(null);
-          setMenuAnchor(null);
+          closeMessageMenu();
           if (target) togglePin(target);
         }}
         onBubbleStyle={(id) => {
@@ -2353,13 +2378,11 @@ export default function ConversationScreen() {
         }}
         onDeleteForMe={() => {
           setDeleteForMeTarget(menuMessage);
-          setMenuMessage(null);
-          setMenuAnchor(null);
+          closeMessageMenu();
         }}
         onDeleteForEveryone={() => {
           setDeleteTarget(menuMessage);
-          setMenuMessage(null);
-          setMenuAnchor(null);
+          closeMessageMenu();
         }}
       />
 
@@ -2594,7 +2617,6 @@ const TranscriptRow = memo(function TranscriptRow({
   replyPreview,
   bubbleStyleId,
   menuOpen,
-  registerBubble,
   onOpenMenu,
   onClaim,
   onOpenPhoto,
@@ -2615,8 +2637,7 @@ const TranscriptRow = memo(function TranscriptRow({
   replyPreview: string | null;
   bubbleStyleId: string;
   menuOpen: boolean;
-  registerBubble: (id: string, node: View | null) => void;
-  onOpenMenu: (message: DirectMessage, node: View | null) => void;
+  onOpenMenu: (messageId: string, node: View | null) => void;
   onClaim: (message: DirectMessage) => void;
   onOpenPhoto: (uri: string, caption: string) => void;
   onAudioConsumed: (id: string) => void;
@@ -2652,7 +2673,6 @@ const TranscriptRow = memo(function TranscriptRow({
         collapsable={false}
         ref={(node) => {
           nodeRef.current = node;
-          registerBubble(message.id, node);
         }}
         /* The menu shows a sharp clone above the blur; the real row goes
            transparent while it's up so the two never stack. */
@@ -2675,7 +2695,7 @@ const TranscriptRow = memo(function TranscriptRow({
           onReply={() => onReply(message)}
           onLongPress={() => {
             vibrate("select");
-            onOpenMenu(message, nodeRef.current);
+            onOpenMenu(message.id, nodeRef.current);
           }}
         />
       </View>
@@ -2782,6 +2802,11 @@ function MessageBubble({
         runOnJS(vibrate)("tap");
         runOnJS(onReply)();
       }
+    })
+    .onFinalize(() => {
+      /* Reset on cancellation too: a simultaneous long-press used to cancel
+         the pan after it exposed the off-screen reply ring, leaving its border
+         as a grey hairline at the viewport edge. */
       translateX.value = withSpring(0, { damping: 18, stiffness: 220 });
       iconOpacity.value = withTiming(0, { duration: 180 });
       iconScale.value = withTiming(0.6, { duration: 180 });
@@ -2793,7 +2818,10 @@ function MessageBubble({
       if (success) runOnJS(onLongPress)();
     });
 
-  const composed = Gesture.Simultaneous(pan, longPress);
+  /* A horizontal drag owns the reply gesture; a stationary hold owns the
+     context menu. They must not run together or the swipe affordance can leak
+     into the menu's first frame. */
+  const composed = Gesture.Race(longPress, pan);
 
   const animatedRowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -2801,7 +2829,9 @@ function MessageBubble({
 
   const animatedIconStyle = useAnimatedStyle(() => ({
     opacity: iconOpacity.value,
-    transform: [{ scale: iconScale.value }],
+    /* The icon starts just beyond the viewport gutter; track the bubble's
+       translation so the whole affordance slides into view during a real swipe. */
+    transform: [{ translateX: translateX.value }, { scale: iconScale.value }],
   }));
 
   return (

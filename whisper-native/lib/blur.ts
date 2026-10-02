@@ -2,21 +2,11 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { Platform } from "react-native";
 
 /**
- * THE ONE BLUR METHOD, FOR EVERY GLASS SURFACE
- *
- * expo-blur renders real backdrop blur on Android too — but only after you opt
- * in with `experimentalBlurMethod="dimezisBlurView"`. The default (`"none"`)
- * ships a semi-transparent tint with no sampling of what is behind it, which is
- * exactly why the app could look flat while every screen carried a BlurView:
- * the glass was declared, never blurred.
- *
- * "dimezisBlurView" routes Android through the Dimezis BlurView — the same
- * engine WhatsApp-class apps use — at the cost of a GPU sampling pass per
- * surface. Keep blur surfaces bounded (cards, headers, bars — not whole
- * scrolling lists) and it holds 60fps on mid-range hardware.
- *
- * Native overrides the method per-call when a screen needs to; everything else
- * funnels through here so the behaviour is one decision, in one file.
+ * Native blur policy. All `BlurView`s use expo-blur's no-sampling mode because
+ * Android's Dimezis backend has caused a window-wide pale wash when a blurred
+ * view remains attached during a native-stack transition. Individual cards
+ * keep their themed fills, borders and opacity; they do not need to re-sample
+ * the entire activity window to read as glass.
  */
 
 /*
@@ -52,7 +42,6 @@ import { Platform } from "react-native";
  * surface, behind a measurement, and never on a full-window backdrop.
  */
 export const BLUR_METHOD = "none" as const;
-export const NAV_BLUR_METHOD = "dimezisBlurView" as const;
 export const SHEET_BLUR_METHOD = "none" as const;
 export const POPUP_BLUR_METHOD = "none" as const;
 export const MODAL_BLUR_METHOD = "none" as const;

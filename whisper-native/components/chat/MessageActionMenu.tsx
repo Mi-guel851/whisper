@@ -1,13 +1,16 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { calculateMessageMenuLayout, type MenuAnchor } from "@/lib/messageMenuLayout";
+
+export type { MenuAnchor } from "@/lib/messageMenuLayout";
 
 /** WhatsApp / TikTok-style reaction strip. Extra glyphs scroll off the right. */
 export const REACTION_EMOJIS = ["😂", "❤️", "😭", "👍", "😠", "🤔", "😮", "🙏", "😍", "🔥"];
@@ -27,9 +30,6 @@ export const BUBBLE_STYLES: { id: string; label: string; colors: [string, string
    change to the ids cannot resurrect a stale choice. */
 export const BUBBLE_STYLE_KEY = "whisper:bubble-style:v1";
 
-/** The pressed bubble's rect, measured in window coordinates. */
-export type MenuAnchor = { x: number; y: number; width: number; height: number };
-
 type Action = {
   key: string;
   label: string;
@@ -38,20 +38,18 @@ type Action = {
   onPress: () => void;
 };
 
-/* Popover geometry, in dp. The emoji pill is the web pill drawn natively:
-   36px glyph hits inside a BlurView capsule with 8dp of padding. */
-const PILL_HEIGHT = 52;
+/* Popover sizes, in dp. Placement/clamping lives in the pure geometry helper
+   so invalid first-frame measurements can be regression-tested without a view. */
 const CARD_WIDTH = 252;
 const ROW_HEIGHT = 48;
-const GAP = 10;
-const EDGE = 12;
+const BACKDROP_LONG_PRESS_GUARD_MS = 280;
+const CLOSE_WATCHDOG_MS = 220;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
- * `.chat-context-active` frame. Everything behind it is a full-bleed expo
- * BlurView plus a dim wash (the web's blur(3.5px) + opacity 0.5 on every
- * sibling); a sharp copy of the pressed bubble floats above the blur at the
- * exact coordinates the real row occupies, scaled 1.02 like the web's
+ * `.chat-context-active` frame. Everything behind it is a full-bleed themed
+ * dim wash; a sharp copy of the pressed bubble floats above it at the exact
+ * coordinates the real row occupies, scaled 1.02 like the web's
  * `.chat-msg-focused`. The reaction pill sits just above the bubble (the
  * web's -top-16 pill) and the action card just below it, flipping upward
  * when the bottom edge would clip.
@@ -84,7 +82,7 @@ export function MessageActionMenu({
   bubbleStyleId: string;
   /** Where the real bubble sits, in window coordinates. */
   anchor?: MenuAnchor | null;
-  /** A static copy of the pressed bubble, rendered sharp above the blur. */
+  /** A static copy of the pressed bubble, rendered sharp above the scrim. */
   clone?: ReactNode;
   onClose: () => void;
   onReact: (emoji: string) => void;
@@ -104,6 +102,13 @@ export function MessageActionMenu({
   const progress = useSharedValue(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mounted, setMounted] = useState(visible);
+  const ignoreBackdropUntilRef = useRef(0);
+
+  useLayoutEffect(() => {
+    /* Lock before the Modal receives a native touch; passive effects can run
+       after Android has already delivered the opening gesture's release. */
+    ignoreBackdropUntilRef.current = visible ? Date.now() + BACKDROP_LONG_PRESS_GUARD_MS : 0;
+  }, [visible]);
 
   useEffect(() => {
     if (visible) {
@@ -112,11 +117,19 @@ export function MessageActionMenu({
       progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
       return;
     }
-    /* Stay mounted for the fade-out — the menu used to vanish instantly. */
+    /* Stay mounted for the fade-out — but never let an interrupted native
+       animation strand a transparent Modal above the next screen. */
     progress.value = withTiming(0, { duration: 80, easing: Easing.in(Easing.cubic) }, (finished) => {
       if (finished) runOnJS(setMounted)(false);
     });
+    const watchdog = setTimeout(() => setMounted(false), CLOSE_WATCHDOG_MS);
+    return () => clearTimeout(watchdog);
   }, [visible, progress]);
+
+  const dismissBackdrop = useCallback(() => {
+    if (Date.now() < ignoreBackdropUntilRef.current) return;
+    onClose();
+  }, [onClose]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
 
@@ -144,8 +157,43 @@ export function MessageActionMenu({
       : []),
   ];
 
+  const cardContentHeight = (paletteOpen ? 114 : actions.length * ROW_HEIGHT + 2);
+  const layout = calculateMessageMenuLayout({
+    screenWidth: screenW,
+    screenHeight: screenH,
+    safeTop: insets.top,
+    safeBottom: insets.bottom,
+    anchor,
+    mine,
+    cardContentHeight,
+  });
+  const anchored = Boolean(layout && clone);
+  const cloneFrame: ViewStyle = layout?.clone ?? {};
+  const pillFrame: ViewStyle = layout?.pill ?? {};
+  const cardFrame: ViewStyle = layout?.card ?? {};
+  const fallbackPillWidth = Math.max(1, Math.min(414, screenW - 24));
+  const fallbackCardWidth = Math.max(1, Math.min(CARD_WIDTH, screenW - 24));
+  const fallbackStackWidth = Math.max(fallbackPillWidth, fallbackCardWidth);
+  const fallbackPaddingBottom = Math.max(insets.bottom, 12) + 8;
+  const fallbackCardMaxHeight = Math.max(
+    0,
+    Math.min(cardContentHeight, screenH - fallbackPaddingBottom - PILL_HEIGHT - 10 - (Math.max(0, insets.top) + 6)),
+  );
+  const cardMenuStyle: ViewStyle = layout
+    ? { width: layout.card.width, maxHeight: layout.card.height }
+    : {
+        width: fallbackCardWidth,
+        maxHeight: fallbackCardMaxHeight,
+        alignSelf: mine ? "flex-end" : "flex-start",
+      };
+
   const pill = (
-    <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.emojiPill}>
+    <BlurView
+      intensity={80}
+      tint={GLASS.tint}
+      experimentalBlurMethod={POPUP_BLUR_METHOD}
+      style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}
+    >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
         {REACTION_EMOJIS.map((emoji) => {
           const selected = myEmoji === emoji;
@@ -169,7 +217,12 @@ export function MessageActionMenu({
   );
 
   const card = (
-    <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.card}>
+    <BlurView
+      intensity={80}
+      tint={GLASS.tint}
+      experimentalBlurMethod={POPUP_BLUR_METHOD}
+      style={[styles.card, cardMenuStyle]}
+    >
       {paletteOpen ? (
         <View>
           <Pressable onPress={() => setPaletteOpen(false)} style={styles.action} accessibilityRole="button">
@@ -194,72 +247,51 @@ export function MessageActionMenu({
           </ScrollView>
         </View>
       ) : (
-        actions.map((action, index) => (
-          <Pressable
-            key={action.key}
-            onPress={() => {
-              vibrate("tap");
-              action.onPress();
-            }}
-            style={[styles.action, index < actions.length - 1 && styles.actionRule]}
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
-          >
-            <Ionicons name={action.icon} size={20} color={action.danger ? COLORS.danger : COLORS.text} />
-            <Text style={[styles.actionLabel, action.danger && styles.danger]}>{action.label}</Text>
-          </Pressable>
-        ))
+        <ScrollView
+          style={[styles.actionList, { maxHeight: Math.max(0, (layout?.card.height ?? fallbackCardMaxHeight) - 2) }]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          nestedScrollEnabled
+        >
+          {actions.map((action, index) => (
+            <Pressable
+              key={action.key}
+              onPress={() => {
+                vibrate("tap");
+                action.onPress();
+              }}
+              style={[styles.action, index < actions.length - 1 && styles.actionRule]}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+            >
+              <Ionicons name={action.icon} size={20} color={action.danger ? COLORS.danger : COLORS.text} />
+              <Text style={[styles.actionLabel, action.danger && styles.danger]}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       )}
     </BlurView>
   );
 
-  /* Anchored layout: sharp bubble clone at its measured rect, pill above it,
-     card below — flipping above when the bottom edge would clip. */
-  const anchored = Boolean(anchor && clone);
-  let cloneFrame: ViewStyle = {};
-  let pillFrame: ViewStyle = {};
-  let cardFrame: ViewStyle = {};
-
-  if (anchored && anchor) {
-    const topLimit = insets.top + 6;
-    const bottomLimit = screenH - Math.max(insets.bottom, EDGE) - 8;
-    const cardHeight = Math.min(actions.length, 8) * ROW_HEIGHT + 2;
-
-    let pillTop = anchor.y - PILL_HEIGHT - 8;
-    if (pillTop < topLimit) pillTop = topLimit;
-
-    let cardTop = anchor.y + anchor.height + GAP;
-    if (cardTop + cardHeight > bottomLimit) {
-      /* No room below the bubble: the card parks above the pill. */
-      cardTop = Math.max(topLimit, pillTop - GAP - cardHeight);
-    }
-
-    const cardLeft = Math.max(EDGE, Math.min(mine ? anchor.x + anchor.width - CARD_WIDTH : anchor.x, screenW - CARD_WIDTH - EDGE));
-    const pillSide: ViewStyle = mine
-      ? { right: screenW - anchor.x - anchor.width }
-      : { left: Math.min(anchor.x, screenW - EDGE - 160) };
-
-    cloneFrame = { left: anchor.x, top: anchor.y, width: anchor.width };
-    pillFrame = { top: pillTop, ...pillSide };
-    cardFrame = { top: cardTop, left: cardLeft, width: CARD_WIDTH };
-  }
-
   return (
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
-      <View style={styles.root}>
-        {/* The context backdrop: expo-blur over the whole chat, then the dim.
-            Everything interactive underneath stops existing for the touch
-            system, which is the web's `pointer-events: none` on the chrome. */}
+      <View style={styles.root} pointerEvents={visible ? "auto" : "none"}>
+        {/* The context backdrop: a dim wash over the chat. Everything
+            underneath is inert until the menu closes. */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
           <View style={[StyleSheet.absoluteFill, styles.scrimTint]} />
         </Animated.View>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close message menu" />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={dismissBackdrop}
+          accessibilityLabel="Close message menu"
+        />
 
-        {anchored && anchor ? (
+        {anchored && layout ? (
           <>
-            {/* The sharp bubble — the only thing left in focus once the
-                backdrop blurs. The real row hides itself while this copy is
-                up, so there is never a ghost under the clone. */}
+            {/* The sharp bubble stays in focus over the dimmed conversation.
+                The real row hides itself while this copy is up, so there is
+                never a ghost under the clone. */}
             <Animated.View pointerEvents="none" style={[styles.clone, cloneFrame, cloneStyle]}>
               {clone}
             </Animated.View>
@@ -273,7 +305,12 @@ export function MessageActionMenu({
             style={[
               styles.stack,
               popStyle,
-              { alignSelf: mine ? "flex-end" : "flex-start", paddingBottom: Math.max(insets.bottom, 12) + 8 },
+              {
+                width: fallbackStackWidth,
+                marginHorizontal: 12,
+                alignSelf: mine ? "flex-end" : "flex-start",
+                paddingBottom: fallbackPaddingBottom,
+              },
             ]}
           >
             {pill}
@@ -288,13 +325,13 @@ export function MessageActionMenu({
 const makeStyles = () =>
   StyleSheet.create({
     root: { flex: 1, justifyContent: "flex-end" },
-    /* the web context layer dims AND desaturates; blur + this wash is the
-       closest native gets. */
+    /* The menu scrim stays opaque enough to mute the conversation without
+       asking Android to re-sample the whole app window. */
     scrimTint: { backgroundColor: popupScrim(GLASS.tint === "dark") },
-    stack: { width: CARD_WIDTH, maxWidth: "78%", gap: 10, paddingHorizontal: 16, zIndex: 2 },
+    stack: { gap: 10, zIndex: 2 },
     clone: { position: "absolute" },
-    pillAnchored: { position: "absolute", maxWidth: "78%" },
-    cardAnchored: { position: "absolute", maxWidth: "78%" },
+    pillAnchored: { position: "absolute" },
+    cardAnchored: { position: "absolute" },
     emojiPill: {
       borderRadius: RADIUS.pill,
       overflow: "hidden",
@@ -319,6 +356,7 @@ const makeStyles = () =>
       borderColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.12)",
       backgroundColor: COLORS.surfaceSolid,
     },
+    actionList: { flexGrow: 0 },
     action: {
       minHeight: ROW_HEIGHT,
       flexDirection: "row",

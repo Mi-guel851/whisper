@@ -1,22 +1,14 @@
 import { Platform, TurboModuleRegistry } from "react-native";
-import * as Linking from "expo-linking";
 
 import { supabase } from "@/lib/supabase";
 import { isProfileComplete } from "@/lib/profile";
 
 /**
- * Google sign-in for the native app.
+ * Google sign-in for the native app only.
  *
- * Try the in-app Google account picker first. This checkout's committed
- * `google-services.json` currently has no Android OAuth client, so Google Play
- * Services can reject an otherwise valid build with DEVELOPER_ERROR (10).
- * When that native exchange fails, use Supabase's hosted Google OAuth in the
- * system browser and return to `whisper://auth-callback`; this path does not
- * depend on an Android package/SHA-1 OAuth client.
- *
- * The callback route exchanges Supabase's PKCE code before routing the user.
- * The redirect URI must be allow-listed in Supabase Auth → URL Configuration.
- * A native picker cancellation stays silent and never opens another door.
+ * The in-app Google account picker returns an ID token directly to Supabase's
+ * `signInWithIdToken`. Google failures stay in the app: there is deliberately
+ * no hosted OAuth, deep-link callback, or system-browser recovery path.
  */
 
 /**
@@ -39,6 +31,7 @@ const GOOGLE_SIGN_IN_NATIVE_MODULE_ERROR =
 /** How the sign-in ended, for the caller to route and for the log to explain. */
 export type GoogleSignInFailure =
   | "cancelled"
+  | "in-progress"
   | "no-play-services"
   | "developer-error"
   | "native-module-missing"
@@ -48,16 +41,10 @@ export type GoogleSignInFailure =
 
 export type GoogleSignInResult =
   | { status: "authenticated"; userId: string; method: "native" }
-  | { status: "redirecting" }
   | { status: "failed"; failure: GoogleSignInFailure; /** Human copy. */ message: string; /** Raw, for the log. */ detail?: string };
 
-/** Hosted OAuth is the automatic recovery path for the unregistered native client. */
-const GOOGLE_BROWSER_FALLBACK_DISABLED =
-  process.env.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK === "0" ||
-  process.env.EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK === "false";
-const GOOGLE_AUTH_REDIRECT = process.env.EXPO_PUBLIC_AUTH_REDIRECT || "whisper://auth-callback";
-
 let configured = false;
+let signInRequestActive = false;
 
 type GoogleSigninApi = typeof import("@react-native-google-signin/google-signin").GoogleSignin;
 type GoogleSigninModule = typeof import("@react-native-google-signin/google-signin");
@@ -159,6 +146,14 @@ export function classifyGoogleFailure(cause: unknown): { failure: GoogleSignInFa
   const raw = [error?.message, error?.nativeErrorMessage].filter(Boolean).join(" · ");
   const detail = [code && `code=${code}`, raw].filter(Boolean).join(" ") || String(cause);
 
+  if (/IN_PROGRESS|SIGN_IN_IN_PROGRESS/i.test(code) || /already in progress/i.test(raw)) {
+    return {
+      failure: "in-progress",
+      message: "Google sign-in is already open. Finish or close the account picker, then try again.",
+      detail,
+    };
+  }
+
   // `SIGN_IN_CANCELLED` and the old numeric 12501: a choice, not a failure.
   if (/SIGN_IN_CANCELLED|^12501$|cancel/i.test(code) || /cancel/i.test(raw)) {
     return { failure: "cancelled", message: "", detail };
@@ -244,62 +239,36 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
 }
 
 /* ---------------------------------------------------------------------------
- * The one entry point every screen calls
+ * The one native-only entry point every screen calls
  * ------------------------------------------------------------------------ */
 
-/** Opens Supabase's hosted Google OAuth when the native picker cannot finish. */
-async function signInWithBrowserOAuth(): Promise<GoogleSignInResult> {
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: GOOGLE_AUTH_REDIRECT,
-      skipBrowserRedirect: true,
-    },
-  });
-  if (error) throw error;
-  if (!data.url) throw new Error("Supabase did not return a Google sign-in URL.");
-
-  await Linking.openURL(data.url);
-  return { status: "redirecting" };
-}
-
-/**
- * Try the native account picker first. If its OAuth client/SHA-1 setup is
- * missing, recover through the system browser and the app's PKCE callback.
- * Cancelling the picker remains silent; offline requests do not open a browser.
- */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
-  let native: GoogleSignInResult;
-  try {
-    native = await signInWithNativePicker();
-  } catch (cause) {
-    const classified = classifyGoogleFailure(cause);
-    console.error("[googleAuth] native sign-in threw:", classified.detail);
-    native = { status: "failed", failure: classified.failure, message: classified.message, detail: classified.detail };
+  if (signInRequestActive) {
+    return {
+      status: "failed",
+      failure: "in-progress",
+      message: "Google sign-in is already open. Finish or close the account picker, then try again.",
+    };
   }
 
-  if (native.status !== "failed") return native;
-  if (
-    Platform.OS === "web" ||
-    GOOGLE_BROWSER_FALLBACK_DISABLED ||
-    native.failure === "cancelled" ||
-    native.failure === "offline"
-  ) {
-    return native;
-  }
-
-  console.warn("[googleAuth] native sign-in failed; starting hosted OAuth fallback:", native.failure, native.detail);
+  signInRequestActive = true;
   try {
-    return await signInWithBrowserOAuth();
+    return await signInWithNativePicker();
   } catch (cause) {
     const classified = classifyGoogleFailure(cause);
-    console.error("[googleAuth] hosted OAuth fallback failed:", classified.detail, "after native:", native.detail);
+    if (classified.failure !== "cancelled") {
+      console.error("[googleAuth] native sign-in failed:", classified.detail);
+    }
     return {
       status: "failed",
       failure: classified.failure,
-      message: classified.message || "Google sign-in couldn't open. Please try again.",
-      detail: `native ${native.failure}: ${native.detail ?? native.message}; browser: ${classified.detail}`,
+      message: classified.message,
+      detail: classified.detail,
     };
+  } finally {
+    /* Cancellation, Play Services errors and Supabase refusals all restore the
+       button. A retry never inherits a stuck in-progress state. */
+    signInRequestActive = false;
   }
 }
 

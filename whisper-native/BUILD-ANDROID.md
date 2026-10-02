@@ -320,79 +320,47 @@ at `http://localhost:54321`. (Cloudinary has working defaults in `lib/uploads.ts
 Supabase and Paystack do not.)
 
 
-## 6c. Google Sign-In — native picker plus automatic recovery
+## 6c. Google Sign-In — native only
 
-The app first tries the native Google account picker. If the Android OAuth
-client/SHA-1 is missing or Supabase rejects the ID token, it automatically opens
-Supabase-hosted Google OAuth in the system browser and returns through a PKCE
-callback (`whisper://auth-callback`). The browser route does not require an
-Android OAuth client, so a missing fingerprint no longer leaves the user stuck
-at a Google developer error.
+Android Google sign-in stays inside the app: the existing
+`@react-native-google-signin/google-signin` package opens the native account
+picker and the app exchanges its ID token with Supabase using
+`signInWithIdToken`. There is no hosted OAuth fallback, external browser launch,
+or native `auth-callback` route. Expo Go cannot load this native module; use a
+Whisper development or release build.
 
-The callback must be allow-listed in Supabase Auth → URL Configuration. The
-committed `google-services.json` currently has an empty `oauth_client` list, so
-the native picker may still be rejected until the Android client is registered;
-the hosted browser fallback is enabled by default to cover that state.
+The Android OAuth client is a required build input. The committed
+`google-services.json` currently has an empty `oauth_client` list, so
+`npm run check:env` correctly blocks APK/release builds until the Google client
+and certificate fingerprints are configured. Do not bypass that check or add a
+browser fallback.
 
-### The OAuth values, and where each one lives
+### Required setup
 
-| Value | Where it comes from | Where it is used |
-| --- | --- | --- |
-| Web client id | Google Cloud → Credentials → OAuth client → **Web application**, created in the Google project used by Supabase | `GoogleSignin.configure({ webClientId })` — the `aud` of a native ID token |
-| Android client id | Written into `google-services.json` → `client[].oauth_client[]` with `"client_type": 1` after the app's SHA-1 is registered | Play Services validates the installed package and signing fingerprint |
-| Both IDs (native flow) | Supabase → Authentication → Providers → Google → **Authorized Client IDs** | `signInWithIdToken` verifies the native token audience |
-| Callback redirect (browser flow) | Supabase → Authentication → URL Configuration → **Redirect URLs** | Must allow `whisper://auth-callback` (or the `EXPO_PUBLIC_AUTH_REDIRECT` override) |
-
-### Registering Android for the native picker
-
-1. Add the fingerprint for **every** keystore you build with — Firebase console
-   → Project settings → Your apps → the Android app → **Add fingerprint**. A local
-   debug build (`npx expo run:android`) is signed by `~/.android/debug.keystore`
-   and has a different SHA-1 from the EAS/release keystore.
-   * Debug: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
-   * EAS: `npx eas-cli credentials -p android` (or `eas credentials` → Android → the build profile)
-2. Re-download `google-services.json` and overwrite
-   `whisper-native/google-services.json`. That is the path `app.json` points at;
-   the copy under the root `android/app/` belongs to the old Capacitor shell.
-3. Confirm it now lists a client of type 1:
+1. In Google Cloud/Firebase, create Android OAuth clients for package
+   `com.whisper.app` and every signing SHA-1 used by local debug, EAS/release,
+   and Google Play App Signing. Add those fingerprints to the Firebase Android
+   app and re-download `whisper-native/google-services.json`.
+2. Keep the existing Web OAuth client ID as `webClientId` in the app. It must be
+   from the same Google project as `google-services.json`; set
+   `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in EAS if using a different value.
+3. In Supabase → Authentication → Providers → Google, configure the Web client
+   ID and secret, and add the Web ID first plus all Android client IDs to
+   **Authorized Client IDs**. Leave **Skip nonce check** off for this Android
+   picker unless an observed token proves it is needed; this app sends no nonce,
+   and Supabase accepts the request when the ID token also has no nonce. Do not
+   weaken nonce validation pre-emptively. Never put the Web client secret in
+   the APK.
+4. Run `npm run check:env`; it verifies the package, project, Android OAuth
+   client, and SHA-1 format. Then rebuild the native app:
 
 ```bash
-node -e "const c=require('./google-services.json').client[0]; \
-  console.log(c.oauth_client.filter(o=>o.client_type===1).map(o=>o.android_info.package_name+' '+o.client_id).join('\n') || 'No Android client — the app will use hosted OAuth fallback')"
+npm run android:clean
+npm run android
 ```
 
-4. Rebuild after updating the file; native resources are compiled into the APK:
-
-```bash
-npm run android:clean     # expo prebuild --platform android --clean
-npm run android           # expo run:android
-```
-
-`npm run check:env` warns about a missing Android client, but does not block a
-build while hosted OAuth recovery is enabled. Set
-`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=0` only if you deliberately want a
-native-only build (which requires the registered client and signing fingerprint).
-
-### Verifying both paths
-
-1. Launch the installed **Whisper development build** (not Expo Go — it does not
-   contain the native Google Sign-In module).
-2. Tap **Continue with Google**. A correctly registered app opens the in-app
-   picker. If Google rejects the native client, Whisper opens the system browser
-   automatically instead.
-3. Pick the account. The browser path returns to Whisper, finishes the PKCE
-   exchange, and opens the feed or Complete Profile as appropriate.
-4. If the browser returns to a web page instead of the app, add
-   `whisper://auth-callback` under Supabase Auth → URL Configuration → Redirect
-   URLs, then rebuild and retry.
-5. If native ID-token exchange is denied, add the Android client id from
-   `google-services.json` (`client[].oauth_client[].client_id`, type 1) to
-   Supabase's *Authorized Client IDs*. If Google Cloud consent is in **Testing**,
-   the account must also be listed under *Test users*.
-
-The hosted browser fallback is on by default. Set
-`EXPO_PUBLIC_GOOGLE_BROWSER_FALLBACK=0` in the build environment to disable it;
-changing that variable requires a new native build.
+For the detailed Google Cloud/Supabase steps and SHA-1 commands, see
+[`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md).
 
 ### What is inside the APK, and what must never be
 

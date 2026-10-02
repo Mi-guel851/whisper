@@ -28,6 +28,7 @@ const POPUPS = {
   "../components/SocialFollowPrompt.tsx": "the follow prompt",
   "../components/TermsModal.tsx": "the terms sheet",
   "../components/feed/HomeWindow.tsx": "the home window prompt",
+  "../components/feed/PhotoWhisper.tsx": "the full-screen photo viewer (its non-modal thumbnail may use glass)",
   "../components/SendWhisperCard.tsx": "the send-whisper card",
   "../components/chat/MessageActionMenu.tsx": "the message action menu",
   "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
@@ -41,13 +42,20 @@ const POPUPS = {
 const CALL_OVERLAY = "../components/calls/CallSessionProvider.tsx";
 
 const TRANSLUCENT = /GLASS_LEVELS\.strong\.background|GLASS\.card\.bg|GLASS\.sheet\.bg|rgba\(28,28,38,0\.94\)|rgba\(255,255,255,0\.92\)|rgba\(16,16,24,0\.86\)/;
-const OPAQUE = /COLORS\.surfaceSolid|"#1a1025"|"#ffffff"|"#000000"/;
+const OPAQUE = /COLORS\.surfaceSolid|"#1a1025"|"#ffffff"|"#000000"|"#000"/;
+
+/* PhotoWhisper also renders a glass thumbnail outside the Modal. Audit the
+   actual full-screen Modal surface rather than treating that card as its shell. */
+function modalSurface(path, source) {
+  if (!path.includes("PhotoWhisper.tsx")) return source;
+  return /viewer:\s*\{[^}]+\}/.exec(source)?.[0] ?? source;
+}
 
 test("every pop-up paints an opaque surface", () => {
   for (const [path, what] of Object.entries(POPUPS)) {
-    const source = read(path);
-    assert.match(source, OPAQUE, `${what} (${path}) paints an opaque surface`);
-    assert.doesNotMatch(source, TRANSLUCENT, `${what} (${path}) keeps no translucent popup surface`);
+    const surface = modalSurface(path, read(path));
+    assert.match(surface, OPAQUE, `${what} (${path}) paints an opaque surface`);
+    assert.doesNotMatch(surface, TRANSLUCENT, `${what} (${path}) keeps no translucent popup surface`);
   }
 });
 
@@ -79,6 +87,6 @@ test("every Modal in the app is one of those audited pop-ups", () => {
     assert.ok(audited.has(relative), `${relative} mounts a Modal — add it to POPUPS in this suite`);
     const source = read(file);
     if (relative === "components/calls/CallSessionProvider.tsx") continue;
-    assert.doesNotMatch(source, TRANSLUCENT, `${relative} mounts a Modal with a translucent surface`);
+    assert.doesNotMatch(modalSurface(relative, source), TRANSLUCENT, `${relative} mounts a Modal with a translucent surface`);
   }
 });
