@@ -16,7 +16,7 @@ export type MessageMenuLayout = {
 
 const EDGE = 12;
 const GAP = 10;
-const PILL_HEIGHT = 54;
+export const PILL_HEIGHT = 54;
 const PILL_MAX_WIDTH = 414;
 const CARD_MAX_WIDTH = 252;
 

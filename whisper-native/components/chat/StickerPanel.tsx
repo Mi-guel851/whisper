@@ -10,6 +10,7 @@ import {
   stickerSource,
   type StickerDef,
 } from "@/lib/chatMedia";
+import { readStickerFavorites } from "@/lib/stickerFavorites";
 import { CHAT, COLORS, useStyles } from "@/lib/theme";
 
 /**
@@ -19,6 +20,9 @@ import { CHAT, COLORS, useStyles } from "@/lib/theme";
  */
 
 const RECENT_PACK = "__recent__";
+/* The WhatsApp-style starred tray: stickers the reader favourited from any
+   thread, rendered first-class in the picker. */
+const FAVORITES_PACK = "__favorites__";
 const COLS = 4;
 
 function hexSoft(hex: string, alpha: number): string {
@@ -39,6 +43,7 @@ export default function StickerPanel({
 }) {
   const styles = useStyles(makeStyles);
   const [recents, setRecents] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [activePack, setActivePack] = useState<string>(STICKER_PACKS[0].id);
   const [touched, setTouched] = useState(false);
 
@@ -51,6 +56,9 @@ export default function StickerPanel({
          unless the user already picked a pack in the meantime. */
       if (values.length > 0) setActivePack((current) => (touched ? current : RECENT_PACK));
     });
+    void readStickerFavorites().then((values) => {
+      if (alive) setFavorites(values);
+    });
     return () => {
       alive = false;
     };
@@ -59,9 +67,15 @@ export default function StickerPanel({
 
   const pack = STICKER_PACKS.find((p) => p.id === activePack) ?? STICKER_PACKS[0];
   const showingRecents = activePack === RECENT_PACK && recents.length > 0;
+  const showingFavorites = activePack === FAVORITES_PACK && favorites.length > 0;
   const stickers = useMemo<StickerDef[]>(
-    () => (showingRecents ? recents.map(stickerDefForUrl) : pack.stickers),
-    [pack, recents, showingRecents]
+    () =>
+      showingRecents
+        ? recents.map(stickerDefForUrl)
+        : showingFavorites
+          ? favorites.map(stickerDefForUrl)
+          : pack.stickers,
+    [pack, recents, favorites, showingRecents, showingFavorites]
   );
 
   function choosePack(id: string) {
@@ -94,6 +108,17 @@ export default function StickerPanel({
               <Ionicons name="time-outline" size={19} color={CHAT.bubbleText} />
             </Pressable>
           ) : null}
+          {favorites.length > 0 ? (
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activePack === FAVORITES_PACK }}
+              accessibilityLabel="Favourite stickers"
+              onPress={() => choosePack(FAVORITES_PACK)}
+              style={[styles.packTab, activePack === FAVORITES_PACK ? styles.packTabActive : styles.packTabIdle]}
+            >
+              <Ionicons name="heart" size={19} color={CHAT.bubbleText} />
+            </Pressable>
+          ) : null}
           {STICKER_PACKS.map((p) => {
             const source = stickerSource(p.icon);
             return (
@@ -112,7 +137,9 @@ export default function StickerPanel({
         </ScrollView>
       </View>
 
-      <Text style={styles.title}>{showingRecents ? "Recent" : pack.name}</Text>
+      <Text style={styles.title}>
+        {showingRecents ? "Recent" : showingFavorites ? "Favourites" : pack.name}
+      </Text>
 
       <FlatList
         key={activePack}

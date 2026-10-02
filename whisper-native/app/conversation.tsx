@@ -11,6 +11,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   FlatList,
+  Image as NativeImage,
   Keyboard,
   Platform,
   Pressable,
@@ -20,6 +21,8 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import * as FileSystem from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -76,6 +79,11 @@ import {
 } from "@/lib/dms";
 import { pushRecentEmoji } from "@/lib/emoji/index";
 import { BUNDLED_STICKER_SIZE, pushRecentSticker, stickerSource, type StickerDef } from "@/lib/chatMedia";
+import {
+  addStickerFavorite,
+  readStickerFavorites,
+  removeStickerFavorite,
+} from "@/lib/stickerFavorites";
 import { safeErrorMessage } from "@/lib/errors";
 import { subscriptionTopic } from "@/lib/realtime";
 import { typingManager } from "@/lib/typing";
@@ -451,11 +459,14 @@ export default function ConversationScreen() {
 
   const endHold = useCallback(() => {
     clearHoldTimer();
-    /* Locked means "keep going without me" — the panel now owns the decision,
-       and its stop button ends it. */
-    if (holdLockedRef.current) return;
-    void recorder.stop();
-  }, [clearHoldTimer, recorder]);
+    /* RELEASE NEVER STOPS THE CLIP. A tap and a hold both hand an ongoing
+       recording to the review panel, whose Stop / Send own the ending. The
+       old release-stops behaviour is what made the mic read as dead: a click
+       fired `stop()` before the permission + audio-session handshake had
+       opened the microphone, so nothing was ever captured and nothing was
+       ever shown. The panel appearing IS the "recording" feedback, and no
+       gesture can produce a sub-second orphan clip again. */
+  }, [clearHoldTimer]);
 
   /* An abandoned hold — the screen unmounting mid-gesture — must not leave a
      live recorder behind. The hook cleans up its own hardware; this clears the
@@ -1311,6 +1322,21 @@ export default function ConversationScreen() {
     [blockState.either, conversationId, locked, replyingTo, sendingMedia, showToast, userId]
   );
 
+  /* -----------------------------------------------------------------------
+     Sticker actions — the WhatsApp long-press set: save to the gallery and
+     keep a favourites tray the StickerPanel renders.
+     -------------------------------------------------------------------- */
+  const [stickerFavorites, setStickerFavorites] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void readStickerFavorites().then((values) => {
+      if (!cancelled) setStickerFavorites(values);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
@@ -1745,6 +1771,55 @@ export default function ConversationScreen() {
     return index;
   }, [visibleMessages]);
   const menuMessage = menuMessageId ? messagesById.get(menuMessageId) ?? null : null;
+
+  /* Sticker long-press actions — defined after `menuMessage` so their deps
+     read a live binding. Save writes the artwork to the device gallery; the
+     favourite feeds the tray the StickerPanel renders. */
+  const saveMenuSticker = useCallback(async () => {
+    const url = menuMessage?.media_url;
+    if (!url) return;
+    try {
+      const permission = await MediaLibrary.requestPermissionsAsync();
+      if (!permission.granted) {
+        showToast("Photo access is off. Turn it on in your settings to save stickers.", {
+          variant: "warning",
+        });
+        return;
+      }
+      let localUri = url;
+      if (url.startsWith("/stickers/")) {
+        /* Bundled pack artwork: resolve the packed asset to a real URI. */
+        const resolved = NativeImage.resolveAssetSource(stickerSource(url) as never);
+        if (!resolved?.uri) throw new Error("Couldn't resolve the bundled sticker.");
+        localUri = resolved.uri;
+      } else if (!/^file:/.test(url)) {
+        const suffix = url.includes(".gif") ? ".gif" : ".webp";
+        const downloaded = await FileSystem.downloadAsync(
+          url,
+          `${FileSystem.cacheDirectory}sticker-${Date.now()}${suffix}`
+        );
+        localUri = downloaded.uri;
+      }
+      await MediaLibrary.createAssetAsync(localUri);
+      showToast("Sticker saved to your photos.", { variant: "success" });
+    } catch {
+      showToast("Couldn't save that sticker.", { variant: "error" });
+    }
+  }, [menuMessage, showToast]);
+
+  const toggleMenuStickerFavorite = useCallback(async () => {
+    const url = menuMessage?.media_url;
+    if (!url) return;
+    const wasFavorited = stickerFavorites.includes(url);
+    const next = wasFavorited ? await removeStickerFavorite(url) : await addStickerFavorite(url);
+    setStickerFavorites(next);
+    showToast(wasFavorited ? "Removed from favourites." : "Added to favourites.", {
+      variant: "subtle",
+    });
+  }, [menuMessage, stickerFavorites, showToast]);
+
+  const menuIsSticker =
+    menuMessage?.media_kind === "sticker" || menuMessage?.media_kind === "gif";
 
   useEffect(() => {
     if (menuMessageId && !messagesById.has(menuMessageId)) closeMessageMenu();
@@ -2273,7 +2348,7 @@ export default function ConversationScreen() {
                       onTouchCancel={endHold}
                       style={[styles.micButton, { backgroundColor: `${currentBubbleColors[0]}22` }]}
                       accessibilityRole="button"
-                      accessibilityHint="Hold to record a voice note, release to review it"
+                      accessibilityHint="Tap to start recording a voice note; stop or send it from the panel"
                       accessibilityLabel={`Record a voice note, ${SEND_VOICE_COST} coins`}
                     >
                       <LinearGradient
@@ -2384,6 +2459,25 @@ export default function ConversationScreen() {
           setDeleteTarget(menuMessage);
           closeMessageMenu();
         }}
+        onSaveMedia={
+          menuIsSticker
+            ? () => {
+                closeMessageMenu();
+                void saveMenuSticker();
+              }
+            : undefined
+        }
+        onToggleStickerFavorite={
+          menuIsSticker
+            ? () => {
+                closeMessageMenu();
+                void toggleMenuStickerFavorite();
+              }
+            : undefined
+        }
+        stickerFavorited={
+          menuMessage?.media_url ? stickerFavorites.includes(menuMessage.media_url) : false
+        }
       />
 
       <PhotoSendPreview

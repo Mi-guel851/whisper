@@ -99,6 +99,80 @@ export async function photoModeSupported(): Promise<boolean> {
   return photoModeInFlight;
 }
 
+/* ---------------------------------------------------------------------------
+ * Galleries: can this deployment store a post's extra photos?
+ *
+ * A multi-photo post stores its additional photos in
+ * `public_feed_post_photos` (`202610010001_verified_feed_photo_galleries.sql`)
+ * and `/api/coins/feed-post` refuses the whole post — refund intact — when
+ * that table is not there. Offering the gallery picker on such a deployment
+ * means the author finds that out only after every photo has uploaded: the
+ * exact failure the photo-mode probe exists to prevent. So the composer asks
+ * first, the same way, and the table itself is the probe: the migration
+ * grants authenticated readers a select on it, so a limited read succeeds on
+ * a migrated database and fails — no such table — on one that has not run
+ * it. Every refusal, like every refusal here, means "not offered", and a
+ * verified author on an unmigrated deployment gets the single-photo composer
+ * instead of a refusal after the fact.
+ * ------------------------------------------------------------------------ */
+
+/** The deployment has said, at build time, that it stores galleries. */
+export const GALLERIES_FORCED_ON = process.env.EXPO_PUBLIC_FEED_GALLERIES === "1";
+
+/** The deployment has said, at build time, to never offer galleries. */
+export const GALLERIES_FORCED_OFF = process.env.EXPO_PUBLIC_FEED_GALLERIES === "0";
+
+let gallerySupport: boolean | null = GALLERIES_FORCED_ON
+  ? true
+  : GALLERIES_FORCED_OFF
+    ? false
+    : null;
+
+let galleryInFlight: Promise<boolean> | null = null;
+
+/** What is known right now, without waiting: `null` means "not asked yet". */
+export function galleriesKnown(): boolean | null {
+  return gallerySupport;
+}
+
+/**
+ * Asks whether this deployment can store a post's extra photos.
+ *
+ * One answer per process, shared by every composer that asks — the answer is
+ * a property of the deployment, not of the post — and concurrent callers
+ * share one request rather than racing a probe each.
+ *
+ * FAILS CLOSED. No such table, no permission, no session, a dropped
+ * connection: every one of those means the gallery picker is not offered,
+ * which leaves a verified author the single-photo composer they have always
+ * had. Assuming the server is ready is the one wrong answer that ends in
+ * "Multi-photo posts aren't available on this server yet." after the upload.
+ */
+export async function galleriesSupported(): Promise<boolean> {
+  if (gallerySupport !== null) return gallerySupport;
+  if (galleryInFlight) return galleryInFlight;
+
+  galleryInFlight = (async () => {
+    try {
+      const { error } = await supabase
+        .from("public_feed_post_photos")
+        .select("post_id")
+        .limit(1);
+
+      if (error) console.warn("[feed] galleries unavailable:", error.message);
+      gallerySupport = !error;
+    } catch (error) {
+      console.warn("[feed] gallery probe failed:", error);
+      gallerySupport = false;
+    }
+    return gallerySupport === true;
+  })().finally(() => {
+    galleryInFlight = null;
+  });
+
+  return galleryInFlight;
+}
+
 /**
  * Whether the server can accept an edit at all.
  *

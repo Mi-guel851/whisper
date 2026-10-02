@@ -32,10 +32,18 @@ async function prepare(): Promise<void> {
 
   prepared = (async () => {
     try {
+      /* A ring must come out of the loudspeaker at media volume — the same
+         way other apps' phones ring. `playThroughEarpieceAndroid: false`
+         undoes any earlier call's earpiece routing (a finished call leaves
+         the session in call mode, which would whisper the ring into the
+         earpiece), and `staysActiveInBackground` keeps the cadence alive
+         while the app is backgrounded mid-ring instead of going silent. */
       await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
+        staysActiveInBackground: true,
         shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false,
       });
     } catch {
       /* Mode is best-effort; the burst itself is what matters. */
@@ -99,4 +107,7 @@ export function stopRingTone() {
   }
   prepared = null;
   started = false;
+  /* Hand the session back to ordinary playback: a ring that ended must not
+     keep the audio session alive in the background. */
+  void Audio.setAudioModeAsync({ staysActiveInBackground: false }).catch(() => {});
 }

@@ -15,6 +15,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { resetBadges, watchBadges } from "@/lib/badges";
 import { handleNotificationResponse } from "@/lib/push";
 import CallSessionProvider from "@/components/calls/CallSessionProvider";
+import BackgroundPresencePrompt from "@/components/BackgroundPresencePrompt";
 import { BanGate } from "@/components/BanGate";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
 import TermsGate from "@/components/TermsGate";
@@ -187,7 +188,16 @@ export default function RootLayout() {
                     <GlobalWhispersAiProvider>
                       {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
                       {paystackActive ? (
-                        <PaystackProvider publicKey={paystackKey} currency="NGN">
+                        <PaystackProvider
+                          publicKey={paystackKey}
+                          currency="NGN"
+                          /* The web's inline PaystackPop shows every channel the
+                             account has enabled; the webview SDK defaults to
+                             `['card']`, which is why the native store looked
+                             card-only next to the web. Ask for the full set —
+                             Paystack hides any channel the account lacks. */
+                          defaultChannels={["card", "bank", "bank_transfer", "ussd", "mobile_money", "qr", "apple_pay"]}
+                        >
                           <RootShell />
                           <TypingSparks />
                           <TermsGate />
@@ -196,6 +206,7 @@ export default function RootLayout() {
                           <BanGate />
                           <AnnouncementPrompt />
                           <CallSessionProvider />
+                          <BackgroundPresencePrompt />
                           <FeedDrawerOverlay />
                         </PaystackProvider>
                       ) : (
