@@ -353,7 +353,7 @@ export default function CoinsScreen() {
             ))}
           </View>
           <Text style={styles.chargeNote}>
-            Charged securely via Paystack — your card network converts automatically.
+            Paystack checkout shows the payment methods available for this transaction, such as card, bank, bank transfer, USSD or QR. Availability depends on your account and transaction.
           </Text>
         </View>
 

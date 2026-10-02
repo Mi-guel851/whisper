@@ -466,19 +466,24 @@ export default function Friends() {
   const refreshAll = useCallback(async () => {
     if (!userId) return;
     try {
-      const [friendRows, requests, relatedIds, countryCode] = await Promise.all([
+      const [friendRows, requests, relatedIds, countryCode, blockedRows] = await Promise.all([
         fetchFriendRows(userId),
         fetchRequestRows(userId),
         fetchRelatedUserIds(userId),
         fetchOwnCountryCode(userId),
+        fetchBlockedIds(userId),
       ]);
       setFriends(friendRows);
       setIncoming(requests.incoming);
       setOutgoing(requests.outgoing);
       setRelated(relatedIds);
       setMyCountryCode(countryCode);
-      const blocked = [...(await fetchBlockedIds(userId))];
+      const blocked = [...blockedRows];
       setMyBlocked(blocked);
+      /* The roster is ready now. Discover suggestions are a separate, slower
+         page request; waiting for it kept the whole Friends screen on its
+         loading surface when entered from Discover. */
+      setLoading(false);
       await loadPeople(discoverPage, relatedIds);
       if (friendsKey) {
         void writeCache<FriendsCache>(friendsKey, {

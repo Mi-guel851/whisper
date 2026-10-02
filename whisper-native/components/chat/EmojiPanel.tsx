@@ -2,6 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   SectionList,
@@ -377,7 +378,12 @@ const stylesRow = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 8,
   },
-  glyph: { fontSize: 24, lineHeight: 30 },
+  glyph: {
+    fontSize: 24,
+    lineHeight: 34,
+    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+    includeFontPadding: true,
+  },
 });
 
 const stylesTab = StyleSheet.create({

@@ -4,7 +4,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CoinBadge } from "@/components/CoinBadge";
@@ -181,6 +181,34 @@ export default function Settings() {
             />
           ))}
         </Section>
+
+        {Platform.OS === "android" ? (
+          <Section title="Background & call alerts" subtitle="Android controls full-screen and battery access">
+            <SheetRow
+              icon="call-outline"
+              label="Review call alert permissions"
+              detail="Allow notifications and full-screen alerts if Android offers the setting."
+              onPress={() => {
+                void Linking.openSettings().catch(() =>
+                  showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
+                );
+              }}
+            />
+            <SheetRow
+              icon="battery-charging-outline"
+              label="Review app battery settings"
+              detail="For fewer delayed call alerts, choose Unrestricted if your Android version offers it."
+              onPress={() => {
+                void Linking.openSettings().catch(() =>
+                  showToast("Couldn't open Android settings. Open Whisper's App info and review Battery and Notifications.", { variant: "error" })
+                );
+              }}
+            />
+            <Text style={styles.settingDetail}>
+              Android and some phone makers can pause background delivery. Whisper cannot disable battery optimization or keep running forever without your choice in system settings.
+            </Text>
+          </Section>
+        ) : null}
 
         <Section title="Discoverability">
           <SettingRow

@@ -404,6 +404,7 @@ export default function CallSessionProvider() {
         animationType="none"
         presentationStyle="overFullScreen"
         statusBarTranslucent
+        navigationBarTranslucent
         hardwareAccelerated
         onRequestClose={() => {
           if (call.status === "incoming") decline();

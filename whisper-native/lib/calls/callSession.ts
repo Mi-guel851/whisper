@@ -188,6 +188,8 @@ class CallSession {
   /** For the CALLEE: the call_id carried by the live offer. */
   private incomingCallId: string | null = null;
   private finalized = false;
+  /** Prevent duplicate terminal writes for a second call rejected while this device is already busy. */
+  private finalizedCallIds = new Set<string>();
   private answered = false;
   /** Media is actually flowing. NOT the same as `answered` — see the web module. */
   private connected = false;
@@ -462,13 +464,20 @@ class CallSession {
    * visible bug (an open `answered` row tells the next caller "they're busy").
    */
   private reportOutcome = (
-    outcome: "answered" | "declined" | "busy" | "canceled" | "missed" | "completed" | "failed"
+    outcome: "answered" | "declined" | "busy" | "canceled" | "missed" | "completed" | "failed",
+    targetCallId?: string
   ) => {
-    const callId = this.state.callId;
+    const callId = targetCallId ?? this.state.callId;
     if (!callId) return;
+    const isCurrentCall = callId === this.state.callId;
     if (outcome !== "answered") {
-      if (this.finalized) return;
-      this.finalized = true;
+      if (isCurrentCall) {
+        if (this.finalized) return;
+        this.finalized = true;
+      } else {
+        if (this.finalizedCallIds.has(callId)) return;
+        this.finalizedCallIds.add(callId);
+      }
     }
 
     const attempt = (retry: boolean) => {
@@ -479,7 +488,10 @@ class CallSession {
           if (!error) return;
           const missing =
             error.code === "PGRST202" || error.code === "42883" || /does not exist/i.test(error.message ?? "");
-          if (missing && outcome !== "answered") {
+          /* The old direct-update fallback only applies to this session's own
+             log row. A rejected competing call has a different id and must
+             never mutate the call that is keeping this device occupied. */
+          if (missing && outcome !== "answered" && isCurrentCall && this.callLogId) {
             void Promise.resolve(
               supabase
                 .from("call_logs")
@@ -922,6 +934,10 @@ class CallSession {
         if (this.state.status === "incoming") {
           const sameRing = !callId || !this.incomingCallId || callId === this.incomingCallId;
           if (!sameRing) {
+            /* This is a second caller's row, not the call already ringing us.
+               The callee alone can write `busy` while a row is ringing; use
+               the incoming offer's id so the current ring stays untouched. */
+            if (callId) this.reportOutcome("busy", callId);
             this.broadcast({
               event: "busy",
               payload: callId ? { callId } : null,
@@ -950,9 +966,11 @@ class CallSession {
         }
 
         if (this.state.status !== "idle") {
+          const competingCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
+          if (competingCallId) this.reportOutcome("busy", competingCallId);
           this.broadcast({
             event: "busy",
-            payload: typeof signal.payload?.callId === "string" ? { callId: signal.payload.callId } : null,
+            payload: competingCallId ? { callId: competingCallId } : null,
           });
           return;
         }
@@ -1012,7 +1030,11 @@ class CallSession {
         const endCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
         if (!this.belongsToCurrentCall(endCallId)) return;
         const wasConnected = this.connected;
-        this.settleCall(wasConnected ? "completed" : this.answered ? "failed" : "canceled");
+        if (wasConnected) this.settleCall("completed");
+        else if (this.answered) this.settleCall("failed");
+        else if (this.state.direction === "outgoing") this.settleCall("canceled");
+        /* An unanswered callee cannot author the caller's cancellation. The
+           caller already wrote it; only the server expiry writes a missed call. */
         this.endLocalCall(true);
         this.notice(wasConnected ? "Call ended." : "Call ended before it connected.");
         return;
@@ -1021,7 +1043,8 @@ class CallSession {
       case "busy": {
         const busyCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
         if (this.state.status !== "outgoing" || !this.belongsToCurrentCall(busyCallId)) return;
-        this.settleCall("canceled");
+        /* The callee records this row as `busy`; writing `canceled` from the
+           caller would be rejected by the server's caller/callee state rules. */
         this.endLocalCall(true);
         this.notice("They're on another call right now.");
         return;
@@ -1030,9 +1053,11 @@ class CallSession {
       case "decline": {
         const declineCallId = typeof signal.payload?.callId === "string" ? signal.payload.callId : null;
         if (this.state.status !== "outgoing" || !this.belongsToCurrentCall(declineCallId)) return;
-        this.settleCall("canceled");
+        /* The callee owns `declined` (or `failed`); the caller only tears down
+           its local media after receiving the verdict. */
+        const failedToStart = signal.payload?.outcome === "failed";
         this.endLocalCall(true);
-        this.notice("Call declined.");
+        this.notice(failedToStart ? "Couldn't start the call." : "Call declined.");
         return;
       }
     }
@@ -1152,6 +1177,11 @@ class CallSession {
   accept = async () => {
     if (!this.hasWebRTC()) {
       this.notice(CALLS_UNAVAILABLE_MESSAGE);
+      if (this.incomingCallId) this.settleCall("failed");
+      this.broadcast({
+        event: "decline",
+        payload: { ...(this.incomingCallId ? { callId: this.incomingCallId } : {}), outcome: "failed" },
+      });
       this.endLocalCall(true);
       return;
     }
@@ -1168,10 +1198,13 @@ class CallSession {
 
     const stream = await this.acquireMedia();
     if (!stream) {
-      /* Decline by failing: tell the caller, and drop back to idle. */
+      /* The user tried to answer, but the microphone could not be opened. */
       this.answering = false;
-      this.broadcast({ event: "decline" });
-      this.settleCall("declined");
+      this.broadcast({
+        event: "decline",
+        payload: { ...(this.incomingCallId ? { callId: this.incomingCallId } : {}), outcome: "failed" },
+      });
+      this.settleCall("failed");
       this.endLocalCall(true);
       return;
     }
@@ -1191,8 +1224,11 @@ class CallSession {
     if (!pc) {
       stream.getTracks().forEach((track) => track.stop());
       this.answering = false;
-      this.broadcast({ event: "decline" });
-      this.settleCall("declined");
+      this.broadcast({
+        event: "decline",
+        payload: { ...(this.incomingCallId ? { callId: this.incomingCallId } : {}), outcome: "failed" },
+      });
+      this.settleCall("failed");
       this.endLocalCall(true);
       return;
     }
@@ -1223,10 +1259,13 @@ class CallSession {
     this.offerWaitTimer = setTimeout(() => {
       if (!this.awaitingOffer) return;
       this.awaitingOffer = false;
-      /* This person picked up and no offer ever arrived: the row already says
-         `answered`, so the honest ending is FAILED, not CANCELED. */
-      this.settleCall(this.connected ? "completed" : "failed");
-      this.broadcast({ event: "end" });
+      /* This person picked up but no offer arrived: FAILED is distinct from
+         a deliberate decline, even if the server still sees the ring as open. */
+      this.settleCall("failed");
+      this.broadcast({
+        event: "decline",
+        payload: { ...(this.incomingCallId ? { callId: this.incomingCallId } : {}), outcome: "failed" },
+      });
       this.endLocalCall(true);
       this.notice("The call ended before it connected.");
     }, OFFER_WAIT_MS);
@@ -1248,8 +1287,11 @@ class CallSession {
       const answer = (await pc.createAnswer()) as any;
       await pc.setLocalDescription(answer);
     } catch {
-      this.settleCall("declined");
-      this.broadcast({ event: "decline" });
+      this.settleCall("failed");
+      this.broadcast({
+        event: "decline",
+        payload: { ...(this.incomingCallId ? { callId: this.incomingCallId } : {}), outcome: "failed" },
+      });
       this.endLocalCall(true);
       this.notice("Couldn't start the call.");
       return;
@@ -1362,9 +1404,10 @@ class CallSession {
 
     const stream = await this.acquireMedia();
     if (!stream) {
-      /* Mic refused AFTER the server accepted: close the ringing row. */
+      /* Mic refused after the server accepted: this is a failed setup, not a
+         deliberate cancellation, and it still retires the callee's ring. */
       stopRingTone();
-      this.settleCall("canceled");
+      this.settleCall("failed");
       this.endLocalCall(true);
       return;
     }
@@ -1389,7 +1432,7 @@ class CallSession {
     const pc = this.createPeerConnection(iceServers);
     if (!pc) {
       stream.getTracks().forEach((track) => track.stop());
-      this.settleCall("canceled");
+      this.settleCall("failed");
       this.endLocalCall(true);
       return;
     }
@@ -1411,7 +1454,7 @@ class CallSession {
       await pc.setLocalDescription(offer);
       offerSdp = pc.localDescription?.sdp ?? "";
     } catch {
-      this.settleCall("canceled");
+      this.settleCall("failed");
       this.endLocalCall(true);
       this.notice("Couldn't start the call.");
       return;

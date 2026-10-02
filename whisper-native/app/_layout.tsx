@@ -187,7 +187,11 @@ export default function RootLayout() {
                     <GlobalWhispersAiProvider>
                       {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
                       {paystackActive ? (
-                        <PaystackProvider publicKey={paystackKey} currency="NGN">
+                        <PaystackProvider
+                          publicKey={paystackKey}
+                          currency="NGN"
+                          defaultChannels={["card", "bank", "bank_transfer", "ussd", "qr"]}
+                        >
                           <RootShell />
                           <TypingSparks />
                           <TermsGate />

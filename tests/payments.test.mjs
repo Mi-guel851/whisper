@@ -154,6 +154,12 @@ seedUser("token-owner", OWNER, 0);
   ok("a charge owned by another account credits that account, not this one", r3.status === 200 && d3.credited === true);
   ok("…to the owner the metadata names", state.wallets.get(OTHER) === 300 && state.wallets.get(OWNER) === 0);
 
+  const missingEmail = ipnSuccess({ reference: "whisper_ref_004b", email: "" });
+  const r3b = await post(webhookPost, missingEmail.body, { "x-paystack-signature": missingEmail.signature });
+  const d3b = await r3b.json();
+  ok("a transaction with no verified billing email is rejected", r3b.status === 200 && d3b.credited === false);
+  ok("…and missing customer data cannot credit coins", !state.credits.some((entry) => entry.payment_reference === "whisper_ref_004b"));
+
   /* Not settled yet: nothing moves, and the event is acked, not retried. */
   const creditsBefore = state.credits.length;
   const pendingBody = JSON.stringify({
@@ -216,6 +222,11 @@ try {
   paystackReply = emailTx;
   const r3 = await post(verifyPost, { reference: "whisper_ref_012" }, auth);
   ok("a charge that named a different email is refused", r3.status === 400);
+
+  const missingEmailTx = { status: "success", data: { reference: "whisper_ref_012b", amount: 300000, currency: "NGN", status: "success", metadata: { coins: "300", region: "ngn", user_id: OWNER }, customer: {} } };
+  paystackReply = missingEmailTx;
+  const r3b = await post(verifyPost, { reference: "whisper_ref_012b" }, auth);
+  ok("a verified transaction with missing customer email is refused", r3b.status === 400 && state.wallets.get(OWNER) === 300);
 
   const crossedTx = { status: "success", data: { reference: "whisper_ref_013", amount: 300000, currency: "NGN", status: "success", metadata: { coins: "300", region: "ngn", user_id: OTHER }, customer: { email: MASKED } } };
   paystackReply = crossedTx;

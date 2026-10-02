@@ -119,7 +119,7 @@ test("the composer defaults to an ordinary photo, and only offers the choice whe
      choice — asked of the server, not of the build — and they sit inside the
      attachment block, under the sentence that says what the reader will get. */
   assert.match(composer, /\{image \? \(/);
-  assert.match(composer, /\{photoModeAnswered && photoModeOffered \? \(/);
+  assert.match(composer, /\{photoModeAnswered && photoModeOffered && additionalImages\.length === 0 \? \(/);
   assert.ok(
     composer.indexOf('"Everyone can see it, like any other photo."') <
       composer.indexOf("photoModeAnswered && photoModeOffered"),
@@ -129,8 +129,8 @@ test("the composer defaults to an ordinary photo, and only offers the choice whe
      would not spare the author a decision, only hide that one was made. */
   assert.doesNotMatch(composer, /\{image && !isReply \? \(/);
   /* And the request omits the field entirely until it has. */
-  assert.match(composer, /isViewOnce: photoModeOffered \? viewOncePhoto : undefined/);
-  assert.match(composer, /photo_view_once: photoModeOffered \? payload\.isViewOnce === true : undefined/);
+  assert.match(composer, /isViewOnce: photoModeOffered \? \(additionalImages\.length > 0 \? false : viewOncePhoto\) : undefined/);
+  assert.match(composer, /photo_view_once: imagePaths\.length > 1 \? false : photoModeOffered \? payload\.isViewOnce === true : undefined/);
   /* While it is still answering, the composer says so rather than showing a
      control whose value might be thrown away. */
   assert.match(composer, /Checking how this photo will be shared/);
@@ -179,7 +179,7 @@ test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", 
      that waited for a returned path would draw a normal photo as a locked plate
      the moment the row is reconciled. */
   assert.match(card, /ordinaryUri=\{isOrdinaryFeedPhoto\(post\) \? publicFeedPhotoUrl\(post\.id\) : null\}/);
-  assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string\): string \{/);
+  assert.match(source("lib/feed.ts"), /export function publicFeedPhotoUrl\(postId: string, photoIndex = 0\): string \{/);
 
   const whisper = source("components/feed/PhotoWhisper.tsx");
   /* The ordinary branch returns before the lock overlay and the claim state. */

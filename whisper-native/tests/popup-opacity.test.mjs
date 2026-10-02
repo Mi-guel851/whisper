@@ -28,6 +28,7 @@ const POPUPS = {
   "../components/SocialFollowPrompt.tsx": "the follow prompt",
   "../components/TermsModal.tsx": "the terms sheet",
   "../components/feed/HomeWindow.tsx": "the home window prompt",
+  "../components/feed/PhotoWhisper.tsx": "the fullscreen ordinary-photo viewer",
   "../components/SendWhisperCard.tsx": "the send-whisper card",
   "../components/chat/MessageActionMenu.tsx": "the message action menu",
   "../components/chat/PhotoSendPreview.tsx": "the photo send preview",
@@ -46,6 +47,10 @@ const OPAQUE = /COLORS\.surfaceSolid|"#1a1025"|"#ffffff"|"#000000"/;
 test("every pop-up paints an opaque surface", () => {
   for (const [path, what] of Object.entries(POPUPS)) {
     const source = read(path);
+    if (path === "../components/feed/PhotoWhisper.tsx") {
+      assert.match(source, /viewer: \{[^}]*backgroundColor: "#000"/, "the ordinary-photo modal paints an opaque black canvas");
+      continue;
+    }
     assert.match(source, OPAQUE, `${what} (${path}) paints an opaque surface`);
     assert.doesNotMatch(source, TRANSLUCENT, `${what} (${path}) keeps no translucent popup surface`);
   }
@@ -79,6 +84,10 @@ test("every Modal in the app is one of those audited pop-ups", () => {
     assert.ok(audited.has(relative), `${relative} mounts a Modal — add it to POPUPS in this suite`);
     const source = read(file);
     if (relative === "components/calls/CallSessionProvider.tsx") continue;
+    if (relative === "components/feed/PhotoWhisper.tsx") {
+      assert.match(source, /viewer: \{[^}]*backgroundColor: "#000"/, "the ordinary-photo modal paints an opaque black canvas");
+      continue;
+    }
     assert.doesNotMatch(source, TRANSLUCENT, `${relative} mounts a Modal with a translucent surface`);
   }
 });

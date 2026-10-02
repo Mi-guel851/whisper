@@ -36,6 +36,8 @@ export type CallSignalPayload = {
   candidate?: { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
   /** Present on an "offer" that is a renegotiation (ICE restart), not the first. */
   restart?: boolean;
+  /** A decline-shaped verdict can distinguish a permission/transport failure. */
+  outcome?: "failed" | "declined" | "busy";
 };
 
 export type CallSignal = {
