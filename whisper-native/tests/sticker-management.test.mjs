@@ -28,7 +28,9 @@ test("created and saved stickers can be favorited, edited, deleted, and filtered
   assert.match(panel, /const name = \(stickerName\.trim\(\) \|\| caption\.trim\(\) \|\| "My sticker"\)/);
   assert.match(panel, /placeholder="Sticker name \(optional\)"/);
   assert.match(panel, /\.from\("user_stickers"\)\s*\.delete\(\)/);
-  assert.match(panel, /Remove photo background/);
+  assert.match(panel, /removeStickerBackground\(/);
+  assert.match(panel, /onSendOriginal/);
+  assert.match(panel, /The background is cut out on your device/);
 });
 
 test("transparent sticker art skips JPEG recompression and never falls back to unsigned cutout", () => {

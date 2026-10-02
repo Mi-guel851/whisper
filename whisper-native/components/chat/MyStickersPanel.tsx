@@ -15,11 +15,16 @@ import {
 } from "react-native";
 import { captureRef } from "react-native-view-shot";
 
+import type { PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import type { StickerDef } from "@/lib/chatMedia";
 import { useSession } from "@/lib/session";
+import {
+  removeStickerBackground,
+  type CutoutFailure,
+} from "@/lib/stickerCutout";
 import { supabase } from "@/lib/supabase";
 import { CHAT, COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
-import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage, waitForBackgroundRemoval } from "@/lib/uploads";
+import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage } from "@/lib/uploads";
 import type { UserSticker } from "@/lib/userStickers";
 
 /**
@@ -32,9 +37,15 @@ import type { UserSticker } from "@/lib/userStickers";
  * cleanup when a sticker is deleted. A sticker made here shows up in the web
  * app's Created tab and vice versa.
  *
- * The maker: the OS picker's square crop does the web's pan/zoom, an optional
- * WhatsApp-style caption is drawn on top, and the square is captured at 512px
- * (the web's STICKER_EDGE) as a PNG so transparency survives.
+ * The maker: pick or take a photo, cut the subject out ON DEVICE
+ * (`lib/stickerCutout.ts` — ML Kit on Android, Apple Vision on iOS; no hosted
+ * background-removal API, no cost), preview the cutout on a transparency
+ * checkerboard with Retry/Cancel, then the square is captured at 512px (the
+ * web's STICKER_EDGE) as a PNG so transparency survives — never JPEG. An
+ * optional WhatsApp-style caption is drawn on top before the capture. When the
+ * cutout fails, no subject is found, or the device can't segment (iOS < 15 or
+ * the simulator), the maker offers to send the untouched photo as a normal
+ * image instead of losing it.
  */
 
 const STICKER_EDGE = 512;
@@ -46,11 +57,14 @@ export default function MyStickersPanel({
   onPick,
   sending,
   showToast,
+  onSendOriginal,
 }: {
   userId: string;
   onPick: (sticker: StickerDef) => void;
   sending: string | null;
   showToast: (message: string) => void;
+  /** Cutout fallback: hand the untouched photo to the normal photo-send flow. */
+  onSendOriginal: (photo: PendingPhotoPreview) => void;
 }) {
   const styles = useStyles(makeStyles);
   const { session } = useSession();
@@ -257,6 +271,7 @@ export default function MyStickersPanel({
           existingCount={stickers?.length ?? 0}
           editing={editTarget}
           showToast={showToast}
+          onSendOriginal={onSendOriginal}
           onClose={() => {
             setCreating(false);
             setEditTarget(null);
@@ -270,6 +285,11 @@ export default function MyStickersPanel({
             });
             setCreating(false);
             setEditTarget(null);
+            if (!editTarget) {
+              /* Creating a sticker also sends it immediately, matching the
+                 normal created-sticker selection flow. */
+              onPick({ id: sticker.id, url: sticker.media_url, name: sticker.name });
+            }
           }}
         />
       ) : null}
@@ -304,12 +324,23 @@ export default function MyStickersPanel({
 
 /* ── The maker ─────────────────────────────────────────────────────────── */
 
+type PickedPhoto = {
+  uri: string;
+  mimeType: string;
+  fileName: string;
+  width?: number;
+  height?: number;
+};
+
+type MakerStatus = "idle" | "processing" | "ready" | "error";
+
 function StickerMaker({
   userId,
   accessToken,
   existingCount,
   editing,
   showToast,
+  onSendOriginal,
   onClose,
   onSaved,
 }: {
@@ -318,39 +349,109 @@ function StickerMaker({
   existingCount: number;
   editing: UserSticker | null;
   showToast: (message: string) => void;
+  onSendOriginal: (photo: PendingPhotoPreview) => void;
   onClose: () => void;
   onSaved: (sticker: UserSticker) => void;
 }) {
   const styles = useStyles(makeStyles);
-  const [imageUri, setImageUri] = useState<string | null>(editing?.media_url ?? null);
-  const [imageReady, setImageReady] = useState(!editing);
+  /* The untouched photo is kept so Retry can re-run the cutout and the failure
+     path can still send it as a normal image. */
+  const [source, setSource] = useState<PickedPhoto | null>(null);
+  const [cutoutUri, setCutoutUri] = useState<string | null>(editing?.media_url ?? null);
+  const [status, setStatus] = useState<MakerStatus>(editing ? "ready" : "idle");
+  const [failure, setFailure] = useState<CutoutFailure | null>(null);
   const [stickerName, setStickerName] = useState(editing?.name ?? "");
   const [caption, setCaption] = useState("");
-  const [removeBackground, setRemoveBackground] = useState(false);
+  const [imageReady, setImageReady] = useState(!editing);
   const [saving, setSaving] = useState(false);
   const canvasRef = useRef<View>(null);
 
-  async function choosePhoto() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  async function pickPhoto(fromCamera: boolean) {
+    const permission = await (fromCamera
+      ? ImagePicker.requestCameraPermissionsAsync()
+      : ImagePicker.requestMediaLibraryPermissionsAsync());
     if (!permission.granted) {
-      showToast("Photo access is off. Turn it on in your settings to make a sticker.");
+      showToast(
+        fromCamera
+          ? "Camera access is off. Turn it on in your settings to take a sticker photo."
+          : "Photo access is off. Turn it on in your settings to make a sticker."
+      );
       return;
     }
-    /* The system crop is the web maker's pan + zoom inside a square. */
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.9,
-      exif: false,
-    });
+    /* The cutout keeps the whole subject, so no square crop here — the capture
+       step fits the result inside the 512 square. exif:false (and a fresh
+       camera capture) means stickers carry no location or device metadata. */
+    const picked = await (fromCamera
+      ? ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.9,
+          exif: false,
+        })
+      : ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.9,
+          exif: false,
+        }));
     if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    const next: PickedPhoto = {
+      uri: asset.uri,
+      mimeType: asset.mimeType ?? "image/jpeg",
+      fileName: asset.fileName ?? `${fromCamera ? "camera" : "photo"}-${Date.now()}.jpg`,
+      width: asset.width,
+      height: asset.height,
+    };
+    setSource(next);
+    setCutoutUri(null);
     setImageReady(false);
-    setImageUri(picked.assets[0].uri);
+    setFailure(null);
+    await runCutout(next);
+  }
+
+  /* The cutout itself is native async work (Vision / ML Kit) — the spinner is
+     free to paint and the JS thread never stalls, even on a big photo. */
+  async function runCutout(target: PickedPhoto) {
+    setStatus("processing");
+    setCutoutUri(null);
+    setImageReady(false);
+    setFailure(null);
+    const result = await removeStickerBackground(target.uri, {
+      width: target.width ?? 0,
+      height: target.height ?? 0,
+    });
+    if (result.ok) {
+      setCutoutUri(result.uri);
+      setImageReady(false);
+      setStatus("ready");
+      return;
+    }
+    setFailure(result);
+    setStatus("error");
+  }
+
+  function cancelToIdle() {
+    setSource(null);
+    setFailure(null);
+    setCaption("");
+    if (editing) {
+      setCutoutUri(editing.media_url);
+      setImageReady(false);
+      setStatus("ready");
+      return;
+    }
+    setCutoutUri(null);
+    setImageReady(false);
+    setStatus("idle");
+  }
+
+  function sendOriginal() {
+    if (!source) return;
+    onSendOriginal({ uri: source.uri, mimeType: source.mimeType, fileName: source.fileName });
+    cancelToIdle();
   }
 
   async function save() {
-    if (!imageUri || !imageReady || saving) return;
+    if (!cutoutUri || !imageReady || status !== "ready" || saving) return;
     if (!editing && existingCount >= MAX_STICKERS) {
       showToast(`You can keep up to ${MAX_STICKERS} stickers — delete one first.`);
       return;
@@ -362,6 +463,7 @@ function StickerMaker({
     setSaving(true);
     let uploadedUrl: string | null = null;
     try {
+      /* 512×512 PNG: the cutout's transparency must survive — never JPEG. */
       const uri = await captureRef(canvasRef, {
         format: "png",
         result: "tmpfile",
@@ -372,21 +474,15 @@ function StickerMaker({
         { uri, mimeType: "image/png", fileName: `sticker-${Date.now()}.png` },
         `${CLOUDINARY_FOLDERS.stickers}/${userId}`,
         accessToken,
-        { backgroundRemoval: removeBackground, preserveTransparency: true }
+        { preserveTransparency: true }
       );
       uploadedUrl = uploaded.url;
-      let finalUrl = uploaded.url;
-      if (removeBackground) {
-        const processed = await waitForBackgroundRemoval(uploaded.publicId, accessToken);
-        finalUrl = processed.url;
-        uploadedUrl = finalUrl;
-      }
 
       const name = (stickerName.trim() || caption.trim() || "My sticker").slice(0, 64);
       const mutation = editing
         ? await supabase
             .from("user_stickers")
-            .update({ name, media_url: finalUrl, mime_type: "image/png", is_animated: false, width: STICKER_EDGE, height: STICKER_EDGE })
+            .update({ name, media_url: uploaded.url, mime_type: "image/png", is_animated: false, width: STICKER_EDGE, height: STICKER_EDGE })
             .eq("id", editing.id)
             .eq("user_id", userId)
             .select("*")
@@ -396,7 +492,7 @@ function StickerMaker({
             .insert({
               user_id: userId,
               name,
-              media_url: finalUrl,
+              media_url: uploaded.url,
               mime_type: "image/png",
               is_animated: false,
               is_favorite: false,
@@ -408,7 +504,7 @@ function StickerMaker({
             .single();
 
       if (mutation.error || !mutation.data) {
-        void discardUpload(uploaded.url, accessToken);
+        if (uploadedUrl) void discardUpload(uploadedUrl, accessToken);
         uploadedUrl = null;
         showToast("Couldn't save the sticker. Please try again.");
         return;
@@ -441,11 +537,11 @@ function StickerMaker({
         <Text style={styles.makerTitle}>{editing ? "Edit sticker" : "New sticker"}</Text>
         <Pressable
           onPress={() => void save()}
-          disabled={!imageUri || !imageReady || saving}
+          disabled={status !== "ready" || !cutoutUri || !imageReady || saving}
           accessibilityRole="button"
           accessibilityLabel={editing ? "Save sticker changes" : "Save sticker"}
         >
-          {imageUri && imageReady ? (
+          {status === "ready" && cutoutUri && imageReady ? (
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.makerIcon}>
               {saving ? <ActivityIndicator color={COLORS.contrast} size="small" /> : <Ionicons name="checkmark" size={19} color={COLORS.contrast} />}
             </LinearGradient>
@@ -458,27 +554,97 @@ function StickerMaker({
       </View>
 
       <ScrollView contentContainerStyle={styles.makerBody} keyboardShouldPersistTaps="handled">
-        {!imageUri ? (
-          <Pressable onPress={() => void choosePhoto()} style={styles.dropZone} accessibilityRole="button">
-            <Ionicons name="add" size={24} color={CHAT.meta} />
-            <Text style={styles.dropZoneText}>Choose a photo</Text>
-          </Pressable>
+        {status === "idle" ? (
+          <>
+            <Pressable onPress={() => void pickPhoto(false)} style={styles.dropZone} accessibilityRole="button">
+              <Ionicons name="add" size={24} color={CHAT.meta} />
+              <Text style={styles.dropZoneText}>Choose a photo</Text>
+            </Pressable>
+            <Pressable onPress={() => void pickPhoto(true)} style={styles.cameraPill} accessibilityRole="button">
+              <Ionicons name="camera-outline" size={14} color={CHAT.bubbleText} />
+              <Text style={styles.cameraPillText}>Take a photo</Text>
+            </Pressable>
+            <Text style={styles.makerHint}>
+              The background is cut out on your device — the photo never leaves it until you send the sticker.
+            </Text>
+          </>
+        ) : status === "processing" ? (
+          <View style={styles.processingWrap} accessibilityRole="progressbar">
+            <ActivityIndicator color={COLORS.purple} size="large" />
+            <Text style={styles.processingText}>Cutting out the background…</Text>
+            <Text style={styles.makerHint}>This can take a few seconds.</Text>
+          </View>
+        ) : status === "error" ? (
+          <View style={styles.errorWrap}>
+            <View style={styles.medallion}>
+              <Ionicons name="alert-circle-outline" size={24} color={COLORS.purple} />
+            </View>
+            <Text style={styles.emptyTitle}>Couldn't make the sticker</Text>
+            <Text style={styles.emptyText}>{failure?.message ?? "Something went wrong."}</Text>
+            {failure?.code !== "unsupported" ? (
+              <Pressable
+                onPress={() => source && void runCutout(source)}
+                style={styles.emptyButton}
+                accessibilityRole="button"
+              >
+                <Ionicons name="refresh" size={14} color={CHAT.bubbleText} />
+                <Text style={styles.emptyButtonText}>Try again</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={sendOriginal} style={styles.emptyButton} accessibilityRole="button">
+              <Ionicons name="image-outline" size={14} color={CHAT.bubbleText} />
+              <Text style={styles.emptyButtonText}>Send the original photo instead</Text>
+            </Pressable>
+            <Pressable onPress={cancelToIdle} accessibilityRole="button">
+              <Text style={styles.changePhoto}>Cancel</Text>
+            </Pressable>
+          </View>
         ) : (
           <>
-            {/* The captured square: transparent background, image, caption. */}
-            <View ref={canvasRef} collapsable={false} style={styles.canvas}>
-              <Image
-                source={{ uri: imageUri }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                onLoad={() => setImageReady(true)}
-                onError={() => setImageReady(false)}
-              />
-              {caption.trim() ? (
-                <Text style={styles.canvasCaption} numberOfLines={2} allowFontScaling={false}>
-                  {caption.trim()}
-                </Text>
+            {/* The preview: the capture canvas (transparent — cutout + caption
+                only) sits ON TOP of the checkerboard sibling, so the pattern
+                shows what stays transparent but never lands in the PNG. */}
+            <View style={styles.previewWrap}>
+              <TransparencyChecker />
+              <View ref={canvasRef} collapsable={false} style={styles.canvas}>
+                {cutoutUri ? (
+                  <Image
+                    source={{ uri: cutoutUri }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="contain"
+                    onLoad={() => setImageReady(true)}
+                    onError={() => setImageReady(false)}
+                  />
+                ) : null}
+                {caption.trim() ? (
+                  <Text style={styles.canvasCaption} numberOfLines={2} allowFontScaling={false}>
+                    {caption.trim()}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={styles.previewActions}>
+              {source ? (
+                <Pressable
+                  onPress={() => void runCutout(source)}
+                  style={styles.previewButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry background removal"
+                >
+                  <Ionicons name="refresh" size={13} color={CHAT.bubbleText} />
+                  <Text style={styles.previewButtonText}>Retry</Text>
+                </Pressable>
               ) : null}
+              <Pressable
+                onPress={cancelToIdle}
+                style={styles.previewButton}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel sticker"
+              >
+                <Ionicons name="close" size={13} color={CHAT.bubbleText} />
+                <Text style={styles.previewButtonText}>Cancel</Text>
+              </Pressable>
             </View>
 
             <TextInput
@@ -495,39 +661,53 @@ function StickerMaker({
             <TextInput
               value={caption}
               onChangeText={(value) => setCaption(value.slice(0, 24))}
-              placeholder="Add text to image (optional)"
+              placeholder="Add text (optional)"
               placeholderTextColor={CHAT.meta}
               keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
-              accessibilityLabel="Text on sticker image"
+              accessibilityLabel="Sticker text"
               style={styles.captionInput}
               maxLength={24}
             />
 
-            <Pressable onPress={() => void choosePhoto()} accessibilityRole="button">
+            <Pressable onPress={() => void pickPhoto(false)} accessibilityRole="button">
               <Text style={styles.changePhoto}>Choose a different photo</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setRemoveBackground((current) => !current)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: removeBackground }}
-              style={[styles.backgroundRemoval, removeBackground && styles.backgroundRemovalOn]}
-            >
-              <Ionicons
-                name={removeBackground ? "checkmark-circle" : "sparkles-outline"}
-                size={18}
-                color={removeBackground ? COLORS.success : COLORS.purple}
-              />
-              <View style={styles.backgroundRemovalCopy}>
-                <Text style={styles.backgroundRemovalTitle}>Remove photo background</Text>
-                <Text style={styles.backgroundRemovalDetail}>
-                  Cloudinary AI cutout. This needs background-removal access on the image account.
-                </Text>
-              </View>
             </Pressable>
           </>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+/* ── Transparency checkerboard ──────────────────────────────────────────── */
+
+const CHECKER_CELLS = 8;
+
+/** Classic graphics-app checkerboard: a neutral "this area is transparent"
+ *  read for the cutout preview. Purely decorative — a sibling behind the
+ *  capture canvas, never part of the exported sticker. */
+function TransparencyChecker() {
+  const cells = [];
+  for (let row = 0; row < CHECKER_CELLS; row += 1) {
+    for (let col = 0; col < CHECKER_CELLS; col += 1) {
+      cells.push(
+        <View
+          key={`${row}-${col}`}
+          style={{
+            width: `${100 / CHECKER_CELLS}%`,
+            aspectRatio: 1,
+            backgroundColor: (row + col) % 2 === 0 ? "#E8E6F2" : "#D5D0E6",
+          }}
+        />
+      );
+    }
+  }
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, { flexDirection: "row", flexWrap: "wrap" }]}
+      pointerEvents="none"
+    >
+      {cells}
     </View>
   );
 }
@@ -704,15 +884,49 @@ const makeStyles = () =>
       marginTop: 8,
     },
     dropZoneText: { color: CHAT.meta, fontSize: 13, fontWeight: "700" },
-    canvas: {
+    previewWrap: {
       width: 176,
       height: 176,
       borderRadius: 24,
       overflow: "hidden",
+    },
+    canvas: {
+      ...StyleSheet.absoluteFillObject,
       backgroundColor: "transparent",
       justifyContent: "flex-end",
       alignItems: "center",
     },
+    previewActions: { flexDirection: "row", gap: 8, alignSelf: "stretch", justifyContent: "center" },
+    previewButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      minWidth: 96,
+      justifyContent: "center",
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      backgroundColor: CHAT.field,
+      borderWidth: 1,
+      borderColor: CHAT.chromeBorder,
+    },
+    previewButtonText: { color: CHAT.bubbleText, fontSize: 12, fontWeight: "700" },
+    cameraPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      backgroundColor: CHAT.field,
+      borderWidth: 1,
+      borderColor: CHAT.chromeBorder,
+    },
+    cameraPillText: { color: CHAT.bubbleText, fontSize: 12, fontWeight: "700" },
+    makerHint: { color: CHAT.meta, fontSize: 11, textAlign: "center", maxWidth: 250, lineHeight: 16 },
+    processingWrap: { alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 44, paddingHorizontal: 24 },
+    processingText: { color: CHAT.bubbleText, fontSize: 13, fontWeight: "800" },
+    errorWrap: { alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 24 },
     /* WhatsApp-style caption: bold white, bottom-centred. The dark outline
        was a declared textShadow — useStyles scrubs glow keys at runtime, so
        it never rendered; the declaration is gone with it. */
@@ -737,20 +951,4 @@ const makeStyles = () =>
       borderColor: CHAT.chromeBorder,
     },
     changePhoto: { color: CHAT.meta, fontSize: 12, fontWeight: "600" },
-    backgroundRemoval: {
-      width: "100%",
-      maxWidth: 300,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      borderRadius: 14,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: CHAT.chromeBorder,
-      backgroundColor: CHAT.field,
-    },
-    backgroundRemovalOn: { borderColor: "rgba(34,197,94,0.5)", backgroundColor: "rgba(34,197,94,0.08)" },
-    backgroundRemovalCopy: { flex: 1, gap: 2 },
-    backgroundRemovalTitle: { color: CHAT.bubbleText, fontSize: 12, fontWeight: "800" },
-    backgroundRemovalDetail: { color: CHAT.meta, fontSize: 10.5, lineHeight: 14 },
   });
