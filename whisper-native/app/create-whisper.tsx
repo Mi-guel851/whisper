@@ -20,8 +20,12 @@ import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
 import { FEED_TOPICS, createFeedPost, sanitizePost } from "@/lib/feed";
 import {
+  GALLERIES_FORCED_OFF,
+  GALLERIES_FORCED_ON,
   PHOTO_MODE_FORCED_OFF,
   PHOTO_MODE_FORCED_ON,
+  galleriesKnown,
+  galleriesSupported,
   photoModeKnown,
   photoModeSupported,
 } from "@/lib/feedCapabilities";
@@ -140,6 +144,17 @@ export default function CreateWhisper() {
   const [photoModeAnswered, setPhotoModeAnswered] = useState(
     PHOTO_MODE_FORCED_ON || PHOTO_MODE_FORCED_OFF || photoModeKnown() !== null
   );
+  /**
+   * Whether this deployment can store a post's extra photos — asked on mount
+   * exactly like the photo mode. The gallery picker is offered to verified
+   * authors only on deployments that have run the gallery migration; on any
+   * other one a multi-photo post would be refused after the upload, so the
+   * composer offers a single photo instead. See `galleriesSupported` in
+   * `lib/feedCapabilities.ts`.
+   */
+  const [galleriesOffered, setGalleriesOffered] = useState(
+    GALLERIES_FORCED_ON || galleriesKnown() === true
+  );
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -188,6 +203,25 @@ export default function CreateWhisper() {
     };
   }, []);
 
+  /**
+   * Asks the deployment whether it can store a gallery's extra photos.
+   *
+   * On mount, memoised per process inside `lib/feedCapabilities`, and either
+   * override short-circuits it. Until it answers, the picker is single-photo,
+   * which is the only offer a pre-migration deployment can honour.
+   */
+  useEffect(() => {
+    if (GALLERIES_FORCED_ON || GALLERIES_FORCED_OFF) return;
+    let cancelled = false;
+    void galleriesSupported().then((supported) => {
+      if (cancelled) return;
+      setGalleriesOffered(supported);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const maxChars = verified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT;
   const remaining = Math.max(0, maxChars - body.length);
 
@@ -224,7 +258,10 @@ export default function CreateWhisper() {
     }
 
     try {
-      const limit = verified && !isReply ? 4 : 1;
+      /* Verified grants the gallery, and only on a deployment that can store
+         one: the picker must not offer four photos the server would refuse
+         after the upload. */
+      const limit = verified && galleriesOffered && !isReply ? 4 : 1;
       const picked = await pickImagesFromLibrary(limit);
       if (!picked.length) return;
       const local = picked.map(({ local: asset }) => ({
@@ -242,7 +279,7 @@ export default function CreateWhisper() {
       const msg = err instanceof UploadError ? err.message : "Couldn't pick those photos. Try again.";
       showToast(msg, { variant: "warning" });
     }
-  }, [isReply, pollOptions, showToast, verified]);
+  }, [galleriesOffered, isReply, pollOptions, showToast, verified]);
 
   /* Upload happens transactionally on submit — preview is immediate, upload
      is verified with ownership and retry, and the post never inserts before
@@ -790,7 +827,9 @@ export default function CreateWhisper() {
             <View style={styles.tools}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={verified && !isReply ? "Attach up to four photos" : "Attach a photo"}
+                accessibilityLabel={
+                  verified && galleriesOffered && !isReply ? "Attach up to four photos" : "Attach a photo"
+                }
                 disabled={uploading}
                 onPress={() => void pickImage()}
                 style={({ pressed }) => [

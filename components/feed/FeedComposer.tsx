@@ -19,6 +19,12 @@ import {
   feedPhotoModeKnown,
   feedPhotoModeSupported,
 } from "@/lib/feedPhotoMode";
+import {
+  FEED_GALLERIES_FORCED_OFF,
+  FEED_GALLERIES_FORCED_ON,
+  feedGalleriesKnown,
+  feedGalleriesSupported,
+} from "@/lib/feedGallerySupport";
 import FeedAvatar from "./FeedAvatar";
 
 /**
@@ -125,6 +131,16 @@ export default function FeedComposer({
   const [photoModeAnswered, setPhotoModeAnswered] = useState(
     FEED_PHOTO_MODE_FORCED_ON || FEED_PHOTO_MODE_FORCED_OFF || feedPhotoModeKnown() !== null
   );
+  /**
+   * Whether this deployment can store a post's extra photos — asked on mount
+   * exactly like the photo mode, and for the same reason: a verified account
+   * on a deployment without the gallery migration gets the single-photo
+   * composer rather than a refusal after the upload. See
+   * lib/feedGallerySupport.ts.
+   */
+  const [galleriesOffered, setGalleriesOffered] = useState(
+    FEED_GALLERIES_FORCED_ON || feedGalleriesKnown() === true
+  );
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [preparingImage, setPreparingImage] = useState(false);
   const [featured, setFeatured] = useState(false);
@@ -190,6 +206,25 @@ export default function FeedComposer({
     };
   }, []);
 
+  /**
+   * Asks the deployment whether it can store a gallery's extra photos.
+   *
+   * Asked on mount so the answer is in hand before the file dialog opens;
+   * memoised per page load inside lib/feedGallerySupport, and the two
+   * overrides short-circuit the question entirely.
+   */
+  useEffect(() => {
+    if (FEED_GALLERIES_FORCED_ON || FEED_GALLERIES_FORCED_OFF) return;
+    let cancelled = false;
+    void feedGalleriesSupported().then((supported) => {
+      if (cancelled) return;
+      setGalleriesOffered(supported);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Dismiss replace confirm when clicking outside
   useEffect(() => {
     if (!showReplaceConfirm) return;
@@ -245,10 +280,22 @@ export default function FeedComposer({
     if (fileRef.current) fileRef.current.value = "";
   }
 
+  /* Verified grants the gallery, and only on a deployment that can store one:
+     the picker must not offer four photos a server would refuse after the
+     upload. */
+  const canGallery = canFeature && galleriesOffered;
+
   async function pickImages(files: File[]) {
     if (!files.length) return;
-    const limit = canFeature ? 4 : 1;
-    if (files.length > limit) showToast(canFeature ? "Choose up to four photos." : "A single photo is available until your account is verified.");
+    const limit = canGallery ? 4 : 1;
+    if (files.length > limit)
+      showToast(
+        canGallery
+          ? "Choose up to four photos."
+          : canFeature
+            ? "Multiple photos aren't available on this server yet."
+            : "A single photo is available until your account is verified."
+      );
     setPreparingImage(true);
     try {
       const prepared: PreparedFeedImage[] = [];
@@ -588,7 +635,7 @@ export default function FeedComposer({
               ref={fileRef}
               type="file"
               accept="image/*"
-              multiple={canFeature}
+              multiple={canGallery}
               className="sr-only"
               onChange={(event) => {
                 const files = Array.from(event.target.files ?? []);
@@ -602,8 +649,14 @@ export default function FeedComposer({
                 fileRef.current?.click();
               }}
               disabled={preparingImage}
-              aria-label={canFeature ? "Attach up to four photos" : "Attach a photo"}
-              title={canFeature ? "Attach up to four photos" : "One photo per post; verified users can attach up to four"}
+              aria-label={canGallery ? "Attach up to four photos" : "Attach a photo"}
+              title={
+                canGallery
+                  ? "Attach up to four photos"
+                  : canFeature
+                    ? "One photo per post; multiple photos aren't available on this server yet"
+                    : "One photo per post; verified users can attach up to four"
+              }
               className={`feed-composer-tool ${image ? "is-active" : ""}`}
             >
               {preparingImage ? (
