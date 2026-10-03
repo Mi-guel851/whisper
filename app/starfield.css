@@ -32,7 +32,11 @@
   z-index: -15;
   overflow: hidden;
   pointer-events: none;
-  contain: strict;
+  /* Layout + paint isolation only. Deliberately NOT `contain: strict`: size
+     containment is the one exotic value in the chain and buys nothing here
+     (the layer is sized by `inset: 0`, not by contents) — layout/paint is the
+     containment that actually matters and is zero-risk everywhere. */
+  contain: layout paint;
   /* The reference sky is densest at the top and thins toward the bottom. A
      viewport mask reproduces that falloff smoothly — full strength across the
      top half, easing to a whisper at the bottom edge — without baking any

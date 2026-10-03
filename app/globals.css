@@ -686,18 +686,14 @@ body::before {
   content: "";
   position: fixed;
   inset: 0;
-  /* Behind Background.tsx, which is its own fixed `-z-10` layer carrying the
-     drifting blobs and the grid. Anything above -10 here would cover them. */
+  /* Below the starfield (its own fixed `-15` layer). Anything above -15 here
+     would cover the stars. */
   z-index: -20;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 60rem 40rem at 8% -8%,
-      color-mix(in srgb, var(--theme-accent-purple) 16%, transparent), transparent 70%),
-    radial-gradient(ellipse 50rem 36rem at 96% 4%,
-      color-mix(in srgb, var(--theme-accent-from) 12%, transparent), transparent 70%),
-    radial-gradient(ellipse 55rem 40rem at 50% 108%,
-      color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--theme-bg) 0%, var(--theme-surface) 100%);
+  /* Flat theme base only. The accent washes that used to live here are gone:
+     the starfield is the app's one background treatment now, and any tint
+     under it only muddied the sky. */
+  background: var(--theme-bg);
 }
 
 /* Solid base only. It shows through the fixed layer's transparent regions and
@@ -738,14 +734,10 @@ main[data-surface="dark"]::before {
   inset: 0;
   z-index: -20;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 60rem 40rem at 8% -8%,
-      color-mix(in srgb, var(--theme-accent-purple) 16%, transparent), transparent 70%),
-    radial-gradient(ellipse 50rem 36rem at 96% 4%,
-      color-mix(in srgb, var(--theme-accent-from) 12%, transparent), transparent 70%),
-    radial-gradient(ellipse 55rem 40rem at 50% 108%,
-      color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--theme-bg) 0%, var(--theme-surface) 100%);
+  /* Flat island base only — same starfield-first reasoning as body::before.
+     `--theme-bg` here is the island's black, inherited from the originating
+     element. */
+  background: var(--theme-bg);
 }
 
 /* The overscroll gutter is the one strip no in-page layer can reach: iOS and
@@ -11679,4 +11671,35 @@ body { scroll-behavior: smooth; }
   .admin-nav-link:hover {
     transform: none !important;
   }
+}
+
+/* ==========================================================================
+   STARFIELD-FIRST KILL-SWITCH — competing background washes, terminated
+   --------------------------------------------------------------------------
+   The starfield (app/starfield.css, mounted once in the root layout) is the
+   app's ONE background treatment. This block retires every other full-page
+   ambient wash:
+
+     .dashboard-ambient  — the dashboard's cross-fading corner glows
+     .discover-ambient   — Discover's fixed blob trio
+     .friends-aurora     — the Friends hub aurora band
+     .surface-grain      — the landing's noise film
+
+   The elements stay in the DOM (markup and tests untouched) but paint
+   nothing and animate nothing — `display: none` also drops their fixed
+   layers from compositing entirely. `!important` is deliberate: this is a
+   global kill-switch that must win over every earlier rule, breakpoint and
+   override without hunting each one down.
+
+   NOT covered (deliberately): opaque island surfaces (auth, chat, calls,
+   public profiles) and localized card/header decorations like the hero glow
+   or the dashboard word wall — those are content design, not backgrounds.
+   ========================================================================== */
+.dashboard-ambient,
+.dashboard-ambient::after,
+.discover-ambient,
+.friends-aurora,
+.surface-grain {
+  display: none !important;
+  animation: none !important;
 }

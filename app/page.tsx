@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
-import Background from "../components/Background";
 import Hero from "../components/Hero";
 import Navbar from "../components/Navbar";
 import LandingTopDownloadBanner from "../components/home/LandingTopDownloadBanner";
@@ -42,7 +41,10 @@ export default function Home() {
       data-surface="dark"
       className="landing-dark-theme theme-bg-gradient min-h-screen relative overflow-x-hidden"
     >
-      <Background />
+      {/* The starfield (root layout) is the page background now — the legacy
+          blobs/grid layer and the grain film are retired (see the kill-switch
+          at the end of globals.css). This node stays so the DOM shape is
+          unchanged, but it paints nothing. */}
       <div className="surface-grain" aria-hidden />
 
       {/* Sticky hero block.
