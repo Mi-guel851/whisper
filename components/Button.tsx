@@ -33,7 +33,7 @@ const sizeClasses: Record<Size, string> = {
   sm: "px-3.5 py-2 text-[0.8125rem] gap-1.5",
   md: "px-5 py-2.5 gap-2",
   lg: "px-7 py-3.5 text-[1rem] gap-2.5",
-  icon: "h-10 w-10 p-0",
+  icon: "h-11 w-11 p-0",
 };
 
 type Ripple = { id: number; x: number; y: number; size: number };
@@ -48,6 +48,16 @@ function useRipple<T extends HTMLElement>() {
   const [ripples, setRipples] = useState<Ripple[]>([]);
 
   const spawn = useCallback((event: MouseEvent<T>) => {
+    // Keyboard activation should never paint a pointer-origin ripple in the
+    // upper-left corner. Respect the OS preference here as well as in CSS so
+    // reduced-motion users do not pay for a timer or an animation they cannot see.
+    if (
+      event.detail === 0 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
     const rect = event.currentTarget.getBoundingClientRect();
     // Cover the furthest corner from the click so the ripple always fills.
     const size = Math.hypot(rect.width, rect.height) * 2;
@@ -57,10 +67,10 @@ function useRipple<T extends HTMLElement>() {
       ...current,
       { id, x: event.clientX - rect.left, y: event.clientY - rect.top, size },
     ]);
-    // Matches the 620ms buttonRipple keyframe.
+    // Matches the short, restrained buttonRipple keyframe.
     window.setTimeout(() => {
       setRipples((current) => current.filter((r) => r.id !== id));
-    }, 620);
+    }, 420);
   }, []);
 
   const nodes = ripples.map((ripple) => (
@@ -151,7 +161,11 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
           Swapping children for a "Loading..." string made buttons jump. */}
       {loading && (
         <span className="absolute inset-0 grid place-items-center">
-          <Loader2 size={size === "sm" ? 14 : 17} className="animate-spin" />
+          <Loader2
+            size={size === "sm" ? 14 : 17}
+            className="premium-button-spinner"
+            aria-hidden="true"
+          />
         </span>
       )}
 

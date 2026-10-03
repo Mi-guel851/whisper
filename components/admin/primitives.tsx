@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { AlertTriangle, Inbox, RefreshCw, Search } from "lucide-react";
+import Button from "@/components/Button";
 
 /**
  * The building blocks the admin panel is made of.
@@ -190,22 +191,25 @@ export function AdminButton({
   className?: string;
   title?: string;
 }) {
-  const styles: Record<string, string> = {
-    primary: "bg-gradient-to-r from-purple-600 to-purple-500 text-[var(--admin-text)] hover:opacity-90",
-    ghost: "border border-[var(--admin-line)] text-[var(--admin-text-secondary)] hover:bg-[var(--admin-hover)]",
-    danger: "border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20",
-    subtle: "text-[var(--admin-muted)] hover:text-[var(--admin-text)]",
-  };
+  const buttonVariant = {
+    primary: "primary",
+    ghost: "outline",
+    danger: "danger",
+    subtle: "ghost",
+  } as const;
+
   return (
-    <button
+    <Button
       type={type}
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
+      variant={buttonVariant[variant]}
+      size="sm"
+      className={className}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

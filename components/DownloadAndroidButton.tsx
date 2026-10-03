@@ -66,7 +66,7 @@ export default function DownloadAndroidButton({
   if (inApp) return null;
 
   const base =
-    "inline-flex items-center justify-center gap-2 font-bold whitespace-nowrap transition-all active:scale-[0.98]";
+    "inline-flex min-h-11 items-center justify-center gap-2 font-bold whitespace-nowrap transition-all active:scale-[0.98]";
 
   const sizes: Record<string, string> = {
     sm: "h-9 px-4 text-[12px] rounded-full",

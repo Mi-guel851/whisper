@@ -111,21 +111,25 @@
 .wwa-nav-btn {
   position: relative;
   display: grid;
+  flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: none;
-  border: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: transparent;
+  border: 1px solid transparent;
   color: #888888;
   cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
 .wwa-nav-btn:hover {
   color: #ffffff;
+  border-color: #2a2a3a;
   background: #13131f;
 }
+
+.wwa-nav-btn:active { transform: scale(0.96); }
 
 .wwa-nav-dot {
   position: absolute;
@@ -142,17 +146,21 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 0.5px solid #3d1a6e;
+  border: 2px solid rgba(168, 85, 247, 0.38);
   background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   color: #ffffff;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 150ms ease, box-shadow 150ms ease;
 }
+
+.wwa-nav-avatar:active { transform: scale(0.96); }
 
 /* --- Scrollable panel area: inner scroller with a hidden scrollbar -------- */
 
@@ -223,22 +231,23 @@
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 44px;
+  min-height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   padding: 5px 2px 3px;
   background: none;
-  border: none;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.2px;
   cursor: pointer;
-  transition: color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
 .wwa-tab:hover {
@@ -246,13 +255,25 @@
 }
 
 .wwa-tab.is-active {
+  border-color: rgba(167, 139, 250, 0.2);
   color: #a78bfa;
+  background: rgba(167, 139, 250, 0.08);
+  font-weight: 750;
 }
 
 .wwa-tab-icon {
   position: relative;
   display: grid;
+  width: 32px;
+  height: 26px;
   place-items: center;
+  border-radius: 9px;
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.wwa-tab.is-active .wwa-tab-icon {
+  background: rgba(167, 139, 250, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.16);
 }
 
 .wwa-tab-label {
@@ -286,6 +307,11 @@
   background: #ef4444;
   box-shadow: 0 0 0 1.5px #0a0a0f;
   pointer-events: none;
+}
+
+.wwa :is(button, [role="tab"], a[href]):focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -327,47 +353,65 @@
 
 .wwa-btn {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 10px;
-  padding: 11px 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 10px 18px;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
   cursor: pointer;
   text-decoration: none;
   transition: transform 150ms ease, filter 150ms ease, border-color 150ms ease,
-    background-color 150ms ease;
+    background-color 150ms ease, box-shadow 150ms ease;
 }
 
-.wwa-btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .wwa-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.035);
+  }
 }
 
-.wwa-btn:active {
+.wwa-btn:active:not(:disabled) {
   transform: translateY(0) scale(0.98);
+}
+
+.wwa-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+  filter: saturate(0.72);
+  box-shadow: none;
 }
 
 .wwa-btn-primary {
   background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
-  border: none;
+  background-image:
+    linear-gradient(rgba(7, 9, 18, 0.4), rgba(7, 9, 18, 0.4)),
+    linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
+  border-color: rgba(255, 255, 255, 0.14);
   color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .wwa-btn-ghost {
-  background: rgba(255, 255, 255, 0.05);
-  border: 0.5px solid #333333;
+  background: rgba(255, 255, 255, 0.045);
+  border-color: #2a2a3a;
   color: #cccccc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-.wwa-btn-ghost:hover {
-  border-color: #2a2a3a;
+.wwa-btn-ghost:hover:not(:disabled) {
+  border-color: #414157;
+  background: rgba(255, 255, 255, 0.075);
 }
 
 .wwa-btn-sm {
+  min-height: 44px;
   padding: 8px 14px;
   font-size: 12px;
 }
@@ -743,15 +787,18 @@
 }
 
 .wwa-feedtab {
+  display: inline-flex;
+  min-height: 44px;
   flex: none;
-  padding: 0 0 7px;
+  align-items: center;
+  padding: 0 4px 7px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: color 150ms ease, border-color 150ms ease;
 }
@@ -833,22 +880,24 @@
 
 .wwa-action {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 5px;
-  background: none;
-  border: none;
-  border-radius: 7px;
-  padding: 3px 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 6px 8px;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 500;
   cursor: pointer;
-  transition: color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
 .wwa-action:hover {
   color: #ffffff;
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .wwa-action.is-liked {
@@ -1341,16 +1390,17 @@
 
 .wwa-segmented-btn {
   flex: 1;
-  border: none;
-  border-radius: 8px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 9px;
   padding: 8px 10px;
   background: transparent;
   color: #888888;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
 .wwa-segmented-btn:hover {
@@ -1358,8 +1408,10 @@
 }
 
 .wwa-segmented-btn.is-active {
-  background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
+  border-color: rgba(167, 139, 250, 0.24);
+  background: rgba(167, 139, 250, 0.14);
   color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .wwa-whisper-list {
@@ -1943,13 +1995,25 @@
 
   .wwa-btn,
   .wwa-tab,
+  .wwa-tab-icon,
   .wwa-tab-pill,
   .wwa-tap-card,
   .wwa-mini-card,
   .wwa-action,
   .wwa-feedtab,
   .wwa-segmented-btn,
-  .wwa-nav-btn {
+  .wwa-nav-btn,
+  .wwa-nav-avatar {
     transition: none;
+  }
+
+  .wwa-btn:hover,
+  .wwa-btn:active,
+  .wwa-tab:active,
+  .wwa-action:active,
+  .wwa-nav-btn:active,
+  .wwa-nav-avatar:active {
+    transform: none;
+    filter: none;
   }
 }

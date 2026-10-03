@@ -27,7 +27,8 @@ export default function LogoutButton() {
         type="button"
         className="flex items-center gap-2 rounded-full font-semibold transition-transform active:scale-[0.97]"
         style={{
-          padding: "9px 20px",
+          minHeight: 44,
+          padding: "12px 20px",
           fontSize: 12.5,
           letterSpacing: "0.02em",
           color: "color-mix(in srgb, var(--theme-error) 82%, var(--theme-text))",

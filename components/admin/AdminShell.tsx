@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   BadgeCheck,
   BarChart3,
@@ -89,6 +89,7 @@ function isActive(pathname: string, section: Section): boolean {
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const reducedMotion = useReducedMotion();
 
   const [phase, setPhase] = useState<"checking" | "unlock" | "denied" | "ready" | "error">("checking");
   const [pin, setPin] = useState("");
@@ -351,7 +352,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Open admin navigation"
-          className="grid h-9 w-9 place-items-center rounded-xl border border-[var(--admin-line)]"
+          aria-expanded={drawerOpen}
+          aria-controls="admin-navigation-drawer"
+          className="admin-mobile-control grid h-11 w-11 place-items-center rounded-xl border border-[var(--admin-line)]"
         >
           <BarChart3 size={17} />
         </button>
@@ -363,7 +366,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           type="button"
           onClick={signOut}
           aria-label="Sign out"
-          className="grid h-9 w-9 place-items-center rounded-xl border border-[var(--admin-line)]"
+          className="admin-mobile-control grid h-11 w-11 place-items-center rounded-xl border border-[var(--admin-line)]"
         >
           <LogOut size={16} />
         </button>
@@ -380,19 +383,20 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         {drawerOpen && (
           <>
             <motion.div
-              initial={{ opacity: 0 }}
+              initial={reducedMotion ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
+              transition={{ duration: reducedMotion ? 0 : 0.15 }}
               onClick={() => setDrawerOpen(false)}
               className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
               aria-hidden
             />
             <motion.aside
-              initial={{ x: "-100%" }}
+              id="admin-navigation-drawer"
+              initial={reducedMotion ? false : { x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={{ type: "spring", stiffness: 380, damping: 34 }}
+              transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 34 }}
               className="fixed inset-y-0 left-0 z-50 flex w-[16.5rem] flex-col border-r border-[var(--admin-line)] bg-[var(--admin-chrome)] lg:hidden"
               role="dialog"
               aria-label="Admin navigation"
@@ -401,7 +405,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation"
-                className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg border border-[var(--admin-line)]"
+                className="admin-mobile-control absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-xl border border-[var(--admin-line)]"
               >
                 <X size={15} />
               </button>
@@ -460,9 +464,9 @@ function SidebarBody({
               href={section.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition ${
+              className={`admin-nav-link flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition ${
                 active
-                  ? "bg-purple-500/15 text-[var(--admin-text)]"
+                  ? "is-active text-[var(--admin-text)]"
                   : "text-[var(--admin-muted)] hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
               }`}
             >
@@ -483,7 +487,7 @@ function SidebarBody({
         <button
           type="button"
           onClick={onSignOut}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[var(--admin-muted)] transition hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
+          className="admin-sign-out flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[var(--admin-muted)] transition hover:bg-[var(--admin-hover)] hover:text-[var(--admin-text)]"
         >
           <LogOut size={16} />
           Sign out

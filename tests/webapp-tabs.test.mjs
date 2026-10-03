@@ -65,16 +65,16 @@ ok(
     /\.wwa-tab\.is-active \.wwa-tab-pill \{\s*opacity: 1;\s*\}/.test(css)
 );
 ok(
-  "each tab is an icon over a 9px label with a 44px minimum tap target",
+  "each tab is an icon over a 9px label with a 48px minimum tap target",
   /<span className="wwa-tab-icon">/.test(app) &&
     /<span className="wwa-tab-label">\{tab\.label\}<\/span>/.test(app) &&
-    /\.wwa-tab \{[^}]*min-height: 44px;[^}]*font-size: 9px;/.test(css)
+    /\.wwa-tab \{[^}]*min-height: 48px;[^}]*font-size: 9px;/.test(css)
 );
 ok(
   "the bar is bottom chrome: app background, hairline top border, safe-area padding",
   /\.wwa-tabbar \{[^}]*background: #0a0a0f;[^}]*border-top: 0\.5px solid #1e1e28;/.test(css) &&
     /\.wwa-tabbar \{[^}]*padding: 5px 8px calc\(14px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(css) &&
-    /\.wwa-tab \{[^}]*transition: color 150ms ease;/.test(css)
+    /\.wwa-tab \{[^}]*transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;/.test(css)
 );
 ok(
   "the app bar is 52px, flat app background, hairline underline, no blur",
