@@ -8,34 +8,24 @@ import {
   getNavBadges,
   getNavBadgesServerSnapshot,
 } from "@/lib/nav/navBadges";
-import { House, Compass, MessageCircle, User, Gem, Ghost, type LucideIcon } from "lucide-react";
+import BottomNavIcon, { type BottomNavIconName } from "@/components/navigation/BottomNavIcon";
 
 /**
- * The bottom tab bar — a liquid glass dock.
+ * The bottom tab bar — a polished floating glass dock on mobile.
  *
- * On phones the dock is full-bleed along the bottom edge: the dense chrome
- * glass the feed header uses (~86% film behind a real backdrop blur, a
- * specular top edge and a hairline border), so it reads as a physical sheet
- * over the page rather than flat paint, while nothing scrolling underneath
- * stays legible through it.
- *
- * The bar stays attached to, and fills, the bottom edge at every breakpoint.
- * Desktop no longer turns it into a floating pill: this is primary navigation,
- * so its position and hit areas remain as predictable as X's mobile tab bar.
- *
- * Each item is an 18px stroke icon over a 9px label inside a 44px tap target
- * (48px on the dock), and the Whispers tab keeps its red dot lit at all
- * times.
+ * The six destinations, route matching, realtime badges and persistent
+ * Whispers dot are unchanged. Only the presentation is owned here: shared
+ * dimensional glyphs, their active treatment, and the dock's touch targets.
  *
  * Thirteen pages each render their own copy of this rather than sharing one
  * from a layout, so it unmounts and remounts on every tab switch. It therefore
  * holds no state of its own: the badge counts, the realtime subscriptions and
  * the presence handshake all live in `lib/nav/navBadges`, which outlives any
- * single mount. Remounting this component now costs a render and nothing else —
- * no queries, no channel joins, and no badges blanking to zero on the way in.
+ * single mount. Remounting this component costs a render and nothing else — no
+ * queries, no channel joins, and no badges blanking to zero on the way in.
  *
- * Width behaviour: the chrome is always full-bleed. The destinations use a
- * generous desktop rail while the bar itself reaches both viewport edges.
+ * Mobile uses an inset floating dock with safe-area clearance. The desktop
+ * bottom navigation keeps its full-width footprint.
  */
 
 /* Static shape, hoisted out of render. Only the badge numbers change.
@@ -46,7 +36,7 @@ type BadgeKey = "feed" | "chats";
 
 type NavItem = {
   href: string;
-  icon: LucideIcon;
+  icon: BottomNavIconName;
   label: string;
   presenceDot: boolean;
   badge: BadgeKey | null;
@@ -55,13 +45,14 @@ type NavItem = {
 };
 
 const ITEMS: NavItem[] = [
-  { href: "/dashboard", icon: House, label: "Home", presenceDot: false, badge: null },
-  { href: "/discover", icon: Compass, label: "Discover", presenceDot: true, badge: "feed" },
-  { href: "/inbox", icon: MessageCircle, label: "Inbox", presenceDot: false, badge: "chats" },
-  { href: "/notifications", icon: Ghost, label: "Whispers", presenceDot: false, badge: null, dot: true },
-  { href: "/profile", icon: User, label: "Profile", presenceDot: false, badge: null },
-  { href: "/premium", icon: Gem, label: "Coins", presenceDot: false, badge: null },
+  { href: "/dashboard", icon: "home", label: "Home", presenceDot: false, badge: null },
+  { href: "/discover", icon: "discover", label: "Discover", presenceDot: true, badge: "feed" },
+  { href: "/inbox", icon: "inbox", label: "Inbox", presenceDot: false, badge: "chats" },
+  { href: "/notifications", icon: "whispers", label: "Whispers", presenceDot: false, badge: null, dot: true },
+  { href: "/profile", icon: "profile", label: "Profile", presenceDot: false, badge: null },
+  { href: "/premium", icon: "coins", label: "Coins", presenceDot: false, badge: null },
 ];
+
 export default function BottomNavigation() {
   const pathname = usePathname();
   const badges = useSyncExternalStore(
@@ -81,7 +72,6 @@ export default function BottomNavigation() {
       <nav aria-label="Primary navigation" className="app-tabbar pointer-events-auto">
         <div className="app-tabbar-row mx-auto grid w-full max-w-3xl grid-cols-6 items-stretch">
           {ITEMS.map((item) => {
-            const Icon = item.icon;
             const badge = item.badge ? counts[item.badge] : 0;
             const active =
               pathname.startsWith(item.href) ||
@@ -99,10 +89,8 @@ export default function BottomNavigation() {
                   active ? " is-active" : ""
                 }`}
               >
-                <span
-                  className="app-tabbar-icon relative flex h-6 w-6 items-center justify-center"
-                >
-                  <Icon size={18} strokeWidth={active ? 2.35 : 1.9} aria-hidden="true" />
+                <span className="app-tabbar-icon relative flex h-7 w-7 items-center justify-center">
+                  <BottomNavIcon name={item.icon} />
 
                   {item.presenceDot && badges.friendOnline && (
                     <span
@@ -126,8 +114,8 @@ export default function BottomNavigation() {
                   {item.label}
                 </span>
 
-                {/* The active marker: a 20px gradient pill, centred under the
-                    label — the underline the spec asks for, in brand voice. */}
+                {/* The active marker remains decorative; active-state styling
+                    is also carried by the dimensional icon housing. */}
                 <span className="app-tabbar-pill" aria-hidden />
               </Link>
             );
