@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The global starfield theme background (layers + generated SVG tiles). */
+@import "./starfield.css";
 
 /* ==========================================================================
    WHISPER DESIGN SYSTEM
@@ -8891,7 +8893,13 @@ html.is-native-app [data-download-app] {
 }
 
 /* Calm dashboard: content first, with secondary tools progressively disclosed. */
-.dashboard-shell { background:var(--theme-bg); }
+/* Transparent — not var(--theme-bg) — so the one fixed canvas (body::before)
+   and the global starfield show through, exactly like every other
+   `.theme-bg-gradient` route. The painted base is identical (the canvas resolves
+   the same tokens); what changes is that the dashboard now shares the app's
+   sky instead of covering it with a flat sheet. Chrome (topbar, cards) stays
+   opaque and is unaffected. */
+.dashboard-shell { background: transparent; }
 .dashboard-ambient { opacity:.25; pointer-events:none; }
 /* Minimal premium welcome — was 1.75rem padding + 1.35rem gap making the
    rectangular container feel too long. Tightened to 1.1rem/0.85rem so the
@@ -9065,7 +9073,9 @@ html.is-native-app [data-download-app] {
 /* Discover keeps the signature Whisper midnight/pink treatment in dark mode,
    but becomes a calm, luminous surface in light mode instead of carrying dark
    utility fills across the page. */
-.discover-page { background: var(--theme-bg); color: var(--theme-text); }
+/* Transparent so the shared canvas + starfield show through (same reasoning as
+   .dashboard-shell above); the painted base is unchanged. */
+.discover-page { background: transparent; color: var(--theme-text); }
 .discover-ambient { opacity: .9; }
 .discover-card-inner {
   background: linear-gradient(135deg,

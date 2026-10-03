@@ -4,6 +4,7 @@ import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
 import ToastProvider from "@/components/ToastProvider";
 import ThemeProvider from "@/components/ThemeProvider";
+import StarfieldBackground from "@/components/StarfieldBackground";
 import NotificationProvider from "@/components/NotificationProvider";
 import PushNotificationsProvider from "@/components/PushNotificationsProvider";
 import ClickHaptics from "@/components/ClickHaptics";
@@ -108,6 +109,11 @@ export default function RootLayout({
             }
           } catch {}
         `}</Script>
+        {/* The global starfield theme background: one fixed, inert layer behind
+            every route (see components/StarfieldBackground.tsx). Mounted here —
+            outside ThemeProvider and outside app/template.tsx — so it paints on
+            the first frame and no route transition can ever move it. */}
+        <StarfieldBackground />
         {/* Paystack's inline.js is NOT loaded here. `window.PaystackPop` is read
             in exactly one place — app/premium/page.tsx — so mounting the script
             in the root layout meant every one of the app's ~48 routes fetched,
