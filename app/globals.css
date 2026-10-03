@@ -3456,195 +3456,129 @@ html.viewport-locked body {
   --hairline: rgba(255, 255, 255, 0.12);
 }
 
-@keyframes discoverHandWave {
-  0%, 68%, 100% { transform: rotate(0deg) translateY(0); }
-  74% { transform: rotate(18deg) translateY(-2px); }
-  80% { transform: rotate(-14deg) translateY(-4px); }
-  86% { transform: rotate(16deg) translateY(-3px); }
-  92% { transform: rotate(-8deg) translateY(-1px); }
+/* --- Discover page surfaces (2026-10 redesign) -------------------------- */
+
+/* The previous generation of this slot styled an icon-grid of eleven tiles that
+   no component renders any more (grep: `.discover-tile`, `.discover-icon-grid`,
+   `.discover-anime-wave` — zero usages). This block replaces it wholesale with
+   the surfaces the redesigned /discover actually renders: snap rails, the three
+   featured art cards, and the people/support/legal chips. Everything here is
+   scoped to .dc-* so no shared surface can be caught by it.
+
+   Rails: horizontal snap strips that bleed to the screen edge on mobile so the
+   next card peeks — a swipe surface, so its scrollbar is hidden the same way
+   the Capacitor WebView hides the page scrollbar. */
+.dc-rail {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
-.discover-anime-wave {
-  transform-box: fill-box;
-  transform-origin: 0% 100%;
-  animation: discoverHandWave 3s var(--ease-soft) infinite;
+.dc-rail::-webkit-scrollbar {
+  display: none;
 }
 
-/* --- Discover tiles ----------------------------------------------------- */
+/* Featured hero cards — fixed brand-gradient art (like the profile cover),
+   so their ink is fixed white via the .on-dark island the markup wraps them
+   in. The hover sells the press by lifting the card and sliding its gloss;
+   the fill never brightens, which would make a row of three feel restless. */
+.dc-hero-link {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
 
-/* These were white glass — `bg-white/15` over a `border-white/15` hairline —
-   which only ever worked against the dark canvas. On light that resolves to
-   white-on-white, so each entry collapsed into a bare stroked icon with no
-   button underneath it. They're filled buttons now, with the label inside the
-   fill, so a tile is one pressable object in either theme.
+/* The shared focus ring rounds to --radius-md; these cards are rounder, and
+   an outline follows its element's radius. */
+.dc-hero-link:focus-visible {
+  border-radius: 22px;
+}
 
-   Colour comes from four tokens rather than literal gradients, because the two
-   themes need genuinely different treatments and a single gradient can't serve
-   both: on dark the accent is mixed *into* the canvas, so the tile reads as a
-   lit surface sitting in a dark room; on light it's mixed toward ink, because a
-   full-strength accent on a white page is the candy look this replaced. */
-.discover-tile {
-  --tile-from: color-mix(in srgb, var(--theme-accent-purple) 30%, #0b0912);
-  --tile-to: color-mix(in srgb, var(--theme-accent-pink) 17%, #0b0912);
-  --tile-glow: color-mix(in srgb, var(--theme-accent-purple) 22%, transparent);
-  --tile-hairline: rgba(255, 255, 255, 0.1);
-
-  color: #ffffff;
-  background: linear-gradient(150deg, var(--tile-from), var(--tile-to));
-  border: 1px solid var(--tile-hairline);
-  box-shadow:
-    0 8px 22px var(--tile-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+.dc-hero {
   transition:
-    transform var(--dur-fast) var(--ease-out-quint),
+    transform var(--dur-base) var(--ease-out-quint),
     box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
-/* Every other tile leans cyan. Eleven identical rectangles read as one block;
-   alternating the hue gives the eye something to land on without introducing a
-   colour Whisper doesn't already own. The shift is deliberately small — at
-   full saturation the grid turns into a swatch chart. */
-.discover-icon-grid > a:nth-child(2n) {
-  --tile-from: color-mix(in srgb, var(--theme-accent-from) 24%, #08101a);
-  --tile-to: color-mix(in srgb, var(--theme-accent-purple) 20%, #0a0814);
-  --tile-glow: color-mix(in srgb, var(--theme-accent-from) 18%, transparent);
+/* The diagonal gloss. Static at rest — a permanently drifting highlight on
+   three cards at once is exactly the distraction this page can do without. */
+.dc-hero-sweep {
+  transform: rotate(18deg);
+  opacity: 0.7;
+  transition: transform var(--dur-slow) var(--ease-out-quint);
 }
 
-/* Light theme: the same two families, pulled toward ink instead of toward the
-   canvas. White label copy needs a dark enough field to sit on, and mixing
-   with black rather than lowering opacity keeps the hue from going chalky. */
-:root[data-theme="light"] .discover-tile {
-  --tile-from: color-mix(in srgb, var(--theme-accent-purple) 82%, #150e2e);
-  --tile-to: color-mix(in srgb, var(--theme-accent-pink) 70%, #1d0f2a);
-  --tile-glow: color-mix(in srgb, var(--theme-accent-purple) 26%, transparent);
-  --tile-hairline: rgba(255, 255, 255, 0.16);
-}
-
-:root[data-theme="light"] .discover-icon-grid > a:nth-child(2n) {
-  --tile-from: color-mix(in srgb, var(--theme-accent-from) 62%, #0b2740);
-  --tile-to: color-mix(in srgb, var(--theme-accent-purple) 72%, #171034);
-  --tile-glow: color-mix(in srgb, var(--theme-accent-from) 24%, transparent);
-}
-
-/* Hover lifts and deepens the cast shadow rather than brightening the fill —
-   the lift is what sells the press, and a brightness jump on eleven tiles at
-   once is the kind of thing that makes a grid feel restless. */
 @media (hover: hover) and (pointer: fine) {
-  .discover-tile:hover {
-    transform: translateY(-3px);
+  .dc-hero-link:hover .dc-hero {
+    transform: translateY(-4px);
     box-shadow:
-      0 16px 32px var(--tile-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      0 30px 60px -24px rgba(139, 92, 246, 0.5),
+      0 4px 14px rgba(0, 0, 0, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  .dc-hero-link:hover .dc-hero-sweep {
+    transform: rotate(18deg) translateX(36%);
   }
 }
 
-.discover-tile:active {
-  transform: scale(0.97);
+.dc-hero-link:active .dc-hero {
+  transform: scale(0.985);
 }
 
-/* The icon well — a lighter pane of the same material, so the glyph reads as
-   sitting on the button rather than floating over it.
-
-   The old tiles bobbed on a loop. That was legible when they were small
-   badges; as eleven filled buttons it's eleven things moving at once for no
-   reason, so the motion is spent on the press instead. */
-.discover-tile-icon {
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+/* People chips and support/legal cards share one tactile response: a short
+   lift, a tinted hairline, and a deeper cast shadow. */
+.dc-person,
+.dc-card {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-fast) var(--ease-out-quint),
+    border-color var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
-/* Both labels sit on the fill, so they take its foreground rather than a
-   page-level text token. */
-.discover-tile-label {
-  color: rgba(255, 255, 255, 0.96);
+@media (hover: hover) and (pointer: fine) {
+  .dc-person:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--theme-accent-purple) 32%, var(--hairline));
+    box-shadow: var(--elev-3);
+  }
+
+  .dc-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--theme-accent-purple) 22%, var(--hairline));
+    box-shadow: var(--elev-3);
+  }
 }
 
-.discover-tile-meta {
-  color: rgba(255, 255, 255, 0.7);
+.dc-person:active {
+  transform: scale(0.98);
 }
 
-/* The badge punches a ring out of the fill so the count stays legible. The
-   ring samples the tile's own gradient start, not a fixed hex, so it keeps
-   working across both themes and both hue variants. */
-.discover-tile-badge {
-  border: 2px solid var(--tile-from);
+.dc-card:active {
+  transform: scale(0.985);
 }
 
-/* The travelling edge light, on every tile.
-   ------------------------------------------------------------------------
-   Same technique as `.edge-lit`: one registered `--edge-angle` drives a conic
-   gradient, and `padding` plus two masks composited with `exclude` punch the
-   middle out so only the rim ring can paint. `--edge-angle` is registered with
-   `inherits: true`, so the animation declared on the tile is what the
-   pseudo-element reads.
+/* Motion is decoration here — the layout carries the design on its own, so
+   asking for stillness costs the page nothing. */
+@media (prefers-reduced-motion: reduce) {
+  .dc-hero,
+  .dc-hero-sweep,
+  .dc-person,
+  .dc-card {
+    transition: none;
+  }
 
-   RIM ONLY, NO BLOOM — and that is a deliberate difference from `.edge-lit`.
-   The bloom there is a second, unmasked copy of the gradient run through
-   `filter: blur(16px)`. On one auth card that is free. On eleven tiles it is
-   twenty-two gradient rasterisations per frame instead of eleven, plus eleven
-   separate blur surfaces, and this grid sits one scroll away from the rest of
-   the app on a mid-range phone. The rim is widened slightly to compensate: at
-   1.4px the light reads on its own, and the tile's existing `--tile-glow`
-   shadow already supplies the ambient halo the bloom would have added. */
-.discover-tile {
-  position: relative;
-  isolation: isolate;
-  --edge-angle: 0deg;
-  --tile-edge-width: 1.4px;
-  --tile-edge-opacity: 0.92;
-  animation: edgeSpin 12s linear infinite;
-}
-
-.discover-tile::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  padding: var(--tile-edge-width);
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--edge-angle) at 50% 50%,
-    transparent 0deg,
-    color-mix(in srgb, var(--theme-accent-from) calc(var(--tile-edge-opacity) * 100%), transparent) 52deg,
-    color-mix(in srgb, #ffffff calc(var(--tile-edge-opacity) * 92%), transparent) 78deg,
-    color-mix(in srgb, var(--theme-accent-pink) calc(var(--tile-edge-opacity) * 100%), transparent) 106deg,
-    transparent 178deg,
-    transparent 258deg,
-    color-mix(in srgb, var(--theme-accent-purple) calc(var(--tile-edge-opacity) * 78%), transparent) 302deg,
-    transparent 360deg);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-
-/* Eleven rims sweeping in lockstep read as one pulsing block rather than as
-   eleven lit objects, so each tile starts part-way through the cycle. The delay
-   is negative, which offsets the phase without holding the first frame back.
-
-   Five phases across an eleven-item grid that lays out two or three columns
-   wide: 5 shares no factor with 2, 3, or 11, so neighbours almost never land on
-   the same offset in any of the three layouts. */
-.discover-icon-grid > a:nth-child(5n + 2) { animation-delay: -2.4s; }
-.discover-icon-grid > a:nth-child(5n + 3) { animation-delay: -4.8s; }
-.discover-icon-grid > a:nth-child(5n + 4) { animation-delay: -7.2s; }
-.discover-icon-grid > a:nth-child(5n + 5) { animation-delay: -9.6s; }
-
-@media (pointer: coarse) {
-  .discover-tile { --tile-edge-width: 1.6px; }
-}
-
-/* The rim paints above the tile's content so the glass can never dim it, which
-   puts it above the count badge too — and the badge hangs off the very corner
-   the rim travels around. Lifting the badge one layer keeps the light behind
-   it rather than drawing a line across the number. */
-.discover-tile-badge {
-  z-index: 2;
+  .dc-hero-link:hover .dc-hero,
+  .dc-hero-link:active .dc-hero,
+  .dc-hero-link:hover .dc-hero-sweep,
+  .dc-person:hover,
+  .dc-person:active,
+  .dc-card:hover,
+  .dc-card:active {
+    transform: none;
+  }
 }
 
 /* --- Marketing headline ------------------------------------------------ */
@@ -7539,8 +7473,7 @@ html.is-native-app [data-download-app] {
 
   /* Freeze the rims at their brightest arc so the effect survives statically. */
   .auth-card,
-  .edge-lit,
-  .discover-tile {
+  .edge-lit {
     animation: none !important;
     --edge-angle: 300deg;
   }

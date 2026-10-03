@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
   Check,
   ChevronRight,
+  Compass,
   FileText,
   Gamepad2,
   Headphones,
@@ -16,6 +17,7 @@ import {
   MessageSquareDiff,
   Newspaper,
   ScrollText,
+  Sparkles,
   UserPlus,
   Users2,
   type LucideIcon,
@@ -34,27 +36,37 @@ import { useToast } from "@/components/ToastProvider";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { fadeUp, respectMotion } from "@/lib/motion";
 
-/* --------------------------------------------------------------------------
+/* ---------------------------------------------------------------------------
  * Discover — the hub for everything Whisper beyond the feed.
  *
  * Layout, top to bottom:
- *   1. Featured tiles: Friends (with a REAL live online count from presence),
- *      Whisper Games, Public Feed — three gradient hero tiles that orbit the
- *      page like the rest of the product's artwork.
- *   2. People You May Know: real candidates from find_match_candidates,
+ *   1. Header: the Discover wordmark, its EXPLORE seal, the tagline, and a
+ *      REAL live "friends online" chip driven by presence.
+ *   2. Featured: Friends (with a REAL live online count from presence),
+ *      Whisper Games, Public Feed — three immersive gradient hero cards that
+ *      orbit the page like the rest of the product's artwork.
+ *   3. People You May Know: real candidates from find_match_candidates,
  *      rendered with each person's Whisper identity (anon name, real avatar
  *      or generated face, verification seal), a real "N mutual" count from
  *      the mutual_friend_counts RPC, and a REAL Add button that goes through
  *      the rate-limited sendFriendRequest route — the same path as everywhere
  *      else. No emoji, no faked data, no follower counts.
- *   3. Support: feedback, contact, help, guidelines.
- *   4. Legal: privacy, terms.
+ *   4. Support: feedback, contact, help, guidelines.
+ *   5. Legal: privacy, terms.
  *
- * Theme: everything chrome reads --theme-* tokens; the three hero tiles are
+ * Presentation notes (2026-10 redesign):
+ *   The page was restyled against a modern social-discovery reference (tall
+ *   media cards, story-rail people chips, bold section rhythm, glass chips and
+ *   layered art) WITHOUT importing any of that app's branding, copy, assets or
+ *   layout. Every feature, string, datum and interaction below is the same one
+ *   the page already shipped — only the visual layer moved.
+ *
+ * Theme: everything chrome reads --theme-* tokens; the three hero cards are
  * fixed brand gradients, the way the profile cover is — decorative art, not
- * interface. The ambient glows behind the page are token-derived, so the
- * light theme gets a soft-tinted wash instead of dark blobs.
- * ------------------------------------------------------------------------ */
+ * interface — so their ink is fixed white via the `.on-dark` island. The
+ * ambient glows behind the page are token-derived, so the light theme gets a
+ * soft-tinted wash instead of dark blobs.
+ * ------------------------------------------------------------------------- */
 
 const RAIL_COUNT = 8;
 
@@ -79,6 +91,8 @@ type HeroTile = {
   icon: LucideIcon;
   gradient: string;
   glow: string;
+  /** Presentation-only accent ink for the title's final word on the art. */
+  titleTint: string;
   badge?: { label: string; pulse?: boolean };
 };
 
@@ -90,6 +104,7 @@ const HERO_TILES: HeroTile[] = [
     icon: Users2,
     gradient: "linear-gradient(145deg, #6d28d9 0%, #a855f7 100%)",
     glow: "rgba(139, 92, 246, 0.45)",
+    titleTint: "#e9d5ff",
   },
   {
     href: "/games",
@@ -98,6 +113,7 @@ const HERO_TILES: HeroTile[] = [
     icon: Gamepad2,
     gradient: "linear-gradient(145deg, #0e7490 0%, #22d3ee 100%)",
     glow: "rgba(34, 211, 238, 0.4)",
+    titleTint: "#a5f3fc",
   },
   {
     href: "/public-feed",
@@ -106,7 +122,7 @@ const HERO_TILES: HeroTile[] = [
     icon: Newspaper,
     gradient: "linear-gradient(145deg, #9d174d 0%, #ec4899 100%)",
     glow: "rgba(236, 72, 153, 0.4)",
-
+    titleTint: "#fbcfe8",
   },
 ];
 
@@ -160,7 +176,7 @@ export default function DiscoverPage() {
 
   const itemVariants = useMemo(() => respectMotion(fadeUp, reduced), [reduced]);
 
-  /* Presence: the "N online" badge on the Friends tile is a real presence
+  /* Presence: the "N online" badge on the Friends card is a real presence
      roster, not a static number. */
   useEffect(() => {
     let cancelled = false;
@@ -323,50 +339,78 @@ export default function DiscoverPage() {
         />
       </div>
 
-      <div className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-7 sm:py-10">
+      <div className="mx-auto w-full max-w-[1180px] px-4 pb-4 pt-8 sm:px-7 sm:pt-10">
         <motion.div
           initial="hidden"
           animate="visible"
-          transition={{ staggerChildren: 0.05, delayChildren: 0.03 }}
+          transition={{ staggerChildren: 0.06, delayChildren: 0.04 }}
         >
           {/* ── HEADER ─────────────────────────────────────────────── */}
-          <motion.div variants={itemVariants} className="mb-7 sm:mb-9">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <h1
-                className="text-[40px] font-black leading-none tracking-[-0.04em] sm:text-[54px]"
-                style={{
-                  fontFamily: "Georgia, 'Times New Roman', Times, serif",
-                  fontStyle: "italic",
-                  fontWeight: 900,
-                  color: "var(--theme-text)",
-                }}
-              >
-                Discover
-              </h1>
-              {/* `on-dark` + an explicit white: the badge sits on a fixed
+          <motion.header variants={itemVariants} className="relative mb-8 sm:mb-10">
+            {/* Soft aurora band behind the wordmark — pure decoration, the
+                same token-derived tint family as the ambient glows. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -inset-x-3 -top-7 h-[128px] rounded-[40px]"
+              style={{
+                background:
+                  "radial-gradient(58% 120% at 16% 0%, color-mix(in srgb, var(--theme-accent-purple) 15%, transparent), transparent 72%), radial-gradient(52% 130% at 88% 8%, color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 72%)",
+              }}
+            />
+
+            <div className="relative flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1
+                  className="text-[42px] font-black leading-[0.95] tracking-[-0.045em] sm:text-[58px]"
+                  style={{
+                    fontFamily: "Georgia, 'Times New Roman', Times, serif",
+                    fontStyle: "italic",
+                    fontWeight: 900,
+                    color: "var(--theme-text)",
+                  }}
+                >
+                  Discover
+                </h1>
+                {/* Gradient rule under the wordmark — ties the header to the
+                    brand gradient without tinting the ink. */}
+                <div
+                  aria-hidden
+                  className="mt-2.5 h-[3px] w-16 rounded-full sm:w-20"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, var(--theme-accent-from), var(--theme-accent-purple), transparent)",
+                  }}
+                />
+                <p
+                  className="mt-3 max-w-[420px] text-[15px] font-medium leading-[1.5] sm:text-[16.5px]"
+                  style={{ color: "var(--theme-text-secondary)", letterSpacing: "-0.012em" }}
+                >
+                  Your world, expanded.
+                </p>
+              </div>
+
+              {/* `on-dark` + an explicit white: the seal sits on a fixed
                   accent gradient in both themes, and the bare `text-white`
                   this replaces is rewritten by the theme bridge — which would
                   flip the label to dark ink on a dark gradient in light mode. */}
               <span
-                className="on-dark inline-flex items-center rounded-full px-3 py-1 text-[10px] font-black tracking-[0.14em] sm:px-3.5 sm:py-1.5 sm:text-[11px]"
+                className="on-dark inline-flex flex-none items-center gap-1.5 rounded-full px-3.5 py-2 text-[10px] font-black tracking-[0.16em]"
                 style={{
                   color: "#ffffff",
                   background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
                   boxShadow:
-                    "0 0 22px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent), inset 0 1px 0 rgba(255,255,255,0.25)",
+                    "0 12px 28px -10px color-mix(in srgb, var(--theme-accent-purple) 60%, transparent), inset 0 1px 0 rgba(255,255,255,0.35)",
+                  marginTop: "0.4rem",
                 }}
               >
+                <Sparkles size={12} strokeWidth={2.6} aria-hidden />
                 EXPLORE
               </span>
             </div>
-            <p
-              className="mt-3 text-[15px] font-medium leading-[1.5] sm:text-[16px]"
-              style={{ color: "var(--theme-text-secondary)", letterSpacing: "-0.01em" }}
-            >
-              Your world, expanded.
-            </p>
+
             {onlineFriendCount > 0 && (
-              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+              <div
+                className="relative mt-3.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
                 style={{
                   background: "color-mix(in srgb, var(--theme-success) 12%, transparent)",
                   color: "var(--theme-success)",
@@ -377,67 +421,79 @@ export default function DiscoverPage() {
                 {onlineFriendCount} friend{onlineFriendCount === 1 ? "" : "s"} online now
               </div>
             )}
-          </motion.div>
+          </motion.header>
 
-          {/* ── FEATURED TILES ─────────────────────────────────────── */}
-          <motion.section
-            variants={itemVariants}
-            aria-label="Featured"
-            className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 md:grid md:grid-cols-3 md:overflow-visible"
-            style={{ scrollbarWidth: "none" }}
-          >
-            {HERO_TILES.map((tile) => (
-              <HeroTileCard
-                key={tile.href}
-                tile={tile}
-                onlineCount={tile.href.startsWith("/friends") ? onlineFriendCount : 0}
-              />
-            ))}
+          {/* ── FEATURED ───────────────────────────────────────────── */}
+          <motion.section variants={itemVariants} aria-label="Featured">
+            <SectionHeader icon={Compass} title="Featured" />
+
+            <div
+              className="dc-rail -mx-4 flex snap-x gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 md:grid md:grid-cols-3 md:overflow-visible md:pb-0"
+              style={{ scrollbarWidth: "none" }}
+            >
+              {HERO_TILES.map((tile) => (
+                <HeroTileCard
+                  key={tile.href}
+                  tile={tile}
+                  onlineCount={tile.href.startsWith("/friends") ? onlineFriendCount : 0}
+                />
+              ))}
+            </div>
           </motion.section>
 
           {/* ── PEOPLE YOU MAY KNOW ────────────────────────────────── */}
-          <motion.section variants={itemVariants} className="mt-8 sm:mt-10">
-            <div className="mb-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users2 size={15} style={{ color: "var(--theme-text-muted)" }} />
-                <h2
-                  className="text-[11px] font-bold uppercase tracking-[0.14em]"
-                  style={{ color: "var(--theme-text-secondary)" }}
+          <motion.section variants={itemVariants} className="mt-9 sm:mt-11">
+            <SectionHeader
+              icon={Users2}
+              title="People You May Know"
+              action={
+                <Link
+                  href="/friends?tab=discover"
+                  className="inline-flex items-center gap-1 text-[12px] font-bold transition-opacity hover:opacity-75"
+                  style={{ color: "var(--theme-accent-purple)" }}
                 >
-                  People You May Know
-                </h2>
-              </div>
-              <Link
-                href="/friends?tab=discover"
-                className="inline-flex items-center gap-1 text-[12px] font-bold transition-opacity hover:opacity-75"
-                style={{ color: "var(--theme-accent-purple)" }}
-              >
-                See all <ArrowRight size={13} strokeWidth={2.6} />
-              </Link>
-            </div>
+                  See all <ArrowRight size={13} strokeWidth={2.6} />
+                </Link>
+              }
+            />
 
             {railLoading ? (
-              <div className="-mx-4 flex gap-3 overflow-hidden px-4 sm:mx-0 sm:px-0">
+              <div
+                className="dc-rail -mx-4 flex gap-3.5 overflow-hidden px-4 sm:mx-0 sm:px-0"
+                style={{ scrollbarWidth: "none" }}
+              >
                 {Array.from({ length: 4 }).map((_, index) => (
                   <div
                     key={index}
-                    className="flex w-[150px] flex-none flex-col items-center gap-2 rounded-[18px] p-3.5"
+                    className="flex w-[152px] flex-none flex-col items-center gap-2 rounded-[20px] p-4"
                     style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)" }}
                   >
-                    <span className="skeleton h-16 w-16 rounded-full" />
+                    <span className="skeleton h-[68px] w-[68px] rounded-full" />
                     <span className="skeleton h-3 w-24 rounded" />
-                    <span className="skeleton h-3 w-14 rounded-full" />
-                    <span className="skeleton mt-1 h-8 w-full rounded-[10px]" />
+                    <span className="skeleton h-3 w-16 rounded-full" />
+                    <span className="skeleton mt-1 h-9 w-full rounded-[12px]" />
                   </div>
                 ))}
               </div>
             ) : people.length === 0 ? (
               <div
-                className="flex flex-col items-center gap-2 rounded-[18px] px-6 py-8 text-center"
-                style={{ background: "var(--fill-1)", border: "1px dashed var(--hairline)" }}
+                className="flex flex-col items-center gap-2 rounded-[22px] px-6 py-9 text-center"
+                style={{
+                  background:
+                    "radial-gradient(90% 120% at 50% 0%, color-mix(in srgb, var(--theme-accent-purple) 8%, transparent), transparent 70%), var(--fill-1)",
+                  border: "1px dashed color-mix(in srgb, var(--theme-accent-purple) 25%, var(--hairline))",
+                }}
               >
-                <Users2 size={22} style={{ color: "var(--theme-text-muted)" }} />
-                <p className="text-[13.5px] font-semibold" style={{ color: "var(--theme-text)" }}>
+                <span
+                  className="grid h-11 w-11 place-items-center rounded-full"
+                  style={{
+                    background: "color-mix(in srgb, var(--theme-accent-purple) 13%, transparent)",
+                    border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 22%, transparent)",
+                  }}
+                >
+                  <Users2 size={20} style={{ color: "var(--theme-accent-purple)" }} />
+                </span>
+                <p className="mt-1 text-[13.5px] font-semibold" style={{ color: "var(--theme-text)" }}>
                   {railError ? "People could not be loaded" : "Your next friend is out there"}
                 </p>
                 <p className="max-w-[300px] text-[12.5px]" style={{ color: "var(--theme-text-muted)" }}>
@@ -457,7 +513,7 @@ export default function DiscoverPage() {
               </div>
             ) : (
               <div
-                className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+                className="dc-rail -mx-4 flex snap-x gap-3.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
                 style={{ scrollbarWidth: "none" }}
               >
                 {people.map((person) => {
@@ -468,19 +524,23 @@ export default function DiscoverPage() {
                   return (
                     <div
                       key={person.id}
-                      className="group flex w-[150px] flex-none snap-start flex-col items-center gap-2 rounded-[18px] p-3.5 transition-colors duration-200"
+                      className="dc-person group flex w-[152px] flex-none snap-start flex-col items-center gap-2 rounded-[20px] p-4 text-center"
                       style={{
                         background: "var(--fill-1)",
                         border: "1px solid var(--hairline)",
                       }}
                     >
                       {/* Face: their real picture if they have one, otherwise
-                          the generated one Whisper assigns every account. */}
+                          the generated one Whisper assigns every account. The
+                          brand-gradient ring borrows the story-ring language:
+                          loudest for people who are actually around. */}
                       <div
-                        className="rounded-full p-[2px]"
+                        className="rounded-full p-[2.5px]"
                         style={{
-                          background:
-                            "var(--brand-gradient)",
+                          background: "var(--brand-gradient)",
+                          boxShadow: person.activeRecent
+                            ? "0 0 18px color-mix(in srgb, var(--theme-accent-purple) 40%, transparent)"
+                            : "none",
                         }}
                       >
                         <div className="relative">
@@ -488,16 +548,17 @@ export default function DiscoverPage() {
                           <img
                             src={generatedAvatarUrl(person.id)}
                             alt=""
-                            className="h-16 w-16 rounded-full object-cover"
-                            style={{ border: `2px solid var(--theme-bg)` }}
+                            loading="lazy"
+                            className="h-[68px] w-[68px] rounded-full object-cover"
+                            style={{ border: "2.5px solid var(--theme-bg)" }}
                           />
                           {person.activeRecent && (
                             <span
-                              className="absolute bottom-0.5 right-0.5 h-3 w-3 rounded-full"
+                              className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full"
                               title="Recently active"
                               style={{
                                 background: "var(--theme-success)",
-                                border: "2px solid var(--theme-bg)",
+                                border: "2.5px solid var(--theme-bg)",
                               }}
                             />
                           )}
@@ -506,7 +567,7 @@ export default function DiscoverPage() {
 
                       <div className="flex max-w-full items-center gap-1">
                         <span
-                          className="truncate text-[13px] font-semibold"
+                          className="truncate text-[13px] font-bold"
                           style={{ color: "var(--theme-text)" }}
                           title={name}
                         >
@@ -546,7 +607,7 @@ export default function DiscoverPage() {
                            the "Requested" state sets below and left both
                            states fighting over one label colour. Each state
                            now owns its colour outright. */
-                        className="mt-auto inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] text-[12px] font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-70"
+                        className="mt-auto inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px] text-[12px] font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-70"
                         style={
                           sent
                             ? {
@@ -582,17 +643,9 @@ export default function DiscoverPage() {
           </motion.section>
 
           {/* ── SUPPORT ────────────────────────────────────────────── */}
-          <motion.section variants={itemVariants} className="mt-8 sm:mt-10">
-            <div className="mb-3.5 flex items-center gap-2">
-              <Headphones size={15} style={{ color: "var(--theme-text-muted)" }} />
-              <h2
-                className="text-[11px] font-bold uppercase tracking-[0.14em]"
-                style={{ color: "var(--theme-text-secondary)" }}
-              >
-                Support
-              </h2>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <motion.section variants={itemVariants} className="mt-9 sm:mt-11">
+            <SectionHeader icon={Headphones} title="Support" />
+            <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
               {SUPPORT_CARDS.map((card) => (
                 <SupportCard key={card.href} card={card} />
               ))}
@@ -600,50 +653,11 @@ export default function DiscoverPage() {
           </motion.section>
 
           {/* ── LEGAL ──────────────────────────────────────────────── */}
-          <motion.section variants={itemVariants} className="mt-8 sm:mt-10">
-            <div className="mb-3.5 flex items-center gap-2">
-              <Lock size={15} style={{ color: "var(--theme-text-muted)" }} />
-              <h2
-                className="text-[11px] font-bold uppercase tracking-[0.14em]"
-                style={{ color: "var(--theme-text-secondary)" }}
-              >
-                Legal
-              </h2>
-            </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+          <motion.section variants={itemVariants} className="mt-9 sm:mt-11">
+            <SectionHeader icon={Lock} title="Legal" />
+            <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3.5">
               {LEGAL_ROWS.map((row) => (
-                <Link
-                  key={row.href}
-                  href={row.href}
-                  className="glass-subtle group flex items-center gap-3 rounded-[18px] p-4 transition-colors duration-200"
-                >
-                  <span
-                    className="grid h-10 w-10 flex-none place-items-center rounded-[12px]"
-                    style={{
-                      background: `color-mix(in srgb, ${row.tint} 13%, transparent)`,
-                      color: row.tint,
-                    }}
-                  >
-                    <row.icon size={18} strokeWidth={2.1} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className="block truncate text-[14px] font-bold"
-                      style={{ color: "var(--theme-text)" }}
-                    >
-                      {row.label}
-                    </span>
-                    <span className="block truncate text-[12px]" style={{ color: "var(--theme-text-muted)" }}>
-                      {row.desc}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    size={16}
-                    strokeWidth={2.4}
-                    className="transition-transform duration-200 group-hover:translate-x-0.5"
-                    style={{ color: "var(--theme-text-muted)" }}
-                  />
-                </Link>
+                <LegalRow key={row.href} row={row} />
               ))}
             </div>
           </motion.section>
@@ -669,79 +683,163 @@ export default function DiscoverPage() {
 
 /* ------------------------------------------------------------------------ */
 
+/** Shared section rhythm: tinted icon medallion + bold sentence-case title. */
+function SectionHeader({
+  icon: Icon,
+  title,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span
+          className="grid h-[27px] w-[27px] flex-none place-items-center rounded-[9px]"
+          style={{
+            background: "color-mix(in srgb, var(--theme-accent-purple) 13%, transparent)",
+            border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 22%, transparent)",
+            color: "var(--theme-accent-purple)",
+            boxShadow: "inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 60%, transparent)",
+          }}
+        >
+          <Icon size={14} strokeWidth={2.4} aria-hidden />
+        </span>
+        <h2
+          className="truncate text-[16px] font-extrabold tracking-[-0.022em] sm:text-[19px]"
+          style={{ color: "var(--theme-text)" }}
+        >
+          {title}
+        </h2>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/**
+ * The three featured destinations as immersive art cards — the media treatment
+ * of a modern discovery feed, painted with Whisper's own fixed brand gradients.
+ * Content, links and the live online badge are the ones the page always had.
+ */
 function HeroTileCard({ tile, onlineCount }: { tile: HeroTile; onlineCount: number }) {
   const Icon = tile.icon;
   const badge =
     tile.badge ??
     (onlineCount > 0 ? { label: `${onlineCount} online`, pulse: true } : undefined);
 
+  const words = tile.title.split(" ");
+  const lastWord = words.length > 1 ? words.pop() : undefined;
+
   return (
     <Link
       href={tile.href}
-      className="group block w-[244px] flex-none snap-start no-press sm:w-[268px] md:w-auto"
+      className="dc-hero-link group block w-[272px] flex-none snap-start no-press sm:w-[300px] md:w-auto"
     >
-      {/* Compact feature tile, not a gradient billboard. The accent survives as
-          environmental light *behind* a dense glass film; text and controls use
-          semantic theme colours. This makes all three tiles feel like physical
-          panes cut from one material in light and dark modes. */}
-      <div
-        className="glass-elevated relative flex min-h-[118px] overflow-hidden rounded-[20px] p-4 transition-transform duration-300 ease-out group-hover:-translate-y-[2px] group-active:translate-y-0 group-active:scale-[0.99]"
+      <article
+        className="dc-hero on-dark relative isolate flex h-full min-h-[198px] flex-col overflow-hidden rounded-[22px] p-4 sm:min-h-[212px] sm:p-[18px] lg:min-h-[236px]"
         style={{
-          boxShadow: `0 16px 40px -26px ${tile.glow}, var(--elev-3), var(--elev-rim)`,
+          background: tile.gradient,
+          boxShadow: `0 22px 46px -22px ${tile.glow}, 0 2px 12px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
         }}
       >
+        {/* Layered art: a bloom high-right, a legibility vignette low, and a
+            static diagonal gloss the hover gently slides. Fixed white ink on
+            fixed brand gradients — decorative art, like the profile cover. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-10 -top-14 h-32 w-32 rounded-full blur-3xl"
-          style={{ background: tile.glow, opacity: 0.34 }}
+          className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full blur-2xl"
+          style={{ background: "rgba(255, 255, 255, 0.22)" }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5"
+          style={{
+            background:
+              "linear-gradient(to top, rgba(10, 6, 24, 0.5), rgba(10, 6, 24, 0.16) 46%, transparent)",
+          }}
+        />
+        <div
+          aria-hidden
+          className="dc-hero-sweep pointer-events-none absolute inset-y-[-42%] left-[-62%] w-[52%]"
+          style={{
+            background:
+              "linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.2), transparent)",
+          }}
         />
 
-        <div className="relative flex min-w-0 flex-1 items-start gap-3">
+        <div className="relative flex items-start justify-between gap-2">
           <span
-            className="grid h-11 w-11 flex-none place-items-center rounded-[13px]"
+            className="grid h-11 w-11 flex-none place-items-center rounded-[14px]"
             style={{
-              background: `color-mix(in srgb, ${tile.glow} 48%, var(--fill-2))`,
-              border: "1px solid var(--theme-glass-border)",
-              color: "var(--theme-text)",
-              boxShadow: "inset 0 1px 0 var(--theme-glass-sheen)",
+              background: "rgba(255, 255, 255, 0.18)",
+              border: "1px solid rgba(255, 255, 255, 0.28)",
+              boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.35)",
             }}
           >
-            <Icon size={21} strokeWidth={2.05} aria-hidden />
+            <Icon size={21} strokeWidth={2.05} color="#ffffff" aria-hidden />
           </span>
-          <div className="min-w-0 flex-1 pt-0.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3
-                className="text-[15px] font-bold leading-tight tracking-[-0.01em]"
-                style={{ color: "var(--theme-text)" }}
-              >
-                {tile.title}
-              </h3>
-              {badge && (
+
+          {badge && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide"
+              style={{
+                background: "rgba(12, 8, 24, 0.5)",
+                border: "1px solid rgba(255, 255, 255, 0.22)",
+                color: "#ffffff",
+                backdropFilter: "blur(6px)",
+                WebkitBackdropFilter: "blur(6px)",
+              }}
+            >
+              {badge.pulse && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-bold tracking-wide"
-                  style={{ background: "var(--fill-2)", color: "var(--theme-text-secondary)" }}
-                >
-                  {badge.pulse && (
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "var(--theme-success)" }} />
-                  )}
-                  {badge.label}
-                </span>
+                  className="h-1.5 w-1.5 animate-pulse rounded-full"
+                  style={{ background: "var(--theme-success)" }}
+                />
               )}
-            </div>
-            <p className="mt-1 line-clamp-2 text-[12.5px] font-medium leading-[1.4]" style={{ color: "var(--theme-text-secondary)" }}>
+              {badge.label}
+            </span>
+          )}
+        </div>
+
+        <div className="relative mt-auto flex items-end justify-between gap-3 pt-6">
+          <div className="min-w-0">
+            <h3
+              className="text-[21px] font-black leading-[1.08] tracking-[-0.025em] sm:text-[23px]"
+              style={{ color: "#ffffff", textShadow: "0 2px 14px rgba(10, 6, 24, 0.35)" }}
+            >
+              {lastWord ? (
+                <>
+                  {words.join(" ")}{" "}
+                  <span style={{ color: tile.titleTint }}>{lastWord}</span>
+                </>
+              ) : (
+                tile.title
+              )}
+            </h3>
+            <p
+              className="mt-1.5 line-clamp-2 text-[12.5px] font-medium leading-[1.45]"
+              style={{ color: "rgba(255, 255, 255, 0.86)" }}
+            >
               {tile.desc}
             </p>
           </div>
-        </div>
 
-        <span
-          className="relative ml-2 mt-auto grid h-8 w-8 flex-none place-items-center rounded-full transition-transform duration-300 group-hover:translate-x-0.5"
-          style={{ background: "var(--fill-2)", border: "1px solid var(--hairline)", color: "var(--theme-text-muted)" }}
-          aria-hidden
-        >
-          <ChevronRight size={15} strokeWidth={2.5} />
-        </span>
-      </div>
+          <span
+            className="grid h-9 w-9 flex-none place-items-center rounded-full transition-transform duration-300 group-hover:translate-x-0.5"
+            style={{
+              background: "rgba(255, 255, 255, 0.2)",
+              border: "1px solid rgba(255, 255, 255, 0.3)",
+              color: "#ffffff",
+            }}
+            aria-hidden
+          >
+            <ChevronRight size={17} strokeWidth={2.6} />
+          </span>
+        </div>
+      </article>
     </Link>
   );
 }
@@ -755,33 +853,91 @@ function SupportCard({
   return (
     <Link
       href={card.href}
-      className="group flex flex-col items-start gap-3 rounded-[18px] p-4 transition-colors duration-200 sm:min-h-[140px] sm:p-[18px]"
+      className="dc-card group relative flex flex-col items-start gap-3 overflow-hidden rounded-[18px] p-4"
+      style={{
+        background: "var(--fill-1)",
+        border: "1px solid var(--hairline)",
+      }}
+    >
+      {/* A whisper of the tile's own tint, high-right — depth without noise. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-7 -top-9 h-[72px] w-[72px] rounded-full blur-xl"
+        style={{ background: `color-mix(in srgb, ${card.tint} 16%, transparent)` }}
+      />
+      <div className="relative flex w-full items-start justify-between gap-2">
+        <span
+          className="grid h-[44px] w-[44px] flex-none place-items-center rounded-[13px]"
+          style={{
+            background: `color-mix(in srgb, ${card.tint} 13%, transparent)`,
+            border: `1px solid color-mix(in srgb, ${card.tint} 22%, transparent)`,
+            color: card.tint,
+            boxShadow: "inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent)",
+          }}
+        >
+          <Icon size={20} strokeWidth={2.1} />
+        </span>
+        <span
+          className="grid h-7 w-7 flex-none place-items-center rounded-full opacity-70 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100"
+          style={{ background: "var(--fill-2)", border: "1px solid var(--hairline)", color: "var(--theme-text-muted)" }}
+          aria-hidden
+        >
+          <ChevronRight size={14} strokeWidth={2.4} />
+        </span>
+      </div>
+      <span
+        className="relative w-full truncate text-[13px] font-bold tracking-[-0.01em] sm:text-[13.5px]"
+        style={{ color: "var(--theme-text)" }}
+      >
+        {card.label}
+      </span>
+    </Link>
+  );
+}
+
+function LegalRow({
+  row,
+}: {
+  row: { href: string; label: string; desc: string; icon: LucideIcon; tint: string };
+}) {
+  const Icon = row.icon;
+  return (
+    <Link
+      href={row.href}
+      className="dc-card group flex items-center gap-3 rounded-[18px] p-4"
       style={{
         background: "var(--fill-1)",
         border: "1px solid var(--hairline)",
       }}
     >
       <span
-        className="grid h-[44px] w-[44px] flex-none place-items-center rounded-[12px] sm:h-[48px] sm:w-[48px] sm:rounded-[13px]"
+        className="grid h-10 w-10 flex-none place-items-center rounded-[12px]"
         style={{
-          background: `color-mix(in srgb, ${card.tint} 13%, transparent)`,
-          color: card.tint,
+          background: `color-mix(in srgb, ${row.tint} 13%, transparent)`,
+          border: `1px solid color-mix(in srgb, ${row.tint} 20%, transparent)`,
+          color: row.tint,
         }}
       >
-        <Icon size={20} strokeWidth={2.1} />
+        <Icon size={18} strokeWidth={2.1} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className="block truncate text-[14px] font-bold"
+          style={{ color: "var(--theme-text)" }}
+        >
+          {row.label}
+        </span>
+        <span className="block truncate text-[12px]" style={{ color: "var(--theme-text-muted)" }}>
+          {row.desc}
+        </span>
       </span>
       <span
-        className="min-w-0 flex-1 truncate text-[13px] font-bold tracking-[-0.01em] sm:text-[14px]"
-        style={{ color: "var(--theme-text)" }}
+        className="grid h-7 w-7 flex-none place-items-center rounded-full transition-transform duration-200 group-hover:translate-x-0.5"
+        style={{ background: "var(--fill-2)", border: "1px solid var(--hairline)", color: "var(--theme-text-muted)" }}
+        aria-hidden
       >
-        {card.label}
+        <ChevronRight size={14} strokeWidth={2.4} />
       </span>
-      <ChevronRight
-        size={15}
-        strokeWidth={2.4}
-        className="shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
-        style={{ color: "var(--theme-text-muted)" }}
-      />
     </Link>
   );
 }
