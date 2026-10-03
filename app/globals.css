@@ -1148,83 +1148,76 @@ main[data-surface="dark"]::before {
     box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
-/* --- Liquid glass bottom dock ---------------------------------------------- */
-/* The bar is chrome, and chrome is glass: the same dense film the feed's
-   pinned header uses (--theme-glass-chrome, ~86% body) behind a real
-   backdrop blur. Two earlier passes sat at opposite extremes — a thin
-   translucent pane that ghosted readable content under the labels, then a
-   fully opaque slab that read as flat paint. The chrome-film density is the
-   balance: motion behind the bar still registers as depth, nothing under it
-   stays legible, and the specular top edge + hairline border make the
-   material. The wrapper stays `pointer-events-none` so the strip outside the
-   bar never eats taps meant for content beneath — the bar re-enables them.
-
-   On desktop (≥64rem) the same bar lifts off the edge into a floating dock:
-   rounded, marginated, elevated — an Apple-dock silhouette over the page
-   background instead of a phone tab bar welded to the viewport. All six
-   destinations, badges and the active treatment are untouched; only the
-   silhouette and material change per breakpoint. */
+/* --- Premium bottom navigation dock --------------------------------------- */
+/* On phones the primary nav is a separate, softly elevated dock rather than a
+   full-bleed slab. Its safe-area spacing lives in the mobile wrapper below, so
+   the glass panel itself stays compact and its touch row remains predictable. */
 .app-tabbar {
+  position: relative;
   width: 100%;
   background:
-    linear-gradient(177deg,
-      color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent) 0%,
-      color-mix(in srgb, var(--theme-glass-sheen) 12%, transparent) 38%,
-      transparent 60%),
+    radial-gradient(130% 150% at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 7%, transparent), transparent 68%),
+    linear-gradient(180deg, color-mix(in srgb, var(--theme-glass-sheen) 36%, transparent), transparent 54%),
     var(--theme-glass-chrome);
   border-top: 1px solid var(--theme-glass-border);
   box-shadow: var(--theme-nav-shadow), var(--elev-rim);
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
   transition:
     background-color var(--dur-base) var(--ease-soft),
     border-color var(--dur-base) var(--ease-soft),
     box-shadow var(--dur-base) var(--ease-out-quint);
-  padding-top: 0.25rem;
-  /* Seats the bar on the home indicator instead of floating above it. Zero in
-     a browser tab, where the inset is 0. */
-  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 0.25rem 0 calc(14px + env(safe-area-inset-bottom, 0px));
 }
 
-/* The Capacitor WebView composites backdrop-filter far slower than desktop
-   Chrome (see components/NativeShell.tsx). Inside the app the dock keeps the
-   film, the border and the gloss — only the blur radius comes down, which is
-   where the per-frame cost lives. */
+/* Capacitor's WebView composites backdrop filters more slowly than desktop
+   Chrome; keep the same glass treatment with a smaller sampling radius. */
 :root[data-native="true"] .app-tabbar {
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
 }
 
 .app-tabbar-row {
   padding-inline: 0.35rem;
+  gap: 0.1rem;
 }
 
-/* 44px floor, so every tab is a real touch target rather than a label with a
-   hit area the size of its glyph count. */
+/* Each destination keeps a reliable, full-width tap target. */
 .app-tabbar-item {
   min-height: 56px;
-  margin-inline: 0.08rem;
+  margin-inline: 0;
+  padding: 0.25rem 0.12rem 0.18rem;
+  gap: 0.12rem;
   border: 1px solid transparent;
-  border-radius: 0.9rem;
+  border-radius: 1rem;
   color: var(--theme-text-muted);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   transition:
     color var(--dur-fast) var(--ease-out-quint),
     background-color var(--dur-fast) var(--ease-out-quint),
-    border-color var(--dur-fast) var(--ease-out-quint);
+    border-color var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-fast) var(--ease-out-quint);
 }
 
 .app-tabbar-item.is-active {
   color: var(--theme-text);
-  border-color: color-mix(in srgb, var(--theme-accent-purple) 22%, transparent);
-  background: color-mix(in srgb, var(--theme-accent-purple) 8%, var(--theme-nav-solid));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 20%, transparent);
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 12%, transparent), transparent 78%),
+    color-mix(in srgb, var(--theme-accent-purple) 7%, var(--theme-nav-solid));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 11%, transparent),
+    0 3px 10px -8px color-mix(in srgb, var(--theme-accent-purple) 52%, transparent);
 }
 
 .app-tabbar-pill {
-  width: 20px;
-  height: 2.5px;
+  width: 18px;
+  height: 2px;
+  flex: none;
   border-radius: var(--radius-full);
   background: linear-gradient(90deg, var(--theme-accent-from), var(--theme-accent-to));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent);
   opacity: 0;
   transform: scaleX(0.72);
   transition:
@@ -1242,64 +1235,108 @@ main[data-surface="dark"]::before {
   position: absolute;
   top: -1px;
   right: -1px;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--theme-nav-solid);
   border-radius: 50%;
   background: var(--theme-error);
-  box-shadow: 0 0 0 1.5px var(--theme-nav-solid);
+  box-shadow:
+    0 0 0 1px var(--theme-nav-solid),
+    0 1px 5px color-mix(in srgb, var(--theme-error) 58%, transparent);
   pointer-events: none;
 }
 
-/* Counted badges keep the numeric chip for the tabs that report one. */
+/* Counted badges retain the existing unread values and store; only the chip's
+   material treatment is tuned to the new glass dock. */
 .app-tabbar-count {
   position: absolute;
-  top: -0.3rem;
-  right: -0.45rem;
+  top: -0.24rem;
+  right: -0.38rem;
   display: grid;
-  min-width: 0.9rem;
-  height: 0.9rem;
+  min-width: 1rem;
+  height: 1rem;
   place-items: center;
   border: 1.5px solid var(--theme-nav-solid);
   border-radius: 999px;
-  padding: 0 0.15rem;
+  padding: 0 0.16rem;
   color: #fff;
-  background: var(--theme-accent-pink);
+  background: linear-gradient(145deg, color-mix(in srgb, white 16%, var(--theme-accent-pink)), var(--theme-accent-pink) 58%, color-mix(in srgb, var(--theme-accent-pink) 72%, #7b1c67));
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--theme-accent-pink) 42%, transparent);
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
+  pointer-events: none;
 }
 
-/* Full-width at every breakpoint — primary navigation is never a floating
-   decoration. The row may stop growing on an ultrawide display, but the chrome,
-   divider and shadow always meet both viewport edges. */
+/* The content rail is generous on wide displays without changing the dock's
+   existing full-width desktop footprint. */
 .app-tabbar-row {
   max-width: 80rem;
 }
 
 .app-tabbar-icon {
-  border-radius: 0.65rem;
+  --nav-icon-top: color-mix(in srgb, var(--theme-text-muted) 38%, #f8fbff);
+  --nav-icon-mid: color-mix(in srgb, var(--theme-text-muted) 78%, #bac8e2);
+  --nav-icon-low: color-mix(in srgb, var(--theme-text-muted) 70%, #253151);
+  --nav-icon-depth-top: color-mix(in srgb, var(--theme-text-muted) 60%, #46547a);
+  --nav-icon-depth: #27314e;
+  --nav-icon-detail-top: #4d5a7c;
+  --nav-icon-detail: #25304d;
+  --nav-icon-ink: #1c2743;
+  --nav-icon-rim: rgba(255, 255, 255, 0.64);
+  --nav-icon-rim-low: rgba(255, 255, 255, 0.2);
+  --nav-icon-shine: rgba(255, 255, 255, 0.92);
+  --nav-icon-shine-low: rgba(255, 255, 255, 0.08);
+
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  border-radius: 0.85rem;
   color: var(--theme-text-muted);
+  transform-origin: center 58%;
   transition:
-    transform var(--dur-instant) var(--ease-out-quint),
+    transform var(--dur-fast) var(--ease-out-quint),
     color var(--dur-fast) var(--ease-out-quint);
 }
 
+/* A quiet active bezel behind each glyph makes the selected destination read
+   as a raised, illuminated control without enlarging its hit area. */
 .app-tabbar-icon::before {
   position: absolute;
-  inset: -1px;
-  z-index: 0;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 18%, transparent);
   border-radius: inherit;
-  background: color-mix(in srgb, var(--theme-accent-purple) 12%, transparent);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--theme-accent-from) 17%, transparent), color-mix(in srgb, var(--theme-accent-purple) 9%, transparent));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 42%, transparent),
+    0 3px 8px -6px color-mix(in srgb, var(--theme-accent-purple) 48%, transparent);
   content: "";
   opacity: 0;
-  transform: scale(0.82);
+  transform: scale(0.74);
   transition:
     opacity var(--dur-fast) var(--ease-out-quint),
     transform var(--dur-fast) var(--ease-out-quint);
+  pointer-events: none;
 }
 
 .app-tabbar-item.is-active .app-tabbar-icon {
+  --nav-icon-top: color-mix(in srgb, var(--theme-accent-from) 25%, white);
+  --nav-icon-mid: var(--theme-accent-from);
+  --nav-icon-low: color-mix(in srgb, var(--theme-accent-to) 58%, var(--theme-accent-purple));
+  --nav-icon-depth-top: color-mix(in srgb, var(--theme-accent-to) 64%, var(--theme-accent-purple));
+  --nav-icon-depth: color-mix(in srgb, var(--theme-accent-purple) 76%, #17162b);
+  --nav-icon-detail-top: color-mix(in srgb, var(--theme-accent-from) 46%, var(--theme-accent-to));
+  --nav-icon-detail: color-mix(in srgb, var(--theme-accent-purple) 65%, #1b2040);
+  --nav-icon-ink: color-mix(in srgb, var(--theme-accent-purple) 65%, #141b34);
+  --nav-icon-rim: rgba(255, 255, 255, 0.88);
+  --nav-icon-rim-low: rgba(255, 255, 255, 0.28);
+  --nav-icon-shine: rgba(255, 255, 255, 1);
+  --nav-icon-shine-low: rgba(255, 255, 255, 0.12);
+
   color: var(--theme-accent-purple);
+  transform: translateY(-1px) scale(1.035);
 }
 
 .app-tabbar-item.is-active .app-tabbar-icon::before {
@@ -1307,13 +1344,33 @@ main[data-surface="dark"]::before {
   transform: scale(1);
 }
 
-.app-tabbar-icon > svg { position: relative; z-index: 1; }
+.app-tabbar-icon > svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 28px;
+  height: 28px;
+  overflow: visible;
+  filter:
+    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.22))
+    drop-shadow(0 2px 1.5px rgba(12, 18, 40, 0.24));
+  transition: filter var(--dur-fast) var(--ease-out-quint), transform var(--dur-fast) var(--ease-out-quint);
+}
+
+.app-tabbar-item.is-active .app-tabbar-icon > svg {
+  filter:
+    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.28))
+    drop-shadow(0 2.5px 3px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent));
+}
+
 .app-tabbar-icon > span { z-index: 2; }
 
 .app-tabbar-label {
   max-width: 100%;
   color: var(--theme-text-muted);
-  font-weight: 600;
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   line-height: 1.1;
   transition: color var(--dur-fast) var(--ease-out-quint), font-weight var(--dur-fast) linear;
 }
@@ -1323,14 +1380,17 @@ main[data-surface="dark"]::before {
   font-weight: 750;
 }
 
-/* X-like input feedback: the destination does not jump or move the page. The
-   icon compresses immediately under the pointer and the full hit area gets a
-   quiet wash, then both release quickly. */
+/* Press response stays local to the icon; the dock and page never jump. */
 .app-tabbar-item:active {
   background: var(--fill-2);
 }
 .app-tabbar-item:active .app-tabbar-icon {
-  transform: scale(0.92);
+  transform: scale(0.94);
+}
+
+.app-tabbar-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--theme-accent-from) 72%, white);
+  outline-offset: -3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1338,7 +1398,48 @@ main[data-surface="dark"]::before {
     background: var(--fill-1);
   }
   .app-tabbar-item.is-active:hover {
-    background: color-mix(in srgb, var(--theme-accent-purple) 8%, transparent);
+    background:
+      radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 14%, transparent), transparent 78%),
+      color-mix(in srgb, var(--theme-accent-purple) 9%, var(--theme-nav-solid));
+  }
+}
+
+@media (max-width: 63.999rem) {
+  .app-tabbar-wrap {
+    display: flex;
+    justify-content: center;
+    padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
+  }
+
+  .app-tabbar {
+    width: min(100%, 42rem);
+    flex: none;
+    margin-inline: auto;
+    border: 1px solid var(--theme-glass-border);
+    border-radius: 1.4rem;
+    padding: 0.25rem 0.18rem 0.25rem;
+    background:
+      radial-gradient(125% 150% at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 8%, transparent), transparent 68%),
+      linear-gradient(180deg, color-mix(in srgb, var(--theme-glass-sheen) 42%, transparent), transparent 56%),
+      var(--theme-glass-chrome);
+    box-shadow:
+      var(--elev-3),
+      0 3px 12px -7px color-mix(in srgb, var(--theme-accent-purple) 34%, transparent),
+      inset 0 1px 0 color-mix(in srgb, white 28%, transparent);
+  }
+
+  .app-tabbar-row {
+    padding-inline: 0.12rem;
+    gap: 0.06rem;
+  }
+
+  .app-tabbar-item {
+    min-height: 56px;
+    padding: 0.2rem 0.05rem 0.12rem;
+    gap: 0.1rem;
+    border-radius: 0.95rem;
   }
 }
 
@@ -1353,26 +1454,62 @@ main[data-surface="dark"]::before {
   }
 }
 
-/* Narrow phones: the six labels are what overflow first, so they tighten
-   before anything structural gives. Icons and tap targets stay full size. */
+/* Tighten only the type and side gutters on the narrowest phones; icons and
+   vertical tap targets keep their full size. */
 @media (max-width: 23rem) {
-  .app-tabbar-row {
-    padding-inline: 0.15rem;
+  .app-tabbar-wrap {
+    padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+    padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
   }
+
+  .app-tabbar {
+    padding-inline: 0.1rem;
+    border-radius: 1.25rem;
+  }
+
+  .app-tabbar-row {
+    padding-inline: 0.06rem;
+    gap: 0;
+  }
+
   .app-tabbar-item {
-    font-size: 9px;
+    padding-inline: 0;
+  }
+
+  .app-tabbar-label {
+    font-size: 0.57rem;
+    letter-spacing: -0.025em;
   }
 }
 
-/* Reduced motion: the pill still appears, it just doesn't fade. */
-@media (prefers-reduced-motion: reduce) {
-  .app-tabbar-pill,
-  .app-tabbar-item,
-  .app-tabbar-icon {
-    transition: none;
+@media (max-width: 19rem) {
+  .app-tabbar-wrap {
+    padding-right: max(0.15rem, env(safe-area-inset-right, 0px));
+    padding-left: max(0.15rem, env(safe-area-inset-left, 0px));
   }
 
-  .app-tabbar-item:active .app-tabbar-icon { transform: none; }
+  .app-tabbar {
+    padding-inline: 0;
+  }
+
+  .app-tabbar-row {
+    padding-inline: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tabbar-item,
+  .app-tabbar-pill,
+  .app-tabbar-icon,
+  .app-tabbar-icon::before,
+  .app-tabbar-icon > svg,
+  .app-tabbar-label {
+    transition: none !important;
+  }
+
+  .app-tabbar-item:active .app-tabbar-icon {
+    transform: none;
+  }
 }
 
 /* --- Opaque surface ---------------------------------------------------- */
