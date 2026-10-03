@@ -8,7 +8,7 @@ import Logo from "./Logo";
 import { ButtonLink } from "./Button";
 import DownloadAndroidButton from "./DownloadAndroidButton";
 import { duration, ease } from "@/lib/motion";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { shouldShowPlatformChoice } from "@/lib/platformChoice";
 
@@ -26,10 +26,12 @@ const links = [
 
 export default function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const [condensed, setCondensed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const { scrollY } = useScroll();
   const reduced = useReducedMotion();
+  const isCurrentPage = (href: string) => !href.includes("#") && pathname === href;
 
   const handleStartWhispering = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -85,16 +87,25 @@ export default function Navbar() {
           <Logo compact showTagline={false} />
         </Link>
 
-        <nav className="hidden items-center gap-6 lg:flex lg:justify-self-center">
-          {links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="nav-link whitespace-nowrap text-[0.9375rem] font-semibold"
-            >
-              {link.label}
-            </Link>
-          ))}
+        <nav
+          aria-label="Main navigation"
+          className="hidden items-center gap-6 lg:flex lg:justify-self-center"
+        >
+          {links.map((link) => {
+            const current = isCurrentPage(link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={current ? "page" : undefined}
+                className={`nav-link whitespace-nowrap text-[0.9375rem] font-semibold${
+                  current ? " is-active" : ""
+                }`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
 
         {/* No store badge in the top bar: at narrow or zoomed widths it
@@ -131,13 +142,9 @@ export default function Navbar() {
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
             aria-expanded={menuOpen}
+            aria-controls="primary-mobile-menu"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-              className="nav-menu-btn grid h-9 w-9 place-items-center rounded-xl lg:hidden"
-            style={{
-              color: "var(--bridge-text)",
-              background: "var(--fill-2)",
-              border: "1px solid var(--hairline)",
-            }}
+            className="nav-menu-btn grid h-11 w-11 place-items-center rounded-xl lg:hidden"
           >
             {/* Crossfade the two glyphs rather than swapping them — an instant
                 swap at this size reads as a flicker. */}
@@ -161,23 +168,28 @@ export default function Navbar() {
         {menuOpen && (
           <motion.nav
             key="mobile-menu"
+            id="primary-mobile-menu"
+            aria-label="Mobile primary navigation"
             initial={{ opacity: 0, y: reduced ? 0 : -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : -8 }}
-            transition={{ duration: duration.fast, ease: ease.outQuint }}
-            className="glass-control mx-auto mt-2 max-w-7xl overflow-hidden rounded-2xl p-2 lg:hidden"
+            transition={{ duration: reduced ? 0 : duration.fast, ease: ease.outQuint }}
+            className="glass-control nav-mobile-menu mx-auto mt-2 max-w-7xl overflow-hidden rounded-2xl p-2 lg:hidden"
           >
-            {links.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMenuOpen(false)}
-                className="block rounded-xl px-4 py-3 text-[0.9375rem] font-semibold"
-                style={{ color: "var(--bridge-text)" }}
-              >
-                {link.label}
-              </Link>
-            ))}
+            {links.map((link) => {
+              const current = isCurrentPage(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMenuOpen(false)}
+                  aria-current={current ? "page" : undefined}
+                  className={`nav-mobile-link${current ? " is-active" : ""}`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
             <Link
               href="/login"
               onClick={() => setMenuOpen(false)}

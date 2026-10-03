@@ -942,7 +942,7 @@ export default function InboxPage() {
           and at lg the same shell opens up into the two-pane workspace — the
           rail capped at a comfortable reading width, the preview pane taking
           the rest of the viewport (see `.inbox-pane` in globals.css). */}
-      <div className="inbox-shell mx-auto w-full max-w-2xl px-4 py-6 pb-24 sm:px-6 lg:max-w-[1600px]">
+      <div className="inbox-shell mx-auto w-full max-w-2xl px-4 py-6 pb-32 sm:px-6 lg:max-w-[1600px]">
         <BackButton className="inbox-back mb-2" />
 
         {/* Heading: a real SVG mark in an accent well — the emoji this

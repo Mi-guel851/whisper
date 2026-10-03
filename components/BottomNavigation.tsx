@@ -94,15 +94,15 @@ export default function BottomNavigation() {
                 href={item.href}
                 prefetch
                 aria-current={active ? "page" : undefined}
+                aria-label={badge > 0 ? `${item.label}, ${badge} unread` : item.label}
                 className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]${
                   active ? " is-active" : ""
                 }`}
               >
                 <span
                   className="app-tabbar-icon relative flex h-6 w-6 items-center justify-center"
-                  style={{ color: active ? "var(--theme-accent-purple)" : "var(--theme-text-muted)" }}
                 >
-                  <Icon size={18} strokeWidth={active ? 2.4 : 2} aria-hidden />
+                  <Icon size={18} strokeWidth={active ? 2.35 : 1.9} aria-hidden="true" />
 
                   {item.presenceDot && badges.friendOnline && (
                     <span
@@ -116,16 +116,13 @@ export default function BottomNavigation() {
                   {item.dot && <span className="app-tabbar-dot" aria-hidden />}
 
                   {!item.dot && badge > 0 && (
-                    <span className="app-tabbar-count">
+                    <span className="app-tabbar-count" aria-hidden="true">
                       {badge > 9 ? "9+" : badge}
                     </span>
                   )}
                 </span>
 
-                <span
-                  className="app-tabbar-label truncate"
-                  style={{ color: active ? "var(--theme-accent-purple)" : "var(--theme-text-muted)" }}
-                >
+                <span className="app-tabbar-label truncate">
                   {item.label}
                 </span>
 

@@ -547,7 +547,7 @@ export default function PublicProfile() {
 
   return (
     <main
-      className="relative min-h-dvh overflow-x-clip pb-10"
+      className={`relative min-h-dvh overflow-x-clip ${myId ? "pb-28" : "pb-10"}`}
       style={{ color: "var(--theme-text)" }}
     >
       {/* Behind everything, as before: the drifting emoji and the word wall. */}
