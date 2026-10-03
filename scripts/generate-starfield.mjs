@@ -4,7 +4,14 @@
  * Generates the seamless star tiles consumed by `app/starfield.css` as
  * `url("data:image/svg+xml,...")` values on `--starfield-{far,mid,near}`.
  *
- * Design constraints (from the theme-background spec):
+ * Visual direction (from the product reference):
+ *  - A dense glitter field of tiny white dots, brightest/densest toward the
+ *    top and thinning toward the bottom. The top→bottom fade is applied as a
+ *    CSS mask on the whole layer (see starfield.css), NOT baked into tiles —
+ *    a baked gradient would seam every tile height, while a viewport mask
+ *    stays perfectly smooth and keeps every tile seamless.
+ *  - Many 4-point sparkle stars with long thin cross flares, in three sizes.
+ *    A few large haloed ones, more medium, most small.
  *  - Natural randomness: a seeded PRNG (mulberry32) so every build emits the
  *    exact same sky — reviewable, diffable, and identical for both themes.
  *  - ONE distribution, TWO inks: dark theme gets white stars, light theme gets
@@ -13,8 +20,6 @@
  *  - No visible tiling: three layers at mutually-prime-ish tile sizes
  *    (1180×760, 941×641, 1433×901). A repeat only becomes visible where ALL
  *    three layers align, which is effectively never on a real viewport.
- *  - Mostly negative space: the far layer is dense-but-tiny, the near layer is
- *    sparse; glow/sparkle stars are rare by construction (counts below).
  *
  * Usage: `node scripts/generate-starfield.mjs` — rewrites
  * `app/starfield-tiles.css`. No dependencies.
@@ -52,14 +57,16 @@ const INK = { dark: "#ffffff", light: "#1f2440" };
  * crisp (1 unit == 1px, no scaling blur).
  */
 const LAYERS = {
-  far: { w: 1180, h: 760, seed: 1337, count: 150, minR: 0.5, maxR: 1.1, minO: 0.22, maxO: 0.66 },
-  mid: { w: 941, h: 641, seed: 7217, count: 70, minR: 0.8, maxR: 1.7, minO: 0.32, maxO: 0.85 },
-  near: { w: 1433, h: 901, seed: 9021, count: 24, minR: 1.3, maxR: 2.3, minO: 0.55, maxO: 1 },
+  far: { w: 1180, h: 760, seed: 1337, count: 420, minR: 0.5, maxR: 1.1, minO: 0.2, maxO: 0.62 },
+  mid: { w: 941, h: 641, seed: 7217, count: 170, minR: 0.8, maxR: 1.7, minO: 0.3, maxO: 0.82 },
+  near: { w: 1433, h: 901, seed: 9021, count: 40, minR: 1.3, maxR: 2.3, minO: 0.55, maxO: 1 },
 };
 
-/* Rare dressing on the near layer only: soft glowing stars + true sparkles. */
-const NEAR_GLOWS = 5;
-const NEAR_SPARKLES = 2;
+/* Near-layer dressing: soft glowing stars + flared sparkles in three sizes.
+   Counts are per tile (≈ one desktop viewport); a phone viewport shows
+   roughly a third of a tile. */
+const NEAR_GLOWS = 8;
+const NEAR_SPARKLES = { large: 4, medium: 8, small: 12 };
 
 /** Four-point sparkle path centred on (cx, cy) with radius s. */
 function sparklePath(cx, cy, s) {
@@ -112,14 +119,38 @@ function buildTile(layerName, ink) {
       parts.push(`<circle cx='${cx}' cy='${cy}' r='${halo}' fill='url(#g)'/>`);
       parts.push(`<circle cx='${cx}' cy='${cy}' r='${core}' fill='${ink}'/>`);
     }
-    for (let i = 0; i < NEAR_SPARKLES; i++) {
-      const cx = r1(30 + rand() * (L.w - 60));
-      const cy = r1(30 + rand() * (L.h - 60));
-      const s = r1(6 + rand() * 4);
-      parts.push(
-        `<path d='${sparklePath(cx, cy, s)}' fill='${ink}' fill-opacity='.9'/>`
-      );
-      parts.push(`<circle cx='${cx}' cy='${cy}' r='1.5' fill='${ink}'/>`);
+
+    /* Flared sparkles, like the reference: a 4-point star with long thin
+       cross flares. Large ones also sit in a soft halo. Each tier keeps its
+       flares inside the tile (inset > flare length) so no half-flare dangles
+       at a seam. */
+    const tiers = [
+      { n: NEAR_SPARKLES.large, sMin: 10, sMax: 15, flare: 2.8, halo: true, inset: 50 },
+      { n: NEAR_SPARKLES.medium, sMin: 6, sMax: 9, flare: 2.6, halo: false, inset: 32 },
+      { n: NEAR_SPARKLES.small, sMin: 3.5, sMax: 5.5, flare: 2.2, halo: false, inset: 20 },
+    ];
+    for (const tier of tiers) {
+      for (let i = 0; i < tier.n; i++) {
+        const cx = r1(tier.inset + rand() * (L.w - tier.inset * 2));
+        const cy = r1(tier.inset + rand() * (L.h - tier.inset * 2));
+        const s = r1(tier.sMin + rand() * (tier.sMax - tier.sMin));
+        const f = r1(s * tier.flare);
+        if (tier.halo) {
+          parts.push(`<circle cx='${cx}' cy='${cy}' r='${r1(s * 1.7)}' fill='url(#g)'/>`);
+        }
+        parts.push(
+          `<line x1='${r1(cx - f)}' y1='${cy}' x2='${r1(cx + f)}' y2='${cy}' ` +
+            `stroke='${ink}' stroke-width='0.9' stroke-opacity='.7'/>`
+        );
+        parts.push(
+          `<line x1='${cx}' y1='${r1(cy - f)}' x2='${cx}' y2='${r1(cy + f)}' ` +
+            `stroke='${ink}' stroke-width='0.9' stroke-opacity='.7'/>`
+        );
+        parts.push(
+          `<path d='${sparklePath(cx, cy, s)}' fill='${ink}' fill-opacity='.95'/>`
+        );
+        parts.push(`<circle cx='${cx}' cy='${cy}' r='1.6' fill='${ink}'/>`);
+      }
     }
   }
 
