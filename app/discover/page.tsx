@@ -758,7 +758,7 @@ function HeroTileCard({ tile, onlineCount }: { tile: HeroTile; onlineCount: numb
           className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5"
           style={{
             background:
-              "linear-gradient(to top, rgba(10, 6, 24, 0.42), rgba(10, 6, 24, 0.13) 46%, transparent)",
+              "linear-gradient(to top, rgba(10, 6, 24, 0.5), rgba(10, 6, 24, 0.16) 46%, transparent)",
           }}
         />
         <div
@@ -786,7 +786,7 @@ function HeroTileCard({ tile, onlineCount }: { tile: HeroTile; onlineCount: numb
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide"
               style={{
-                background: "rgba(12, 8, 24, 0.38)",
+                background: "rgba(12, 8, 24, 0.5)",
                 border: "1px solid rgba(255, 255, 255, 0.22)",
                 color: "#ffffff",
                 backdropFilter: "blur(6px)",
