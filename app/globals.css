@@ -11723,3 +11723,11 @@ body { scroll-behavior: smooth; }
     transform: none !important;
   }
 }
+/* Keep inactive destinations visibly painted: restrained color and ambient
+   reflection make the dock feel alive before a tab is selected. */
+.app-tabbar-icon.bottom-nav-glyph--home > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.22)) drop-shadow(0 2px 3px rgba(105,70,210,.22)); }
+.app-tabbar-icon.bottom-nav-glyph--discover > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.22)) drop-shadow(0 2px 3px rgba(25,150,210,.22)); }
+.app-tabbar-icon.bottom-nav-glyph--inbox > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.22)) drop-shadow(0 2px 3px rgba(160,70,200,.22)); }
+.app-tabbar-icon.bottom-nav-glyph--whispers > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.22)) drop-shadow(0 2px 3px rgba(100,60,200,.24)); }
+.app-tabbar-icon.bottom-nav-glyph--profile > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.22)) drop-shadow(0 2px 3px rgba(60,110,205,.22)); }
+.app-tabbar-icon.bottom-nav-glyph--coins > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.24)) drop-shadow(0 2px 3px rgba(210,140,20,.25)); }
