@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Share2, Link2 } from "lucide-react";
+import { Check, Copy, Share2, Link2, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { copyText } from "@/lib/clipboard";
 import { useToast } from "@/components/ToastProvider";
@@ -92,6 +92,11 @@ export default function LinkCard({ username }: { username?: string } = {}) {
     <EdgeLitCard radius="3xl" intensity={0.45} speed={15} innerClassName="p-6">
       <SectionLoadingBar loading={loading} />
 
+      {/* Decorative glossy orb, dashboard presentation only (aria-hidden). */}
+      <span className="linkcard-orb" aria-hidden>
+        <Sparkles size={19} />
+      </span>
+
       <div>
         <div className="eyebrow flex items-center gap-2 text-cyan-400">
           <Link2 size={14} />
@@ -103,10 +108,9 @@ export default function LinkCard({ username }: { username?: string } = {}) {
         </h2>
 
         <div
-          className="mt-5 flex items-center gap-2 rounded-2xl px-4 py-3"
-          style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)" }}
+          className="linkcard-url mt-5 flex items-center gap-2 rounded-2xl px-4 py-3"
         >
-          <Link2 size={16} className="shrink-0 text-gray-300" />
+          <Link2 size={16} className="linkcard-url-icon shrink-0 text-gray-300" />
           <span className="truncate text-sm text-gray-200">
             {displayPath || "Generating link..."}
           </span>

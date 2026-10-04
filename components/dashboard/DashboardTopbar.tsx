@@ -88,8 +88,13 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
             destination one tap away. */}
         <NotificationBell />
         <Link href="/profile" className="dashboard-top-profile" aria-label="Open your profile">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={profile.avatar_url || generatedAvatarUrl(profile.id)} alt="" />
+          {/* Circular frame between the gradient ring and the photo: fixed
+              square, clips its child, so the image can never escape the ring
+              or dictate the container's size. */}
+          <span className="dashboard-top-avatar">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={profile.avatar_url || generatedAvatarUrl(profile.id)} alt="" />
+          </span>
         </Link>
       </div>
     </header>

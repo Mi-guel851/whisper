@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Whisper dashboard — premium visual review</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      background: linear-gradient(180deg, #14102a, #0b0918);
+      color: #ede9fe;
+      font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .6rem 1.2rem;
+      padding: .8rem 1.1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, .08);
+    }
+    header h1 { margin: 0 auto 0 0; font-size: .95rem; letter-spacing: -.01em; }
+    header h1 small { display: block; color: #9d93c4; font-size: .68rem; font-weight: 500; }
+    .group { display: flex; gap: .3rem; padding: .25rem; border: 1px solid rgba(255,255,255,.1); border-radius: 999px; background: rgba(255,255,255,.05); }
+    .group button {
+      min-height: 2rem; padding: 0 .8rem; border: 0; border-radius: 999px;
+      background: transparent; color: #c9c1e8; font: inherit; font-weight: 650; cursor: pointer;
+    }
+    .group button[aria-pressed="true"] {
+      background: linear-gradient(100deg, #2f7cf6, #7c3aed 55%, #c026d3);
+      color: #fff; box-shadow: 0 6px 16px -8px rgba(124, 58, 237, .8);
+    }
+    main { display: grid; place-items: start center; padding: 1.1rem; overflow: auto; }
+    iframe {
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 1.4rem;
+      background: #fff;
+      box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8);
+      height: min(calc(100dvh - 7.5rem), 900px);
+      transition: width .25s cubic-bezier(.22, 1, .36, 1);
+    }
+    p.note { max-width: 62rem; margin: .2rem auto 1.2rem; color: #9d93c4; font-size: .72rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Whisper dashboard — premium visual review
+      <small>static mirror of the real markup, wired to the app's compiled stylesheet</small>
+    </h1>
+    <div class="group" role="group" aria-label="Viewport width">
+      <button type="button" data-w="430" aria-pressed="true">Phone</button>
+      <button type="button" data-w="820" aria-pressed="false">Tablet</button>
+      <button type="button" data-w="1280" aria-pressed="false">Desktop</button>
+    </div>
+    <div class="group" role="group" aria-label="Theme">
+      <button type="button" data-theme="light" aria-pressed="true">Light</button>
+      <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
+    </div>
+  </header>
+  <main>
+    <iframe id="frame" title="Whisper dashboard preview" src="/design/dashboard-preview-shell.html?theme=light" style="width:430px"></iframe>
+  </main>
+  <p class="note">Design review only — the live dashboard keeps its real data, sessions and behaviour at /dashboard.</p>
+  <script>
+    var frame = document.getElementById("frame");
+    var width = 430, theme = "light";
+    function apply() { frame.style.width = width + "px"; frame.src = "/design/dashboard-preview-shell.html?theme=" + theme; }
+    document.querySelectorAll("[data-w]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        width = Number(b.dataset.w);
+        b.parentElement.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        apply();
+      });
+    });
+    document.querySelectorAll("[data-theme]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        theme = b.dataset.theme;
+        b.parentElement.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+        apply();
+      });
+    });
+  </script>
+</body>
+</html>
