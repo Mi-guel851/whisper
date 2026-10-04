@@ -948,17 +948,8 @@ export default function InboxPage() {
         {/* Heading: a real SVG mark in an accent well — the emoji this
             replaced was the last icon on the page that wasn't an icon. */}
         <div className="inbox-page-heading mb-5 mt-4 flex items-center gap-3">
-          <span
-            className="grid h-11 w-11 flex-none place-items-center rounded-2xl"
-            style={{
-              background: "color-mix(in srgb, var(--theme-accent-purple) 13%, transparent)",
-              border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 24%, transparent)",
-              color: "var(--theme-accent-purple)",
-              boxShadow: "inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 50%, transparent)",
-            }}
-            aria-hidden
-          >
-            <MessagesSquare size={20} strokeWidth={2.1} />
+          <span className="inbox-heading-icon" aria-hidden>
+            <MessagesSquare size={22} strokeWidth={2.1} />
           </span>
           <div className="min-w-0">
             <h1 className="page-title mb-0.5">Chats</h1>
@@ -969,34 +960,27 @@ export default function InboxPage() {
         <div className="inbox-workspace lg:grid lg:grid-cols-[minmax(340px,27rem)_minmax(0,1fr)]">
           <section className="inbox-list-pane min-w-0">
             <div className="inbox-list-controls">
-        {/* Search — WhatsApp keeps it pinned above the list. The field is a
-            subtle liquid-glass well now: one material with the rest of the
-            app instead of a dark-only white wash (the old `bg-white/[0.06]`
-            compiled to a class the theme bridge never matched, so it stayed
-            literal white-on-white in the light theme). */}
-        <div className="glass-subtle mb-5 flex items-center gap-2 rounded-2xl px-3.5 py-2.5">
-          <Search size={16} className="shrink-0" style={{ color: "var(--theme-text-muted)" }} aria-hidden />
+        {/* Search stays connected to the existing query/filter state. The
+            larger glass touch target and focus ring are presentation only. */}
+        <div className="inbox-search mb-5" role="search">
+          <Search size={19} className="inbox-search-icon" aria-hidden />
           <input
+            type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search chats..."
             aria-label="Search chats"
-            className="inbox-search-input min-w-0 flex-1 bg-transparent text-sm outline-none"
-            style={{ color: "var(--theme-text)" }}
+            autoComplete="off"
+            className="inbox-search-input"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              /* Token colour + an opacity step for hover: the old
-                 `hover:text-gray-300` compiled to a variant class the theme
-                 bridge never rewrote, so hovering pushed a literal light
-                 grey onto the light theme's light field. */
-              className="shrink-0 opacity-70 transition-opacity hover:opacity-100"
-              style={{ color: "var(--theme-text-muted)" }}
+              className="inbox-search-clear"
               aria-label="Clear search"
             >
-              <X size={15} />
+              <X size={17} />
             </button>
           )}
         </div>
@@ -1032,11 +1016,9 @@ export default function InboxPage() {
             />
           </GlassPanel>
         ) : (
-          /* No panel, no dividers — WhatsApp's list. `-mx-4 sm:-mx-6` cancels
-             the page container's padding so a row's press fill runs edge to
-             edge; each row adds the same padding back inside, so the text still
-             lines up with the heading. See `.chat-row` in globals.css. */
-          <ul className="-mx-4 sm:-mx-6">
+          /* A small, deliberate gap gives each glass conversation row its own
+             tap/hover surface while leaving all row behavior in ChatRow. */
+          <ul className="inbox-conversation-list">
             {filtered.map((c) => {
               const unread = isUnread(c);
               const unreadCount = unreadCounts[c.id] || 0;
