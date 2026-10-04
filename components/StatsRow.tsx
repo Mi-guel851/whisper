@@ -291,6 +291,7 @@ export default function StatsRow({
     >
       <StatTile
         icon={<MessageSquare size={13} />}
+        tone="violet"
         label="Whispers"
         value={stats.totalMessages}
         delta={stats.messagesThisWeek}
@@ -301,6 +302,7 @@ export default function StatsRow({
       />
       <StatTile
         icon={<Eye size={13} />}
+        tone="blue"
         label="Link Views"
         value={stats.totalViews}
         delta={stats.viewsToday}
@@ -315,6 +317,7 @@ export default function StatsRow({
           would be two different clocks in one tile. */}
       <StatTile
         icon={<BarChart3 size={13} />}
+        tone="pink"
         label="Post Views"
         value={stats.postViews}
         abbreviate
@@ -330,6 +333,7 @@ export default function StatsRow({
 
 function StatTile({
   icon,
+  tone,
   label,
   value,
   delta,
@@ -340,6 +344,8 @@ function StatTile({
   compact = false,
 }: {
   icon: React.ReactNode;
+  /** Colour family of the dimensional icon chip (dashboard presentation). */
+  tone?: "violet" | "blue" | "pink";
   label: string;
   value: number;
   delta: number;
@@ -359,7 +365,12 @@ function StatTile({
         innerClassName={compact ? "h-full p-3.5" : "h-full p-5"}
       >
         <div className="flex items-center gap-1.5 eyebrow">
-          {icon}
+          {/* The chip wrapper is inert outside the dashboard (an inline-flex
+              span); the dashboard's premium pass gives it the dimensional,
+              colour-matched tile treatment. */}
+          <span className="stat-icon-chip" data-tone={tone}>
+            {icon}
+          </span>
           {label}
         </div>
 

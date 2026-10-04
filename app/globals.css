@@ -8976,6 +8976,7 @@ html.is-native-app [data-download-app] {
 @media (prefers-reduced-motion: reduce) {
   .dashboard-feed-skeleton::after { animation:none; }
   .dashboard-feed-card,.dashboard-side-link { transition:none; }
+  .dashboard-shell .dashboard-center-column > * { animation:none; }
 }
 
 /* Calm dashboard: content first, with secondary tools progressively disclosed. */
@@ -9103,6 +9104,412 @@ html.is-native-app [data-download-app] {
   .dashboard-person-row strong { font-size:.8rem; }
   .dashboard-person-row small,.dashboard-people-footer { font-size:.7rem; }
   .dashboard-person-row > button { width:44px; height:44px; }
+}
+
+/* ===========================================================================
+   Dashboard — premium lavender pass (visual reference, 2026-10-04)
+   ---------------------------------------------------------------------------
+   Presentation only. Every rule below re-skins a surface, control or glyph
+   that already exists on the dashboard; no behaviour, data or navigation is
+   touched. The pass resolves through its own token pair so the light theme
+   can wear the reference's lavender frosted-glass look while the dark theme
+   keeps the identical shapes in deep indigo.
+
+   Glass without blur: the dashboard canvas is a flat aurora gradient, so a
+   translucent white fill reads exactly like frosted glass over it — without
+   paying a backdrop-filter per card on mid-range phones. The topbar is the
+   one surface content actually scrolls under, so it keeps the real blur.
+   =========================================================================== */
+
+:root {
+  --dash-canvas-a: #0a0816;
+  --dash-canvas-b: #0d0a1e;
+  --dash-canvas-c: #110b26;
+  --dash-glow-violet: rgba(139, 92, 246, 0.20);
+  --dash-glow-pink:   rgba(236, 72, 153, 0.15);
+  --dash-glow-blue:   rgba(34, 211, 238, 0.11);
+  --dash-ink: #ffffff;
+  --dash-card: color-mix(in srgb, var(--theme-card) 94%, transparent);
+  --dash-card-border: color-mix(in srgb, var(--theme-accent-purple) 18%, var(--hairline));
+  --dash-card-shadow: var(--elev-2);
+  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --dash-frost: rgba(255, 255, 255, 0.06);
+  --dash-frost-strong: rgba(255, 255, 255, 0.1);
+  --dash-frost-border: rgba(255, 255, 255, 0.1);
+  /* Chrome stays dense on purpose: this bar was deliberately de-frosted once
+     because a thin translucent topbar smears the feed sliding under it. The
+     premium pass keeps the blur but at near-solid density, so the frost reads
+     at the edges without ever leaving moving text legible underneath. */
+  --dash-chrome: color-mix(in srgb, var(--theme-bg) 88%, transparent);
+  /* Last stop stays off the retired campaign ramp (see the landing brand
+     gradient guard) — fuchsia-600 reads the same on the dark canvas. */
+  --dash-cta: linear-gradient(100deg, #22d3ee, #3b82f6 36%, #8b5cf6 70%, #c026d3);
+  --dash-cta-shadow: 0 10px 26px -10px color-mix(in srgb, var(--theme-accent-purple) 62%, transparent);
+  --dash-orb-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="light"] {
+  --dash-canvas-a: #f5f1fe;
+  --dash-canvas-b: #ede8fb;
+  --dash-canvas-c: #f8eef9;
+  --dash-glow-violet: rgba(139, 92, 246, 0.20);
+  --dash-glow-pink:   rgba(244, 114, 182, 0.24);
+  --dash-glow-blue:   rgba(56, 189, 248, 0.20);
+  --dash-ink: #221c4e;
+  --dash-card: rgba(255, 255, 255, 0.62);
+  --dash-card-border: rgba(255, 255, 255, 0.85);
+  --dash-card-shadow:
+    0 12px 32px -14px rgba(76, 51, 153, 0.22),
+    0 2px 8px -2px rgba(76, 51, 153, 0.08);
+  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --dash-frost: rgba(255, 255, 255, 0.7);
+  --dash-frost-strong: rgba(255, 255, 255, 0.86);
+  --dash-frost-border: rgba(255, 255, 255, 0.9);
+  --dash-chrome: rgba(248, 245, 255, 0.88);
+  --dash-cta: linear-gradient(100deg, #2f7cf6, #7c3aed 54%, #c026d3);
+  --dash-cta-shadow: 0 12px 26px -10px rgba(124, 58, 237, 0.5);
+  --dash-orb-shadow: 0 6px 14px -6px rgba(76, 51, 153, 0.35);
+}
+
+/* --- Canvas: one soft lavender aurora under the whole shell ------------- */
+.dashboard-shell {
+  background:
+    radial-gradient(52rem 30rem at 88% -8%, var(--dash-glow-pink), transparent 70%),
+    radial-gradient(46rem 28rem at -8% 10%, var(--dash-glow-violet), transparent 72%),
+    radial-gradient(42rem 26rem at 55% 112%, var(--dash-glow-blue), transparent 72%),
+    linear-gradient(180deg, var(--dash-canvas-a), var(--dash-canvas-b) 52%, var(--dash-canvas-c));
+}
+
+/* --- Topbar: frosted chrome with floating glass orbs -------------------- */
+.dashboard-shell .dashboard-topbar {
+  border-bottom: 1px solid var(--dash-frost-border);
+  background: var(--dash-chrome);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.dashboard-shell .dashboard-global-search {
+  border-color: var(--dash-frost-border);
+  background: var(--dash-frost);
+  box-shadow: var(--dash-card-rim);
+}
+.dashboard-shell .dashboard-global-search:focus-within {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 45%, transparent);
+  background: var(--dash-frost-strong);
+}
+.dashboard-shell .dashboard-global-search kbd { display: none; }
+.dashboard-shell .dashboard-top-action {
+  border: 1px solid var(--dash-frost-border);
+  border-radius: 50%;
+  background: var(--dash-frost);
+  color: var(--theme-accent-purple);
+  box-shadow: var(--dash-orb-shadow), var(--dash-card-rim);
+  transition:
+    transform var(--dur-fast) var(--ease-out-quint),
+    background-color var(--dur-fast) var(--ease-out-quint),
+    color var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-fast) var(--ease-out-quint);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-shell .dashboard-top-action:hover {
+    transform: translateY(-1px);
+    background: var(--dash-frost-strong);
+    color: var(--theme-hover-purple);
+    box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--theme-accent-purple) 45%, transparent), var(--dash-card-rim);
+  }
+}
+/* Avatar wears the brand ramp as a ring instead of a flat outline. */
+.dashboard-shell .dashboard-top-profile {
+  padding: 0.17rem;
+  outline: none;
+  background: conic-gradient(from 210deg, #22d3ee, #8b5cf6 42%, #ec4899 74%, #22d3ee);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent);
+}
+.dashboard-shell .dashboard-top-profile img {
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--dash-canvas-a);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-shell .dashboard-top-profile:hover {
+    box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--theme-accent-pink) 55%, transparent);
+  }
+}
+
+/* --- Welcome / hero card ------------------------------------------------- */
+.dashboard-shell .dashboard-welcome-card {
+  gap: 1rem;
+  padding: 1.35rem 1.5rem 1.4rem;
+  border-radius: 1.6rem;
+  border: 1px solid var(--dash-card-border);
+  background:
+    radial-gradient(26rem 15rem at 100% 0%, var(--dash-glow-pink), transparent 62%),
+    radial-gradient(22rem 14rem at 0% 100%, var(--dash-glow-blue), transparent 60%),
+    linear-gradient(155deg, var(--dash-frost-strong), var(--dash-card));
+  box-shadow: var(--dash-card-shadow), var(--dash-card-rim);
+}
+.dashboard-shell .dashboard-welcome-eyebrow {
+  color: var(--theme-accent-purple);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+}
+.dashboard-shell .dashboard-welcome-copy h1 {
+  color: var(--dash-ink);
+  font-size: clamp(1.7rem, 3vw, 2.35rem);
+  font-weight: 850;
+}
+.dashboard-shell .dashboard-welcome-copy p { font-size: 0.85rem; }
+/* Streak chip becomes a floating frosted pill, as in the reference. */
+.dashboard-shell .dashboard-welcome-streak button {
+  padding-inline: 0.85rem;
+  border: 1px solid var(--dash-frost-border);
+  border-radius: var(--radius-full);
+  background: var(--dash-frost-strong);
+  color: var(--dash-ink);
+  box-shadow: var(--dash-orb-shadow), var(--dash-card-rim);
+}
+/* The vivid brand ramp, undimmed, in a full pill — the reference CTA. */
+.dashboard-shell .dashboard-hero-actions .premium-button-primary,
+.dashboard-shell #whisper-link .premium-button-primary {
+  background: var(--dash-cta);
+  background-image: var(--dash-cta);
+  border-radius: var(--radius-full);
+  box-shadow: var(--dash-cta-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.dashboard-shell .dashboard-hero-share-link {
+  padding-inline: 0.9rem;
+  border-radius: var(--radius-full);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-shell .dashboard-hero-share-link:hover { background: var(--dash-frost); }
+}
+
+/* --- Section headings ---------------------------------------------------- */
+.dashboard-shell .dashboard-section-heading h2 {
+  color: var(--dash-ink);
+  font-size: 1.18rem;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+.dashboard-shell .dashboard-refresh-button {
+  border: 1px solid var(--dash-frost-border);
+  border-radius: 50%;
+  background: var(--dash-frost);
+  color: var(--theme-accent-purple);
+  box-shadow: var(--dash-orb-shadow), var(--dash-card-rim);
+}
+.dashboard-shell .dashboard-view-all {
+  border: 0;
+  background: transparent;
+  color: var(--theme-accent-purple);
+  font-weight: 800;
+}
+
+/* --- Stat tiles: dimensional icon chips on frosted cards ----------------- */
+/* Inert outside the dashboard: a plain inline wrapper. */
+.stat-icon-chip { display: inline-flex; }
+.dashboard-shell .stat-icon-chip {
+  display: grid;
+  width: 2.55rem;
+  height: 2.55rem;
+  place-items: center;
+  border-radius: 0.95rem;
+  color: #ffffff;
+  background:
+    radial-gradient(120% 90% at 30% 12%, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(150deg, var(--chip-a), var(--chip-b));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -2px 4px rgba(12, 8, 40, 0.18),
+    0 8px 16px -8px var(--chip-glow);
+  /* Default family, so a chip without a tone still reads intentional. */
+  --chip-a: #a78bfa;
+  --chip-b: #7c3aed;
+  --chip-glow: rgba(124, 58, 237, 0.55);
+}
+.dashboard-shell .stat-icon-chip[data-tone="blue"] {
+  --chip-a: #7dd3fc;
+  --chip-b: #2563eb;
+  --chip-glow: rgba(37, 99, 235, 0.5);
+}
+.dashboard-shell .stat-icon-chip[data-tone="pink"] {
+  --chip-a: #f9a8d4;
+  --chip-b: #db2777;
+  --chip-glow: rgba(219, 39, 119, 0.5);
+}
+.dashboard-shell .stat-icon-chip svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  filter: drop-shadow(0 1px 1px rgba(12, 8, 40, 0.3));
+}
+/* Chip on its own row, label under it — the reference's tile hierarchy. */
+.dashboard-shell .stats-row-grid .eyebrow {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  letter-spacing: 0.08em;
+}
+.dashboard-shell .stats-row-grid .edge-lit-inner {
+  background:
+    radial-gradient(14rem 9rem at 100% 0%, var(--tile-tint, transparent), transparent 62%),
+    var(--dash-card);
+  box-shadow: var(--dash-card-rim), inset 0 0 0 1px var(--dash-card-border);
+}
+.dashboard-shell .stats-row-grid > *:nth-child(1) { --tile-tint: rgba(167, 139, 250, 0.20); }
+.dashboard-shell .stats-row-grid > *:nth-child(2) { --tile-tint: rgba(125, 211, 252, 0.20); }
+.dashboard-shell .stats-row-grid > *:nth-child(3) { --tile-tint: rgba(249, 168, 212, 0.22); }
+.dashboard-shell .dashboard-overview .stat-value {
+  color: var(--dash-ink);
+  font-size: 1.85rem;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
+/* --- Whisper link card ---------------------------------------------------- */
+.linkcard-url { background: var(--fill-1); border: 1px solid var(--hairline); }
+.linkcard-orb { display: none; }
+.dashboard-shell #whisper-link .edge-lit-inner {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(20rem 12rem at 100% 0%, rgba(167, 139, 250, 0.20), transparent 62%),
+    radial-gradient(16rem 10rem at 0% 100%, rgba(125, 211, 252, 0.16), transparent 60%),
+    var(--dash-card);
+  box-shadow: var(--dash-card-rim), inset 0 0 0 1px var(--dash-card-border);
+}
+.dashboard-shell .linkcard-orb {
+  position: absolute;
+  top: 1.05rem;
+  right: 1.05rem;
+  z-index: 1;
+  display: grid;
+  width: 3.3rem;
+  height: 3.3rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 40%),
+    linear-gradient(150deg, #a855f7, #6d28d9 70%);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.45),
+    0 12px 24px -10px rgba(109, 40, 217, 0.65);
+}
+.dashboard-shell #whisper-link .eyebrow { color: var(--theme-accent-purple); letter-spacing: 0.14em; }
+.dashboard-shell #whisper-link .section-title {
+  color: var(--dash-ink);
+  font-size: 1.25rem;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+.dashboard-shell .linkcard-url {
+  border: 1px solid var(--dash-frost-border);
+  border-radius: var(--radius-full);
+  background: var(--dash-frost);
+  box-shadow: inset 0 1px 2px rgba(76, 51, 153, 0.08);
+}
+.dashboard-shell #whisper-link .premium-button {
+  min-height: 2.9rem;
+  border-radius: var(--radius-full);
+}
+.dashboard-shell #whisper-link .premium-button-secondary {
+  border-color: var(--dash-frost-border);
+  background: var(--dash-frost-strong);
+  color: var(--theme-accent-purple);
+  box-shadow: var(--dash-orb-shadow), var(--dash-card-rim);
+}
+
+/* --- Public whispers: segmented pill tabs, frosted post cards ------------- */
+.dashboard-shell .dashboard-feed-tabs {
+  border: 1px solid var(--dash-frost-border);
+  border-radius: var(--radius-full);
+  background: var(--dash-frost);
+  box-shadow: var(--dash-card-rim);
+}
+.dashboard-shell .dashboard-feed-tabs button {
+  min-height: 2.4rem;
+  border-radius: var(--radius-full);
+}
+.dashboard-shell .dashboard-feed-tabs button.is-active {
+  background: var(--dash-cta);
+  color: #ffffff;
+  box-shadow: var(--dash-cta-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.dashboard-shell .dashboard-feed-card {
+  border: 1px solid var(--dash-card-border);
+  border-radius: 1.35rem;
+  background: var(--dash-card);
+  box-shadow: var(--dash-card-shadow), var(--dash-card-rim);
+}
+.dashboard-shell .dashboard-feed-actions button,
+.dashboard-shell .dashboard-feed-actions a,
+.dashboard-shell .dashboard-feed-metric { border-radius: var(--radius-full); }
+.dashboard-shell .dashboard-feed-actions button:hover,
+.dashboard-shell .dashboard-feed-actions a:hover { background: var(--dash-frost); }
+.dashboard-shell .dashboard-feed-actions button.is-liked {
+  background: color-mix(in srgb, var(--theme-accent-pink) 12%, transparent);
+}
+.dashboard-shell .dashboard-feed-empty {
+  border: 1px dashed var(--dash-frost-border);
+  border-radius: 1.35rem;
+  background: var(--dash-frost);
+}
+.dashboard-shell .dashboard-topic-pill {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 26%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-purple) 10%, transparent);
+}
+
+/* --- Disclosure panels, right rail, sidebar: same frosted family ---------- */
+.dashboard-shell .dashboard-details {
+  border: 1px solid var(--dash-card-border);
+  border-radius: 1.35rem;
+  background: var(--dash-card);
+  box-shadow: var(--dash-card-shadow), var(--dash-card-rim);
+}
+.dashboard-shell .dashboard-insights-grid .edge-lit-inner,
+.dashboard-shell .dashboard-right-rail .edge-lit-inner {
+  background: var(--dash-card);
+  box-shadow: var(--dash-card-rim), inset 0 0 0 1px var(--dash-card-border);
+}
+.dashboard-shell .dashboard-ghost-glow-card,
+.dashboard-shell .dashboard-upgrade-card { border-radius: 1.35rem; }
+.dashboard-shell .dashboard-sidebar {
+  border-right: 1px solid var(--dash-frost-border);
+  background: var(--dash-chrome);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+.dashboard-shell .dashboard-side-link { border-radius: 0.95rem; }
+.dashboard-shell .dashboard-side-link.is-active {
+  background:
+    linear-gradient(100deg,
+      color-mix(in srgb, var(--theme-accent-purple) 14%, transparent),
+      color-mix(in srgb, var(--theme-accent-pink) 8%, transparent));
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 26%, var(--dash-frost-border));
+}
+
+/* --- Entrance: one quiet rise per section, staggered ---------------------- */
+@keyframes dash-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+.dashboard-shell .dashboard-center-column > * {
+  animation: dash-rise 0.5s var(--ease-out-quint) both;
+}
+.dashboard-shell .dashboard-center-column > *:nth-child(2) { animation-delay: 0.05s; }
+.dashboard-shell .dashboard-center-column > *:nth-child(3) { animation-delay: 0.1s; }
+.dashboard-shell .dashboard-center-column > *:nth-child(4) { animation-delay: 0.15s; }
+.dashboard-shell .dashboard-center-column > *:nth-child(5) { animation-delay: 0.2s; }
+.dashboard-shell .dashboard-center-column > *:nth-child(6) { animation-delay: 0.25s; }
+
+/* Phones keep every upgrade but tighten the scale back down. */
+@media (max-width: 44rem) {
+  .dashboard-shell .dashboard-welcome-card { padding: 1.15rem 1.15rem 1.2rem; border-radius: 1.35rem; }
+  .dashboard-shell .dashboard-welcome-copy h1 { font-size: 1.62rem; }
+  .dashboard-shell .stat-icon-chip { width: 2.2rem; height: 2.2rem; border-radius: 0.8rem; }
+  .dashboard-shell .stats-row-grid .eyebrow { gap: 0.45rem; }
+  .dashboard-shell .dashboard-overview .stat-value { font-size: 1.5rem; }
+  .dashboard-shell .linkcard-orb { width: 2.9rem; height: 2.9rem; top: 0.85rem; right: 0.85rem; }
+  .dashboard-shell #whisper-link .section-title { font-size: 1.1rem; }
 }
 
 /* Solid surface contract in BOTH themes. Gradients may decorate an opaque base;

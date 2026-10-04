@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Whisper dashboard — premium preview shell</title>
+  <link rel="stylesheet" href="/.next/static/chunks/0tm6jrup9unl8.css">
+  <link rel="stylesheet" href="/.next/static/chunks/1mb72l0-t-enb.css">
+  <link rel="stylesheet" href="/.next/static/chunks/26bidju3fwd61.css">
+  <style>
+    /* The preview is a static mirror: kill what needs a live app. */
+    html { background: var(--theme-bg); }
+    body { margin: 0; }
+  </style>
+  <script>
+    (function () {
+      var theme = new URLSearchParams(location.search).get("theme");
+      if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+</head>
+<body>
+  <main class="dashboard-shell theme-bg-gradient" id="top">
+    <div class="dashboard-ambient" aria-hidden="true"></div>
+    <div class="surface-grain" aria-hidden="true"></div>
+
+      <aside class="dashboard-sidebar" aria-label="Dashboard navigation">
+        <a href="#top" class="dashboard-sidebar-brand" aria-label="Whisper home">
+        <span class="logo-mark-group">
+          <span class="logo-mark" style="width:2rem;height:2rem;border-radius:.7rem"><svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M16 4.1c-5.5 0-9.2 4.2-9.2 9.6v12.2c0 .9 1 1.4 1.8.9l2.6-1.9a1.3 1.3 0 0 1 1.5.1l2.4 1.7a1.5 1.5 0 0 0 1.8 0l2.4-1.7a1.3 1.3 0 0 1 1.5.1l2.6 1.9c.8.5 1.8 0 1.8-.9V13.7c0-5.4-3.7-9.6-9.2-9.6Z"/></svg></span>
+          <span style="display:grid;gap:.1rem">
+            <span class="logo-mark-wordmark">Whisper</span>
+            <span style="color:var(--theme-text-muted);font-size:.56rem;letter-spacing:.14em;text-transform:uppercase">anonymous messages</span>
+          </span>
+        </span></a>
+        <nav class="dashboard-side-nav" aria-label="Discover Whisper">
+          <a href="#top" class="dashboard-side-link is-active"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Home</span></a>
+          <a href="#feed" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg><span>For You</span></a>
+          <a href="#feed" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame" aria-hidden="true"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path></svg><span>Trending</span></a>
+          <a href="#feed" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rocket" aria-hidden="true"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"></path><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"></path></svg><span>New</span></a>
+          <a href="#feed" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-square-text" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path><path d="M7 11h10"></path><path d="M7 15h6"></path><path d="M7 7h8"></path></svg><span>Discussed</span></a>
+        </nav>
+        <div class="dashboard-side-divider"></div>
+        <nav class="dashboard-side-nav" aria-label="Your Whisper account">
+          <a href="#inbox" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-circle" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path></svg><span>Messages</span><span class="dashboard-side-badge" aria-label="2 unread">2</span></a>
+          <a href="#notifications" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></svg><span>Notifications</span><span class="dashboard-side-badge" aria-label="1 unread">1</span></a>
+          <a href="#discover" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-compass" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"></path></svg><span>Explore</span></a>
+          <a href="#profile" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span>Profile</span></a>
+          <a href="#settings" class="dashboard-side-link"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg><span>Settings</span></a>
+        </nav>
+        <div class="dashboard-side-spacer"></div>
+        <a href="#premium" class="dashboard-premium-mini">
+          <span class="dashboard-premium-mini-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-gem" aria-hidden="true"><path d="M10.5 3 8 9l4 13 4-13-2.5-6"></path><path d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z"></path><path d="M2 9h20"></path></svg></span>
+          <span><strong>Whisper Premium</strong><small>More coins, images, expression</small></span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+        </a>
+        <div class="dashboard-side-profile">
+          <img class="dashboard-side-avatar" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%238b5cf6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ec4899%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22sans-serif%22%20font-size%3D%2226%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EA%3C%2Ftext%3E%3C%2Fsvg%3E" alt="">
+          <span style="min-width:0"><strong>Aniekeme</strong><span>@aniekeme</span></span>
+          <button type="button" class="dashboard-side-logout" aria-label="Log out"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-out" aria-hidden="true"><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path></svg></button>
+        </div>
+      </aside>
+
+      <header class="dashboard-topbar">
+        <a href="#top" class="dashboard-brand" aria-label="Whisper home">
+        <span class="logo-mark-group">
+          <span class="logo-mark" style="width:2rem;height:2rem;border-radius:.7rem"><svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M16 4.1c-5.5 0-9.2 4.2-9.2 9.6v12.2c0 .9 1 1.4 1.8.9l2.6-1.9a1.3 1.3 0 0 1 1.5.1l2.4 1.7a1.5 1.5 0 0 0 1.8 0l2.4-1.7a1.3 1.3 0 0 1 1.5.1l2.6 1.9c.8.5 1.8 0 1.8-.9V13.7c0-5.4-3.7-9.6-9.2-9.6Z"/></svg></span>
+          <span style="display:grid;gap:.1rem">
+            <span class="logo-mark-wordmark">Whisper</span>
+            
+          </span>
+        </span></a>
+        <form id="dashboard-search" class="dashboard-global-search " role="search" onsubmit="return false">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
+          <input type="search" placeholder="Search whispers, topics…" aria-label="Search public whispers">
+          <kbd>Enter</kbd>
+        </form>
+        <div class="dashboard-top-actions">
+          <button type="button" class="dashboard-top-action dashboard-search-toggle" aria-label="Toggle search"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button>
+          <button type="button" class="dashboard-top-action dashboard-theme-toggle" aria-label="Use dark theme"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></svg></button>
+          <a href="#inbox" class="dashboard-top-action" aria-label="Open messages"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-circle" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path></svg><span>2</span></a>
+          <button type="button" class="dashboard-top-action" aria-label="Notifications"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></svg><span>1</span></button>
+          <a href="#profile" class="dashboard-top-profile" aria-label="Open your profile">
+            <img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%238b5cf6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ec4899%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22sans-serif%22%20font-size%3D%2226%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EA%3C%2Ftext%3E%3C%2Fsvg%3E" alt="">
+          </a>
+        </div>
+      </header>
+    <div class="dashboard-center-column">
+
+        <section class="dashboard-hero dashboard-welcome-card" aria-labelledby="dashboard-welcome">
+        <div class="dashboard-word-wall" aria-hidden="true">
+          <span class="dashboard-word-wall-word" style="position:absolute;right:20%;top:30%;transform:rotate(-9deg)">honestly</span>
+          <span class="dashboard-word-wall-word" style="position:absolute;right:8%;top:58%;transform:rotate(7deg)">no judgment</span>
+          <span class="dashboard-word-wall-word" style="position:absolute;right:30%;bottom:2%;transform:rotate(-4deg)">just between us</span>
+        </div>
+          <div class="dashboard-welcome-top">
+            <span class="dashboard-welcome-eyebrow">YOUR LITTLE CORNER OF WHISPER</span>
+            <div class="dashboard-welcome-streak">
+              <div class="relative">
+                <button type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Day 7 of 7. Show progress"
+                  class="relative inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-white/10 bg-white/5 px-2.5 text-white transition hover:bg-white/10">
+                  <span class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame text-orange-300" aria-hidden="true"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path></svg></span>
+                  <span class="text-sm font-black tabular-nums leading-none">7</span>
+                  <span class="text-xs font-semibold">Day streak</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="dashboard-welcome-copy">
+            <h1 id="dashboard-welcome">Hey, Aniekeme <span aria-hidden="true">✦</span></h1>
+            <p>Your inbox is open. Let the honest thoughts in.</p>
+          </div>
+          <div class="dashboard-hero-actions">
+            <span class="premium-button premium-button-primary px-3.5 py-2 text-[0.8125rem] gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-inbox" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg><span>Open whispers</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span>
+            <a href="#whisper-link" class="dashboard-hero-share-link"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-share2 lucide-share-2" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg> Share my link</a>
+          </div>
+        </section>
+
+        <section class="dashboard-overview" aria-labelledby="overview-title">
+          <div class="dashboard-section-heading">
+            <h2 id="overview-title">At a glance</h2>
+            <a href="#engagement" class="dashboard-view-all">Your activity ↗</a>
+          </div>
+          <div class="stats-row-grid stats-row-grid-compact">
+          <div>
+            <div class="edge-lit h-full" style="--edge-opacity:0.4;--edge-speed:14s;border-radius:var(--radius-2xl)">
+              <div class="edge-lit-inner h-full p-3.5" style="border-radius:calc(var(--radius-2xl) - 1px)">
+                <div class="flex items-center gap-1.5 eyebrow">
+                  <span class="stat-icon-chip" data-tone="violet"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-square" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path></svg></span>
+                  Whispers
+                </div>
+                <div class="stat-value mt-2 text-white">25</div>
+                <div class="mt-1.5 text-xs font-semibold" style="color:var(--theme-accent-purple)">+3 this week</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="edge-lit h-full" style="--edge-opacity:0.4;--edge-speed:14s;border-radius:var(--radius-2xl)">
+              <div class="edge-lit-inner h-full p-3.5" style="border-radius:calc(var(--radius-2xl) - 1px)">
+                <div class="flex items-center gap-1.5 eyebrow">
+                  <span class="stat-icon-chip" data-tone="blue"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg></span>
+                  Link Views
+                </div>
+                <div class="stat-value mt-2 text-white">28</div>
+                <div class="mt-1.5 text-xs font-semibold" style="color:var(--theme-accent-purple)">+0 today</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="edge-lit h-full" style="--edge-opacity:0.4;--edge-speed:14s;border-radius:var(--radius-2xl)">
+              <div class="edge-lit-inner h-full p-3.5" style="border-radius:calc(var(--radius-2xl) - 1px)">
+                <div class="flex items-center gap-1.5 eyebrow">
+                  <span class="stat-icon-chip" data-tone="pink"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-column" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path></svg></span>
+                  Post Views
+                </div>
+                <div class="stat-value mt-2 text-white">0</div>
+                <div class="mt-1.5 text-xs font-semibold" style="color:var(--theme-accent-purple)">+0 posts live now</div>
+              </div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section id="whisper-link" class="dashboard-personal-grid" aria-label="Your sharing tools">
+          <div class="edge-lit" style="--edge-opacity:0.45;--edge-speed:15s;border-radius:var(--radius-3xl)">
+            <div class="edge-lit-inner p-6" style="border-radius:calc(var(--radius-3xl) - 1px)">
+              <span class="linkcard-orb" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg></span>
+              <div>
+                <div class="eyebrow flex items-center gap-2 text-cyan-400"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link2 lucide-link-2" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 1 1 0 10h-2"></path><line x1="8" x2="16" y1="12" y2="12"></line></svg><span>Your Whisper Link</span></div>
+                <h2 class="section-title mt-2 text-white">A little curiosity starts here.</h2>
+                <div class="linkcard-url mt-5 flex items-center gap-2 rounded-2xl px-4 py-3">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link2 lucide-link-2" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 1 1 0 10h-2"></path><line x1="8" x2="16" y1="12" y2="12"></line></svg>
+                  <span class="truncate text-sm text-gray-200">whisper.app/u/aniekeme</span>
+                </div>
+                <div class="mt-4 flex gap-3">
+                  <span class="premium-button premium-button-secondary flex-1 px-3.5 py-2 text-[0.8125rem] gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></span>
+                  <span class="premium-button premium-button-primary flex-1 px-3.5 py-2 text-[0.8125rem] gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-share2 lucide-share-2" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg><span>Share</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dashboard-feed-section" aria-labelledby="community-title">
+          <div class="dashboard-section-heading">
+            <div><h2 id="community-title">Public Whispers</h2></div>
+            <div class="dashboard-heading-actions">
+              <button type="button" class="dashboard-refresh-button" aria-label="Refresh public whispers"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refresh-cw" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg></button>
+              <a href="#feed" class="dashboard-view-all">View all <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a>
+            </div>
+          </div>
+          <div class="dashboard-feed-tabs" role="tablist" aria-label="Sort public whispers">
+            <button type="button" role="tab" aria-selected="true" class="is-active">For You</button>
+            <button type="button" role="tab" aria-selected="false">Trending</button>
+            <button type="button" role="tab" aria-selected="false">New</button>
+            <button type="button" role="tab" aria-selected="false">Discuss</button>
+          </div>
+          <div class="dashboard-feed-list">
+              <article class="dashboard-feed-card">
+                <header class="dashboard-feed-author">
+                  <img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2338bdf8%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%236366f1%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22sans-serif%22%20font-size%3D%2226%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EK%3C%2Ftext%3E%3C%2Fsvg%3E" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover">
+                  <div class="min-w-0">
+                    <div class="dashboard-feed-name"><strong>Quiet observer</strong></div>
+                    <span>Anonymous · 2h</span>
+                  </div>
+                  <a href="#feed" class="dashboard-topic-pill">💭 Confessions</a>
+                </header>
+                <a href="#feed" class="dashboard-feed-body"><p>I rehearse conversations in the shower and still freeze when they actually happen. Anyone else? Asking for a friend.</p></a>
+                <footer class="dashboard-feed-actions">
+                  <button type="button" aria-label="Like this whisper" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-heart" aria-hidden="true"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"></path></svg><span>42</span></button>
+                  <a href="#feed" aria-label="7 replies; open thread"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-circle" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path></svg><span>7</span></a>
+                  <span class="dashboard-feed-metric" aria-label="316 views"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-column" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path></svg><span>316</span></span>
+                  <button type="button" aria-label="Share this whisper" class="dashboard-feed-share"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-share2 lucide-share-2" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg><span>Share</span></button>
+                </footer>
+              </article>
+              <article class="dashboard-feed-card">
+                <header class="dashboard-feed-author">
+                  <img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23f472b6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a855f7%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22sans-serif%22%20font-size%3D%2226%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover">
+                  <div class="min-w-0">
+                    <div class="dashboard-feed-name"><strong>Midnight thinker</strong></div>
+                    <span>Anonymous · 5h</span>
+                  </div>
+                  <a href="#feed" class="dashboard-topic-pill">🌙 Late night</a>
+                </header>
+                <a href="#feed" class="dashboard-feed-body"><p>Someone in this app told me to keep going last week. I did not expect a stranger to be the reason my Tuesday turned around.</p></a>
+                <footer class="dashboard-feed-actions">
+                  <button type="button" aria-label="Like this whisper" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-heart" aria-hidden="true"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"></path></svg><span>128</span></button>
+                  <a href="#feed" aria-label="24 replies; open thread"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-circle" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path></svg><span>24</span></a>
+                  <span class="dashboard-feed-metric" aria-label="903 views"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-column" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path></svg><span>903</span></span>
+                  <button type="button" aria-label="Share this whisper" class="dashboard-feed-share"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-share2 lucide-share-2" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg><span>Share</span></button>
+                </footer>
+              </article>
+          </div>
+        </section>
+
+        <details id="engagement" class="dashboard-details">
+          <summary>Activity &amp; recent whispers <span>View details</span></summary>
+          <div class="dashboard-insights-grid">
+            <div class="edge-lit" style="--edge-opacity:0.4;--edge-speed:14s;border-radius:var(--radius-2xl)">
+              <div class="edge-lit-inner p-5" style="border-radius:calc(var(--radius-2xl) - 1px)">
+                <div class="flex items-center gap-1.5 eyebrow">Activity, last 7 days</div>
+                <p style="margin-top:.6rem;color:var(--theme-text-muted);font-size:.72rem;line-height:1.5">
+                  The real chart (whispers received per day) renders here in the live app.
+                </p>
+              </div>
+            </div>
+            <div class="edge-lit" style="--edge-opacity:0.4;--edge-speed:14s;border-radius:var(--radius-2xl)">
+              <div class="edge-lit-inner p-5" style="border-radius:calc(var(--radius-2xl) - 1px)">
+                <div class="flex items-center gap-1.5 eyebrow">Recent whispers</div>
+                <p style="margin-top:.6rem;color:var(--theme-text-muted);font-size:.72rem;line-height:1.5">
+                  The real inbox preview list renders here in the live app.
+                </p>
+              </div>
+            </div>
+          </div>
+        </details>
+    </div>
+
+      <aside class="dashboard-right-rail" aria-label="More from Whisper">
+        <section class="dashboard-ghost-glow-card" aria-hidden="true">
+          <div class="dashboard-ghost-glow">
+            <img src="/public/ghost.png" alt="" width="72" height="72" class="dashboard-ghost-glow-mark">
+          </div>
+          <p class="dashboard-ghost-glow-caption">Whisper is listening</p>
+        </section>
+        <section class="dashboard-upgrade-card" aria-labelledby="dashboard-upgrade-title">
+          <span class="dashboard-upgrade-crown"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-crown" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"></path><path d="M5 21h14"></path></svg></span>
+          <div>
+            <h2 id="dashboard-upgrade-title">Whisper Premium</h2>
+            <p>Get more coins, images, and expressive ways to connect.</p>
+          </div>
+          <a href="#premium">Explore Premium <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a>
+        </section>
+        <section aria-labelledby="people-title">
+          <div class="edge-lit" style="--edge-opacity:0.4;--edge-speed:14s;border-radius:var(--radius-2xl)">
+            <div class="edge-lit-inner p-4" style="border-radius:calc(var(--radius-2xl) - 1px)">
+              <div class="dashboard-section-heading" style="margin-bottom:.4rem">
+                <h2 id="people-title" style="font-size:.8rem">People to whisper to</h2>
+              </div>
+              <div class="dashboard-people-list">
+                <div class="dashboard-person-row">
+                  <span class="dashboard-person-avatar"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2322d3ee%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%238b5cf6%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22sans-serif%22%20font-size%3D%2226%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3ET%3C%2Ftext%3E%3C%2Fsvg%3E" alt=""><i></i></span>
+                  <span style="min-width:0"><strong>Somewhere soft</strong><small>2 mutual topics</small></span>
+                  <button type="button" aria-label="Send friend request"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user-plus" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" x2="19" y1="8" y2="14"></line><line x1="22" x2="16" y1="11" y2="11"></line></svg></button>
+                </div>
+                <div class="dashboard-person-row">
+                  <span class="dashboard-person-avatar"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23f472b6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a855f7%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22sans-serif%22%20font-size%3D%2226%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E" alt=""></span>
+                  <span style="min-width:0"><strong>Paper planes</strong><small>Online now</small></span>
+                  <button type="button" aria-label="Send friend request"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user-plus" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" x2="19" y1="8" y2="14"></line><line x1="22" x2="16" y1="11" y2="11"></line></svg></button>
+                </div>
+              </div>
+              <div class="dashboard-people-footer">Discover more people <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+        <div class="dashboard-bottom-nav">
+          <div class="app-tabbar-wrap pointer-events-none fixed inset-x-0 bottom-0 z-50">
+            <nav aria-label="Primary navigation" class="app-tabbar pointer-events-auto">
+              <div class="app-tabbar-row mx-auto grid w-full max-w-3xl grid-cols-6 items-stretch">
+              <a href="#home" aria-current="page"
+                class="app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold is-active">
+                <span class="app-tabbar-icon relative flex h-7 w-7 items-center justify-center" data-nav-icon="home">
+                  <svg class="bottom-nav-glyph bottom-nav-glyph--home" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><linearGradient id="bottom-nav-home-_R_0_-face" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-top, #e8f9ff)"></stop><stop offset="0.48" stop-color="var(--nav-icon-mid, #8295ce)"></stop><stop offset="1" stop-color="var(--nav-icon-low, #4b5c91)"></stop></linearGradient><linearGradient id="bottom-nav-home-_R_0_-depth" x1="8" y1="5" x2="24" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-depth-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-depth, #2d3657)"></stop></linearGradient><linearGradient id="bottom-nav-home-_R_0_-detail" x1="10" y1="10" x2="22" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-detail-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-detail, #303958)"></stop></linearGradient><linearGradient id="bottom-nav-home-_R_0_-rim" x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-rim, rgba(255,255,255,.72))"></stop><stop offset="1" stop-color="var(--nav-icon-rim-low, rgba(255,255,255,.2))"></stop></linearGradient><linearGradient id="bottom-nav-home-_R_0_-shine" x1="7" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-shine, rgba(255,255,255,.9))"></stop><stop offset="1" stop-color="var(--nav-icon-shine-low, rgba(255,255,255,.12))"></stop></linearGradient></defs><g class="bottom-nav-glyph-art"><path d="M5.1 14.2 14.8 6.3a1.9 1.9 0 0 1 2.4 0l9.7 7.9c.9.7.4 2.2-.8 2.2h-1.4v8.7c0 1-.8 1.8-1.8 1.8H9.1c-1 0-1.8-.8-1.8-1.8v-8.7H5.9c-1.2 0-1.7-1.5-.8-2.2Z" transform="translate(0 1.15)" fill="url(#bottom-nav-home-_R_0_-depth)"></path><path d="M5.1 14.2 14.8 6.3a1.9 1.9 0 0 1 2.4 0l9.7 7.9c.9.7.4 2.2-.8 2.2h-1.4v8.7c0 1-.8 1.8-1.8 1.8H9.1c-1 0-1.8-.8-1.8-1.8v-8.7H5.9c-1.2 0-1.7-1.5-.8-2.2Z" fill="url(#bottom-nav-home-_R_0_-face)" stroke="url(#bottom-nav-home-_R_0_-rim)" stroke-width="0.8" stroke-linejoin="round"></path><path d="m7.4 14.2 7.5-6.1a1.8 1.8 0 0 1 2.3 0l7.4 6" fill="none" stroke="url(#bottom-nav-home-_R_0_-shine)" stroke-width="1.05" stroke-linecap="round"></path><path d="M13.2 27v-5.2a2.2 2.2 0 0 1 2.2-2.2h1.2a2.2 2.2 0 0 1 2.2 2.2V27Z" fill="url(#bottom-nav-home-_R_0_-detail)" stroke="url(#bottom-nav-home-_R_0_-rim)" stroke-width="0.65" stroke-linejoin="round"></path><path d="M14.2 21.5v4.6" fill="none" stroke="url(#bottom-nav-home-_R_0_-shine)" stroke-width="0.65" stroke-linecap="round"></path></g></svg>
+                </span>
+                <span class="app-tabbar-label truncate">Home</span>
+                <span class="app-tabbar-pill"></span>
+              </a>
+              <a href="#discover"
+                class="app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold">
+                <span class="app-tabbar-icon relative flex h-7 w-7 items-center justify-center" data-nav-icon="discover">
+                  <svg class="bottom-nav-glyph bottom-nav-glyph--discover" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><linearGradient id="bottom-nav-discover-_R_0_-face" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-top, #e8f9ff)"></stop><stop offset="0.48" stop-color="var(--nav-icon-mid, #8295ce)"></stop><stop offset="1" stop-color="var(--nav-icon-low, #4b5c91)"></stop></linearGradient><linearGradient id="bottom-nav-discover-_R_0_-depth" x1="8" y1="5" x2="24" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-depth-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-depth, #2d3657)"></stop></linearGradient><linearGradient id="bottom-nav-discover-_R_0_-detail" x1="10" y1="10" x2="22" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-detail-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-detail, #303958)"></stop></linearGradient><linearGradient id="bottom-nav-discover-_R_0_-rim" x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-rim, rgba(255,255,255,.72))"></stop><stop offset="1" stop-color="var(--nav-icon-rim-low, rgba(255,255,255,.2))"></stop></linearGradient><linearGradient id="bottom-nav-discover-_R_0_-shine" x1="7" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-shine, rgba(255,255,255,.9))"></stop><stop offset="1" stop-color="var(--nav-icon-shine-low, rgba(255,255,255,.12))"></stop></linearGradient></defs><g class="bottom-nav-glyph-art"><circle cx="16" cy="16" r="10.75" transform="translate(0 1.15)" fill="url(#bottom-nav-discover-_R_0_-depth)"></circle><circle cx="16" cy="15.9" r="10.55" fill="url(#bottom-nav-discover-_R_0_-face)" stroke="url(#bottom-nav-discover-_R_0_-rim)" stroke-width="0.8"></circle><circle cx="16" cy="15.9" r="7.8" fill="none" stroke="url(#bottom-nav-discover-_R_0_-shine)" stroke-width="0.65" opacity="0.58"></circle><path d="m22.4 8.2-4.3 9.9-10.5 5 4.4-9.9Z" fill="url(#bottom-nav-discover-_R_0_-detail)" stroke="url(#bottom-nav-discover-_R_0_-rim)" stroke-width="0.65" stroke-linejoin="round"></path><path d="m22.4 8.2-4.3 9.9-5.9-4.9Z" fill="url(#bottom-nav-discover-_R_0_-face)"></path><path d="m18.1 18.1-10.5 5 4.6-9.9Z" fill="url(#bottom-nav-discover-_R_0_-depth)" opacity="0.86"></path><path d="m20.1 10.7-3 6.7" fill="none" stroke="url(#bottom-nav-discover-_R_0_-shine)" stroke-width="0.8" stroke-linecap="round"></path><circle cx="15.9" cy="15.9" r="1.15" fill="var(--nav-icon-rim, #fff)"></circle></g></svg>
+                </span>
+                <span class="app-tabbar-label truncate">Discover</span>
+                <span class="app-tabbar-pill"></span>
+              </a>
+              <a href="#inbox"
+                class="app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold">
+                <span class="app-tabbar-icon relative flex h-7 w-7 items-center justify-center" data-nav-icon="inbox">
+                  <svg class="bottom-nav-glyph bottom-nav-glyph--inbox" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><linearGradient id="bottom-nav-inbox-_R_0_-face" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-top, #e8f9ff)"></stop><stop offset="0.48" stop-color="var(--nav-icon-mid, #8295ce)"></stop><stop offset="1" stop-color="var(--nav-icon-low, #4b5c91)"></stop></linearGradient><linearGradient id="bottom-nav-inbox-_R_0_-depth" x1="8" y1="5" x2="24" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-depth-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-depth, #2d3657)"></stop></linearGradient><linearGradient id="bottom-nav-inbox-_R_0_-detail" x1="10" y1="10" x2="22" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-detail-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-detail, #303958)"></stop></linearGradient><linearGradient id="bottom-nav-inbox-_R_0_-rim" x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-rim, rgba(255,255,255,.72))"></stop><stop offset="1" stop-color="var(--nav-icon-rim-low, rgba(255,255,255,.2))"></stop></linearGradient><linearGradient id="bottom-nav-inbox-_R_0_-shine" x1="7" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-shine, rgba(255,255,255,.9))"></stop><stop offset="1" stop-color="var(--nav-icon-shine-low, rgba(255,255,255,.12))"></stop></linearGradient></defs><g class="bottom-nav-glyph-art"><path d="M8.2 6.6h15.6a4.2 4.2 0 0 1 4.2 4.2v7.4a4.2 4.2 0 0 1-4.2 4.2h-6.5l-5.6 4a1.5 1.5 0 0 1-2.4-1.2v-2.8h-1A4.2 4.2 0 0 1 4.1 18v-7.2a4.2 4.2 0 0 1 4.1-4.2Z" transform="translate(0 1.15)" fill="url(#bottom-nav-inbox-_R_0_-depth)"></path><path d="M8.2 6.6h15.6a4.2 4.2 0 0 1 4.2 4.2v7.4a4.2 4.2 0 0 1-4.2 4.2h-6.5l-5.6 4a1.5 1.5 0 0 1-2.4-1.2v-2.8h-1A4.2 4.2 0 0 1 4.1 18v-7.2a4.2 4.2 0 0 1 4.1-4.2Z" fill="url(#bottom-nav-inbox-_R_0_-face)" stroke="url(#bottom-nav-inbox-_R_0_-rim)" stroke-width="0.8" stroke-linejoin="round"></path><path d="M8.5 8.2h14.9c1.25 0 2.3.7 2.7 1.8" fill="none" stroke="url(#bottom-nav-inbox-_R_0_-shine)" stroke-width="0.9" stroke-linecap="round"></path><circle cx="11" cy="14.8" r="1.15" fill="var(--nav-icon-ink, #263452)"></circle><circle cx="16" cy="14.8" r="1.15" fill="var(--nav-icon-ink, #263452)"></circle><circle cx="21" cy="14.8" r="1.15" fill="var(--nav-icon-ink, #263452)"></circle><path d="M10.65 14.45a.42.42 0 0 1 .42-.32" fill="none" stroke="url(#bottom-nav-inbox-_R_0_-shine)" stroke-width="0.45" stroke-linecap="round"></path><path d="M15.65 14.45a.42.42 0 0 1 .42-.32" fill="none" stroke="url(#bottom-nav-inbox-_R_0_-shine)" stroke-width="0.45" stroke-linecap="round"></path><path d="M20.65 14.45a.42.42 0 0 1 .42-.32" fill="none" stroke="url(#bottom-nav-inbox-_R_0_-shine)" stroke-width="0.45" stroke-linecap="round"></path></g></svg><span class="app-tabbar-count" aria-hidden="true">1</span>
+                </span>
+                <span class="app-tabbar-label truncate">Inbox</span>
+                <span class="app-tabbar-pill"></span>
+              </a>
+              <a href="#whispers"
+                class="app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold">
+                <span class="app-tabbar-icon relative flex h-7 w-7 items-center justify-center" data-nav-icon="whispers">
+                  <svg class="bottom-nav-glyph bottom-nav-glyph--whispers" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><linearGradient id="bottom-nav-whispers-_R_0_-face" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-top, #e8f9ff)"></stop><stop offset="0.48" stop-color="var(--nav-icon-mid, #8295ce)"></stop><stop offset="1" stop-color="var(--nav-icon-low, #4b5c91)"></stop></linearGradient><linearGradient id="bottom-nav-whispers-_R_0_-depth" x1="8" y1="5" x2="24" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-depth-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-depth, #2d3657)"></stop></linearGradient><linearGradient id="bottom-nav-whispers-_R_0_-detail" x1="10" y1="10" x2="22" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-detail-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-detail, #303958)"></stop></linearGradient><linearGradient id="bottom-nav-whispers-_R_0_-rim" x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-rim, rgba(255,255,255,.72))"></stop><stop offset="1" stop-color="var(--nav-icon-rim-low, rgba(255,255,255,.2))"></stop></linearGradient><linearGradient id="bottom-nav-whispers-_R_0_-shine" x1="7" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-shine, rgba(255,255,255,.9))"></stop><stop offset="1" stop-color="var(--nav-icon-shine-low, rgba(255,255,255,.12))"></stop></linearGradient></defs><g class="bottom-nav-glyph-art"><path d="M16 4.1c-5.5 0-9.2 4.2-9.2 9.6v12.2c0 .9 1 1.4 1.8.9l2.6-1.9a1.3 1.3 0 0 1 1.5.1l2.4 1.7a1.5 1.5 0 0 0 1.8 0l2.4-1.7a1.3 1.3 0 0 1 1.5-.1l2.6 1.9c.8.5 1.8 0 1.8-.9V13.7c0-5.4-3.7-9.6-9.2-9.6Z" transform="translate(0 1.15)" fill="url(#bottom-nav-whispers-_R_0_-depth)"></path><path d="M16 4.1c-5.5 0-9.2 4.2-9.2 9.6v12.2c0 .9 1 1.4 1.8.9l2.6-1.9a1.3 1.3 0 0 1 1.5.1l2.4 1.7a1.5 1.5 0 0 0 1.8 0l2.4-1.7a1.3 1.3 0 0 1 1.5-.1l2.6 1.9c.8.5 1.8 0 1.8-.9V13.7c0-5.4-3.7-9.6-9.2-9.6Z" fill="url(#bottom-nav-whispers-_R_0_-face)" stroke="url(#bottom-nav-whispers-_R_0_-rim)" stroke-width="0.8" stroke-linejoin="round"></path><path d="M10 11.4c.7-2.6 2.8-4.4 5.5-4.7" fill="none" stroke="url(#bottom-nav-whispers-_R_0_-shine)" stroke-width="1" stroke-linecap="round"></path><ellipse cx="12.7" cy="14.6" rx="1" ry="1.45" fill="var(--nav-icon-ink, #263452)"></ellipse><ellipse cx="19.3" cy="14.6" rx="1" ry="1.45" fill="var(--nav-icon-ink, #263452)"></ellipse><circle cx="12.45" cy="14.2" r="0.34" fill="url(#bottom-nav-whispers-_R_0_-shine)"></circle><circle cx="19.05" cy="14.2" r="0.34" fill="url(#bottom-nav-whispers-_R_0_-shine)"></circle></g></svg><span class="app-tabbar-dot" aria-hidden="true"></span>
+                </span>
+                <span class="app-tabbar-label truncate">Whispers</span>
+                <span class="app-tabbar-pill"></span>
+              </a>
+              <a href="#profile"
+                class="app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold">
+                <span class="app-tabbar-icon relative flex h-7 w-7 items-center justify-center" data-nav-icon="profile">
+                  <svg class="bottom-nav-glyph bottom-nav-glyph--profile" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><linearGradient id="bottom-nav-profile-_R_0_-face" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-top, #e8f9ff)"></stop><stop offset="0.48" stop-color="var(--nav-icon-mid, #8295ce)"></stop><stop offset="1" stop-color="var(--nav-icon-low, #4b5c91)"></stop></linearGradient><linearGradient id="bottom-nav-profile-_R_0_-depth" x1="8" y1="5" x2="24" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-depth-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-depth, #2d3657)"></stop></linearGradient><linearGradient id="bottom-nav-profile-_R_0_-detail" x1="10" y1="10" x2="22" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-detail-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-detail, #303958)"></stop></linearGradient><linearGradient id="bottom-nav-profile-_R_0_-rim" x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-rim, rgba(255,255,255,.72))"></stop><stop offset="1" stop-color="var(--nav-icon-rim-low, rgba(255,255,255,.2))"></stop></linearGradient><linearGradient id="bottom-nav-profile-_R_0_-shine" x1="7" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-shine, rgba(255,255,255,.9))"></stop><stop offset="1" stop-color="var(--nav-icon-shine-low, rgba(255,255,255,.12))"></stop></linearGradient></defs><g class="bottom-nav-glyph-art"><path d="M16 15.3c-6.1 0-10.6 3.3-10.6 8.1v.4c0 1.4 1.1 2.5 2.5 2.5h16.2c1.4 0 2.5-1.1 2.5-2.5v-.4c0-4.8-4.5-8.1-10.6-8.1Z" transform="translate(0 1.15)" fill="url(#bottom-nav-profile-_R_0_-depth)"></path><circle cx="16" cy="10.8" r="5.15" transform="translate(0 1.15)" fill="url(#bottom-nav-profile-_R_0_-depth)"></circle><path d="M16 15.3c-6.1 0-10.6 3.3-10.6 8.1v.4c0 1.4 1.1 2.5 2.5 2.5h16.2c1.4 0 2.5-1.1 2.5-2.5v-.4c0-4.8-4.5-8.1-10.6-8.1Z" fill="url(#bottom-nav-profile-_R_0_-face)" stroke="url(#bottom-nav-profile-_R_0_-rim)" stroke-width="0.8" stroke-linejoin="round"></path><path d="M16 5.65a5.15 5.15 0 1 1 0 10.3 5.15 5.15 0 0 1 0-10.3Z" fill="url(#bottom-nav-profile-_R_0_-face)" stroke="url(#bottom-nav-profile-_R_0_-rim)" stroke-width="0.8"></path><path d="M13.1 8.5c.7-.9 1.6-1.35 2.9-1.4" fill="none" stroke="url(#bottom-nav-profile-_R_0_-shine)" stroke-width="0.9" stroke-linecap="round"></path><path d="M8.25 24.9c.55-3.1 3.5-5.45 7.75-5.85" fill="none" stroke="url(#bottom-nav-profile-_R_0_-shine)" stroke-width="0.8" stroke-linecap="round"></path></g></svg>
+                </span>
+                <span class="app-tabbar-label truncate">Profile</span>
+                <span class="app-tabbar-pill"></span>
+              </a>
+              <a href="#coins"
+                class="app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold">
+                <span class="app-tabbar-icon relative flex h-7 w-7 items-center justify-center" data-nav-icon="coins">
+                  <svg class="bottom-nav-glyph bottom-nav-glyph--coins" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><linearGradient id="bottom-nav-coins-_R_0_-face" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-top, #e8f9ff)"></stop><stop offset="0.48" stop-color="var(--nav-icon-mid, #8295ce)"></stop><stop offset="1" stop-color="var(--nav-icon-low, #4b5c91)"></stop></linearGradient><linearGradient id="bottom-nav-coins-_R_0_-depth" x1="8" y1="5" x2="24" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-depth-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-depth, #2d3657)"></stop></linearGradient><linearGradient id="bottom-nav-coins-_R_0_-detail" x1="10" y1="10" x2="22" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-detail-top, #697aa9)"></stop><stop offset="1" stop-color="var(--nav-icon-detail, #303958)"></stop></linearGradient><linearGradient id="bottom-nav-coins-_R_0_-rim" x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-rim, rgba(255,255,255,.72))"></stop><stop offset="1" stop-color="var(--nav-icon-rim-low, rgba(255,255,255,.2))"></stop></linearGradient><linearGradient id="bottom-nav-coins-_R_0_-shine" x1="7" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--nav-icon-shine, rgba(255,255,255,.9))"></stop><stop offset="1" stop-color="var(--nav-icon-shine-low, rgba(255,255,255,.12))"></stop></linearGradient></defs><g class="bottom-nav-glyph-art"><circle cx="16" cy="15.7" r="10.7" transform="translate(0 1.15)" fill="url(#bottom-nav-coins-_R_0_-depth)"></circle><circle cx="16" cy="15.7" r="10.5" fill="url(#bottom-nav-coins-_R_0_-face)" stroke="url(#bottom-nav-coins-_R_0_-rim)" stroke-width="0.8"></circle><circle cx="16" cy="15.7" r="8.05" fill="none" stroke="url(#bottom-nav-coins-_R_0_-shine)" stroke-width="0.65" opacity="0.64"></circle><path d="M9.25 11.2a8.1 8.1 0 0 1 5.2-3.35" fill="none" stroke="url(#bottom-nav-coins-_R_0_-shine)" stroke-width="0.9" stroke-linecap="round"></path><path d="m16 9.6 5 4.05-5 8.55-5-8.55Z" fill="url(#bottom-nav-coins-_R_0_-detail)" stroke="url(#bottom-nav-coins-_R_0_-rim)" stroke-width="0.7" stroke-linejoin="round"></path><path d="m11 13.65 5 1.95v6.6Z" fill="url(#bottom-nav-coins-_R_0_-face)" opacity="0.88"></path><path d="m21 13.65-5 1.95v6.6Z" fill="url(#bottom-nav-coins-_R_0_-depth)" opacity="0.82"></path><path d="m12.7 12.3 3.3-2.7 3.3 2.7" fill="none" stroke="url(#bottom-nav-coins-_R_0_-shine)" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round"></path></g></svg>
+                </span>
+                <span class="app-tabbar-label truncate">Coins</span>
+                <span class="app-tabbar-pill"></span>
+              </a>
+              </div>
+            </nav>
+          </div>
+        </div>
+  </main>
+</body>
+</html>
