@@ -89,7 +89,10 @@ export default function BottomNavigation() {
                   active ? " is-active" : ""
                 }`}
               >
-                <span className="app-tabbar-icon relative flex h-7 w-7 items-center justify-center">
+                <span
+                  className="app-tabbar-icon relative flex h-7 w-7 items-center justify-center"
+                  data-nav-icon={item.icon}
+                >
                   <BottomNavIcon name={item.icon} />
 
                   {item.presenceDot && badges.friendOnline && (
