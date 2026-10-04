@@ -189,8 +189,10 @@ const friendsHeader = fs.readFileSync(
   "utf8"
 );
 ok(
-  "the inbox friends strip bleeds exactly its container's padding at every width",
-  /-mx-4 sm:-mx-6/.test(friendsHeader) && !/\s-mx-6\s/.test(friendsHeader)
+  "the inbox friends card aligns with search and conversation surfaces",
+  /className="inbox-friends-strip sticky top-0 z-20"/.test(friendsHeader) &&
+    !/-mx-4 sm:-mx-6/.test(friendsHeader) &&
+    /\.inbox-friends-strip \{[^}]*border-radius: 1\.55rem;/.test(globals)
 );
 
 console.log("UI PREMIUM GUARDS PASSED");

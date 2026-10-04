@@ -59,7 +59,7 @@ const LONG_PRESS_MS = 420;
  * Every prop is a primitive for that reason. Handing this component the
  * conversation row plus the `previews` and `onlineUserIds` collections would
  * re-render all of them whenever any entry changed, which is the situation the
- * memo exists to avoid. The parent flattens; the row compares cheaply.
+ * memo exists to avoid.
  */
 function ChatRowBase({
   conversationId,
@@ -148,102 +148,90 @@ function ChatRowBase({
         onPointerLeave={cancelPress}
         onPointerCancel={cancelPress}
         onContextMenu={handleContextMenu}
-        /* `px-4 sm:px-6` matches the page container's own padding, which the
-           list cancels with `-mx-4 sm:-mx-6`. Net effect: the row's background
-           runs edge to edge like WhatsApp's, while its text still lines up with
-           the heading above the list. Hover and press live in `.chat-row` —
-           a Tailwind `active:` variant compiles to a class the theme bridge
-           doesn't rewrite, so it would flash white in light theme. */
-        className={`chat-row flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6 ${
-          selected ? "chat-row-selected" : ""
-        } ${open ? "is-open" : ""}`}
+        className={`chat-row${unread ? " is-unread" : ""}${
+          selected ? " chat-row-selected" : ""
+        }${open ? " is-open" : ""}`}
         aria-current={open ? "true" : undefined}
       >
-        <div className="relative h-12 w-12 shrink-0">
-          {/* `unoptimized` on purpose: DiceBear returns an SVG, and running an
-              already-tiny vector through the optimizer costs a server round trip
-              to produce something larger. What `next/image` is here for is the
-              rest of its behaviour — explicit dimensions so the row reserves its
-              box and the list never shifts, plus native lazy loading and async
-              decode so a long chat list doesn't decode 30 avatars on the main
-              thread during the first paint. */}
-          <Image
-            src={generatedAvatarUrl(avatarUserId)}
-            alt=""
-            width={48}
-            height={48}
-            unoptimized
-            className="h-12 w-12 rounded-full border border-white/15 bg-white/10 object-cover p-0.5"
-          />
+        <span className="chat-row-avatar">
+          <span className="chat-row-avatar-face">
+            {/* DiceBear returns a small SVG. `fill` reserves a fixed square and
+                keeps it centered/cropped inside the circular clipping frame. */}
+            <Image
+              src={generatedAvatarUrl(avatarUserId)}
+              alt=""
+              fill
+              sizes="48px"
+              unoptimized
+              className="chat-row-avatar-image"
+            />
+          </span>
           <span
-            className={`chat-row-presence absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 ${
-              active ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" : "bg-gray-600"
-            }`}
+            className={`chat-row-presence ${active ? "is-online" : "is-offline"}`}
+            role="img"
             aria-label={active ? "Active now" : "Offline"}
           />
-        </div>
+        </span>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <p
-              className={`flex min-w-0 flex-1 items-center gap-1 text-[15px] ${
-                unread ? "font-bold text-white" : "font-semibold text-gray-200"
-              }`}
-            >
-              <span className="truncate">{label}</span>
+        <span className="chat-row-copy">
+          <span className="chat-row-heading">
+            <span className={`chat-row-title${unread ? " is-unread" : ""}`}>
+              <span className="chat-row-name">{label}</span>
               {verified && <VerifiedBadge size="compact" />}
-            </p>
+            </span>
             {pinned && (
               <Pin
-                size={12}
-                className="shrink-0 text-gray-400"
+                size={13}
+                className="chat-row-pin"
                 fill="currentColor"
                 aria-label="Pinned chat"
               />
             )}
             <span
-              className={`shrink-0 text-[11px] ${
-                missedCall
-                  ? "font-bold text-red-400"
-                  : unread
-                    ? "font-bold text-emerald-400"
-                    : "text-gray-500"
+              className={`chat-row-time${
+                missedCall ? " is-missed" : unread ? " is-unread" : ""
               }`}
             >
               {timestamp}
             </span>
-          </div>
+          </span>
 
-          <div className="mt-0.5 flex items-center gap-1.5">
-            {showTicks && !missedCall && <MessageTicks deliveredAt={deliveredAt} readAt={readAt} />}
-            {missedCall && !typing && (
-              <PhoneMissed size={14} className="shrink-0 text-red-400" aria-label="Missed call" />
+          <span className="chat-row-preview-line">
+            {showTicks && !missedCall && (
+              <span className="chat-row-ticks">
+                <MessageTicks deliveredAt={deliveredAt} readAt={readAt} />
+              </span>
             )}
-            <p
-              className={`min-w-0 flex-1 truncate text-[13px] ${
+            {missedCall && !typing && (
+              <PhoneMissed
+                size={15}
+                className="chat-row-missed-icon"
+                aria-label="Missed call"
+              />
+            )}
+            <span
+              className={`chat-row-preview-text${
                 typing
-                  ? "font-semibold text-emerald-400"
+                  ? " is-typing"
                   : missedCall
-                    ? "font-semibold text-red-400"
+                    ? " is-missed"
                     : unread
-                      ? "text-gray-200"
-                      : "text-gray-500"
+                      ? " is-unread"
+                      : ""
               }`}
             >
               {typing ? "typing..." : previewText}
-            </p>
+            </span>
             {unread && (
               <span
-                className={`flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-black text-black ${
-                  unreadCount > 0 ? "bg-emerald-500" : "chat-row-dot-unread"
-                }`}
+                className={`chat-row-unread-badge${unreadCount <= 0 ? " is-dot" : ""}`}
                 aria-label={unreadCount > 0 ? `${unreadCount} unread messages` : "Marked unread"}
               >
                 {unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : ""}
               </span>
             )}
-          </div>
-        </div>
+          </span>
+        </span>
       </button>
     </li>
   );

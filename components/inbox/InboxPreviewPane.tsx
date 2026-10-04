@@ -159,22 +159,13 @@ export default function InboxPreviewPane({
         className="flex items-center gap-3 border-b px-5 py-4"
         style={{ borderColor: "var(--hairline)" }}
       >
-        <div className="relative shrink-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={generatedAvatarUrl(otherUserId)}
-            alt=""
-            className="h-11 w-11 rounded-full object-cover"
-            style={{ border: "2px solid var(--theme-card)" }}
-          />
-          {online && (
-            <span
-              className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400"
-              style={{ border: "2px solid var(--theme-card)" }}
-              aria-label="Online"
-            />
-          )}
-        </div>
+        <span className="inbox-preview-avatar" aria-hidden="true">
+          <span className="inbox-preview-avatar-face">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={generatedAvatarUrl(otherUserId)} alt="" />
+          </span>
+          {online && <span className="inbox-preview-avatar-presence" />}
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p
