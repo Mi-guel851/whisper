@@ -1497,6 +1497,61 @@ main[data-surface="dark"]::before {
   }
 }
 
+/* Individual accent identities keep the six destinations colorful without
+   turning the dock into a rainbow. The same material recipe in the SVG then
+   shades each palette into a small, dimensional jewel. */
+.app-tabbar-icon.bottom-nav-glyph--home {
+  --nav-icon-top: #e1d8ff; --nav-icon-mid: #9078e9; --nav-icon-low: #5146a6;
+  --nav-icon-depth-top: #6557c4; --nav-icon-depth: #2f286d;
+  --nav-icon-detail-top: #816ee1; --nav-icon-detail: #332b78;
+  --nav-icon-ink: #241b58; --nav-icon-rim: rgba(255,255,255,.76);
+}
+.app-tabbar-icon.bottom-nav-glyph--discover {
+  --nav-icon-top: #d8f8ff; --nav-icon-mid: #54c9e9; --nav-icon-low: #2870c2;
+  --nav-icon-depth-top: #328fc8; --nav-icon-depth: #17467f;
+  --nav-icon-detail-top: #45badd; --nav-icon-detail: #1c5596;
+  --nav-icon-ink: #123b68; --nav-icon-rim: rgba(255,255,255,.76);
+}
+.app-tabbar-icon.bottom-nav-glyph--inbox {
+  --nav-icon-top: #f3dcff; --nav-icon-mid: #b579dc; --nav-icon-low: #6a4eae;
+  --nav-icon-depth-top: #8054b7; --nav-icon-depth: #3c286c;
+  --nav-icon-detail-top: #9a65c7; --nav-icon-detail: #482d83;
+  --nav-icon-ink: #38205d; --nav-icon-rim: rgba(255,255,255,.78);
+}
+.app-tabbar-icon.bottom-nav-glyph--whispers {
+  --nav-icon-top: #eaddff; --nav-icon-mid: #9375df; --nav-icon-low: #53418f;
+  --nav-icon-depth-top: #624ab1; --nav-icon-depth: #30235e;
+  --nav-icon-detail-top: #795bc4; --nav-icon-detail: #3b2877;
+  --nav-icon-ink: #251747; --nav-icon-rim: rgba(255,255,255,.8);
+}
+.app-tabbar-icon.bottom-nav-glyph--profile {
+  --nav-icon-top: #e0edff; --nav-icon-mid: #82a9e8; --nav-icon-low: #5068aa;
+  --nav-icon-depth-top: #587bc1; --nav-icon-depth: #2b3e76;
+  --nav-icon-detail-top: #7097d6; --nav-icon-detail: #304b8c;
+  --nav-icon-ink: #22345e; --nav-icon-rim: rgba(255,255,255,.78);
+}
+.app-tabbar-icon.bottom-nav-glyph--coins {
+  --nav-icon-top: #fff3c7; --nav-icon-mid: #e9ad3d; --nav-icon-low: #a86a16;
+  --nav-icon-depth-top: #c48624; --nav-icon-depth: #68400f;
+  --nav-icon-detail-top: #d99a2d; --nav-icon-detail: #80500f;
+  --nav-icon-ink: #633b08; --nav-icon-rim: rgba(255,255,255,.84);
+}
+
+/* Active colors are deliberately more saturated and get a matching aura. */
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--home { --nav-icon-mid:#a184ff; --nav-icon-low:#5141c5; --nav-icon-depth:#29205e; }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--discover { --nav-icon-mid:#57d8f3; --nav-icon-low:#1765cf; --nav-icon-depth:#123e83; }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--inbox { --nav-icon-mid:#ca87ee; --nav-icon-low:#7143c7; --nav-icon-depth:#382062; }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--whispers { --nav-icon-mid:#aa82f4; --nav-icon-low:#5c3bc0; --nav-icon-depth:#2c1d67; }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--profile { --nav-icon-mid:#91baff; --nav-icon-low:#416fd0; --nav-icon-depth:#263c82; }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--coins { --nav-icon-mid:#f4bd4a; --nav-icon-low:#c37812; --nav-icon-depth:#70430b; }
+
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--home > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 3px 5px rgba(105,70,235,.42)); }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--discover > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 3px 5px rgba(25,166,226,.4)); }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--inbox > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 3px 5px rgba(173,76,216,.4)); }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--whispers > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 3px 5px rgba(113,65,221,.42)); }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--profile > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 3px 5px rgba(67,119,221,.4)); }
+.app-tabbar-item.is-active .app-tabbar-icon.bottom-nav-glyph--coins > svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 3px 5px rgba(218,145,24,.4)); }
+
 @media (prefers-reduced-motion: reduce) {
   .app-tabbar-item,
   .app-tabbar-pill,
@@ -1507,9 +1562,7 @@ main[data-surface="dark"]::before {
     transition: none !important;
   }
 
-  .app-tabbar-item:active .app-tabbar-icon {
-    transform: none;
-  }
+  .app-tabbar-item:active .app-tabbar-icon { transform: none; }
 }
 
 /* --- Opaque surface ---------------------------------------------------- */
