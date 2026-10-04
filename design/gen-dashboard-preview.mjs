@@ -57,10 +57,10 @@ const glyph = (name) => render(React.createElement(BottomNavIcon, { name }));
 
 /* Tiny self-contained stand-ins for profile photos: gradient discs as data
    URIs, so the preview never phones home for avatars. */
-const avatar = (a, b, initials) =>
+const avatar = (a, b, initials, w = 64, h = 64) =>
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="64" height="64" rx="32" fill="url(#g)"/><text x="32" y="41" font-family="sans-serif" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">${initials}</text></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><text x="50%" y="57%" font-family="sans-serif" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">${initials}</text></svg>`
   );
 
 const cssChunks = fs
@@ -104,7 +104,9 @@ const I = {
 };
 
 const AV = {
-  me: avatar("#8b5cf6", "#ec4899", "A"),
+  /* Deliberately non-square: proves the header frame covers/clips any source
+   aspect ratio instead of stretching or overflowing. */
+  me: avatar("#8b5cf6", "#ec4899", "A", 96, 64),
   p1: avatar("#38bdf8", "#6366f1", "K"),
   p2: avatar("#f472b6", "#a855f7", "M"),
   p3: avatar("#22d3ee", "#8b5cf6", "T"),
@@ -134,7 +136,7 @@ const topbar = `
           <a href="#inbox" class="dashboard-top-action" aria-label="Open messages">${I.message}<span>2</span></a>
           <button type="button" class="dashboard-top-action" aria-label="Notifications">${I.bell}<span>1</span></button>
           <a href="#profile" class="dashboard-top-profile" aria-label="Open your profile">
-            <img src="${AV.me}" alt="">
+            <span class="dashboard-top-avatar"><img src="${AV.me}" alt=""></span>
           </a>
         </div>
       </header>`;

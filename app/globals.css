@@ -9217,17 +9217,36 @@ html.is-native-app [data-download-app] {
     box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--theme-accent-purple) 45%, transparent), var(--dash-card-rim);
   }
 }
-/* Avatar wears the brand ramp as a ring instead of a flat outline. */
+/* Avatar: the Link is the fixed square source of truth — it clips, wears the
+   brand ring, and never lets the photo size it. The inner frame is the
+   circular window; the image fills that window with cover/center, so any
+   source aspect ratio stays centred, undistorted and inside the circle. */
 .dashboard-shell .dashboard-top-profile {
-  padding: 0.17rem;
+  position: relative;
+  overflow: hidden;
   outline: none;
   background: conic-gradient(from 210deg, #22d3ee, #8b5cf6 42%, #ec4899 74%, #22d3ee);
   box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent);
 }
-.dashboard-shell .dashboard-top-profile img {
+/* Inset, not percentage-sized: the frame's square is derived from the Link's
+   fixed 2.75rem box, so no source image or grid track can ever resize it. */
+.dashboard-shell .dashboard-top-avatar {
+  position: absolute;
+  inset: 0.2rem;
+  border: 2px solid var(--dash-canvas-a);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--dash-canvas-a);
+}
+.dashboard-shell .dashboard-top-avatar img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border: 2px solid var(--dash-canvas-a);
+  border: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center;
 }
 @media (hover: hover) and (pointer: fine) {
   .dashboard-shell .dashboard-top-profile:hover {
