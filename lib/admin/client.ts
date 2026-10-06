@@ -173,13 +173,21 @@ export type AdminStats = {
   generated_at: string;
 };
 
+/**
+ * One row of the Users table.
+ *
+ * `email` and `phone_number` are deliberately NOT here, only their masked
+ * forms: the list endpoint strips the full values before they leave the server
+ * (app/api/admin/users), which is what makes "the table only renders the masked
+ * one" a privacy property rather than a rendering choice. The detail endpoint is
+ * the one place a full address is sent, one account at a time, and that read is
+ * audited.
+ */
 export type AdminUserRow = {
   id: string;
   username: string;
   display_name: string | null;
-  email: string | null;
   email_masked: string | null;
-  phone_number: string | null;
   phone_masked: string | null;
   dial_code: string | null;
   country: string | null;
@@ -188,6 +196,12 @@ export type AdminUserRow = {
   status: "active" | "banned";
   last_sign_in: string | null;
   profile_done: boolean | null;
+  /** Set by an admin password reset; cleared when the user replaces it. */
+  must_change_password: boolean;
+  /** When the temporary password was issued, so the row can age it. */
+  temp_password_set_at: string | null;
+  /** Computed in the route: flagged, and issued more than 24h ago. */
+  temp_password_expired: boolean;
 };
 
 export type AdminUserList = {
@@ -231,6 +245,14 @@ export type AdminUserDetail = {
     last_sign_in_at: string | null;
     banned_until: string | null;
     coin_balance: number;
+    /**
+     * Merged in by the route from a single-row read rather than carried by
+     * `admin_user_detail` — see the note in app/api/admin/users/[id]/route.ts.
+     * Absent only if that read failed, so treat `undefined` as unknown.
+     */
+    must_change_password?: boolean;
+    temp_password_set_at?: string | null;
+    temp_password_expired?: boolean;
   };
   activity: {
     whispers_received: number;

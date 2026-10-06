@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { handleAdminError, requireAdmin } from "@/lib/admin/auth";
 import { maskEmail, maskPhone } from "@/lib/admin/mask";
+import { isTempPasswordExpired } from "@/lib/admin/tempPassword";
+import { sweepStaleTempPasswordsSoon } from "@/lib/serverTempPasswordSweep";
 
 /**
  * The Users table.
@@ -19,7 +21,16 @@ import { maskEmail, maskPhone } from "@/lib/admin/mask";
  * and never receives a row it did not ask for.
  */
 
-const STATUSES = new Set(["all", "active", "banned", "new", "high_coins", "recently_active"]);
+const STATUSES = new Set([
+  "all",
+  "active",
+  "banned",
+  "new",
+  "high_coins",
+  "recently_active",
+  /** Accounts holding a temporary password an admin issued. */
+  "pending_reset",
+]);
 const MAX_PAGE_SIZE = 50;
 
 export async function GET(req: NextRequest) {
@@ -69,12 +80,38 @@ export async function GET(req: NextRequest) {
 
     /* Masked here rather than in the component, so the panel cannot be made to
        show a full phone number by editing React state. The detail view is the
-       one place the full value is rendered, and it is separately audited. */
-    const users = (rows ?? []).map((row: Record<string, unknown>) => ({
-      ...row,
-      phone_masked: maskPhone(row.phone_number as string | null),
-      email_masked: maskEmail(row.email as string | null),
-    }));
+       one place the full value is rendered, and it is separately audited.
+
+       Destructured rather than spread: the unmasked `email` and
+       `phone_number` are pulled out and NOT put back. The header of this file
+       has always promised "the browser never receives a row it did not ask
+       for", and a `...row` spread quietly broke that promise for every row on
+       every page — React DevTools or a network tab would have shown the full
+       address for the whole user base, one page at a time. Masking the value
+       that is still in the payload protects nothing. */
+    const users = (rows ?? []).map((row: Record<string, unknown>) => {
+      const { email, phone_number, ...rest } = row as Record<string, unknown> & {
+        email?: string | null;
+        phone_number?: string | null;
+      };
+
+      const mustChange = rest.must_change_password === true;
+
+      return {
+        ...rest,
+        phone_masked: maskPhone(phone_number),
+        email_masked: maskEmail(email),
+        /* Computed here so the badge and the audit row in admin_actions agree
+           on what "24 hours" means — one constant, lib/admin/tempPassword.ts. */
+        temp_password_expired: mustChange && isTempPasswordExpired(
+          (rest.temp_password_set_at as string | null) ?? null
+        ),
+      };
+    });
+
+    /* Opportunistic 24-hour sweep (202610060002 §D4). Fire-and-forget and
+       rate-limited inside; see lib/serverTempPasswordSweep.ts. */
+    sweepStaleTempPasswordsSoon();
 
     const last = users[users.length - 1] as { created_at?: string; id?: string } | undefined;
 

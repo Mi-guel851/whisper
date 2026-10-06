@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { handleAdminError, logAdmin, requireAdmin } from "@/lib/admin/auth";
 import { maskEmail, maskPhone } from "@/lib/admin/mask";
+import { isTempPasswordExpired } from "@/lib/admin/tempPassword";
 
 /**
  * One account, in full.
@@ -51,6 +52,29 @@ export async function GET(
     });
 
     const detail = data as DetailShape;
+
+    /* The temporary-password flag, merged in here rather than added to
+       `admin_user_detail`. That function is a hundred lines of json_build_object
+       in 202609080003 and re-declaring it to carry one boolean would fork it from
+       the canonical copy for no gain; this is one indexed single-row read on a
+       page that is opened a few times a session. A failure is swallowed because
+       the rest of the detail is worth more than this badge. */
+    if (detail?.profile) {
+      const { data: flagRow } = await admin.db
+        .from("profiles")
+        .select("must_change_password, temp_password_set_at")
+        .eq("id", id)
+        .maybeSingle();
+
+      if (flagRow) {
+        const mustChange = flagRow.must_change_password === true;
+        detail.profile.must_change_password = mustChange;
+        detail.profile.temp_password_set_at = flagRow.temp_password_set_at ?? null;
+        detail.profile.temp_password_expired =
+          mustChange && isTempPasswordExpired(flagRow.temp_password_set_at ?? null);
+      }
+    }
+
     const masked = new URL(req.url).searchParams.get("masked") === "1";
 
     if (masked && detail?.profile) {
