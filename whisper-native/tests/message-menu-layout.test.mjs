@@ -90,6 +90,12 @@ test("swipe and long-press are mutually exclusive, and the menu opens as soon as
   assert.doesNotMatch(conversation, /Gesture\.Simultaneous\(pan, longPress\)/);
 });
 
+test("one emoji press invokes exactly one reaction callback", () => {
+  const emojiActions = menu.slice(menu.indexOf("REACTION_EMOJIS.map"), menu.indexOf("const card = ("));
+  assert.ok(emojiActions.length > 0, "the reaction strip is present");
+  assert.equal((emojiActions.match(/onReact\(emoji\)/g) ?? []).length, 1);
+});
+
 test("opening release is guarded and the native overlay is mounted only while visible", () => {
   assert.match(menu, /BACKDROP_LONG_PRESS_GUARD_MS = 100/);
   assert.match(menu, /useLayoutEffect\(\(\) => \{[\s\S]*?ignoreBackdropUntilRef\.current = visible \? Date\.now\(\) \+ BACKDROP_LONG_PRESS_GUARD_MS : 0/);
