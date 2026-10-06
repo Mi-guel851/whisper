@@ -79,6 +79,19 @@ carried forward in session memory and are restated here where they are used
 in full rather than cited by number. This is recorded here rather than papered
 over: **an unavailable document is not a verified document.**
 
+### 2.5 This branch was merged with `main` before landing
+
+`main` advanced twice while this work was in flight (#150, #151). The branch was
+merged with `origin/main` at **`3ad396c`** and the whole suite re-run on the
+combined tree — because two files overlap (`app/conversation.tsx`,
+`app/(tabs)/_layout.tsx`) and because #151 also rewrote shared test files
+(`chat-polish`, `popup-opacity`, `home-parity`, `theme-screen-regressions`). The
+merge was conflict-free; main's real-blur work and this branch's composer
+extraction and lazy tabs coexist (verified by diffing both sides and by the
+suite), and **every numeric claim in this report was re-checked against the merged
+tree** — the counts in §13 and §15 are unchanged, §16 is rewritten above, and the
+list tuning in §12 is untouched by the merge.
+
 ---
 
 ## 3. The environment, and what it forbids claiming
@@ -455,18 +468,36 @@ as-is: it is the legal gate, whose visible affordance is the accept control.
 
 ## 16. Checkpoint 13 — Blur / expo-blur audit
 
-**Finding.** `lib/blur.ts` sets all four blur methods to `"none"`, while 27 files
-import `BlurView`.
+**Finding, at this branch's base commit (`0049dc7`).** `lib/blur.ts` set all four
+blur methods to `"none"` while 27 files imported `BlurView` — the app read as
+frosted *material* (each surface carrying its own themed fill, border and scrim)
+without any window-sampling pass.
 
-**Decision: no change, deliberately.** Every one of those `BlurView`s carries the
-surface's own themed fill, border and scrim; with `experimentalBlurMethod="none"`
-it is a translucent tint rather than a window-sampling pass — which is exactly how
-the app reads as frosted material without the Android window-wide wash, halos and
-black popup rectangles that forced the setting off in the first place. Replacing
-them with plain `View`s would be a **visual** change (the forbidden "cheap flat
-UI"), and removing them because blur is disabled is precisely the mistake the
-brief rules out. The one honest cost is 27 native view mounts; the alternative
-costs the product's look. **No change.**
+**Decision: no change, deliberately.** Replacing those `BlurView`s with plain
+`View`s would be a **visual** change (the forbidden "cheap flat UI"), and removing
+a glass primitive because its blur factor is off is precisely the mistake the
+brief rules out. The component stays; the policy lives in one file. **No change.**
+
+**UPDATED after merging `main` (PR #151, merged while this branch was in flight).**
+That PR deliberately reverses the ban: `BLUR_METHOD` is now
+`"dimezisBlurView"` — **real frosted glass everywhere** — on the reasoning that
+Android 12+ uses `RenderEffectBlur` (GPU) rather than the old RenderScript
+backend, with `blurReductionFactor` as the low-end lever. On the merged tree the
+audit reads: real blur on, **28** files importing `BlurView`, and the conclusion
+is unchanged and now stronger — those views are doing real work, so removing them
+would have destroyed a shipped, user-directed feature. **The decision to leave
+this area alone is vindicated by the merge, not invalidated by it.**
+
+One interaction with §6 does deserve recording, because it is a classic
+debug-vs-release failure mode: R8 is enabled on this branch's release profiles,
+and blur now runs on every screen. Checked statically against `expo-blur@14.1.4`:
+`BlurModule.kt` registers its view as `View(ExpoBlurView::class)`, i.e. a
+**direct class reference**, with no `Class.forName`/`getIdentifier` anywhere in
+`expo/modules/blur/**`; the package ships **no** consumer ProGuard rules, but it
+does not need any — R8 keeps what is referenced, and this report's `-keepattributes
+*Annotation*` retains the `@Name("ExpoBlurView")` metadata the JS-facing registry
+reads. So **no additional keep rule was added** (an unjustified keep is the very
+thing §6 criticises). It is listed as a device-pass check in §25.2 instead.
 
 ---
 
@@ -600,6 +631,7 @@ needs the device pass in §25 before it is trusted.
 | Cache hygiene rules | `tests/cache-hygiene.test.mjs` (new, 4) |
 | APK 16 KB alignment | `tests/apk-alignment.test.mjs` (new, 5) |
 | No secret reaches the client | plugin build-time guards + `verify-apk.mjs` bundle scan + existing test |
+| Main's real-blur work (PR #151) | `tests/chat-polish.test.mjs`, `tests/popup-opacity.test.mjs`, `tests/home-parity.test.mjs`, `tests/theme-screen-regressions.test.mjs` — all pass unchanged on the merged tree |
 
 Two test files were updated rather than deleted: `tests/android-build.test.mjs`
 (its R8-off assertions were inverted to the new profile contract, and the new
@@ -643,6 +675,9 @@ unsalvageable, and compressed (legacy-packaging) libraries are explained rather
 than falsely accused. 5/5 pass.
 
 ### 23.4 Git scope — MEASURED
+
+Run on the branch after merging `origin/main` at `3ad396c` (merge commit
+`06f6291`); the suite was re-run at 181 / 178 / 3 on the combined tree.
 
 ```
 $ git status --porcelain
@@ -767,6 +802,7 @@ what Phase 2 actually did.
 | 4 | A cache-swept file was still needed | Low | Only this app's own prefixes, only older than 7 days, never a directory |
 | 5 | Presence rebuild churn on account switch | Low | Removal lives in one place and awaits the leave before reopening the topic |
 | 6 | The audit file itself is unavailable in this environment | Low (process) | Verdicts restated inline (§2.4); nothing leans on an unstated citation |
+| 8 | Real blur (`dimezisBlurView`) now runs on every surface and is enabled in the same release profiles that turn R8 on | Medium if it silently no-ops in release | Static analysis says R8 keeps the view (`View(ExpoBlurView::class)`, no reflective lookup; annotations retained) — **but confirm visually on the release-device pass**, since a stripped view manager would look like "blur disappeared", not a crash |
 | 7 | `lib/calls/signaling.ts#broadcast()` can open a `whisper-call:<id>` channel that only the listener-teardown removes, so a broadcast on a branch that never subscribes would leave one subscription behind | Low (every real call path subscribes first) | **Not changed deliberately** — the fix (an idle-release timer) sits directly on the calling path, which is protected and requires a device test of call teardown. Next check: place a call, hang up, and count channels (`supabase.getChannels().length`) in a dev build; if it grows, add the idle release |
 
 ### 25.3 What the owner must supply
