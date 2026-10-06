@@ -640,6 +640,12 @@ export default function PremiumPage() {
           <h1>Whisper Coins</h1>
           <button className="coins-icon-button" aria-label="View wallet history" onClick={() => document.getElementById("wallet-history")?.scrollIntoView({ behavior: "smooth" })}><Receipt size={20} /></button>
         </header>
+        {/* Desktop: hero + address form the left column of `.coins-top` and the
+            admin grant card sits beside them, so the wallet stretches across a
+            laptop instead of staying a phone column. The wrapper is inert on
+            phones — the grid only opens at ≥48rem in coins.css. */}
+        <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
+        <div className="coins-top-main">
         <section className="coins-hero" aria-label="Premium wallet">
           <p className="coins-eyebrow"><Sparkles size={12} /> Premium Wallet</p>
           <div className="coins-balance-row">
@@ -656,6 +662,7 @@ export default function PremiumPage() {
           <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
           <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy wallet address" aria-live="polite">{copied ? "Copied" : "Copy"}</button>
         </section>
+        </div>
 
         {/* Admin-only shortcut to grant coins. Hidden from everyone else. */}
         {isAdmin && (
@@ -663,7 +670,7 @@ export default function PremiumPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="mt-6"
+            className="coins-grant"
           >
             <Link href="/admin/grant-coins" className="block">
               <GlassPanel strong interactive className="flex items-center gap-4 overflow-hidden rounded-3xl p-5">
@@ -684,6 +691,7 @@ export default function PremiumPage() {
             </Link>
           </motion.section>
         )}
+        </div>
 
         <section className="coins-buy">
           <div className="coins-section-heading"><h2><Gem size={20} /> Buy Coins</h2><span>Via Paystack</span></div>

@@ -13086,3 +13086,132 @@ main.inbox-page.theme-bg-gradient {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   DESKTOP ELONGATION — 2026-10-06
+   --------------------------------------------------------------------------
+   Three surfaces still pinned themselves to a phone column at every viewport
+   width, so a laptop saw a small dark strip floating in a large void: the
+   wallet (/premium, see coins.css), the inbox workspace (a rounded card with
+   a read-only preview — you could read a reply but not answer it), and the
+   saved-posts column. The feed already solves this with `--feed-column-max`;
+   these follow the same idea — a min-width query that opens the real columns
+   while phones keep every pixel of the layout they have always had.
+
+   Appended last on purpose: several rules here are deliberate overrides of
+   the inbox's "premium glass card" treatment above, and cascade order is what
+   settles it (same specificity, later block wins).
+   ========================================================================== */
+
+/* ── 1. The inbox becomes the full viewport, WhatsApp-style ─────────────
+   Edge-to-edge split: the rail on the left, the selected conversation on the
+   right, both scrolling inside their own panes. The workspace no longer
+   reads as a bordered box parked inside the page — the header row above it
+   keeps its gutter, the panes below run to the viewport edges. */
+@media (min-width: 64rem) {
+  .inbox-page .inbox-shell {
+    max-width: none;
+    padding-inline: 0;
+  }
+
+  .inbox-page .inbox-page-heading {
+    padding-inline: clamp(1.1rem, 2.8vw, 2.25rem);
+  }
+
+  .inbox-page .inbox-workspace {
+    border-radius: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    /* A single hairline under the header row replaces the box; the two panes
+       carry their own dividing border between them. */
+    border-top-color: color-mix(in srgb, var(--theme-accent-purple) 14%, var(--theme-border));
+  }
+
+  .inbox-page .inbox-list-pane {
+    background: color-mix(in srgb, var(--theme-glass-film) 40%, var(--theme-card));
+  }
+
+  .inbox-page .inbox-preview-slot {
+    min-width: 0;
+  }
+}
+
+/* ── 2. The inbox composer — the answer half of the two-pane chat ────────
+   The desktop pane used to end in an "Open full conversation" button. This
+   is the field that replaces it: same contract as the chat page's composer
+   (Enter sends, Shift+Enter breaks a line, auto-grow, a gradient send
+   circle), styled from the chat tokens so both themes own it. */
+.inbox-composer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid var(--hairline);
+  background: var(--theme-card);
+}
+
+.inbox-composer > p[role="alert"] {
+  flex: 1 0 100%;
+  order: -1;
+  padding-bottom: 0.35rem;
+}
+
+.inbox-composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.6rem;
+  max-height: 7rem;
+  resize: none;
+  padding: 0.62rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-glass-border));
+  border-radius: 1.3rem;
+  background: color-mix(in srgb, var(--theme-text) 4%, var(--theme-card));
+  color: var(--theme-text);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  outline: none;
+  transition:
+    border-color var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-fast) var(--ease-out-quint);
+}
+
+.inbox-composer-input::placeholder {
+  color: var(--theme-text-muted);
+}
+
+.inbox-composer-input:focus {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 55%, var(--theme-glass-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent-purple) 14%, transparent);
+}
+
+.inbox-composer-send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 0;
+  border-radius: 50%;
+  color: var(--theme-accent-contrast);
+  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple));
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent);
+  transition:
+    transform var(--dur-fast) var(--ease-out-quint),
+    opacity var(--dur-fast) var(--ease-out-quint);
+}
+
+.inbox-composer-send:not(:disabled):active { transform: scale(0.92); }
+.inbox-composer-send:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+
+/* ── 3. Saved posts follows the feed's wide column ────────────────────────
+   The bookmarks screen keeps the feed's row shape; it only borrows the
+   desktop width. On phones nothing changes. */
+@media (min-width: 64rem) {
+  .saved-shell {
+    max-width: 56rem;
+    --feed-gutter: 1.5rem;
+  }
+}

@@ -2017,3 +2017,13 @@
     filter: none;
   }
 }
+
+/* Desktop elongation: the web-app container stopped at 900px on every
+   monitor, mirroring the phone width the shell was ported from. From 1280px
+   the column opens to 1200 — wide enough to use a laptop, capped so the
+   message rows never stretch into unreadable bands. Phones are untouched. */
+@media (min-width: 80rem) {
+  .wwa-container {
+    max-width: 1200px;
+  }
+}

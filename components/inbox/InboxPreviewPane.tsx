@@ -7,6 +7,7 @@ import {
   EyeOff,
   Loader2,
   MessageSquare,
+  Send,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
@@ -14,21 +15,22 @@ import { messagePreviewText } from "@/lib/messagePreview";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 
 /* --------------------------------------------------------------------------
- * The inbox's desktop right pane: a live, read-only glance at the selected
- * conversation.
+ * The inbox's desktop right pane: the live conversation itself.
  *
- * WhatsApp Web's composition, adapted to Whisper's routes. The full chat page
- * (/chat/[id]) stays the place where a conversation is *worked* — sending,
- * calls, view-once reveals, reactions — and this pane is the place where one
- * is *chosen*: the last few exchanges rendered from the same
- * `direct_messages` table the chat reads (same RLS, no new endpoint), a live
- * INSERT subscription so a reply lands without a refresh, and one obvious
- * "Open conversation" action into the full page.
+ * WhatsApp Web's composition, adapted to Whisper's routes. Selecting a row
+ * puts the thread here — real rows from `direct_messages` (same RLS, no new
+ * endpoint), a realtime INSERT tail so replies land without a refresh, and a
+ * composer to answer from the other side. The full chat page (/chat/[id])
+ * stays the place where a conversation is *worked* — calls, stickers, GIFs,
+ * view-once reveals, reactions, replies-with-quote — and the header's Open
+ * button is the one click away for all of that. The composer here covers the
+ * 90% case: read the thread, type the reply, send.
  *
  * View-once media is deliberately NOT revealed here. A one-time photo or
- * voice note renders as a sealed chip; opening it stays a deliberate act on
- * the chat page, exactly as the inbox list's preview text refuses to quote a
- * caption the recipient hasn't unlocked (see lib/messagePreview.ts).
+ * voice note renders as a sealed chip that links into the chat page, where
+ * opening it is a deliberate act with the view-receipt machinery behind it —
+ * exactly as the inbox list's preview text refuses to quote a caption the
+ * recipient hasn't unlocked (see lib/messagePreview.ts).
  * ------------------------------------------------------------------------ */
 
 type PreviewMessage = {
@@ -43,6 +45,8 @@ type PreviewMessage = {
   media_url: string | null;
   media_kind: string | null;
   created_at: string;
+  /** Client-only: an echo of our own optimistic bubble. */
+  pending?: boolean;
 };
 
 type InboxPreviewPaneProps = {
@@ -83,16 +87,25 @@ export default function InboxPreviewPane({
 }: InboxPreviewPaneProps) {
   const [messages, setMessages] = useState<PreviewMessage[] | null>(null);
   const [error, setError] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   /* One fetch per selected conversation, then a realtime tail. The chat page
      owns the full lifecycle (read receipts per message, view-once reveals,
-     media signing); this pane only reads what RLS already grants a
-     participant, newest-last, capped. */
+     media signing); this pane reads what RLS already grants a participant,
+     newest-last, capped — and lets the participant write text back. */
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
+      /* A fresh conversation starts with an empty, unfired draft — reset here
+         rather than in the effect body so the draft never races the fetch. */
+      setDraft("");
+      setSendError(null);
+
       const { data, error: fetchError } = await supabase
         .from("direct_messages")
         .select(
@@ -131,6 +144,18 @@ export default function InboxPreviewPane({
           setMessages((current) => {
             const base = current ?? [];
             if (base.some((m) => m.id === row.id)) return base;
+            /* The composer appends its own optimistic bubble; the server echo
+               of that same text replaces it instead of doubling it. */
+            if (row.sender_id === myId && row.content) {
+              const idx = base.findIndex(
+                (m) => m.pending && m.sender_id === myId && m.content === row.content
+              );
+              if (idx !== -1) {
+                const next = base.slice();
+                next[idx] = row as PreviewMessage;
+                return next.slice(-FETCH_LIMIT);
+              }
+            }
             return [...base, row as PreviewMessage].slice(-FETCH_LIMIT);
           });
         }
@@ -141,7 +166,7 @@ export default function InboxPreviewPane({
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [conversationId]);
+  }, [conversationId, myId]);
 
   /* Keep the newest exchange in view as the pane loads or a reply lands. */
   useEffect(() => {
@@ -149,14 +174,97 @@ export default function InboxPreviewPane({
     if (thread) thread.scrollTop = thread.scrollHeight;
   }, [messages]);
 
+  /* Selecting a chat on desktop is the moment the keyboard should be ready —
+     same as WhatsApp Web focusing the composer. */
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, [conversationId]);
+
+  const handleSend = async () => {
+    const text = draft.trim();
+    if (!text || sending || !myId) return;
+    setSending(true);
+    setSendError(null);
+
+    /* Optimistic bubble first: the echo of the server row replaces it (see
+       the realtime handler), so the thread never waits on the round trip. */
+    const tempId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setMessages((current) => [
+      ...(current ?? []),
+      {
+        id: tempId,
+        sender_id: myId,
+        content: text,
+        is_view_once: false,
+        image_path: null,
+        image_viewed_at: null,
+        audio_path: null,
+        audio_viewed_at: null,
+        media_url: null,
+        media_kind: null,
+        created_at: new Date().toISOString(),
+        pending: true,
+      },
+    ]);
+    setDraft("");
+
+    const { data, error: insertError } = await supabase
+      .from("direct_messages")
+      .insert({
+        conversation_id: conversationId,
+        sender_id: myId,
+        content: text,
+      })
+      .select(
+        "id, sender_id, content, is_view_once, image_path, image_viewed_at, audio_path, audio_viewed_at, media_url, media_kind, created_at"
+      )
+      .single();
+
+    setSending(false);
+
+    if (insertError) {
+      /* Roll the optimistic bubble back so a failed send never lingers as a
+         lie in the thread; the draft returns so the text isn't lost. */
+      setMessages((current) => (current ?? []).filter((m) => m.id !== tempId));
+      setDraft(text);
+      /* The insert policy (202609190005) refuses beyond the free-message cap
+         when the chat is not unlocked, and refuses entirely while a friend
+         request is unaccepted — both arrive as RLS violations. Name them and
+         send the user to the page that can actually resolve it, rather than
+         quoting a policy id at them. */
+      const policyText = (insertError.message ?? "").toLowerCase();
+      if (policyText.includes("row-level security") || policyText.includes("violates")) {
+        setSendError("This chat needs the full conversation to continue — free messages may be used up, or a friend request is waiting.");
+      } else {
+        setSendError(insertError.message || "Couldn't send that message.");
+      }
+      return;
+    }
+
+    if (data) {
+      setMessages((current) => {
+        const base = (current ?? []).filter((m) => m.id !== tempId);
+        if (base.some((m) => m.id === (data as PreviewMessage).id)) return base;
+        return [...base, data as PreviewMessage].slice(-FETCH_LIMIT);
+      });
+    }
+  };
+
+  const autoGrow = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  };
+
   return (
     <aside
-      aria-label={`Preview of conversation with ${label}`}
+      aria-label={`Conversation with ${label}`}
       className="inbox-pane inbox-preview"
     >
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div
-        className="flex items-center gap-3 border-b px-5 py-4"
+        className="flex items-center gap-3 border-b px-5 py-3.5"
         style={{ borderColor: "var(--hairline)" }}
       >
         <span className="inbox-preview-avatar" aria-hidden="true">
@@ -183,6 +291,8 @@ export default function InboxPreviewPane({
             {online ? "Online" : "Anonymous conversation"}
           </p>
         </div>
+        {/* The full page still owns calls, media, reactions and view-once
+            reveals — this button is how the pane hands off to it. */}
         <Link
           href={`/chat/${conversationId}`}
           className="inline-flex h-10 flex-none items-center gap-1.5 rounded-full px-4 text-[13px] font-bold"
@@ -194,13 +304,13 @@ export default function InboxPreviewPane({
               "0 4px 18px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent)",
           }}
         >
-          Open
+          Full chat
           <ArrowRight size={15} strokeWidth={2.4} aria-hidden />
         </Link>
       </div>
 
       {/* ── Thread ─────────────────────────────────────────────────── */}
-      <div ref={threadRef} className="inbox-preview-thread px-5 py-4">
+      <div ref={threadRef} className="inbox-preview-thread chat-canvas px-5 py-4">
         {messages === null ? (
           <div className="flex h-full items-center justify-center gap-2" role="status">
             <Loader2 size={18} className="animate-spin" style={{ color: "var(--theme-text-muted)" }} />
@@ -212,14 +322,14 @@ export default function InboxPreviewPane({
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <MessageSquare size={22} style={{ color: "var(--theme-text-muted)" }} />
             <p className="text-sm font-semibold" style={{ color: "var(--theme-text-secondary)" }}>
-              This preview couldn&apos;t load
+              This conversation couldn&apos;t load
             </p>
             <Link
               href={`/chat/${conversationId}`}
               className="text-sm font-bold"
               style={{ color: "var(--theme-accent-purple)" }}
             >
-              Open the conversation instead
+              Open the full chat instead
             </Link>
           </div>
         ) : messages.length === 0 ? (
@@ -229,7 +339,7 @@ export default function InboxPreviewPane({
               No messages yet
             </p>
             <p className="max-w-[36ch] text-xs" style={{ color: "var(--theme-text-muted)" }}>
-              Say something anonymous — open the conversation to write the first whisper.
+              Say something anonymous — the first whisper can go out from right here.
             </p>
           </div>
         ) : (
@@ -244,20 +354,25 @@ export default function InboxPreviewPane({
                   key={message.id}
                   className={`flex ${mine ? "justify-end" : "justify-start"}`}
                 >
-                  <div className={`inbox-bubble ${mine ? "inbox-bubble-out" : "inbox-bubble-in"}`}>
+                  <div
+                    className={`inbox-bubble ${mine ? "inbox-bubble-out" : "inbox-bubble-in"} ${
+                      message.pending ? "opacity-70" : ""
+                    }`}
+                  >
                     {sealed ? (
                       /* A view-once photo or voice note stays sealed in the
-                         preview: revealing it is the chat page's job, on a
+                         pane: revealing it is the chat page's job, on a
                          deliberate tap, with the view-receipt machinery that
-                         lives there. */
-                      <span
-                        className="inline-flex items-center gap-1.5 font-semibold"
+                         lives there. The chip is that tap. */
+                      <Link
+                        href={`/chat/${conversationId}`}
+                        className="inline-flex items-center gap-1.5 font-semibold underline-offset-2 hover:underline"
                         style={{ color: "var(--theme-text-secondary)" }}
                       >
                         <EyeOff size={13} aria-hidden />
                         {messagePreviewText(message, { mediaOnly: true, fallback: "One-time message" })}
                         {" — open to view"}
-                      </span>
+                      </Link>
                     ) : message.content ? (
                       <span className="whitespace-pre-wrap break-words">{message.content}</span>
                     ) : (
@@ -284,19 +399,61 @@ export default function InboxPreviewPane({
         )}
       </div>
 
-      {/* ── Footer ─────────────────────────────────────────────────── */}
-      <div
-        className="border-t px-5 py-3.5"
-        style={{ borderColor: "var(--hairline)" }}
-      >
-        <Link
-          href={`/chat/${conversationId}`}
-          className="glass-button flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold"
-          style={{ color: "var(--theme-text)" }}
+      {/* ── Composer ───────────────────────────────────────────────── */}
+      {/* The pane used to end in an "Open full conversation" link, which made
+          desktop reading one-way: you could see the reply but not answer it.
+          This is the answer half — Enter sends, Shift+Enter breaks a line,
+          exactly the chat page's contract for plain text. Richer tools stay
+          one click away in the header. */}
+      <div className="inbox-composer">
+        {sendError && (
+          <p
+            role="alert"
+            className="flex w-full flex-wrap items-center justify-center gap-x-2 text-center text-[12px] font-semibold"
+            style={{ color: "var(--theme-error)" }}
+          >
+            {sendError}
+            <Link
+              href={`/chat/${conversationId}`}
+              className="underline underline-offset-2"
+              style={{ color: "var(--theme-accent-purple)" }}
+            >
+              Open full chat
+            </Link>
+          </p>
+        )}
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={draft}
+          disabled={!myId}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            autoGrow();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void handleSend();
+            }
+          }}
+          placeholder={`Message ${label} anonymously...`}
+          aria-label="Type a message"
+          className="inbox-composer-input"
+        />
+        <button
+          type="button"
+          onClick={() => void handleSend()}
+          disabled={!draft.trim() || sending || !myId}
+          aria-label="Send message"
+          className="inbox-composer-send"
         >
-          Open full conversation
-          <ArrowRight size={15} strokeWidth={2.4} aria-hidden />
-        </Link>
+          {sending ? (
+            <Loader2 size={17} className="animate-spin" aria-hidden />
+          ) : (
+            <Send size={17} strokeWidth={2.2} aria-hidden />
+          )}
+        </button>
       </div>
     </aside>
   );

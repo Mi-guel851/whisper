@@ -13,7 +13,7 @@ export default function AppearancePage() {
 
   return (
     <main className="min-h-screen theme-bg-gradient text-white pb-28">
-      <div className="mx-auto max-w-xl p-6">
+      <div className="mx-auto max-w-xl lg:max-w-3xl p-6">
         <div className="flex items-center gap-3">
           <button
             onClick={() => router.back()}

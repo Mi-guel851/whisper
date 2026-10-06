@@ -161,7 +161,7 @@ export default function ActivityLogPage() {
   return (
     <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16 pb-28">
       <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/20 blur-[150px]" />
-      <div className="relative z-10 mx-auto max-w-xl">
+      <div className="relative z-10 mx-auto max-w-xl lg:max-w-4xl">
         <BackButton />
 
         <div className="mb-6">
