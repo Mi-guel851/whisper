@@ -74,7 +74,9 @@ export default function SignupPage() {
       await PushNotifications.register();
 
       PushNotifications.addListener("registration", async (token) => {
-        console.log("FCM Token:", token.value);
+        /* AUDIT 2026-10-06 §4: never log the token value — see the note in
+           app/FcmTokenSync.tsx. */
+        console.log("FCM token registered");
 
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
