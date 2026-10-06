@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { popupScrim } from "@/lib/blur";
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   Modal,
   Pressable,
@@ -76,28 +76,42 @@ export function Sheet({
   const { height: windowHeight } = useWindowDimensions();
   const progress = useSharedValue(0);
   const [mounted, setMounted] = React.useState(visible);
+  const mountedRef = useRef(visible);
+  const visibleRef = useRef(visible);
+  const transitionRef = useRef(0);
+  visibleRef.current = visible;
+
+  const finishClose = useCallback((transition: number) => {
+    /* A close completion can arrive on the JS queue just as a new open starts.
+       Only the current, still-closed transition may unmount the native Modal. */
+    if (transition !== transitionRef.current || visibleRef.current) return;
+    mountedRef.current = false;
+    setMounted(false);
+  }, []);
 
   useEffect(() => {
+    const transition = ++transitionRef.current;
     if (visible) {
+      mountedRef.current = true;
       setMounted(true);
       progress.value = withTiming(1, { duration: OPEN_MS, easing: BEZIER });
-      return;
+      return () => {
+        if (transitionRef.current === transition) transitionRef.current += 1;
+      };
     }
-    /* CLOSING MUST ALWAYS COMPLETE.
-       `setMounted(false)` only ran from the animation's completion callback. Any
-       interruption — a theme change re-creating the shared value, a parent
-       re-render that flips `visible` twice in one frame, the screen being
-       backgrounded mid-animation — left the Modal mounted at a partial opacity
-       with a scrim over the app and no way to dismiss it. That is the stuck
-       translucent layer over the feed. The watchdog below is the guarantee:
-       if the fade has not reported back within the close window plus a frame,
-       unmount anyway. */
+
+    if (!mountedRef.current) return;
+    /* CLOSING MUST ALWAYS COMPLETE. The completion and watchdog share a
+       generation guard so an old outro cannot hide a sheet that reopened. */
     progress.value = withTiming(0, { duration: CLOSE_MS, easing: BEZIER_OUT }, (finished) => {
-      if (finished) runOnJS(setMounted)(false);
+      if (finished) runOnJS(finishClose)(transition);
     });
-    const watchdog = setTimeout(() => setMounted(false), CLOSE_MS + 120);
-    return () => clearTimeout(watchdog);
-  }, [visible, progress]);
+    const watchdog = setTimeout(() => finishClose(transition), CLOSE_MS + 120);
+    return () => {
+      clearTimeout(watchdog);
+      if (transitionRef.current === transition) transitionRef.current += 1;
+    };
+  }, [visible, progress, finishClose]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * 0.98 }));
   const sheetStyle = useAnimatedStyle(() => ({
@@ -105,7 +119,10 @@ export function Sheet({
     transform: [{ scale: 0.96 + progress.value * 0.04 }],
   }));
 
-  if (!mounted) return null;
+  /* `visible` mounts the native Modal in the same commit; `mounted` keeps it
+     alive only while the closing animation finishes. */
+  const shouldMount = visible || mounted;
+  if (!shouldMount) return null;
 
   const isDark = GLASS.tint === "dark";
   // Cards are genuinely opaque; only the separate scrim is translucent.

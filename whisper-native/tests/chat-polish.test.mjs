@@ -122,19 +122,23 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
 
 const inbox = read("../app/(tabs)/dms.tsx");
 
-test("the inbox menu anchors to a measured row, never to raw touch coordinates", () => {
-  /* The report: long-pressing a row flashed a cut sliver that vanished on the
-     next tap. The anchor used to come from the press event; a missing
-     coordinate made the placement arithmetic `NaN`, which Yoga paints as a
-     zero-size card at the screen edge. The row is measured instead. */
+test("the inbox menu premeasures during the hold and has a finite immediate fallback", () => {
+  /* Start measuring shortly after touch-down, not after the long-press delay.
+     If native measurement is late or unavailable, use finite page coordinates
+     from that same gesture; never let NaN create a sliver at screen origin. */
   assert.match(inbox, /<View ref=\{rowRef\} style=\{styles\.cardSlot\} collapsable=\{false\}>/);
+  assert.match(inbox, /onPressIn=\{premeasureMenuAnchor\}/);
+  assert.match(inbox, /MENU_ANCHOR_PREFETCH_MS = 48/);
   assert.match(inbox, /node\.measureInWindow\(\(x, y, rowWidth, rowHeight\) => \{/);
-  assert.match(inbox, /if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\) \{/);
-  assert.doesNotMatch(inbox, /nativeEvent\.page[XY]/);
+  assert.match(inbox, /const valid = \[x, y, rowWidth, rowHeight\]\.every\(Number\.isFinite\) && rowWidth > 0 && rowHeight > 0/);
+  assert.match(inbox, /const \{ pageX, pageY \} = event\.nativeEvent/);
+  assert.match(inbox, /Number\.isFinite\(pageX\) && Number\.isFinite\(pageY\)/);
+  assert.match(inbox, /onLongPress\(conversation, measuredAnchor \?\? touchAnchor\)/);
+  assert.match(inbox, /delayLongPress=\{CHAT_ACTION_LONG_PRESS_MS\}/);
+  assert.match(inbox, /CHAT_ACTION_LONG_PRESS_MS = 240/);
 
-  /* And the placement can only produce a point on screen: clamped to the
-     viewport, centred when there is no usable anchor, flipped above the row
-     when the card would not fit below it. */
+  /* Placement stays clamped, centres only when there is no usable anchor, and
+     flips above the row when the card would not fit below it. */
   assert.match(inbox, /const anchored = Boolean\(point && Number\.isFinite\(point\.x\) && Number\.isFinite\(point\.y\)\);/);
   assert.match(inbox, /const left = anchored\s*\?\s*Math\.max\(8, Math\.min\(point!\.x, Math\.max\(8, width - menuWidth - 8\)\)\)\s*:\s*Math\.max\(8, Math\.round\(\(width - menuWidth\) \/ 2\)\);/);
   assert.match(inbox, /const bottom = anchored && flipUp \? Math\.max\(8, height - point!\.y \+ 6\) : undefined;/);
@@ -168,4 +172,21 @@ test("the inbox menu is an opaque sheet over a dismiss surface", () => {
   assert.match(inbox, /backgroundColor: COLORS\.surfaceSolid,\s*\}/);
   assert.match(inbox, /menuScrim: \{ backgroundColor: popupScrim\(GLASS\.tint === "dark"\) \},/);
   assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 0, duration: 90,/);
+});
+
+test("a stale popup outro cannot unmount a menu that has already reopened", () => {
+  const popupAnim = read("../lib/popupAnim.ts");
+  const sheet = read("../components/Sheet.tsx");
+  assert.match(inbox, /const animationRequestRef = useRef\(0\)/);
+  assert.match(inbox, /if \(finished\) finishMenuClose\(request\)/);
+  assert.match(inbox, /if \(request !== animationRequestRef\.current\) return/);
+  assert.match(inbox, /finishMenuClose\(request\), 240/);
+  assert.match(inbox, /onExited\(\)/);
+  assert.match(inbox, /const closeMenu = useCallback\(\(\) => \{[\s\S]*?setMenuOpen\(false\);\s*\}, \[\]\)/);
+  assert.match(inbox, /held=\{menuOpen && menuConversation\?\.id === item\.id\}/);
+  assert.match(inbox, /const shouldMount = visible \|\| mounted/);
+  assert.match(inbox, /visible=\{shouldMount\}/);
+  assert.match(popupAnim, /transition !== transitionRef\.current \|\| visibleRef\.current/);
+  assert.match(popupAnim, /mounted: visible \|\| mounted/);
+  assert.match(sheet, /transition !== transitionRef\.current \|\| visibleRef\.current/);
 });

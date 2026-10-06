@@ -123,6 +123,8 @@ const transcriptKeyExtractor = (item: Row) => item.id;
 const CALL_LOG_LIMIT = 200;
 /** Within this many points of the end counts as "at the bottom". */
 const NEAR_BOTTOM_PX = 140;
+/** Native row measurement usually returns on the next UI turn; never hold the menu past this. */
+const MENU_MEASURE_TIMEOUT_MS = 100;
 
 /** The one-line preview the pin bar and the duration sheet show. */
 function makeOptimisticMessageId() {
@@ -533,17 +535,19 @@ export default function ConversationScreen() {
       return;
     }
 
-    /* Wait one native frame for the pressed cell's layout, and bound the
-       measurement wait. Invalid/zero rectangles take the safe bottom-sheet
-       fallback; they never become a (0, 0) anchored popover. */
-    menuMeasureTimerRef.current = setTimeout(() => finish(null), 180);
-    requestAnimationFrame(() => {
-      if (request !== menuMeasureRequestRef.current) return;
+    /* The row is already laid out when the hold gesture is recognized. Measure
+       on this turn rather than paying for an extra animation frame; invalid or
+       missing native geometry takes the safe sheet fallback, never (0, 0). */
+    menuMeasureTimerRef.current = setTimeout(() => finish(null), MENU_MEASURE_TIMEOUT_MS);
+    try {
       node.measureInWindow((x, y, width, height) => {
+        if (request !== menuMeasureRequestRef.current) return;
         const valid = [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0;
         finish(valid ? { x, y, width, height } : null);
       });
-    });
+    } catch {
+      finish(null);
+    }
   }, []);
 
   const openPhotoFor = useCallback((uri: string, caption: string) => {
@@ -2940,7 +2944,7 @@ function MessageBubble({
     });
 
   const longPress = Gesture.LongPress()
-    .minDuration(280)
+    .minDuration(240)
     /* Open when the threshold is recognized, not on release: waiting for the
        finger to lift made the menu feel delayed by an entire gesture cycle. */
     .onStart(() => runOnJS(onLongPress)());

@@ -42,7 +42,7 @@ type Action = {
    so invalid first-frame measurements can be regression-tested without a view. */
 const CARD_WIDTH = 252;
 const ROW_HEIGHT = 48;
-const BACKDROP_LONG_PRESS_GUARD_MS = 280;
+const BACKDROP_LONG_PRESS_GUARD_MS = 100;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's

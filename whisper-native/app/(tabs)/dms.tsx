@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated as RNAnimated,
   Easing,
@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type GestureResponderEvent,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -73,6 +74,8 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 const PAGE_INSET = 16;
 const ROW_AVATAR = 46;
+const CHAT_ACTION_LONG_PRESS_MS = 240;
+const MENU_ANCHOR_PREFETCH_MS = 48;
 
 /* Hoisted: a new `keyExtractor` identity makes the whole list re-key. */
 const keyExtractor = (item: ConversationRow) => item.id;
@@ -102,15 +105,9 @@ type InboxCache = {
 };
 
 /**
- * WHERE THE MENU OPENS.
- *
- * The row's own measured frame, not the press event's coordinates. A long press
- * hands the overlay `pageX/pageY` from the responder grant, and on Android a
- * missing coordinate turns the placement arithmetic into `NaN` — which Yoga
- * paints as a zero-size card at the screen edge. On a device that reads as a
- * sliver flashing in for a few milliseconds and vanishing on the next tap,
- * which is exactly the report this fixes. Measuring the row cannot produce a
- * half coordinate, and the overlay centres itself if the measurement fails.
+ * The chat row's measured frame, warmed while the finger is down so long-press
+ * does not wait on a native measurement callback. If it is not ready in time,
+ * the finite page coordinates from the gesture are a safe immediate fallback.
  */
 type MenuAnchor = { x: number; y: number; height?: number };
 
@@ -139,9 +136,8 @@ export default function Dms() {
   const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [menuConversation, setMenuConversation] = useState<ConversationRow | null>(null);
   const [menuPoint, setMenuPoint] = useState<MenuAnchor | null>(null);
-  /* The overlay opens once an anchor exists — a measured one, or `null` for the
-     centred fallback, which is why "open" is its own flag rather than a check
-     on the point. */
+  /* Visibility is separate from the anchor: a missing/invalid measurement
+     still opens safely in the centered fallback rather than dropping the menu. */
   const [menuOpen, setMenuOpen] = useState(false);
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
@@ -501,7 +497,12 @@ export default function Dms() {
   );
 
   const closeMenu = useCallback(() => {
+    /* Keep the selected row and anchor through the 90ms outro. Clearing either
+       here made the still-mounted modal jump to its centered fallback mid-fade. */
     setMenuOpen(false);
+  }, []);
+
+  const clearMenuSelection = useCallback(() => {
     setMenuConversation(null);
     setMenuPoint(null);
   }, []);
@@ -575,13 +576,13 @@ export default function Dms() {
         pinned={pinned.has(item.id)}
         verified={userId ? verifiedIds.has(otherParticipant(item, userId) ?? "") : false}
         online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
-        held={menuConversation?.id === item.id}
+        held={menuOpen && menuConversation?.id === item.id}
         index={index}
         onOpen={openConversation}
         onLongPress={openMenu}
       />
     ),
-    [forcedUnread, locked, menuConversation?.id, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
+    [forcedUnread, locked, menuConversation?.id, menuOpen, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
   );
 
   return (
@@ -712,6 +713,7 @@ export default function Dms() {
         unread={selectedIsUnread}
         blocked={selectedOtherId ? blockedIds.has(selectedOtherId) : false}
         onClose={closeMenu}
+        onExited={clearMenuSelection}
         onTogglePinned={() => {
           if (!menuConversation) return;
           togglePinned(menuConversation.id);
@@ -763,6 +765,7 @@ function InboxChatMenuOverlay({
   unread,
   blocked,
   onClose,
+  onExited,
   onTogglePinned,
   onToggleUnread,
   onBlock,
@@ -773,6 +776,7 @@ function InboxChatMenuOverlay({
   unread: boolean;
   blocked: boolean;
   onClose: () => void;
+  onExited: () => void;
   onTogglePinned: () => void;
   onToggleUnread: () => void;
   onBlock: () => void;
@@ -798,23 +802,53 @@ function InboxChatMenuOverlay({
   const bottom = anchored && flipUp ? Math.max(8, height - point!.y + 6) : undefined;
   const pop = useRef(new RNAnimated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
+  const mountedRef = useRef(visible);
+  const animationRequestRef = useRef(0);
+  const closeWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
+  const finishMenuClose = useCallback((request: number) => {
+    if (request !== animationRequestRef.current) return;
+    if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
+    closeWatchdogRef.current = null;
+    mountedRef.current = false;
+    setMounted(false);
+    onExited();
+  }, [onExited]);
+
+  useLayoutEffect(() => {
+    const request = ++animationRequestRef.current;
+    if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
+    closeWatchdogRef.current = null;
+    pop.stopAnimation();
+
     if (visible) {
+      mountedRef.current = true;
       setMounted(true);
       pop.setValue(0);
       RNAnimated.timing(pop, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-    } else {
-      /* Stay mounted for the fade-out — the menu used to vanish instantly. */
+    } else if (mountedRef.current) {
+      /* Stay mounted for the fade-out. A new open invalidates this callback, so
+         a stale close can never unmount (or flash) the newly opened menu. */
       RNAnimated.timing(pop, { toValue: 0, duration: 90, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
         ({ finished }) => {
-          if (finished) setMounted(false);
+          if (finished) finishMenuClose(request);
         }
       );
+      closeWatchdogRef.current = setTimeout(() => finishMenuClose(request), 240);
     }
-  }, [visible, pop]);
 
-  if (!mounted) return null;
+    return () => {
+      if (request === animationRequestRef.current) animationRequestRef.current += 1;
+      if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
+      closeWatchdogRef.current = null;
+      pop.stopAnimation();
+    };
+  }, [visible, pop, finishMenuClose]);
+
+  /* Mount in the same render that receives `visible`; waiting for the opening
+     effect to set state left a blank native frame before every long-press menu. */
+  const shouldMount = visible || mounted;
+  if (!shouldMount) return null;
 
   const cardAnim = {
     opacity: pop,
@@ -826,7 +860,7 @@ function InboxChatMenuOverlay({
   };
 
   return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={shouldMount} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
         <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
           <View style={StyleSheet.absoluteFill} />
@@ -1028,7 +1062,42 @@ function ChatCardBase({
 }: RowProps) {
   const styles = useStyles(makeStyles);
   const rowRef = useRef<View>(null);
+  const rowAnchorRef = useRef<MenuAnchor | null>(null);
+  const anchorMeasureRequestRef = useRef(0);
+  const anchorMeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const other = otherParticipant(conversation, myId) ?? "";
+
+  const clearMenuAnchor = () => {
+    anchorMeasureRequestRef.current += 1;
+    if (anchorMeasureTimerRef.current) clearTimeout(anchorMeasureTimerRef.current);
+    anchorMeasureTimerRef.current = null;
+    rowAnchorRef.current = null;
+  };
+
+  const premeasureMenuAnchor = () => {
+    clearMenuAnchor();
+    const request = anchorMeasureRequestRef.current;
+    anchorMeasureTimerRef.current = setTimeout(() => {
+      anchorMeasureTimerRef.current = null;
+      if (request !== anchorMeasureRequestRef.current) return;
+      const node = rowRef.current;
+      if (!node) return;
+      try {
+        node.measureInWindow((x, y, rowWidth, rowHeight) => {
+          if (request !== anchorMeasureRequestRef.current) return;
+          const valid = [x, y, rowWidth, rowHeight].every(Number.isFinite) && rowWidth > 0 && rowHeight > 0;
+          if (valid) rowAnchorRef.current = { x, y, height: rowHeight };
+        });
+      } catch {
+        /* The long-press event has a finite-coordinate fallback below. */
+      }
+    }, MENU_ANCHOR_PREFETCH_MS);
+  };
+
+  useEffect(() => () => {
+    anchorMeasureRequestRef.current += 1;
+    if (anchorMeasureTimerRef.current) clearTimeout(anchorMeasureTimerRef.current);
+  }, []);
   const name = useAnonName(other);
   const body = preview?.content?.trim()
     ? preview.content
@@ -1042,30 +1111,24 @@ function ChatCardBase({
   const unread = unreadCount > 0 || forcedUnread;
 
   return (
-    /* `collapsable={false}` keeps this wrapper in the native hierarchy so it can
-       be measured; the anchor comes from its frame rather than from the press
-       event (see `MenuAnchor`). */
+    /* `collapsable={false}` keeps the wrapper measurable. Its frame is
+       prefetched while the user holds, with the press point as a safe fallback. */
     <View ref={rowRef} style={styles.cardSlot} collapsable={false}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}${verified ? ", verified" : ""}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
+        onPressIn={premeasureMenuAnchor}
         onPress={() => onOpen(conversation)}
-        onLongPress={() => {
-          const node = rowRef.current;
-          if (!node) {
-            onLongPress(conversation, null);
-            return;
-          }
-          node.measureInWindow((x, y, rowWidth, rowHeight) => {
-            if (Number.isFinite(x) && Number.isFinite(y)) {
-              onLongPress(conversation, { x, y, height: Number.isFinite(rowHeight) ? rowHeight : undefined });
-              return;
-            }
-            onLongPress(conversation, null);
-          });
+        onPressOut={clearMenuAnchor}
+        onLongPress={(event: GestureResponderEvent) => {
+          const measuredAnchor = rowAnchorRef.current;
+          clearMenuAnchor();
+          const { pageX, pageY } = event.nativeEvent;
+          const touchAnchor = Number.isFinite(pageX) && Number.isFinite(pageY) ? { x: pageX, y: pageY } : null;
+          onLongPress(conversation, measuredAnchor ?? touchAnchor);
         }}
-        delayLongPress={420}
+        delayLongPress={CHAT_ACTION_LONG_PRESS_MS}
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
         <View style={styles.card}>
