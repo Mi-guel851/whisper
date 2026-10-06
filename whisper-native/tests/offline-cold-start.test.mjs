@@ -74,3 +74,44 @@ test("the launch frame under the splash is dark, and hydration is local-first", 
   const app = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
   assert.equal(app.expo.backgroundColor, "#0B0917");
 });
+
+test("the queue left over from a previous session is drained after the launch, never during it", () => {
+  const outbox = read("../lib/outbox.ts");
+  const net = read("../lib/net.ts");
+
+  /* Three triggers, and they are three different events:
+       - a reconnect, when the radio came back;
+       - a foreground, when the phone came out of a pocket (the network layer
+         deliberately stays quiet there, because the radio never went down);
+       - one deferred drain after a cold start, so a message queued offline in
+         the last session is not stranded behind a healthy-looking connection. */
+  assert.match(net, /export function onForeground\(listener: \(\) => void\): \(\) => void \{/);
+  assert.match(net, /runForegroundListeners\(\);/);
+  assert.match(net, /foregroundListeners\.add\(listener\)/);
+  /* The resume hook fires inside the one AppState handler, before the offline
+     probe — registered work must not depend on this layer's diagnosis. */
+  assert.match(
+    net,
+    /if \(next !== "active"\) return;\n    \/\* Foreground work first[\s\S]*?runForegroundListeners\(\);\n    if \(state === "offline"\) \{/
+  );
+
+  assert.match(outbox, /const stopForeground = onForeground\(\(\) => kickOutbox\(\)\);/);
+  assert.match(outbox, /const FIRST_DRAIN_MS = 1_500;/);
+  assert.match(outbox, /const firstDrain = setTimeout\(\(\) => kickOutbox\(\), FIRST_DRAIN_MS\);/);
+  /* Both triggers are torn down with the registration; a leaked foreground
+     listener would keep flushing after the root sender is gone. */
+  assert.match(outbox, /stopForeground\(\);\n    clearTimeout\(firstDrain\);/);
+  /* And the drain is cheap by construction: no queue, no request. */
+  assert.match(outbox, /if \(!isOnline\(\)\) return \{ sent: 0, failed: 0 \};/);
+  assert.match(outbox, /if \(entries\.length === 0\) return \{ sent: 0, failed: 0 \};/);
+});
+
+test("optimistic send and the queue still share one order and one identity", () => {
+  const conversation = read("../app/conversation.tsx");
+  /* The bubble the user sees and the entry in the queue carry the same client
+     id, so a realtime echo from another device cannot reconcile the wrong row
+     and a restart cannot duplicate the message. */
+  assert.match(conversation, /id: `pending-\$\{entry\.id\}`/);
+  assert.match(conversation, /message\.id === `local-\$\{entry\.id\}` \|\| message\.id === `pending-\$\{entry\.id\}`/);
+  assert.match(conversation, /const outbox = useOutbox\(\);/);
+});

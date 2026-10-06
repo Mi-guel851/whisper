@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 
-import { beginSync, endSync, isOnline, isTransportError, onReconnect } from "./net";
+import { beginSync, endSync, isOnline, isTransportError, onForeground, onReconnect } from "./net";
 
 /**
  * THE OUTBOX — messages written while offline, sent when the connection returns.
@@ -235,13 +235,43 @@ function activeSender(): OutboxSender | null {
   return senders.length > 0 ? senders[senders.length - 1] : null;
 }
 
+/**
+ * HOW LONG AFTER LAUNCH THE FIRST DRAIN MAY RUN.
+ *
+ * LAUNCH TRIAGE: this is AFTER-FIRST-FRAME work, not must-before-first-screen.
+ * The queue belongs to a previous session and nobody is waiting on it, so it
+ * must never compete with the launch — but it must also not wait for a
+ * reconnect that will never come, which is what happened before: the network
+ * layer opens a fresh session believing it is online, so a message queued
+ * offline in the last session simply sat there until the radio dropped again.
+ * 1.5s is past the launch floor's first frame and inside the splash floor the
+ * product already has; the drain itself does nothing at all when the queue is
+ * empty (`flushOutbox` returns before its first await).
+ */
+const FIRST_DRAIN_MS = 1_500;
+
+/**
+ * Starts the queue's three triggers: reconnecting after a drop, returning to
+ * the foreground, and one deferred drain after a cold start.
+ */
 export function startOutbox(): () => void {
   void loadOutbox();
-  return onReconnect(() => {
+  const stopReconnect = onReconnect(() => {
     const sender = activeSender();
     if (!sender) return;
     void flushOutbox(sender);
   });
+  /* A phone out of a pocket is not a reconnect: `onReconnect` deliberately
+     stays quiet when the network never went down, so the resume path needs its
+     own trigger. `kickOutbox` is a no-op when the queue is empty or we are
+     offline, so this costs nothing on the resumes where there is no work. */
+  const stopForeground = onForeground(() => kickOutbox());
+  const firstDrain = setTimeout(() => kickOutbox(), FIRST_DRAIN_MS);
+  return () => {
+    stopReconnect();
+    stopForeground();
+    clearTimeout(firstDrain);
+  };
 }
 
 /** Drains the queue now, if anything is waiting and a sender is registered. */

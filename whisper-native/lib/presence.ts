@@ -20,6 +20,22 @@ import { supabase } from "./supabase";
  * invisible ourselves), and a throttled `profiles.last_active_at` stamp. The
  * browser's `online`/`visibilitychange` repair triggers become this
  * platform's AppState "active".
+ *
+ * THE LIFECYCLE RULE (2026-10-06)
+ *
+ * Presence is the one piece of realtime state with an owner, and the owner is
+ * the signed-in account — so this manager owns the whole life of the channel,
+ * not just its repair:
+ *
+ *   • signing out DISCONNECTS. Every sign-out in the app goes through
+ *     `supabase.auth.signOut`, so the binding below catches all of them
+ *     (settings, inactivity, a ban). Without it the channel kept the departed
+ *     user marked online for every other client until the socket died.
+ *   • a different account on the same device REBUILDS. The presence key is
+ *     fixed when the channel is created, so a live channel would announce the
+ *     previous user forever and never announce the new one: the new user's dots
+ *     would never light, and the old user's face would stay lit on friends'
+ *     phones. Rebuilding is the only correct answer.
  */
 
 export type PresenceUser = { id: string };
@@ -63,10 +79,19 @@ class PresenceManager {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private reaffirmTimer: ReturnType<typeof setInterval> | null = null;
   private appStateSub: { remove(): void } | null = null;
+  private authSub: { unsubscribe(): void } | null = null;
+  private closing: Promise<void> | null = null;
 
   async connect(userId: string) {
-    this.userId = userId;
     this.bindToAppState();
+    this.bindToAuth();
+    /* A different account than the one this channel announces (or a fresh
+       sign-in after a sign-out): the key was fixed at channel creation, so the
+       old socket can only be repaired by replacing it. */
+    if (this.userId !== userId && (this.channel || this.live)) {
+      await this.disconnect();
+    }
+    this.userId = userId;
     if (this.live && this.channel) return;
     if (this.opening) {
       await this.opening;
@@ -108,6 +133,53 @@ class PresenceManager {
     });
   }
 
+  /** Sign-out is a lifecycle event, not a screen leaving: see the class
+      comment. Bound once, from the first `connect`. */
+  private bindToAuth() {
+    if (this.authSub) return;
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") void this.disconnect();
+    });
+    this.authSub = data.subscription;
+  }
+
+  /** Stops announcing this device and empties every subscriber's list, so the
+      dots go dark immediately rather than at the next sync. */
+  async disconnect(): Promise<void> {
+    this.userId = null;
+    this.live = false;
+    this.attempts = 0;
+    this.clearRetry();
+    this.stopReaffirming();
+    await this.close();
+    if (this.users.length > 0) {
+      this.users = [];
+      this.emit();
+    }
+  }
+
+  /** Removes the channel and waits for the leave to reach the server, which is
+      also what removes it from the client's channel list (see `open`). */
+  private async close(): Promise<void> {
+    /* Serialise first: two callers — a disconnect and the rebuild that follows
+       it — must not both take the channel, and a second close must not return
+       while the first leave is still in flight. */
+    if (this.closing) await this.closing;
+    const channel = this.channel;
+    this.channel = null;
+    if (!channel) return;
+    this.closing = (async () => {
+      try {
+        await supabase.removeChannel(channel);
+      } catch (error) {
+        console.warn("[presence] could not remove the channel", error);
+      } finally {
+        this.closing = null;
+      }
+    })();
+    await this.closing;
+  }
+
   private async open(): Promise<void> {
     const userId = this.userId;
     if (!userId) return;
@@ -118,11 +190,12 @@ class PresenceManager {
        already-joined channel and the `.on("presence")` below throws. The
        predecessor leaves the list when its adapter closes — which is exactly
        what removeChannel awaits. */
-    if (this.channel) {
-      const stale = this.channel;
-      this.channel = null;
-      await supabase.removeChannel(stale);
-    }
+    /* realtime-js dedupes by topic: opening `whisper-presence` while the
+       previous leave is still clearing returns the *old*, already-joined
+       channel and the `.on("presence")` below throws. So a rebuild waits for
+       any in-flight removal, then for a channel that is still attached. */
+    if (this.closing) await this.closing;
+    if (this.channel) await this.close();
 
     await new Promise<void>((settle) => {
       const channel = supabase.channel(CHANNEL_TOPIC, { config: { presence: { key: userId } } });

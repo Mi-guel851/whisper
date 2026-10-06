@@ -24,11 +24,34 @@ import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
 const { Navigator } = createBottomTabNavigator();
 const BottomTabs = withLayoutContext(Navigator);
 
+/**
+ * THE DOCK.
+ *
+ * `lazy: true` — a tab mounts the first time it is opened, not at launch.
+ *
+ * Five tabs mounting at once meant five screens' worth of effects firing in the
+ * same frame as the launch choreography: four big queries per screen, four
+ * realtime channels, presence, and a feed page — all before the user had seen
+ * anything. Nothing in that burst was needed to show the tab they opened, and
+ * on a mid-range phone it is most of the "the app is busy for the first ten
+ * seconds" feeling.
+ *
+ * WHAT IS *NOT* LAZY, so the badges and the ringing phone keep working:
+ *
+ *   - unread counts, whispers and alerts come from `lib/badges.ts`, a root-level
+ *     store with its own channel that starts with the session, not with a tab;
+ *   - presence and the call session live above the tabs
+ *     (`CallSessionProvider`, `lib/presence.ts`);
+ *   - push, deep links and notification taps navigate into a tab, which mounts
+ *     it then — the same path a tap takes.
+ *
+ * A tab that has been visited stays mounted (react-navigation keeps the
+ * screens), so this is a launch-time saving, not a "reload every time" one. */
 export default function TabsLayout() {
   return (
     <BottomTabs
       initialRouteName="feed"
-      screenOptions={{ headerShown: false, animation: "none", lazy: false }}
+      screenOptions={{ headerShown: false, animation: "none", lazy: true }}
       tabBar={(props) => <GlassTabBar {...props} />}
     >
        <BottomTabs.Screen name="feed" />

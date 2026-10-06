@@ -18,13 +18,18 @@
  *   - ARM-only ABIs: arm64-v8a for every phone from ~2016 on, armeabi-v7a so
  *     older/cheaper 32-bit phones still install. Skipping x86/x86_64 removes a
  *     second and third copy of every native library from the APK.
- *   - Legacy (compressed) JNI packaging: noticeably smaller APK.
+ *   - Legacy (compressed) JNI packaging: noticeably smaller APK. Play builds
+ *     flip this off (16 KB page alignment is a Play requirement for apps
+ *     targeting Android 15+ — see WHISPER_UNCOMPRESSED_LIBS).
  *   - Hermes, with the bundle compressed inside the APK.
  *   - pickFirsts for the .so files that more than one library ships.
- *   - R8/ProGuard and resource shrinking LEFT OFF on purpose: this APK is not
- *     distributed through Play, and both are a real source of runtime crashes
- *     in apps with WebRTC, WebView and reflection-using bridges. Enable them
- *     only with a device test pass.
+ *   - Deterministic native versions: `org.jitsi:webrtc` is forced to one exact
+ *     version (see PINNED_NATIVE_VERSIONS).
+ *   - R8 + resource shrinking are OFF by default and switched on only for the
+ *     release profiles that set WHISPER_R8=1. Turning them on also writes the
+ *     keep rules (`app/proguard-rules.pro`) and the resource keep list
+ *     (`res/raw/keep.xml`) that the refelection- and JNI-driven parts of this
+ *     app need — never a blanket `-keep class ** { *; }`.
  *
  * OVERRIDES
  *
@@ -34,13 +39,31 @@
  *   WHISPER_REQUIRE_ENV=1                       fail the prebuild instead of
  *                                               warning when EXPO_PUBLIC_* is
  *                                               missing
+ *   WHISPER_NO_DEV_CLIENT=1                     release build: do not link
+ *                                               expo-dev-launcher / dev-menu
+ *                                               (the in-app developer menu).
+ *                                               `expo start --dev-client` keeps
+ *                                               working: the development
+ *                                               profile does not set this.
+ *   WHISPER_R8=1                                release build: R8 (+ resource
+ *                                               shrinking) with the keep rules
+ *                                               in PROGUARD_RULES below.
+ *   WHISPER_UNCOMPRESSED_LIBS=1                 store .so uncompressed and
+ *                                               16 KB-aligned (Play requires it
+ *                                               for targetSdk 35; costs ~2 MB
+ *                                               of APK size)
  */
 const {
   withGradleProperties,
   withAppBuildGradle,
+  withProjectBuildGradle,
+  withSettingsGradle,
+  withDangerousMod,
   withAndroidManifest,
   createRunOncePlugin,
 } = require("expo/config-plugins");
+const fs = require("fs");
+const path = require("path");
 
 /** WHATSAPP-GRADE PRESENCE, declared at the manifest level.
  *
@@ -84,6 +107,226 @@ function withPresenceManifest(config) {
 
 const DEFAULT_ABIS = "arm64-v8a,armeabi-v7a";
 
+/** Native dependencies whose Gradle version is a range, forced to one exact
+ *  version so two builds of the same commit produce the same binaries.
+ *
+ *  WHY ONLY THIS ONE
+ *
+ *  `react-native-webrtc` declares `api 'org.jitsi:webrtc:124.+'` (its
+ *  android/build.gradle), which resolves to whatever `124.x` is newest in the
+ *  repository *at build time* — a different APK from the same source on a
+ *  different day. 124.0.0 is the version that range resolves to today, so
+ *  pinning is behaviour-neutral now and stops the drift later.
+ *
+ *  The `com.facebook.react:react-native:+` that several libraries
+ *  (incall-manager, webview, view-shot, screens, gesture-handler,
+ *  safe-area-context, svg, async-storage, masked-view) still declare is already
+ *  deterministic: React Native's own Gradle plugin substitutes that coordinate
+ *  for `react-android` and forces `react-android:<version read from
+ *  node_modules/react-native/package.json>`
+ *  (react-native-gradle-plugin → DependencyUtils.configureDependencies). Forcing
+ *  it again here would only risk fighting that mechanism.
+ *
+ *  tests/android-build.test.mjs fails if this stops matching the
+ *  `react-native-webrtc` major in package.json. */
+const PINNED_NATIVE_VERSIONS = {
+  "org.jitsi:webrtc": "124.0.0",
+};
+
+/** R8 keep rules, applied only when WHISPER_R8=1.
+ *
+ *  Deliberately NOT a blanket `-keep class ** { *; }`. Every entry below exists
+ *  because something looks the class or member up **by name at runtime**:
+ *
+ *   - `org.webrtc.**` is looked up from C++ with `GetMethodID`/`FindClass`;
+ *     React Native WebRTC also ships this same rule in its own
+ *     `consumer-rules.pro`, so this is a belt to that brace (a WebRTC build
+ *     that silently lost its keeps would fail only on a real call).
+ *   - `org.jitsi.**` is the upstream Maven artifact's own namespace.
+ *   - expo-notifications' FCM/builders are reached through manifest-declared
+ *     receivers, so their names must survive: the receivers are kept by name,
+ *     the classes they instantiate are kept whole.
+ *   - `com.zxcpoiu.incallmanager` resolves audio resources with
+ *     `getResources().getIdentifier(...)` and runs its own `Handler`-based
+ *     lifecycle from native audio-mode callbacks.
+ *   - `com.reactnativegooglesignin` is driven by the Google account picker's
+ *     activity result, and Play Services reflects on the options it is handed.
+ *   - `com.swmansion.reanimated.**` / `com.facebook.react.fabric.**` mirror the
+ *     rules the Expo template already ships and Reanimated's own
+ *     `proguard-rules.pro` (this app has the new architecture disabled, but the
+ *     rule is part of that library's supported configuration).
+ *   - Kotlin `Metadata`/`*Kt` must stay for Kotlin's own reflection helpers used
+ *     by several of the above.
+ *
+ *  Everything else (React Native's Java↔JS bridge, AndroidX, OkHttp, Gson,
+ *  Glide/Fresco, Play Services' `play-services-auth`) ships its own consumer
+ *  rules inside the AAR, which AGP merges automatically — adding copies here
+ *  would only widen the keep set and shrink the savings. */
+const PROGUARD_RULES = `
+# ─── Whisper release shrinking (injected by plugins/withWhisperAndroid.js) ───
+# Generated file — edit plugins/withWhisperAndroid.js, not android/.
+
+# JNI / native interfaces, looked up by name from C++.
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+-keep class org.jitsi.** { *; }
+-dontwarn org.jitsi.**
+
+# expo-notifications: FCM service + notification builders are instantiated from
+# the manifest and from Firebase's callbacks, not from code we can see.
+-keep class expo.modules.notifications.** { *; }
+-dontwarn expo.modules.notifications.**
+
+# InCallManager resolves raw resources by name and drives audio routing from
+# native callbacks.
+-keep class com.zxcpoiu.incallmanager.** { *; }
+
+# Google account picker + Play Services options objects reflect on these.
+-keep class com.reactnativegooglesignin.** { *; }
+-keep class com.google.android.gms.auth.api.signin.** { *; }
+-dontwarn com.google.android.gms.**
+
+# Reanimated / Fabric (mirrors the libraries' own rules and the Expo template).
+-keep class com.swmansion.reanimated.** { *; }
+-keep class com.facebook.react.fabric.** { *; }
+-keep class com.facebook.react.turbomodule.** { *; }
+
+# Kotlin reflection metadata used by the modules above.
+-keep class kotlin.Metadata { *; }
+-keepclassmembers class **$WhenMappings { <fields>; }
+
+# Keep annotations that R8 would otherwise strip from retained classes.
+-keepattributes *Annotation*, InnerClasses, Signature, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, MethodParameters
+
+# Suppress warnings for the optional tooling those libraries reference.
+-dontwarn expo.modules.devlauncher.**
+-dontwarn expo.modules.devmenu.**
+-dontwarn com.facebook.react.devsupport.**
+-dontwarn okhttp3.**
+-dontwarn org.conscrypt.**
+-dontwarn javax.annotation.**
+`;
+
+/** Resources that are reached **by name from JavaScript**, which the resource
+ *  shrinker cannot see. Everything else this app ships is referenced from the
+ *  manifest, the theme or code (`@drawable/notification_icon` comes from
+ *  `expo.modules.notifications.default_notification_icon` meta-data; the splash
+ *  drawable and both launcher icons come from XML), so those are already roots.
+ *
+ *  `whisper_chime.wav` is copied into `res/raw` by expo-notifications' plugin
+ *  and then addressed only by the string the app passes when it creates a
+ *  notification channel / schedules a push. Without this file, R8's resource
+ *  shrinking removes it and every push silently loses its custom sound. */
+const RESOURCE_KEEP_RULES = `<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:shrinkMode="safe"
+    tools:keep="@raw/whisper_chime,@drawable/notification_icon" />
+`;
+
+function withPinnedNativeVersions(config) {
+  return withProjectBuildGradle(config, (cfg) => {
+    if (cfg.modResults.language !== "groovy") {
+      throw new Error("withWhisperAndroid: the root build.gradle is not Groovy");
+    }
+    if (cfg.modResults.contents.includes("WHISPER_PINNED_NATIVE_VERSIONS")) {
+      return cfg;
+    }
+    const forces = Object.entries(PINNED_NATIVE_VERSIONS)
+      .map(([module, version]) => `      force "${module}:${version}"`)
+      .join("\n");
+    cfg.modResults.contents += `
+// ─── WHISPER_PINNED_NATIVE_VERSIONS (plugins/withWhisperAndroid.js) ──────────
+// A range in a library's build.gradle ("124.+") means the APK depends on the
+// day it was built. Forcing the exact version keeps two builds of one commit
+// identical. React Native pins react-android/hermes-android itself, in
+// DependencyUtils.configureDependencies, so only third-party ranges are here.
+allprojects {
+  configurations.all {
+    resolutionStrategy {
+${forces}
+    }
+  }
+}
+`;
+    return cfg;
+  });
+}
+
+/** Release-only: leave expo-dev-launcher and expo-dev-menu out of the native
+ *  build. They are linked today because `expo-dev-client` (a runtime
+ *  dependency, so `expo start --dev-client` works) depends on them, and Expo's
+ *  autolinking walks transitive dependencies — so a release APK ships the
+ *  developer menu nobody can open.
+ *
+ *  Excluding them here — in the generated `settings.gradle`, before
+ *  `useExpoModules()` reads it — is the supported autolinking switch. The JS
+ *  side is unaffected: no app code imports expo-dev-client (verified by
+ *  `npm test`), and `expo-dev-client`'s own config plugin is a no-op on
+ *  Android in SDK 53 (its dev-menu plugin returns the config unchanged and the
+ *  launcher plugin only writes a manifest flag for `launchMode: "launcher"`).
+ *  The development profile keeps the dev client; only release profiles set
+ *  WHISPER_NO_DEV_CLIENT=1. */
+const DEV_CLIENT_MODULES = ["expo-dev-launcher", "expo-dev-menu"];
+
+function withDevClientExclusion(config) {
+  return withSettingsGradle(config, (cfg) => {
+    if (cfg.modResults.contents.includes("WHISPER_NO_DEV_CLIENT")) return cfg;
+    const list = DEV_CLIENT_MODULES.map((name) => `'${name}'`).join(", ");
+    const marker = /^(\s*)expoAutolinking\.useExpoModules\(\)/m;
+    if (!marker.test(cfg.modResults.contents)) {
+      throw new Error(
+        "withWhisperAndroid: could not find `expoAutolinking.useExpoModules()` in android/settings.gradle. " +
+          "WHISPER_NO_DEV_CLIENT would not be applied — refusing to build a release that ships the dev menu."
+      );
+    }
+    cfg.modResults.contents = cfg.modResults.contents.replace(
+      marker,
+      (match, indent) =>
+        `// WHISPER_NO_DEV_CLIENT=1 — the developer menu is not part of a release build.\n` +
+        `${indent}expoAutolinking.exclude = [${list}]\n` +
+        `${indent}${match.trim()}`
+    );
+    return cfg;
+  });
+}
+
+/** Release-only: write the keep rules next to the generated native project.
+ *
+ *  A dangerous mod because these are files, not config: `app/proguard-rules.pro`
+ *  is appended to (the Expo template's own Reanimated/Fabric rules stay), and
+ *  `app/src/main/res/raw/keep.xml` is created for the by-name resources.
+ *
+ *  It refuses to write unless prebuild has actually generated the Android
+ *  project, so a mis-set projectRoot cannot scatter files. */
+function withReleaseShrinking(config) {
+  return withDangerousMod(config, [
+    "android",
+    async (cfg) => {
+      const projectRoot = cfg.modRequest.projectRoot;
+      const appDir = path.join(projectRoot, "android", "app");
+      if (!fs.existsSync(path.join(appDir, "build.gradle"))) {
+        throw new Error(
+          `withWhisperAndroid: ${path.join("android", "app", "build.gradle")} does not exist — ` +
+            "WHISPER_R8 needs a generated android/ project. Run `npx expo prebuild --platform android`."
+        );
+      }
+
+      const proguardPath = path.join(appDir, "proguard-rules.pro");
+      const header = "# Add project specific ProGuard rules here.";
+      const existing = fs.existsSync(proguardPath) ? fs.readFileSync(proguardPath, "utf8") : `${header}\n`;
+      const cleaned = existing.replace(/\n# ─── Whisper release shrinking[\s\S]*$/, "\n");
+      fs.writeFileSync(proguardPath, `${cleaned.replace(/\s*$/, "")}\n${PROGUARD_RULES}`);
+
+      const rawDir = path.join(appDir, "src", "main", "res", "raw");
+      fs.mkdirSync(rawDir, { recursive: true });
+      fs.writeFileSync(path.join(rawDir, "keep.xml"), RESOURCE_KEEP_RULES);
+
+      return cfg;
+    },
+  ]);
+}
+
+
 /** gradle.properties entries. `comment` is preserved above the value so the
  *  generated file explains itself. */
 function gradleProperties() {
@@ -115,11 +358,28 @@ function gradleProperties() {
     { key: "reactNativeArchitectures", value: abis },
     { key: "newArchEnabled", value: "false" },
     { key: "hermesEnabled", value: "true" },
-    { key: "expo.useLegacyPackaging", value: "true" },
+    // Legacy (compressed, unaligned) .so packaging: the smallest APK, and fine
+    // for a sideloaded file. Google Play requires 16 KB page alignment for apps
+    // that target Android 15+, so the Play profile sets
+    // WHISPER_UNCOMPRESSED_LIBS=1 — which stores the libraries uncompressed and
+    // aligned, and costs roughly 2 MB of file size to satisfy the store.
+    {
+      key: "expo.useLegacyPackaging",
+      value: process.env.WHISPER_UNCOMPRESSED_LIBS === "1" ? "false" : "true",
+    },
     { key: "android.enableBundleCompression", value: "true" },
     { key: "android.enablePngCrunchInReleaseBuilds", value: "true" },
-    { key: "android.enableProguardInReleaseBuilds", value: "false" },
-    { key: "android.enableShrinkResourcesInReleaseBuilds", value: "false" },
+    // R8 + resource shrinking are a release-only decision (WHISPER_R8=1), made
+    // by the build profile, never by a developer's local default. The keep
+    // rules they need are written by withReleaseShrinking below.
+    {
+      key: "android.enableProguardInReleaseBuilds",
+      value: process.env.WHISPER_R8 === "1" ? "true" : "false",
+    },
+    {
+      key: "android.enableShrinkResourcesInReleaseBuilds",
+      value: process.env.WHISPER_R8 === "1" ? "true" : "false",
+    },
     // Images: every sticker and both welcome layers are WebP, so WebP decoding
     // must stay on. Animated WebP stays off — nothing uses it and it costs
     // ~3 MB. The native splash placeholder is PNG because app.json assets pass
@@ -290,7 +550,22 @@ function withWhisperAndroid(config) {
     return cfg;
   });
 
-  return withAbiSplits(config);
+  // Deterministic native versions, in every build (dev, preview, release).
+  config = withPinnedNativeVersions(config);
+
+  config = withAbiSplits(config);
+
+  /* The two release-only switches. Both are off unless the profile asks:
+     `expo run:android`, `expo start --dev-client` and a local `npm run apk`
+     without env overrides behave exactly as before. */
+  if (process.env.WHISPER_NO_DEV_CLIENT === "1") {
+    config = withDevClientExclusion(config);
+  }
+  if (process.env.WHISPER_R8 === "1") {
+    config = withReleaseShrinking(config);
+  }
+
+  return config;
 }
 
 module.exports = createRunOncePlugin(

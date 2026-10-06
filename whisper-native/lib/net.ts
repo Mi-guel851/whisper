@@ -101,6 +101,35 @@ function runReconnectListeners() {
   }
 }
 
+const foregroundListeners = new Set<() => void>();
+
+/**
+ * Registers work that should run every time the app returns to the foreground.
+ *
+ * Different question from `onReconnect`, and a different answer: a phone that
+ * was in a pocket for twenty minutes may come back with the radio restored (so
+ * nothing looks broken, and `onReconnect` correctly never fires) while work
+ * queued before the break is still waiting. The outbox is the consumer — see
+ * `startOutbox`. Listeners must be cheap: this runs on every resume, and it runs
+ * even while the app believes it is online.
+ */
+export function onForeground(listener: () => void): () => void {
+  foregroundListeners.add(listener);
+  return () => {
+    foregroundListeners.delete(listener);
+  };
+}
+
+function runForegroundListeners() {
+  for (const listener of [...foregroundListeners]) {
+    try {
+      listener();
+    } catch (error) {
+      console.warn("[net] foreground listener failed:", error);
+    }
+  }
+}
+
 /** True when an error came from the transport rather than from the server. */
 export function isTransportError(error: unknown): boolean {
   if (!error) return false;
@@ -269,6 +298,10 @@ export function startNetworkMonitor(): () => void {
 
   const handleAppState = (next: AppStateStatus) => {
     if (next !== "active") return;
+    /* Foreground work first — it is registered work the app already owes, and
+       it must not depend on this layer's own diagnosis of the radio. A queued
+       message drains on resume even when we still believe we are online. */
+    runForegroundListeners();
     if (state === "offline") {
       probeAttempt = 0;
       if (probeTimer) {
