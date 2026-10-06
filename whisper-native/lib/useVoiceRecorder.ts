@@ -1,6 +1,7 @@
 import { Audio } from "expo-av";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
+import { useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 
 import type { VoiceRecording } from "./types";
 
@@ -38,7 +39,8 @@ export type Recorder = {
   isRecording: boolean;
   isPaused: boolean;
   elapsedMs: number;
-  peaks: number[];
+  /** Shared metering value: waveform animation stays on the UI thread. */
+  metering: SharedValue<number>;
   error: string | null;
   clearError: () => void;
   start: () => Promise<void>;
@@ -84,6 +86,7 @@ export const MAX_RECORDING_MS = 5 * 60 * 1000;
 
 /** Peaks are sampled ~10/sec, matching the web client's stored waveform. */
 const SAMPLE_INTERVAL_MS = 100;
+const MAX_PEAK_SAMPLES = Math.ceil(MAX_RECORDING_MS / SAMPLE_INTERVAL_MS);
 
 /** dBFS → 0–100. Silence sits near -60, a voice peaks around -10. */
 function meteringToPeak(metering: number | undefined): number {
@@ -96,13 +99,14 @@ function meteringToPeak(metering: number | undefined): number {
 export function useVoiceRecorder(): Recorder {
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [peaks, setPeaks] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const recordingRef = useRef<Audio.Recording | null>(null);
   const pendingStartRef = useRef<Promise<void> | null>(null);
   const peaksRef = useRef<number[]>([]);
   const durationRef = useRef(0);
+  const displayedSecondRef = useRef(0);
+  const metering = useSharedValue(0.08);
   const completedRef = useRef<VoiceRecording | null>(null);
   const [completed, setCompleted] = useState<VoiceRecording | null>(null);
 
@@ -122,15 +126,28 @@ export function useVoiceRecorder(): Recorder {
        updates carry no duration and would reset the clock to zero. */
     if (!update.canRecord && !update.isRecording && !update.durationMillis) return;
 
-    durationRef.current = update.durationMillis ?? durationRef.current;
-    setElapsedMs(durationRef.current);
+    if (typeof update.durationMillis === "number") {
+      durationRef.current = Math.max(durationRef.current, update.durationMillis);
+    }
+
+    /* The recorder reports at 10 Hz for the waveform, but the clock only shows
+       whole seconds. Keeping that clock in React state at one hertz avoids
+       repainting the chat transcript ten times a second. */
+    const displayedSecond = Math.floor(durationRef.current / 1000);
+    if (displayedSecond !== displayedSecondRef.current) {
+      displayedSecondRef.current = displayedSecond;
+      setElapsedMs(displayedSecond * 1000);
+    }
 
     if (update.isRecording && typeof update.metering === "number") {
       const peak = meteringToPeak(update.metering);
-      peaksRef.current = [...peaksRef.current, peak].slice(-600);
-      setPeaks(peaksRef.current);
+      /* Keep samples in a ref; spreading and slicing the whole history every
+         100 ms made a long recording do quadratic JS work. Five minutes at the
+         recorder's 10 Hz cadence is a bounded 3,000 samples. */
+      if (peaksRef.current.length < MAX_PEAK_SAMPLES) peaksRef.current.push(peak);
+      metering.value = withSpring(Math.max(0.04, peak / 100), { damping: 18, stiffness: 220 });
     }
-  }, []);
+  }, [metering]);
 
   const beginRecording = useCallback(async () => {
     if (recordingRef.current) return;
@@ -140,7 +157,8 @@ export function useVoiceRecorder(): Recorder {
     setCompleted(null);
     peaksRef.current = [];
     durationRef.current = 0;
-    setPeaks([]);
+    displayedSecondRef.current = 0;
+    metering.value = 0.08;
     setElapsedMs(0);
 
     try {
@@ -175,7 +193,7 @@ export function useVoiceRecorder(): Recorder {
       setError(cause instanceof Error ? cause.message : "Couldn't start recording.");
       setStatus("idle");
     }
-  }, [onStatus]);
+  }, [metering, onStatus]);
 
   const start = useCallback((): Promise<void> => {
     if (pendingStartRef.current) return pendingStartRef.current;
@@ -220,7 +238,7 @@ export function useVoiceRecorder(): Recorder {
       const finished: VoiceRecording = {
         uri,
         durationMs: durationRef.current,
-        waveform: peaksRef.current.length > 0 ? peaksRef.current : [10, 20, 30],
+        waveform: peaksRef.current.length > 0 ? [...peaksRef.current] : [10, 20, 30],
         mimeType: "audio/mp4",
         extension: "m4a",
       };
@@ -241,7 +259,8 @@ export function useVoiceRecorder(): Recorder {
     completedRef.current = null;
     setCompleted(null);
     peaksRef.current = [];
-    setPeaks([]);
+    displayedSecondRef.current = 0;
+    metering.value = 0.08;
     setElapsedMs(0);
     setStatus("idle");
 
@@ -252,18 +271,19 @@ export function useVoiceRecorder(): Recorder {
     } catch {
       /* Discarding a recording that already stopped is not worth a message. */
     }
-  }, []);
+  }, [metering]);
 
   const pause = useCallback(async () => {
     const recording = recordingRef.current;
     if (!recording) return;
     try {
       await recording.pauseAsync();
+      metering.value = withSpring(0.06, { damping: 18, stiffness: 220 });
       setStatus("paused");
     } catch {
       setError("Couldn't pause the recording.");
     }
-  }, []);
+  }, [metering]);
 
   const resume = useCallback(async () => {
     const recording = recordingRef.current;
@@ -298,7 +318,7 @@ export function useVoiceRecorder(): Recorder {
     isRecording: status === "recording" || status === "paused" || status === "finishing",
     isPaused: status === "paused",
     elapsedMs,
-    peaks,
+    metering,
     error,
     clearError,
     start,

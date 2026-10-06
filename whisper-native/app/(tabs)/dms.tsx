@@ -41,7 +41,7 @@ import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { isTransportError, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 
@@ -146,6 +146,8 @@ export default function Dms() {
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
   const inboxSnapshotRef = useRef<InboxCache>({ rows: [], previews: {}, unread: {}, locked: [], friendIds: [] });
+  const loadRequestRef = useRef(0);
+  const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const {
     pinned,
     forcedUnread,
@@ -169,7 +171,7 @@ export default function Dms() {
       locked: saved.locked ?? [],
       friendIds: saved.friendIds ?? [],
     };
-    if (saved.rows.length > 0) setRows(saved.rows);
+    if (saved.rows?.length) setRows(saved.rows);
     setPreviews(saved.previews ?? {});
     setUnread(saved.unread ?? {});
     if (saved.locked) setLocked(new Set(saved.locked));
@@ -179,69 +181,111 @@ export default function Dms() {
 
   const load = useCallback(async () => {
     if (!userId) return;
+    const request = ++loadRequestRef.current;
+
     try {
-      const [conversations, blocked] = await Promise.all([
-        fetchConversations(userId),
-        fetchBlockedIds(userId),
-      ]);
+      /* A known-offline refresh must not spend 25 seconds waiting for a radio
+         that is already down. Hydration has painted the last good bundle; the
+         reconnect listener below will refresh it when the network returns. */
+      if (!isOnline()) return;
+
+      /* The conversation index is the critical path. Paint/reconcile it as soon
+         as it answers; previews, unread totals, blocks and friend/unlock metadata
+         settle in parallel and never hold the inbox behind secondary queries. */
+      const conversations = await fetchConversations(userId);
+      if (request !== loadRequestRef.current) return;
+
+      const partialSnapshot = { ...inboxSnapshotRef.current, rows: conversations };
+      inboxSnapshotRef.current = partialSnapshot;
       setRows(conversations);
-      setBlockedIds(blocked);
+      setLoading(false);
+      if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
+
       const ids = conversations.map((row) => row.id);
-      const [previewMap, unreadMap] = await Promise.all([
+      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult] = await Promise.all([
         fetchPreviews(ids),
         fetchUnreadCounts(ids, userId),
-      ]);
-      setPreviews(previewMap);
-      setUnread(unreadMap);
-
-      /* Persist AFTER the second read, not the first: the bundle the inbox
-         hydrates from has to contain the previews and the unread counts, or a
-         cold offline launch would show rows with no last-message line. */
-
-      /* One read of `friends` answers both questions the screen has: which faces
-         belong in the strip, and which conversations are still behind the coin
-         gate (a non-friend thread nobody has unlocked). */
-      const [{ data: unlocks }, { data: friendships }] = await Promise.all([
+        fetchBlockedIds(userId),
         supabase.from("chat_unlocks").select("conversation_id").eq("user_id", userId),
         supabase.from("friends").select("friend_id").eq("user_id", userId),
       ]);
-      const unlockedIds = new Set((unlocks ?? []).map((row) => (row as any).conversation_id));
-      const roster = (friendships ?? []).map((row) => (row as any).friend_id as string);
+      if (request !== loadRequestRef.current) return;
+
+      setBlockedIds(blocked);
+
+      /* One read of `friends` answers both questions the screen has: which faces
+         belong in the strip, and which conversations are still behind the coin
+         gate. A failed metadata read keeps the last known gate rather than
+         turning a transient server error into a new client-side paywall. */
+      const unlockError = unlockResult.error;
+      const friendshipError = friendshipResult.error;
+      const unlockedIds = new Set((unlockResult.data ?? []).map((row) => (row as any).conversation_id));
+      const roster = friendshipError
+        ? inboxSnapshotRef.current.friendIds
+        : (friendshipResult.data ?? []).map((row) => (row as any).friend_id as string);
       const friendSet = new Set(roster);
       setFriendIds(roster);
 
       const gated = new Set<string>();
-      for (const conversation of conversations) {
-        const other = otherParticipant(conversation, userId);
-        if (!other || unlockedIds.has(conversation.id) || friendSet.has(other)) continue;
-        gated.add(conversation.id);
+      if (unlockError || friendshipError) {
+        for (const id of inboxSnapshotRef.current.locked) gated.add(id);
+      } else {
+        for (const conversation of conversations) {
+          const other = otherParticipant(conversation, userId);
+          if (!other || unlockedIds.has(conversation.id) || friendSet.has(other)) continue;
+          gated.add(conversation.id);
+        }
       }
       setLocked(gated);
-      inboxSnapshotRef.current = {
-        rows: conversations,
-        previews: previewMap,
-        unread: unreadMap,
+
+      /* Keep events that arrived while the secondary reads were running: a
+         realtime message newer than the fetched preview must not be rolled back
+         by a slow inbox refresh. */
+      const live = inboxSnapshotRef.current;
+      const nextPreviews = { ...previewMap };
+      const nextRows = conversations.map((fresh) => {
+        const current = live.rows.find((row) => row.id === fresh.id);
+        const freshAt = Date.parse(fresh.latest_message_at ?? fresh.last_message_at ?? "");
+        const liveAt = Date.parse(current?.latest_message_at ?? current?.last_message_at ?? "");
+        if (current && liveAt > freshAt) {
+          nextPreviews[fresh.id] = live.previews[fresh.id] ?? nextPreviews[fresh.id];
+          return { ...fresh, ...current };
+        }
+        return fresh;
+      }).sort((left, right) => Date.parse(right.latest_message_at ?? right.last_message_at ?? "") - Date.parse(left.latest_message_at ?? left.last_message_at ?? ""));
+      const nextUnread = { ...unreadMap };
+      for (const row of nextRows) {
+        const current = live.rows.find((item) => item.id === row.id);
+        const currentAt = Date.parse(current?.latest_message_at ?? current?.last_message_at ?? "");
+        const freshAt = Date.parse(row.latest_message_at ?? row.last_message_at ?? "");
+        if (current && currentAt > freshAt) nextUnread[row.id] = live.unread[row.id] ?? nextUnread[row.id] ?? 0;
+      }
+
+      const snapshot: InboxCache = {
+        rows: nextRows,
+        previews: nextPreviews,
+        unread: nextUnread,
         locked: [...gated],
         friendIds: roster,
       };
-      if (inboxKey) void writeCache<InboxCache>(inboxKey, inboxSnapshotRef.current);
+      inboxSnapshotRef.current = snapshot;
+      setRows(nextRows);
+      setPreviews(nextPreviews);
+      setUnread(nextUnread);
+      if (inboxKey) void writeCache<InboxCache>(inboxKey, snapshot);
     } catch (error) {
-      /* A transport failure is not an error state for this screen any more:
-         the cached rows are already on screen and the header chip explains the
-         situation. Only a genuine server refusal — which the cache cannot
-         paper over — still raises a toast. */
-      if (rows.length === 0 && !isTransportError(error)) {
+      /* A transport failure is not an error state for this screen: cached rows
+         stay on screen and the network chip explains why they may be stale. */
+      if (request === loadRequestRef.current && inboxSnapshotRef.current.rows.length === 0 && !isTransportError(error)) {
         showToast("Couldn't load conversations.", { variant: "error" });
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === loadRequestRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [inboxKey, showToast, userId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   /* A reconnect re-runs the whole load rather than only the previews: the
      unread counts and the unlock set can both have moved while the radio was
@@ -264,6 +308,11 @@ export default function Dms() {
       friendIds,
     };
   }, [friendIds, locked, previews, rows, unread]);
+
+  useEffect(() => () => {
+    for (const timer of unreadRefreshTimersRef.current.values()) clearTimeout(timer);
+    unreadRefreshTimersRef.current.clear();
+  }, []);
 
   /* A new message reconciles the visible inbox immediately; waiting for a tab
      focus or a pull-to-refresh made the latest chat look stale. */
@@ -311,7 +360,37 @@ export default function Dms() {
         { event: "UPDATE", schema: "public", table: "direct_messages" },
         (payload) => {
           const message = payload.new as DirectMessage;
-          if (message.read_at || message.delivered_at) void load();
+          if (!message.read_at && !message.delivered_at) return;
+
+          const snapshot = inboxSnapshotRef.current;
+          const preview = snapshot.previews[message.conversation_id];
+          if (preview?.id === message.id) {
+            const nextPreviews = { ...snapshot.previews, [message.conversation_id]: { ...preview, ...message } };
+            const nextSnapshot = { ...snapshot, previews: nextPreviews };
+            inboxSnapshotRef.current = nextSnapshot;
+            setPreviews(nextPreviews);
+            if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
+          }
+
+          /* A read burst is many row UPDATEs. Recount just this conversation
+             once after the burst instead of reloading the entire inbox for every
+             receipt. */
+          if (message.read_at && message.sender_id !== userId) {
+            const timers = unreadRefreshTimersRef.current;
+            const pending = timers.get(message.conversation_id);
+            if (pending) clearTimeout(pending);
+            timers.set(message.conversation_id, setTimeout(() => {
+              timers.delete(message.conversation_id);
+              void fetchUnreadCounts([message.conversation_id], userId).then((counts) => {
+                const current = inboxSnapshotRef.current;
+                const nextUnread = { ...current.unread, [message.conversation_id]: counts[message.conversation_id] ?? 0 };
+                const nextSnapshot = { ...current, unread: nextUnread };
+                inboxSnapshotRef.current = nextSnapshot;
+                setUnread(nextUnread);
+                if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
+              }).catch(() => {});
+            }, 140));
+          }
         }
       )
       .subscribe();

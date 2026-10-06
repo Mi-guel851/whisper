@@ -1,9 +1,9 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "@/lib/haptics";
@@ -43,7 +43,6 @@ type Action = {
 const CARD_WIDTH = 252;
 const ROW_HEIGHT = 48;
 const BACKDROP_LONG_PRESS_GUARD_MS = 280;
-const CLOSE_WATCHDOG_MS = 220;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
@@ -114,29 +113,24 @@ export function MessageActionMenu({
   const { width: screenW, height: screenH } = useWindowDimensions();
   const progress = useSharedValue(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [mounted, setMounted] = useState(visible);
   const ignoreBackdropUntilRef = useRef(0);
 
   useLayoutEffect(() => {
     /* Lock before the Modal receives a native touch; passive effects can run
        after Android has already delivered the opening gesture's release. */
     ignoreBackdropUntilRef.current = visible ? Date.now() + BACKDROP_LONG_PRESS_GUARD_MS : 0;
-  }, [visible]);
 
-  useEffect(() => {
     if (visible) {
       setPaletteOpen(false);
-      setMounted(true);
       progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
       return;
     }
-    /* Stay mounted for the fade-out — but never let an interrupted native
-       animation strand a transparent Modal above the next screen. */
-    progress.value = withTiming(0, { duration: 80, easing: Easing.in(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(setMounted)(false);
-    });
-    const watchdog = setTimeout(() => setMounted(false), CLOSE_WATCHDOG_MS);
-    return () => clearTimeout(watchdog);
+
+    /* Unmount in the same layout pass as the selected row reappears. Keeping a
+       native Modal alive for an outro left its clone/scrim over the restored
+       bubble (or the next route), which looked like a duplicate flash. */
+    cancelAnimation(progress);
+    progress.value = 0;
   }, [visible, progress]);
 
   const dismissBackdrop = useCallback(() => {
@@ -156,7 +150,7 @@ export function MessageActionMenu({
     transform: [{ scale: 0.98 + progress.value * 0.04 }],
   }));
 
-  if (!mounted) return null;
+  if (!visible) return null;
 
   const actions: Action[] = [
     { key: "reply", label: "Reply", icon: "arrow-undo-outline", onPress: onReply },
@@ -305,7 +299,7 @@ export function MessageActionMenu({
   );
 
   return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
+    <Modal transparent visible={visible} animationType="none" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
       <View style={styles.root} pointerEvents={visible ? "auto" : "none"}>
         {/* The context backdrop: a dim wash over the chat. Everything
             underneath is inert until the menu closes. */}

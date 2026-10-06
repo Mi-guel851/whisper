@@ -117,6 +117,8 @@ type Row =
   | { kind: "divider"; id: string; label: string }
   | { kind: "unread"; id: string; count: number };
 
+const transcriptKeyExtractor = (item: Row) => item.id;
+
 /** How many call-log rows a thread loads (the newest ones). */
 const CALL_LOG_LIMIT = 200;
 /** Within this many points of the end counts as "at the bottom". */
@@ -284,8 +286,8 @@ export default function ConversationScreen() {
   const [otherVerified, setOtherVerified] = useState(false);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
+  const draftRef = useRef("");
   const [locked, setLocked] = useState(false);
   const [sentCount, setSentCount] = useState(0);
   /* A ref mirror of "this conversation has been bought".
@@ -318,8 +320,12 @@ export default function ConversationScreen() {
   const [playedAudio, setPlayedAudio] = useState<Set<string>>(new Set());
   const [claiming, setClaiming] = useState<Record<string, true>>({});
   const [pendingPhoto, setPendingPhoto] = useState<PendingPhotoPreview | null>(null);
+  const pendingPhotoRef = useRef<PendingPhotoPreview | null>(null);
+  const photoPickerOpenRef = useRef(false);
+  const photoSendLockRef = useRef(false);
   const [pendingPhotoCaption, setPendingPhotoCaption] = useState("");
   const [pendingVoice, setPendingVoice] = useState<VoiceRecording | null>(null);
+  const voiceSendLockRef = useRef(false);
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherRecording, setOtherRecording] = useState(false);
   /* PRESENCE. The chat header is deliberately simple: the counterpart is either
@@ -384,25 +390,15 @@ export default function ConversationScreen() {
   const [pinCursor, setPinCursor] = useState(0);
 
   const listRef = useRef<FlatList<Row>>(null);
-  /* Scroll position bookkeeping — WhatsApp's behaviour: open at the first
-     unread message (or the latest one), follow new messages only while the
-     reader is at the bottom, and otherwise offer a jump-down arrow with a
-     count of what arrived below. */
+  /* Inverted timeline: index zero is the newest message and is already aligned
+     to the bottom when the list mounts. No delayed scroll target or visible
+     scroll-chasing is needed on conversation open. */
   const atBottomRef = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
   const [newBelow, setNewBelow] = useState(0);
-  const initialScrollDoneRef = useRef(false);
-  const initialTargetRef = useRef<"end" | number | null>(null);
-  /* How many times the opening jump has been re-applied, and when it last ran.
-     A long thread keeps measuring for a while after the first paint, and every
-     one of those passes moves the content under a `scrollToIndex` that has
-     already been honoured — so the target is re-applied on each pass instead of
-     once, and only stops when the anchor is actually on screen. */
-  const initialAttemptsRef = useRef(0);
-  const initialAppliedAtRef = useRef(0);
-  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 10 });
   const forceScrollToEndRef = useRef(false);
-  const prevRowCountRef = useRef(0);
+  const prevContentRowCountRef = useRef(0);
+  const prevLatestContentIdRef = useRef<string | null>(null);
   const unreadComputedRef = useRef(false);
   const [unreadAnchor, setUnreadAnchor] = useState<{ id: string; count: number } | null>(null);
   const recorder = useVoiceRecorder();
@@ -629,7 +625,9 @@ export default function ConversationScreen() {
      not a durable attachment that should reappear after an app restart. */
   useEffect(() => {
     if (!conversationId) return;
-    const durable = messages.filter((message) => !message.id.startsWith("sending-photo-"));
+    const durable = messages.filter((message) =>
+      !message.id.startsWith("sending-photo-") && message.media_kind !== "sending-voice"
+    );
     if (durable.length > 0) void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
   }, [conversationId, messages]);
 
@@ -902,13 +900,22 @@ export default function ConversationScreen() {
               if (current.some((message) => message.id === incoming.id)) return current;
               // Realtime can beat the insert promise. Reconcile an identical
               // in-flight local bubble instead of briefly showing two copies.
-              const optimisticIndex = current.findIndex((message) =>
-                message.id.startsWith("sending-") &&
-                message.sender_id === incoming.sender_id &&
-                ((incoming.content && message.content === incoming.content) ||
-                  (incoming.media_url && message.media_url === incoming.media_url && message.media_kind === incoming.media_kind)) &&
-                Math.abs(Date.parse(message.created_at) - Date.parse(incoming.created_at)) < 30_000
-              );
+              const optimisticIndex = current.findIndex((message) => {
+                if (!message.id.startsWith("sending-") || message.sender_id !== incoming.sender_id) return false;
+                const isVoiceEcho = Boolean(incoming.audio_path) &&
+                  message.media_kind === "sending-voice" &&
+                  message.audio_duration_ms === incoming.audio_duration_ms &&
+                  message.content === incoming.content;
+                const isPhotoEcho = Boolean(incoming.image_path) &&
+                  message.media_kind === "sending-view-once" &&
+                  message.content === incoming.content;
+                const sameMessage = (incoming.content !== null && message.content === incoming.content) ||
+                  (incoming.media_url && message.media_url === incoming.media_url && message.media_kind === incoming.media_kind) ||
+                  isVoiceEcho || isPhotoEcho;
+                const tolerance = incoming.audio_path || incoming.image_path ? 5 * 60_000 : 30_000;
+                return Boolean(sameMessage) &&
+                  Math.abs(Date.parse(message.created_at) - Date.parse(incoming.created_at)) < tolerance;
+              });
               if (optimisticIndex < 0) return [...current, incoming];
               const next = [...current];
               next[optimisticIndex] = incoming;
@@ -1037,18 +1044,15 @@ export default function ConversationScreen() {
     setUnblocking(false);
   }, [userId, otherId, unblocking, showToast, load]);
 
-  const send = useCallback(async () => {
-    const body = draft.trim();
-    if (!body || !userId || sending || locked) return;
+  const send = useCallback(() => {
+    const body = draftRef.current.trim();
+    if (!body || !userId || locked) return;
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
 
-    /* The paper plane's launch point, measured before the input clears:
-       clearing swaps the send circle for the mic in the same frame, and a
-       rect read after that boat has sailed is all zeros. The callback lands
-       within a frame, long before the insert resolves. */
+    /* The paper plane's launch point, measured before the input clears. */
     pendingFlightRef.current = null;
     sendButtonRef.current?.measureInWindow((x, y, width, height) => {
       pendingFlightRef.current = { x: x + width / 2, y: y + height / 2 };
@@ -1079,94 +1083,87 @@ export default function ConversationScreen() {
       read_at: null,
       reply_to_id: replyToId,
     };
+
+    /* Everything the user can see changes on this tap. The insert, offline
+       queue and reconciliation continue in the background; a slow database no
+       longer disables the send button or holds the composer hostage. */
     setMessages((current) => [...current, optimistic]);
-    setSending(true);
+    draftRef.current = "";
     setDraft("");
     vibrate("tap");
     forceScrollToEndRef.current = true;
-
     setReplyingTo(null);
-    const result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
-    setSending(false);
-    const transportFailure = !result.ok && !/row-level security|violates|permission|policy/i.test(result.error);
 
-    if (!result.ok) {
-      pendingFlightRef.current = null;
-
-      /* OFFLINE: QUEUE IT, DO NOT LOSE IT.
-         A transport failure is not a send failure. The message goes into the
-         outbox, appears immediately in the thread with a clock on it, and is
-         delivered by `lib/outbox.ts` when the connection returns — the WhatsApp
-         behaviour, and the requirement in §12. Only errors the *server* authored
-         are treated as refusals. */
-      if (transportFailure || !isOnline()) {
-        // Re-label the visible row before persisting its retry; it does not
-        // vanish while AsyncStorage settles.
-        setMessages((current) => current.map((message) =>
-          message.id === optimisticId ? { ...message, id: `pending-${clientId}` } : message
-        ));
-        await enqueueOutbox({
-          id: clientId,
-          conversationId,
-          senderId: userId,
-          content: body,
-          replyToId,
-        });
-        showToast("Queued — it'll send when you're back online.", { variant: "subtle" });
-        /* If the radio is actually up and only this request hiccuped, try once
-           more straight away; a real outage halts the flush and the entry stays
-           queued for the reconnect. */
-        kickOutbox();
-        return;
+    void (async () => {
+      let result: Awaited<ReturnType<typeof sendMessage>>;
+      try {
+        result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
+      } catch (error) {
+        result = { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
       }
 
-      setMessages((current) => current.filter((message) => message.id !== optimisticId));
-      setDraft(body);
-      if (/row-level security|violates/i.test(result.error)) {
-        /* The insert policy refused #101 for a sender who has not unlocked. That
-           IS the paywall — but only when we are not already unlocked: the same
-           refusal pattern appears for a blocked pair and for a friendship that
-           was withdrawn, and neither of those should open a coin gate. */
-        if (!unlockedRef.current) {
+      const transportFailure = !result.ok && (
+        isTransportError(result.error) ||
+        !/row-level security|violates|permission|policy/i.test(result.error)
+      );
+
+      if (!result.ok) {
+        pendingFlightRef.current = null;
+        if (transportFailure || !isOnline()) {
+          reportUnreachable(result.error);
+          setMessages((current) => current.map((message) =>
+            message.id === optimisticId ? { ...message, id: `pending-${clientId}` } : message
+          ));
+          await enqueueOutbox({
+            id: clientId,
+            conversationId,
+            senderId: userId,
+            content: body,
+            replyToId,
+          });
+          showToast("Queued — it'll send when you're back online.", { variant: "subtle" });
+          kickOutbox();
+          return;
+        }
+
+        reportReachable();
+        setMessages((current) => current.filter((message) => message.id !== optimisticId));
+        if (!draftRef.current.trim()) {
+          draftRef.current = body;
+          setDraft(body);
+        }
+        if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
           setSentCount(FREE_MESSAGE_COUNT);
           setLocked(true);
           showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
           return;
         }
+        showToast(result.error, { variant: "error" });
+        return;
       }
-      showToast(result.error, { variant: "error" });
-      return;
-    }
 
-    /* The realtime insert will also deliver this row; the dedupe is by id, so
-       adding it here means the message appears on the frame the user tapped
-       rather than one round trip later. */
-    setMessages((current) => {
-      const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
-      return withoutOptimistic.some((message) => message.id === result.message.id)
-        ? withoutOptimistic
-        : [...withoutOptimistic, result.message];
-    });
-    setSentCount((n) => {
-      const next = n + 1;
-      /* `!unlockedRef.current` is the whole bug fix. The old line re-locked the
-         thread the moment the local counter crossed 100, paying customer or
-         not — "the chat locks immediately after I send a message". An unlocked
-         conversation is permanently unlocked; the counter stops mattering. */
-      if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
-      return next;
-    });
-    /* The celebration fires on success, not on the tap — the web repo's own
-       rule, kept: a click that then failed must never fly. */
-    const origin = pendingFlightRef.current;
-    pendingFlightRef.current = null;
-    if (origin) {
-      setFlightOrigin(origin);
-      setFlightId((n) => n + 1);
-    }
-    void playSendTone();
-    showToast("Message sent", { variant: "subtle" });
-  }, [conversationId, draft, locked, sending, showToast, userId, blockState.either, replyingTo]);
+      reportReachable();
+      setMessages((current) => {
+        const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
+        return withoutOptimistic.some((message) => message.id === result.message.id)
+          ? withoutOptimistic
+          : [...withoutOptimistic, result.message].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      });
+      setSentCount((n) => {
+        const next = n + 1;
+        if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
+        return next;
+      });
+      const origin = pendingFlightRef.current;
+      pendingFlightRef.current = null;
+      if (origin) {
+        setFlightOrigin(origin);
+        setFlightId((n) => n + 1);
+      }
+      void playSendTone();
+      showToast("Message sent", { variant: "subtle" });
+    })();
+  }, [blockState.either, conversationId, locked, replyingTo, showToast, userId]);
 
   /* -----------------------------------------------------------------------
      Emoji composer — the web MediaPicker's keyboard swap
@@ -1188,23 +1185,27 @@ export default function ConversationScreen() {
      recents. The dataset's glyphs render in the device's own emoji font, so
      nothing else about the message changes. */
   const insertEmoji = useCallback((emoji: string) => {
-    setDraft((current) => current + emoji);
+    draftRef.current += emoji;
+    setDraft(draftRef.current);
     void pushRecentEmoji(emoji).catch(() => {});
   }, []);
 
   /* Stickers — the web's `sendSticker`: an ordinary message row carrying
      `media_url` + `media_kind`. Bundled packs go on the row as the web's
      `/stickers/...` path so both apps render the same sticker. */
-  const [sendingMedia, setSendingMedia] = useState<string | null>(null);
+  const [sendingMedia, setSendingMedia] = useState<Set<string>>(() => new Set());
+  const sendingMediaRef = useRef(new Set<string>());
   const sendSticker = useCallback(
-    async (sticker: StickerDef) => {
-      if (!userId || locked || sendingMedia) return;
+    (sticker: StickerDef) => {
+      if (!userId || locked || sendingMediaRef.current.has(sticker.url)) return;
       if (blockState.either) {
         showToast("This conversation is blocked.", { variant: "warning" });
         return;
       }
       vibrate("tap");
-      setSendingMedia(sticker.url);
+      sendingMediaRef.current.add(sticker.url);
+      setSendingMedia(new Set(sendingMediaRef.current));
+
       const replyToId = persistedMessageId(replyingTo?.id);
       const bundled = sticker.url.startsWith("/stickers/");
       const clientId = makeOptimisticMessageId();
@@ -1234,47 +1235,63 @@ export default function ConversationScreen() {
       setMessages((current) => [...current, optimistic]);
       setReplyingTo(null);
       forceScrollToEndRef.current = true;
-      const result = await sendMediaMessage({
-        conversationId,
-        senderId: userId,
-        kind: "sticker",
-        url: sticker.url,
-        width: bundled ? BUNDLED_STICKER_SIZE : 512,
-        height: bundled ? BUNDLED_STICKER_SIZE : 512,
-        replyToId,
-      });
-      setSendingMedia(null);
-      if (!result.ok) {
-        setMessages((current) => current.filter((message) => message.id !== optimisticId));
-        /* Media and voice need the unlock outright (the free arm is text-only),
-           so a refusal here is the paywall whenever the thread is not open. */
-        if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
-          setSentCount(FREE_MESSAGE_COUNT);
-          setLocked(true);
-          showToast(`Unlock this chat once to send photos, stickers and voice notes.`, { variant: "warning" });
+
+      /* The picker and the thread stay usable while the row is written. Only
+         the exact sticker currently in flight shows a spinner; other stickers
+         can be sent without waiting for this insert. */
+      void (async () => {
+        let result: Awaited<ReturnType<typeof sendMediaMessage>>;
+        try {
+          result = await sendMediaMessage({
+            conversationId,
+            senderId: userId,
+            kind: "sticker",
+            url: sticker.url,
+            width: bundled ? BUNDLED_STICKER_SIZE : 512,
+            height: bundled ? BUNDLED_STICKER_SIZE : 512,
+            replyToId,
+          });
+        } catch (error) {
+          result = { ok: false, error: safeErrorMessage(error, "Couldn't send that sticker.") };
+        }
+
+        sendingMediaRef.current.delete(sticker.url);
+        setSendingMedia(new Set(sendingMediaRef.current));
+        if (!result.ok) {
+          const transportFailure = isTransportError(result.error);
+          if (transportFailure) reportUnreachable(result.error);
+          else reportReachable();
+          setMessages((current) => current.filter((message) => message.id !== optimisticId));
+          if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
+            setSentCount(FREE_MESSAGE_COUNT);
+            setLocked(true);
+            showToast("Unlock this chat once to send photos, stickers and voice notes.", { variant: "warning" });
+            return;
+          }
+          showToast(result.error, { variant: "error" });
           return;
         }
-        showToast(result.error, { variant: "error" });
-        return;
-      }
-      void playSendTone();
-      void pushRecentSticker(sticker.url);
-      const sent = result.message;
-      if (sent) {
-        setMessages((current) => {
-          const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
-          return withoutOptimistic.some((message) => message.id === sent.id)
-            ? withoutOptimistic
-            : [...withoutOptimistic, sent];
+
+        reportReachable();
+        void playSendTone();
+        void pushRecentSticker(sticker.url).catch(() => {});
+        const sent = result.message;
+        if (sent) {
+          setMessages((current) => {
+            const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
+            return withoutOptimistic.some((message) => message.id === sent.id)
+              ? withoutOptimistic
+              : [...withoutOptimistic, sent].sort((a, b) => a.created_at.localeCompare(b.created_at));
+          });
+        }
+        setSentCount((n) => {
+          const next = n + 1;
+          if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
+          return next;
         });
-      }
-      setSentCount((n) => {
-        const next = n + 1;
-        if (!unlockedRef.current && next >= FREE_MESSAGE_COUNT) setLocked(true);
-        return next;
-      });
+      })();
     },
-    [blockState.either, conversationId, locked, replyingTo, sendingMedia, showToast, userId]
+    [blockState.either, conversationId, locked, replyingTo, showToast, userId]
   );
 
   /* -----------------------------------------------------------------------
@@ -1297,50 +1314,58 @@ export default function ConversationScreen() {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
-    if (!userId || !session?.access_token || sending) return;
-
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showToast("Photo access is off. Turn it on in your settings to send a photo.", {
-        variant: "warning",
-      });
-      return;
-    }
-
+    if (!userId || !session?.access_token || photoPickerOpenRef.current) return;
     if (balance !== null && balance < SEND_IMAGE_COST) {
       showToast(`You need ${SEND_IMAGE_COST} coins to send a photo.`, { variant: "warning" });
       return;
     }
 
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-      allowsEditing: false,
-    });
+    photoPickerOpenRef.current = true;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        showToast("Photo access is off. Turn it on in your settings to send a photo.", {
+          variant: "warning",
+        });
+        return;
+      }
 
-    if (picked.canceled || !picked.assets[0]) return;
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.85,
+        allowsEditing: false,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
 
-    const asset = picked.assets[0];
-    setEmojiOpen(false);
-    setPendingPhoto({
-      uri: asset.uri,
-      mimeType: asset.mimeType ?? "image/jpeg",
-      fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
-    });
-    setPendingPhotoCaption(draft.trim());
-  }, [balance, blockState.either, draft, sending, session?.access_token, showToast, userId]);
+      const asset = picked.assets[0];
+      const preview = {
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? "image/jpeg",
+        fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
+      };
+      setEmojiOpen(false);
+      pendingPhotoRef.current = preview;
+      setPendingPhoto(preview);
+      setPendingPhotoCaption(draftRef.current.trim());
+    } catch (error) {
+      showToast(safeErrorMessage(error, "Couldn't open your photos."), { variant: "error" });
+    } finally {
+      photoPickerOpenRef.current = false;
+    }
+  }, [balance, blockState.either, session?.access_token, showToast, userId]);
 
   const confirmSendPhoto = useCallback(() => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
     }
-    if (!pendingPhoto || !userId || !session?.access_token || sending) return;
+    if (!pendingPhoto || !userId || !session?.access_token || photoSendLockRef.current) return;
     if (!isOnline()) {
       showToast("You're offline — connect to send this photo.", { variant: "warning" });
       return;
     }
 
+    photoSendLockRef.current = true;
     const photo = pendingPhoto;
     const caption = pendingPhotoCaption.trim() || null;
     const oldDraft = draft;
@@ -1375,8 +1400,10 @@ export default function ConversationScreen() {
 
     setMessages((current) => [...current, optimistic].sort((a, b) => a.created_at.localeCompare(b.created_at)));
     forceScrollToEndRef.current = true;
+    pendingPhotoRef.current = null;
     setPendingPhoto(null);
     setPendingPhotoCaption("");
+    draftRef.current = "";
     setDraft("");
     setReplyingTo(null);
     vibrate("tap");
@@ -1393,12 +1420,22 @@ export default function ConversationScreen() {
     });
 
     const restoreFailedSend = (error: string) => {
+      photoSendLockRef.current = false;
       pendingFlightRef.current = null;
       setMessages((current) => current.filter((message) => message.id !== optimisticId));
-      setPendingPhoto(photo);
-      setPendingPhotoCaption(caption ?? "");
-      setDraft(oldDraft);
-      setReplyingTo(replyTo);
+      /* Preserve a newer photo/draft if the person kept using the chat while
+         this upload was in flight. The failed local asset is restored whenever
+         that slot is still free. */
+      if (!pendingPhotoRef.current) {
+        pendingPhotoRef.current = photo;
+        setPendingPhoto(photo);
+        setPendingPhotoCaption(caption ?? "");
+      }
+      if (!draftRef.current.trim() && oldDraft) {
+        draftRef.current = oldDraft;
+        setDraft(oldDraft);
+      }
+      setReplyingTo((current) => current ?? replyTo);
       showToast(error, { variant: "error" });
     };
 
@@ -1417,10 +1454,14 @@ export default function ConversationScreen() {
         });
 
         if (!result.ok) {
+          if (isTransportError(result.error)) reportUnreachable(result.error);
+          else reportReachable();
           restoreFailedSend(result.error);
           return;
         }
 
+        reportReachable();
+        photoSendLockRef.current = false;
         setMessages((current) => {
           const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
           return withoutOptimistic.some((message) => message.id === result.message.id)
@@ -1434,56 +1475,119 @@ export default function ConversationScreen() {
         restoreFailedSend(error instanceof Error ? error.message : "Couldn't send that photo.");
       }
     })();
-  }, [blockState.either, conversationId, draft, pendingPhoto, pendingPhotoCaption, replyingTo, sending, session?.access_token, showToast, userId]);
+  }, [blockState.either, conversationId, draft, pendingPhoto, pendingPhotoCaption, replyingTo, session?.access_token, showToast, userId]);
 
   const sendVoice = useCallback(
-    async (options?: { silent?: boolean }) => {
-    if (blockState.either) {
-      if (!options?.silent) showToast("This conversation is blocked.", { variant: "warning" });
-      return;
-    }
-    if (!pendingVoice || !userId || sending) return;
-    if (balance !== null && balance < SEND_VOICE_COST) {
-      if (!options?.silent) showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
-      return;
-    }
-
-    setSending(true);
-    const replyToId = persistedMessageId(replyingTo?.id);
-    const result = await sendVoiceNote({
-      conversationId,
-      recording: pendingVoice,
-      caption: draft.trim() || null,
-      replyToId,
-    });
-    setSending(false);
-
-    if (!result.ok) {
-      if (isTransportError(result.error) || !isOnline()) {
-        /* NOTHING IS LOST. The finished clip stays in the review panel, so the
-           recording survives a dead radio and goes out with one tap when the
-           connection returns — the audio half of the outbox rule. A background
-           upload queue would be the wrong trade here: the clip is already
-           local, and a silent background upload of a view-once voice note is
-           not something the user consented to. */
+    (options?: { silent?: boolean }) => {
+      if (blockState.either) {
+        if (!options?.silent) showToast("This conversation is blocked.", { variant: "warning" });
+        return;
+      }
+      const recording = pendingVoice;
+      if (!recording || !userId || voiceSendLockRef.current) return;
+      if (balance !== null && balance < SEND_VOICE_COST) {
+        if (!options?.silent) showToast(`You need ${SEND_VOICE_COST} coins to send a voice note.`, { variant: "warning" });
+        return;
+      }
+      /* A reconnect callback runs just before the network layer changes from
+         RECONNECTING to SYNCING; it has already proved the route is alive, so
+         only a manual tap needs this local fast-fail check. */
+      if (!options?.silent && !isOnline()) {
         showToast("You're offline — the voice note is saved here. Tap send when you're back.", { variant: "subtle" });
         return;
       }
-      showToast(result.error, { variant: "error" });
-      return;
-    }
 
-    /* Voice notes are inserted by the RPC, so the row arrives through realtime
-       rather than being returned. Clear the recording and let it land. */
-    setPendingVoice(null);
-    setDraft("");
-    setReplyingTo(null);
-    void playSendTone();
-    vibrate("success");
-    showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
-    void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      voiceSendLockRef.current = true;
+      const caption = draftRef.current.trim() || null;
+      const replyTo = replyingTo;
+      const replyToId = persistedMessageId(replyTo?.id);
+      const optimisticId = `sending-voice-${makeOptimisticMessageId()}`;
+      const optimistic: DirectMessage = {
+        id: optimisticId,
+        conversation_id: conversationId,
+        sender_id: userId,
+        content: caption,
+        created_at: new Date().toISOString(),
+        is_view_once: true,
+        image_path: null,
+        image_viewed_at: null,
+        /* This sentinel is client-only; the local file URI lives in media_url
+           and is excluded from the transcript cache until the RPC returns. */
+        audio_path: "local-optimistic",
+        audio_viewed_at: null,
+        audio_duration_ms: Math.round(recording.durationMs),
+        audio_waveform: recording.waveform,
+        audio_mime: recording.mimeType,
+        media_url: recording.uri,
+        media_kind: "sending-voice",
+        media_width: null,
+        media_height: null,
+        delivered_at: null,
+        read_at: null,
+        reply_to_id: replyToId,
+      };
+
+      /* Keep the capture playable in the transcript while its upload and paid
+         RPC run. The review panel closes on the tap; refusal restores the exact
+         local recording instead of making the user record it again. */
+      setMessages((current) => [...current, optimistic]);
+      forceScrollToEndRef.current = true;
+      setPendingVoice(null);
+      draftRef.current = "";
+      setDraft("");
+      setReplyingTo(null);
+      vibrate("tap");
+      void playSendTone();
+
+      void (async () => {
+        let result: Awaited<ReturnType<typeof sendVoiceNote>>;
+        try {
+          result = await sendVoiceNote({
+            conversationId,
+            recording,
+            caption,
+            replyToId,
+          });
+        } catch (error) {
+          result = { ok: false, error: safeErrorMessage(error, "Couldn't send that voice note.") };
+        }
+
+        voiceSendLockRef.current = false;
+        if (!result.ok) {
+          const offline = isTransportError(result.error) || !isOnline();
+          if (offline) reportUnreachable(result.error);
+          else reportReachable();
+          setMessages((current) => current.filter((message) => message.id !== optimisticId));
+          setPendingVoice((current) => current ?? recording);
+          if (!draftRef.current.trim() && caption) {
+            draftRef.current = caption;
+            setDraft(caption);
+          }
+          setReplyingTo((current) => current ?? replyTo);
+          if (offline) {
+            showToast("You're offline — the voice note is saved here. Tap send when you're back.", { variant: "subtle" });
+          } else {
+            showToast(result.error, { variant: "error" });
+          }
+          return;
+        }
+
+        reportReachable();
+        const sentMessage = result.message;
+        if (sentMessage) {
+          setMessages((current) => {
+            const withoutOptimistic = current.filter((message) => message.id !== optimisticId);
+            return withoutOptimistic.some((message) => message.id === sentMessage.id)
+              ? withoutOptimistic
+              : [...withoutOptimistic, sentMessage].sort((a, b) => a.created_at.localeCompare(b.created_at));
+          });
+        }
+        vibrate("success");
+        showToast(`Voice note sent · ${SEND_VOICE_COST} coins`, { variant: "subtle" });
+        void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
+      })();
     },
-    [balance, blockState.either, conversationId, draft, pendingVoice, replyingTo, sending, showToast, userId]
+    [balance, blockState.either, conversationId, pendingVoice, replyingTo, showToast, userId]
   );
 
   /* The recording the user was told would go out "when you're back" goes out
@@ -1633,6 +1737,8 @@ export default function ConversationScreen() {
 
     return output;
   }, [callEntries, visibleMessages, unreadAnchor]);
+
+  const newestFirstRows = useMemo(() => [...rows].reverse(), [rows]);
 
   /* The pinned bar's data: pinned messages in transcript order, the one the
      bar is showing, and the cycle. Only live messages count — a pin on a
@@ -1810,90 +1916,43 @@ export default function ConversationScreen() {
     [conversationId, showToast, userId]
   );
 
-  /* New messages land at the bottom, so the list stays pinned there. `inverted`
-     is deliberately not used: the transcript is chronological, and a day divider
-     only means anything in that direction. */
+  /* Inversion puts data[0] (the latest row) at the visual bottom on the first
+     frame. Scroll-to-latest is therefore a zero-offset command, not an animated
+     opening jump that has to keep chasing measured row heights. */
   const scrollToLatest = useCallback((animated: boolean) => {
-    listRef.current?.scrollToEnd({ animated });
+    listRef.current?.scrollToOffset({ offset: 0, animated });
   }, []);
-
-  /**
-   * Re-apply the opening position.
-   *
-   * Called once when the thread lands and then again on every content-size
-   * change until the anchor is on screen. `scrollToIndex` on a list whose rows
-   * are still measuring lands short — that is the "chat opened somewhere in the
-   * middle of yesterday" report — so the jump is repeated, throttled, and
-   * abandoned after enough tries that it can never fight the reader.
-   */
-  const applyInitialTarget = useCallback(() => {
-    const target = initialTargetRef.current;
-    if (target === null) return;
-    const now = Date.now();
-    if (now - initialAppliedAtRef.current < 80) return;
-    initialAppliedAtRef.current = now;
-    initialAttemptsRef.current += 1;
-    if (initialAttemptsRef.current > 16) {
-      initialTargetRef.current = null;
-      return;
-    }
-    if (target === "end") {
-      listRef.current?.scrollToEnd({ animated: false });
-    } else {
-      listRef.current?.scrollToIndex({ index: target, viewPosition: 0.15, animated: false });
-    }
-  }, []);
-
-  /* The anchor has been reached: hand the list back to the reader. */
-  const initialViewabilityConfig = viewabilityConfigRef.current;
-  const onInitialViewable = useRef(
-    ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
-      const target = initialTargetRef.current;
-      if (target === null || target === "end") return;
-      if (viewableItems.some((entry) => entry.index === target)) {
-        initialTargetRef.current = null;
-      }
-    }
-  ).current;
 
   useEffect(() => {
-    if (loading || rows.length === 0) return;
-    const previous = prevRowCountRef.current;
-    prevRowCountRef.current = rows.length;
+    const contentRows = rows.filter((row) => row.kind === "message" || row.kind === "call");
+    const previousCount = prevContentRowCountRef.current;
+    const previousLatestId = prevLatestContentIdRef.current;
+    const latest = contentRows[contentRows.length - 1];
+    prevContentRowCountRef.current = contentRows.length;
+    prevLatestContentIdRef.current = latest?.id ?? null;
 
-    /* Open at the first unread message when there is one; otherwise the latest. */
-    if (!initialScrollDoneRef.current) {
-      initialScrollDoneRef.current = true;
-      const unreadIndex = rows.findIndex((row) =>
-        row.kind === "unread" || (row.kind === "message" && row.message.sender_id !== userId && !row.message.read_at)
-      );
-      initialTargetRef.current = unreadIndex >= 0 ? unreadIndex : "end";
-      initialAttemptsRef.current = 0;
-      initialAppliedAtRef.current = 0;
-      /* No cleanup on purpose: a re-render inside the delay must not cancel
-         the opening jump. */
-      setTimeout(applyInitialTarget, 60);
-      return undefined;
-    }
+    /* Divider insertion, reconciliation and older history are not new messages
+       below the reader. Count only content rows whose newest item changed. */
+    if (contentRows.length <= previousCount || !latest || latest.id === previousLatestId) return;
 
-    if (rows.length <= previous) return;
-    const last = rows[rows.length - 1];
-    const mineJustSent = last?.kind === "message" && last.message.sender_id === userId;
-    if (forceScrollToEndRef.current || atBottomRef.current || mineJustSent) {
+    if (forceScrollToEndRef.current || atBottomRef.current) {
+      const userRequestedJump = forceScrollToEndRef.current;
       forceScrollToEndRef.current = false;
-      setTimeout(() => scrollToLatest(true), 60);
-      return undefined;
+      /* Offset zero already is the latest position, including on first paint.
+         Only a send tapped while reading older history needs an animated jump. */
+      scrollToLatest(userRequestedJump);
+      return;
     }
-    /* Reading further up: don't yank them — count what landed below. */
-    setNewBelow((count) => count + (rows.length - previous));
-    return undefined;
-  }, [applyInitialTarget, loading, rows, scrollToLatest, userId]);
+
+    /* Reading further up: preserve the viewport and count only new content. */
+    setNewBelow((count) => count + (contentRows.length - previousCount));
+  }, [rows, scrollToLatest]);
 
   const onListScroll = useCallback(
-    (event: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
-      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-      const distance = contentSize.height - (contentOffset.y + layoutMeasurement.height);
-      const near = distance < NEAR_BOTTOM_PX;
+    (event: { nativeEvent: { contentOffset: { y: number } } }) => {
+      /* In an inverted list offset zero is the latest message. Use absolute
+         distance to tolerate the small negative bounce some iOS versions report. */
+      const near = Math.abs(event.nativeEvent.contentOffset.y) < NEAR_BOTTOM_PX;
       if (near !== atBottomRef.current) {
         atBottomRef.current = near;
         setAtBottom(near);
@@ -1905,7 +1964,6 @@ export default function ConversationScreen() {
 
   const jumpToLatest = useCallback(() => {
     vibrate("tap");
-    initialTargetRef.current = null;
     setNewBelow(0);
     scrollToLatest(true);
   }, [scrollToLatest]);
@@ -1933,7 +1991,7 @@ export default function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        menuOpen={item.kind === "message" && menuAnchorReady && menuMessageId === item.message.id}
+        menuOpen={item.kind === "message" && menuAnchorReady && Boolean(menuAnchor) && menuMessageId === item.message.id}
         onOpenMenu={openMenuFor}
         onClaim={claimPhotoFor}
         onOpenPhoto={openPhotoFor}
@@ -2077,11 +2135,15 @@ export default function ConversationScreen() {
         <View style={styles.flex}>
         <FlatList
           ref={listRef}
-          data={rows}
-          keyExtractor={(item) => item.id}
+          data={newestFirstRows}
+          inverted
+          keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
-          initialNumToRender={30}
+          initialNumToRender={14}
+          maxToRenderPerBatch={10}
+          updateCellsBatchingPeriod={32}
+          windowSize={9}
           /* NOTE (2026-10): per-kind recycling buckets (getItemType) and a
              fixed estimatedItemSize are FlashList-only knobs in RN 0.79 —
              VirtualizedList dropped them — so list cell recycling stays with
@@ -2090,38 +2152,21 @@ export default function ConversationScreen() {
              comparator, and a fixed initialNumToRender. */
           onScroll={onListScroll}
           scrollEventThrottle={32}
-          /* Stop re-applying the opening position the moment the reader
-             takes over. */
-          onScrollBeginDrag={() => {
-            initialTargetRef.current = null;
-          }}
+          /* The latest row remains at offset zero as the keyboard and typing
+             indicator change the viewport; opening never retries a scroll target. */
           onContentSizeChange={() => {
-            if (initialTargetRef.current !== null) applyInitialTarget();
+            if (atBottomRef.current) scrollToLatest(false);
           }}
-          viewabilityConfig={initialViewabilityConfig}
-          onViewableItemsChanged={onInitialViewable}
-          /* The keyboard or the emoji sheet shrinking the thread keeps the
-             latest message in view, the way every messenger does. */
           onLayout={() => {
-            /* Still opening: chase the anchor rather than snapping to the end. */
-            if (initialTargetRef.current !== null) {
-              applyInitialTarget();
-              return;
-            }
-            if (atBottomRef.current && initialScrollDoneRef.current) {
-              scrollToLatest(false);
-            }
-          }}
-          onScrollToIndexFailed={(info) => {
-            listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-            setTimeout(() => {
-              if (info.index < rows.length) {
-                listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.15, animated: false });
-              }
-            }, 120);
+            if (atBottomRef.current) scrollToLatest(false);
           }}
           renderItem={renderTranscriptItem}
+          /* In an inverted list the header sits beside the newest message and
+             the footer occupies the chronological top of the conversation. */
           ListHeaderComponent={
+            otherTyping || otherRecording ? <TypingBubble recording={otherRecording} /> : null
+          }
+          ListFooterComponent={
             locked ? (
               <LockedBanner
                 cost={UNLOCK_CHAT_COST}
@@ -2142,9 +2187,6 @@ export default function ConversationScreen() {
                 </Text>
               </View>
             )
-          }
-          ListFooterComponent={
-            otherTyping || otherRecording ? <TypingBubble recording={otherRecording} /> : null
           }
         />
 
@@ -2182,6 +2224,7 @@ export default function ConversationScreen() {
                 /* Sticker cutout failed on-device: the untouched photo goes to
                    the ordinary photo-send preview instead of being lost. */
                 setEmojiOpen(false);
+                pendingPhotoRef.current = photo;
                 setPendingPhoto(photo);
                 setPendingPhotoCaption("");
               }}
@@ -2236,8 +2279,7 @@ export default function ConversationScreen() {
                 <VoiceRecorderPanel
                   recorder={recorder}
                   pending={pendingVoice}
-                  sending={sending}
-                  onSend={() => void sendVoice()}
+                  onSend={() => sendVoice()}
                   onDiscard={() => {
                     setPendingVoice(null);
                     void recorder.cancel();
@@ -2260,7 +2302,6 @@ export default function ConversationScreen() {
                   <Pressable
                     onPress={toggleEmojiPanel}
                     style={styles.composerIcon}
-                    disabled={sending}
                     accessibilityLabel={emojiOpen ? "Close emoji panel" : "Open emoji panel"}
                     accessibilityState={{ expanded: emojiOpen }}
                   >
@@ -2275,7 +2316,6 @@ export default function ConversationScreen() {
                     ref={photoButtonRef}
                     onPress={() => void sendPhoto()}
                     style={styles.composerIcon}
-                    disabled={sending}
                     accessibilityLabel={`Send a photo, ${SEND_IMAGE_COST} coins`}
                   >
                     <Ionicons name="image-outline" size={21} color={COLORS.muted} />
@@ -2283,7 +2323,10 @@ export default function ConversationScreen() {
 
                   <SparkTextInput
                     value={draft}
-                    onChangeText={setDraft}
+                    onChangeText={(value) => {
+                      draftRef.current = value;
+                      setDraft(value);
+                    }}
                     /* Tapping the input hands the space back to the OS
                        keyboard — the same swap the web chat's onFocus does. */
                     onFocus={() => setEmojiOpen(false)}
@@ -2295,7 +2338,7 @@ export default function ConversationScreen() {
                   />
 
                   {draft.trim().length > 0 ? (
-                    <Pressable ref={sendButtonRef} onPress={() => void send()} disabled={sending} accessibilityLabel="Send message">
+                    <Pressable ref={sendButtonRef} onPress={send} accessibilityLabel="Send message">
                       <LinearGradient
                         colors={currentBubbleColors}
                         start={{ x: 0, y: 0 }}
@@ -2472,10 +2515,10 @@ export default function ConversationScreen() {
       <PhotoSendPreview
         photo={pendingPhoto}
         caption={pendingPhotoCaption}
-        sending={sending}
         coinCost={SEND_IMAGE_COST}
         onChangeCaption={setPendingPhotoCaption}
         onClose={() => {
+          pendingPhotoRef.current = null;
           setPendingPhoto(null);
           setPendingPhotoCaption("");
         }}
@@ -2821,6 +2864,7 @@ function MessageBubble({
 }) {
   const styles = useStyles(makeStyles);
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
+  const isSendingVoice = message.media_kind === "sending-voice";
   const sendingPhoto = message.media_kind === "sending-view-once" ? message.media_url ?? undefined : undefined;
   const hasPhoto = Boolean(message.image_path) || Boolean(message.image_viewed_at) || Boolean(sendingPhoto);
   const isSticker = message.media_kind === "sticker" || message.media_kind === "gif";
@@ -2842,9 +2886,9 @@ function MessageBubble({
       viewed={viewed}
       claiming={claiming}
       photoUri={showPhoto}
-      audioUri={claimedAudioUri}
+      audioUri={isSendingVoice ? message.media_url ?? undefined : claimedAudioUri}
       audioConsumed={audioConsumed}
-      viewOnce={viewOncePhoto || hasVoice}
+      viewOnce={!isSendingVoice && (viewOncePhoto || hasVoice)}
       replyPreview={replyPreview}
       onClaim={onClaim}
       onOpenPhoto={onOpenPhoto}
@@ -2897,9 +2941,9 @@ function MessageBubble({
 
   const longPress = Gesture.LongPress()
     .minDuration(280)
-    .onEnd((_event, success) => {
-      if (success) runOnJS(onLongPress)();
-    });
+    /* Open when the threshold is recognized, not on release: waiting for the
+       finger to lift made the menu feel delayed by an entire gesture cycle. */
+    .onStart(() => runOnJS(onLongPress)());
 
   /* A horizontal drag owns the reply gesture; a stationary hold owns the
      context menu. They must not run together or the swipe affordance can leak

@@ -77,17 +77,17 @@ test("both pictures and their live controls fit phones, iPads and tablet split v
 });
 
 test("the dash completes only for a painted screen, and signed-out opens welcome", () => {
-  /* The launch floor: the bar must finish exactly when the choreography's
-     minimum elapses. The 2026-10 speed pass cut it from five seconds to 1.4s
-     so the splash can never be the slow part of opening the app; the 9s MAX
-     ceiling still bounds a stuck launch. */
-  assert.equal(SPLASH_MAX_PROGRESS_MS, 1400);
+  /* The launch floor: the bar finishes with the user's requested five-second
+     choreography. The first real route gates the reveal, and the 9s MAX still
+     bounds a stuck launch. */
+  assert.equal(SPLASH_MAX_PROGRESS_MS, 5000);
   assert.equal(splashProgressLimit(false, false, false), 0.48);
   assert.equal(splashProgressLimit(true, false, false), 0.74);
   assert.equal(splashProgressLimit(true, true, false), 0.94);
   assert.equal(splashProgressLimit(true, true, true), 1);
   assert.equal(isSplashDestination([], false), false);
   assert.equal(isSplashDestination(["index"], true), false);
+  assert.equal(isSplashDestination(["app"], true), false);
   assert.equal(isSplashDestination(["(auth)", "login"], true), false);
   assert.equal(isSplashDestination(["admin"], false), false);
   assert.equal(isSplashDestination(["(auth)", "onboarding"], false), true);
@@ -103,6 +103,7 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.match(index, /Redirect href="\/\(auth\)\/onboarding"/);
   assert.match(index, /Redirect href="\/app"/);
   assert.match(index, /Redirect href="\/complete-profile"/);
+  assert.match(index, /remainingLaunchFloor = Math\.max\(0, MIN_SPLASH_MS - \(Date\.now\(\) - launchStartedAt\(\)\)\)/);
 
   /* THE LAUNCH SURFACE BELONGS TO THE ROOT ALONE.
      A second splash rendered by the index route is what made a signed-out cold
@@ -120,11 +121,17 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.match(root, /const bootOverlayStyles = StyleSheet\.create/);
   assert.match(root, /zIndex: 1000/);
   assert.match(root, /elevation: 1000/);
-  assert.match(root, /<BootSplash onComplete=\{onComplete\} \/>/);
+  assert.match(root, /<BootSplash onComplete=\{onComplete\} readyToReveal=\{readyToReveal\} progressLimit=\{progressLimit\} \/>/);
+  assert.match(root, /const destinationReady = shellReady && isSplashDestination\(segments, Boolean\(userId\)\)/);
+  assert.match(root, /const progressLimit = splashProgressLimit\(sessionReady, themeReady, destinationReady\)/);
   assert.match(root, /markLaunch\(\)/);
-  assert.match(startup, /MIN_SPLASH_MS = 1_400/);
+  assert.match(startup, /MIN_SPLASH_MS = 5_000/);
   assert.match(startup, /MAX_SPLASH_MS = 9_000/);
   assert.match(startup, /export function splashCanFinish/);
+  assert.match(boot, /readyToReveal = true/);
+  assert.match(boot, /splashCanFinish\(!readyToReveal\)/);
+  assert.match(boot, /MAX_SPLASH_MS/);
+  assert.match(boot, /Math\.min\(progress\.value, progressLimitValue\.value\)/);
 
   /* Full-device-size art: the cover fit is what removes letterboxing bars on
      tall phones and iPads alike. */

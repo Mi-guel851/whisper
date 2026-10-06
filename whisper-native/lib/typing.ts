@@ -24,6 +24,7 @@ class TypingManager {
   private channels = new Map<string, RealtimeChannel>();
   private listeners = new Map<string, Set<(state: TypingState) => void>>();
   private states = new Map<string, TypingState>();
+  private outgoing = new Map<string, TypingState>();
 
   private ensureState(conversationId: string): TypingState {
     let s = this.states.get(conversationId);
@@ -100,38 +101,37 @@ class TypingManager {
 
       this.listeners.delete(conversationId);
       this.states.delete(conversationId);
+      this.outgoing.delete(conversationId);
       const channel = this.channels.get(conversationId);
       if (channel) supabase.removeChannel(channel);
       this.channels.delete(conversationId);
     };
   }
 
-  async setTyping(conversationId: string, userId: string, typing: boolean) {
+  private async broadcast(conversationId: string, userId: string, next: TypingState) {
     const channel = this.channels.get(conversationId);
     if (!channel) return;
 
-    // When typing, ensure recording false
-    const payload: TypingPayload = { user_id: userId, typing, recording: false };
-    // Update local state optimistically for own? Not needed for others, but keep for consistency
-    const state = this.ensureState(conversationId);
-    // Don't update local state for own user — it's for other side only. But we still broadcast.
+    const current = this.outgoing.get(conversationId);
+    if (current?.typing === next.typing && current.recording === next.recording) return;
+    this.outgoing.set(conversationId, next);
+
     await channel.send({
       type: "broadcast",
       event: "typing",
-      payload,
+      payload: { user_id: userId, ...next },
     });
   }
 
-  async setRecording(conversationId: string, userId: string, recording: boolean) {
-    const channel = this.channels.get(conversationId);
-    if (!channel) return;
+  async setTyping(conversationId: string, userId: string, typing: boolean) {
+    /* The composer effect runs for every keystroke. Send only transitions, not
+       one realtime packet per character, so typing never competes with the
+       editor or the message send path. */
+    await this.broadcast(conversationId, userId, { typing, recording: false });
+  }
 
-    const payload: TypingPayload = { user_id: userId, recording, typing: false };
-    await channel.send({
-      type: "broadcast",
-      event: "typing",
-      payload,
-    });
+  async setRecording(conversationId: string, userId: string, recording: boolean) {
+    await this.broadcast(conversationId, userId, { typing: false, recording });
   }
 }
 

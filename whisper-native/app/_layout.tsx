@@ -30,6 +30,7 @@ import { KeyboardShift } from "@/components/KeyboardShift";
 import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
+import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
 import { startNetworkMonitor } from "@/lib/net";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { sendMessage } from "@/lib/dms";
@@ -274,6 +275,8 @@ function RootShell() {
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
   const sessionReady = !loading;
   const shellReady = sessionReady && themeReady;
+  const destinationReady = shellReady && isSplashDestination(segments, Boolean(userId));
+  const progressLimit = splashProgressLimit(sessionReady, themeReady, destinationReady);
 
   /* The gate is opened once per JS process — `lib/startup.ts` owns the clock so
      a remount above this component cannot replay the launch animation. */
@@ -430,6 +433,12 @@ function RootShell() {
     });
   }, [userId, showToast]);
 
+  const completeSplash = useCallback(() => {
+    beginHide();
+    // Let the destination paint beneath the fading launch layer before removing it.
+    setTimeout(finish, 260);
+  }, []);
+
   return (
     <View style={styles.root}>
       {shellReady && (
@@ -477,33 +486,21 @@ function RootShell() {
       )}
 
       {/* THE LAUNCH SURFACE.
-          One overlay for the whole launch: it covers the destination while the
-          stack mounts, then fades itself away. It is gated by `lib/startup.ts`
-          rather than by a route, which is why it cannot be replayed by a login,
-          a navigation, a modal return or a provider remount.
+          One overlay for the whole launch: it covers the first real destination
+          while the session, theme and route resolve, then fades itself away.
+          The module-level phase keeps it from replaying on navigation or remount.
 
-          IT IS AN OVERLAY, NOT A SIBLING. It used to be rendered straight into
-          the shell's flex column, next to the navigator — so the launch screen
-          was a second flex child competing with the app for the screen rather
-          than a layer above it, and the "reveal" was a `setTimeout` with nothing
-          animating. `LaunchOverlay` puts it in an absolutely-filled view above
-          everything (including the tab bar) and owns the fade-out that the
-          handoff comment always claimed existed.
-
-          The destination is NOT a dependency of dismissing this view: BootSplash
-          hands off on the later of "art landed" and the launch floor
-          choreography, and has its own art watchdog, so it always finishes even
-          if decode or a query hangs. */}
+          IT IS AN OVERLAY, NOT A SIBLING. `LaunchOverlay` occupies an
+          absolutely-filled layer above the navigator (including the tab bar) and
+          owns the fade-out. BootSplash holds it for at least five seconds and
+          waits for a real route, with the nine-second startup ceiling as a
+          failsafe if initialization never settles. */}
       {splashPhase !== "done" && (
         <LaunchOverlay
           hiding={splashPhase === "hiding"}
-          onComplete={() => {
-            beginHide();
-            // The reveal is one Reanimated fade on this view; the phase clears
-            // a frame group later, long enough for the destination underneath
-            // to have painted and short enough not to read as a pause.
-            setTimeout(finish, 260);
-          }}
+          readyToReveal={destinationReady}
+          progressLimit={progressLimit}
+          onComplete={completeSplash}
         />
       )}
     </View>
@@ -518,7 +515,7 @@ function RootShell() {
  * underneath it — and "none" while it fades, so a tap in that last 240ms reaches
  * the app the user is about to see.
  */
-function LaunchOverlay({ hiding, onComplete }: { hiding: boolean; onComplete: () => void }) {
+function LaunchOverlay({ hiding, readyToReveal, progressLimit, onComplete }: { hiding: boolean; readyToReveal: boolean; progressLimit: number; onComplete: () => void }) {
   const fade = useSharedValue(1);
   useEffect(() => {
     if (!hiding) return;
@@ -532,7 +529,7 @@ function LaunchOverlay({ hiding, onComplete }: { hiding: boolean; onComplete: ()
       pointerEvents={hiding ? "none" : "auto"}
       accessibilityViewIsModal
     >
-      <BootSplash onComplete={onComplete} />
+      <BootSplash onComplete={onComplete} readyToReveal={readyToReveal} progressLimit={progressLimit} />
     </Animated.View>
   );
 }

@@ -61,7 +61,7 @@ export default function MyStickersPanel({
 }: {
   userId: string;
   onPick: (sticker: StickerDef) => void;
-  sending: string | null;
+  sending: ReadonlySet<string>;
   showToast: (message: string) => void;
   /** Cutout fallback: hand the untouched photo to the normal photo-send flow. */
   onSendOriginal: (photo: PendingPhotoPreview) => void;
@@ -210,13 +210,13 @@ export default function MyStickersPanel({
           contentContainerStyle={styles.grid}
           keyboardShouldPersistTaps="always"
           renderItem={({ item }) => {
-            const isSending = sending === item.media_url;
+            const isSending = sending.has(item.media_url);
             return (
               <View style={styles.cell}>
                 <Pressable
                   onPress={() => onPick({ id: item.id, url: item.media_url, name: item.name })}
                   onLongPress={() => setDeleteTarget(item)}
-                  disabled={Boolean(sending)}
+                  disabled={isSending}
                   accessibilityRole="button"
                   accessibilityLabel={`Send sticker: ${item.name}`}
                   accessibilityHint="Long press to delete"

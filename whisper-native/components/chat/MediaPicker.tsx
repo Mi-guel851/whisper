@@ -46,7 +46,7 @@ export default function MediaPicker({
   onPickSticker: (sticker: StickerDef) => void;
   /** Cutout fallback: the untouched photo goes to the normal photo-send flow. */
   onSendOriginal: (photo: PendingPhotoPreview) => void;
-  sendingMedia: string | null;
+  sendingMedia: ReadonlySet<string>;
   showToast: (message: string) => void;
 }) {
   const styles = useStyles(makeStyles);

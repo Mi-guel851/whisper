@@ -14,7 +14,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import * as SplashScreen from "expo-splash-screen";
 
 import { containArtwork, imageRegion, SPLASH_ART, SPLASH_DASH, SPLASH_MAX_PROGRESS_MS } from "@/lib/splashLayout";
-import { MIN_SPLASH_MS, launchStartedAt } from "@/lib/startup";
+import { MAX_SPLASH_MS, MIN_SPLASH_MS, launchStartedAt, splashCanFinish } from "@/lib/startup";
 import { isThemeHydrated, subscribeThemeHydrated } from "@/lib/ThemeProvider";
 
 const DASH_GRADIENT = ["#51A9EF", "#7168F0", "#924CE9", "#A440D5"] as const;
@@ -41,22 +41,27 @@ const DASH_GRADIENT = ["#51A9EF", "#7168F0", "#924CE9", "#A440D5"] as const;
  *
  *   0.0s  ambient bloom fades up, artwork settles into place
  *   0.6s  the dash begins to fill, easing out
- *   5.0s  the dash is full; the root hands off to the destination
- *   5.0s+ the root hides this view and reveals the destination underneath
+ *   5.0s  the base ramp completes; the dash reaches 100% only when a real route
+ *         is mounted, then the root hands off to that destination
+ *   5.0s+ the root fades this view away over the destination underneath
  *
- * `progress` is driven by a single `withTiming` on a Reanimated shared value, so
- * the whole sequence runs without a single JS frame and cannot be held up by a
- * slow query. The component does not own its own lifetime — `lib/startup.ts`
- * does — and it always calls `onReadyToHide` exactly once.
+ * `progress` is driven by a Reanimated timing and its readiness ceiling by a
+ * short UI-thread timing, so neither animation waits on a query. The component
+ * does not own its lifetime — `lib/startup.ts` does — and it calls `onComplete`
+ * exactly once after the floor and destination gate (or the nine-second ceiling).
  */
 
 export const SPLASH_BACKGROUND = "#0B0917";
 
 type BootSplashProps = {
-  /** Fired once, when the choreography has reached its final state. */
+  /** Fired once, when the choreography and first-route gate have completed. */
   onComplete?: () => void;
   /** Fired once, after the artwork has laid out. */
   onVisible?: () => void | Promise<void>;
+  /** The first real route is mounted below the launch surface. */
+  readyToReveal?: boolean;
+  /** Progress ceiling follows session, theme and destination readiness. */
+  progressLimit?: number;
   /** Suppresses the fade-out; used by the `/index` fork which has no shell. */
   silent?: boolean;
 };
@@ -87,7 +92,7 @@ function MarginAmbience() {
   );
 }
 
-export function BootSplash({ onComplete, onVisible, silent = false }: BootSplashProps) {
+export function BootSplash({ onComplete, onVisible, readyToReveal = true, progressLimit = 1, silent = false }: BootSplashProps) {
   const { width, height } = useWindowDimensions();
   const [artFailed, setArtFailed] = useState(false);
   const [landed, setLanded] = useState(false);
@@ -96,13 +101,14 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const completed = useRef(false);
 
   const progress = useSharedValue(0);
+  const progressLimitValue = useSharedValue(progressLimit);
   const bloom = useSharedValue(0);
 
   /* THE THEME GATE.
    * The reveal may not paint a theme the user did not choose: the storage
    * read that decides dark-vs-light has to land first. It lands in a couple
    * of milliseconds in practice, but a hung read must not hang the launch —
-   * after 1.2s the gate fails open, comfortably inside the 1.4s floor. */
+   * after 1.2s the gate fails open, comfortably inside the five-second floor. */
   const [themeSettled, setThemeSettled] = useState(isThemeHydrated);
   useEffect(() => {
     if (themeSettled) return undefined;
@@ -156,20 +162,48 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
     };
   }, [bloom, progress]);
 
-  /* The handoff fires on the later of (art landed) and (minimum choreography
-     elapsed). ONE timer, computed from the real elapsed time — not a poll, and
-     not a fixed delay stacked on top of startup work. */
+  useEffect(() => {
+    progressLimitValue.value = withTiming(progressLimit, {
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [progressLimit, progressLimitValue]);
+
+  /* The handoff waits for the five-second floor and a mounted destination.
+     A slow session or route gets the rest of the nine-second safety window, so
+     the launch art never gives way to an empty root. All delays are computed
+     from the original process timestamp; navigation work runs concurrently. */
   useEffect(() => {
     if (!landed && !artFailed) return;
     if (!themeSettled) return;
-    const remaining = Math.max(0, MIN_SPLASH_MS - (Date.now() - launchStartedAt()));
-    const timer = setTimeout(() => {
+
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const complete = () => {
       if (completed.current) return;
       completed.current = true;
       onComplete?.();
-    }, remaining);
-    return () => clearTimeout(timer);
-  }, [artFailed, landed, onComplete, themeSettled]);
+    };
+    const finishAtFloor = () => {
+      if (completed.current) return;
+      if (splashCanFinish(!readyToReveal)) {
+        complete();
+        return;
+      }
+      watchdog = setTimeout(
+        complete,
+        Math.max(0, MAX_SPLASH_MS - (Date.now() - launchStartedAt()))
+      );
+    };
+
+    const timer = setTimeout(
+      finishAtFloor,
+      Math.max(0, MIN_SPLASH_MS - (Date.now() - launchStartedAt()))
+    );
+    return () => {
+      clearTimeout(timer);
+      if (watchdog) clearTimeout(watchdog);
+    };
+  }, [artFailed, landed, onComplete, readyToReveal, themeSettled]);
 
   /* A watchdog in case the artwork never fires onLoad *or* onError on some
      decoder (a known Android failure mode with unusual WebP colour profiles).
@@ -187,7 +221,9 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
     opacity: 0.35 + bloom.value * 0.65,
     transform: [{ scale: 1.03 - bloom.value * 0.03 }],
   }));
-  const fillStyle = useAnimatedStyle(() => ({ width: dash.width * progress.value }));
+  const fillStyle = useAnimatedStyle(() => ({
+    width: dash.width * Math.min(progress.value, progressLimitValue.value),
+  }));
 
   return (
     <View style={styles.root} accessible accessibilityLabel="Whisper is opening" accessibilityState={{ busy: true }}>

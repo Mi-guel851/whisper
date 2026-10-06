@@ -2,6 +2,7 @@ import * as FileSystem from "expo-file-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { safeErrorMessage } from "./errors";
+import { isTransportError, reportReachable, reportUnreachable } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { supabase } from "./supabase";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
@@ -397,7 +398,7 @@ export async function sendVoiceNote(input: {
   recording: VoiceRecording;
   caption?: string | null;
   replyToId?: string | null;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true; message: DirectMessage | null } | { ok: false; error: string }> {
   const durationMs = Math.round(input.recording.durationMs);
   if (!input.conversationId || !input.recording.uri) {
     return { ok: false, error: "That recording is no longer available. Please record it again." };
@@ -425,11 +426,14 @@ export async function sendVoiceNote(input: {
       });
 
     if (uploadError) {
+      if (isTransportError(uploadError)) reportUnreachable(uploadError);
+      else reportReachable();
       return { ok: false, error: describeVoiceFailure(uploadError.message) };
     }
+    reportReachable();
     uploaded = true;
 
-    const { error: sendError } = await supabase.rpc("send_voice_note", {
+    const { data: sent, error: sendError } = await supabase.rpc("send_voice_note", {
       target_conversation_id: input.conversationId,
       storage_path: path,
       duration_ms: durationMs,
@@ -445,12 +449,18 @@ export async function sendVoiceNote(input: {
     });
 
     if (sendError) {
+      if (isTransportError(sendError)) reportUnreachable(sendError);
+      else reportReachable();
       return { ok: false, error: describeVoiceFailure(sendError.message) };
     }
 
+    reportReachable();
     committed = true;
-    return { ok: true };
+    const row = Array.isArray(sent) ? sent[0] : sent;
+    return { ok: true, message: (row as unknown as DirectMessage | null) ?? null };
   } catch (cause) {
+    if (isTransportError(cause)) reportUnreachable(cause);
+    else reportReachable();
     const message = cause instanceof Error ? cause.message : String(cause);
     return { ok: false, error: describeVoiceFailure(message) };
   } finally {
@@ -518,21 +528,28 @@ async function uriToArrayBuffer(uri: string): Promise<ArrayBuffer> {
     encoding: FileSystem.EncodingType.Base64,
   });
   return decodeBase64(base64);
+
 }
 
-/** Small dependency-free decoder so the upload body is an ArrayBuffer. */
-function decodeBase64(value: string): ArrayBuffer {
+/** Cooperative decoder so a long local recording cannot monopolize the JS/UI thread. */
+async function decodeBase64(value: string): Promise<ArrayBuffer> {
   const input = value.replace(/\s/g, "");
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const lookup = new Uint8Array(128);
+  lookup.fill(255);
+  for (let index = 0; index < alphabet.length; index += 1) {
+    lookup[alphabet.charCodeAt(index)] = index;
+  }
+
   const outputLength = Math.max(0, Math.floor((input.length * 3) / 4) - (input.endsWith("==") ? 2 : input.endsWith("=") ? 1 : 0));
   const bytes = new Uint8Array(outputLength);
-
   let outputIndex = 0;
+
   for (let index = 0; index < input.length; index += 4) {
-    const a = alphabet.indexOf(input[index] ?? "A");
-    const b = alphabet.indexOf(input[index + 1] ?? "A");
-    const c = alphabet.indexOf(input[index + 2] ?? "A");
-    const d = alphabet.indexOf(input[index + 3] ?? "A");
+    const a = lookup[input.charCodeAt(index)] ?? 0;
+    const b = lookup[input.charCodeAt(index + 1)] ?? 0;
+    const c = lookup[input.charCodeAt(index + 2)] ?? 0;
+    const d = lookup[input.charCodeAt(index + 3)] ?? 0;
     const first = (a << 2) | (b >> 4);
     const second = ((b & 15) << 4) | (c >> 2);
     const third = ((c & 3) << 6) | d;
@@ -540,6 +557,12 @@ function decodeBase64(value: string): ArrayBuffer {
     if (outputIndex < bytes.length) bytes[outputIndex++] = first;
     if (outputIndex < bytes.length) bytes[outputIndex++] = second;
     if (outputIndex < bytes.length) bytes[outputIndex++] = third;
+
+    /* Yield every ~192 KB of decoded audio. The upload can take its time, but
+       scrolling, typing and animations keep getting JS turns while it prepares. */
+    if (index > 0 && index % 262_144 === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
 
   return bytes.buffer;

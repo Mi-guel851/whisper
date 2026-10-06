@@ -13,6 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { VoiceNotePlayer } from "./VoiceNotePlayer";
+import { LiveWaveform } from "./LiveWaveform";
 import { Waveform } from "./Waveform";
 import { formatElapsed } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
@@ -105,7 +106,7 @@ export function VoiceRecorderPanel({
 
         <View style={styles.liveBody}>
           <Text style={styles.timer}>{formatElapsed(recorder.elapsedMs)}</Text>
-          <Waveform peaks={recorder.peaks} bars={26} height={22} />
+          <LiveWaveform metering={recorder.metering} active={recorder.status === "recording"} bars={26} height={22} />
         </View>
 
         <View style={styles.liveActions}>

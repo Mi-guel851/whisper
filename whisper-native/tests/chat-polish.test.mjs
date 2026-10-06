@@ -13,38 +13,27 @@ const dock = read("../app/(tabs)/_layout.tsx");
 /* Opening a chat                                                      */
 /* ------------------------------------------------------------------ */
 
-test("a thread opens on the first unread message, otherwise on the latest", () => {
-  /* The report was "a chat opens somewhere in yesterday" — the wrong end of
-     the thread. The anchor is picked once, in list order: the unread divider
-     if the thread has one, the end if it does not. */
-  assert.match(
-    conversation,
-    /const unreadIndex = rows\.findIndex\(\(row\) =>\s*row\.kind === "unread" \|\| \(row\.kind === "message" && row\.message\.sender_id !== userId && !row\.message\.read_at\)\s*\);/
-  );
-  assert.match(conversation, /initialTargetRef\.current = unreadIndex >= 0 \? unreadIndex : "end";/);
-  /* "Last read" is inclusive: a thread whose only unread rows are mine opens
-     at the end, which is where my own last message is. */
-  assert.match(conversation, /const mineJustSent = last\?\.kind === "message" && last\.message\.sender_id === userId;/);
+test("a conversation opens latest-first at offset zero without a post-open scroll chase", () => {
+  /* Build the transcript chronologically so day and unread dividers keep their
+     semantic position, then reverse only the FlatList data for inversion. */
+  assert.match(conversation, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
+  assert.match(conversation, /if \(unreadAnchor && row\.kind === "message" && row\.id === unreadAnchor\.id\) \{\s*output\.push\(\{ kind: "unread", id: "unread-divider", count: unreadAnchor\.count \}\);\s*\}\s*output\.push\(row\);/);
+  assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
+  assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
+  assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);
+  assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget|onScrollToIndexFailed/);
+  /* The chronological top stays at the visual top in the inverted transcript,
+     and typing remains beside the newest message. */
+  assert.match(conversation, /ListHeaderComponent=\{\s*otherTyping \|\| otherRecording \?/);
+  assert.match(conversation, /ListFooterComponent=\{\s*locked \?/);
 });
 
-test("the opening jump is re-applied until it lands, then hands over to the reader", () => {
-  /* A long thread is still measuring after the first paint, so one
-     `scrollToIndex` lands short. The jump repeats — throttled, and capped so
-     it can never fight a reader — and stops the moment the anchor row is
-     actually on screen. */
-  assert.match(conversation, /if \(now - initialAppliedAtRef\.current < 80\) return;/);
-  assert.match(conversation, /if \(initialAttemptsRef\.current > 16\) \{[\s\S]*?initialTargetRef\.current = null;/);
-  assert.match(conversation, /viewabilityConfigRef = useRef\(\{ itemVisiblePercentThreshold: 10 \}\)/);
-  assert.match(conversation, /viewabilityConfig=\{initialViewabilityConfig\}/);
-  assert.match(conversation, /onViewableItemsChanged=\{onInitialViewable\}/);
-  assert.match(conversation, /if \(viewableItems\.some\(\(entry\) => entry\.index === target\)\) \{\s*initialTargetRef\.current = null;/);
-  /* Every chance to re-measure while an anchor is pending. */
-  assert.match(conversation, /onContentSizeChange=\{\(\) => \{\s*if \(initialTargetRef\.current !== null\) applyInitialTarget\(\);/);
-  assert.match(conversation, /onLayout=\{\(\) => \{[\s\S]*?if \(initialTargetRef\.current !== null\) \{\s*applyInitialTarget\(\);/);
-  /* A finger on the list ends the chase: the reader is in charge. */
-  assert.match(conversation, /onScrollBeginDrag=\{\(\) => \{\s*initialTargetRef\.current = null;/);
-  /* And an unmeasured row still gets a landing, via the offset fallback. */
-  assert.match(conversation, /onScrollToIndexFailed=\{\(info\) => \{/);
+test("new content follows the reader only at latest and dividers do not inflate the badge", () => {
+  assert.match(conversation, /const contentRows = rows\.filter\(\(row\) => row\.kind === "message" \|\| row\.kind === "call"\);/);
+  assert.match(conversation, /if \(contentRows\.length <= previousCount \|\| !latest \|\| latest\.id === previousLatestId\) return;/);
+  assert.match(conversation, /if \(forceScrollToEndRef\.current \|\| atBottomRef\.current\) \{/);
+  assert.match(conversation, /const near = Math\.abs\(event\.nativeEvent\.contentOffset\.y\) < NEAR_BOTTOM_PX;/);
+  assert.match(conversation, /const jumpToLatest = useCallback\(\(\) => \{[\s\S]*?scrollToLatest\(true\);/);
 });
 
 /* ------------------------------------------------------------------ */

@@ -19,26 +19,24 @@ import { useSyncExternalStore } from "react";
  *
  * THE TWO TIMERS
  *
- *   MIN_SPLASH_MS  ~1.4s. The launch choreography — the ambient bloom, the
- *                  wordmark settle, the dash filling — is authored to read as
- *                  intentional in this window. It used to be five seconds,
- *                  which the 2026-10 speed pass cut down to the cold-start
- *                  budget: the splash may never be the slow part of opening
- *                  the app. This is a floor, not a delay — everything the
- *                  launch actually waits for (the art decode, the first route
- *                  mount) is what releases it once the floor has passed.
+ *   MIN_SPLASH_MS  ~5s. The user-requested launch choreography — the ambient
+ *                  bloom, the wordmark settle and the progress dash — stays on
+ *                  screen for about five seconds on every cold launch. Startup
+ *                  work runs concurrently; if the first real route takes a bit
+ *                  longer on a slower phone, the splash waits for it rather than
+ *                  revealing a blank frame.
  *   MAX_SPLASH_MS  9s. A hard ceiling. If session restore, the theme read or a
  *                  route mount has not reported ready by then, the app is
  *                  revealed anyway. A launch screen that outlives its welcome
- *                  is a bug, not a feature, and this is what guarantees the
- *                  splash can never become the permanent overlay.
+ *                  is a bug, not a feature, and this guarantees the splash can
+ *                  never become the permanent overlay.
  *
  * NEITHER IS A BLOCKING DELAY. `MIN_SPLASH_MS` is a deadline read by the
  * progress animation and the completion check; initialization runs concurrently
  * the whole time. Nothing awaits it.
  */
 
-export const MIN_SPLASH_MS = 1_400;
+export const MIN_SPLASH_MS = 5_000;
 export const MAX_SPLASH_MS = 9_000;
 
 export type SplashPhase = "showing" | "hiding" | "done";

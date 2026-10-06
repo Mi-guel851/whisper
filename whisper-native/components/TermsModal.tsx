@@ -1,8 +1,8 @@
-import { Modal, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useState } from "react";
-import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
@@ -75,51 +75,59 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={styles.scrimShade} />
-        <Animated.View
-          entering={SlideInDown.duration(110)}
-          exiting={SlideOutDown.duration(80)}
-          style={[styles.card, { paddingBottom: Math.max(insets.bottom, 14) }]}
+        <ScrollView
+          style={styles.centerScroll}
+          contentContainerStyle={[
+            styles.centerContent,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
         >
-          <BlurView
-            intensity={80}
-            tint={GLASS.tint}
-            experimentalBlurMethod={POPUP_BLUR_METHOD}
-            style={styles.glass}
-          />
-          <View style={styles.head}>
-            <View style={styles.markWrap}>
-              <GhostMark size={44} />
-            </View>
-            <Text style={styles.title}>Before you whisper...</Text>
-            <Text style={styles.sub}>Whisper is built on honesty and respect. By continuing, you agree to:</Text>
-          </View>
-
-          <View style={styles.rows}>
-            {AGREEMENTS.map((row) => {
-              const accent = COLORS[row.colorKey];
-              return (
-                <View key={row.text} style={styles.row}>
-                  <View style={[styles.rowMark, { backgroundColor: `${accent}2b` }]}>
-                    <Ionicons name={row.icon} size={15} color={accent} />
-                  </View>
-                  <Text style={styles.rowText}>{row.text}</Text>
+          <Animated.View entering={FadeIn.duration(110)} exiting={FadeOut.duration(80)} style={styles.card}>
+            <BlurView
+              intensity={80}
+              tint={GLASS.tint}
+              experimentalBlurMethod={POPUP_BLUR_METHOD}
+              style={styles.glass}
+            />
+            <View style={styles.cardContent}>
+              <View style={styles.head}>
+                <View style={styles.markWrap}>
+                  <GhostMark size={44} />
                 </View>
-              );
-            })}
-          </View>
+                <Text style={styles.title}>Before you whisper...</Text>
+                <Text style={styles.sub}>Whisper is built on honesty and respect. By continuing, you agree to:</Text>
+              </View>
 
-          <GradientButton
-            label="I Agree — Let's Whisper"
-            fullWidth
-            size="lg"
-            loading={loading}
-            disabled={loading}
-            onPress={() => void handleAccept()}
-            style={styles.button}
-          />
+              <View style={styles.rows}>
+                {AGREEMENTS.map((row) => {
+                  const accent = COLORS[row.colorKey];
+                  return (
+                    <View key={row.text} style={styles.row}>
+                      <View style={[styles.rowMark, { backgroundColor: `${accent}2b` }]}>
+                        <Ionicons name={row.icon} size={15} color={accent} />
+                      </View>
+                      <Text style={styles.rowText}>{row.text}</Text>
+                    </View>
+                  );
+                })}
+              </View>
 
-          <Text style={styles.footnote}>Violating these guidelines may result in account suspension.</Text>
-        </Animated.View>
+              <GradientButton
+                label="I Agree — Let's Whisper"
+                fullWidth
+                size="lg"
+                loading={loading}
+                disabled={loading}
+                onPress={() => void handleAccept()}
+                style={styles.button}
+              />
+
+              <Text style={styles.footnote}>Violating these guidelines may result in account suspension.</Text>
+            </View>
+          </Animated.View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -129,16 +137,22 @@ const makeStyles = () =>
   StyleSheet.create({
     scrim: {
       flex: 1,
-      alignItems: "center",
+      alignItems: "stretch",
       justifyContent: "center",
-      padding: 20,
     },
     scrimShade: {
       ...StyleSheet.absoluteFillObject,
       backgroundColor: popupScrim(GLASS.tint === "dark"),
     },
+    centerScroll: { flex: 1, width: "100%" },
+    centerContent: {
+      flexGrow: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 20,
+    },
     card: {
-      width: "92%",
+      width: "100%",
       maxWidth: 380,
       borderRadius: RADIUS.xxl,
       borderWidth: 1,
@@ -146,11 +160,9 @@ const makeStyles = () =>
       /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
          is simply see-through. */
       backgroundColor: COLORS.surfaceSolid,
-      paddingHorizontal: 20,
-      paddingTop: 20,
-      paddingBottom: 16,
       overflow: "hidden",
     },
+    cardContent: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
     glass: {
       ...StyleSheet.absoluteFillObject,
       borderRadius: RADIUS.xxl,
