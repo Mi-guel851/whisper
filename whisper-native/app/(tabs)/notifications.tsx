@@ -18,7 +18,7 @@ import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
@@ -800,7 +800,7 @@ export default function Notifications() {
               <ErrorState title="Couldn't load your whispers" body={loadError} onRetry={() => void load()} />
             ) : filteredEmpty ? (
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <GhostMark size={26} tintColor={emptyAccent()} />
                 </View>
@@ -816,7 +816,7 @@ export default function Notifications() {
               /* Web empty state: a glass panel, the Ghost medallion, then the
                  title/body — not an icon in a frame. */
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <GhostMark size={26} tintColor={emptyAccent()} />
                 </View>
@@ -852,7 +852,7 @@ export default function Notifications() {
               </View>
             ) : (
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <Ionicons name="notifications-off-outline" size={26} color={emptyAccent()} />
                 </View>
@@ -1042,7 +1042,7 @@ function WhisperCardItem({
       accessibilityRole="button"
       accessibilityLabel={`${whisper.message || "Photo whisper"}. ${selectionMode ? (selected ? "Selected" : "Not selected") : "Press and hold to select"}`}
     >
-      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
       {/* The rail: a two-stop ramp down the leading edge, unread only — the
           reference's quietest signal that this row is new. */}
       {unread ? (

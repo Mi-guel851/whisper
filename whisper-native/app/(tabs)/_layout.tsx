@@ -2,12 +2,13 @@ import { router, withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { BlurView } from "expo-blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { blurProps } from "@/lib/blur";
 
 import { useBadges } from "@/lib/badges";
 import { ROUTES, isAppRoute } from "@/constants/routes";
@@ -69,28 +70,22 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const badges = useBadges();
-  /* THE GLASS DOCK — and the one platform split it has to respect.
+  /* THE GLASS DOCK — real frost on BOTH platforms (user directive 2026-10-06:
+   * the navbar must not be opaque; whatever scrolls under it shows through as
+   * frosted, watery blur).
    *
-   * iOS gets a real backdrop blur: `UIVisualEffectView` samples across windows
-   * cheaply and correctly, so scrolled content reads *through* the dock as
-   * frosted material. Android deliberately does not: expo-blur's only
-   * full-window backend (Dimezis) is the documented cause of the
-   * screen-wide pale wash, text halos and black popup rectangles this app
-   * already fought through `lib/blur.ts` — the blur policy there is "none"
-   * app-wide for that reason. So Android keeps the spec's own escape hatch,
-   * the semi-opaque theme tint, which is the same material the popups use.
-   *
-   * Either way the colour is the THEME'S, never a fixed dark: `surfaceSolid`
-   * and the tinted film move together with the palette, and the hairline
-   * above the bar is 8% light-ink in dark and 8% dark-ink in light. */
-  const glassy = Platform.OS === "ios";
+   * iOS keeps `UIVisualEffectView`; Android now runs expo-blur's Dimezis view,
+   * which on Android 12+ is the GPU `RenderEffectBlur` pipeline — a single
+   * bar-sized surface, so the chrome-tier downsampling (4) keeps it cheap.
+   * The translucent tint film is the THEME'S colour in both themes (never a
+   * fixed dark): the blur dims through it, and the hairline above the bar is
+   * 8% light-ink in dark and 8% dark-ink in light. The themed fill also stays
+   * under the blur, so a frame the engine hasn't sampled yet never reads as
+   * a clear window. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = glassy
-    ? tint === "dark"
-      ? "rgba(11,9,23,0.80)"
-      : "rgba(255,255,255,0.86)"
-    : COLORS.surfaceSolid;
+  const barBackground =
+    tint === "dark" ? "rgba(11,9,23,0.80)" : "rgba(255,255,255,0.86)";
 
 
   const countFor = (name: string) => {
@@ -102,12 +97,9 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
-        {/* iOS: the real blur, painted behind the row of tabs; the translucent
-            `barBackground` above is the tint the effect dims. Android renders
-            the same tint without a BlurView — see the policy note up top. */}
-        {glassy ? (
-          <BlurView intensity={68} tint={tint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        ) : null}
+        {/* The real blur behind the row of tabs on every platform; the
+            translucent `barBackground` above is the tint the effect dims. */}
+        <BlurView intensity={68} tint={tint} {...blurProps()} style={StyleSheet.absoluteFill} pointerEvents="none" />
 
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);

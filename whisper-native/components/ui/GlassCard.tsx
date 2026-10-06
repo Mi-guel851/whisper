@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -126,6 +126,7 @@ export function GlassCard({
         <BlurView
           intensity={intensity}
           experimentalBlurMethod={BLUR_METHOD}
+          blurReductionFactor={BLUR_REDUCTION}
           tint={blurTint}
           style={panelStyle}
         >

@@ -165,11 +165,11 @@ test("no home surface is permanently dark", () => {
   }
   /* The top bar is the page (`--theme-bg`) over a `--theme-border` hairline. */
   assert.match(home, /header: \{ borderBottomWidth: 1, borderBottomColor: COLORS\.border, backgroundColor: COLORS\.background \}/);
-  /* The dock — the app's bottom navbar — is the theme's own chrome: the solid
-     theme surface on Android, a themed tint film over a real blur on iOS. It
-     is never a written-by-hand slab (the doesNotMatch sweep above covers the
-     fixed-hex classes). */
-  assert.match(read("../app/(tabs)/_layout.tsx"), /const barBackground = glassy/);
+  /* The dock — the app's bottom navbar — is the theme's own chrome on both
+     platforms: a themed tint film over a real expo blur (the shared
+     `blurProps()` helper), never a written-by-hand slab (the doesNotMatch
+     sweep above covers the fixed-hex classes). */
+  assert.match(read("../app/(tabs)/_layout.tsx"), /\{\.\.\.blurProps\(\)\}/);
   /* The two fixed-brand surfaces keep their own two readings and are the only
      places a deep violet is still written by hand: the hero card's *dark* stop
      pair (its light pair is white, asserted above) and the upgrade card, which

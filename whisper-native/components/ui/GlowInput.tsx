@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import React, { useRef, useState } from "react";
 import {
   Pressable,
@@ -235,6 +235,7 @@ export function GlowInput({
           <BlurView
             intensity={GLASS_LEVELS.subtle.blurIntensity}
             experimentalBlurMethod={BLUR_METHOD}
+            blurReductionFactor={BLUR_REDUCTION_LIST}
             tint={GLASS.tint}
             style={frameStyle}
           >

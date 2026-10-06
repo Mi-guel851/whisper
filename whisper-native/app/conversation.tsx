@@ -2,7 +2,7 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
@@ -2039,7 +2039,7 @@ export default function ConversationScreen() {
         }
       }}
     >
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.header}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION} style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
           <BackButton onPress={() => router.back()} />
 
@@ -3006,6 +3006,7 @@ function MessageBubble({
                 intensity={GLASS.blurIntensity}
                 tint={GLASS.tint}
                 experimentalBlurMethod={BLUR_METHOD}
+                blurReductionFactor={BLUR_REDUCTION_LIST}
                 style={[styles.bubble, styles.bubbleTheirs]}
               >
                 {body}
@@ -3290,7 +3291,7 @@ function TypingBubble({ recording }: { recording: boolean }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.typingRow}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.typingBubble}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={styles.typingBubble}>
         {recording ? (
           <View style={styles.typingRecording}>
             <View style={styles.recordingDot} />
