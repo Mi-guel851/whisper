@@ -420,10 +420,20 @@ assert.match(blurLib, /export const MODAL_BLUR_METHOD = "none" as const;/);
 assert.doesNotMatch(blurLib, /NAV_BLUR_METHOD/,
   "docks must not opt back into Android backdrop sampling");
 const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
-assert.doesNotMatch(tabLayout, /BlurView|experimentalBlurMethod/,
-  "the tab dock is opaque now — no backdrop sampling belongs on it");
-assert.match(tabLayout, /const barBackground = COLORS\.surfaceSolid;/,
-  "the tab dock paints the theme's opaque chrome ground");
+/* THE DOCK WENT GLASS ON PURPOSE (2026-10 native perf pass, spec §3).
+   iOS mounts a real expo-blur layer — UIVisualEffectView samples its own
+   window and cannot produce the Android Dimezis wash this suite exists to
+   prevent. Android keeps the opaque theme chrome, and the sampling method
+   itself stays banned everywhere: `experimentalBlurMethod` must still not
+   appear, and `lib/blur.ts` (asserted above) is untouched policy. */
+assert.match(tabLayout, /const glassy = Platform\.OS === "ios";/,
+  "the dock's backdrop blur is iOS-only");
+assert.match(tabLayout, /<BlurView intensity=\{68\}[\s\S]*?pointerEvents="none"/,
+  "iOS mounts the blur layer behind the row of tabs");
+assert.match(tabLayout, /const barBackground = glassy\b[\s\S]*?: COLORS\.surfaceSolid;/,
+  "the dock paints the theme's opaque chrome ground wherever there is no blur");
+assert.doesNotMatch(tabLayout, /experimentalBlurMethod/,
+  "the dock must not opt into Android backdrop sampling — Dimezis stays banned app-wide");
 const friendsSource = await read("whisper-native/app/friends.tsx");
 assert.match(friendsSource, /import \{ BLUR_METHOD \} from "@\/lib\/blur";/);
 assert.equal((friendsSource.match(/experimentalBlurMethod=\{BLUR_METHOD\}/g) ?? []).length, 9,
