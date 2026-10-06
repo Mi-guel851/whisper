@@ -8,6 +8,7 @@ import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { fadeUp, respectMotion } from "@/lib/motion";
 import { Skeleton } from "@/components/Skeleton";
 import { timeAgo } from "@/lib/feed";
+import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
 
 /* --------------------------------------------------------------------------
  * Profile content grid: the tab bar plus the post grid beneath it.
@@ -187,17 +188,22 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
   }
 
   return (
-    <div className="mt-5 pb-4">
+    <div className={`mt-5 pb-4${isOwn ? " own-profile-content" : ""}`}>
       {/* ── TAB BAR ─────────────────────────────────────────────────────── */}
       <div
-        className="flex w-full"
+        className={`flex w-full${isOwn ? " own-profile-tabs" : ""}`}
         role="tablist"
         aria-label="Profile content"
         style={{
-          background: "var(--fill-1)",
-          border: "1px solid var(--theme-border)",
-          borderRadius: 14,
-          padding: 3,
+          background: isOwn ? "var(--theme-glass)" : "var(--fill-1)",
+          border: isOwn
+            ? "1px solid var(--theme-glass-border)"
+            : "1px solid var(--theme-border)",
+          borderRadius: isOwn ? 18 : 14,
+          padding: isOwn ? 4 : 3,
+          boxShadow: isOwn
+            ? "var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 52%, transparent)"
+            : undefined,
         }}
       >
         {TABS.map((entry) => {
@@ -211,17 +217,35 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
               onClick={() => handleTabChange(entry.key)}
               className="flex-1 transition-colors"
               style={{
-                height: 34,
-                borderRadius: 11,
+                height: isOwn ? 38 : 34,
+                borderRadius: isOwn ? 14 : 11,
                 fontSize: 13,
-                fontWeight: 600,
-                color: active ? "var(--theme-accent-purple)" : "var(--theme-text-muted)",
-                background: active
-                  ? "linear-gradient(135deg, color-mix(in srgb, var(--theme-accent-from) 12%, var(--theme-card)), color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-card)))"
-                  : "transparent",
-                border: active
-                  ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 38%, transparent)"
-                  : "1px solid transparent",
+                fontWeight: isOwn ? 650 : 600,
+                color: isOwn
+                  ? active
+                    ? "#ffffff"
+                    : "var(--theme-text-secondary)"
+                  : active
+                    ? "var(--theme-accent-purple)"
+                    : "var(--theme-text-muted)",
+                background: isOwn
+                  ? active
+                    ? "var(--own-profile-brand-gradient)"
+                    : "transparent"
+                  : active
+                    ? "linear-gradient(135deg, color-mix(in srgb, var(--theme-accent-from) 12%, var(--theme-card)), color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-card)))"
+                    : "transparent",
+                border: isOwn
+                  ? active
+                    ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 55%, transparent)"
+                    : "1px solid transparent"
+                  : active
+                    ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 38%, transparent)"
+                    : "1px solid transparent",
+                boxShadow:
+                  isOwn && active
+                    ? "0 3px 12px color-mix(in srgb, var(--theme-accent-purple) 28%, transparent), inset 0 1px 0 rgba(255,255,255,0.2)"
+                    : undefined,
               }}
             >
               {entry.label}
@@ -248,6 +272,7 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
               ? "Whispers posted to the public feed will appear here."
               : "Nothing here yet."
           }
+          illustration={isOwn && tab === "whispers"}
         />
       ) : (
         <>
@@ -588,19 +613,38 @@ function LockedSavedPanel() {
   );
 }
 
-function EmptyState({ title, detail }: { title: string; detail: string }) {
+function EmptyState({
+  title,
+  detail,
+  illustration = false,
+}: {
+  title: string;
+  detail: string;
+  illustration?: boolean;
+}) {
   return (
     <div
-      className="mt-3 flex flex-col items-center gap-1.5 px-6 py-12 text-center"
+      className={`mt-3 flex flex-col items-center gap-1.5 px-6 py-12 text-center${
+        illustration ? " own-profile-empty-state" : ""
+      }`}
       style={{
-        background: "var(--theme-card)",
-        border: "1px solid var(--theme-border)",
-        borderRadius: 14,
+        background: illustration ? "var(--theme-glass)" : "var(--theme-card)",
+        border: illustration
+          ? "1px solid var(--theme-glass-border)"
+          : "1px solid var(--theme-border)",
+        borderRadius: illustration ? 20 : 14,
+        boxShadow: illustration
+          ? "var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 52%, transparent)"
+          : undefined,
       }}
     >
-      <span className="text-xl" aria-hidden>
-        👻
-      </span>
+      {illustration ? (
+        <CoinChestIllustration className="own-profile-empty-art" />
+      ) : (
+        <span className="text-xl" aria-hidden>
+          👻
+        </span>
+      )}
       <p style={{ fontSize: 13, fontWeight: 600, color: "var(--theme-text)" }}>{title}</p>
       <p style={{ fontSize: 12, color: "var(--theme-text-muted)" }}>{detail}</p>
     </div>

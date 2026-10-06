@@ -61,12 +61,14 @@ function initialOf(displayName: string | null, username: string | null): string 
 type ProfileCoverProps = {
   /** Only the owner sees the pill; the banner itself is decorative. */
   onEdit?: () => void;
+  /** The signed-in profile uses the current app theme rather than a fixed-dark cover. */
+  appearance?: "default" | "own";
 };
 
 /**
- * Full-width cover. The artwork is a fixed brand gradient — deliberately the
- * same in both themes, the way a chosen banner photo would be — while the
- * "Edit profile" pill is themed glass.
+ * Full-width cover. The default artwork stays a fixed brand gradient; the
+ * signed-in profile can opt into the theme-aware lavender / midnight treatment.
+ * The "Edit profile" pill follows the same appearance.
  *
  * The two glow blobs breathe on a 6s Framer loop; each sits inside a static
  * positioning wrapper because Framer owns the child's transform and a
@@ -74,22 +76,32 @@ type ProfileCoverProps = {
  * rim reuses the site's own conic technique — the registered `--edge-angle`
  * property and the `edgeSpin` keyframes from globals.css.
  */
-export function ProfileCover({ onEdit }: ProfileCoverProps) {
+export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverProps) {
   const reduced = useSafeReducedMotion();
+  const ownAppearance = appearance === "own";
 
   return (
     <div
       aria-hidden={!onEdit}
-      className="relative h-[140px] w-full overflow-hidden sm:h-[170px]"
+      className={`relative h-[140px] w-full overflow-hidden sm:h-[170px]${
+        ownAppearance ? " own-profile-cover" : ""
+      }`}
       style={{
-        background: "linear-gradient(120deg, #0f0a2e 0%, #1a0a3e 55%, #0a1428 100%)",
+        background: ownAppearance
+          ? "var(--own-profile-cover-bg)"
+          : "linear-gradient(120deg, #0f0a2e 0%, #1a0a3e 55%, #0a1428 100%)",
       }}
     >
       {/* Blob 1 — violet, centred, 220px. */}
       <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden>
         <motion.div
           className="h-[220px] w-[220px] rounded-full"
-          style={{ background: "rgba(139,92,246,0.35)", filter: "blur(42px)" }}
+          style={{
+            background: ownAppearance
+              ? "var(--own-profile-cover-glow)"
+              : "rgba(139,92,246,0.35)",
+            filter: "blur(42px)",
+          }}
           animate={reduced ? undefined : { scale: [1, 1.12, 1] }}
           transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
         />
@@ -100,7 +112,12 @@ export function ProfileCover({ onEdit }: ProfileCoverProps) {
       <div className="pointer-events-none absolute -right-8 -top-10" aria-hidden>
         <motion.div
           className="h-[160px] w-[160px] rounded-full"
-          style={{ background: "rgba(34,211,238,0.2)", filter: "blur(36px)" }}
+          style={{
+            background: ownAppearance
+              ? "var(--own-profile-cover-glow-secondary)"
+              : "rgba(34,211,238,0.2)",
+            filter: "blur(36px)",
+          }}
           animate={reduced ? undefined : { scale: [1, 1.12, 1] }}
           transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1.8 }}
         />
@@ -116,14 +133,22 @@ export function ProfileCover({ onEdit }: ProfileCoverProps) {
             event.stopPropagation();
             onEdit();
           }}
-          className="absolute right-4 top-4 flex items-center gap-1.5 font-semibold transition-colors"
+          className={`profile-cover-edit-button absolute right-4 top-4 flex items-center gap-1.5 font-semibold transition-colors${
+            ownAppearance ? " own-profile-cover-edit" : ""
+          }`}
           style={{
-            background: "rgba(10, 10, 18, 0.45)",
-            border: "1px solid rgba(255,255,255,0.18)",
+            background: ownAppearance
+              ? "var(--own-profile-cover-control-bg)"
+              : "rgba(10, 10, 18, 0.45)",
+            border: ownAppearance
+              ? "1px solid var(--own-profile-cover-control-border)"
+              : "1px solid rgba(255,255,255,0.18)",
             borderRadius: 20,
-            padding: "6px 14px",
+            padding: ownAppearance ? "8px 15px" : "6px 14px",
             fontSize: 12,
-            color: "rgba(255,255,255,0.9)",
+            color: ownAppearance
+              ? "var(--own-profile-cover-control-ink)"
+              : "rgba(255,255,255,0.9)",
             fontWeight: 600,
             backdropFilter: "blur(8px)",
             WebkitBackdropFilter: "blur(8px)",
@@ -172,6 +197,18 @@ export const COVER_EDGE_CSS = `
   mask-composite: exclude;
   padding: 1.5px;
 }
+.own-profile-cover .profile-cover-edge::before {
+  background: conic-gradient(
+    from var(--edge-angle) at 50% 50%,
+    transparent 0deg,
+    color-mix(in srgb, var(--theme-accent-purple) 58%, transparent) 50deg,
+    color-mix(in srgb, var(--theme-text) 42%, transparent) 82deg,
+    color-mix(in srgb, var(--theme-accent-purple) 52%, transparent) 126deg,
+    transparent 190deg,
+    transparent 300deg,
+    color-mix(in srgb, var(--theme-accent-purple) 32%, transparent) 330deg,
+    transparent 360deg);
+}
 @media (prefers-reduced-motion: reduce) {
   .profile-cover-edge::before { animation: none; }
 }
@@ -185,6 +222,7 @@ type ProfileAvatarProps = {
   avatarUrl: string | null;
   displayName: string | null;
   username: string | null;
+  className?: string;
   /** Own profile only: the camera badge opens the existing picker flow. */
   showCamera?: boolean;
   onAvatarUploaded?: (url: string) => void;
@@ -203,6 +241,7 @@ export function ProfileAvatar({
   avatarUrl,
   displayName,
   username,
+  className,
   showCamera = false,
   onAvatarUploaded,
 }: ProfileAvatarProps) {
@@ -288,12 +327,15 @@ export function ProfileAvatar({
   }
 
   return (
-    <div className="relative z-10 mx-auto" style={{ width: 88, height: 88, marginTop: -40 }}>
+    <div
+      className={`relative z-10 mx-auto${className ? ` ${className}` : ""}`}
+      style={{ width: 88, height: 88, marginTop: -40 }}
+    >
       <motion.div
-        className="h-full w-full rounded-full p-[3px]"
+        className="profile-avatar-ring h-full w-full rounded-full p-[3px]"
         style={{
           background:
-            "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+            "var(--profile-avatar-accent, linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple)))",
         }}
         whileHover={reduced || !showCamera ? undefined : { scale: 1.02 }}
         transition={spring.snappy}
@@ -342,7 +384,7 @@ export function ProfileAvatar({
             className="absolute bottom-0 right-0 grid h-8 w-8 cursor-pointer place-items-center rounded-full transition-transform hover:scale-110 active:scale-95"
             style={{
               background:
-                "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                "var(--profile-avatar-accent, linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple)))",
               border: "2px solid var(--theme-bg)",
               boxShadow: "var(--elev-2)",
             }}
@@ -388,6 +430,7 @@ function msUntil(value: string): number {
 type VerifiedRowProps = {
   state: VerificationRowState;
   expiresAt: string | null;
+  appearance?: "default" | "own";
   /** Own profile: tappable, routes into the existing verification modal. */
   onClick?: () => void;
   label?: string;
@@ -405,10 +448,18 @@ type VerifiedRowProps = {
  * is the one state that carries a deadline, so it gets the loudest treatment
  * the row has.
  */
-export function VerifiedRow({ state, expiresAt, onClick, label, detail }: VerifiedRowProps) {
+export function VerifiedRow({
+  state,
+  expiresAt,
+  onClick,
+  label,
+  detail,
+  appearance = "default",
+}: VerifiedRowProps) {
   const [title, detailText] = stateRowCopy(state, expiresAt, label, detail);
   if (!title) return null;
 
+  const ownAppearance = appearance === "own";
   const expiringSoon =
     state === "verified" && expiresAt !== null && msUntil(expiresAt) < RENEW_SOON_MS;
 
@@ -434,26 +485,37 @@ export function VerifiedRow({ state, expiresAt, onClick, label, detail }: Verifi
   const content = (
     <>
       <span
-        className="grid h-8 w-8 flex-none place-items-center rounded-full"
+        className={`profile-verified-icon grid h-8 w-8 flex-none place-items-center rounded-full${
+          ownAppearance ? " own-profile-verified-icon" : ""
+        }`}
         style={{
           background:
             state === "verified"
-              ? "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
+              ? ownAppearance
+                ? "linear-gradient(135deg, var(--theme-accent-purple), var(--theme-hover-purple))"
+                : "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
               : "var(--fill-2)",
-          color: state === "verified" ? "var(--theme-accent-contrast)" : iconColor,
+          color:
+            state === "verified"
+              ? ownAppearance
+                ? "#ffffff"
+                : "var(--theme-accent-contrast)"
+              : iconColor,
         }}
       >
         <BadgeCheck size={16} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
         <span
-          className="block truncate text-[13px] font-semibold"
+          className="profile-verified-title block truncate text-[13px] font-semibold"
           style={{ color: "var(--theme-text)" }}
         >
           {title}
           {state === "verified" && expiringSoon && (
             <span
-              className="ml-2 inline-flex items-center gap-1"
+              className={`profile-verified-renew ml-2 inline-flex items-center gap-1${
+                ownAppearance ? " own-profile-verified-renew" : ""
+              }`}
               style={{ color: "var(--theme-warning)" }}
             >
               <AlertTriangle size={11} aria-hidden /> Renew soon
@@ -481,11 +543,20 @@ export function VerifiedRow({ state, expiresAt, onClick, label, detail }: Verifi
   );
 
   const rowStyle = {
-    background,
-    border,
-    borderRadius: 12,
-    padding: "10px 14px",
+    background: ownAppearance
+      ? expiringSoon
+        ? "linear-gradient(125deg, color-mix(in srgb, var(--theme-warning) 7%, var(--theme-glass-film)), var(--theme-glass-film))"
+        : "linear-gradient(125deg, color-mix(in srgb, var(--theme-accent-purple) 9%, var(--theme-glass-film)), var(--theme-glass-film))"
+      : background,
+    border: ownAppearance
+      ? `1px solid color-mix(in srgb, ${expiringSoon ? "var(--theme-warning)" : "var(--theme-accent-purple)"} 25%, var(--theme-glass-border))`
+      : border,
+    borderRadius: ownAppearance ? 17 : 12,
+    padding: ownAppearance ? "12px 14px" : "10px 14px",
     marginTop: 16,
+    boxShadow: ownAppearance
+      ? "var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 64%, transparent)"
+      : undefined,
   } as const;
 
   if (onClick) {
@@ -493,7 +564,9 @@ export function VerifiedRow({ state, expiresAt, onClick, label, detail }: Verifi
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full items-center gap-3 text-left transition-colors hover:brightness-110"
+        className={`flex w-full items-center gap-3 text-left transition-colors hover:brightness-110${
+          ownAppearance ? " own-profile-verified" : ""
+        }`}
         style={rowStyle}
       >
         {content}
@@ -501,7 +574,10 @@ export function VerifiedRow({ state, expiresAt, onClick, label, detail }: Verifi
     );
   }
   return (
-    <div className="flex w-full items-center gap-3" style={rowStyle}>
+    <div
+      className={`flex w-full items-center gap-3${ownAppearance ? " own-profile-verified" : ""}`}
+      style={rowStyle}
+    >
       {content}
     </div>
   );
@@ -539,6 +615,7 @@ function stateRowCopy(
 
 type WhisperLinkRowProps = {
   username: string;
+  appearance?: "default" | "own";
 };
 
 /**
@@ -548,8 +625,9 @@ type WhisperLinkRowProps = {
  * failure path toasts, because a button that silently does nothing is worse
  * than either.
  */
-export function WhisperLinkRow({ username }: WhisperLinkRowProps) {
+export function WhisperLinkRow({ username, appearance = "default" }: WhisperLinkRowProps) {
   const { showToast } = useToast();
+  const ownAppearance = appearance === "own";
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -576,19 +654,26 @@ export function WhisperLinkRow({ username }: WhisperLinkRowProps) {
 
   return (
     <div
-      className="flex items-center gap-3"
+      className={`flex items-center gap-3${ownAppearance ? " own-profile-link-row" : ""}`}
       style={{
-        background: "var(--fill-1)",
-        border: "1px solid var(--hairline)",
-        borderRadius: 14,
-        padding: "8px 10px 8px 8px",
+        background: ownAppearance ? "var(--theme-glass)" : "var(--fill-1)",
+        border: ownAppearance
+          ? "1px solid var(--theme-glass-border)"
+          : "1px solid var(--hairline)",
+        borderRadius: ownAppearance ? 17 : 14,
+        padding: ownAppearance ? "10px 11px 10px 10px" : "8px 10px 8px 8px",
         marginTop: 12,
+        boxShadow: ownAppearance
+          ? "var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 56%, transparent)"
+          : undefined,
       }}
     >
       <span
         className="grid h-9 w-9 flex-none place-items-center rounded-[10px]"
         style={{
-          background: "color-mix(in srgb, var(--theme-accent-purple) 14%, transparent)",
+          background: ownAppearance
+            ? "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-glass-film))"
+            : "color-mix(in srgb, var(--theme-accent-purple) 14%, transparent)",
           color: "var(--theme-accent-purple)",
         }}
         aria-hidden
@@ -599,7 +684,7 @@ export function WhisperLinkRow({ username }: WhisperLinkRowProps) {
         className="min-w-0 flex-1 truncate"
         style={{
           fontSize: 13.5,
-          fontWeight: 500,
+          fontWeight: ownAppearance ? 600 : 500,
           color: "var(--theme-accent-purple)",
         }}
       >
@@ -613,13 +698,17 @@ export function WhisperLinkRow({ username }: WhisperLinkRowProps) {
         style={{
           /* Cased tile like the screenshot's Copy control — a solid elevated
              surface with full-ink type, not a transparent stroke. */
-          border: "1px solid var(--theme-border)",
-          borderRadius: 10,
-          padding: "7px 14px",
+          border: ownAppearance
+            ? "1px solid var(--theme-glass-border)"
+            : "1px solid var(--theme-border)",
+          borderRadius: ownAppearance ? 12 : 10,
+          padding: ownAppearance ? "8px 14px" : "7px 14px",
           fontSize: 12,
           color: copied ? "var(--theme-success)" : "var(--theme-text)",
-          background: "var(--theme-elevated)",
-          boxShadow: "var(--elev-1)",
+          background: ownAppearance ? "var(--theme-glass-strong)" : "var(--theme-elevated)",
+          boxShadow: ownAppearance
+            ? "var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 55%, transparent)"
+            : "var(--elev-1)",
         }}
       >
         {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -723,6 +812,7 @@ export function useProfileStats(profileId: string | null): ProfileStats {
 
 type ProfileStatsRowProps = {
   stats: ProfileStats;
+  appearance?: "default" | "own";
   /** Own profile: where the Friends column links (the friends hub). Other
       people's rosters are private by RLS, so their count has no list to go
       to — a number with nowhere honest to go is a fake affordance, and the
@@ -737,19 +827,25 @@ const STAT_LABELS = ["Whispers", "Friends", "Reactions"] as const;
  * friends hub on the viewer's own profile; Whispers and Reactions are
  * display-only.
  */
-export function ProfileStatsRow({ stats, friendsHref }: ProfileStatsRowProps) {
+export function ProfileStatsRow({ stats, friendsHref, appearance = "default" }: ProfileStatsRowProps) {
+  const ownAppearance = appearance === "own";
   const values = [stats.whispers, stats.friends, stats.reactions];
   const hrefs: (string | undefined)[] = [undefined, friendsHref, undefined];
 
   return (
     <div
-      className="flex w-full items-stretch"
+      className={`flex w-full items-stretch${ownAppearance ? " own-profile-stats" : ""}`}
       style={{
-        background: "var(--fill-1)",
-        border: "1px solid var(--hairline)",
-        borderRadius: 16,
+        background: ownAppearance ? "var(--theme-glass)" : "var(--fill-1)",
+        border: ownAppearance
+          ? "1px solid var(--theme-glass-border)"
+          : "1px solid var(--hairline)",
+        borderRadius: ownAppearance ? 18 : 16,
         marginTop: 16,
         overflow: "hidden",
+        boxShadow: ownAppearance
+          ? "var(--elev-1), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 54%, transparent)"
+          : undefined,
       }}
     >
       {values.map((value, index) => {
@@ -759,7 +855,12 @@ export function ProfileStatsRow({ stats, friendsHref }: ProfileStatsRowProps) {
             {stats.loaded ? (
               <span
                 className="block"
-                style={{ fontSize: 17, fontWeight: 700, color: "var(--theme-text)" }}
+                style={{
+                  fontSize: ownAppearance ? 19 : 17,
+                  fontWeight: ownAppearance ? 750 : 700,
+                  letterSpacing: ownAppearance ? "-0.02em" : undefined,
+                  color: "var(--theme-text)",
+                }}
               >
                 {formatCount(value)}
               </span>
@@ -769,10 +870,10 @@ export function ProfileStatsRow({ stats, friendsHref }: ProfileStatsRowProps) {
             <span
               className="block"
               style={{
-                fontSize: 10,
+                fontSize: ownAppearance ? 10.5 : 10,
                 color: "var(--theme-text-muted)",
                 fontWeight: 600,
-                letterSpacing: "0.5px",
+                letterSpacing: ownAppearance ? "0.065em" : "0.5px",
                 textTransform: "uppercase",
                 marginTop: 3,
               }}
@@ -788,8 +889,13 @@ export function ProfileStatsRow({ stats, friendsHref }: ProfileStatsRowProps) {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          padding: "12px 4px",
-          borderLeft: index > 0 ? "1px solid var(--hairline)" : "none",
+          padding: ownAppearance ? "14px 4px" : "12px 4px",
+          borderLeft:
+            index > 0
+              ? ownAppearance
+                ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 12%, var(--hairline))"
+                : "1px solid var(--hairline)"
+              : "none",
         } as const;
 
         if (href) {
@@ -822,14 +928,16 @@ export function ProfileStatsRow({ stats, friendsHref }: ProfileStatsRowProps) {
 type BioBlockProps = {
   bio: string;
   fallback?: string;
+  appearance?: "default" | "own";
 };
 
 /**
  * 13px, centred, two lines with a "...more" toggle. The clamp is a style
  * rather than a class so it survives anywhere the block is composed.
  */
-export function BioBlock({ bio, fallback }: BioBlockProps) {
+export function BioBlock({ bio, fallback, appearance = "default" }: BioBlockProps) {
   const [expanded, setExpanded] = useState(false);
+  const ownAppearance = appearance === "own";
   const text = bio?.trim() || fallback || "";
 
   if (!text) return null;
@@ -838,9 +946,9 @@ export function BioBlock({ bio, fallback }: BioBlockProps) {
     <div className="mt-2" style={{ textAlign: "center" }}>
       <p
         style={{
-          fontSize: 13,
+          fontSize: ownAppearance ? 13.5 : 13,
           color: "var(--theme-text-secondary)",
-          lineHeight: 1.5,
+          lineHeight: ownAppearance ? 1.58 : 1.5,
           whiteSpace: "pre-line",
           ...(expanded
             ? {}
@@ -880,16 +988,30 @@ type IdentityBlockProps = {
   bio: string | null;
   verified: boolean;
   anonymous?: boolean;
+  appearance?: "default" | "own";
 };
 
-export function IdentityBlock({ displayName, username, bio, verified, anonymous = false }: IdentityBlockProps) {
+export function IdentityBlock({
+  displayName,
+  username,
+  bio,
+  verified,
+  anonymous = false,
+  appearance = "default",
+}: IdentityBlockProps) {
+  const ownAppearance = appearance === "own";
   const name = displayName?.trim() || "New User";
 
   return (
-    <div className="mt-3">
+    <div className={`mt-3${ownAppearance ? " own-profile-identity" : ""}`}>
       <div
         className="flex flex-wrap items-center justify-center gap-2"
-        style={{ fontSize: 20, fontWeight: 700, color: "var(--theme-text)" }}
+        style={{
+          fontSize: ownAppearance ? 22 : 20,
+          fontWeight: ownAppearance ? 750 : 700,
+          letterSpacing: ownAppearance ? "-0.025em" : undefined,
+          color: "var(--theme-text)",
+        }}
       >
         <span className="max-w-full truncate">{name}</span>
         {verified && (
@@ -935,7 +1057,13 @@ export function IdentityBlock({ displayName, username, bio, verified, anonymous 
         @{username || "username"}
       </p>}
 
-      {!anonymous && <BioBlock bio={bio || ""} fallback="Just here for the honest whispers" />}
+      {!anonymous && (
+        <BioBlock
+          bio={bio || ""}
+          fallback="Just here for the honest whispers"
+          appearance={appearance}
+        />
+      )}
     </div>
   );
 }
