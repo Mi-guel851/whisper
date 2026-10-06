@@ -1156,20 +1156,22 @@ main[data-surface="dark"]::before {
   position: relative;
   width: 100%;
   /* Dock-local tokens: never recolor other application surfaces. */
-  --nav-accent: #b19aef;
+  --nav-accent: #ae80ff;
+  --nav-active-fill: 18%;
   --nav-neutral: #a4adbd;
   --nav-face-top: #bbc3d0;
   --nav-face-low: #8a95a8;
   --nav-depth: #647086;
   --nav-ink: #30394b;
-  --nav-surface: rgba(19, 23, 39, 0.94);
+  --nav-surface: #131727;
   --nav-border: rgba(196, 204, 224, 0.14);
   --nav-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 65%), var(--nav-surface);
   border-top: 1px solid var(--nav-border);
   box-shadow: var(--nav-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.045);
-  backdrop-filter: blur(20px) saturate(110%);
-  -webkit-backdrop-filter: blur(20px) saturate(110%);
+  /* The solid base blocks content bleed; no backdrop sampling is needed. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transition:
     background-color var(--dur-base) var(--ease-soft),
     border-color var(--dur-base) var(--ease-soft),
@@ -1178,22 +1180,16 @@ main[data-surface="dark"]::before {
 }
 
 :root[data-theme="light"] .app-tabbar {
-  --nav-accent: #7048bd;
+  --nav-accent: #7c3aed;
+  --nav-active-fill: 12%;
   --nav-neutral: #667085;
   --nav-face-top: #929cad;
   --nav-face-low: #677389;
   --nav-depth: #515e73;
   --nav-ink: #354155;
-  --nav-surface: rgba(255, 255, 255, 0.94);
+  --nav-surface: #ffffff;
   --nav-border: rgba(94, 105, 127, 0.14);
   --nav-shadow: 0 4px 18px rgba(34, 40, 62, 0.07);
-}
-
-/* Capacitor's WebView composites backdrop filters more slowly than desktop
-   Chrome; keep the same glass treatment with a smaller sampling radius. */
-:root[data-native="true"] .app-tabbar {
-  backdrop-filter: blur(12px) saturate(110%);
-  -webkit-backdrop-filter: blur(12px) saturate(110%);
 }
 
 .app-tabbar-row {
@@ -1221,9 +1217,11 @@ main[data-surface="dark"]::before {
 
 .app-tabbar-item.is-active {
   color: var(--nav-accent);
-  background: color-mix(in srgb, var(--nav-accent) 9%, transparent);
-  border-color: color-mix(in srgb, var(--nav-accent) 12%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--nav-accent) var(--nav-active-fill), var(--nav-surface));
+  border-color: color-mix(in srgb, var(--nav-accent) 26%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--nav-accent) 22%, transparent),
+    0 0 10px -3px color-mix(in srgb, var(--nav-accent) 24%, transparent);
 }
 
 .app-tabbar-pill {
@@ -1232,7 +1230,7 @@ main[data-surface="dark"]::before {
   flex: none;
   border-radius: var(--radius-full);
   background: var(--nav-accent);
-
+  box-shadow: 0 0 5px color-mix(in srgb, var(--nav-accent) 32%, transparent);
   opacity: 0;
   transform: scaleX(0.72);
   transition:
@@ -1369,7 +1367,7 @@ main[data-surface="dark"]::before {
     background: var(--fill-1);
   }
   .app-tabbar-item.is-active:hover {
-    background: color-mix(in srgb, var(--nav-accent) 13%, transparent);
+    background: color-mix(in srgb, var(--nav-accent) calc(var(--nav-active-fill) + 3%), var(--nav-surface));
   }
 }
 

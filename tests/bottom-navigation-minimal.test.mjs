@@ -30,8 +30,8 @@ test('every inactive symbol shares neutral shading; selection alone supplies vio
 });
 
 test('light and dark have dock-local surfaces and a single violet accent', () => {
-  assert.match(rule('.app-tabbar'), /--nav-accent: #b19aef/);
-  assert.match(rule(':root[data-theme="light"] .app-tabbar'), /--nav-accent: #7048bd/);
+  assert.match(rule('.app-tabbar'), /--nav-accent: #ae80ff/);
+  assert.match(rule(':root[data-theme="light"] .app-tabbar'), /--nav-accent: #7c3aed/);
   for (const selector of ['.app-tabbar', ':root[data-theme="light"] .app-tabbar']) {
     assert.match(rule(selector), /--nav-neutral:/);
     assert.match(rule(selector), /--nav-surface:/);
@@ -56,4 +56,19 @@ test('safe-area spacing, compact layouts, touch targets and reduced motion remai
   assert.match(dock, /@media \(max-width: 23rem\)/);
   assert.match(dock, /@media \(min-width: 64rem\)/);
   assert.match(dock, /prefers-reduced-motion: reduce/);
+});
+
+
+test('navigation is opaque in both themes without backdrop sampling', () => {
+  assert.match(rule('.app-tabbar'), /--nav-surface: #131727;/);
+  assert.match(rule(':root[data-theme="light"] .app-tabbar'), /--nav-surface: #ffffff;/);
+  assert.match(rule('.app-tabbar'), /background: .*var\(--nav-surface\);/);
+  assert.match(rule('.app-tabbar'), /backdrop-filter: none;/);
+  assert.doesNotMatch(dock, /backdrop-filter: blur/);
+});
+
+test('selected surface and indicator use a visible violet highlight', () => {
+  assert.match(rule('.app-tabbar-item.is-active'), /var\(--nav-active-fill\), var\(--nav-surface\)/);
+  assert.match(rule('.app-tabbar-item.is-active'), /0 0 10px -3px/);
+  assert.match(rule('.app-tabbar-pill'), /box-shadow: 0 0 5px/);
 });
