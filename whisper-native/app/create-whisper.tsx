@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -91,6 +92,12 @@ const VERIFIED_BODY_LIMIT = 600;
 export default function CreateWhisper() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  /* The toolbar's small-screen plan: below ~360dp the send button takes its
+     own full-width row under the tools instead of elbowing the Anonymous chip
+     and the character count for the same line. A 320dp phone with the system
+     font at 1.3x was where the labels used to collide. */
+  const { width: windowWidth } = useWindowDimensions();
+  const narrowToolbar = windowWidth < 360;
   const { userId, session } = useSession();
   const { showToast } = useToast();
 
@@ -823,7 +830,7 @@ export default function CreateWhisper() {
             </View>
           ) : null}
 
-          <View style={styles.toolbar}>
+          <View style={[styles.toolbar, narrowToolbar && styles.toolbarNarrow]}>
             <View style={styles.tools}>
               <Pressable
                 accessibilityRole="button"
@@ -881,9 +888,9 @@ export default function CreateWhisper() {
                 style={({ pressed }) => [styles.identityToggle, !isAnonymous && styles.identityToggleReal, pressed && styles.pressed]}
               >
                 <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={14} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
-                <Text style={styles.identityToggleText}>{isAnonymous ? "Anonymous" : "Real details"}</Text>
+                <Text style={styles.identityToggleText} numberOfLines={1} maxFontSizeMultiplier={1.25}>{isAnonymous ? "Anonymous" : "Real details"}</Text>
               </Pressable>
-              <Text style={[styles.count, remaining === 0 && styles.countOver]}>{remaining}</Text>
+              <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
             </View>
 
             <Pressable
@@ -891,16 +898,16 @@ export default function CreateWhisper() {
               accessibilityLabel={postLabel}
               disabled={postDisabled}
               onPress={() => void submit()}
-              style={[styles.postHit, postDisabled && styles.disabled]}
+              style={[styles.postHit, narrowToolbar && styles.postHitFull, postDisabled && styles.disabled]}
             >
               <LinearGradient
                 colors={GRADIENT_COLORS}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                style={styles.postBtn}
+                style={[styles.postBtn, narrowToolbar && styles.postBtnFull]}
               >
                 <Ionicons name="paper-plane" size={15} color="#ffffff" />
-                <Text style={styles.postText}>{postLabel}</Text>
+                <Text style={styles.postText} numberOfLines={1} maxFontSizeMultiplier={1.15}>{postLabel}</Text>
                 {!submitting ? <Ionicons name="lock-closed" size={13} color="#ffffff" /> : null}
               </LinearGradient>
             </Pressable>
@@ -1110,8 +1117,14 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "space-between",
       gap: 12,
+      /* Wrap before anything overlaps: at tight widths the tools group takes
+         the whole first row and the Post button falls to the next — the
+         count/Anonymous/button trio never renders on top of each other. */
+      flexWrap: "wrap",
+      rowGap: 10,
     },
-    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+    toolbarNarrow: { rowGap: 10 },
+    tools: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, flexGrow: 1, flexWrap: "wrap", rowGap: 6, minWidth: 0 },
     tool: {
       width: 34,
       height: 34,
@@ -1128,6 +1141,8 @@ const makeStyles = () =>
     },
     identityToggle: {
       minHeight: 32,
+      minWidth: 0,
+      maxWidth: "100%",
       paddingHorizontal: 9,
       borderRadius: 999,
       flexDirection: "row",
@@ -1141,7 +1156,7 @@ const makeStyles = () =>
       borderColor: "rgba(168,85,247,0.32)",
       backgroundColor: "rgba(168,85,247,0.09)",
     },
-    identityToggleText: { color: COLORS.text, fontSize: 10, fontWeight: "700" },
+    identityToggleText: { color: COLORS.text, fontSize: 10, fontWeight: "700", flexShrink: 1 },
     count: {
       marginLeft: 4,
       minWidth: 28,
@@ -1151,15 +1166,18 @@ const makeStyles = () =>
     },
     countOver: { color: COLORS.danger },
     postHit: { flexGrow: 0, flexShrink: 0, borderRadius: 16, overflow: "hidden" },
+    postHitFull: { flexBasis: "100%" },
     postBtn: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
       gap: 8,
       height: 42,
       paddingHorizontal: 16,
       borderRadius: 16,
     },
-    postText: { color: "#ffffff", fontSize: 14, fontWeight: "900" },
+    postBtnFull: { width: "100%" },
+    postText: { color: "#ffffff", fontSize: 14, fontWeight: "900", flexShrink: 1 },
     foot: {
       marginTop: 10,
       color: COLORS.muted,

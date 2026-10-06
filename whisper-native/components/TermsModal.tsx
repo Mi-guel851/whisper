@@ -10,7 +10,7 @@ import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { supabase } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 
 /**
  * The "Before you whisper..." modal — the native port of the web app's
@@ -23,21 +23,24 @@ import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
  * once, and no way to miss what it asks.
  */
 
-/** The web's three agreements, verbatim. */
-const AGREEMENTS: { icon: keyof typeof Ionicons.glyphMap; color: string; text: string }[] = [
+/** The web's three agreements, verbatim. The accent is a THEME TOKEN KEY, not
+ *  a captured colour: at module scope `COLORS.cyan` freezes the dark palette's
+ *  values before `applyPalette` ever runs, which is how the light theme got
+ *  neon-on-white icons. Render resolves each key against the live palette. */
+const AGREEMENTS: { icon: keyof typeof Ionicons.glyphMap; colorKey: keyof ThemeColors; text: string }[] = [
   {
     icon: "heart-outline",
-    color: COLORS.cyan,
+    colorKey: "cyan",
     text: "Be kind. Anonymous doesn't mean cruel — treat every whisper the way you'd want to be treated.",
   },
   {
     icon: "ban-outline",
-    color: COLORS.violet,
+    colorKey: "violet",
     text: "No harassment, threats, hate speech, or content meant to harm, expose, or embarrass someone.",
   },
   {
     icon: "shield-checkmark-outline",
-    color: COLORS.cyan,
+    colorKey: "cyan",
     text: "Whisper isn't a place for scandals, rumors, or targeting anyone. It's for honest, respectful connection.",
   },
 ];
@@ -92,14 +95,17 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
           </View>
 
           <View style={styles.rows}>
-            {AGREEMENTS.map((row) => (
-              <View key={row.text} style={styles.row}>
-                <View style={[styles.rowMark, { backgroundColor: `${row.color}33` }]}>
-                  <Ionicons name={row.icon} size={15} color={row.color} />
+            {AGREEMENTS.map((row) => {
+              const accent = COLORS[row.colorKey];
+              return (
+                <View key={row.text} style={styles.row}>
+                  <View style={[styles.rowMark, { backgroundColor: `${accent}2b` }]}>
+                    <Ionicons name={row.icon} size={15} color={accent} />
+                  </View>
+                  <Text style={styles.rowText}>{row.text}</Text>
                 </View>
-                <Text style={styles.rowText}>{row.text}</Text>
-              </View>
-            ))}
+              );
+            })}
           </View>
 
           <GradientButton

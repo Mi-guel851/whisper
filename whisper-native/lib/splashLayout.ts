@@ -1,7 +1,11 @@
 /* Geometry in the original JPGs' pixels. The source artwork, including ALL
  * lettering, is drawn with a single uniform scale: nothing is stretched,
  * rewritten or cropped on short phones, tall phones or iPads. */
-export const SPLASH_MAX_PROGRESS_MS = 5000;
+/* One number with the launch floor in lib/startup.ts: the dash reaches 100%
+   exactly when the choreography's minimum window closes (2026-10 speed pass
+   cut the launch budget from five seconds to the cold-start floor; the bar
+   must finish with it, not five seconds past the app). */
+export const SPLASH_MAX_PROGRESS_MS = 1_400;
 
 export const SPLASH_ART = { width: 878, height: 1920 } as const;
 export const WELCOME_ART = { width: 1576, height: 3264 } as const;

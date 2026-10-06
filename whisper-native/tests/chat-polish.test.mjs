@@ -108,9 +108,23 @@ test("every shared card is headed by the invitation, in bold", () => {
 /* ------------------------------------------------------------------ */
 
 test("the navigation dock wears the theme instead of a permanent dark slab", () => {
-  assert.match(dock, /const barBackground = COLORS\.surfaceSolid;/);
+  /* The glass pass made the dock platform-split: iOS paints a translucent theme
+     film over a real expo-blur layer (intensity inside the 60–80 brief), and
+     Android — where the only blur backend is the banned Dimezis — paints the
+     theme's solid surface as the spec's semi-opaque fallback. What may never
+     come back is a hardcoded slab: every paint must derive from COLORS/GLASS,
+     `experimentalBlurMethod` must stay unmentioned, and the hairline above the
+     bar is the themed 8% pair at real hairline width. */
+  assert.match(dock, /const barBackground = glassy/);
+  assert.match(dock, /: COLORS\.surfaceSolid;/);
+  assert.match(dock, /const tint = GLASS\.tint;/);
   assert.doesNotMatch(dock, /barBackground = "#0a0814"/);
   assert.match(dock, /backgroundColor: barBackground/);
+  assert.doesNotMatch(dock, /experimentalBlurMethod/);
+  assert.match(dock, /intensity=\{68\}/);
+  assert.match(dock, /borderTopWidth: StyleSheet\.hairlineWidth/);
+  assert.match(dock, /rgba\(255,255,255,0\.08\)/);
+  assert.match(dock, /rgba\(22,23,44,0\.08\)/);
 });
 
 /* ------------------------------------------------------------------ */
