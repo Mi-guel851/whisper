@@ -21,7 +21,13 @@ export function FcmTokenSync() {
         await PushNotifications.register();
 
         PushNotifications.addListener("registration", async (token) => {
-          console.log("FCM Token synced:", token.value);
+          /* AUDIT 2026-10-06 §4. The token itself is not logged. An FCM
+             registration token authorises push delivery to this device, and in
+             the Capacitor build console.log lands in Android logcat, where
+             anything holding READ_LOGS — or anyone with adb on a developer
+             build — can read it back. The event is worth recording; the
+             credential is not. */
+          console.log("FCM token synced to profiles.fcm_token");
           await supabase
             .from("profiles")
             .update({ fcm_token: token.value })

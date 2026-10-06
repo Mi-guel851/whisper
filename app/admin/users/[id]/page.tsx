@@ -3,12 +3,15 @@
 import { useCallback, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Ban, CheckCircle2, Copy, ShieldOff } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Copy, KeyRound, ShieldOff } from "lucide-react";
 
 import type { AdminUserDetail } from "@/lib/admin/client";
 import { adminFetch } from "@/lib/admin/client";
 import { runAdminAction, useAdminData } from "@/lib/admin/useAdminData";
 import BanUserDialog from "@/components/admin/BanUserDialog";
+import ResetPasswordDialog from "@/components/admin/ResetPasswordDialog";
+import TempPasswordDialog from "@/components/admin/TempPasswordDialog";
+import type { ResetPasswordResult } from "@/lib/admin/resetPassword";
 import {
   AdminBadge,
   AdminButton,
@@ -44,6 +47,12 @@ export default function AdminUserDetailPage() {
   const { data, loading, error, reload } = useAdminData<AdminUserDetail>(`/api/admin/users/${userId}`);
   const [banOpen, setBanOpen] = useState(false);
   const [unbanning, setUnbanning] = useState(false);
+  /* The same pair of dialogs the Users table mounts, and the same rule: only
+     one is on screen at a time, and the temporary password is shown exactly
+     once. See components/admin/TempPasswordDialog.tsx for why that is not a
+     stylistic choice. */
+  const [resetOpen, setResetOpen] = useState(false);
+  const [issued, setIssued] = useState<ResetPasswordResult | null>(null);
 
   const activeBan = data?.moderation?.bans?.find((ban) => ban.active) ?? null;
   const isBanned = Boolean(activeBan);
@@ -101,6 +110,10 @@ export default function AdminUserDetailPage() {
 
         {data && (
           <div className="flex items-center gap-2">
+            <AdminButton variant="ghost" onClick={() => setResetOpen(true)}>
+              <KeyRound size={14} />
+              Reset Password
+            </AdminButton>
             {isBanned ? (
               <AdminButton variant="ghost" onClick={unban} disabled={unbanning}>
                 <CheckCircle2 size={14} />
@@ -184,6 +197,28 @@ export default function AdminUserDetailPage() {
                 label="Onboarding"
                 value={data.profile.profile_completed ? "Completed" : "Incomplete"}
               />
+              {/* Only rendered when the route managed to read the flag: an
+                  absent value means "unknown", and a "—" here would read as
+                  "no temporary password in force", which is a different claim. */}
+              {data.profile.must_change_password !== undefined && (
+                <Detail
+                  label="Password"
+                  value={
+                    data.profile.must_change_password
+                      ? data.profile.temp_password_expired
+                        ? "Temp expired"
+                        : "Temp in force"
+                      : "User-set"
+                  }
+                  badge={
+                    data.profile.must_change_password
+                      ? data.profile.temp_password_expired
+                        ? "danger"
+                        : "warning"
+                      : "success"
+                  }
+                />
+              )}
               <Detail
                 label="User ID"
                 value={data.profile.id}
@@ -333,6 +368,27 @@ export default function AdminUserDetailPage() {
         }}
       />
       )}
+
+      {resetOpen && data && (
+        <ResetPasswordDialog
+          userId={data.profile.id}
+          username={data.profile.username}
+          onClose={() => setResetOpen(false)}
+          onDone={(result) => {
+            setResetOpen(false);
+            setIssued(result);
+            reload();
+          }}
+        />
+      )}
+
+      {issued && data && (
+        <TempPasswordDialog
+          username={data.profile.username}
+          result={issued}
+          onClose={() => setIssued(null)}
+        />
+      )}
     </div>
   );
 }
@@ -349,7 +405,7 @@ function Detail({
   label: string;
   value: string | null | undefined;
   mono?: boolean;
-  badge?: "danger" | "success";
+  badge?: "danger" | "success" | "warning";
   action?: () => void;
 }) {
   return (

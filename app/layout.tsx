@@ -17,6 +17,7 @@ import WhispersAiAssistant from "@/components/ai/WhispersAiAssistant";
 import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import AnnouncementPrompt from "@/components/AnnouncementPrompt";
 import BanGate from "@/components/BanGate";
+import PasswordChangeGate from "@/components/PasswordChangeGate";
 import AdminDebugGate from "@/components/AdminDebugGate";
 import CallSessionProvider from "@/components/calls/CallSessionProvider";
 import SessionKeepAlive from "@/components/SessionKeepAlive";
@@ -184,6 +185,14 @@ export default function RootLayout({
             states and the error boundary; every other visitor gets the gated
             sentence. Renders nothing. */}
         <AdminDebugGate />
+        {/* Outside the providers, alongside BanGate and for the same reason:
+            an account holding an admin-issued temporary password must not be
+            able to use the app behind this. It sits BELOW BanGate
+            (z-[9500] vs z-[10000]) because an account that is both banned and
+            flagged should be told about the ban — "change your password" over
+            the top of "you have been restricted" would be a lie about which
+            one matters. Renders nothing for everyone else. */}
+        <PasswordChangeGate />
         {/* Outside the providers, last in the tree, and above everything they
             render: a banned account must not be able to interact with the app
             behind this, and must not see a toast claiming an action succeeded

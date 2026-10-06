@@ -2,10 +2,13 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, SearchX } from "lucide-react";
+import { ExternalLink, KeyRound, SearchX } from "lucide-react";
 
 import { withQuery, type AdminUserList, type AdminUserRow } from "@/lib/admin/client";
 import { useAdminData, useDebounced } from "@/lib/admin/useAdminData";
+import ResetPasswordDialog from "@/components/admin/ResetPasswordDialog";
+import TempPasswordDialog from "@/components/admin/TempPasswordDialog";
+import type { ResetPasswordResult } from "@/lib/admin/resetPassword";
 import {
   AdminBadge,
   AdminButton,
@@ -40,6 +43,8 @@ const FILTERS = [
   { key: "new", label: "New (7d)" },
   { key: "high_coins", label: "500+ coins" },
   { key: "recently_active", label: "Active 24h" },
+  /** Accounts still holding a temporary password an admin issued. */
+  { key: "pending_reset", label: "Pending reset" },
 ] as const;
 
 const PAGE_SIZE = 25;
@@ -47,6 +52,16 @@ const PAGE_SIZE = 25;
 export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("all");
+
+  /* Two pieces of state, never both set: the account a reset is being confirmed
+     for, and the temporary password that came back from one. Splitting them is
+     what makes the hand-off explicit — the confirmation unmounts before the
+     password mounts, so the button that started it is never on screen at the
+     same time as the value it produced. */
+  const [resetTarget, setResetTarget] = useState<{ id: string; username: string } | null>(null);
+  const [issued, setIssued] = useState<{ username: string; result: ResetPasswordResult } | null>(
+    null
+  );
 
   /* The pagination stack. The last entry is the page being looked at, so "Back"
      is `slice(0, -1)` and "Next" is a push — one piece of state instead of a
@@ -189,13 +204,19 @@ export default function AdminUsersPage() {
                   <AdminTh>Registered</AdminTh>
                   <AdminTh className="text-right">Coins</AdminTh>
                   <AdminTh>Status</AdminTh>
+                  <AdminTh>Password</AdminTh>
                   <AdminTh>Last seen</AdminTh>
                   <AdminTh className="text-right">Actions</AdminTh>
                 </>
               }
             >
               {data.users.map((user, index) => (
-                <UserRow key={user.id} user={user} index={index} />
+                <UserRow
+                  key={user.id}
+                  user={user}
+                  index={index}
+                  onReset={() => setResetTarget({ id: user.id, username: user.username })}
+                />
               ))}
             </AdminTable>
           </AdminTableScroll>
@@ -208,11 +229,45 @@ export default function AdminUsersPage() {
           {data.total >= 100_000 ? "+" : ""}
         </p>
       )}
+
+      {/* Keyed by the account, so moving from one row to another is a fresh
+          mount rather than a form that kept the last one's error. */}
+      {resetTarget && (
+        <ResetPasswordDialog
+          key={resetTarget.id}
+          userId={resetTarget.id}
+          username={resetTarget.username}
+          onClose={() => setResetTarget(null)}
+          onDone={(result) => {
+            setResetTarget(null);
+            setIssued({ username: resetTarget.username, result });
+            /* The row's badge is now stale: the flag is set, and only a
+               re-read will say so. */
+            reload();
+          }}
+        />
+      )}
+
+      {issued && (
+        <TempPasswordDialog
+          username={issued.username}
+          result={issued.result}
+          onClose={() => setIssued(null)}
+        />
+      )}
     </div>
   );
 }
 
-function UserRow({ user, index }: { user: AdminUserRow; index: number }) {
+function UserRow({
+  user,
+  index,
+  onReset,
+}: {
+  user: AdminUserRow;
+  index: number;
+  onReset: () => void;
+}) {
   return (
     <AdminRow index={index}>
       <AdminTd>
@@ -260,21 +315,77 @@ function UserRow({ user, index }: { user: AdminUserRow; index: number }) {
       </AdminTd>
 
       <AdminTd>
+        <PasswordCell user={user} />
+      </AdminTd>
+
+      <AdminTd>
         <span className="whitespace-nowrap text-[12px] text-[var(--admin-muted)]">
           {user.last_sign_in ? formatRelative(user.last_sign_in) : "Never"}
         </span>
       </AdminTd>
 
       <AdminTd className="text-right">
-        <Link
-          href={`/admin/users/${user.id}`}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-purple-300 transition hover:bg-[var(--admin-hover)]"
-        >
-          View
-          <ExternalLink size={12} />
-        </Link>
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={onReset}
+            /* An inline button rather than a link into the detail page: the
+               reset is the thing an admin came here to do, and making them open
+               the account first is a tap that teaches them nothing. */
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-amber-300 transition hover:bg-[var(--admin-hover)]"
+          >
+            <KeyRound size={12} />
+            Reset Password
+          </button>
+          <Link
+            href={`/admin/users/${user.id}`}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-purple-300 transition hover:bg-[var(--admin-hover)]"
+          >
+            View
+            <ExternalLink size={12} />
+          </Link>
+        </div>
       </AdminTd>
     </AdminRow>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The temporary-password state of one account.
+ *
+ * Three cases, and the third is the one that matters: an admin who issued a
+ * temporary password and never heard back has no other way to find the account
+ * again. "Expired" is not a database state — the flag is still set and the
+ * password still works — it is the 24-hour line from lib/admin/tempPassword.ts,
+ * drawn here so the panel says "this handover did not complete" instead of
+ * leaving the admin to do the arithmetic.
+ */
+function PasswordCell({ user }: { user: AdminUserRow }) {
+  if (!user.must_change_password) {
+    return <span className="text-[12px] text-[var(--admin-muted)]">—</span>;
+  }
+
+  if (user.temp_password_expired) {
+    return (
+      <AdminBadge tone="danger" title="Issued more than 24 hours ago and never replaced">
+        Expired
+      </AdminBadge>
+    );
+  }
+
+  return (
+    <AdminBadge
+      tone="warning"
+      title={
+        user.temp_password_set_at
+          ? `Issued ${formatRelative(user.temp_password_set_at)}`
+          : "A temporary password is in force"
+      }
+    >
+      Temp set
+    </AdminBadge>
   );
 }
 

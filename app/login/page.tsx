@@ -35,7 +35,11 @@ export default function LoginPage() {
       await PushNotifications.register();
 
       PushNotifications.addListener("registration", async (token) => {
-        console.log("FCM Token:", token.value);
+        /* AUDIT 2026-10-06 §4: never log the token value. See the same note
+           in app/FcmTokenSync.tsx — an FCM token is a push credential and this
+           file runs inside the Capacitor WebView, where console.log reaches
+           Android logcat. */
+        console.log("FCM token registered");
 
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
@@ -106,9 +110,34 @@ export default function LoginPage() {
           .eq("id", data.user?.id)
           .maybeSingle();
 
+        /* Separate query rather than one combined select: on a deployment that
+           has not had 202610060001 applied, `must_change_password` does not
+           exist, and adding it to the select above would fail the whole read —
+           sending every completed account to /complete-profile. A failure here
+           only means "not flagged". */
+        let googleMustChange = false;
+        if (data.user?.id) {
+          const { data: flagRow } = await supabase
+            .from("profiles")
+            .select("must_change_password")
+            .eq("id", data.user.id)
+            .maybeSingle();
+          googleMustChange = flagRow?.must_change_password === true;
+        }
+
         await registerFcmToken();
 
-        router.push(profile?.profile_completed ? "/dashboard" : "/complete-profile");
+        /* Same ordering as the password path: a temporary password outranks
+           both destinations, because an account that has not replaced one
+           should not be dropped into onboarding holding a secret an admin can
+           still see in a DM. */
+        router.push(
+          googleMustChange
+            ? "/change-password"
+            : profile?.profile_completed
+              ? "/dashboard"
+              : "/complete-profile"
+        );
 
       } catch (err: unknown) {
         setLoadingGoogle(false);
@@ -137,18 +166,39 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-
-    setLoading(false);
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
+      setLoading(false);
       showToast(safeErrorMessage(error));
       return;
     }
 
-    showToast("Welcome back! 👋");
+    /* An admin may have reset this password while the account was signed out.
+       Read the flag here rather than letting PasswordChangeGate catch it on the
+       next navigation, for two reasons: the toast should say "set a new
+       password" and not "welcome back", and the redirect should land on
+       /change-password directly instead of painting the dashboard and then
+       pulling it away.
+
+       Queried by the id GoTrue just returned rather than through the cached
+       session, because `onAuthStateChange` may not have fired yet and a stale
+       cache would read as "not flagged". */
+    let mustChange = false;
+    if (data?.user?.id) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("must_change_password")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      mustChange = profile?.must_change_password === true;
+    }
+
+    setLoading(false);
+
+    showToast(mustChange ? "Set a new password to continue." : "Welcome back! 👋");
     await registerFcmToken();
-    router.push("/dashboard");
+    router.push(mustChange ? "/change-password" : "/dashboard");
   }
 
   return (
