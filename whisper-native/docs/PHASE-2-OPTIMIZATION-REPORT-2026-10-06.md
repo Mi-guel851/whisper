@@ -3,7 +3,7 @@
 **Date:** 2026-10-06 · **Branch:** `arena/234bec88-whisper` · **Scope of every change: `whisper-native/` only**
 **Baseline commit:** `0049dc7a7300ba7acddec36e22abb7f6cae0913c` ("Improve native app responsiveness and chat launch (#149)")
 **Phase-1 source of truth:** `WHISPER-NATIVE-FORENSIC-AUDIT-2026-10-06.md` (§0–§55). See §2.4 for its status in this environment.
-**Diff:** 16 modified + 6 added files, **all inside `whisper-native/`** — `git diff --shortstat` → *16 files changed, 1370 insertions(+), 222 deletions(-)*, plus 6 new untracked files (§23).
+**Diff:** 16 modified + 7 added files (this report among them), **all inside `whisper-native/`** — `git diff --shortstat` → *16 files changed, 1370 insertions(+), 222 deletions(-)*, plus 6 new untracked files (§23).
 **Tests:** `181 tests / 178 pass / 3 fail` — the 3 failures are environmental and pre-date this work (§3.3).
 
 ---
