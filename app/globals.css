@@ -1155,14 +1155,21 @@ main[data-surface="dark"]::before {
 .app-tabbar {
   position: relative;
   width: 100%;
-  background:
-    radial-gradient(130% 150% at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 7%, transparent), transparent 68%),
-    linear-gradient(180deg, color-mix(in srgb, var(--theme-glass-sheen) 36%, transparent), transparent 54%),
-    var(--theme-glass-chrome);
-  border-top: 1px solid var(--theme-glass-border);
-  box-shadow: var(--theme-nav-shadow), var(--elev-rim);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  /* Dock-local tokens: never recolor other application surfaces. */
+  --nav-accent: #b19aef;
+  --nav-neutral: #a4adbd;
+  --nav-face-top: #bbc3d0;
+  --nav-face-low: #8a95a8;
+  --nav-depth: #647086;
+  --nav-ink: #30394b;
+  --nav-surface: rgba(19, 23, 39, 0.94);
+  --nav-border: rgba(196, 204, 224, 0.14);
+  --nav-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 65%), var(--nav-surface);
+  border-top: 1px solid var(--nav-border);
+  box-shadow: var(--nav-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(20px) saturate(110%);
+  -webkit-backdrop-filter: blur(20px) saturate(110%);
   transition:
     background-color var(--dur-base) var(--ease-soft),
     border-color var(--dur-base) var(--ease-soft),
@@ -1170,11 +1177,23 @@ main[data-surface="dark"]::before {
   padding: 0.25rem 0 calc(14px + env(safe-area-inset-bottom, 0px));
 }
 
+:root[data-theme="light"] .app-tabbar {
+  --nav-accent: #7048bd;
+  --nav-neutral: #667085;
+  --nav-face-top: #929cad;
+  --nav-face-low: #677389;
+  --nav-depth: #515e73;
+  --nav-ink: #354155;
+  --nav-surface: rgba(255, 255, 255, 0.94);
+  --nav-border: rgba(94, 105, 127, 0.14);
+  --nav-shadow: 0 4px 18px rgba(34, 40, 62, 0.07);
+}
+
 /* Capacitor's WebView composites backdrop filters more slowly than desktop
    Chrome; keep the same glass treatment with a smaller sampling radius. */
 :root[data-native="true"] .app-tabbar {
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(110%);
+  -webkit-backdrop-filter: blur(12px) saturate(110%);
 }
 
 .app-tabbar-row {
@@ -1190,7 +1209,7 @@ main[data-surface="dark"]::before {
   gap: 0.12rem;
   border: 1px solid transparent;
   border-radius: 1rem;
-  color: var(--theme-text-muted);
+  color: var(--nav-neutral);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   transition:
@@ -1201,14 +1220,10 @@ main[data-surface="dark"]::before {
 }
 
 .app-tabbar-item.is-active {
-  color: var(--theme-text);
-  border-color: color-mix(in srgb, var(--theme-accent-purple) 20%, transparent);
-  background:
-    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 12%, transparent), transparent 78%),
-    color-mix(in srgb, var(--theme-accent-purple) 7%, var(--theme-nav-solid));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, white 11%, transparent),
-    0 3px 10px -8px color-mix(in srgb, var(--theme-accent-purple) 52%, transparent);
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--nav-accent) 12%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .app-tabbar-pill {
@@ -1216,8 +1231,8 @@ main[data-surface="dark"]::before {
   height: 2px;
   flex: none;
   border-radius: var(--radius-full);
-  background: linear-gradient(90deg, var(--theme-accent-from), var(--theme-accent-to));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent);
+  background: var(--nav-accent);
+
   opacity: 0;
   transform: scaleX(0.72);
   transition:
@@ -1275,156 +1290,38 @@ main[data-surface="dark"]::before {
 }
 
 .app-tabbar-icon {
-  /* Inactive destinations retain their own bright color identity; these colors
-     intentionally do not inherit the muted text palette or change with theme. */
-  --nav-icon-primary: #6c3ff5;
-  --nav-icon-face: #9b5cff;
-  --nav-icon-highlight: #c7b5ff;
-  --nav-icon-shadow: #6d28d9;
-  --nav-icon-depth-color: #3d167b;
-  --nav-icon-detail-color: #7b2fe0;
-  --nav-icon-ink: #32105f;
-  --nav-icon-glow: #9b5cff;
-
-  --nav-icon-top: color-mix(in srgb, var(--nav-icon-highlight) 76%, white);
-  --nav-icon-mid: var(--nav-icon-face);
-  --nav-icon-low: color-mix(in srgb, var(--nav-icon-shadow) 84%, var(--nav-icon-primary));
-  --nav-icon-depth-top: color-mix(in srgb, var(--nav-icon-face) 58%, var(--nav-icon-depth-color));
-  --nav-icon-depth: var(--nav-icon-depth-color);
-  --nav-icon-detail-top: color-mix(in srgb, var(--nav-icon-highlight) 44%, var(--nav-icon-face));
-  --nav-icon-detail: var(--nav-icon-detail-color);
-  --nav-icon-rim: rgba(255, 255, 255, 0.84);
-  --nav-icon-rim-low: rgba(255, 255, 255, 0.3);
-  --nav-icon-shine: rgba(255, 255, 255, 0.98);
-  --nav-icon-shine-low: rgba(255, 255, 255, 0.16);
-
+  /* Every idle glyph shares this slate material, regardless of destination. */
+  --nav-icon-top: var(--nav-face-top);
+  --nav-icon-mid: var(--nav-neutral);
+  --nav-icon-low: var(--nav-face-low);
+  --nav-icon-depth-top: var(--nav-face-low);
+  --nav-icon-depth: var(--nav-depth);
+  --nav-icon-detail-top: var(--nav-face-top);
+  --nav-icon-detail: var(--nav-depth);
+  --nav-icon-ink: var(--nav-ink);
+  --nav-icon-rim: rgba(255, 255, 255, 0.36);
+  --nav-icon-rim-low: rgba(255, 255, 255, 0.12);
+  --nav-icon-shine: rgba(255, 255, 255, 0.48);
+  --nav-icon-shine-low: rgba(255, 255, 255, 0.08);
   position: relative;
   isolation: isolate;
   flex: none;
-  border-radius: 0.85rem;
-  color: var(--nav-icon-primary);
+  color: var(--nav-neutral);
   transform-origin: center 58%;
-  transition:
-    transform var(--dur-fast) var(--ease-out-quint),
-    color var(--dur-fast) var(--ease-out-quint);
-}
-
-/* Per-destination jewel tones stay vivid in both themes, including when a tab
-   is inactive. The three face stops map to the reference's highlight / primary
-   / secondary colors while the deeper colors create the rounded extrusion. */
-.app-tabbar-icon[data-nav-icon="home"] {
-  --nav-icon-primary: #6c3ff5;
-  --nav-icon-face: #9b5cff;
-  --nav-icon-highlight: #c7b5ff;
-  --nav-icon-shadow: #6d28d9;
-  --nav-icon-depth-color: #3d167b;
-  --nav-icon-detail-color: #7b2fe0;
-  --nav-icon-ink: #32105f;
-  --nav-icon-glow: #9b5cff;
-}
-
-.app-tabbar-icon[data-nav-icon="discover"] {
-  --nav-icon-primary: #2388ff;
-  --nav-icon-face: #4db8ff;
-  --nav-icon-highlight: #a9e5ff;
-  --nav-icon-shadow: #1671df;
-  --nav-icon-depth-color: #123d8d;
-  --nav-icon-detail-color: #268fe8;
-  --nav-icon-ink: #07345e;
-  --nav-icon-glow: #35aaff;
-}
-
-.app-tabbar-icon[data-nav-icon="inbox"] {
-  --nav-icon-primary: #8b4dff;
-  --nav-icon-face: #d14cff;
-  --nav-icon-highlight: #f09aff;
-  --nav-icon-shadow: #a32acb;
-  --nav-icon-depth-color: #64148f;
-  --nav-icon-detail-color: #bc27e2;
-  --nav-icon-ink: #551060;
-  --nav-icon-glow: #c34dff;
-}
-
-.app-tabbar-icon[data-nav-icon="whispers"] {
-  --nav-icon-primary: #5865f2;
-  --nav-icon-face: #8b5cf6;
-  --nav-icon-highlight: #b9a7ff;
-  --nav-icon-shadow: #5540d0;
-  --nav-icon-depth-color: #2d247d;
-  --nav-icon-detail-color: #7152ec;
-  --nav-icon-ink: #201354;
-  --nav-icon-glow: #7167ff;
-}
-
-.app-tabbar-icon[data-nav-icon="profile"] {
-  --nav-icon-primary: #4f8cff;
-  --nav-icon-face: #78b7ff;
-  --nav-icon-highlight: #c1deff;
-  --nav-icon-shadow: #2570df;
-  --nav-icon-depth-color: #184b9a;
-  --nav-icon-detail-color: #3a87ed;
-  --nav-icon-ink: #123a76;
-  --nav-icon-glow: #5794ff;
-}
-
-.app-tabbar-icon[data-nav-icon="coins"] {
-  --nav-icon-primary: #f5a623;
-  --nav-icon-face: #ffd166;
-  --nav-icon-highlight: #fff0a8;
-  --nav-icon-shadow: #d78305;
-  --nav-icon-depth-color: #754008;
-  --nav-icon-detail-color: #f2a718;
-  --nav-icon-ink: #70400a;
-  --nav-icon-glow: #f5a623;
-}
-
-/* A quiet, color-matched active bezel behind each glyph makes the selected
-   destination read as a raised, illuminated control without enlarging its hit
-   area. Inactive tabs keep the colorful 3D glyph, but no extra tile. */
-.app-tabbar-icon::before {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border: 1px solid color-mix(in srgb, var(--nav-icon-primary) 32%, transparent);
-  border-radius: inherit;
-  background:
-    radial-gradient(ellipse at 30% 12%, color-mix(in srgb, var(--nav-icon-highlight) 55%, transparent), transparent 72%),
-    linear-gradient(145deg, color-mix(in srgb, var(--nav-icon-primary) 23%, transparent), color-mix(in srgb, var(--nav-icon-primary) 10%, transparent));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, white 72%, transparent),
-    0 3px 8px -6px color-mix(in srgb, var(--nav-icon-glow) 58%, transparent),
-    0 0 12px -6px color-mix(in srgb, var(--nav-icon-glow) 48%, transparent);
-  content: "";
-  opacity: 0;
-  transform: scale(0.74);
-  transition:
-    opacity var(--dur-fast) var(--ease-out-quint),
-    transform var(--dur-fast) var(--ease-out-quint);
-  pointer-events: none;
+  transition: transform var(--dur-fast) var(--ease-out-quint);
 }
 
 .app-tabbar-item.is-active .app-tabbar-icon {
-  /* Widen the light-to-dark sweep for the selected icon and enrich the bevel;
-     the hue still comes from the destination rather than one global accent. */
-  --nav-icon-top: color-mix(in srgb, var(--nav-icon-highlight) 82%, white);
-  --nav-icon-mid: color-mix(in srgb, var(--nav-icon-face) 90%, white);
-  --nav-icon-low: color-mix(in srgb, var(--nav-icon-shadow) 82%, var(--nav-icon-depth-color));
-  --nav-icon-depth-top: color-mix(in srgb, var(--nav-icon-face) 72%, var(--nav-icon-depth-color));
-  --nav-icon-depth: color-mix(in srgb, var(--nav-icon-depth-color) 88%, #120d25);
-  --nav-icon-detail-top: color-mix(in srgb, var(--nav-icon-highlight) 72%, white);
-  --nav-icon-detail: color-mix(in srgb, var(--nav-icon-detail-color) 76%, var(--nav-icon-primary));
-  --nav-icon-rim: rgba(255, 255, 255, 0.98);
-  --nav-icon-rim-low: rgba(255, 255, 255, 0.42);
-  --nav-icon-shine: #fff;
-  --nav-icon-shine-low: rgba(255, 255, 255, 0.28);
-
-  color: var(--nav-icon-primary);
-  transform: translateY(-1px) scale(1.035);
-}
-
-.app-tabbar-item.is-active .app-tabbar-icon::before {
-  opacity: 1;
-  transform: scale(1);
+  /* Selection alone supplies the same violet material to any of the five icons. */
+  --nav-icon-top: color-mix(in srgb, var(--nav-accent) 72%, white);
+  --nav-icon-mid: var(--nav-accent);
+  --nav-icon-low: color-mix(in srgb, var(--nav-accent) 86%, #39245e);
+  --nav-icon-depth-top: var(--nav-icon-low);
+  --nav-icon-depth: color-mix(in srgb, var(--nav-accent) 65%, #39245e);
+  --nav-icon-detail-top: var(--nav-icon-top);
+  --nav-icon-detail: var(--nav-icon-depth);
+  --nav-icon-ink: #36234f;
+  color: var(--nav-accent);
 }
 
 .app-tabbar-icon > svg {
@@ -1434,29 +1331,15 @@ main[data-surface="dark"]::before {
   width: 28px;
   height: 28px;
   overflow: visible;
-  filter:
-    saturate(1.12)
-    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.32))
-    drop-shadow(0 1.5px 2px color-mix(in srgb, var(--nav-icon-glow) 27%, transparent))
-    drop-shadow(0 2px 2px rgba(12, 18, 40, 0.23));
-  transition: filter var(--dur-fast) var(--ease-out-quint), transform var(--dur-fast) var(--ease-out-quint);
-}
-
-.app-tabbar-item.is-active .app-tabbar-icon > svg {
-  filter:
-    saturate(1.3)
-    brightness(1.045)
-    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.46))
-    drop-shadow(0 2px 2px color-mix(in srgb, var(--nav-icon-glow) 47%, transparent))
-    drop-shadow(0 4px 3px color-mix(in srgb, var(--nav-icon-glow) 28%, transparent));
+  filter: drop-shadow(0 1px 1px rgba(12, 18, 40, 0.12));
 }
 
 .app-tabbar-icon > span { z-index: 2; }
 
 .app-tabbar-label {
   max-width: 100%;
-  color: var(--theme-text-muted);
-  font-size: 0.62rem;
+  color: var(--nav-neutral);
+  font-size: 0.6875rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.1;
@@ -1464,8 +1347,8 @@ main[data-surface="dark"]::before {
 }
 
 .app-tabbar-item.is-active .app-tabbar-label {
-  color: var(--theme-text);
-  font-weight: 750;
+  color: var(--nav-accent);
+  font-weight: 650;
 }
 
 /* Press response stays local to the icon; the dock and page never jump. */
@@ -1477,7 +1360,7 @@ main[data-surface="dark"]::before {
 }
 
 .app-tabbar-item:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--theme-accent-from) 72%, white);
+  outline: 2px solid var(--nav-accent);
   outline-offset: -3px;
 }
 
@@ -1486,9 +1369,7 @@ main[data-surface="dark"]::before {
     background: var(--fill-1);
   }
   .app-tabbar-item.is-active:hover {
-    background:
-      radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 14%, transparent), transparent 78%),
-      color-mix(in srgb, var(--theme-accent-purple) 9%, var(--theme-nav-solid));
+    background: color-mix(in srgb, var(--nav-accent) 13%, transparent);
   }
 }
 
@@ -1505,17 +1386,10 @@ main[data-surface="dark"]::before {
     width: min(100%, 42rem);
     flex: none;
     margin-inline: auto;
-    border: 1px solid var(--theme-glass-border);
+    border: 1px solid var(--nav-border);
     border-radius: 1.4rem;
     padding: 0.25rem 0.18rem 0.25rem;
-    background:
-      radial-gradient(125% 150% at 50% 0%, color-mix(in srgb, var(--theme-accent-from) 8%, transparent), transparent 68%),
-      linear-gradient(180deg, color-mix(in srgb, var(--theme-glass-sheen) 42%, transparent), transparent 56%),
-      var(--theme-glass-chrome);
-    box-shadow:
-      var(--elev-3),
-      0 3px 12px -7px color-mix(in srgb, var(--theme-accent-purple) 34%, transparent),
-      inset 0 1px 0 color-mix(in srgb, white 28%, transparent);
+    box-shadow: var(--nav-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
   .app-tabbar-row {
@@ -1565,7 +1439,7 @@ main[data-surface="dark"]::before {
   }
 
   .app-tabbar-label {
-    font-size: 0.57rem;
+    font-size: 0.625rem;
     letter-spacing: -0.025em;
   }
 }
@@ -1589,7 +1463,6 @@ main[data-surface="dark"]::before {
   .app-tabbar-item,
   .app-tabbar-pill,
   .app-tabbar-icon,
-  .app-tabbar-icon::before,
   .app-tabbar-icon > svg,
   .app-tabbar-label {
     transition: none !important;
