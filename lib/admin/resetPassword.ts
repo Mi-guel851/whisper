@@ -35,6 +35,11 @@ import { AdminRequestError, clearStoredPin, getStoredPin } from "@/lib/admin/cli
  *   3. Maps the function's own status codes onto messages an operator can act
  *      on, and clears the stored PIN on a 401 for the same reason adminFetch
  *      does — the only 401 this returns for a valid session is a wrong PIN.
+ *      A contentless response (bare 404, 500/501, or a 200 whose body is not
+ *      the function's JSON) now names the deploy commands instead of reporting
+ *      a bare `The reset failed (200).` — which in the field was an
+ *      undeployed Edge Function on the live Supabase project, a config gap the
+ *      app could see but never stated.
  *
  * THE TEMP PASSWORD
  *
@@ -66,6 +71,7 @@ export async function resetUserPassword(targetUserId: string): Promise<ResetPass
 
   let response: unknown;
   let status = 0;
+  let invokeError: string | null = null;
 
   try {
     const result = await supabase.functions.invoke<ResetPasswordResult>("admin-reset-password", {
@@ -80,8 +86,12 @@ export async function resetUserPassword(targetUserId: string): Promise<ResetPass
     response = result.data;
     /* `invoke` resolves with `data: null` for an empty 2xx body rather than
        throwing, so the status has to be read back out of the error branch only
-       when there is one. A 2xx with no body is a broken deploy, handled below. */
+       when there is one. A 2xx with no body is a broken deploy, handled below.
+       The resolved `error` — a deserialize failure on a non-JSON 2xx body,
+       which the platform gateway can return when the function itself is
+       missing — is captured here so the branch below can name it. */
     status = 200;
+    invokeError = (result.error as { message?: string } | null)?.message ?? null;
   } catch (cause) {
     /* supabase-js v2 wraps a non-2xx in FunctionsHttpError with the Response on
        `.context`, and a transport failure in FunctionsFetchError/RelayError
@@ -117,13 +127,28 @@ export async function resetUserPassword(targetUserId: string): Promise<ResetPass
        screen instead of failing here again. */
     if (status === 401) clearStoredPin();
     const body = (response ?? {}) as { error?: string };
+    /* The shapes of this branch, and what each one operationally means:
+       • 501/500 — the gateway has no healthy deploy for this slug.
+       • A bare 404 with no JSON `error` — the function itself always answers
+         a missing target with `{ error: "No such user." }`, so a contentless
+         404 is the Edge Runtime gateway saying "no function by that name".
+       • A 200 that resolves with no object — empty body, a string body, or a
+         deserialize error — is that same gateway answering with a placeholder
+         on projects where the missing-deploy status is swallowed. In the
+         field this showed up as `The reset failed (200).`, which read like a
+         server bug and is really a deploy checklist.
+       All three are the same fix, so they say the same sentence. */
+    const gatewayMiss =
+      status === 404 ||
+      (status === 200 &&
+        (invokeError !== null ||
+          response === null ||
+          typeof response === "string"));
     throw new AdminRequestError(
       body.error ??
-        (status === 404
-          ? "That account no longer exists."
-          : status === 501 || status === 500
-            ? "The reset function isn't deployed or isn't configured. Run `supabase functions deploy admin-reset-password`."
-            : `The reset failed (${status || "no response"}).`),
+        (gatewayMiss || status === 404 || status === 501 || status === 500
+          ? "The reset endpoint answered without a payload — the `admin-reset-password` Edge Function is not (fully) deployed on this Supabase project. Run `supabase functions deploy admin-reset-password`, push migrations 202610060001–0002 with `supabase db push`, and set the PIN secret: `supabase secrets set ADMIN_GRANT_PIN=…`."
+          : `The reset failed (${status || "no response"}).${invokeError ? ` ${invokeError}` : ""}`),
       status
     );
   }
