@@ -3,7 +3,6 @@ import { ROUTES } from "@/constants/routes";
 import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown } from "react-native-reanimated";
 
 import {
   AUTH,
@@ -12,6 +11,7 @@ import {
   AuthButton,
   AuthHeading,
   EdgeGlow,
+  EnterFade,
   GlassCard,
 } from "@/components/ui";
 import { vibrate } from "@/lib/haptics";
@@ -72,7 +72,7 @@ export default function Signup() {
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        <Animated.View entering={FadeInDown.duration(420)} style={styles.cardWrap}>
+        <EnterFade style={styles.cardWrap}>
           <EdgeGlow radius={24} intensity={0.68} bloom>
             <GlassCard radius={24} paddingHorizontal={20} paddingVertical={28} noShadow>
               <AuthBrand compact style={styles.brand} />
@@ -115,7 +115,7 @@ export default function Signup() {
               </Text>
             </GlassCard>
           </EdgeGlow>
-        </Animated.View>
+        </EnterFade>
 
         <Pressable onPress={() => router.replace(ROUTES.LOGIN)} style={styles.switchRow} hitSlop={10}>
           <Text style={styles.switchText}>Already have an account? </Text>

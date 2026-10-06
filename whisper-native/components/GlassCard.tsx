@@ -1,7 +1,7 @@
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import React from "react";
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { COLORS, FILLS, FLAT_CONTROL, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
 import { EdgeGlow } from "@/components/ui/EdgeGlow";
@@ -57,14 +57,17 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
         ? SHADOWS.strong
         : SHADOWS.medium;
 
-  // Android fallback: BlurView may be unsupported on older devices — the fill alone remains premium
-  const blurSupported = Platform.OS === "ios" || Platform.OS === "android";
+  /* Downsampling tier: modals/sheets (strong) are one per screen and keep the
+     thick chrome-tier frost; subtle/medium cards repeat inside lists, so they
+     blur a coarser snapshot and stay cheap while scrolling (lib/blur.ts). */
+  const reduction = level === "strong" ? BLUR_REDUCTION : BLUR_REDUCTION_LIST;
 
   const card = (
     <View style={[!noShadow && shadow, { borderRadius: radius }, style, FLAT_CONTROL]}>
       <BlurView
-        intensity={blurSupported ? glass.intensity : 0}
+        intensity={glass.intensity}
         experimentalBlurMethod={BLUR_METHOD}
+        blurReductionFactor={reduction}
         tint={GLASS.tint}
         style={[
           styles.blur,
@@ -101,6 +104,7 @@ export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle"
     <BlurView
       intensity={glass.intensity}
       experimentalBlurMethod={BLUR_METHOD}
+      blurReductionFactor={BLUR_REDUCTION_LIST}
         tint={GLASS.tint}
       style={[
         styles.blur,

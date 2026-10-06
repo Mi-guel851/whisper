@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -81,38 +81,58 @@ export function GlassCard({
   const border = borderColor ?? (isDark ? AUTH.glassBorder : "rgba(22,23,44,0.09)");
   const blurTint = tint ?? (isDark ? "dark" : "light");
 
+  /* With the app-wide blur policy at "none", expo-blur's own docs say the
+     Android BlurView "falls back to a semi-transparent view" — i.e. exactly
+     the View below. Rendering the plain View directly keeps the identical
+     look without mounting expo-blur's native surface, which on a signed-out
+     first launch is first touched on the signup card. Real blur (iOS dock,
+     a future per-surface opt-in) still goes through BlurView. */
+  const blurOff = BLUR_METHOD === "none" || noBlur;
+
+  const panelStyle = [
+    styles.panel,
+    {
+      borderRadius: radius,
+      backgroundColor: fill,
+      borderColor: noBorder ? "transparent" : border,
+      borderWidth: noBorder ? 0 : 1,
+    },
+  ];
+
+  const content = (
+    <View
+      style={[
+        { padding },
+        paddingHorizontal !== undefined && { paddingHorizontal },
+        paddingVertical !== undefined && { paddingVertical },
+        contentStyle,
+      ]}
+    >
+      {children}
+    </View>
+  );
+
   return (
     <View
       style={[{ borderRadius: radius }, style, FLAT_CONTROL]}
     >
-      <BlurView
-        intensity={noBlur ? 0 : intensity}
-        experimentalBlurMethod={BLUR_METHOD}
-        tint={blurTint}
-        style={[
-          styles.panel,
-          {
-            borderRadius: radius,
-            backgroundColor: fill,
-            borderColor: noBorder ? "transparent" : border,
-            borderWidth: noBorder ? 0 : 1,
-          },
-        ]}
-      >
-        {/* The violet sheen and top edge-light are retired: glass reads by its
-            fill and border now — no painted light anywhere on native. */}
-
-        <View
-          style={[
-            { padding },
-            paddingHorizontal !== undefined && { paddingHorizontal },
-            paddingVertical !== undefined && { paddingVertical },
-            contentStyle,
-          ]}
-        >
-          {children}
+      {blurOff ? (
+        <View style={panelStyle}>
+          {/* The violet sheen and top edge-light are retired: glass reads by its
+              fill and border now — no painted light anywhere on native. */}
+          {content}
         </View>
-      </BlurView>
+      ) : (
+        <BlurView
+          intensity={intensity}
+          experimentalBlurMethod={BLUR_METHOD}
+          blurReductionFactor={BLUR_REDUCTION}
+          tint={blurTint}
+          style={panelStyle}
+        >
+          {content}
+        </BlurView>
+      )}
     </View>
   );
 }
