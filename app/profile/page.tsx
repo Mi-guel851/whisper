@@ -47,9 +47,8 @@ import ProfileContent from "@/components/profile/ProfileContent";
  * card's five states moved onto the verified row, and logout travels with the
  * account links. Nothing from the old page is gone — it is reorganised.
  *
- * Theme: the page follows the global appearance setting. Every surface reads
- * the semantic --theme-* tokens; the only fixed-dark artwork is the cover
- * banner itself, which is content rather than chrome.
+ * Theme: the page follows the global appearance setting. Its cover and
+ * surfaces use the same semantic theme tokens as the rest of the app.
  * ------------------------------------------------------------------------ */
 
 type ProfileRow = {
@@ -133,8 +132,8 @@ export default function ProfilePage() {
 
   if (initialLoad || !profile) {
     return (
-      <main className="min-h-dvh pb-10" style={{ color: "var(--theme-text)" }}>
-        <ProfileCover />
+      <main className="own-profile-page min-h-dvh pb-10" style={{ color: "var(--theme-text)" }}>
+        <ProfileCover appearance="own" />
         <div className="mx-auto w-full max-w-xl px-4 lg:max-w-5xl">
           <div className="mx-auto -mt-11 flex justify-center lg:justify-start lg:pl-6">
             <Skeleton width="5.5rem" height="5.5rem" rounded="full" />
@@ -167,6 +166,7 @@ export default function ProfilePage() {
      desktop and inline in the column on mobile. */
   const identity = (
     <motion.div
+      className="own-profile-identity-stack"
       variants={staggerContainer(0.06)}
       initial={reduced ? false : "hidden"}
       animate="visible"
@@ -174,6 +174,7 @@ export default function ProfilePage() {
       <motion.div variants={staggerItem}>
         <div className="lg:hidden">
           <ProfileAvatar
+            className="own-profile-avatar"
             avatarUrl={profile.avatar_url}
             displayName={profile.display_name}
             username={profile.username}
@@ -188,6 +189,7 @@ export default function ProfilePage() {
         {/* Desktop: the avatar sits on the cover edge inside the rail. */}
         <div className="hidden lg:block lg:-mt-[84px]">
           <ProfileAvatar
+            className="own-profile-avatar"
             avatarUrl={profile.avatar_url}
             displayName={profile.display_name}
             username={profile.username}
@@ -207,6 +209,7 @@ export default function ProfilePage() {
           username={profile.username}
           bio={profile.bio}
           verified={verified}
+          appearance="own"
         />
       </motion.div>
 
@@ -217,7 +220,11 @@ export default function ProfilePage() {
 
       {/* ── STATS ───────────────────────────────────────────────── */}
       <motion.div variants={staggerItem}>
-        <ProfileStatsRow stats={stats} friendsHref="/friends?tab=friends" />
+        <ProfileStatsRow
+          stats={stats}
+          friendsHref="/friends?tab=friends"
+          appearance="own"
+        />
       </motion.div>
 
       {/* ── VERIFIED ROW ──────────────────────────────────────────
@@ -228,11 +235,16 @@ export default function ProfilePage() {
           state={verificationState}
           expiresAt={verification?.expires_at ?? null}
           onClick={() => setVerificationOpen(true)}
+          appearance="own"
         />
       </motion.div>
 
       {/* ── ACTION BUTTONS ──────────────────────────────────────── */}
-      <motion.div variants={staggerItem} className="flex gap-2" style={{ marginTop: 12 }}>
+      <motion.div
+        variants={staggerItem}
+        className="own-profile-actions flex gap-2"
+        style={{ marginTop: 12 }}
+      >
         {/* Profile action buttons: COLOURED and CASED, never a stroke. The
             primary CTA is a filled brand gradient with white type — the same
             treatment as the Edit-profile Save button — and the icon buttons
@@ -240,16 +252,15 @@ export default function ProfilePage() {
             themes. */}
         <Link
           href="/analytics"
-          className="flex h-11 flex-1 items-center justify-center gap-1.5 font-bold transition-opacity hover:opacity-90"
+          className="own-profile-analytics flex h-12 flex-1 items-center justify-center gap-2 font-bold transition-opacity hover:opacity-90"
           style={{
-            borderRadius: 14,
-            background:
-              "linear-gradient(100deg, var(--theme-accent-purple) 0%, var(--theme-accent-to) 45%, var(--theme-accent-from) 100%)",
+            borderRadius: 15,
+            background: "var(--own-profile-brand-gradient)",
             color: "#ffffff",
             fontSize: 13.5,
             textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
             boxShadow:
-              "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
+              "0 5px 18px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent), inset 0 1px 0 rgba(255,255,255,0.24)",
           }}
         >
           <BarChart3 size={15} aria-hidden />
@@ -259,13 +270,13 @@ export default function ProfilePage() {
         <Link
           href="/settings"
           aria-label="Notification settings"
-          className="grid h-11 w-11 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
+          className="own-profile-icon-action grid h-12 w-12 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
           style={{
-            borderRadius: 14,
-            background: "var(--theme-elevated)",
-            border: "1px solid var(--theme-border)",
+            borderRadius: 15,
+            background: "var(--theme-glass-strong)",
+            border: "1px solid var(--theme-glass-border)",
             color: "var(--theme-text)",
-            boxShadow: "var(--elev-1)",
+            boxShadow: "var(--elev-1), inset 0 1px 0 var(--theme-glass-sheen)",
           }}
         >
           <Bell size={16} aria-hidden />
@@ -277,13 +288,13 @@ export default function ProfilePage() {
           onClick={() => setOptionsOpen(true)}
           whileTap={reduced ? undefined : { scale: 0.96 }}
           transition={spring.snappy}
-          className="grid h-11 w-11 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
+          className="own-profile-icon-action grid h-12 w-12 flex-none place-items-center transition-colors hover:bg-[var(--fill-2)]"
           style={{
-            borderRadius: 14,
-            background: "var(--theme-elevated)",
-            border: "1px solid var(--theme-border)",
+            borderRadius: 15,
+            background: "var(--theme-glass-strong)",
+            border: "1px solid var(--theme-glass-border)",
             color: "var(--theme-text)",
-            boxShadow: "var(--elev-1)",
+            boxShadow: "var(--elev-1), inset 0 1px 0 var(--theme-glass-sheen)",
           }}
         >
           <MoreHorizontal size={17} aria-hidden />
@@ -292,28 +303,30 @@ export default function ProfilePage() {
 
       {/* ── WHISPER LINK ROW ────────────────────────────────────── */}
       <motion.div variants={staggerItem}>
-        <WhisperLinkRow username={profile.username || "username"} />
+        <WhisperLinkRow username={profile.username || "username"} appearance="own" />
       </motion.div>
     </motion.div>
   );
 
   return (
-    <div className="min-h-dvh" style={{ color: "var(--theme-text)" }}>
+    <div className="own-profile-page min-h-dvh" style={{ color: "var(--theme-text)" }}>
       <motion.main className="min-h-dvh pb-28" initial="hidden" animate="visible">
         {/* ── MOBILE / TABLET: single column ─────────────────────── */}
         <div className="mx-auto w-full max-w-xl lg:hidden">
           <div className="relative">
-            <ProfileCover onEdit={() => setEditOpen(true)} />
+            <ProfileCover onEdit={() => setEditOpen(true)} appearance="own" />
             {canGoBack && (
               <button
                 type="button"
                 onClick={() => router.back()}
                 aria-label="Go back"
-                className="absolute left-4 top-4 grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-white/15"
+                className="own-profile-back absolute left-4 top-4 grid h-10 w-10 place-items-center rounded-full transition-colors"
                 style={{
-                  background: "rgba(255,255,255,0.1)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  color: "rgba(255,255,255,0.85)",
+                  background: "var(--own-profile-cover-control-bg)",
+                  border: "1px solid var(--own-profile-cover-control-border)",
+                  color: "var(--own-profile-cover-control-ink)",
+                  backdropFilter: "blur(8px)",
+                  WebkitBackdropFilter: "blur(8px)",
                 }}
               >
                 <ChevronLeft size={18} />
@@ -331,17 +344,19 @@ export default function ProfilePage() {
         {/* ── DESKTOP: full-width cover + two-column body ────────── */}
         <div className="hidden lg:block">
           <div className="relative">
-            <ProfileCover onEdit={() => setEditOpen(true)} />
+            <ProfileCover onEdit={() => setEditOpen(true)} appearance="own" />
             {canGoBack && (
               <button
                 type="button"
                 onClick={() => router.back()}
                 aria-label="Go back"
-                className="absolute left-4 top-4 grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-white/15"
+                className="own-profile-back absolute left-4 top-4 grid h-10 w-10 place-items-center rounded-full transition-colors"
                 style={{
-                  background: "rgba(255,255,255,0.1)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  color: "rgba(255,255,255,0.85)",
+                  background: "var(--own-profile-cover-control-bg)",
+                  border: "1px solid var(--own-profile-cover-control-border)",
+                  color: "var(--own-profile-cover-control-ink)",
+                  backdropFilter: "blur(8px)",
+                  WebkitBackdropFilter: "blur(8px)",
                 }}
               >
                 <ChevronLeft size={18} />

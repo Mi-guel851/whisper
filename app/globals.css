@@ -13174,3 +13174,326 @@ main.inbox-page.theme-bg-gradient {
     --feed-gutter: 1.5rem;
   }
 }
+
+
+/* ========================================================================
+   Owner profile refresh — local to /profile; navigation and other profile
+   surfaces keep their existing presentation and behavior.
+   ====================================================================== */
+.own-profile-page {
+  --own-profile-brand-gradient: linear-gradient(118deg, #7046e5 0%, #7850e9 52%, #8d5cf1 100%);
+  --own-profile-cover-bg:
+    radial-gradient(ellipse at 50% 112%, rgba(126, 82, 235, 0.34), transparent 49%),
+    radial-gradient(ellipse at 88% 4%, rgba(73, 105, 211, 0.16), transparent 34%),
+    linear-gradient(118deg, #080a18 0%, #100e2c 55%, #0a0d1c 100%);
+  --own-profile-cover-glow: rgba(139, 92, 246, 0.28);
+  --own-profile-cover-glow-secondary: rgba(93, 116, 228, 0.18);
+  --own-profile-cover-control-bg: rgba(11, 12, 29, 0.38);
+  --own-profile-cover-control-border: rgba(255, 255, 255, 0.2);
+  --own-profile-cover-control-ink: rgba(255, 255, 255, 0.94);
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background:
+    radial-gradient(70rem 34rem at 50% -12rem, color-mix(in srgb, var(--theme-accent-purple) 15%, transparent), transparent 68%),
+    radial-gradient(44rem 30rem at 100% 42%, rgba(61, 76, 178, 0.055), transparent 72%),
+    var(--theme-bg);
+}
+
+:root[data-theme="light"] .own-profile-page {
+  --own-profile-cover-bg:
+    radial-gradient(ellipse at 50% 112%, rgba(137, 105, 236, 0.18), transparent 50%),
+    radial-gradient(ellipse at 88% 4%, rgba(85, 123, 224, 0.12), transparent 35%),
+    linear-gradient(118deg, #f8f8ff 0%, #eeebff 54%, #f5f7ff 100%);
+  --own-profile-cover-glow: rgba(133, 98, 226, 0.17);
+  --own-profile-cover-glow-secondary: rgba(76, 126, 218, 0.12);
+  --own-profile-cover-control-bg: rgba(255, 255, 255, 0.76);
+  --own-profile-cover-control-border: rgba(76, 53, 151, 0.16);
+  --own-profile-cover-control-ink: #39266f;
+  background:
+    radial-gradient(68rem 34rem at 50% -12rem, rgba(133, 105, 226, 0.12), transparent 70%),
+    radial-gradient(40rem 28rem at 100% 40%, rgba(96, 131, 219, 0.065), transparent 72%),
+    var(--theme-bg);
+}
+
+.own-profile-page .own-profile-cover {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
+}
+
+.own-profile-page .own-profile-cover-edit,
+.own-profile-page .own-profile-back {
+  box-shadow: 0 4px 14px rgba(14, 12, 45, 0.12), inset 0 1px 0 color-mix(in srgb, var(--theme-text) 12%, transparent);
+}
+
+.own-profile-page .own-profile-cover-edit:hover,
+.own-profile-page .own-profile-back:hover {
+  filter: brightness(1.04);
+}
+
+.own-profile-page .own-profile-avatar {
+  --profile-avatar-accent: var(--own-profile-brand-gradient);
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--theme-accent-purple) 22%, transparent));
+}
+
+.own-profile-page .own-profile-avatar::before {
+  position: absolute;
+  z-index: -1;
+  inset: -7px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 210deg,
+    color-mix(in srgb, var(--theme-accent-purple) 74%, transparent),
+    color-mix(in srgb, #9c8bff 28%, transparent),
+    color-mix(in srgb, var(--theme-accent-purple) 72%, transparent)
+  );
+  content: "";
+  filter: blur(8px);
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.own-profile-page .own-profile-avatar .profile-avatar-ring {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--theme-accent-purple) 46%, var(--theme-glass-border)),
+    0 0 20px color-mix(in srgb, var(--theme-accent-purple) 22%, transparent);
+}
+
+.own-profile-page .own-profile-identity {
+  margin-top: 15px;
+}
+
+.own-profile-page .own-profile-identity > p:first-of-type {
+  margin-top: 5px;
+  letter-spacing: 0.01em;
+}
+
+.own-profile-page .own-profile-coins {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 106px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  margin-top: 18px;
+  overflow: hidden;
+  padding: 13px 12px 13px 14px;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 22%, var(--theme-glass-border));
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 87% 53%, color-mix(in srgb, var(--theme-accent-purple) 14%, transparent), transparent 43%),
+    var(--theme-glass-strong);
+  box-shadow:
+    var(--elev-2),
+    inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 68%, transparent);
+}
+
+.own-profile-page .own-profile-coins::before {
+  position: absolute;
+  z-index: -1;
+  top: -48px;
+  right: -32px;
+  width: 148px;
+  height: 148px;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 12%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--theme-accent-purple) 11%, transparent), transparent 68%);
+  content: "";
+  pointer-events: none;
+}
+
+.own-profile-coins-copy {
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.own-profile-coins-gem {
+  display: grid;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 22%, var(--theme-glass-border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-accent-purple) 14%, var(--theme-glass-film));
+  color: var(--theme-accent-purple);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 45%, transparent);
+}
+
+.own-profile-coins-detail { min-width: 0; }
+
+.own-profile-coins-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.own-profile-coins-number {
+  color: var(--theme-text);
+  font-size: clamp(1.15rem, 5vw, 1.45rem);
+  font-weight: 760;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.own-profile-coins-label {
+  color: var(--theme-text-muted);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.own-profile-coins-cta {
+  display: inline-flex;
+  min-height: 31px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 9px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-glass-film));
+  color: var(--theme-accent-purple);
+  font-size: 0.73rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  transition:
+    background var(--dur-fast) var(--ease-out-quint),
+    border-color var(--dur-fast) var(--ease-out-quint),
+    transform var(--dur-fast) var(--ease-out-quint);
+}
+
+.own-profile-coins-cta:hover {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 48%, transparent);
+  background: color-mix(in srgb, var(--theme-accent-purple) 23%, var(--theme-glass-film));
+}
+
+.own-profile-coins-cta:active { transform: scale(0.97); }
+
+.own-profile-coins-art {
+  z-index: 1;
+  display: block;
+  flex: 0 1 104px;
+  width: 104px;
+  min-width: 78px;
+  height: 82px;
+  overflow: visible;
+  filter: drop-shadow(0 7px 10px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent));
+}
+
+.own-profile-page .own-profile-stats a:focus-visible,
+.own-profile-page .own-profile-coins-cta:focus-visible,
+.own-profile-page .own-profile-icon-action:focus-visible,
+.own-profile-page .own-profile-analytics:focus-visible,
+.own-profile-page .own-profile-back:focus-visible,
+.own-profile-page .own-profile-cover-edit:focus-visible,
+.own-profile-page .own-profile-link-row button:focus-visible,
+.own-profile-page .own-profile-tabs button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--theme-accent-purple) 74%, white);
+  outline-offset: 2px;
+}
+
+.own-profile-page .own-profile-verified-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--theme-accent-purple) 24%, transparent);
+}
+
+.own-profile-page .own-profile-verified .profile-verified-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.35;
+}
+
+.own-profile-page .own-profile-verified-renew {
+  margin-left: 0;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--theme-warning) 23%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-warning) 10%, var(--theme-glass-film));
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.own-profile-page .own-profile-actions { align-items: stretch; }
+
+.own-profile-page .own-profile-analytics {
+  min-height: 48px;
+  letter-spacing: -0.01em;
+}
+
+.own-profile-page .own-profile-icon-action {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+}
+
+.own-profile-page .own-profile-icon-action:hover {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 34%, var(--theme-glass-border)) !important;
+}
+
+.own-profile-page .own-profile-link-row {
+  min-height: 58px;
+}
+
+.own-profile-page .own-profile-link-row > span:nth-child(2) {
+  letter-spacing: -0.01em;
+}
+
+.own-profile-page .own-profile-tabs button {
+  min-width: 0;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-out-quint),
+    border-color var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-fast) var(--ease-out-quint),
+    color var(--dur-fast) var(--ease-out-quint);
+}
+
+.own-profile-page .own-profile-tabs button:not([aria-selected="true"]):hover {
+  background: color-mix(in srgb, var(--theme-accent-purple) 7%, transparent) !important;
+}
+
+.own-profile-page .own-profile-empty-state {
+  min-height: 230px;
+  justify-content: center;
+  gap: 5px;
+}
+
+.own-profile-empty-art {
+  display: block;
+  width: 138px;
+  height: 96px;
+  margin: -4px 0 4px;
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent));
+}
+
+@media (max-width: 359px) {
+  .own-profile-page .own-profile-coins { padding-inline: 10px; gap: 2px; }
+  .own-profile-coins-copy { gap: 7px; }
+  .own-profile-coins-gem { width: 38px; height: 38px; }
+  .own-profile-coins-art { flex-basis: 80px; width: 80px; min-width: 70px; height: 72px; }
+  .own-profile-coins-cta { padding-inline: 9px; }
+  .own-profile-page .own-profile-tabs button { font-size: 0.75rem; }
+}
+
+@media (min-width: 64rem) {
+  .own-profile-page .profile-desktop-shell { max-width: 76rem; }
+}
