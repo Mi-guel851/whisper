@@ -66,7 +66,6 @@ export default function Login() {
         vibrate("warning");
       } else {
         vibrate("success");
-        showToast("Welcome back! 👋", { variant: "success" });
       }
     } catch (cause) {
       showToast(safeErrorMessage(cause, "Something went wrong."), { variant: "error" });

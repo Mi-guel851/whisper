@@ -42,11 +42,16 @@ ok(
   /import "@\/components\/webapp\/whisper-webapp\.css";/.test(page)
 );
 
-console.log("\nall five tabs exist and switch with state, not reloads");
+console.log("\nall four tabs exist and switch with state, not reloads");
 
-for (const label of ["Home", "Discover", "Inbox", "Whispers", "Coins"]) {
+for (const label of ["Home", "Discover", "Inbox", "Whispers"]) {
   ok(`the ${label} tab is in the tab bar`, new RegExp(`label: "${label}"`).test(app));
 }
+/* Coins left the bar (§4): the panel stays, but the nav has no slot for it —
+   it opens from the profile's coin strip. */
+ok("Coins is no longer a tab in the bar", !/label: "Coins"/.test(app));
+ok("the coins panel still exists and is reached from the profile strip",
+  /activeTab === "coins"/.test(app) && /onClick=\{\(\) => switchTab\("coins"\)\}/.test(app));
 ok("tabs are real tabs with selected state", /role="tablist"/.test(app) && /aria-selected=/.test(app));
 ok(
   "switching tabs is a state change — no links, no reloads",

@@ -51,8 +51,9 @@ const ITEMS: {
   iconOn: keyof typeof Ionicons.glyphMap;
   iconOff: keyof typeof Ionicons.glyphMap;
   ghostWhenIdle?: boolean;
-  /** Coins is a root modal rather than a nested tab route, but it still owns
-      the sixth slot in the native dock, matching the reference navigation. */
+  /** An item may route into the root stack instead of a tab (the mechanism
+      Coins used before it moved into the Profile header). No item uses it
+      today; the dock is the five reference tabs. */
   rootDestination?: string;
   /** The Whispers tab keeps the web dock's persistent activity dot. */
   persistentDot?: boolean;
@@ -62,7 +63,6 @@ const ITEMS: {
   { name: "dms", label: "Inbox", iconOn: "chatbubble-ellipses", iconOff: "chatbubble-ellipses-outline" },
   { name: "notifications", label: "Whispers", iconOn: "notifications", iconOff: "notifications-outline", ghostWhenIdle: true, persistentDot: true },
   { name: "profile", label: "Profile", iconOn: "person", iconOff: "person-outline" },
-  { name: "coins", label: "Coins", iconOn: "diamond", iconOff: "diamond-outline", rootDestination: ROUTES.COINS },
 ];
 
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {

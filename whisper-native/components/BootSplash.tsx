@@ -15,6 +15,7 @@ import * as SplashScreen from "expo-splash-screen";
 
 import { containArtwork, imageRegion, SPLASH_ART, SPLASH_DASH, SPLASH_MAX_PROGRESS_MS } from "@/lib/splashLayout";
 import { MIN_SPLASH_MS, launchStartedAt } from "@/lib/startup";
+import { isThemeHydrated, subscribeThemeHydrated } from "@/lib/ThemeProvider";
 
 const DASH_GRADIENT = ["#51A9EF", "#7168F0", "#924CE9", "#A440D5"] as const;
 
@@ -97,6 +98,22 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
   const progress = useSharedValue(0);
   const bloom = useSharedValue(0);
 
+  /* THE THEME GATE.
+   * The reveal may not paint a theme the user did not choose: the storage
+   * read that decides dark-vs-light has to land first. It lands in a couple
+   * of milliseconds in practice, but a hung read must not hang the launch —
+   * after 1.2s the gate fails open, comfortably inside the 1.4s floor. */
+  const [themeSettled, setThemeSettled] = useState(isThemeHydrated);
+  useEffect(() => {
+    if (themeSettled) return undefined;
+    const unsubscribe = subscribeThemeHydrated(() => setThemeSettled(true));
+    const failOpen = setTimeout(() => setThemeSettled(true), 1_200);
+    return () => {
+      unsubscribe();
+      clearTimeout(failOpen);
+    };
+  }, [themeSettled]);
+
   /* The user-approved splash art is a full portrait composition, not a logo on
      a plain field. Keep the entire 878×1920 artwork visible on every screen and
      derive the loader line from that contained frame, so the wordmark, line and
@@ -144,6 +161,7 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
      not a fixed delay stacked on top of startup work. */
   useEffect(() => {
     if (!landed && !artFailed) return;
+    if (!themeSettled) return;
     const remaining = Math.max(0, MIN_SPLASH_MS - (Date.now() - launchStartedAt()));
     const timer = setTimeout(() => {
       if (completed.current) return;
@@ -151,7 +169,7 @@ export function BootSplash({ onComplete, onVisible, silent = false }: BootSplash
       onComplete?.();
     }, remaining);
     return () => clearTimeout(timer);
-  }, [artFailed, landed, onComplete]);
+  }, [artFailed, landed, onComplete, themeSettled]);
 
   /* A watchdog in case the artwork never fires onLoad *or* onError on some
      decoder (a known Android failure mode with unusual WebP colour profiles).

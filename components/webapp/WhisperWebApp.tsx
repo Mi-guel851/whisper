@@ -3,8 +3,8 @@
 /* ==========================================================================
    WHISPER ANONYMOUS — WEB APP
    --------------------------------------------------------------------------
-   Self-contained in-page 5-tab experience (Home | Discover | Inbox |
-   Whispers | Coins) rendered in the content area below the site's existing
+   Self-contained in-page 4-tab experience (Home | Discover | Inbox |
+   Whispers) rendered in the content area below the site's existing
    top navbar. The navbar itself is imported untouched — everything this file
    owns lives under `.wwa`, switches panels with local state (no reloads),
    and draws every icon/avatar with inline SVG + CSS (no external assets).
@@ -23,7 +23,6 @@ const TABS: { id: TabId; label: string; icon: string; dot?: boolean }[] = [
   { id: "discover", label: "Discover", icon: "compass" },
   { id: "inbox", label: "Inbox", icon: "inbox" },
   { id: "whispers", label: "Whispers", icon: "ghost", dot: true },
-  { id: "coins", label: "Coins", icon: "coin" },
 ];
 
 const FEED_FILTERS: { id: FeedFilter; label: string }[] = [

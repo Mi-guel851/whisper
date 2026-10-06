@@ -45,6 +45,7 @@ export const metadata: Metadata = {
    what lets the shell paint into the iOS safe areas, and the scale locks are what
    stop Android zooming the page when the chat input takes focus. */
 export const viewport: Viewport = {
+  themeColor: "#000000",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -79,7 +80,20 @@ export default function RootLayout({
         <Script id="theme-init" strategy="beforeInteractive">{`
           try {
             var stored = localStorage.getItem("whisper-theme");
-            var pref = (stored === "light" || stored === "dark" || stored === "system") ? stored : "dark";
+            /* Logged-out is ALWAYS dark (§2): a stored "light" belongs to an
+               account, so it waits for the session rather than painting the
+               auth screens. The Supabase web client persists its session
+               under an sb-*-auth-token key - checking that key here is the
+               only session signal available before first paint. */
+            var signedIn = false;
+            for (var i = 0; i < localStorage.length; i++) {
+              var k = localStorage.key(i);
+              if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") !== -1 && localStorage.getItem(k)) {
+                signedIn = true;
+                break;
+              }
+            }
+            var pref = signedIn && (stored === "light" || stored === "dark" || stored === "system") ? stored : "dark";
             var resolved = pref === "system"
               ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
               : pref;
