@@ -1,11 +1,13 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { Image as ExpoImage } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -350,6 +352,18 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     setPosts(next);
     if (fresh.length === 0) return;
     seed(fresh, userId ?? "");
+    /* Warm expo-image's cache for the first screen of photos. Cards read the
+       same cache, so a photo whisper paints immediately instead of decoding
+       while the user is mid-scroll. Fire-and-forget: a prefetch failure just
+       means the card loads the URL itself. */
+    if (reset) {
+      const warm = fresh
+        .slice(0, 8)
+        .flatMap((p) => [p.image_preview, ...(p.additional_image_previews ?? [])])
+        .filter((u): u is string => typeof u === "string" && u.startsWith("http"))
+        .slice(0, 12);
+      if (warm.length) void ExpoImage.prefetch(warm).catch(() => {});
+    }
     void markReposts(fresh);
     void (async () => {
       const refs = await fetchQuoteRefs(fresh.map((p) => p.id));
@@ -1003,6 +1017,17 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         ref={listRef}
         data={posts}
         keyExtractor={(item) => item.id}
+        /* Recycling budget for low-end Android: a slightly smaller render
+           batch avoids one long JS frame when the feed lands, and a tighter
+           window keeps memory down while scrolling back. removeClippedSubviews
+           stays off — cards carry absolutely-positioned badges and the NSFW
+           cover, which Android clips unpredictably. (getItemType /
+           estimatedItemSize are FlashList-only in RN 0.79 — do not add them
+           back to a stock FlatList, where they would be silently ignored.) */
+        initialNumToRender={8}
+        maxToRenderPerBatch={Platform.OS === "android" ? 6 : 10}
+        updateCellsBatchingPeriod={40}
+        windowSize={9}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
         onScrollToIndexFailed={({ index, averageItemLength }) => {

@@ -196,7 +196,7 @@ export default function LoginPage() {
 
     setLoading(false);
 
-    showToast(mustChange ? "Set a new password to continue." : "Welcome back! 👋");
+    if (mustChange) showToast("Set a new password to continue.");
     await registerFcmToken();
     router.push(mustChange ? "/change-password" : "/dashboard");
   }

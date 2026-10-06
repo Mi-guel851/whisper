@@ -3764,6 +3764,94 @@ html.viewport-locked body {
 .auth-aurora .aurora-3 { top: 42%; left: 50%; height: 26rem; width: 26rem; transform: translate(-50%, -50%); background: rgba(236, 72, 153, 0.16); }
 .auth-aurora .aurora-4 { top: 30%; right: 4%; height: 18rem; width: 18rem; background: rgba(99, 75, 255, 0.28); }
 
+/* ============================================================
+   THE AUTH WORD DRIFT (§3) — the web half of the wall the
+   native app paints with Reanimated. Rows alternate direction
+   and only `transform` animates, so the whole effect lives on
+   the compositor: `will-change: transform`, duplicated runs,
+   a −50% shift per loop, linear, infinite. No JS per frame.
+   ============================================================ */
+.auth-words {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.auth-words-row {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  overflow: hidden;
+  /* Low opacity in the brand's own lane: the text colour rides the theme's
+     ink token so the wall exists in light too, and the fade below keeps the
+     card's contrast exactly where the spec demands (AA). */
+  opacity: 0.13;
+}
+
+:root[data-theme="light"] .auth-words-row { opacity: 0.09; }
+
+.auth-words-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.auth-words-track.is-leftward { animation-name: auth-words-leftward; }
+.auth-words-track.is-rightward { animation-name: auth-words-rightward; }
+
+.auth-words-run {
+  flex-shrink: 0;
+  white-space: pre;
+  color: var(--theme-text);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.6px;
+  line-height: 1.25;
+}
+
+@keyframes auth-words-leftward {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+@keyframes auth-words-rightward {
+  from { transform: translateX(-50%); }
+  to   { transform: translateX(0); }
+}
+
+/* Soft dark gradient above the wall so the form never competes with it, and
+   a horizontal falloff so the rows fade instead of ending at the edge. */
+.auth-words-fade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0) 82%, rgba(0, 0, 0, 0.42)),
+    radial-gradient(120% 90% at 50% 42%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.30) 62%, rgba(0, 0, 0, 0.52) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.06) 40%, rgba(0, 0, 0, 0.34));
+}
+
+:root[data-theme="light"] .auth-words-fade {
+  background:
+    linear-gradient(90deg, rgba(242, 244, 251, 0.6), rgba(242, 244, 251, 0) 18%, rgba(242, 244, 251, 0) 82%, rgba(242, 244, 251, 0.6)),
+    linear-gradient(180deg, rgba(242, 244, 251, 0.3), rgba(242, 244, 251, 0.1) 40%, rgba(242, 244, 251, 0.4));
+}
+
+/* Reduced motion: the rows stay (identity), the loop stops (comfort). */
+@media (prefers-reduced-motion: reduce) {
+  .auth-words-track { animation-play-state: paused; }
+}
+
+/* The profile coin chip's single accent, both themes: a purple that clears
+   AA small-text contrast on the dark elevated surface AND on white cards. */
+.wallet-chip-icon { color: #a78bfa; }
+.wallet-chip-cta { background: rgba(139, 92, 246, 0.16); color: #a78bfa; }
+:root[data-theme="light"] .wallet-chip-icon { color: #6d3fe0; }
+:root[data-theme="light"] .wallet-chip-cta { background: rgba(109, 63, 224, 0.10); color: #5a2ecf; }
+
 .auth-card {
   position: relative;
   z-index: 10;
@@ -13084,5 +13172,134 @@ main.inbox-page.theme-bg-gradient {
 
   .inbox-skeleton-list .skeleton::after {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   DESKTOP ELONGATION — 2026-10-06
+   --------------------------------------------------------------------------
+   Three surfaces still pinned themselves to a phone column at every viewport
+   width, so a laptop saw a small dark strip floating in a large void: the
+   wallet (/premium, see coins.css), the inbox workspace (a rounded card with
+   a read-only preview — you could read a reply but not answer it), and the
+   saved-posts column. The feed already solves this with `--feed-column-max`;
+   these follow the same idea — a min-width query that opens the real columns
+   while phones keep every pixel of the layout they have always had.
+
+   Appended last on purpose: several rules here are deliberate overrides of
+   the inbox's "premium glass card" treatment above, and cascade order is what
+   settles it (same specificity, later block wins).
+   ========================================================================== */
+
+/* ── 1. The inbox becomes the full viewport, WhatsApp-style ─────────────
+   Edge-to-edge split: the rail on the left, the selected conversation on the
+   right, both scrolling inside their own panes. The workspace no longer
+   reads as a bordered box parked inside the page — the header row above it
+   keeps its gutter, the panes below run to the viewport edges. */
+@media (min-width: 64rem) {
+  .inbox-page .inbox-shell {
+    max-width: none;
+    padding-inline: 0;
+  }
+
+  .inbox-page .inbox-page-heading {
+    padding-inline: clamp(1.1rem, 2.8vw, 2.25rem);
+  }
+
+  .inbox-page .inbox-workspace {
+    border-radius: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    /* A single hairline under the header row replaces the box; the two panes
+       carry their own dividing border between them. */
+    border-top-color: color-mix(in srgb, var(--theme-accent-purple) 14%, var(--theme-border));
+  }
+
+  .inbox-page .inbox-list-pane {
+    background: color-mix(in srgb, var(--theme-glass-film) 40%, var(--theme-card));
+  }
+
+  .inbox-page .inbox-preview-slot {
+    min-width: 0;
+  }
+}
+
+/* ── 2. The inbox composer — the answer half of the two-pane chat ────────
+   The desktop pane used to end in an "Open full conversation" button. This
+   is the field that replaces it: same contract as the chat page's composer
+   (Enter sends, Shift+Enter breaks a line, auto-grow, a gradient send
+   circle), styled from the chat tokens so both themes own it. */
+.inbox-composer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid var(--hairline);
+  background: var(--theme-card);
+}
+
+.inbox-composer > p[role="alert"] {
+  flex: 1 0 100%;
+  order: -1;
+  padding-bottom: 0.35rem;
+}
+
+.inbox-composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.6rem;
+  max-height: 7rem;
+  resize: none;
+  padding: 0.62rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-glass-border));
+  border-radius: 1.3rem;
+  background: color-mix(in srgb, var(--theme-text) 4%, var(--theme-card));
+  color: var(--theme-text);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  outline: none;
+  transition:
+    border-color var(--dur-fast) var(--ease-out-quint),
+    box-shadow var(--dur-fast) var(--ease-out-quint);
+}
+
+.inbox-composer-input::placeholder {
+  color: var(--theme-text-muted);
+}
+
+.inbox-composer-input:focus {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 55%, var(--theme-glass-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent-purple) 14%, transparent);
+}
+
+.inbox-composer-send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 0;
+  border-radius: 50%;
+  color: var(--theme-accent-contrast);
+  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple));
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent);
+  transition:
+    transform var(--dur-fast) var(--ease-out-quint),
+    opacity var(--dur-fast) var(--ease-out-quint);
+}
+
+.inbox-composer-send:not(:disabled):active { transform: scale(0.92); }
+.inbox-composer-send:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+
+/* ── 3. Saved posts follows the feed's wide column ────────────────────────
+   The bookmarks screen keeps the feed's row shape; it only borrows the
+   desktop width. On phones nothing changes. */
+@media (min-width: 64rem) {
+  .saved-shell {
+    max-width: 56rem;
+    --feed-gutter: 1.5rem;
   }
 }

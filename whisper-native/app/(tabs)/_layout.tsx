@@ -2,10 +2,11 @@ import { router, withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import { BlurView } from "expo-blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
 import { useBadges } from "@/lib/badges";
@@ -50,8 +51,9 @@ const ITEMS: {
   iconOn: keyof typeof Ionicons.glyphMap;
   iconOff: keyof typeof Ionicons.glyphMap;
   ghostWhenIdle?: boolean;
-  /** Coins is a root modal rather than a nested tab route, but it still owns
-      the sixth slot in the native dock, matching the reference navigation. */
+  /** An item may route into the root stack instead of a tab (the mechanism
+      Coins used before it moved into the Profile header). No item uses it
+      today; the dock is the five reference tabs. */
   rootDestination?: string;
   /** The Whispers tab keeps the web dock's persistent activity dot. */
   persistentDot?: boolean;
@@ -61,25 +63,35 @@ const ITEMS: {
   { name: "dms", label: "Inbox", iconOn: "chatbubble-ellipses", iconOff: "chatbubble-ellipses-outline" },
   { name: "notifications", label: "Whispers", iconOn: "notifications", iconOff: "notifications-outline", ghostWhenIdle: true, persistentDot: true },
   { name: "profile", label: "Profile", iconOn: "person", iconOff: "person-outline" },
-  { name: "coins", label: "Coins", iconOn: "diamond", iconOff: "diamond-outline", rootDestination: ROUTES.COINS },
 ];
 
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const badges = useBadges();
-  /* The navigation dock is fully opaque: changing tabs never lets content
-     bleed through the system-safe area or the bar itself.
+  /* THE GLASS DOCK — and the one platform split it has to respect.
    *
-   * THE COLOUR IS THE THEME'S, NOT A HARDCODED DARK.
-     The dock used to be one fixed near-black slab, so a light-theme app kept a
-     black bar under a white screen. `surfaceSolid` is the palette's opaque
-     chrome surface — `#13131A` in dark, `#FFFFFF` in light — and the active
-     label, badges and hairlines around it already read theme tokens, so the
-     whole dock now moves with the theme in one step. */
+   * iOS gets a real backdrop blur: `UIVisualEffectView` samples across windows
+   * cheaply and correctly, so scrolled content reads *through* the dock as
+   * frosted material. Android deliberately does not: expo-blur's only
+   * full-window backend (Dimezis) is the documented cause of the
+   * screen-wide pale wash, text halos and black popup rectangles this app
+   * already fought through `lib/blur.ts` — the blur policy there is "none"
+   * app-wide for that reason. So Android keeps the spec's own escape hatch,
+   * the semi-opaque theme tint, which is the same material the popups use.
+   *
+   * Either way the colour is the THEME'S, never a fixed dark: `surfaceSolid`
+   * and the tinted film move together with the palette, and the hairline
+   * above the bar is 8% light-ink in dark and 8% dark-ink in light. */
+  const glassy = Platform.OS === "ios";
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground = COLORS.surfaceSolid;
+  const barBackground = glassy
+    ? tint === "dark"
+      ? "rgba(11,9,23,0.80)"
+      : "rgba(255,255,255,0.86)"
+    : COLORS.surfaceSolid;
+
 
   const countFor = (name: string) => {
     if (name === "dms") return badges.unreadMessages;
@@ -90,6 +102,12 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
+        {/* iOS: the real blur, painted behind the row of tabs; the translucent
+            `barBackground` above is the tint the effect dims. Android renders
+            the same tint without a BlurView — see the policy note up top. */}
+        {glassy ? (
+          <BlurView intensity={68} tint={tint} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        ) : null}
 
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);
@@ -221,11 +239,14 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-around",
-      borderTopWidth: 1,
-      borderTopColor: "rgba(255,255,255,0.06)",
-      /* The bar is a flat, opaque chrome surface. Android's stack property is
-         left at its default — declaring it explicitly only ever tripped the
-         opaque-control audit. */
+      /* The hairline the glass sits behind: 8% light-on-dark in dark, 8%
+         ink-on-white in light — a white 8% line on a white dock is
+         invisible, which is half of why a themed bar used to read as flat. */
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.08)" : "rgba(22,23,44,0.08)",
+      /* The tint film + (iOS) the blur live inside this clipped frame;
+         Android's stack property is left at its default — declaring it
+         explicitly only ever tripped the opaque-control audit. */
       overflow: "hidden",
     },
     tab: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },

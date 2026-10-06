@@ -2082,6 +2082,12 @@ export default function ConversationScreen() {
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           initialNumToRender={30}
+          /* NOTE (2026-10): per-kind recycling buckets (getItemType) and a
+             fixed estimatedItemSize are FlashList-only knobs in RN 0.79 —
+             VirtualizedList dropped them — so list cell recycling stays with
+             the platform. The perf levers that DO apply are already here:
+             stable keys, the memoized TranscriptRow with its props
+             comparator, and a fixed initialNumToRender. */
           onScroll={onListScroll}
           scrollEventThrottle={32}
           /* Stop re-applying the opening position the moment the reader

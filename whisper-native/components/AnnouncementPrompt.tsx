@@ -10,7 +10,7 @@ import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { usePopupFade } from "@/lib/popupAnim";
 import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
 
 /**
@@ -24,14 +24,21 @@ import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
  * button or a backdrop tap, like every other popup, over the global scrim.
  */
 
+/**
+ * Per-kind presentation. The accent is stored as a THEME TOKEN KEY, not a
+ * colour: a module-scope `COLORS.info` is read once at import — before the
+ * palette has been applied — and freezes the dark values into the light theme
+ * (the 2026-10-06 white-theme bug: cyan icons on a white card). Resolving
+ * `COLORS[meta.colorKey]` inside render picks up whichever palette is live.
+ */
 const KIND_META: Record<
   Announcement["kind"],
-  { icon: keyof typeof Ionicons.glyphMap; label: string; color: string }
+  { icon: keyof typeof Ionicons.glyphMap; label: string; colorKey: keyof ThemeColors }
 > = {
-  info: { icon: "information-circle", label: "Whisper update", color: COLORS.info },
-  cta: { icon: "megaphone", label: "New on Whisper", color: COLORS.violet },
-  poll: { icon: "bar-chart", label: "Your vote", color: COLORS.cyan },
-  maintenance: { icon: "construct", label: "Scheduled maintenance", color: COLORS.warning },
+  info: { icon: "information-circle", label: "Whisper update", colorKey: "info" },
+  cta: { icon: "megaphone", label: "New on Whisper", colorKey: "violet" },
+  poll: { icon: "bar-chart", label: "Your vote", colorKey: "cyan" },
+  maintenance: { icon: "construct", label: "Scheduled maintenance", colorKey: "warning" },
 };
 
 export default function AnnouncementPrompt() {
@@ -56,8 +63,10 @@ export default function AnnouncementPrompt() {
   if (!mounted || !shown) return null;
 
   const meta = KIND_META[shown.kind] ?? KIND_META.info;
+  const metaColor = COLORS[meta.colorKey];
   const voted = shown.my_vote !== null && shown.my_vote !== undefined;
   const total = Math.max(shown.total_votes ?? 0, 0);
+  const hasCta = shown.kind === "cta" && !!shown.cta_label;
 
   const handleCta = () => {
     const href = shown.cta_href;
@@ -92,10 +101,10 @@ export default function AnnouncementPrompt() {
             style={styles.glass}
           />
           <View style={styles.accentHead}>
-            <View style={[styles.accentMark, { backgroundColor: `${meta.color}22` }]}>
-              <Ionicons name={meta.icon} size={20} color={meta.color} />
+            <View style={[styles.accentMark, { backgroundColor: `${metaColor}1f` }]}>
+              <Ionicons name={meta.icon} size={18} color={metaColor} />
             </View>
-            <Text style={[styles.accentLabel, { color: meta.color }]}>{meta.label}</Text>
+            <Text style={[styles.accentLabel, { color: metaColor }]}>{meta.label}</Text>
           </View>
 
           <Text style={styles.title}>{shown.title}</Text>
@@ -122,17 +131,19 @@ export default function AnnouncementPrompt() {
                   >
                     {voted ? (
                       <View style={styles.pollBarTrack}>
-                        <View style={[styles.pollBar, { width: `${Math.round(share * 100)}%`, backgroundColor: mine ? COLORS.violet : FILLS[3] }]} />
+                        <View style={[styles.pollBar, { width: `${Math.round(share * 100)}%`, backgroundColor: mine ? metaColor : FILLS[3] }]} />
                         <View style={styles.pollRowInner}>
                           <Ionicons
                             name={mine ? "checkmark-circle" : "ellipse-outline"}
                             size={15}
-                            color={mine ? COLORS.violet : COLORS.subtle}
+                            color={mine ? metaColor : COLORS.subtle}
                           />
                           <Text style={[styles.pollText, mine && { color: COLORS.text, fontWeight: "800" }]} numberOfLines={1}>
                             {option}
                           </Text>
-                          <Text style={styles.pollCount}>{total > 0 ? `${Math.round(share * 100)}%` : "—"}</Text>
+                          <Text style={[styles.pollCount, mine && { color: metaColor }]}>
+                            {total > 0 ? `${Math.round(share * 100)}%` : "—"}
+                          </Text>
                         </View>
                       </View>
                     ) : (
@@ -141,6 +152,7 @@ export default function AnnouncementPrompt() {
                         <Text style={styles.pollText} numberOfLines={1}>
                           {option}
                         </Text>
+                        <Text style={[styles.pollCount, { opacity: 0 }]}>100%</Text>
                       </View>
                     )}
                   </Pressable>
@@ -158,8 +170,14 @@ export default function AnnouncementPrompt() {
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <View style={styles.actions}>
-            {shown.kind === "cta" && shown.cta_label ? (
+          {/* Actions stack instead of splitting the row: the old layout was a
+              half-width gradient CTA fighting a right-aligned "Got it" pill,
+              with an invisible spacer when there was no CTA — the scattered
+              bottom edge the 2026-10-06 note complained about. A CTA gets the
+              full width, with the acknowledgement as a quiet text button
+              underneath; a plain announcement gets one full-width "Got it". */}
+          {hasCta ? (
+            <View style={styles.actions}>
               <Pressable
                 onPress={() => {
                   vibrate("tap");
@@ -167,15 +185,26 @@ export default function AnnouncementPrompt() {
                 }}
                 style={({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }]}
                 accessibilityRole="button"
-                accessibilityLabel={shown.cta_label}
+                accessibilityLabel={shown.cta_label ?? "Open"}
               >
                 <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                 <Text style={styles.ctaText}>{shown.cta_label}</Text>
                 <Ionicons name="arrow-forward" size={15} color={COLORS.contrast} />
               </Pressable>
-            ) : (
-              <View style={styles.ctaSpacer} />
-            )}
+              <Pressable
+                onPress={() => {
+                  vibrate("tap");
+                  dismiss(shown.id);
+                }}
+                hitSlop={8}
+                style={({ pressed }) => [styles.dismissRow, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss announcement"
+              >
+                <Text style={styles.dismissLabel}>Maybe later</Text>
+              </Pressable>
+            </View>
+          ) : (
             <Pressable
               onPress={() => {
                 vibrate("tap");
@@ -187,7 +216,7 @@ export default function AnnouncementPrompt() {
             >
               <Text style={styles.dismissText}>Got it</Text>
             </Pressable>
-          </View>
+          )}
         </Animated.View>
       </View>
     </Modal>
@@ -215,8 +244,8 @@ const makeStyles = () =>
       /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
          is simply see-through. */
       backgroundColor: COLORS.surfaceSolid,
-      padding: 16,
-      gap: 10,
+      padding: 18,
+      gap: 12,
       overflow: "hidden",
     },
     glass: {
@@ -225,15 +254,15 @@ const makeStyles = () =>
     },
     accentHead: { flexDirection: "row", alignItems: "center", gap: 9 },
     accentMark: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
     },
-    accentLabel: { fontSize: 11.5, fontWeight: "900", textTransform: "uppercase", letterSpacing: 1 },
-    title: { color: COLORS.text, fontSize: 18, fontWeight: "900", lineHeight: 24 },
-    body: { color: COLORS.muted, fontSize: 14, lineHeight: 21 },
+    accentLabel: { fontSize: 11, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.9 },
+    title: { color: COLORS.text, fontSize: 17.5, fontWeight: "900", lineHeight: 23 },
+    body: { color: COLORS.muted, fontSize: 13.5, lineHeight: 20 },
     image: { width: "100%", aspectRatio: 16 / 9, borderRadius: RADIUS.md },
 
     poll: { gap: 8 },
@@ -247,6 +276,7 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
+      minHeight: 42,
       paddingVertical: 10,
       paddingHorizontal: 12,
       borderWidth: 1,
@@ -254,32 +284,38 @@ const makeStyles = () =>
       borderRadius: RADIUS.md,
       backgroundColor: FILLS[1],
     },
-    pollText: { flex: 1, color: COLORS.muted, fontSize: 13.5, fontWeight: "700" },
-    pollCount: { color: COLORS.subtle, fontSize: 12, fontWeight: "800" },
-    pollMeta: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700" },
+    pollText: { flex: 1, color: COLORS.muted, fontSize: 13, fontWeight: "700" },
+    /* Tabular figures so three rows' percentages line up on one edge instead
+       of jittering with the digits — the "scattered fonts" complaint, fixed
+       at the type level. */
+    pollCount: { color: COLORS.subtle, fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"], minWidth: 38, textAlign: "right" },
+    pollMeta: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
 
     error: { color: COLORS.danger, fontSize: 12.5, fontWeight: "700" },
 
-    actions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
+    actions: { gap: 6 },
     cta: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 6,
-      flex: 1,
-      height: 44,
+      width: "100%",
+      height: 46,
       borderRadius: RADIUS.pill,
       overflow: "hidden",
     },
     ctaText: { color: COLORS.contrast, fontSize: 14, fontWeight: "900" },
-    ctaSpacer: { flex: 1 },
     dismiss: {
+      width: "100%",
       height: 44,
-      paddingHorizontal: 20,
       borderRadius: RADIUS.pill,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: FILLS[2],
+      borderWidth: 1,
+      borderColor: COLORS.border,
     },
-    dismissText: { color: COLORS.muted, fontSize: 14, fontWeight: "800" },
+    dismissText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+    dismissRow: { alignSelf: "center", paddingVertical: 7, paddingHorizontal: 10 },
+    dismissLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "700" },
   });

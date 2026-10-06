@@ -470,7 +470,7 @@ export default function NotificationsPage() {
           an activity list at monitor width is a scanning problem, not a
           space-filling one. The shell still spans the viewport (background,
           ambient, dock); the content takes the width it can be read at. */}
-      <div className="mx-auto w-full max-w-3xl p-6">
+      <div className="mx-auto w-full max-w-3xl p-6 lg:max-w-5xl">
         <BackButton />
 
         {selectionMode ? (

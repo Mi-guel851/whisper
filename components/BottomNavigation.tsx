@@ -50,7 +50,6 @@ const ITEMS: NavItem[] = [
   { href: "/inbox", icon: "inbox", label: "Inbox", presenceDot: false, badge: "chats" },
   { href: "/notifications", icon: "whispers", label: "Whispers", presenceDot: false, badge: null, dot: true },
   { href: "/profile", icon: "profile", label: "Profile", presenceDot: false, badge: null },
-  { href: "/premium", icon: "coins", label: "Coins", presenceDot: false, badge: null },
 ];
 
 export default function BottomNavigation() {
@@ -70,7 +69,7 @@ export default function BottomNavigation() {
   return (
     <div className="app-tabbar-wrap pointer-events-none fixed inset-x-0 bottom-0 z-50">
       <nav aria-label="Primary navigation" className="app-tabbar pointer-events-auto">
-        <div className="app-tabbar-row mx-auto grid w-full max-w-3xl grid-cols-6 items-stretch">
+        <div className="app-tabbar-row mx-auto grid w-full max-w-3xl grid-cols-5 items-stretch">
           {ITEMS.map((item) => {
             const badge = item.badge ? counts[item.badge] : 0;
             const active =

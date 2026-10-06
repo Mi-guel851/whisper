@@ -1,19 +1,38 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Check } from "lucide-react";
 import GlassPanel from "@/components/GlassPanel";
 import BottomNavigation from "@/components/BottomNavigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { themeList } from "@/lib/themes";
+import { supabase } from "@/lib/supabase/client";
 
 export default function AppearancePage() {
   const router = useRouter();
   const { themeId, setThemeId } = useTheme();
+  /* The picker only exists for an account: signed out, there is no preference
+     to save and the auth surface is dark by policy (§2). */
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      if (alive) setSignedIn(Boolean(session));
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (alive) setSignedIn(Boolean(session));
+    });
+    return () => {
+      alive = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   return (
     <main className="min-h-screen theme-bg-gradient text-white pb-28">
-      <div className="mx-auto max-w-xl p-6">
+      <div className="mx-auto max-w-xl lg:max-w-3xl p-6">
         <div className="flex items-center gap-3">
           <button
             onClick={() => router.back()}
@@ -28,7 +47,19 @@ export default function AppearancePage() {
           Choose a theme
         </p>
 
-        <div className="space-y-3">
+        {signedIn === false ? (
+          <GlassPanel className="rounded-2xl p-5">
+            <p className="text-sm font-semibold text-white">
+              Whisper stays dark while you&apos;re signed out.
+            </p>
+            <p className="mt-1 text-xs text-gray-400">
+              Sign in to pick Dark, Light, or System — your choice is saved to
+              your account and follows you between devices.
+            </p>
+          </GlassPanel>
+        ) : null}
+
+        <div className={`space-y-3 ${signedIn === false ? "hidden" : ""}`}>
           {themeList.map((t) => {
             const active = t.id === themeId;
             return (

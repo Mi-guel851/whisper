@@ -107,6 +107,11 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
             selected = profileTheme as ThemeId;
             try { localStorage.setItem(STORAGE_KEY, selected); } catch { /* private mode */ }
           }
+        } else {
+          /* Signed out: always dark (§2). A stored preference survives in
+             storage — it belongs to the account — but it does not paint the
+             auth surface, and neither does the system scheme. */
+          selected = "dark";
         }
       } catch {
         /* Offline, or auth is unreachable. The stored preference stands — it is
@@ -125,6 +130,45 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     return () => {
       active = false;
     };
+  }, []);
+
+  /* Sign-in and sign-out change the theme the same way a reload would —
+     sign-in adopts the account's saved preference, sign-out returns to the
+     dark auth surface — so the shell never shows the wrong ground for the
+     length of a navigation. */
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
+      if (event === "SIGNED_IN" && nextSession?.user?.id) {
+        try {
+          const { data } = await supabase
+            .from("profiles")
+            .select("theme_preference")
+            .eq("id", nextSession.user.id)
+            .single();
+          const pref = (data as { theme_preference?: string } | null)?.theme_preference;
+          if (typeof pref === "string" && themes[pref as ThemeId]) {
+            setThemeIdState(pref as ThemeId);
+            setResolvedTheme(resolveTheme(pref as ThemeId));
+            applyTheme(pref as ThemeId);
+            try { localStorage.setItem(STORAGE_KEY, pref); } catch { /* private mode */ }
+          } else {
+            /* A brand-new account follows the choice the person already made
+               locally — they just picked it five seconds ago on the sign-in
+               screen, in the same browser. */
+            const stored = readStoredTheme();
+            setThemeIdState(stored);
+            setResolvedTheme(resolveTheme(stored));
+            applyTheme(stored);
+          }
+        } catch { /* keep the applied theme */ }
+      }
+      if (event === "SIGNED_OUT") {
+        setThemeIdState("dark");
+        setResolvedTheme("dark");
+        applyTheme("dark");
+      }
+    });
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {

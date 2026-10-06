@@ -1,5 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
+import { fetchWallet } from "@/lib/coins";
+import type { Wallet } from "@/lib/types";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { BlurView } from "expo-blur";
@@ -166,6 +168,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      detection, and the link preview under the field. */
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState("");
+  /* The header's wallet chip — the coin balance moved here when Coins left
+     the dock. `null` is "nothing to show yet": the chip renders once a number
+     (cached or live) exists, so it never flashes a zero. */
+  const [wallet, setWallet] = useState<Wallet | null>(null);
   const [username, setUsername] = useState("");
   const [bio, setBio] = useState("");
   const [saving, setSaving] = useState(false);
@@ -367,7 +373,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load])
+      /* The header's wallet chip refreshes with the profile: entering the
+         screen and returning from /coins both land here. fetchWallet is the
+         offline-cached loader, so a dead network still answers from cache. */
+      if (mode === "own" && viewerId) {
+        fetchWallet(viewerId).then(setWallet).catch(() => {});
+      }
+    }, [load, mode, viewerId])
   );
 
   /* Replies: resolve the parent posts' authors so the attribution header can
@@ -924,6 +936,32 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <Text style={styles.handle}>
             @{profile?.username ?? (mode === "own" ? "set-a-username" : "anonymous")}
           </Text>
+        ) : null}
+
+        {/* COINS CHIP — the dock's sixth slot, moved here when the navbar
+            became the five reference tabs. One accent, one hairline, tabular
+            numerals, and it wraps before anything overlaps on a 320dp screen. */}
+        {mode === "own" && wallet ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Coin balance: ${wallet.balance}. Open the coin wallet`}
+            onPress={() => {
+              vibrate("tap");
+              router.push("/coins");
+            }}
+            style={({ pressed }) => [styles.walletChip, pressed && styles.walletChipPressed]}
+          >
+            <View style={styles.walletChipIcon}>
+              <Ionicons name="diamond" size={13} color={COLORS.violet} />
+            </View>
+            <Text style={styles.walletChipBalance} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+              {wallet.balance.toLocaleString()}
+            </Text>
+            <Text style={styles.walletChipLabel} numberOfLines={1}>coins</Text>
+            <View style={styles.walletChipAction}>
+              <Text style={styles.walletChipActionText} numberOfLines={1}>Get coins</Text>
+            </View>
+          </Pressable>
         ) : null}
 
         {(!anonymousOther && profile?.bio) ? (
@@ -1712,6 +1750,51 @@ const makeProfileStyles = () => StyleSheet.create({
   name: { color: COLORS.text, fontSize: 20, fontWeight: "700", maxWidth: "72%" },
   verifiedLabel: { color: COLORS.purple, fontSize: 12, fontWeight: "700", marginLeft: -2 },
   handle: { color: COLORS.violet, fontSize: 13, fontWeight: "500", marginTop: 2 },
+  walletChip: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    rowGap: 4,
+    columnGap: 8,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSolid,
+  },
+  walletChipPressed: { opacity: 0.85 },
+  walletChipIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(139,92,246,0.14)",
+  },
+  walletChipBalance: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "900",
+    fontVariant: ["tabular-nums"],
+  },
+  walletChipLabel: {
+    color: COLORS.muted,
+    fontSize: 10,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  walletChipAction: {
+    marginLeft: "auto",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(139,92,246,0.16)",
+  },
+  walletChipActionText: { color: COLORS.violet, fontSize: 11, fontWeight: "900" },
   bioText: {
     color: COLORS.muted,
     fontSize: 13,

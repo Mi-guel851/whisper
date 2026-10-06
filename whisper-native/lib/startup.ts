@@ -19,9 +19,14 @@ import { useSyncExternalStore } from "react";
  *
  * THE TWO TIMERS
  *
- *   MIN_SPLASH_MS  ~5s. The choreography — the ambient bloom, the wordmark
- *                  settle, the dash filling — is authored against five seconds
- *                  and the requirement is explicit that it should be seen.
+ *   MIN_SPLASH_MS  ~1.4s. The launch choreography — the ambient bloom, the
+ *                  wordmark settle, the dash filling — is authored to read as
+ *                  intentional in this window. It used to be five seconds,
+ *                  which the 2026-10 speed pass cut down to the cold-start
+ *                  budget: the splash may never be the slow part of opening
+ *                  the app. This is a floor, not a delay — everything the
+ *                  launch actually waits for (the art decode, the first route
+ *                  mount) is what releases it once the floor has passed.
  *   MAX_SPLASH_MS  9s. A hard ceiling. If session restore, the theme read or a
  *                  route mount has not reported ready by then, the app is
  *                  revealed anyway. A launch screen that outlives its welcome
@@ -33,7 +38,7 @@ import { useSyncExternalStore } from "react";
  * the whole time. Nothing awaits it.
  */
 
-export const MIN_SPLASH_MS = 5_000;
+export const MIN_SPLASH_MS = 1_400;
 export const MAX_SPLASH_MS = 9_000;
 
 export type SplashPhase = "showing" | "hiding" | "done";

@@ -77,7 +77,11 @@ test("both pictures and their live controls fit phones, iPads and tablet split v
 });
 
 test("the dash completes only for a painted screen, and signed-out opens welcome", () => {
-  assert.equal(SPLASH_MAX_PROGRESS_MS, 5000);
+  /* The launch floor: the bar must finish exactly when the choreography's
+     minimum elapses. The 2026-10 speed pass cut it from five seconds to 1.4s
+     so the splash can never be the slow part of opening the app; the 9s MAX
+     ceiling still bounds a stuck launch. */
+  assert.equal(SPLASH_MAX_PROGRESS_MS, 1400);
   assert.equal(splashProgressLimit(false, false, false), 0.48);
   assert.equal(splashProgressLimit(true, false, false), 0.74);
   assert.equal(splashProgressLimit(true, true, false), 0.94);
@@ -118,7 +122,7 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.match(root, /elevation: 1000/);
   assert.match(root, /<BootSplash onComplete=\{onComplete\} \/>/);
   assert.match(root, /markLaunch\(\)/);
-  assert.match(startup, /MIN_SPLASH_MS = 5_000/);
+  assert.match(startup, /MIN_SPLASH_MS = 1_400/);
   assert.match(startup, /MAX_SPLASH_MS = 9_000/);
   assert.match(startup, /export function splashCanFinish/);
 

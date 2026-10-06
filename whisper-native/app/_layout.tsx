@@ -491,7 +491,7 @@ function RootShell() {
           handoff comment always claimed existed.
 
           The destination is NOT a dependency of dismissing this view: BootSplash
-          hands off on the later of "art landed" and the five-second
+          hands off on the later of "art landed" and the launch floor
           choreography, and has its own art watchdog, so it always finishes even
           if decode or a query hangs. */}
       {splashPhase !== "done" && (

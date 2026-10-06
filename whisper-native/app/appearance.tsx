@@ -19,6 +19,7 @@ import { useTheme } from "@/lib/ThemeProvider";
 const THEMES = [
   { id: "dark", name: "Deep Dark", swatch: ["#000000", "#111114", "#8B5CF6"] },
   { id: "light", name: "Luminous", swatch: ["#F2F4FB", "#FFFFFF", "#6D3FE0"] },
+  { id: "system", name: "Follow the device", swatch: ["#000000", "#8B5CF6", "#F2F4FB"] },
 ];
 
 export default function Appearance() {

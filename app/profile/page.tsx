@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { staggerContainer, staggerItem, spring } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import VerificationModal from "@/components/verification/VerificationModal";
+import WalletChip from "@/components/profile/WalletChip";
 import { fetchMyVerificationStatus, type VerificationStatus } from "@/lib/verification";
 import EditProfileModal from "@/components/EditProfileModal";
 import ProfileOptionsSheet from "@/components/profile/ProfileOptionsSheet";
@@ -207,6 +208,11 @@ export default function ProfilePage() {
           bio={profile.bio}
           verified={verified}
         />
+      </motion.div>
+
+      {/* The coin balance, moved here when Coins left the navbar (§4). */}
+      <motion.div variants={staggerItem}>
+        <WalletChip userId={profile.id} />
       </motion.div>
 
       {/* ── STATS ───────────────────────────────────────────────── */}

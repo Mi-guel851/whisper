@@ -48,6 +48,70 @@ export const hasSupabaseConfig = Boolean(
   process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
 );
 
+/**
+ * THE TRANSPORT BUDGET — why a skeleton must never become a permanent one.
+ *
+ * React Native's `fetch` has NO timeout. On a dead-but-open connection (weak
+ * signal, a captive portal, a radio that blackholes packets — not airplane
+ * mode, which fails fast) a query can hang for a minute and a half before the
+ * OS gives up. Every offline-first nicety in `lib/offlineCache` depends on the
+ * refresh FAILING so the screen can fall back to "cache + retry"; a hang is
+ * worse than a failure, because a hanging screen keeps its skeleton instead
+ * of showing the content it already has.
+ *
+ * So PostgREST and auth round-trips — small JSON requests whose response time
+ * is the thing users experience — get a hard 25-second budget on reaching the
+ * FIRST RESPONSE byte. Storage uploads/downloads are deliberately untouched:
+ * a big photo PUT on a slow radio legitimately streams for longer, and
+ * killing it would turn "slow" into "broken". Realtime is a WebSocket and
+ * never passes through here at all.
+ *
+ * The budget covers only the wait for response headers; once headers are in,
+ * the body may take as long as it needs. Timed-out requests throw a
+ * `TypeError` whose message says "timed out", which `lib/errors.ts` and
+ * `lib/net.ts` already classify as a transport failure — the same branch a
+ * dead connection takes, which is exactly what makes screens degrade to cache
+ * + offline chip instead of an error screen.
+ */
+const QUERY_BUDGET_MS = 25_000;
+
+function requestBudgetMs(url: string): number | null {
+  if (/\/(?:rest|auth)\/v1\//.test(url)) return QUERY_BUDGET_MS;
+  return null;
+}
+
+const fetchWithBudget: typeof globalThis.fetch = async (input, init) => {
+  let budget: number | null = null;
+  try {
+    const url = typeof input === "string" ? input : String((input as { url?: string }).url ?? input);
+    budget = requestBudgetMs(url);
+  } catch {
+    budget = null;
+  }
+  if (budget === null) return fetch(input, init);
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const callerSignal = init?.signal ?? null;
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", () => controller.abort());
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, budget);
+  try {
+    const response = await fetch(input, { ...init, signal: controller.signal });
+    return response;
+  } catch (error) {
+    if (timedOut) throw new TypeError("Network request timed out");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage: AsyncStorage,
@@ -56,6 +120,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: false,
     flowType: "pkce",
   },
+  global: { fetch: fetchWithBudget },
 });
 
 /**

@@ -939,10 +939,12 @@ export default function InboxPage() {
   return (
     <main className="inbox-page min-h-screen theme-bg-gradient" style={{ color: "var(--theme-text)" }}>
       {/* One shell for both layouts: the phone column keeps its max-w-2xl,
-          and at lg the same shell opens up into the two-pane workspace — the
-          rail capped at a comfortable reading width, the preview pane taking
-          the rest of the viewport (see `.inbox-pane` in globals.css). */}
-      <div className="inbox-shell mx-auto w-full max-w-2xl px-4 py-6 pb-32 sm:px-6 lg:max-w-[1600px]">
+          and at lg the same shell opens up into the two-pane workspace. The
+          workspace is the full viewport there — WhatsApp's split, not a
+          rounded card floating in the page — so the shell drops its side
+          padding at lg and lets the panes run edge to edge (see the
+          "desktop inbox goes edge-to-edge" block in globals.css). */}
+      <div className="inbox-shell mx-auto w-full max-w-2xl px-4 py-6 pb-32 sm:px-6 lg:max-w-none lg:px-0">
         <BackButton className="inbox-back mb-2" />
 
         {/* Heading: a real SVG mark in an accent well — the emoji this
