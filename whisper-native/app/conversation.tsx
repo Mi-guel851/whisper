@@ -8,7 +8,17 @@ import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   FlatList,
   Image as NativeImage,
@@ -288,8 +298,21 @@ export default function ConversationScreen() {
   const [otherVerified, setOtherVerified] = useState(false);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState("");
+  /* The draft's value lives in a store the composer subscribes to — see
+     createDraftStore above. `setDraft` keeps the name (and the write-before-await
+     order) every existing call site and the optimistic-send test expect. */
   const draftRef = useRef("");
+  const draftStoreRef = useRef<DraftStore | null>(null);
+  if (!draftStoreRef.current) {
+    draftStoreRef.current = createDraftStore((next) => {
+      draftRef.current = next;
+    });
+  }
+  const draftStore = draftStoreRef.current;
+  /* Same name and call shape as the state setter it replaced, so every existing
+     call site (and the optimistic-send test that greps for `setDraft("")`) reads
+     exactly as before. */
+  const setDraft = draftStore.set;
   const [locked, setLocked] = useState(false);
   const [sentCount, setSentCount] = useState(0);
   /* A ref mirror of "this conversation has been bought".
@@ -1002,21 +1025,8 @@ export default function ConversationScreen() {
     };
   }, [conversationId, userId]);
 
-  /* Announce typing. The web's cadence, kept: a burst sends "typing" once and
-     falls silent 1.4s after the last keystroke; an empty composer retracts
-     immediately. */
-  useEffect(() => {
-    if (!userId || !conversationId) return;
-    if (!draft.trim()) {
-      void typingManager.setTyping(conversationId, userId, false).catch(() => {});
-      return;
-    }
-    void typingManager.setTyping(conversationId, userId, true).catch(() => {});
-    const timeout = setTimeout(() => {
-      void typingManager.setTyping(conversationId, userId, false).catch(() => {});
-    }, 1400);
-    return () => clearTimeout(timeout);
-  }, [conversationId, draft, userId]);
+  /* Typing/recording announcements live in ComposerRow — they follow the store,
+     not a render. */
 
   /* Announce recording — so other side sees "recording..." like web shows typing */
   useEffect(() => {
@@ -1372,7 +1382,7 @@ export default function ConversationScreen() {
     photoSendLockRef.current = true;
     const photo = pendingPhoto;
     const caption = pendingPhotoCaption.trim() || null;
-    const oldDraft = draft;
+    const oldDraft = draftRef.current;
     const replyTo = replyingTo;
     const replyToId = persistedMessageId(replyTo?.id);
     const accessToken = session.access_token;
@@ -1479,7 +1489,7 @@ export default function ConversationScreen() {
         restoreFailedSend(error instanceof Error ? error.message : "Couldn't send that photo.");
       }
     })();
-  }, [blockState.either, conversationId, draft, pendingPhoto, pendingPhotoCaption, replyingTo, session?.access_token, showToast, userId]);
+  }, [blockState.either, conversationId, draftStore, pendingPhoto, pendingPhotoCaption, replyingTo, session?.access_token, showToast, userId]);
 
   const sendVoice = useCallback(
     (options?: { silent?: boolean }) => {
@@ -2302,74 +2312,20 @@ export default function ConversationScreen() {
                   </Pressable>
                 </View>
               ) : null}
-                <View style={styles.composerRow}>
-                  <Pressable
-                    onPress={toggleEmojiPanel}
-                    style={styles.composerIcon}
-                    accessibilityLabel={emojiOpen ? "Close emoji panel" : "Open emoji panel"}
-                    accessibilityState={{ expanded: emojiOpen }}
-                  >
-                    <Ionicons
-                      name={emojiOpen ? "close" : "happy-outline"}
-                      size={21}
-                      color={emojiOpen ? COLORS.purple : COLORS.muted}
-                    />
-                  </Pressable>
-
-                  <Pressable
-                    ref={photoButtonRef}
-                    onPress={() => void sendPhoto()}
-                    style={styles.composerIcon}
-                    accessibilityLabel={`Send a photo, ${SEND_IMAGE_COST} coins`}
-                  >
-                    <Ionicons name="image-outline" size={21} color={COLORS.muted} />
-                  </Pressable>
-
-                  <SparkTextInput
-                    value={draft}
-                    onChangeText={(value) => {
-                      draftRef.current = value;
-                      setDraft(value);
-                    }}
-                    /* Tapping the input hands the space back to the OS
-                       keyboard — the same swap the web chat's onFocus does. */
-                    onFocus={() => setEmojiOpen(false)}
-                    placeholder="Message…"
-                    placeholderTextColor={COLORS.subtle}
-                    multiline
-                    keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
-                    style={styles.input}
-                  />
-
-                  {draft.trim().length > 0 ? (
-                    <Pressable ref={sendButtonRef} onPress={send} accessibilityLabel="Send message">
-                      <LinearGradient
-                        colors={currentBubbleColors}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.sendButton}
-                      >
-                        <Ionicons name="arrow-up" size={19} color={COLORS.contrast} />
-                      </LinearGradient>
-                    </Pressable>
-                  ) : (
-                    <Pressable
-                      onPress={beginRecording}
-                      style={[styles.micButton, { backgroundColor: `${currentBubbleColors[0]}22` }]}
-                      accessibilityRole="button"
-                      accessibilityHint="Tap to start recording; use the panel to stop, review, or send the voice note."
-                      accessibilityLabel={`Start a voice note, ${SEND_VOICE_COST} coins`}
-                    >
-                      <LinearGradient
-                        colors={currentBubbleColors}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={[StyleSheet.absoluteFill, { borderRadius: 20, opacity: 0.18 }]}
-                      />
-                      <Ionicons name="mic" size={20} color={currentBubbleColors[0]} />
-                    </Pressable>
-                  )}
-                </View>
+                <ComposerRow
+                  store={draftStore}
+                  conversationId={conversationId}
+                  userId={userId}
+                  emojiOpen={emojiOpen}
+                  onToggleEmoji={toggleEmojiPanel}
+                  onInputFocus={() => setEmojiOpen(false)}
+                  photoButtonRef={photoButtonRef}
+                  sendButtonRef={sendButtonRef}
+                  onSendPhoto={() => void sendPhoto()}
+                  onSend={send}
+                  onStartRecording={beginRecording}
+                  bubbleColors={currentBubbleColors}
+                />
                 </View>
               )}
             </View>
@@ -2732,6 +2688,186 @@ const EMPTY_REACTIONS: Record<string, number> = {};
  * props, so none of them is a new function on a parent render — which is what
  * lets `React.memo` actually skip a row when only the composer's text changed.
  */
+/* ---------------------------------------------------------------------------
+   THE COMPOSER'S TEXT LIVES OUTSIDE REACT STATE.
+   ---------------------------------------------------------------------------
+   `draft` used to be `useState` on this screen — which is 3,700 lines and ~150
+   hooks — so every single keystroke re-rendered all of it: the header, the pin
+   bar, the banners, the transcript element and the composer. The transcript row
+   itself is memoised, so the rows were cheap, but the list element and the whole
+   screen around it were rebuilt per character, and that work lands *before* the
+   character is on screen. That is what "typing feels heavy" was.
+
+   A one-value store plus `useSyncExternalStore` gives the text to the one
+   component that draws it (`ComposerRow`, below) and keeps the screen out of the
+   keystroke path entirely. The screen still reads the text through the same
+   `draftRef` it always used for send/emoji/photo logic, so nothing about those
+   paths changed.
+--------------------------------------------------------------------------- */
+type DraftStore = {
+  get: () => string;
+  set: (next: string) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+
+/** `mirror` receives every accepted write. The screen passes a callback that
+ *  copies the value into its own `draftRef` — the one place the send, emoji and
+ *  photo-caption paths read from — so the store and that ref cannot drift. */
+function createDraftStore(mirror?: (value: string) => void): DraftStore {
+  let value = "";
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      if (next === value) return;
+      value = next;
+      mirror?.(next);
+      for (const listener of [...listeners]) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/**
+ * The composer row: emoji toggle, photo, input, send/mic.
+ *
+ * It subscribes to the draft store itself, so a keystroke re-renders this row
+ * and nothing else in the screen. Everything it needs is a stable prop or a
+ * module import, so React's memo comparison holds between renders.
+ */
+const ComposerRow = memo(function ComposerRow({
+  store,
+  conversationId,
+  userId,
+  emojiOpen,
+  onToggleEmoji,
+  onInputFocus,
+  photoButtonRef,
+  sendButtonRef,
+  onSendPhoto,
+  onSend,
+  onStartRecording,
+  bubbleColors,
+}: {
+  store: DraftStore;
+  conversationId?: string;
+  userId: string | null;
+  emojiOpen: boolean;
+  onToggleEmoji: () => void;
+  onInputFocus: () => void;
+  photoButtonRef: RefObject<View | null>;
+  sendButtonRef: RefObject<View | null>;
+  onSendPhoto: () => void;
+  onSend: () => void;
+  onStartRecording: () => void;
+  bubbleColors: [string, string];
+}) {
+  const styles = useStyles(makeStyles);
+  const draft = useSyncExternalStore(store.subscribe, store.get, store.get);
+
+  /* Announce typing. The web's cadence, kept: a burst sends "typing" once and
+     falls silent 1.4s after the last keystroke; an empty composer retracts
+     immediately. Driven by the store's subscription rather than by a render. */
+  useEffect(() => {
+    if (!userId || !conversationId) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const announce = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (!store.get().trim()) {
+        void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+        return;
+      }
+      void typingManager.setTyping(conversationId, userId, true).catch(() => {});
+      timer = setTimeout(() => {
+        timer = null;
+        void typingManager.setTyping(conversationId, userId, false).catch(() => {});
+      }, 1400);
+    };
+    announce();
+    const unsubscribe = store.subscribe(announce);
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [conversationId, store, userId]);
+
+  return (
+    <View style={styles.composerRow}>
+      <Pressable
+        onPress={onToggleEmoji}
+        style={styles.composerIcon}
+        accessibilityLabel={emojiOpen ? "Close emoji panel" : "Open emoji panel"}
+        accessibilityState={{ expanded: emojiOpen }}
+      >
+        <Ionicons
+          name={emojiOpen ? "close" : "happy-outline"}
+          size={21}
+          color={emojiOpen ? COLORS.purple : COLORS.muted}
+        />
+      </Pressable>
+
+      <Pressable
+        ref={photoButtonRef}
+        onPress={onSendPhoto}
+        style={styles.composerIcon}
+        accessibilityLabel={`Send a photo, ${SEND_IMAGE_COST} coins`}
+      >
+        <Ionicons name="image-outline" size={21} color={COLORS.muted} />
+      </Pressable>
+
+      <SparkTextInput
+        value={draft}
+        onChangeText={(value) => store.set(value)}
+        /* Tapping the input hands the space back to the OS keyboard — the same
+           swap the web chat's onFocus does. */
+        onFocus={onInputFocus}
+        placeholder="Message…"
+        placeholderTextColor={COLORS.subtle}
+        multiline
+        keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+        style={styles.input}
+      />
+
+      {draft.trim().length > 0 ? (
+        <Pressable ref={sendButtonRef} onPress={onSend} accessibilityLabel="Send message">
+          <LinearGradient
+            colors={bubbleColors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.sendButton}
+          >
+            <Ionicons name="arrow-up" size={19} color={COLORS.contrast} />
+          </LinearGradient>
+        </Pressable>
+      ) : (
+        <Pressable
+          onPress={onStartRecording}
+          style={[styles.micButton, { backgroundColor: `${bubbleColors[0]}22` }]}
+          accessibilityRole="button"
+          accessibilityHint="Tap to start recording; use the panel to stop, review, or send the voice note."
+          accessibilityLabel={`Start a voice note, ${SEND_VOICE_COST} coins`}
+        >
+          <LinearGradient
+            colors={bubbleColors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[StyleSheet.absoluteFill, { borderRadius: 20, opacity: 0.18 }]}
+          />
+          <Ionicons name="mic" size={20} color={bubbleColors[0]} />
+        </Pressable>
+      )}
+    </View>
+  );
+});
+
 const TranscriptRow = memo(function TranscriptRow({
   item,
   userId,

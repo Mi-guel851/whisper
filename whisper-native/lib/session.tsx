@@ -33,6 +33,33 @@ import { activityKey, isInactive } from "./sessionActivity";
  * every tab switch.
  */
 
+/**
+ * How long a cold start may wait for the persisted session before the app is
+ * shown anyway.
+ *
+ * `supabase.auth.getSession()` is a local read *normally* — but when the stored
+ * access token has expired, supabase-js awaits a token refresh inside
+ * `initializePromise`, and on a slow or half-broken network that request has no
+ * timeout of its own. The old code awaited it unconditionally, so a hang there
+ * meant `loading` never became false: `app/index.tsx` rendered nothing, the
+ * launch artwork completed at five seconds, removed itself at nine, and what
+ * was left was the app's own dark background with no route in it.
+ *
+ * Past the budget the app opens on the signed-out surface — the recoverable
+ * direction — and the session that eventually arrives still lands through
+ * `onAuthStateChange`, which sends the user to their real home.
+ */
+const SESSION_RESTORE_BUDGET_MS = 3_500;
+
+/** `promise`, or `fallback` after `ms`. The real call is never cancelled: its
+ *  result still arrives, it just cannot hold the launch any more. */
+function bounded<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 export type SessionContextValue = {
   session: Session | null;
   user: User | null;
@@ -74,9 +101,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     void (async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) console.warn("[session] could not restore session", error);
-        const restored = data.session;
+        const result = await bounded(supabase.auth.getSession(), SESSION_RESTORE_BUDGET_MS, null);
+        if (!result) {
+          /* Deliberately not an error: the session is simply not known yet.
+             `onAuthStateChange` delivers it when the refresh completes. */
+          console.warn("[session] session restore exceeded its budget — opening signed-out");
+        }
+        if (result?.error) console.warn("[session] could not restore session", result.error);
+        const restored = result?.data.session ?? null;
         if (restored?.user?.id) {
           const key = activityKey(restored.user.id);
           const previous = await AsyncStorage.getItem(key);

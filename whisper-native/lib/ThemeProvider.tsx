@@ -49,6 +49,33 @@ const isPreference = (value: unknown): value is ThemePreference =>
 let hydrated = false;
 const hydrateListeners = new Set<() => void>();
 
+/**
+ * THE HYDRATION BUDGETS.
+ *
+ * The gate exists so the first painted frame is already in the user's theme —
+ * that stays. What must never come back is a *network round trip* inside it:
+ * `profiles.theme_preference` used to be awaited before `ready`, so a slow or
+ * hung server held the launch (and, because `RootShell` renders no navigator
+ * until the theme reports ready, could leave the app behind the launch layer
+ * until the nine-second ceiling).
+ *
+ * The order is now:
+ *
+ *   1. AsyncStorage (`whisper-theme`) and the *local* session — both local
+ *      reads, both bounded below, and normally done in single-digit ms;
+ *   2. render in that theme immediately and mark the gate open;
+ *   3. reconcile with the account's stored preference in the background, and
+ *      swap the palette if it differs (a palette swap is a subscription tick —
+ *      no reload, no remount, no flash of the wrong route).
+ *
+ * Only a device that has never stored a theme AND is signed in can see the
+ * swap, and it lands within the launch floor anyway.
+ */
+const LOCAL_THEME_BUDGET_MS = 1_000;
+const ACCOUNT_THEME_BUDGET_MS = 4_000;
+/** Hard ceiling: after this, the gate is open whatever has happened. */
+const THEME_FAIL_OPEN_MS = 2_000;
+
 function markHydrated() {
   if (hydrated) return;
   hydrated = true;
@@ -90,55 +117,99 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
+    /** Opens the gate exactly once, in the theme we decided on. */
+    const settle = (next: ThemePreference) => {
+      if (!active) return;
+      setThemeIdState(next);
+      setReady(true);
+      markHydrated();
+    };
+
+    /** The account's preference, bounded: a profile row is a nicety, never a
+     *  reason to keep the user on the launch surface. Adopts and mirrors it. */
+    const adoptAccountTheme = async (userId: string) => {
+      try {
+        const query = supabase.from("profiles").select("theme_preference").eq("id", userId).single();
+        const result = await bounded(query, ACCOUNT_THEME_BUDGET_MS, null);
+        if (!active || !result) return;
+        const { data, error } = result;
+        const profileTheme = (data as { theme_preference?: string } | null)?.theme_preference;
+        if (error || !isPreference(profileTheme)) return;
+        setThemeIdState(profileTheme);
+        void AsyncStorage.setItem(STORAGE_KEY, profileTheme).catch(() => {});
+      } catch {}
+    };
+
+    /** Resolves with `promise`'s value, or `fallback` if it takes longer than
+     *  `ms`. The real promise starts immediately — the timer only decides when
+     *  to stop waiting, never when to begin. */
+    const bounded = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+      Promise.race([
+        promise.catch(() => fallback),
+        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+      ]);
+
     async function initTheme() {
       // Clean up the dead flag from the light-first build; harmless when absent.
       void AsyncStorage.removeItem(LEGACY_EXPLICIT_KEY).catch(() => {});
 
-      let selected: ThemePreference = "dark";
-      let signedIn = false;
-
-      try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (isPreference(stored)) selected = stored;
-      } catch {}
-
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        signedIn = Boolean(session);
-        if (session) {
-          // The account's preference wins — it is what follows the user
-          // between devices. Offline, this fails and the local value stands.
-          const { data, error } = await supabase
-            .from("profiles")
-            .select("theme_preference")
-            .eq("id", session.user.id)
-            .single();
-          const profileTheme = (data as { theme_preference?: string } | null)?.theme_preference;
-          if (!error && isPreference(profileTheme)) {
-            selected = profileTheme;
-            try {
-              await AsyncStorage.setItem(STORAGE_KEY, selected);
-            } catch {}
-          }
-        }
-      } catch {}
-
-      /* Logged out: dark, whatever storage remembers. The stored value is
-         left in place — it belongs to the account, and returns on the next
-         sign-in. */
-      if (!signedIn) selected = "dark";
+      /* 1. Local state only, both reads bounded. Neither of these touches the
+         network: AsyncStorage is SQLite on the device, and `getSession()` reads
+         the persisted session. (`getSession()` can await a token refresh in
+         supabase-js when the stored token has expired — an expired token must
+         not decide which theme the app opens in.) */
+      const [stored, sessionResult] = await Promise.all([
+        bounded<unknown>(AsyncStorage.getItem(STORAGE_KEY), LOCAL_THEME_BUDGET_MS, null),
+        bounded<{ session: unknown } | null>(
+          supabase.auth.getSession().then(({ data }) => data),
+          LOCAL_THEME_BUDGET_MS,
+          null
+        ),
+      ]);
 
       if (!active) return;
-      setThemeIdState(selected);
-      setReady(true);
-      markHydrated();
+
+      /* Dark-first, in the two rules the guard test pins:
+         a saved preference is honoured with no "explicit" gate in front of it,
+         and a signed-out surface is always dark — storage is not consulted for
+         it. The stored value is left in place: it belongs to the account and
+         returns on the next sign-in. */
+      const signedIn = Boolean(sessionResult?.session);
+      let selected: ThemePreference = "dark";
+      if (isPreference(stored)) selected = stored;
+      if (!signedIn) selected = "dark";
+
+      // 2. The first frame paints now.
+      settle(selected);
+
+      // 3. Reconcile with the account, after the gate is already open.
+      const userId = (sessionResult?.session as { user?: { id?: string } } | undefined)?.user?.id;
+      if (userId) {
+        void adoptAccountTheme(userId);
+      } else {
+        /* The session read hit its budget (a token refresh on a slow network).
+           Ask again off the critical path: if it turns out to be a signed-in
+           user, their account preference still follows them. */
+        void (async () => {
+          try {
+            const { data } = await supabase.auth.getSession();
+            const lateUserId = data.session?.user?.id;
+            if (active && lateUserId) await adoptAccountTheme(lateUserId);
+          } catch {}
+        })();
+      }
     }
 
     void initTheme();
+    /* The gate can never outlive this: whatever the reads above do, the app is
+       open in dark (the correct default for every fresh launch) after the
+       budget. This is the second half of the fix for "a launch that never
+       finished left the app behind a black layer". */
+    const failOpen = setTimeout(() => settle("dark"), THEME_FAIL_OPEN_MS);
+
     return () => {
       active = false;
+      clearTimeout(failOpen);
     };
   }, []);
 

@@ -92,8 +92,18 @@ test("native conversation composer sits flush at the bottom without extra hint r
     conversationSource.includes("composerBottomInset"),
     "conversation composer must use tight bottom padding above the gesture bar and keyboard"
   );
+  /* The mic is a tap, not a hold: the panel it opens owns stop/review/send, and
+     no press-and-hold release path may exist. The composer row itself now lives
+     in `ComposerRow` and takes the handler as a prop, so the assertion follows
+     the wiring (`onStartRecording={beginRecording}`) rather than one literal
+     `onPress=` inside the screen. */
   assert.ok(
-    conversationSource.includes("onPress={beginRecording}") && !conversationSource.includes("onPressOut={endHold}"),
+    conversationSource.includes("onStartRecording={beginRecording}") &&
+      !conversationSource.includes("onPressOut={endHold}"),
     "a normal mic tap must remain active for recording until the explicit stop control is pressed"
+  );
+  assert.ok(
+    conversationSource.includes("Tap to start recording; use the panel to stop, review, or send the voice note."),
+    "the mic keeps telling the user the panel is where recording ends"
   );
 });

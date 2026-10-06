@@ -89,8 +89,10 @@ adb logcat -d | grep -i -E "FATAL|AndroidRuntime|UnsatisfiedLink|dlopen"
 ```
 
 A `dlopen failed: … not 16 KB aligned` line means a native library predates
-16 KB page support; a `NoClassDefFoundError` means a module was not linked into
-the build; `Unable to load script` means the bundle is missing.
+16 KB page support (or the archive lost its 16 KB alignment — `npm run verify:apk`
+now reads that out of the APK itself and says which library and which offset);
+a `NoClassDefFoundError` means a module was not linked into the build;
+`Unable to load script` means the bundle is missing.
 
 ---
 
@@ -102,7 +104,7 @@ generated, gitignored, and reproducible:
 ```
 app.json                          app identity, permissions, plugins
 plugins/withWhisperAndroid.js     the Android build settings (below)
-eas.json                          every profile builds an APK, not an .aab
+eas.json                          one profile per delivery path (see §3b)
 .easignore                        EAS uploads sources only → always prebuilds
 scripts/build-apk.mjs             npm run apk
 scripts/verify-apk.mjs            npm run verify:apk
@@ -120,20 +122,52 @@ tests/android-build.test.mjs      `npm test` guards all of the above
 | `reactNativeArchitectures` | `arm64-v8a,armeabi-v7a` | Real phones only. Dropping x86/x86_64 removes a second copy of every `.so`. Override with `WHISPER_ABIS=…` for an emulator. |
 | `newArchEnabled` | `false` | The app and its native modules are the legacy-architecture set; flipping this is a separate, tested change. |
 | `hermesEnabled` | `true` | Hermes bytecode — smaller and faster than JSC. |
-| `expo.useLegacyPackaging` | `true` | Compressed `.so` inside the APK. Use `false` only for a Play release (16 KB page-size checks). |
+| `expo.useLegacyPackaging` | `true`, or `false` under `WHISPER_UNCOMPRESSED_LIBS=1` | Compressed `.so` is smaller and is what a sideloaded APK wants. The Play release stores them uncompressed so Android 15's 16 KB-page devices can map them directly from the APK; that build is also the one `verify:apk` alignment-checks. |
 | `android.enableBundleCompression` | `true` | The Hermes bundle is stored deflated. |
-| `android.enableProguardInReleaseBuilds` | `false` | R8 stays off: stripping classes that WebRTC/WebView/InCallManager reach by reflection is a device-test question, not a default. |
-| `android.enableShrinkResourcesInReleaseBuilds` | `false` | JS looks its assets up by name through `getIdentifier`, which the resource shrinker cannot see. |
+| `android.enableProguardInReleaseBuilds` | `false`, or `true` under `WHISPER_R8=1` | R8 plus resource shrinking is the Play profile's job. Default off: a developer's `npm run apk` must stay byte-for-byte the known-good build. |
+| `android.enableShrinkResourcesInReleaseBuilds` | `false`, or `true` under `WHISPER_R8=1` | The resource shrinker only runs with R8, and it is exactly the tool that deletes assets the JS looks up by name — `res/raw/keep.xml` is written alongside the rules to keep them (see §3b). |
 | `expo.webp.enabled` / `expo.webp.animated` | `true` / `false` | The welcome layers and every sticker are WebP; animated WebP costs ~3 MB and is unused. |
 | `android.packagingOptions.pickFirsts` | `libcrypto`, `libssl`, `libc++_shared`, `libreact_native_jni`, `libjscexecutor` | Several libraries ship these; without the list, packaging fails with *"2 files found with path 'lib/arm64-v8a/libcrypto.so'"*. |
 | `org.gradle.jvmargs` | `-Xmx4096m -XX:MaxMetaspaceSize=1024m` | Enough heap for an R8-free release build. Lower it on a small machine if Gradle is killed. |
 
-Two opt-in knobs, both off by default:
+Five opt-in knobs, all off by default, each owned by a build profile:
 
 ```bash
 WHISPER_ABIS=arm64-v8a,armeabi-v7a,x86_64 npm run apk   # for an emulator
 WHISPER_ABI_SPLIT=1 npm run apk                        # one APK per ABI (≈ half the size each)
+WHISPER_R8=1 npm run apk                               # R8 + resource shrinking + keep rules
+WHISPER_NO_DEV_CLIENT=1 npm run apk                    # drop the developer menu from a release
+WHISPER_UNCOMPRESSED_LIBS=1 npm run apk                # 16 KB-aligned, uncompressed .so (Play)
 ```
+
+### 3b. The four delivery profiles
+
+`eas.json` has one profile per delivery path, and the environment flags above are
+what keep them honest. Nothing here is set by hand at build time — the profile
+sets it, and `tests/android-build.test.mjs` asserts the matrix.
+
+| Profile | Artifact | Version | `R8` | `NO_DEV_CLIENT` | `UNCOMPRESSED_LIBS` | Use |
+| --- | --- | --- | --- | --- | --- | --- |
+| `development` | APK | dev client | – | – | – | `npx expo start --dev-client` on a phone |
+| `preview` | APK | release | – | ✔ | – | the known-good comparison artifact: same code as production, none of its shrinking |
+| `production` | **AAB** | release | ✔ | ✔ | ✔ | Google Play |
+| `production-apk` | APK per ABI | release | ✔ | ✔ | – | a sideloaded release build that is actually small |
+
+Why the split: an `.aab` is what Play delivers (per-device splits), and Play's
+16 KB requirement is a property of the AAB's libraries, so the store build is the
+one that pays the ~2 MB for uncompressed, aligned `.so`. An APK handed to a person
+is one file for one device, which is why `production-apk` splits by ABI instead —
+that is the ~40 % lever, and it needs no store at all.
+
+**On `expo-dev-client`.** The package stays a dependency — the development
+profile and `npx expo run:android` need it. Release profiles set
+`WHISPER_NO_DEV_CLIENT=1`, and the plugin then adds an `expoAutolinking.exclude`
+line to the generated `android/settings.gradle`, before `useExpoModules()`, so
+the dev launcher and dev menu are not linked into a release build at all. (The
+old estimate of "3–5 MB" for removing it was a guess about a dependency graph
+nobody had unpacked; it is not repeated here. The honest statement is: the two
+modules are excluded, and the saving is `NOT MEASURED` until someone diffs two
+built APKs.)
 
 ---
 
@@ -174,10 +208,10 @@ Remaining levers, in order of payoff:
 
 | Saving | Change | Cost |
 | --- | --- | --- |
-| ~40 % | `WHISPER_ABI_SPLIT=1` (one APK per ABI) or ship an `.aab` | Two files to hand out instead of one |
-| ~3–5 MB | Remove `expo-dev-client` for release builds | Lose the dev-client workflow; keep it for development |
-| ~2–4 MB | Turn R8 on (`android.enableProguardInReleaseBuilds=true`) + keep rules per native module | Needs a full device pass: WebRTC, WebView, InCallManager, Google Sign-In |
-| ~2 MB | `expo.useLegacyPackaging=false` on a Play release | Only relevant once Play's 16 KB checks apply |
+| ~40 % | `WHISPER_ABI_SPLIT=1` (one APK per ABI) or ship an `.aab` — **implemented** (`production`, `production-apk`) | Two files to hand out instead of one |
+| ~3–8 % *(estimated)* | R8 + resource shrinking with targeted keep rules — **implemented** (`WHISPER_R8=1`) | Needs a device pass before it is trusted; keep rules are WebRTC/WebView/InCallManager/Google-Sign-In aware |
+| *(not measured)* | `expo-dev-client` excluded from release builds — **implemented** (`WHISPER_NO_DEV_CLIENT=1`) | None for users; the development profile keeps the dev client |
+| ~2 MB **cost** | `expo.useLegacyPackaging=false` on the Play build — **implemented** | It is the price of 16 KB page support on the store build |
 | ~0.4 MB | Bundle a subset of the sticker set | Fewer reactions available |
 | ~0.2 MB | Compress `assets/splash.png` (2760²) | Native splash re-check |
 
@@ -421,7 +455,8 @@ adb uninstall com.whisper.app
 # Release APK, verified (JDK 17 + Android SDK 35 required)
 npm run apk
 
-# Re-verify an APK you already have — ABIs, minSdk, bundle, signature, category sizes
+# Re-verify an APK you already have — ABIs, minSdk, bundle, signature, category
+# sizes, and 16 KB page alignment of every uncompressed .so
 npm run verify:apk -- android/app/build/outputs/apk/release/app-release.apk
 
 # Native project only (no Gradle): after changing app.json or native deps
@@ -433,8 +468,9 @@ npx expo start --dev-client
 
 # Cloud build on expo.dev, no Android SDK on your machine (see §6b first:
 # set the EXPO_PUBLIC_* values with `eas env:create` or the build fails on purpose)
-npx eas-cli build --platform android --profile preview       # installable APK
-npx eas-cli build --platform android --profile production    # same, release profile
+npx eas-cli build --platform android --profile preview       # release APK, no shrinking
+npx eas-cli build --platform android --profile production-apk # release APK per ABI, R8 on
+npx eas-cli build --platform android --profile production    # .aab for Google Play
 
 # Emulator (x86_64) — ARM-only APKs will not install there
 WHISPER_ABIS=arm64-v8a,armeabi-v7a,x86_64 npm run android:clean
@@ -459,3 +495,14 @@ npm run typecheck
    phones — `tests/android-build.test.mjs` will fail otherwise, on purpose.
 5. **Run `npm run verify:apk` on anything you ship**, and read §2 first if a phone
    says "has stopped": the answer is in `adb logcat`, not in the dialog.
+6. **R8 is a profile, not a default.** `WHISPER_R8=1` is set by `production` and
+   `production-apk` only. If a device pass finds a stripped class that a native
+   module reached by reflection, add a *targeted* `-keep` for that module in
+   `plugins/withWhisperAndroid.js` — never `-keep class ** { *; }`, which would
+   make the shrinking pointless and hide the next failure. The rules file also
+   keeps the resources the JS resolves by name (`res/raw/keep.xml`).
+7. **Anything that talks to the store is the `production` profile.** It is the
+   only one that builds an `.aab`, the only one that stops compressing the native
+   libraries, and therefore the only one whose 16 KB alignment matters. If the
+   Play console complains about page sizes, run `npm run verify:apk` on the APK
+   extracted from the AAB (`bundletool build-apks`) before touching Gradle.

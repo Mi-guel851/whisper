@@ -2,14 +2,13 @@ import "@/lib/textDefaults";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
-import { Stack, router, useSegments, useRootNavigationState } from "expo-router";
+import { Stack, router, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BackHandler, Platform, StyleSheet, Text, View, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { FullWindowOverlay } from "react-native-screens";
 import * as SplashScreen from "expo-splash-screen";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
@@ -32,6 +31,7 @@ import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
 import { startNetworkMonitor } from "@/lib/net";
+import { startCacheSweep } from "@/lib/cacheSweep";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { sendMessage } from "@/lib/dms";
 import { handleMessageNotificationAction } from "@/lib/messageNotificationActions";
@@ -99,8 +99,17 @@ function ThemedStatusBar() {
  * It only allows exit when truly at root and user double-presses within 2s.
  */
 function useHardwareBackHandler() {
-  const navigationState = useRootNavigationState();
+  /* Read through refs, subscribe once.
+   *
+   * The route state is still what this handler decides with, but it is *not* a
+   * dependency any more: the listener used to be removed and re-added on every
+   * navigation (its callback closed over `navigationState` and `segments`),
+   * which is both a per-navigation cost and a window in which Android can see
+   * no listener at all. `router.canGoBack()` and the segment depth are read
+   * imperatively at press time, so the callback is created once. */
   const segments = useSegments();
+  const segmentsRef = useRef(segments);
+  segmentsRef.current = segments;
   const lastPressRef = useRef<number>(0);
 
   const onBackPress = useCallback(() => {
@@ -115,7 +124,7 @@ function useHardwareBackHandler() {
     } catch {}
 
     // Fallback: check segments depth — deeper than root means we should navigate up
-    const depth = segments.length;
+    const depth = segmentsRef.current.length;
     // segments like ["(tabs)", "feed"] or ["conversation"] etc.
     // If not at pure root, attempt back
     if (depth > 1) {
@@ -141,7 +150,7 @@ function useHardwareBackHandler() {
       (global as any).__whisperShowExitToast?.();
     }
     return true; // consume first press
-  }, [navigationState, segments]);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -264,6 +273,78 @@ function screenWithAssistant({ children }: { children: React.ReactElement }) {
   return <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>;
 }
 
+/** How long the shell may wait for the session and theme before mounting the
+ *  navigator anyway.
+ *
+ *  `shellReady` is the "we know who you are and which theme you are in" gate,
+ *  and it is *normally* satisfied in well under a second (both reads are local;
+ *  see lib/ThemeProvider.tsx and lib/session.tsx). The failure this exists for
+ *  is the pathological one: a read that never settles at all. Before this, that
+ *  meant `<Stack>` never mounted — the launch artwork completed at five seconds,
+ *  `BootSplash` removed itself at nine, and the user was left looking at an
+ *  empty window with the app's own dark background behind it. That is the
+ *  "thick black layer over the whole screen" report.
+ *
+ *  Mounting the navigator early is invisible: `app/index.tsx` renders `null`
+ *  while the session is still loading, and the launch surface covers everything
+ *  until a real destination exists. `destinationReady` below still requires the
+ *  real readiness, so the choreography is unchanged. */
+const NAVIGATOR_FAIL_OPEN_MS = 2_500;
+
+/** The navigator, behind a memo boundary.
+ *
+ *  `RootShell` re-renders on every route change (it reads `useSegments()` for
+ *  the launch gate and the privileged-route guard). Without this boundary each
+ *  of those renders re-created the whole `<Stack>` subtree and re-applied ~28
+ *  screen option objects to the native stack — i.e. navigating re-rendered the
+ *  navigator that was performing the navigation. The props are stable, so the
+ *  subtree is skipped now. */
+const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { contentStyle: unknown }) {
+  return (
+    <Stack
+      screenLayout={screenWithAssistant}
+      screenOptions={{
+        headerShown: false,
+        contentStyle: contentStyle as never,
+        animation: "slide_from_right",
+        animationDuration: 200,
+        gestureEnabled: true,
+        fullScreenGestureEnabled: true,
+        gestureDirection: "horizontal",
+        animationMatchesGesture: true,
+      }}
+    >
+      <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
+      <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+      <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+      <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+      <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="public-feed" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+    </Stack>
+  );
+});
+
 function RootShell() {
   const styles = useStyles(makeStyles);
   const { userId, loading } = useSession();
@@ -277,6 +358,16 @@ function RootShell() {
   const shellReady = sessionReady && themeReady;
   const destinationReady = shellReady && isSplashDestination(segments, Boolean(userId));
   const progressLimit = splashProgressLimit(sessionReady, themeReady, destinationReady);
+
+  /* The shell may not be held hostage by a read that never settles — see
+     NAVIGATOR_FAIL_OPEN_MS. */
+  const [gateExpired, setGateExpired] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setGateExpired(true), NAVIGATOR_FAIL_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const showShell = shellReady || gateExpired;
+  const navigatorStyle = useMemo(() => [rootBackground, styles.content], [rootBackground, styles.content]);
 
   /* The gate is opened once per JS process — `lib/startup.ts` owns the clock so
      a remount above this component cannot replay the launch animation. */
@@ -308,9 +399,14 @@ function RootShell() {
       return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error };
     });
     const stop = startOutbox();
+    /* The other deferred job: this app's own scratch files in the cache
+       directory, swept once per launch, seconds after the first frame. See
+       `lib/cacheHygiene.ts` for what may and may not be touched. */
+    const stopSweep = startCacheSweep();
     return () => {
       unregister();
       stop();
+      stopSweep();
     };
   }, []);
 
@@ -441,49 +537,7 @@ function RootShell() {
 
   return (
     <View style={styles.root}>
-      {shellReady && (
-        <Stack
-          screenLayout={screenWithAssistant}
-          screenOptions={{
-            headerShown: false,
-            contentStyle: [rootBackground, styles.content],
-            animation: "slide_from_right",
-            animationDuration: 200,
-            gestureEnabled: true,
-            fullScreenGestureEnabled: true,
-            gestureDirection: "horizontal",
-            animationMatchesGesture: true,
-          }}
-        >
-          <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-          <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-          <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-          <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
-          <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-          <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-          <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
-          <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-          <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="legal" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="help" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="support" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="feedback" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
-          <Stack.Screen name="public-feed" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-          <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-        </Stack>
-      )}
+      {showShell && <AppNavigator contentStyle={navigatorStyle} />}
 
       {/* THE LAUNCH SURFACE.
           One overlay for the whole launch: it covers the first real destination

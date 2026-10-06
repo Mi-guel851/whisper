@@ -61,6 +61,23 @@ async function runMod(name, { env = {}, modResults = [] } = {}) {
   }
 }
 
+/** Runs `run` with `env` applied, restoring every previous value afterwards. */
+function withEnv(env, run) {
+  const previous = {};
+  for (const [key, value] of Object.entries(env)) {
+    previous[key] = process.env[key];
+    process.env[key] = value;
+  }
+  try {
+    return run();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 /** The gradle.properties entries the plugin produces, as a Map. */
 async function gradleProperties(env) {
   const out = await runMod("gradleProperties", { env });
@@ -91,7 +108,11 @@ test("the plugin keeps the APK to ARM phones and turns on the size switches", as
   assert.equal(props.get("android.enableBundleCompression"), "true");
   assert.equal(props.get("expo.webp.enabled"), "true", "the welcome layers and every sticker are WebP");
   assert.equal(props.get("expo.webp.animated"), "false", "animated WebP costs ~3 MB and nothing uses it");
-  assert.equal(props.get("android.enableProguardInReleaseBuilds"), "false", "R8 stays off until a device pass proves it");
+  assert.equal(
+    props.get("android.enableProguardInReleaseBuilds"),
+    "false",
+    "R8 is a release-profile decision (WHISPER_R8=1), never a local default"
+  );
   assert.equal(props.get("android.enableShrinkResourcesInReleaseBuilds"), "false");
 
   const pickFirsts = props.get("android.packagingOptions.pickFirsts").split(",");
@@ -107,6 +128,162 @@ test("WHISPER_ABIS can widen the build for an emulator without editing the plugi
     "armeabi-v7a",
     "x86_64",
   ]);
+});
+
+test("WHISPER_R8=1 turns on R8 and resource shrinking for release builds only", async () => {
+  const off = await gradleProperties();
+  assert.equal(off.get("android.enableProguardInReleaseBuilds"), "false");
+  assert.equal(off.get("android.enableShrinkResourcesInReleaseBuilds"), "false");
+
+  const on = await gradleProperties({ WHISPER_R8: "1" });
+  assert.equal(on.get("android.enableProguardInReleaseBuilds"), "true");
+  assert.equal(
+    on.get("android.enableShrinkResourcesInReleaseBuilds"),
+    "true",
+    "resource shrinking without R8 is a Gradle error — they move together"
+  );
+});
+
+test("WHISPER_UNCOMPRESSED_LIBS=1 aligns native libraries for Google Play", async () => {
+  const sideload = await gradleProperties();
+  assert.equal(sideload.get("expo.useLegacyPackaging"), "true", "a sideloaded APK wants the smaller, compressed .so");
+
+  const play = await gradleProperties({ WHISPER_UNCOMPRESSED_LIBS: "1" });
+  assert.equal(
+    play.get("expo.useLegacyPackaging"),
+    "false",
+    "Play requires 16 KB page alignment for apps targeting Android 15+"
+  );
+});
+
+test("the release shrinking mod writes targeted keep rules, never a blanket keep", async () => {
+  const { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+
+  const projectRoot = mkdtempSync(path.join(os.tmpdir(), "whisper-r8-"));
+  const appDir = path.join(projectRoot, "android", "app");
+  mkdirSync(appDir, { recursive: true });
+  // The Expo template's own rules file, with its Reanimated/Fabric keeps.
+  writeFileSync(
+    path.join(appDir, "build.gradle"),
+    "\nandroid {\n    namespace 'com.whisper.app'\n}\n"
+  );
+  writeFileSync(
+    path.join(appDir, "proguard-rules.pro"),
+    "# Add project specific ProGuard rules here.\n\n-keep class com.swmansion.reanimated.** { *; }\n"
+  );
+
+  const config = withEnv({ WHISPER_R8: "1" }, () =>
+    loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+  );
+  const mod = config.mods?.android?.dangerous;
+  assert.equal(typeof mod, "function", "WHISPER_R8 must register the file-writing mod");
+
+  const request = {
+    ...config,
+    modRequest: { projectRoot, nextMod: (value) => value },
+    modResults: undefined,
+  };
+  await mod(request);
+  await mod(request); // idempotent: prebuild may run twice
+
+  const rules = readFileSync(path.join(appDir, "proguard-rules.pro"), "utf8");
+  for (const required of [
+    "-keep class org.webrtc.** { *; }",
+    "-keep class expo.modules.notifications.** { *; }",
+    "-keep class com.zxcpoiu.incallmanager.** { *; }",
+    "-keep class com.reactnativegooglesignin.** { *; }",
+  ]) {
+    assert.ok(rules.includes(required), `${required} must survive in proguard-rules.pro`);
+  }
+  assert.ok(
+    !/-keep class \*\* \{ \*; \}/.test(rules),
+    "a blanket keep would make R8 pointless — the rules must stay targeted"
+  );
+  assert.ok(
+    rules.includes("-keep class com.swmansion.reanimated.** { *; }"),
+    "the Expo template's own rules must be preserved, not overwritten"
+  );
+  assert.equal(
+    rules.match(/# ─── Whisper release shrinking/g)?.length,
+    1,
+    "re-running prebuild must not append the block twice"
+  );
+
+  const keepXml = readFileSync(path.join(appDir, "src", "main", "res", "raw", "keep.xml"), "utf8");
+  assert.ok(keepXml.includes("@raw/whisper_chime"), "the push sound is addressed by name from JS");
+  assert.ok(keepXml.includes('tools:shrinkMode="safe"'));
+  assert.ok(existsSync(path.join(appDir, "proguard-rules.pro")));
+});
+
+test("the release shrinking mod refuses to write without a generated android project", async () => {
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { mkdtempSync } = await import("node:fs");
+
+  const projectRoot = mkdtempSync(path.join(os.tmpdir(), "whisper-r8-empty-"));
+  const config = withEnv({ WHISPER_R8: "1" }, () =>
+    loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+  );
+  const mod = config.mods?.android?.dangerous;
+  await assert.rejects(
+    () => mod({ ...config, modRequest: { projectRoot, nextMod: (value) => value } }),
+    /needs a generated android\/ project/
+  );
+});
+
+test("WHISPER_NO_DEV_CLIENT=1 drops the developer menu from the native build", async () => {
+  const settingsGradle = `plugins {
+  id("expo-autolinking-settings")
+}
+
+expoAutolinking.useExpoModules()
+
+rootProject.name = 'whisper'
+`;
+  const out = await runMod("settingsGradle", {
+    env: { WHISPER_NO_DEV_CLIENT: "1" },
+    modResults: { language: "groovy", contents: settingsGradle },
+  });
+  const contents = out.modResults.contents;
+  assert.ok(
+    contents.includes("expoAutolinking.exclude = ['expo-dev-launcher', 'expo-dev-menu']"),
+    "both developer-menu modules must be excluded"
+  );
+  assert.ok(
+    contents.indexOf("expoAutolinking.exclude") < contents.indexOf("expoAutolinking.useExpoModules()"),
+    "the exclude list has to be set before useExpoModules() reads it"
+  );
+
+  // Without the flag nothing is injected, so a development build keeps the
+  // dev client `expo start --dev-client` needs.
+  delete process.env.WHISPER_NO_DEV_CLIENT;
+  const untouched = loadPlugin()({
+    name: "Whisper",
+    slug: "whisper",
+    android: { package: "com.whisper.app" },
+  });
+  assert.equal(untouched.mods?.android?.settingsGradle, undefined);
+});
+
+test("native versions are pinned so one commit builds one binary", async () => {
+  const out = await runMod("projectBuildGradle", {
+    modResults: { language: "groovy", contents: "// Top-level build file\n\nallprojects {\n}\n" },
+  });
+  const contents = out.modResults.contents;
+  assert.ok(
+    contents.includes('force "org.jitsi:webrtc:124.0.0"'),
+    "react-native-webrtc asks for `124.+`, which is whatever the repository has that day"
+  );
+
+  const webrtc = JSON.parse(readFileSync(new URL("package.json", root), "utf8")).dependencies["react-native-webrtc"];
+  const major = String(webrtc).replace(/^[^0-9]*/, "").split(".")[0];
+  assert.equal(
+    contents.includes(`force "org.jitsi:webrtc:${major}.`),
+    true,
+    `the pin must match the react-native-webrtc major in package.json (${webrtc}) — update PINNED_NATIVE_VERSIONS when upgrading it`
+  );
 });
 
 test("WHISPER_ABI_SPLIT=1 adds ABI splits inside the android block", async () => {
@@ -372,10 +549,48 @@ test("app.json registers the plugin and keeps the build settings that are declar
   }
 });
 
-test("every EAS profile produces an installable APK, and the upload avoids build products", () => {
-  for (const [profile, body] of Object.entries(easJson.build)) {
-    assert.equal(body.android?.buildType, "apk", `eas.json profile "${profile}" must build an APK`);
+test("the store profile ships an app bundle and every internal profile ships an APK", () => {
+  /* Play splits one .aab into per-ABI, per-density, per-language downloads; an
+     APK cannot. `production` is therefore the App Bundle and the APKs are the
+     internal/sideload artefacts — a universal preview APK that always installs,
+     and per-ABI production APKs for a direct download. */
+  assert.equal(
+    easJson.build.production.android?.buildType,
+    "app-bundle",
+    "the Play profile must produce an .aab so store delivery is split per device"
+  );
+  for (const profile of ["development", "preview", "production-apk"]) {
+    assert.equal(
+      easJson.build[profile].android?.buildType,
+      "apk",
+      `eas.json profile "${profile}" is an installable APK`
+    );
   }
+  assert.equal(
+    easJson.build["production-apk"].env?.WHISPER_ABI_SPLIT,
+    "1",
+    "the sideload profile is one APK per ABI — half the download of a universal APK"
+  );
+
+  /* Release-profile hardening: the developer menu is not part of a release,
+     R8 runs on the store artefact and its optimised APK twin, and only Play
+     needs the uncompressed (16 KB-aligned) native libraries. */
+  for (const profile of ["preview", "production", "production-apk"]) {
+    assert.equal(
+      easJson.build[profile].env?.WHISPER_NO_DEV_CLIENT,
+      "1",
+      `eas.json profile "${profile}" must not ship the developer menu`
+    );
+  }
+  for (const profile of ["production", "production-apk"]) {
+    assert.equal(easJson.build[profile].env?.WHISPER_R8, "1", `${profile} builds with R8`);
+  }
+  assert.equal(
+    easJson.build.preview.env?.WHISPER_R8,
+    undefined,
+    "preview stays unshrunk: it is the known-good APK to compare a broken R8 build against"
+  );
+  assert.equal(easJson.build.production.env?.WHISPER_UNCOMPRESSED_LIBS, "1");
 
   // Version numbers come from app.json (appVersionSource: local), so a cloud
   // build and `npm run apk` produce the same APK identity without the EAS

@@ -13,11 +13,14 @@
  *   2. Which CPU architectures are inside? Android 8+ phones need arm64-v8a
  *      and/or armeabi-v7a; x86/x86_64 are emulator-only and only add size.
  *   3. Is the WebRTC library there (calls) and is Hermes the engine?
- *   4. Is it signed (v1/v2), so `adb install` / tapping the file works?
- *   5. Does the manifest declare minSdk ≤ 26 (Android 8) — read from the binary
+ *   4. Are the native libraries 16 KB page aligned (Android 15 / Play)? The
+ *      ELF-internal half of that requirement needs the NDK's script; this is
+ *      the packaging half, which is the half a build can get wrong silently.
+ *   5. Is it signed (v1/v2), so `adb install` / tapping the file works?
+ *   6. Does the manifest declare minSdk ≤ 26 (Android 8) — read from the binary
  *      XML when possible, skipped with a note when not.
- *   6. Is the source art that must never ship (`img_2026*.jpg`) absent?
- *   7. Does the bundle leak a *secret* credential? The Supabase anon key and
+ *   7. Is the source art that must never ship (`img_2026*.jpg`) absent?
+ *   8. Does the bundle leak a *secret* credential? The Supabase anon key and
  *      the Paystack public key belong in the APK (the client cannot talk to
  *      those services without them, and anyone can unzip an APK), but a
  *      service-role key (`"role":"service_role"`), a Paystack secret key
@@ -104,11 +107,18 @@ function readEntries(fd, size) {
   return entries;
 }
 
-function extract(fd, entry) {
+/** Where an entry's payload actually begins in the file. This is the offset
+ *  `zipalign` moves entries to, and therefore the one the loader sees when it
+ *  mmaps an uncompressed `.so` straight out of the APK. */
+function dataOffsetOf(fd, entry) {
   const header = readAt(fd, entry.localOffset, 30);
   const nameLength = header.readUInt16LE(26);
   const extraLength = header.readUInt16LE(28);
-  const dataStart = entry.localOffset + 30 + nameLength + extraLength;
+  return entry.localOffset + 30 + nameLength + extraLength;
+}
+
+function extract(fd, entry) {
+  const dataStart = dataOffsetOf(fd, entry);
   const raw = readAt(fd, dataStart, entry.compressedSize);
   if (entry.method === 0) return raw;
   if (entry.method === 8) return inflateRawSync(raw);
@@ -305,6 +315,63 @@ if (hasV1 || signingBlock) {
   notes.push(`Signed: ${[hasV1 ? "v1 (JAR)" : null, signingBlock ? "v2/v3 (APK Signing Block)" : null].filter(Boolean).join(" + ")}`);
 } else {
   warn("No APK signature block found — `adb install` will refuse this file.");
+}
+
+/* 3b. 16 KB page alignment of the native libraries.
+ *
+ * Android 15 added devices with 16 KB memory pages, and Google Play requires
+ * every app to support them. Two separate things have to be true and this
+ * checker can only see one of them:
+ *
+ *   - IN THE APK: when native libraries are stored *uncompressed*
+ *     (`expo.useLegacyPackaging=false`, i.e. WHISPER_UNCOMPRESSED_LIBS=1 —
+ *     what the Play profile builds), the loader maps them directly out of the
+ *     file, so each `.so` must start on a 16 KB boundary. `zipalign -P 16`
+ *     produces that; a plain 4 KB `zipalign` does not.
+ *   - INSIDE THE ELF: the library's own LOAD segments must declare 16 KB
+ *     alignment. That is a property of how the `.so` was linked and cannot be
+ *     read from the ZIP directory — use the NDK's `check_elf_alignment.sh`
+ *     (or `llvm-objdump -p <lib>.so | grep LOAD`) when you need to prove it.
+ *
+ * A misaligned uncompressed library is a hard failure: on a 16 KB-page device
+ * the app either refuses to load the library or dies in it. Libraries stored
+ * compressed are extracted at install time, so this offset does not apply to
+ * them — and that is exactly why the Play profile stops compressing them. */
+const nativeLibs = entries.filter((entry) => /^lib\/[^/]+\/.+\.so$/.test(entry.name));
+if (nativeLibs.length) {
+  const PAGE_16K = 16 * 1024;
+  const PAGE_4K = 4 * 1024;
+  const stored = nativeLibs.filter((entry) => entry.method === 0);
+  const misaligned = [];
+  const misaligned4 = [];
+  for (const entry of stored) {
+    const offset = dataOffsetOf(fd, entry);
+    if (offset % PAGE_4K !== 0) misaligned4.push(`${entry.name} @ ${offset}`);
+    else if (offset % PAGE_16K !== 0) misaligned.push(`${entry.name} @ ${offset}`);
+  }
+  if (!stored.length) {
+    notes.push(
+      `Native libraries are compressed (legacy packaging): ${nativeLibs.length} .so entries. APK offset alignment does not apply to them, ` +
+        "but the Play profile builds them uncompressed (WHISPER_UNCOMPRESSED_LIBS=1) — and their ELF segments must still be 16 KB aligned for Android 15 devices."
+    );
+  } else if (misaligned4.length) {
+    fail(
+      `Native libraries are not even 4 KB aligned in the APK (${misaligned4.slice(0, 3).join(", ")}). ` +
+        "The archive was not zipaligned; the loader cannot map these libraries on any device."
+    );
+  } else if (misaligned.length) {
+    fail(
+      `Native libraries are stored uncompressed but not 16 KB aligned (${misaligned.slice(0, 3).join(", ")}` +
+        `${misaligned.length > 3 ? `, +${misaligned.length - 3} more` : ""}). ` +
+        "Android 15's 16 KB-page devices and Google Play both require it. Fix the packaging with " +
+        "`zipalign -P 16 -f -v 4 app-release.apk app-release-aligned.apk`, and keep AGP 8.5+ so the bundle build zipaligns to 16 KB itself."
+    );
+  } else {
+    notes.push(
+      `16 KB page alignment: ${stored.length}/${nativeLibs.length} native libraries stored uncompressed and 16 KB aligned` +
+        `${nativeLibs.length > stored.length ? ` (${nativeLibs.length - stored.length} compressed)` : ""}`
+    );
+  }
 }
 
 /* 4. minSdk / targetSdk, straight from the binary manifest. */

@@ -39,6 +39,17 @@ let refreshPromise: Promise<void> | null = null;
 let channel: ReturnType<typeof supabase.channel> | null = null;
 let watching: string | null = null;
 
+/** A burst of INSERTs is one badge change.
+ *
+ * Every `direct_messages` / `messages` / `notifications` INSERT used to trigger
+ * its own `refreshBadges`: three counted queries plus a per-conversation unread
+ * read, per event. Ten messages arriving in a chatty minute meant ten waves of
+ * reads, and each completed wave re-rendered the tab bar. A short trailing
+ * debounce collapses a burst into the single refresh it represents; the badge
+ * is still live (400 ms after the first event of a burst, at the latest). */
+const REFRESH_DEBOUNCE_MS = 400;
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
 function notify() {
   for (const subscriber of subscribers) subscriber();
 }
@@ -115,24 +126,37 @@ export function watchBadges(userId: string): () => void {
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "direct_messages" },
-      () => void refreshBadges(userId)
+      () => scheduleBadgeRefresh(userId)
     )
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
-      () => void refreshBadges(userId)
+      () => scheduleBadgeRefresh(userId)
     )
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-      () => void refreshBadges(userId)
+      () => scheduleBadgeRefresh(userId)
     )
     .subscribe();
 
   return stopWatching;
 }
 
+/** Trailing debounce around {@link refreshBadges}, for realtime events. */
+export function scheduleBadgeRefresh(userId: string) {
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    void refreshBadges(userId);
+  }, REFRESH_DEBOUNCE_MS);
+}
+
 function stopWatching() {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
   if (channel) supabase.removeChannel(channel);
   channel = null;
   watching = null;
