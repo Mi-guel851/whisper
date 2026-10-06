@@ -13,7 +13,7 @@ import BottomNavIcon, { type BottomNavIconName } from "@/components/navigation/B
 /**
  * The bottom tab bar — a polished floating glass dock on mobile.
  *
- * The six destinations, route matching, realtime badges and persistent
+ * The five destinations, route matching, realtime badges and persistent
  * Whispers dot are unchanged. Only the presentation is owned here: shared
  * dimensional glyphs, their active treatment, and the dock's touch targets.
  *
