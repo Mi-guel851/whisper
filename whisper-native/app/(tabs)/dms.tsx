@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated as RNAnimated,
   Easing,
@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type GestureResponderEvent,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -41,7 +42,7 @@ import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { isTransportError, useReconnect } from "@/lib/net";
+import { isOnline, isTransportError, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 
@@ -73,6 +74,8 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 const PAGE_INSET = 16;
 const ROW_AVATAR = 46;
+const CHAT_ACTION_LONG_PRESS_MS = 240;
+const MENU_ANCHOR_PREFETCH_MS = 48;
 
 /* Hoisted: a new `keyExtractor` identity makes the whole list re-key. */
 const keyExtractor = (item: ConversationRow) => item.id;
@@ -102,15 +105,9 @@ type InboxCache = {
 };
 
 /**
- * WHERE THE MENU OPENS.
- *
- * The row's own measured frame, not the press event's coordinates. A long press
- * hands the overlay `pageX/pageY` from the responder grant, and on Android a
- * missing coordinate turns the placement arithmetic into `NaN` — which Yoga
- * paints as a zero-size card at the screen edge. On a device that reads as a
- * sliver flashing in for a few milliseconds and vanishing on the next tap,
- * which is exactly the report this fixes. Measuring the row cannot produce a
- * half coordinate, and the overlay centres itself if the measurement fails.
+ * The chat row's measured frame, warmed while the finger is down so long-press
+ * does not wait on a native measurement callback. If it is not ready in time,
+ * the finite page coordinates from the gesture are a safe immediate fallback.
  */
 type MenuAnchor = { x: number; y: number; height?: number };
 
@@ -139,13 +136,14 @@ export default function Dms() {
   const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [menuConversation, setMenuConversation] = useState<ConversationRow | null>(null);
   const [menuPoint, setMenuPoint] = useState<MenuAnchor | null>(null);
-  /* The overlay opens once an anchor exists — a measured one, or `null` for the
-     centred fallback, which is why "open" is its own flag rather than a check
-     on the point. */
+  /* Visibility is separate from the anchor: a missing/invalid measurement
+     still opens safely in the centered fallback rather than dropping the menu. */
   const [menuOpen, setMenuOpen] = useState(false);
   const [blockPrompt, setBlockPrompt] = useState<BlockPrompt | null>(null);
   const [blocking, setBlocking] = useState(false);
   const inboxSnapshotRef = useRef<InboxCache>({ rows: [], previews: {}, unread: {}, locked: [], friendIds: [] });
+  const loadRequestRef = useRef(0);
+  const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const {
     pinned,
     forcedUnread,
@@ -169,7 +167,7 @@ export default function Dms() {
       locked: saved.locked ?? [],
       friendIds: saved.friendIds ?? [],
     };
-    if (saved.rows.length > 0) setRows(saved.rows);
+    if (saved.rows?.length) setRows(saved.rows);
     setPreviews(saved.previews ?? {});
     setUnread(saved.unread ?? {});
     if (saved.locked) setLocked(new Set(saved.locked));
@@ -179,69 +177,111 @@ export default function Dms() {
 
   const load = useCallback(async () => {
     if (!userId) return;
+    const request = ++loadRequestRef.current;
+
     try {
-      const [conversations, blocked] = await Promise.all([
-        fetchConversations(userId),
-        fetchBlockedIds(userId),
-      ]);
+      /* A known-offline refresh must not spend 25 seconds waiting for a radio
+         that is already down. Hydration has painted the last good bundle; the
+         reconnect listener below will refresh it when the network returns. */
+      if (!isOnline()) return;
+
+      /* The conversation index is the critical path. Paint/reconcile it as soon
+         as it answers; previews, unread totals, blocks and friend/unlock metadata
+         settle in parallel and never hold the inbox behind secondary queries. */
+      const conversations = await fetchConversations(userId);
+      if (request !== loadRequestRef.current) return;
+
+      const partialSnapshot = { ...inboxSnapshotRef.current, rows: conversations };
+      inboxSnapshotRef.current = partialSnapshot;
       setRows(conversations);
-      setBlockedIds(blocked);
+      setLoading(false);
+      if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
+
       const ids = conversations.map((row) => row.id);
-      const [previewMap, unreadMap] = await Promise.all([
+      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult] = await Promise.all([
         fetchPreviews(ids),
         fetchUnreadCounts(ids, userId),
-      ]);
-      setPreviews(previewMap);
-      setUnread(unreadMap);
-
-      /* Persist AFTER the second read, not the first: the bundle the inbox
-         hydrates from has to contain the previews and the unread counts, or a
-         cold offline launch would show rows with no last-message line. */
-
-      /* One read of `friends` answers both questions the screen has: which faces
-         belong in the strip, and which conversations are still behind the coin
-         gate (a non-friend thread nobody has unlocked). */
-      const [{ data: unlocks }, { data: friendships }] = await Promise.all([
+        fetchBlockedIds(userId),
         supabase.from("chat_unlocks").select("conversation_id").eq("user_id", userId),
         supabase.from("friends").select("friend_id").eq("user_id", userId),
       ]);
-      const unlockedIds = new Set((unlocks ?? []).map((row) => (row as any).conversation_id));
-      const roster = (friendships ?? []).map((row) => (row as any).friend_id as string);
+      if (request !== loadRequestRef.current) return;
+
+      setBlockedIds(blocked);
+
+      /* One read of `friends` answers both questions the screen has: which faces
+         belong in the strip, and which conversations are still behind the coin
+         gate. A failed metadata read keeps the last known gate rather than
+         turning a transient server error into a new client-side paywall. */
+      const unlockError = unlockResult.error;
+      const friendshipError = friendshipResult.error;
+      const unlockedIds = new Set((unlockResult.data ?? []).map((row) => (row as any).conversation_id));
+      const roster = friendshipError
+        ? inboxSnapshotRef.current.friendIds
+        : (friendshipResult.data ?? []).map((row) => (row as any).friend_id as string);
       const friendSet = new Set(roster);
       setFriendIds(roster);
 
       const gated = new Set<string>();
-      for (const conversation of conversations) {
-        const other = otherParticipant(conversation, userId);
-        if (!other || unlockedIds.has(conversation.id) || friendSet.has(other)) continue;
-        gated.add(conversation.id);
+      if (unlockError || friendshipError) {
+        for (const id of inboxSnapshotRef.current.locked) gated.add(id);
+      } else {
+        for (const conversation of conversations) {
+          const other = otherParticipant(conversation, userId);
+          if (!other || unlockedIds.has(conversation.id) || friendSet.has(other)) continue;
+          gated.add(conversation.id);
+        }
       }
       setLocked(gated);
-      inboxSnapshotRef.current = {
-        rows: conversations,
-        previews: previewMap,
-        unread: unreadMap,
+
+      /* Keep events that arrived while the secondary reads were running: a
+         realtime message newer than the fetched preview must not be rolled back
+         by a slow inbox refresh. */
+      const live = inboxSnapshotRef.current;
+      const nextPreviews = { ...previewMap };
+      const nextRows = conversations.map((fresh) => {
+        const current = live.rows.find((row) => row.id === fresh.id);
+        const freshAt = Date.parse(fresh.latest_message_at ?? fresh.last_message_at ?? "");
+        const liveAt = Date.parse(current?.latest_message_at ?? current?.last_message_at ?? "");
+        if (current && liveAt > freshAt) {
+          nextPreviews[fresh.id] = live.previews[fresh.id] ?? nextPreviews[fresh.id];
+          return { ...fresh, ...current };
+        }
+        return fresh;
+      }).sort((left, right) => Date.parse(right.latest_message_at ?? right.last_message_at ?? "") - Date.parse(left.latest_message_at ?? left.last_message_at ?? ""));
+      const nextUnread = { ...unreadMap };
+      for (const row of nextRows) {
+        const current = live.rows.find((item) => item.id === row.id);
+        const currentAt = Date.parse(current?.latest_message_at ?? current?.last_message_at ?? "");
+        const freshAt = Date.parse(row.latest_message_at ?? row.last_message_at ?? "");
+        if (current && currentAt > freshAt) nextUnread[row.id] = live.unread[row.id] ?? nextUnread[row.id] ?? 0;
+      }
+
+      const snapshot: InboxCache = {
+        rows: nextRows,
+        previews: nextPreviews,
+        unread: nextUnread,
         locked: [...gated],
         friendIds: roster,
       };
-      if (inboxKey) void writeCache<InboxCache>(inboxKey, inboxSnapshotRef.current);
+      inboxSnapshotRef.current = snapshot;
+      setRows(nextRows);
+      setPreviews(nextPreviews);
+      setUnread(nextUnread);
+      if (inboxKey) void writeCache<InboxCache>(inboxKey, snapshot);
     } catch (error) {
-      /* A transport failure is not an error state for this screen any more:
-         the cached rows are already on screen and the header chip explains the
-         situation. Only a genuine server refusal — which the cache cannot
-         paper over — still raises a toast. */
-      if (rows.length === 0 && !isTransportError(error)) {
+      /* A transport failure is not an error state for this screen: cached rows
+         stay on screen and the network chip explains why they may be stale. */
+      if (request === loadRequestRef.current && inboxSnapshotRef.current.rows.length === 0 && !isTransportError(error)) {
         showToast("Couldn't load conversations.", { variant: "error" });
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === loadRequestRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [inboxKey, showToast, userId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   /* A reconnect re-runs the whole load rather than only the previews: the
      unread counts and the unlock set can both have moved while the radio was
@@ -264,6 +304,11 @@ export default function Dms() {
       friendIds,
     };
   }, [friendIds, locked, previews, rows, unread]);
+
+  useEffect(() => () => {
+    for (const timer of unreadRefreshTimersRef.current.values()) clearTimeout(timer);
+    unreadRefreshTimersRef.current.clear();
+  }, []);
 
   /* A new message reconciles the visible inbox immediately; waiting for a tab
      focus or a pull-to-refresh made the latest chat look stale. */
@@ -311,7 +356,37 @@ export default function Dms() {
         { event: "UPDATE", schema: "public", table: "direct_messages" },
         (payload) => {
           const message = payload.new as DirectMessage;
-          if (message.read_at || message.delivered_at) void load();
+          if (!message.read_at && !message.delivered_at) return;
+
+          const snapshot = inboxSnapshotRef.current;
+          const preview = snapshot.previews[message.conversation_id];
+          if (preview?.id === message.id) {
+            const nextPreviews = { ...snapshot.previews, [message.conversation_id]: { ...preview, ...message } };
+            const nextSnapshot = { ...snapshot, previews: nextPreviews };
+            inboxSnapshotRef.current = nextSnapshot;
+            setPreviews(nextPreviews);
+            if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
+          }
+
+          /* A read burst is many row UPDATEs. Recount just this conversation
+             once after the burst instead of reloading the entire inbox for every
+             receipt. */
+          if (message.read_at && message.sender_id !== userId) {
+            const timers = unreadRefreshTimersRef.current;
+            const pending = timers.get(message.conversation_id);
+            if (pending) clearTimeout(pending);
+            timers.set(message.conversation_id, setTimeout(() => {
+              timers.delete(message.conversation_id);
+              void fetchUnreadCounts([message.conversation_id], userId).then((counts) => {
+                const current = inboxSnapshotRef.current;
+                const nextUnread = { ...current.unread, [message.conversation_id]: counts[message.conversation_id] ?? 0 };
+                const nextSnapshot = { ...current, unread: nextUnread };
+                inboxSnapshotRef.current = nextSnapshot;
+                setUnread(nextUnread);
+                if (inboxKey) void writeCache<InboxCache>(inboxKey, nextSnapshot);
+              }).catch(() => {});
+            }, 140));
+          }
         }
       )
       .subscribe();
@@ -422,7 +497,12 @@ export default function Dms() {
   );
 
   const closeMenu = useCallback(() => {
+    /* Keep the selected row and anchor through the 90ms outro. Clearing either
+       here made the still-mounted modal jump to its centered fallback mid-fade. */
     setMenuOpen(false);
+  }, []);
+
+  const clearMenuSelection = useCallback(() => {
     setMenuConversation(null);
     setMenuPoint(null);
   }, []);
@@ -496,13 +576,13 @@ export default function Dms() {
         pinned={pinned.has(item.id)}
         verified={userId ? verifiedIds.has(otherParticipant(item, userId) ?? "") : false}
         online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
-        held={menuConversation?.id === item.id}
+        held={menuOpen && menuConversation?.id === item.id}
         index={index}
         onOpen={openConversation}
         onLongPress={openMenu}
       />
     ),
-    [forcedUnread, locked, menuConversation?.id, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
+    [forcedUnread, locked, menuConversation?.id, menuOpen, onlineIds, openConversation, openMenu, pinned, previews, unread, userId, verifiedIds]
   );
 
   return (
@@ -633,6 +713,7 @@ export default function Dms() {
         unread={selectedIsUnread}
         blocked={selectedOtherId ? blockedIds.has(selectedOtherId) : false}
         onClose={closeMenu}
+        onExited={clearMenuSelection}
         onTogglePinned={() => {
           if (!menuConversation) return;
           togglePinned(menuConversation.id);
@@ -684,6 +765,7 @@ function InboxChatMenuOverlay({
   unread,
   blocked,
   onClose,
+  onExited,
   onTogglePinned,
   onToggleUnread,
   onBlock,
@@ -694,6 +776,7 @@ function InboxChatMenuOverlay({
   unread: boolean;
   blocked: boolean;
   onClose: () => void;
+  onExited: () => void;
   onTogglePinned: () => void;
   onToggleUnread: () => void;
   onBlock: () => void;
@@ -719,23 +802,53 @@ function InboxChatMenuOverlay({
   const bottom = anchored && flipUp ? Math.max(8, height - point!.y + 6) : undefined;
   const pop = useRef(new RNAnimated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
+  const mountedRef = useRef(visible);
+  const animationRequestRef = useRef(0);
+  const closeWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
+  const finishMenuClose = useCallback((request: number) => {
+    if (request !== animationRequestRef.current) return;
+    if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
+    closeWatchdogRef.current = null;
+    mountedRef.current = false;
+    setMounted(false);
+    onExited();
+  }, [onExited]);
+
+  useLayoutEffect(() => {
+    const request = ++animationRequestRef.current;
+    if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
+    closeWatchdogRef.current = null;
+    pop.stopAnimation();
+
     if (visible) {
+      mountedRef.current = true;
       setMounted(true);
       pop.setValue(0);
       RNAnimated.timing(pop, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-    } else {
-      /* Stay mounted for the fade-out — the menu used to vanish instantly. */
+    } else if (mountedRef.current) {
+      /* Stay mounted for the fade-out. A new open invalidates this callback, so
+         a stale close can never unmount (or flash) the newly opened menu. */
       RNAnimated.timing(pop, { toValue: 0, duration: 90, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
         ({ finished }) => {
-          if (finished) setMounted(false);
+          if (finished) finishMenuClose(request);
         }
       );
+      closeWatchdogRef.current = setTimeout(() => finishMenuClose(request), 240);
     }
-  }, [visible, pop]);
 
-  if (!mounted) return null;
+    return () => {
+      if (request === animationRequestRef.current) animationRequestRef.current += 1;
+      if (closeWatchdogRef.current) clearTimeout(closeWatchdogRef.current);
+      closeWatchdogRef.current = null;
+      pop.stopAnimation();
+    };
+  }, [visible, pop, finishMenuClose]);
+
+  /* Mount in the same render that receives `visible`; waiting for the opening
+     effect to set state left a blank native frame before every long-press menu. */
+  const shouldMount = visible || mounted;
+  if (!shouldMount) return null;
 
   const cardAnim = {
     opacity: pop,
@@ -747,7 +860,7 @@ function InboxChatMenuOverlay({
   };
 
   return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={shouldMount} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.menuRoot}>
         <RNAnimated.View style={[StyleSheet.absoluteFill, { opacity: pop }]}>
           <View style={StyleSheet.absoluteFill} />
@@ -949,7 +1062,42 @@ function ChatCardBase({
 }: RowProps) {
   const styles = useStyles(makeStyles);
   const rowRef = useRef<View>(null);
+  const rowAnchorRef = useRef<MenuAnchor | null>(null);
+  const anchorMeasureRequestRef = useRef(0);
+  const anchorMeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const other = otherParticipant(conversation, myId) ?? "";
+
+  const clearMenuAnchor = () => {
+    anchorMeasureRequestRef.current += 1;
+    if (anchorMeasureTimerRef.current) clearTimeout(anchorMeasureTimerRef.current);
+    anchorMeasureTimerRef.current = null;
+    rowAnchorRef.current = null;
+  };
+
+  const premeasureMenuAnchor = () => {
+    clearMenuAnchor();
+    const request = anchorMeasureRequestRef.current;
+    anchorMeasureTimerRef.current = setTimeout(() => {
+      anchorMeasureTimerRef.current = null;
+      if (request !== anchorMeasureRequestRef.current) return;
+      const node = rowRef.current;
+      if (!node) return;
+      try {
+        node.measureInWindow((x, y, rowWidth, rowHeight) => {
+          if (request !== anchorMeasureRequestRef.current) return;
+          const valid = [x, y, rowWidth, rowHeight].every(Number.isFinite) && rowWidth > 0 && rowHeight > 0;
+          if (valid) rowAnchorRef.current = { x, y, height: rowHeight };
+        });
+      } catch {
+        /* The long-press event has a finite-coordinate fallback below. */
+      }
+    }, MENU_ANCHOR_PREFETCH_MS);
+  };
+
+  useEffect(() => () => {
+    anchorMeasureRequestRef.current += 1;
+    if (anchorMeasureTimerRef.current) clearTimeout(anchorMeasureTimerRef.current);
+  }, []);
   const name = useAnonName(other);
   const body = preview?.content?.trim()
     ? preview.content
@@ -963,30 +1111,24 @@ function ChatCardBase({
   const unread = unreadCount > 0 || forcedUnread;
 
   return (
-    /* `collapsable={false}` keeps this wrapper in the native hierarchy so it can
-       be measured; the anchor comes from its frame rather than from the press
-       event (see `MenuAnchor`). */
+    /* `collapsable={false}` keeps the wrapper measurable. Its frame is
+       prefetched while the user holds, with the press point as a safe fallback. */
     <View ref={rowRef} style={styles.cardSlot} collapsable={false}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}${verified ? ", verified" : ""}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
+        onPressIn={premeasureMenuAnchor}
         onPress={() => onOpen(conversation)}
-        onLongPress={() => {
-          const node = rowRef.current;
-          if (!node) {
-            onLongPress(conversation, null);
-            return;
-          }
-          node.measureInWindow((x, y, rowWidth, rowHeight) => {
-            if (Number.isFinite(x) && Number.isFinite(y)) {
-              onLongPress(conversation, { x, y, height: Number.isFinite(rowHeight) ? rowHeight : undefined });
-              return;
-            }
-            onLongPress(conversation, null);
-          });
+        onPressOut={clearMenuAnchor}
+        onLongPress={(event: GestureResponderEvent) => {
+          const measuredAnchor = rowAnchorRef.current;
+          clearMenuAnchor();
+          const { pageX, pageY } = event.nativeEvent;
+          const touchAnchor = Number.isFinite(pageX) && Number.isFinite(pageY) ? { x: pageX, y: pageY } : null;
+          onLongPress(conversation, measuredAnchor ?? touchAnchor);
         }}
-        delayLongPress={420}
+        delayLongPress={CHAT_ACTION_LONG_PRESS_MS}
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
         <View style={styles.card}>

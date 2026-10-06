@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { cachedProfileComplete, isProfileComplete } from "@/lib/profile";
 import { useSession } from "@/lib/session";
-import { MIN_SPLASH_MS } from "@/lib/startup";
+import { launchStartedAt, MIN_SPLASH_MS } from "@/lib/startup";
 
 /**
  * The fork.
@@ -71,11 +71,13 @@ export default function Index() {
         return;
       }
 
-      // 2. No local answer. Ask, but do not hold the launch longer than the
-      //    splash is allowed to last.
+      // 2. No local answer. Ask, but wait only for the part of the five-second
+      //    launch floor that remains; do not stack another full delay after
+      //    session restore and the root shell have already used some of it.
+      const remainingLaunchFloor = Math.max(0, MIN_SPLASH_MS - (Date.now() - launchStartedAt()));
       const fresh = await Promise.race([
         isProfileComplete(userId),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), MIN_SPLASH_MS)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), remainingLaunchFloor)),
       ]);
 
       if (!alive) return;

@@ -2,10 +2,8 @@
  * lettering, is drawn with a single uniform scale: nothing is stretched,
  * rewritten or cropped on short phones, tall phones or iPads. */
 /* One number with the launch floor in lib/startup.ts: the dash reaches 100%
-   exactly when the choreography's minimum window closes (2026-10 speed pass
-   cut the launch budget from five seconds to the cold-start floor; the bar
-   must finish with it, not five seconds past the app). */
-export const SPLASH_MAX_PROGRESS_MS = 1_400;
+   exactly when the five-second choreography floor closes. */
+export const SPLASH_MAX_PROGRESS_MS = 5_000;
 
 export const SPLASH_ART = { width: 878, height: 1920 } as const;
 export const WELCOME_ART = { width: 1576, height: 3264 } as const;
@@ -53,7 +51,9 @@ export function splashProgressLimit(sessionReady: boolean, themeReady: boolean, 
 
 /** Index is a redirect doing the profile check, not an actual first screen. */
 export function isSplashDestination(segments: readonly string[], signedIn: boolean) {
-  if (segments.length === 0 || segments[0] === "index") return false;
+  /* `index` and `/app` only redirect; hiding over either can expose a blank
+     transition frame instead of the screen the user actually opens. */
+  if (segments.length === 0 || segments[0] === "index" || segments[0] === "app") return false;
   if (signedIn && segments[0] === "(auth)") return false;
   if (segments[0] === "dashboard" || segments[0] === "admin" || segments[0] === "moderation") return false;
   return true;

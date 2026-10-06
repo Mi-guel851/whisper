@@ -38,8 +38,8 @@ export default function StickerPanel({
   sending,
 }: {
   onPick: (sticker: StickerDef) => void;
-  /** URL of the sticker currently sending, for its spinner. */
-  sending: string | null;
+  /** URLs currently sending; other sticker buttons stay live. */
+  sending: ReadonlySet<string>;
 }) {
   const styles = useStyles(makeStyles);
   const [recents, setRecents] = useState<string[]>([]);
@@ -150,11 +150,11 @@ export default function StickerPanel({
         keyboardShouldPersistTaps="always"
         renderItem={({ item }) => {
           const source = stickerSource(item.url);
-          const isSending = sending === item.url;
+          const isSending = sending.has(item.url);
           return (
             <Pressable
               onPress={() => pick(item)}
-              disabled={Boolean(sending)}
+              disabled={isSending}
               accessibilityRole="button"
               accessibilityLabel={`Send sticker: ${item.name}`}
               android_ripple={{ color: "rgba(127,127,127,0.18)", borderless: false }}

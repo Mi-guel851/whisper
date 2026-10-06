@@ -73,27 +73,39 @@ test("a menu selection is stable by message ID and opens only after a bounded na
   assert.match(conversation, /const \[menuMessageId, setMenuMessageId\] = useState<string \| null>\(null\)/);
   assert.match(conversation, /const menuMessage = menuMessageId \? messagesById\.get\(menuMessageId\) \?\? null : null/);
   assert.match(conversation, /if \(menuMessageId && !messagesById\.has\(menuMessageId\)\) closeMessageMenu\(\)/);
-  assert.match(conversation, /requestAnimationFrame\(\(\) => \{[\s\S]*?node\.measureInWindow/);
-  assert.match(conversation, /setTimeout\(\(\) => finish\(null\), 180\)/);
+  assert.match(conversation, /menuMeasureTimerRef\.current = setTimeout\(\(\) => finish\(null\), MENU_MEASURE_TIMEOUT_MS\)/);
+  assert.match(conversation, /try \{\s*node\.measureInWindow/);
+  assert.doesNotMatch(conversation, /requestAnimationFrame\(\(\) => \{\s*if \(request !== menuMeasureRequestRef\.current\) return;\s*node\.measureInWindow/);
+  assert.match(conversation, /const MENU_MEASURE_TIMEOUT_MS = 100/);
   assert.match(conversation, /let settled = false;[\s\S]*?if \(settled \|\| request !== menuMeasureRequestRef\.current\) return;/);
   assert.match(conversation, /const valid = \[x, y, width, height\]\.every\(Number\.isFinite\) && width > 0 && height > 0/);
   assert.match(conversation, /visible=\{Boolean\(menuMessage\) && menuAnchorReady\}/);
 });
 
-test("swipe and long-press are mutually exclusive and swipe affordance resets on every finalize", () => {
+test("swipe and long-press are mutually exclusive, and the menu opens as soon as the hold is recognized", () => {
   assert.match(conversation, /Gesture\.Race\(longPress, pan\)/);
   assert.match(conversation, /\.onFinalize\(\(\) => \{[\s\S]*?translateX\.value = withSpring\(0/);
   assert.match(conversation, /transform: \[\{ translateX: translateX\.value \}, \{ scale: iconScale\.value \}\]/);
+  assert.match(conversation, /const longPress = Gesture\.LongPress\(\)\s*\.minDuration\(240\)[\s\S]*?\.onStart\(\(\) => runOnJS\(onLongPress\)\(\)\)/);
   assert.doesNotMatch(conversation, /Gesture\.Simultaneous\(pan, longPress\)/);
 });
 
-test("the menu survives its opening release and cleans up an interrupted close animation", () => {
-  assert.match(menu, /BACKDROP_LONG_PRESS_GUARD_MS = 280/);
+test("one emoji press invokes exactly one reaction callback", () => {
+  const emojiActions = menu.slice(menu.indexOf("REACTION_EMOJIS.map"), menu.indexOf("const card = ("));
+  assert.ok(emojiActions.length > 0, "the reaction strip is present");
+  assert.equal((emojiActions.match(/onReact\(emoji\)/g) ?? []).length, 1);
+});
+
+test("opening release is guarded and the native overlay is mounted only while visible", () => {
+  assert.match(menu, /BACKDROP_LONG_PRESS_GUARD_MS = 100/);
   assert.match(menu, /useLayoutEffect\(\(\) => \{[\s\S]*?ignoreBackdropUntilRef\.current = visible \? Date\.now\(\) \+ BACKDROP_LONG_PRESS_GUARD_MS : 0/);
   assert.match(menu, /if \(Date\.now\(\) < ignoreBackdropUntilRef\.current\) return/);
-  assert.match(menu, /CLOSE_WATCHDOG_MS = 220/);
-  assert.match(menu, /setTimeout\(\(\) => setMounted\(false\), CLOSE_WATCHDOG_MS\)/);
+  assert.match(menu, /cancelAnimation\(progress\);\s*progress\.value = 0;/);
+  assert.match(menu, /if \(!visible\) return null/);
+  assert.match(menu, /<Modal transparent visible=\{visible\}/);
+  assert.doesNotMatch(menu, /CLOSE_WATCHDOG_MS|setTimeout\(\(\) => setMounted\(false\)|mounted/);
   assert.match(menu, /pointerEvents=\{visible \? "auto" : "none"\}/);
   assert.match(menu, /const fallbackCardMaxHeight = Math\.max\(/);
   assert.match(menu, /width: fallbackStackWidth/);
+  assert.match(conversation, /menuOpen=\{item\.kind === "message" && menuAnchorReady && Boolean\(menuAnchor\)/);
 });

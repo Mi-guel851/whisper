@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
@@ -14,7 +14,7 @@ import OnlineNowRail from "@/components/friends/OnlineNowRail";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
-import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
+import { EmptyState, Screen } from "@/components/Screen";
 import { GhostMark } from "@/components/Logo";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import {
@@ -222,7 +222,7 @@ export default function Friends() {
 
   /* Discover (and Settings) push `/friends?tab=…`. The screen often stays
      mounted, so the first-render default would ignore a later tab. */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const requested = typeof params.tab === "string" ? params.tab : undefined;
     if (requested && TABS.some((entry) => entry.key === requested)) {
       setTab(requested as Tab);
@@ -323,6 +323,7 @@ export default function Friends() {
     [incoming, outgoing, blockedIds]
   );
   const requestItems = useMemo<RequestListEntry[]>(() => {
+    if (loading) return [];
     const needle = searchQuery.trim().toLowerCase();
     const visibleRequests = needle
       ? liveRequests.filter((entry) => {
@@ -355,7 +356,7 @@ export default function Friends() {
             actionLabel: "Discover people",
           }]),
     ];
-  }, [liveRequests, searchQuery]);
+  }, [liveRequests, loading, searchQuery]);
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
   const pendingIdSet = useMemo(
     () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
@@ -465,6 +466,7 @@ export default function Friends() {
 
   const refreshAll = useCallback(async () => {
     if (!userId) return;
+    setDiscoverLoading(true);
     try {
       const [friendRows, requests, relatedIds, countryCode, blockedRows] = await Promise.all([
         fetchFriendRows(userId),
@@ -503,6 +505,7 @@ export default function Friends() {
       }
     } finally {
       setLoading(false);
+      setDiscoverLoading(false);
     }
   }, [discoverPage, friendsKey, friends.length, incoming.length, loadPeople, showToast, userId]);
 
@@ -759,8 +762,6 @@ export default function Friends() {
     );
   }
 
-  if (loading) return <LoadingScreen label="Finding people" />;
-
   const requestCount = liveRequests.filter((entry) => entry.kind === "in").length;
   const menuSubtitle = menuTarget
     ? menuTarget.kind === "incoming"
@@ -997,7 +998,11 @@ export default function Friends() {
 
           <View style={styles.friendListCard}>
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
-            {visibleFriends.length === 0 ? (
+            {loading ? (
+              <View style={styles.discoverLoading}>
+                <Spinner color={COLORS.cyan} />
+              </View>
+            ) : visibleFriends.length === 0 ? (
               <View style={styles.rosterEmpty}>
                 <View style={styles.rosterEmptyIcon}>
                   <Ionicons name={friendQuery.trim() ? "search-outline" : "people-outline"} size={24} color={COLORS.cyan} />
@@ -1095,7 +1100,11 @@ export default function Friends() {
           keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           ListEmptyComponent={
-            searchQuery.trim() ? (
+            loading ? (
+              <View style={styles.discoverLoading}>
+                <Spinner color={COLORS.cyan} />
+              </View>
+            ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"
                 title="No requests found"
@@ -1237,7 +1246,11 @@ export default function Friends() {
             </View>
           }
           ListEmptyComponent={
-            searchQuery.trim() ? (
+            loading ? (
+              <View style={styles.discoverLoading}>
+                <Spinner color={COLORS.cyan} />
+              </View>
+            ) : searchQuery.trim() ? (
               <EmptyState
                 icon="search-outline"
                 title="No people found"
@@ -1374,7 +1387,7 @@ export default function Friends() {
             </View>
           }
           ListEmptyComponent={
-            discoverLoading ? (
+            loading || discoverLoading ? (
               <View style={styles.discoverLoading}>
                 <Spinner color={COLORS.cyan} />
               </View>

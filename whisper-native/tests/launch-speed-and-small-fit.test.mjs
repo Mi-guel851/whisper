@@ -8,14 +8,14 @@ import { readFileSync } from "node:fs";
  * Three guarantees, pinned mechanically so a later refactor cannot quietly
  * undo them:
  *
- *  1. The launch floor is 1.4 s and the splash bar is timed to finish with it
- *     — the choreography may be seen, but it may never be the slow part of
- *     opening the app (the old 5 s floor ate the entire cold-start budget).
+ *  1. The launch floor is five seconds and the splash bar is timed to finish
+ *     with it. A route-readiness gate prevents a blank reveal, with a separate
+ *     nine-second ceiling for a genuinely stuck launch.
  *  2. The composer toolbar survives a 320 dp phone at large system font: it
  *     wraps instead of overlapping, labels clamp to one line, and below 360 dp
  *     the Post button steps onto its own full-width row.
- *  3. The chat list buckets cells by kind so recycled rows only reuse
- *     same-shape cells, and the public feed tunes its recycling budget.
+ *  3. The chat list renders newest-first and inverted at a bounded native
+ *     batch size, and the public feed tunes its recycling budget.
  */
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -24,9 +24,9 @@ test("the launch floor and the splash bar share one length", () => {
   const startup = read("../lib/startup.ts");
   const layout = read("../lib/splashLayout.ts");
   const boot = read("../components/BootSplash.tsx");
-  assert.match(startup, /MIN_SPLASH_MS = 1_400;/);
+  assert.match(startup, /MIN_SPLASH_MS = 5_000;/);
   assert.match(startup, /MAX_SPLASH_MS = 9_000;/);
-  assert.match(layout, /SPLASH_MAX_PROGRESS_MS = 1_400/);
+  assert.match(layout, /SPLASH_MAX_PROGRESS_MS = 5_000/);
   /* The bar is one timing: a 600 ms hold, then fill the rest of the floor.
      Both constants must stay in lock-step or the bar hangs at 99% (floor
      longer than the bar) or sits full before the handoff (bar shorter). */
@@ -55,7 +55,11 @@ test("the composer toolbar wraps instead of overlapping on small screens", () =>
 
 test("the lists carry the tuning that RN 0.79 actually honours — and none it doesn't", () => {
   const chat = read("../app/conversation.tsx");
-  assert.match(chat, /initialNumToRender=\{30\}/);
+  assert.match(chat, /initialNumToRender=\{14\}/);
+  assert.match(chat, /maxToRenderPerBatch=\{10\}/);
+  assert.match(chat, /updateCellsBatchingPeriod=\{32\}/);
+  assert.match(chat, /windowSize=\{9\}/);
+  assert.match(chat, /data=\{newestFirstRows\}[\s\S]*?inverted/);
   const feed = read("../screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /maxToRenderPerBatch=\{Platform\.OS === "android" \? 6 : 10\}/);
   assert.match(feed, /windowSize=\{9\}/);

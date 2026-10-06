@@ -13,38 +13,27 @@ const dock = read("../app/(tabs)/_layout.tsx");
 /* Opening a chat                                                      */
 /* ------------------------------------------------------------------ */
 
-test("a thread opens on the first unread message, otherwise on the latest", () => {
-  /* The report was "a chat opens somewhere in yesterday" — the wrong end of
-     the thread. The anchor is picked once, in list order: the unread divider
-     if the thread has one, the end if it does not. */
-  assert.match(
-    conversation,
-    /const unreadIndex = rows\.findIndex\(\(row\) =>\s*row\.kind === "unread" \|\| \(row\.kind === "message" && row\.message\.sender_id !== userId && !row\.message\.read_at\)\s*\);/
-  );
-  assert.match(conversation, /initialTargetRef\.current = unreadIndex >= 0 \? unreadIndex : "end";/);
-  /* "Last read" is inclusive: a thread whose only unread rows are mine opens
-     at the end, which is where my own last message is. */
-  assert.match(conversation, /const mineJustSent = last\?\.kind === "message" && last\.message\.sender_id === userId;/);
+test("a conversation opens latest-first at offset zero without a post-open scroll chase", () => {
+  /* Build the transcript chronologically so day and unread dividers keep their
+     semantic position, then reverse only the FlatList data for inversion. */
+  assert.match(conversation, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
+  assert.match(conversation, /if \(unreadAnchor && row\.kind === "message" && row\.id === unreadAnchor\.id\) \{\s*output\.push\(\{ kind: "unread", id: "unread-divider", count: unreadAnchor\.count \}\);\s*\}\s*output\.push\(row\);/);
+  assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
+  assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
+  assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);
+  assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget|onScrollToIndexFailed/);
+  /* The chronological top stays at the visual top in the inverted transcript,
+     and typing remains beside the newest message. */
+  assert.match(conversation, /ListHeaderComponent=\{\s*otherTyping \|\| otherRecording \?/);
+  assert.match(conversation, /ListFooterComponent=\{\s*locked \?/);
 });
 
-test("the opening jump is re-applied until it lands, then hands over to the reader", () => {
-  /* A long thread is still measuring after the first paint, so one
-     `scrollToIndex` lands short. The jump repeats — throttled, and capped so
-     it can never fight a reader — and stops the moment the anchor row is
-     actually on screen. */
-  assert.match(conversation, /if \(now - initialAppliedAtRef\.current < 80\) return;/);
-  assert.match(conversation, /if \(initialAttemptsRef\.current > 16\) \{[\s\S]*?initialTargetRef\.current = null;/);
-  assert.match(conversation, /viewabilityConfigRef = useRef\(\{ itemVisiblePercentThreshold: 10 \}\)/);
-  assert.match(conversation, /viewabilityConfig=\{initialViewabilityConfig\}/);
-  assert.match(conversation, /onViewableItemsChanged=\{onInitialViewable\}/);
-  assert.match(conversation, /if \(viewableItems\.some\(\(entry\) => entry\.index === target\)\) \{\s*initialTargetRef\.current = null;/);
-  /* Every chance to re-measure while an anchor is pending. */
-  assert.match(conversation, /onContentSizeChange=\{\(\) => \{\s*if \(initialTargetRef\.current !== null\) applyInitialTarget\(\);/);
-  assert.match(conversation, /onLayout=\{\(\) => \{[\s\S]*?if \(initialTargetRef\.current !== null\) \{\s*applyInitialTarget\(\);/);
-  /* A finger on the list ends the chase: the reader is in charge. */
-  assert.match(conversation, /onScrollBeginDrag=\{\(\) => \{\s*initialTargetRef\.current = null;/);
-  /* And an unmeasured row still gets a landing, via the offset fallback. */
-  assert.match(conversation, /onScrollToIndexFailed=\{\(info\) => \{/);
+test("new content follows the reader only at latest and dividers do not inflate the badge", () => {
+  assert.match(conversation, /const contentRows = rows\.filter\(\(row\) => row\.kind === "message" \|\| row\.kind === "call"\);/);
+  assert.match(conversation, /if \(contentRows\.length <= previousCount \|\| !latest \|\| latest\.id === previousLatestId\) return;/);
+  assert.match(conversation, /if \(forceScrollToEndRef\.current \|\| atBottomRef\.current\) \{/);
+  assert.match(conversation, /const near = Math\.abs\(event\.nativeEvent\.contentOffset\.y\) < NEAR_BOTTOM_PX;/);
+  assert.match(conversation, /const jumpToLatest = useCallback\(\(\) => \{[\s\S]*?scrollToLatest\(true\);/);
 });
 
 /* ------------------------------------------------------------------ */
@@ -133,19 +122,23 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
 
 const inbox = read("../app/(tabs)/dms.tsx");
 
-test("the inbox menu anchors to a measured row, never to raw touch coordinates", () => {
-  /* The report: long-pressing a row flashed a cut sliver that vanished on the
-     next tap. The anchor used to come from the press event; a missing
-     coordinate made the placement arithmetic `NaN`, which Yoga paints as a
-     zero-size card at the screen edge. The row is measured instead. */
+test("the inbox menu premeasures during the hold and has a finite immediate fallback", () => {
+  /* Start measuring shortly after touch-down, not after the long-press delay.
+     If native measurement is late or unavailable, use finite page coordinates
+     from that same gesture; never let NaN create a sliver at screen origin. */
   assert.match(inbox, /<View ref=\{rowRef\} style=\{styles\.cardSlot\} collapsable=\{false\}>/);
+  assert.match(inbox, /onPressIn=\{premeasureMenuAnchor\}/);
+  assert.match(inbox, /MENU_ANCHOR_PREFETCH_MS = 48/);
   assert.match(inbox, /node\.measureInWindow\(\(x, y, rowWidth, rowHeight\) => \{/);
-  assert.match(inbox, /if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\) \{/);
-  assert.doesNotMatch(inbox, /nativeEvent\.page[XY]/);
+  assert.match(inbox, /const valid = \[x, y, rowWidth, rowHeight\]\.every\(Number\.isFinite\) && rowWidth > 0 && rowHeight > 0/);
+  assert.match(inbox, /const \{ pageX, pageY \} = event\.nativeEvent/);
+  assert.match(inbox, /Number\.isFinite\(pageX\) && Number\.isFinite\(pageY\)/);
+  assert.match(inbox, /onLongPress\(conversation, measuredAnchor \?\? touchAnchor\)/);
+  assert.match(inbox, /delayLongPress=\{CHAT_ACTION_LONG_PRESS_MS\}/);
+  assert.match(inbox, /CHAT_ACTION_LONG_PRESS_MS = 240/);
 
-  /* And the placement can only produce a point on screen: clamped to the
-     viewport, centred when there is no usable anchor, flipped above the row
-     when the card would not fit below it. */
+  /* Placement stays clamped, centres only when there is no usable anchor, and
+     flips above the row when the card would not fit below it. */
   assert.match(inbox, /const anchored = Boolean\(point && Number\.isFinite\(point\.x\) && Number\.isFinite\(point\.y\)\);/);
   assert.match(inbox, /const left = anchored\s*\?\s*Math\.max\(8, Math\.min\(point!\.x, Math\.max\(8, width - menuWidth - 8\)\)\)\s*:\s*Math\.max\(8, Math\.round\(\(width - menuWidth\) \/ 2\)\);/);
   assert.match(inbox, /const bottom = anchored && flipUp \? Math\.max\(8, height - point!\.y \+ 6\) : undefined;/);
@@ -179,4 +172,21 @@ test("the inbox menu is an opaque sheet over a dismiss surface", () => {
   assert.match(inbox, /backgroundColor: COLORS\.surfaceSolid,\s*\}/);
   assert.match(inbox, /menuScrim: \{ backgroundColor: popupScrim\(GLASS\.tint === "dark"\) \},/);
   assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 0, duration: 90,/);
+});
+
+test("a stale popup outro cannot unmount a menu that has already reopened", () => {
+  const popupAnim = read("../lib/popupAnim.ts");
+  const sheet = read("../components/Sheet.tsx");
+  assert.match(inbox, /const animationRequestRef = useRef\(0\)/);
+  assert.match(inbox, /if \(finished\) finishMenuClose\(request\)/);
+  assert.match(inbox, /if \(request !== animationRequestRef\.current\) return/);
+  assert.match(inbox, /finishMenuClose\(request\), 240/);
+  assert.match(inbox, /onExited\(\)/);
+  assert.match(inbox, /const closeMenu = useCallback\(\(\) => \{[\s\S]*?setMenuOpen\(false\);\s*\}, \[\]\)/);
+  assert.match(inbox, /held=\{menuOpen && menuConversation\?\.id === item\.id\}/);
+  assert.match(inbox, /const shouldMount = visible \|\| mounted/);
+  assert.match(inbox, /visible=\{shouldMount\}/);
+  assert.match(popupAnim, /transition !== transitionRef\.current \|\| visibleRef\.current/);
+  assert.match(popupAnim, /mounted: visible \|\| mounted/);
+  assert.match(sheet, /transition !== transitionRef\.current \|\| visibleRef\.current/);
 });
