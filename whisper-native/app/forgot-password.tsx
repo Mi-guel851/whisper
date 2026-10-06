@@ -9,7 +9,6 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -20,6 +19,7 @@ import {
   AuthButton,
   AuthHeading,
   EdgeGlow,
+  EnterFade,
   GlassCard,
   GlowInput,
 } from "@/components/ui";
@@ -118,7 +118,7 @@ export default function ForgotPassword() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <Animated.View entering={FadeInUp.duration(420)} style={styles.cardWrap}>
+          <EnterFade style={styles.cardWrap}>
             <EdgeGlow radius={24} intensity={0.68} bloom>
               <GlassCard
                 radius={24}
@@ -233,7 +233,7 @@ export default function ForgotPassword() {
                 />
               </GlassCard>
             </EdgeGlow>
-          </Animated.View>
+          </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

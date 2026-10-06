@@ -20,6 +20,7 @@
  * (complete-profile, and every field in the app through `components/Input.tsx`).
  */
 export { EdgeGlow } from "./EdgeGlow";
+export { EnterFade } from "./EnterFade";
 export { GlassCard } from "./GlassCard";
 export { GlowInput, type GlowInputProps } from "./GlowInput";
 export { SparkTextInput } from "./SparkTextInput";

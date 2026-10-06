@@ -54,7 +54,19 @@ export default function Onboarding() {
     navigating.current = true;
     vibrate("tap");
     void markOnboarded();
-    router.replace(ROUTES.SIGNUP);
+    /* A throw inside a press handler is a fatal JS exception in a release
+       build — the OS shows "Whisper has stopped". Navigation must never be
+       allowed to take the process down: fall back to push, and if even that
+       throws, restore the button instead of dying. */
+    try {
+      router.replace(ROUTES.SIGNUP);
+    } catch {
+      try {
+        router.push(ROUTES.SIGNUP);
+      } catch {
+        navigating.current = false;
+      }
+    }
   };
 
   return (
