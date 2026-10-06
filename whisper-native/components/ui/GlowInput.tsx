@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD } from "@/lib/blur";
+import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import React, { useRef, useState } from "react";
 import {
   Pressable,
@@ -156,77 +156,92 @@ export function GlowInput({
       : "rgba(22,23,44,0.12)";
   const iconColor = error ? COLORS.danger : COLORS.subtle;
 
+  const frameStyle = [
+    styles.frame,
+    compact && styles.frameCompact,
+    {
+      borderRadius: cornerRadius,
+      borderWidth: 1,
+      borderColor: baseBorder,
+      backgroundColor: fieldFill(isDark),
+    },
+    !editable && styles.disabled,
+  ];
+
+  /* The field's interior, shared by both frame branches below. */
+  const fieldInner = (
+    <View style={[styles.inner, compact && styles.innerCompact, multiline && styles.innerMultiline]}>
+      {icon ? (
+        <Ionicons
+          name={icon}
+          size={17}
+          color={iconColor}
+          style={multiline ? styles.iconMultiline : undefined}
+        />
+      ) : null}
+
+      <TextInput
+        ref={inputRef}
+        value={value}
+        onChangeText={handleChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderTextColor ?? (isDark ? AUTH.placeholderOnAuth : COLORS.placeholder)}
+        secureTextEntry={secure}
+        multiline={multiline}
+        editable={editable}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardAppearance={isDark ? "dark" : "light"}
+        selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
+        cursorColor={COLORS.text}
+        accessibilityLabel={rest.accessibilityLabel ?? label}
+        style={[styles.input, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle, FLAT_TEXT]}
+        {...rest}
+      />
+
+      {wantsReveal ? (
+        <Pressable
+          onPress={() => setRevealed((current) => !current)}
+          hitSlop={10}
+          style={styles.reveal}
+          accessibilityRole="button"
+          accessibilityLabel={revealed ? "Hide password" : "Show password"}
+        >
+          <Ionicons
+            name={revealed ? "eye-off-outline" : "eye-outline"}
+            size={17}
+            color={COLORS.subtle}
+          />
+        </Pressable>
+      ) : (
+        rightAccessory
+      )}
+    </View>
+  );
+
   return (
     <View style={[styles.host, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
 
       <View ref={frameRef} style={styles.frameWrap}>
-        <BlurView
-          intensity={GLASS_LEVELS.subtle.blurIntensity}
-          experimentalBlurMethod={BLUR_METHOD}
-          tint={GLASS.tint}
-          style={[
-            styles.frame,
-            compact && styles.frameCompact,
-            {
-              borderRadius: cornerRadius,
-              borderWidth: 1,
-              borderColor: baseBorder,
-              backgroundColor: fieldFill(isDark),
-            },
-            !editable && styles.disabled,
-          ]}
-        >
-          <View style={[styles.inner, compact && styles.innerCompact, multiline && styles.innerMultiline]}>
-            {icon ? (
-              <Ionicons
-                name={icon}
-                size={17}
-                color={iconColor}
-                style={multiline ? styles.iconMultiline : undefined}
-              />
-            ) : null}
-
-            <TextInput
-              ref={inputRef}
-              value={value}
-              onChangeText={handleChange}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              placeholder={placeholder}
-              placeholderTextColor={placeholderTextColor ?? (isDark ? AUTH.placeholderOnAuth : COLORS.placeholder)}
-              secureTextEntry={secure}
-              multiline={multiline}
-              editable={editable}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardAppearance={isDark ? "dark" : "light"}
-              selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
-              cursorColor={COLORS.text}
-              accessibilityLabel={rest.accessibilityLabel ?? label}
-              style={[styles.input, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle, FLAT_TEXT]}
-              {...rest}
-            />
-
-            {wantsReveal ? (
-              <Pressable
-                onPress={() => setRevealed((current) => !current)}
-                hitSlop={10}
-                style={styles.reveal}
-                accessibilityRole="button"
-                accessibilityLabel={revealed ? "Hide password" : "Show password"}
-              >
-                <Ionicons
-                  name={revealed ? "eye-off-outline" : "eye-outline"}
-                  size={17}
-                  color={COLORS.subtle}
-                />
-              </Pressable>
-            ) : (
-              rightAccessory
-            )}
-          </View>
-        </BlurView>
+        {/* Same policy as GlassCard: with the app-wide blur method at "none"
+            the BlurView would only add a native surface for no visual gain —
+            a plain View paints the identical translucent field. */}
+        {BLUR_METHOD === "none" ? (
+          <View style={frameStyle}>{fieldInner}</View>
+        ) : (
+          <BlurView
+            intensity={GLASS_LEVELS.subtle.blurIntensity}
+            experimentalBlurMethod={BLUR_METHOD}
+            blurReductionFactor={BLUR_REDUCTION_LIST}
+            tint={GLASS.tint}
+            style={frameStyle}
+          >
+            {fieldInner}
+          </BlurView>
+        )}
       </View>
 
       {error ? (

@@ -5,12 +5,13 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 /**
  * NO NATIVE POP-UP MAY BE TRANSPARENT.
  *
- * The report listed it as its own item, and there is a reason the app drifted
- * there: backdrop blur is off app-wide (`BLUR_METHOD = "none"`), so every
- * surface that was built as "frosted glass" is now simply *see-through*. The
- * popup shells were the worst of it — `GLASS_LEVELS.strong` is 86% opaque and
- * `GLASS.card.bg` is 7% white, which over a dim scrim reads as a window onto
- * the screen behind it.
+ * The report listed it as its own item: a pop-up whose shell is only a
+ * translucent token over a dim scrim reads as a window onto the screen behind
+ * it. Since 2026-10-06 the app runs real expo blur (`BLUR_METHOD =
+ * "dimezisBlurView"`), but the blur is a *layer over* the shell, never the
+ * shell itself — inside a native Modal window the Android engine can only
+ * sample its own window, so the opaque surface underneath is what guarantees
+ * the popup can never read as clear pass-through, blur on or off.
  *
  * So the rule is mechanical: a pop-up paints `COLORS.surfaceSolid` (or a solid
  * of its own), never a translucent token. This suite walks every file that

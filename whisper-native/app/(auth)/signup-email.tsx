@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -14,6 +13,7 @@ import {
   AuthHeading,
   AuthSwap,
   EdgeGlow,
+  EnterFade,
   GlassCard,
   GlowInput,
   TermsLine,
@@ -183,7 +183,7 @@ export default function SignupEmail() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <Animated.View entering={FadeInUp.delay(60).duration(440).easing(Easing.out(Easing.cubic))}>
+          <EnterFade delay={60} duration={440}>
             <EdgeGlow intensity={0.68}>
               <GlassCard paddingVertical={26} paddingHorizontal={22}>
                 <AuthBrand compact style={styles.brand} />
@@ -278,7 +278,7 @@ export default function SignupEmail() {
                 />
               </GlassCard>
             </EdgeGlow>
-          </Animated.View>
+          </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

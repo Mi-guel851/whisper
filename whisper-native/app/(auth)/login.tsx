@@ -9,7 +9,6 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown } from "react-native-reanimated";
 
 import {
   AUTH,
@@ -18,6 +17,7 @@ import {
   AuthButton,
   AuthHeading,
   EdgeGlow,
+  EnterFade,
   GlassCard,
   GlowInput,
 } from "@/components/ui";
@@ -114,7 +114,7 @@ export default function Login() {
           keyboardShouldPersistTaps="handled"
           bounces={false}
         >
-          <Animated.View entering={FadeInDown.duration(420)} style={styles.cardWrap}>
+          <EnterFade style={styles.cardWrap}>
             <EdgeGlow radius={24} intensity={0.68} bloom>
               <GlassCard
                 radius={24}
@@ -204,7 +204,7 @@ export default function Login() {
                 </View>
               </GlassCard>
             </EdgeGlow>
-          </Animated.View>
+          </EnterFade>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

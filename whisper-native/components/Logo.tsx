@@ -1,5 +1,4 @@
-import { Image } from "expo-image";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 
 import { COLORS, useStyles } from "@/lib/theme";
 
@@ -31,7 +30,7 @@ export function Logo({
       <Image
         source={require("../assets/ghost-mark.png")}
         style={{ width: size, height: size }}
-        contentFit="contain"
+        resizeMode="contain"
       />
 
       <View style={styles.textColumn}>
@@ -47,13 +46,16 @@ export function Logo({
   );
 }
 
-/** The mark on its own — used in the tab bar and by the official avatar. */
+/** The mark on its own — used in the tab bar and by the official avatar.
+ *  Core `Image` rather than expo-image: the bundled mark is tiny, and the
+ *  core component is the one image surface the launch flow has already
+ *  proven on every device before any auth screen mounts. */
 export function GhostMark({ size = 26, tintColor }: { size?: number; tintColor?: string }) {
   return (
     <Image
       source={require("../assets/ghost-mark.png")}
       style={{ width: size, height: size, tintColor }}
-      contentFit="contain"
+      resizeMode="contain"
     />
   );
 }

@@ -2,80 +2,77 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { Platform } from "react-native";
 
 /**
- * Native blur policy. All `BlurView`s use expo-blur's no-sampling mode because
- * Android's Dimezis backend has caused a window-wide pale wash when a blurred
- * view remains attached during a native-stack transition. Individual cards
- * keep their themed fills, borders and opacity; they do not need to re-sample
- * the entire activity window to read as glass.
+ * Native blur policy — REAL FROSTED GLASS, EVERYWHERE (user directive,
+ * 2026-10-06: "no card should be plain; the navbar must frost what scrolls
+ * under it; scrolling must stay seamless and fast even with the thick blur").
+ *
+ * This deliberately reverses the 2026-09-28 ban recorded below. The ban was
+ * written against the RenderScript backend; on Android 12+ expo-blur's native
+ * view (`ExpoBlurView.kt`) uses `RenderEffectBlur` — the GPU-accelerated
+ * `RenderEffect` pipeline — which is what makes live full-window frost
+ * affordable on the phones this app targets. Android <12 still falls back to
+ * RenderScript, so the downsampling knobs below double as the low-end lever.
+ *
+ * THE TWO KNOBS THAT KEEP SCROLLING FAST
+ *
+ *   `blurReductionFactor` — the native view divides the requested radius by
+ *     this before blurring, i.e. it blurs a downsampled snapshot. 4 (chrome
+ *     tier) is the expo default and reads thick; 8 (list tier) is the price
+ *     we pay for surfaces that repeat inside a scroll — chat bubbles, inbox
+ *     rows, cards in a list — where N visible BlurViews each re-sample the
+ *     window on every frame.
+ *   `intensity` — the requested radius. Chrome surfaces keep their 46–80
+ *     brief values; repeating list surfaces stay ≤ the GLASS card intensity.
+ *
+ * iOS ignores `experimentalBlurMethod` entirely (UIVisualEffectView), so one
+ * constant serves both platforms.
+ *
+ * KNOWN DIMEZIS MANNERS (kept from the ban, still true, accepted by the
+ * directive): the engine samples the activity's content root, so a BlurView
+ * inside a separate native Modal window can only frost its own window — the
+ * popup scrim below carries the frosted read there; and the sampling is
+ * additive over whatever covers the window, which is why every glass surface
+ * keeps its own themed fill + border under the blur instead of relying on the
+ * blur alone for opacity.
  */
 
-/*
- * 2026-09-28 — EVERY BLUR METHOD IS OFF. This is the fix for the full-screen
- * wash, the halos and the black popup rectangles.
- *
- * The reasoning below is kept because it is what the app is *not* doing any
- * more, and because reverting this needs the evidence that forced it.
- *
- * `experimentalBlurMethod="dimezisBlurView"` on Android does not blur a
- * surface — it calls `setupWith(android.R.id.content)` and samples the WHOLE
- * window, then re-paints the BlurView's own React children a second time,
- * blurred, behind themselves. Three defects followed, all reported on device:
- *
- *   1. A popup or a dock that covered the window turned the entire app into a
- *      pale, milky sheet — the sampling pass is additive, and on the light
- *      theme it lifts the whole frame toward white. That is the "giant
- *      translucent overlay" and the washed-out feed.
- *   2. Text and glyphs sitting inside a glass surface painted a soft halo of
- *      themselves — the white/pink glow around auth titles, buttons and coin
- *      pills.
- *   3. The `dialogDepth` opaque backing behind a blurred dialog, with the
- *      blur's own opaque pass over it, is a solid black rectangle whenever the
- *      content above it has not painted: the country picker's black screen.
- *
- * "none" gives a plain translucent tint. Every glass surface in this app
- * already carries its own fill, border and scrim (see `GLASS`, `GLASS_LEVELS`
- * and `popupScrim`), so the surfaces still read as frosted *material* — they
- * simply stop reprocessing the window. On mid-range Android that is also the
- * single biggest scroll-time win in the app.
- *
- * If real backdrop blur is ever wanted again, it must be introduced per
- * surface, behind a measurement, and never on a full-window backdrop.
- */
-export const BLUR_METHOD = "none" as const;
-export const SHEET_BLUR_METHOD = "none" as const;
-export const POPUP_BLUR_METHOD = "none" as const;
-export const MODAL_BLUR_METHOD = "none" as const;
+/** Both Android backends; the policy below picks the live one. */
+export type BlurMethod = "none" | "dimezisBlurView";
+
+/** The one backend with real backdrop blur on Android. iOS ignores the prop.
+ *  Typed as the union (not `as const`) so a future flip back to "none" stays a
+ *  one-line change and the View fallbacks in the glass kit still type-check. */
+export const BLUR_METHOD: BlurMethod = "dimezisBlurView";
+export const SHEET_BLUR_METHOD = BLUR_METHOD;
+export const POPUP_BLUR_METHOD = BLUR_METHOD;
+export const MODAL_BLUR_METHOD = BLUR_METHOD;
+
+/** Chrome tier: navbar, headers, sheets, auth cards — one or two per screen. */
+export const BLUR_REDUCTION = 4;
+/** List tier: surfaces that repeat inside a scroll (bubbles, rows, cards). */
+export const BLUR_REDUCTION_LIST = 8;
+
+/** Spread onto any `BlurView`: the live method plus a downsampling tier. */
+export function blurProps(reduction: number = BLUR_REDUCTION): {
+  experimentalBlurMethod: BlurMethod;
+  blurReductionFactor: number;
+} {
+  return { experimentalBlurMethod: BLUR_METHOD, blurReductionFactor: reduction };
+}
 
 /**
  * THE GLOBAL POPUP SCRIM — the dim every popup backdrop paints over its
- * BlurView. One recipe, one file, every popup.
- *
- * Why the dim matters more than the blur: on Android a React Native Modal is
- * a separate native window, and the Dimezis engine can only sample its own
- * window — it cannot blur the app behind the Modal. Inside a Modal the
- * BlurView therefore contributes almost no opacity on Android, and whatever
- * dim sits over it IS the backdrop. A 0.2–0.3 dim over a sharp feed reads as
- * a transparent popup, which is exactly the reported defect.
- *
- * So on Android the scrim carries the frosted look on its own (strong enough
- * that content behind reads as muted glass, never as clear pass-through),
- * while on iOS — where UIVisualEffectView truly blurs across windows — the
- * scrim stays lighter and lets the real blur do the work. Either way no
- * popup can ever render transparent again.
+ * BlurView. Inside a React Native Modal (a separate native window on Android)
+ * the Dimezis engine can only sample its own window, so the scrim is what
+ * makes the backdrop read as muted glass rather than clear pass-through; on
+ * the main window it deepens the frost over bright content. Android keeps the
+ * stronger dim, iOS lets the real cross-window blur do more of the work.
  */
 export function popupScrim(isDark: boolean): string {
   if (Platform.OS === "android") {
-    // No real backdrop blur is available to us (see above), so the scrim is
-    // the entire backdrop and has to stand on its own: opaque enough that the
-    // page behind reads as muted, never as clear pass-through.
     return isDark ? "rgba(2,2,10,0.72)" : "rgba(22,23,44,0.42)";
   }
   return isDark ? "rgba(2,2,10,0.56)" : "rgba(22,23,44,0.28)";
-}
-
-/** Blur props merged into any BlurView's spread. */
-export function blurProps(): { experimentalBlurMethod: "none" } {
-  return { experimentalBlurMethod: BLUR_METHOD };
 }
 
 type BlurStyle = {
@@ -87,8 +84,8 @@ type BlurStyle = {
 
 /**
  * The standard glass frame: rounded, clipped, one hairline of light.
- * Pass it as `style={glassFrame(20)}` — or spread on top of it for padding and
- * layout, which is the common case.
+ * Pass it as `style={glassFrame(20)}` — or spread on top of a padding
+ * style, which is the common case.
  */
 export function glassFrame(radius = 20, border = "rgba(255,255,255,0.13)"): StyleProp<ViewStyle> {
   const style: BlurStyle & ViewStyle = {

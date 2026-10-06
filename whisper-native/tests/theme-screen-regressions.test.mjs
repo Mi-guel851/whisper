@@ -34,12 +34,18 @@ test("the legal ink tokens provide dark and light contrast", () => {
   assert.match(theme, /export function applyPalette\(palette: Palette\): void \{\s*COLORS = palette\.colors;/);
 });
 
-test("Activity and the remaining navigation blur share the no-sampling policy", () => {
-  assert.match(blur, /export const BLUR_METHOD = "none" as const/);
-  assert.doesNotMatch(blur, /export const NAV_BLUR_METHOD/);
-  assert.match(activity, /import \{ BLUR_METHOD \} from "@\/lib\/blur"/);
-  assert.equal((activity.match(/experimentalBlurMethod=\{BLUR_METHOD\}/g) ?? []).length, 4);
+test("Activity and the navigation chrome share the live frosted-glass policy", () => {
+  /* 2026-10-06 directive: real expo blur everywhere — no plain cards, and the
+     navbar frosts what scrolls under it on BOTH platforms. The pins below
+     guard the policy and the two downsampling tiers that keep list surfaces
+     cheap while scrolling (see lib/blur.ts). */
+  assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
+  assert.match(blur, /export const BLUR_REDUCTION = 4/);
+  assert.match(blur, /export const BLUR_REDUCTION_LIST = 8/);
+  assert.match(activity, /import \{ BLUR_METHOD, BLUR_REDUCTION_LIST \} from "@\/lib\/blur"/);
+  assert.equal((activity.match(/blurReductionFactor=\{BLUR_REDUCTION_LIST\}/g) ?? []).length, 4);
   assert.match(friends, /import \{ BLUR_METHOD \} from "@\/lib\/blur"/);
   assert.match(friends, /experimentalBlurMethod=\{BLUR_METHOD\}/);
-  assert.doesNotMatch(friends, /NAV_BLUR_METHOD|dimezisBlurView/);
+  const tabs = read("../app/(tabs)/_layout.tsx");
+  assert.match(tabs, /<BlurView intensity=\{68\} tint=\{tint\} \{\.\.\.blurProps\(\)\}/);
 });

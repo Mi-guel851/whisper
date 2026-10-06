@@ -25,7 +25,9 @@ import { formatCount, timeAgo } from "@/lib/format";
 import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonName } from "@/lib/identity";
-import { COLORS, FILLS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, SPRINGS, useStyles } from "@/lib/theme";
+import { BlurView } from "expo-blur";
+import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -246,6 +248,15 @@ export function FeedCard({
               accessibilityLabel="Open quoted whisper"
               style={styles.quoteCard}
             >
+              {/* Quoted cards are glass like every other card: live frost over
+                  the post behind them, list-tier downsampling for scroll. */}
+              <BlurView
+                intensity={GLASS.blurIntensity}
+                tint={GLASS.tint}
+                experimentalBlurMethod={BLUR_METHOD}
+                blurReductionFactor={BLUR_REDUCTION_LIST}
+                style={StyleSheet.absoluteFill}
+              />
               <View style={styles.quoteHead}>
                 <Ionicons name="repeat-outline" size={13} color={COLORS.info} />
                 <Text style={styles.quoteAuthor} numberOfLines={1}>
