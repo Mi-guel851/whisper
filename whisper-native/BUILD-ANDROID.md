@@ -140,7 +140,7 @@ WHISPER_NO_DEV_CLIENT=1 npm run apk                    # drop the developer menu
 WHISPER_UNCOMPRESSED_LIBS=1 npm run apk                # 16 KB-aligned, uncompressed .so (Play)
 ```
 
-### 3b. The four delivery profiles
+### 3b. The five delivery profiles
 
 `eas.json` has one profile per delivery path, and the environment flags above are
 what keep them honest. Nothing here is set by hand at build time — the profile
@@ -150,14 +150,17 @@ sets it, and `tests/android-build.test.mjs` asserts the matrix.
 | --- | --- | --- | --- | --- | --- | --- |
 | `development` | APK | dev client | – | – | – | `npx expo start --dev-client` on a phone |
 | `preview` | APK | release | – | ✔ | – | the known-good comparison artifact: same code as production, none of its shrinking |
-| `production` | **AAB** | release | ✔ | ✔ | ✔ | Google Play |
-| `production-apk` | APK per ABI | release | ✔ | ✔ | – | a sideloaded release build that is actually small |
+| `production` | **APK** (universal) | release | ✔ | ✔ | – | the release APK you hand out — and what `eas build` uses with no `--profile` |
+| `production-apk` | APK per ABI | release | ✔ | ✔ | – | the same release, split per ABI: ~40 % smaller download, two files |
+| `play` | **AAB** | release | ✔ | ✔ | ✔ | Google Play only |
 
 Why the split: an `.aab` is what Play delivers (per-device splits), and Play's
 16 KB requirement is a property of the AAB's libraries, so the store build is the
 one that pays the ~2 MB for uncompressed, aligned `.so`. An APK handed to a person
-is one file for one device, which is why `production-apk` splits by ABI instead —
-that is the ~40 % lever, and it needs no store at all.
+is one file for one device: `production` is that single universal file, and
+`production-apk` splits by ABI instead — the ~40 % lever, which needs no store at
+all. **Only `play` builds an `.aab`; every other profile produces something you
+can `adb install`.**
 
 **On `expo-dev-client`.** The package stays a dependency — the development
 profile and `npx expo run:android` need it. Release profiles set
@@ -208,7 +211,7 @@ Remaining levers, in order of payoff:
 
 | Saving | Change | Cost |
 | --- | --- | --- |
-| ~40 % | `WHISPER_ABI_SPLIT=1` (one APK per ABI) or ship an `.aab` — **implemented** (`production`, `production-apk`) | Two files to hand out instead of one |
+| ~40 % | `WHISPER_ABI_SPLIT=1` (one APK per ABI) or ship an `.aab` — **implemented** (`production-apk`) | Two files to hand out instead of one |
 | ~3–8 % *(estimated)* | R8 + resource shrinking with targeted keep rules — **implemented** (`WHISPER_R8=1`) | Needs a device pass before it is trusted; keep rules are WebRTC/WebView/InCallManager/Google-Sign-In aware |
 | *(not measured)* | `expo-dev-client` excluded from release builds — **implemented** (`WHISPER_NO_DEV_CLIENT=1`) | None for users; the development profile keeps the dev client |
 | ~2 MB **cost** | `expo.useLegacyPackaging=false` on the Play build — **implemented** | It is the price of 16 KB page support on the store build |
@@ -274,7 +277,9 @@ What differs is only what has to:
 ```bash
 npx eas-cli login                       # the account that owns the project (`mike851`)
 cd whisper-native
-npx eas-cli build --platform android --profile preview      # or: production
+npx eas-cli build --platform android --profile production   # release APK, R8 on
+npx eas-cli build --platform android --profile preview      # release APK, no shrinking
+npx eas-cli build --platform android --profile play         # .aab, for Google Play
 ```
 
 What EAS does with this repository: it uploads the files that are *not* ignored
@@ -282,15 +287,17 @@ What EAS does with this repository: it uploads the files that are *not* ignored
 runs `expo prebuild` itself on its own machine (JDK 17 + Android SDK 35 are part
 of its image), and then `./gradlew assembleRelease`. Because the native project
 is generated there from the same `app.json` and the same config plugin, the
-cloud APK and a local `npm run apk` are the same app. Profile `preview` and
-`production` both build an APK, set `WHISPER_REQUIRE_ENV=1` and read the
-`production` environment variable set.
+cloud APK and a local `npm run apk` are the same app. Profiles `preview`,
+`production` and `production-apk` all build an APK, set `WHISPER_REQUIRE_ENV=1`
+and read the `production` environment variable set; `play` is the only profile
+that builds the bundle Google Play wants.
 
 ### The one thing a cloud build needs that a local build gets for free
 
 `.env` is gitignored **and** listed in `.easignore`, so it is not uploaded — a
 cloud build takes its values only from the EAS environment named in the profile
-(`eas.json` → `build.preview.environment` / `build.production.environment`).
+(`eas.json` → `build.preview.environment` / `build.production.environment` /
+`build.play.environment`).
 
 #### If you already uploaded your `.env` on expo.dev, confirm three things
 
@@ -469,8 +476,9 @@ npx expo start --dev-client
 # Cloud build on expo.dev, no Android SDK on your machine (see §6b first:
 # set the EXPO_PUBLIC_* values with `eas env:create` or the build fails on purpose)
 npx eas-cli build --platform android --profile preview       # release APK, no shrinking
-npx eas-cli build --platform android --profile production-apk # release APK per ABI, R8 on
-npx eas-cli build --platform android --profile production    # .aab for Google Play
+npx eas-cli build --platform android --profile production    # release APK, R8 on (the default profile)
+npx eas-cli build --platform android --profile production-apk # same, one APK per ABI
+npx eas-cli build --platform android --profile play          # .aab for Google Play
 
 # Emulator (x86_64) — ARM-only APKs will not install there
 WHISPER_ABIS=arm64-v8a,armeabi-v7a,x86_64 npm run android:clean
@@ -501,8 +509,11 @@ npm run typecheck
    `plugins/withWhisperAndroid.js` — never `-keep class ** { *; }`, which would
    make the shrinking pointless and hide the next failure. The rules file also
    keeps the resources the JS resolves by name (`res/raw/keep.xml`).
-7. **Anything that talks to the store is the `production` profile.** It is the
+7. **Anything that talks to the store is the `play` profile.** It is the
    only one that builds an `.aab`, the only one that stops compressing the native
-   libraries, and therefore the only one whose 16 KB alignment matters. If the
+   libraries, and therefore the only one whose 16 KB alignment matters. A build
+   with no `--profile` lands on `production`, which is an installable APK — Play
+   submission is always explicit (`eas build -p android --profile play`,
+   `eas submit -p android --profile play`). If the
    Play console complains about page sizes, run `npm run verify:apk` on the APK
    extracted from the AAB (`bundletool build-apks`) before touching Gradle.

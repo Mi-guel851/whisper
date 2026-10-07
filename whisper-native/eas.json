@@ -23,15 +23,15 @@
       }
     },
     "production": {
+      "distribution": "internal",
       "environment": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
         "WHISPER_NO_DEV_CLIENT": "1",
-        "WHISPER_R8": "1",
-        "WHISPER_UNCOMPRESSED_LIBS": "1"
+        "WHISPER_R8": "1"
       },
       "android": {
-        "buildType": "app-bundle"
+        "buildType": "apk"
       }
     },
     "production-apk": {
@@ -46,9 +46,21 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "play": {
+      "environment": "production",
+      "env": {
+        "WHISPER_REQUIRE_ENV": "1",
+        "WHISPER_NO_DEV_CLIENT": "1",
+        "WHISPER_R8": "1",
+        "WHISPER_UNCOMPRESSED_LIBS": "1"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "play": {}
   }
 }

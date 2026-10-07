@@ -27,26 +27,32 @@ tree (the same upstream engine, different build):
 That is the mechanism behind the headline: **every ABI in a universal APK carries
 its own full copy of WebRTC, Hermes and the shared C++ libraries.** Halving the
 ABI count removes roughly half of the largest blocks in the file, which is why
-the delivery format (`production`'s AAB, or `production-apk`'s per-ABI APKs) is
+the delivery format (`play`'s AAB, or `production`/`production-apk`'s APKs) is
 worth more than any minification pass. It also means **voice calling is not why
 the app is large** — calling is why *a universal APK* is, and only because the
 same library is multiplied by the number of ABIs.
 
-## 2. The four profiles
+## 2. The five profiles
 
 | Profile | Artifact | ABIs | R8 | Dev client | `.so` packaging |
 | --- | --- | --- | --- | --- | --- |
 | `development` | APK | both ARM | off | linked | compressed |
 | `preview` | APK | both ARM | off | excluded | compressed |
-| `production` | **AAB** | Play splits per device | on | excluded | uncompressed (16 KB) |
+| `production` | APK **universal** | both ARM | on | excluded | compressed |
 | `production-apk` | APK **per ABI** | one per file | on | excluded | compressed |
+| `play` | **AAB** | Play splits per device | on | excluded | uncompressed (16 KB) |
 
-- **`production`** is the store build. Play's 16 KB page-size requirement is a
-  property of the libraries inside the bundle, so this is the build that stops
-  compressing them (≈2 MB larger file, mapped directly by the loader).
-- **`production-apk`** is what a person installs from a link. AABs are not
-  installable; `WHISPER_ABI_SPLIT=1` gives one file per ABI instead, and the ABI
-  to hand out is `arm64-v8a` for any phone from the last several years.
+- **`production`** is the release APK you hand out, and the profile EAS uses when
+  no `--profile` is passed: one file, both ARM ABIs, R8-shrunk. It is not the
+  artifact you upload to Play — that upload has to be the bundle — but it is what
+  a person installs straight from a link.
+- **`production-apk`** is the same release split by ABI. `WHISPER_ABI_SPLIT=1`
+  gives one file per ABI instead of one universal file, and the ABI to hand out
+  is `arm64-v8a` for any phone from the last several years.
+- **`play`** is the store build, and the only one that produces an `.aab`. Play's
+  16 KB page-size requirement is a property of the libraries inside the bundle,
+  so this is the build that stops compressing them (≈2 MB larger file, mapped
+  directly by the loader).
 - **`preview`** deliberately keeps R8 off. It is the control: same code as
   production with none of its shrinking, so a device-pass failure can be
   attributed in one build instead of two.
@@ -87,7 +93,7 @@ npm run verify:apk -- android/app/build/outputs/apk/release/app-arm64-v8a-releas
 For the store build, inspect the AAB directly:
 
 ```bash
-npx eas-cli build --platform android --profile production
+npx eas-cli build --platform android --profile play
 # then, locally, to see what Play will deliver:
 bundletool build-apks --bundle=app-release.aab --output=/tmp/whisper.apks
 bundletool get-size total --apks=/tmp/whisper.apks

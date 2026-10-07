@@ -549,40 +549,53 @@ test("app.json registers the plugin and keeps the build settings that are declar
   }
 });
 
-test("the store profile ships an app bundle and every internal profile ships an APK", () => {
+test("the Play profile ships an app bundle and every direct-install profile ships an APK", () => {
   /* Play splits one .aab into per-ABI, per-density, per-language downloads; an
-     APK cannot. `production` is therefore the App Bundle and the APKs are the
-     internal/sideload artefacts — a universal preview APK that always installs,
-     and per-ABI production APKs for a direct download. */
+     APK cannot, so the App Bundle keeps its own profile (`play`) and every
+     other profile is an installable APK. `production` — the profile EAS uses
+     when no `--profile` is passed — is the universal release APK, and
+     `production-apk` is the same release split per ABI for a smaller download. */
   assert.equal(
-    easJson.build.production.android?.buildType,
+    easJson.build.play.android?.buildType,
     "app-bundle",
     "the Play profile must produce an .aab so store delivery is split per device"
   );
-  for (const profile of ["development", "preview", "production-apk"]) {
+  for (const profile of ["development", "preview", "production", "production-apk"]) {
     assert.equal(
       easJson.build[profile].android?.buildType,
       "apk",
       `eas.json profile "${profile}" is an installable APK`
     );
+    // An APK is delivered through an install link, never a store upload, so
+    // every APK profile is internal distribution (`store` is for the bundle).
+    assert.equal(
+      easJson.build[profile].distribution,
+      "internal",
+      `eas.json profile "${profile}" hands out an APK, not a store artifact`
+    );
   }
+  assert.equal(
+    easJson.build.production.env?.WHISPER_ABI_SPLIT,
+    undefined,
+    "production is the single-file APK: no ABI split, nothing to pick between"
+  );
   assert.equal(
     easJson.build["production-apk"].env?.WHISPER_ABI_SPLIT,
     "1",
-    "the sideload profile is one APK per ABI — half the download of a universal APK"
+    "the per-ABI profile is one APK per ABI — half the download of a universal APK"
   );
 
   /* Release-profile hardening: the developer menu is not part of a release,
-     R8 runs on the store artefact and its optimised APK twin, and only Play
+     R8 runs on the store artefact and both optimised APK twins, and only Play
      needs the uncompressed (16 KB-aligned) native libraries. */
-  for (const profile of ["preview", "production", "production-apk"]) {
+  for (const profile of ["preview", "production", "play", "production-apk"]) {
     assert.equal(
       easJson.build[profile].env?.WHISPER_NO_DEV_CLIENT,
       "1",
       `eas.json profile "${profile}" must not ship the developer menu`
     );
   }
-  for (const profile of ["production", "production-apk"]) {
+  for (const profile of ["production", "play", "production-apk"]) {
     assert.equal(easJson.build[profile].env?.WHISPER_R8, "1", `${profile} builds with R8`);
   }
   assert.equal(
@@ -590,7 +603,12 @@ test("the store profile ships an app bundle and every internal profile ships an 
     undefined,
     "preview stays unshrunk: it is the known-good APK to compare a broken R8 build against"
   );
-  assert.equal(easJson.build.production.env?.WHISPER_UNCOMPRESSED_LIBS, "1");
+  assert.equal(easJson.build.play.env?.WHISPER_UNCOMPRESSED_LIBS, "1");
+  assert.equal(
+    easJson.build.production.env?.WHISPER_UNCOMPRESSED_LIBS,
+    undefined,
+    "only Play needs uncompressed libraries: a sideloaded APK is smaller with them compressed"
+  );
 
   // Version numbers come from app.json (appVersionSource: local), so a cloud
   // build and `npm run apk` produce the same APK identity without the EAS
@@ -600,9 +618,9 @@ test("the store profile ships an app bundle and every internal profile ships an 
 
   // A cloud build starts from a fresh checkout with no .env (it is gitignored),
   // so the EXPO_PUBLIC_* values have to come from EAS environment variables.
-  // These two profiles refuse to build without them rather than shipping an APK
+  // These profiles refuse to build without them rather than shipping an APK
   // whose sign-in points at http://localhost:54321.
-  for (const profile of ["preview", "production"]) {
+  for (const profile of ["preview", "production", "play"]) {
     assert.equal(
       easJson.build[profile].env?.WHISPER_REQUIRE_ENV,
       "1",

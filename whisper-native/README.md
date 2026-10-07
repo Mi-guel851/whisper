@@ -56,16 +56,18 @@ That produces `android/app/build/outputs/apk/release/app-release.apk`, signed wi
 the debug keystore so it can be sideloaded straight onto a phone, for Android 7
 (API 24) and up, ARM-only, Hermes. `npm run verify:apk -- <path>` re-checks any
 APK (ABIs, minSdk, JS bundle, signature, per-category size). Every EAS profile
-also builds an APK: `npx eas-cli build -p android --profile preview`.
+except `play` builds an APK, so `npx eas-cli build -p android` (no `--profile`,
+which lands on `production`) hands you a release APK; `--profile play` is the
+`.aab` for Google Play.
 
 `npm run check:env` prints every `EXPO_PUBLIC_*` variable the app reads, whether
 this shell/dotenv provides it, and whether the Supabase key really is an `anon`
 key — before a build wastes time. `npm run apk` runs it automatically and refuses
 to build with a broken configuration.
 
-For an **EAS (expo.dev) build** (`npx eas-cli build -p android --profile preview`),
+For an **EAS (expo.dev) build** (`npx eas-cli build -p android --profile production`),
 set the `EXPO_PUBLIC_*` values on EAS first with `eas env:create`: `.env` is
-gitignored and is not uploaded, and `preview`/`production` are configured to fail
+gitignored and is not uploaded, and `preview`/`production`/`play` are configured to fail
 the build rather than ship an APK that cannot sign in. Only *public* credentials
 belong in those variables — what is inside the APK, and what must never be, is
 spelled out in BUILD-ANDROID.md §6b.
