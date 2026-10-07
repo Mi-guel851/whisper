@@ -61,13 +61,15 @@ function useReducedTransparency(enabled: boolean): boolean {
   useEffect(() => {
     if (!enabled || Platform.OS !== "ios") return;
     let mounted = true;
+    let eventReceived = false;
     const subscription = AccessibilityInfo.addEventListener("reduceTransparencyChanged", (value) => {
+      eventReceived = true;
       if (mounted) setReduced(value);
     });
 
     void AccessibilityInfo.isReduceTransparencyEnabled().then(
       (value) => {
-        if (mounted) setReduced(value);
+        if (mounted && !eventReceived) setReduced(value);
       },
       (error: unknown) => {
         if (mounted) {
@@ -119,7 +121,7 @@ export function GlassSurface({
 }: GlassSurfaceProps) {
   const styles = useStyles(makeSurfaceStyles);
   const nativeGlassReady = material === "liquid" && blurMethod !== "none" && supportsNativeLiquidGlass();
-  const reduceTransparency = useReducedTransparency(nativeGlassReady);
+  const reduceTransparency = useReducedTransparency(true);
 
   if (nativeGlassReady && !reduceTransparency) {
     return (
@@ -175,7 +177,7 @@ export function GlassContainer({
   ...viewProps
 }: NativeGlassContainerProps) {
   const nativeGlassReady = supportsNativeLiquidGlass();
-  const reduceTransparency = useReducedTransparency(nativeGlassReady);
+  const reduceTransparency = useReducedTransparency(true);
 
   if (nativeGlassReady && !reduceTransparency) {
     return (

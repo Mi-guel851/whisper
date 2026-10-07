@@ -108,6 +108,7 @@ export function useVoiceRecorder(): Recorder {
   const [error, setError] = useState<string | null>(null);
 
   const recordingActiveRef = useRef(false);
+  const lifecycleRef = useRef(0);
   const pendingStartRef = useRef<Promise<void> | null>(null);
   const peaksRef = useRef<number[]>([]);
   const durationRef = useRef(0);
@@ -118,11 +119,15 @@ export function useVoiceRecorder(): Recorder {
 
   /** Never leave the microphone open behind a screen the user has left. */
   useEffect(() => {
+    lifecycleRef.current++;
     return () => {
+      lifecycleRef.current++;
       const wasActive = recordingActiveRef.current;
       recordingActiveRef.current = false;
       if (wasActive) {
-        void recorder.stop().catch(() => {}).finally(() => {
+        void Promise.resolve().then(() => recorder.stop()).catch((cause) => {
+          console.warn("[recorder] Unmount cleanup failed.", cause);
+        }).finally(() => {
           void setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
         });
       }
@@ -169,6 +174,8 @@ export function useVoiceRecorder(): Recorder {
 
   const beginRecording = useCallback(async () => {
     if (recordingActiveRef.current) return;
+    const lifecycle = lifecycleRef.current;
+    const isCurrent = () => lifecycle === lifecycleRef.current;
 
     setError(null);
     completedRef.current = null;
@@ -181,6 +188,7 @@ export function useVoiceRecorder(): Recorder {
 
     try {
       const permission = await requestRecordingPermissionsAsync();
+      if (!isCurrent()) return;
       if (!permission.granted) {
         setError("Microphone access was blocked. Allow it in your settings to send voice notes.");
         return;
@@ -192,11 +200,27 @@ export function useVoiceRecorder(): Recorder {
         allowsRecording: true,
         interruptionMode: "doNotMix",
       });
+      if (!isCurrent()) {
+        await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
+        return;
+      }
       await recorder.prepareToRecordAsync();
+      if (!isCurrent()) {
+        await recorder.stop();
+        await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
+        return;
+      }
       recorder.record();
       recordingActiveRef.current = true;
       setStatus("recording");
     } catch (cause) {
+      if (!isCurrent()) {
+        console.warn("[recorder] Recording setup cancelled during navigation.", cause);
+        await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch((error) => {
+          console.warn("[recorder] Could not restore playback mode.", error);
+        });
+        return;
+      }
       recordingActiveRef.current = false;
       setError(cause instanceof Error ? cause.message : "Couldn't start recording.");
       setStatus("idle");

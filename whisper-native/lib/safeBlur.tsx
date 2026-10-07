@@ -12,7 +12,7 @@ import { BLUR_METHOD } from "@/lib/blur";
 import { BlurTargetContext } from "@/lib/blurTargetContext";
 
 /**
- * SDK 55's Android Dimezis implementation requires an explicit BlurTargetView.
+ * SDK 57's Android Dimezis implementation requires an explicit BlurTargetView.
  * The app supplies a static ambient target for ordinary glass surfaces and
  * screen-specific targets to overlays such as the tab dock. If a surface is
  * mounted outside that provider, render its existing translucent treatment
@@ -20,7 +20,7 @@ import { BlurTargetContext } from "@/lib/blurTargetContext";
  *
  * Keep the old experimental prop as a compatibility input for any third-party
  * or not-yet-migrated call site, but always forward the stable `blurMethod`
- * prop to expo-blur 55.
+ * prop to expo-blur 57.
  */
 export function BlurView(props: BlurViewProps) {
   const ambientTarget = useContext(BlurTargetContext);

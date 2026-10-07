@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { waitForAudioPlayerLoad } from "../lib/audioPlayer.ts";
+import { releaseAudioPlayer, waitForAudioPlayerLoad } from "../lib/audioPlayer.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -75,10 +75,10 @@ test("ring and send tones retain their bundled clips and use managed expo-audio 
   assert.match(ring, /ring-burst\.wav/);
   assert.match(ring, /BURST_ON_MS \+ BURST_OFF_MS/);
   assert.match(ring, /keepAudioSessionActive: true/);
-  assert.match(ring, /current\?\.remove\(\)/);
+  assert.match(ring, /releaseAudioPlayer\(current\)/);
   assert.match(send, /send-snap\.wav/);
   assert.match(send, /next\.volume = 0\.65/);
-  assert.match(send, /current\?\.remove\(\)/);
+  assert.match(send, /releaseAudioPlayer\(current\)/);
   assert.doesNotMatch(`${ring}\n${send}`, /from "expo-av"/);
 });
 
@@ -95,4 +95,29 @@ test("player-load wait rejects after its timeout and cleans up", async () => {
   const player = fakePlayer();
   await assert.rejects(waitForAudioPlayerLoad(player, 5), /too long to load/);
   assert.equal(player.listeners.size, 0);
+});
+
+ test("releasing during load cancels the wait and removes native audio exactly once", async () => {
+  const player = fakePlayer();
+  let removals = 0;
+  player.remove = () => { removals++; };
+  const pending = waitForAudioPlayerLoad(player, 1000);
+  releaseAudioPlayer(player);
+  releaseAudioPlayer(player);
+  await assert.rejects(pending, /released/);
+  assert.equal(player.listeners.size, 0);
+  assert.equal(removals, 1);
+  await assert.rejects(waitForAudioPlayerLoad(player), /released/);
+ });
+ test("a destroyed native player's getter rejects asynchronously", async () => {
+  const player = { get isLoaded() { throw new Error("released native object"); } };
+  await assert.rejects(waitForAudioPlayerLoad(player), /released native object/);
+ });
+
+test("recorder startup checks screen lifetime after each asynchronous setup stage", () => {
+  const recorder = read("../lib/useVoiceRecorder.ts");
+  assert.match(recorder, /const lifecycle = lifecycleRef\.current/);
+  assert.match(recorder, /requestRecordingPermissionsAsync\(\);\s*if \(!isCurrent\(\)\) return/);
+  assert.match(recorder, /prepareToRecordAsync\(\);\s*if \(!isCurrent\(\)\)/);
+  assert.match(recorder, /Promise\.resolve\(\)\.then\(\(\) => recorder\.stop\(\)\)/);
 });

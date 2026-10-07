@@ -1,6 +1,6 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 
-import { waitForAudioPlayerLoad } from "@/lib/audioPlayer";
+import { releaseAudioPlayer, waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 
 /**
  * The in-app ring tone, both directions: the caller hears it while ringing
@@ -50,11 +50,11 @@ async function prepare(run: number): Promise<void> {
       await waitForAudioPlayerLoad(next);
       if (!started || run !== generation) {
         if (player === next) player = null;
-        next.remove();
+        releaseAudioPlayer(next);
       }
     } catch (cause) {
       if (player === next) player = null;
-      next.remove();
+      releaseAudioPlayer(next);
       throw cause;
     }
   })();
@@ -70,10 +70,10 @@ async function prepare(run: number): Promise<void> {
 
 async function playBurst(): Promise<void> {
   const current = player;
-  if (!current?.isLoaded) return;
   try {
+    if (!current?.isLoaded) return;
     await current.seekTo(0);
-    current.play();
+    if (player === current) current.play();
   } catch {
     /* A refused burst is silent, not broken — see the module note. */
   }
@@ -113,7 +113,7 @@ export function stopRingTone() {
   const current = player;
   player = null;
   prepared = null;
-  current?.remove();
+  releaseAudioPlayer(current);
 
   /* Hand the session back to ordinary playback. */
   void setAudioModeAsync({

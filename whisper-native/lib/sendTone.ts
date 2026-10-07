@@ -1,6 +1,6 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 
-import { waitForAudioPlayerLoad } from "@/lib/audioPlayer";
+import { releaseAudioPlayer, waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 
 /**
  * The chat-send chirp.
@@ -42,11 +42,11 @@ async function prepare(): Promise<void> {
       await waitForAudioPlayerLoad(next);
       if (run !== generation) {
         if (player === next) player = null;
-        next.remove();
+        releaseAudioPlayer(next);
       }
     } catch (cause) {
       if (player === next) player = null;
-      next.remove();
+      releaseAudioPlayer(next);
       throw cause;
     }
   })();
@@ -66,7 +66,7 @@ export async function playSendTone() {
     const current = player;
     if (!current?.isLoaded) return;
     await current.seekTo(0);
-    current.play();
+    if (player === current) current.play();
   } catch {
     /* Sound is additive, never required. */
   }
@@ -77,5 +77,5 @@ export function unloadSendTone() {
   const current = player;
   player = null;
   prepared = null;
-  current?.remove();
+  releaseAudioPlayer(current);
 }

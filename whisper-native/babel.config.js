@@ -24,7 +24,7 @@ module.exports = function (api) {
           root: ["./"],
           alias: {
             "@": "./",
-            /* Explicit `"none"` policies resolve to a plain View, and SDK 55
+            /* Explicit `"none"` policies resolve to a plain View, and SDK 57
                surfaces receive their BlurTargetView ref through safeBlur.tsx.
                Keep this alias so policy stays uniform without changing each
                import site. */

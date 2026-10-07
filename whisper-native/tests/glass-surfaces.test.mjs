@@ -68,3 +68,10 @@ test("secondary controls and connection status share the reusable tinted surface
   const exports = read("../components/glass/index.tsx");
   assert.match(exports, /GlassSurface, GlassContainer, GlassPill/);
 });
+
+test("Reduce Transparency also protects frost and tint on older iOS", () => {
+  const surface = read("../components/glass/GlassSurface.tsx");
+  assert.match(surface, /useReducedTransparency\(true\)/);
+  assert.doesNotMatch(surface, /useReducedTransparency\(nativeGlassReady\)/);
+  assert.match(surface, /if \(mounted && !eventReceived\) setReduced\(value\)/);
+});
