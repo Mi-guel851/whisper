@@ -35,7 +35,7 @@ test("the legal ink tokens provide dark and light contrast", () => {
 });
 
 test("Activity and the navigation chrome share the live frosted-glass policy", () => {
-  /* SDK 55 introduced the valid Android BlurTargetView; SDK 56 keeps it. The tab dock targets
+  /* SDK 55 introduced the valid Android BlurTargetView; SDK 57 keeps it. The tab dock targets
      the active scene while other surfaces use the isolated ambient backdrop.
      Real Dimezis blur remains enabled, with downsampling for scroll surfaces. */
   assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
@@ -46,5 +46,5 @@ test("Activity and the navigation chrome share the live frosted-glass policy", (
   assert.match(friends, /import \{ BLUR_METHOD \} from "@\/lib\/blur"/);
   assert.match(friends, /blurMethod=\{BLUR_METHOD\}/);
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /<BlurView blurTarget=\{activeScreenTarget\} intensity=\{68\} tint=\{tint\} \{\.\.\.blurProps\(\)\}/);
+  assert.match(tabs, /<GlassSurface[\s\S]*?blurTarget=\{activeScreenTarget\}[\s\S]*?intensity=\{GLASS\.tabBar\.intensity\}/);
 });

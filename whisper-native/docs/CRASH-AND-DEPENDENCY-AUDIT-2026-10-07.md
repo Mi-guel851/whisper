@@ -1,6 +1,44 @@
 # Crash & Dependency Audit — 2026-10-07
 
-## Current migration status
+## Current branch status — SDK 57
+
+The SDK 56 checkpoint is `b8e5548`. The branch now uses Expo **57.0.27**,
+React **19.2.3**, RN **0.86.3**, Router **57.0.25**, Reanimated **4.5.1**,
+Worklets **0.10.1**, Expo Blur **57.0.3**, and Glass Effect **57.0.4**.
+Direct Expo modules were aligned with Expo 57.0.27's bundled compatibility map.
+See `SDK57-MIGRATION-MAP.md` for the baseline and dependency risks.
+
+Final SDK 57 checks after a clean install:
+
+- `npm ci`: passed, including the background-remover AGP patch.
+- TypeScript: passed; tests: **206/206 passed**.
+- `npm ls --depth=0`: passed; offline Expo dependency check: up to date
+  (offline metadata validation is explicitly limited).
+- Clean Android prebuild: passed; generated New Architecture and edge-to-edge
+  enabled, min API 24, compile/target API 36, Build Tools 36.0.0. RN catalog
+  uses AGP 8.12.0, Kotlin 2.1.20, NDK 27.1.12297006.
+- Android Metro export: passed, **2,344 modules**, ~5.8 MB Hermes bytecode and
+  source map. This is not a native binary build.
+- `git diff --check`: passed. No standalone lint script is configured.
+- npm audit: **49 advisories** (16 moderate, 33 high); no forced fixes applied.
+
+Selective glass work adds `GlassSurface`, `GlassContainer`, and `GlassPill`.
+The dock and auth panel opt into native Liquid Glass only when both iOS API
+availability checks pass; other supported platforms use the existing targeted
+Expo Blur fallback. Repeated general cards/rows and secondary controls use
+static tinted material. Auth fields have a separate no-blur control policy to
+avoid nested blur passes. Reduce Transparency uses an opaque surface, and
+availability/query failures are logged rather than hidden.
+
+**Still unverified:** native Gradle/APK, EAS builds, iOS builds, device runtime,
+visual contrast/blur bounds, startup performance, push delivery, calls, OAuth,
+Supabase and Paystack integration. There is no JDK/Android SDK/device here;
+backend/payment public environment values and Android OAuth config are missing.
+These changes are reviewable, not certified for production release.
+
+The sections below retain the earlier SDK 56 checkpoint evidence and history.
+
+## SDK 56 checkpoint record
 
 **SDK 56 is applied and has passed the available clean-install, static, test,
 prebuild, and Android JS-bundle checks. SDK 57 is the next migration step.** The

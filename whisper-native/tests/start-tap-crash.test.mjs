@@ -9,12 +9,12 @@ import { readFileSync } from "node:fs";
  * "Whisper has stopped". The SDK 53 expo-blur 14.1.x Android view sampled the
  * activity root during transitions; expo/expo#37904 fixed that in expo-blur
  * 15.0.0, used by SDK 54. SDK 55 introduced explicit Android BlurTargetView
- * targets; SDK 56 carries that live-target design forward. The regression tests below pin those refs alongside the
+ * targets; SDK 56 and 57 carry that live-target design forward. The regression tests below pin those refs alongside the
  * original crash guard and real-blur policy.
  *
  * So the rules this file pins, mechanically:
  *
- *  1. SDK 56 keeps the explicit BlurTargetView refs and live Dimezis
+ *  1. SDK 57 keeps the explicit BlurTargetView refs and live Dimezis
  *     blur without letting a BlurView recursively sample itself.
  *  2. The SDK 53 crash guard and the SDK 54 native fix remain regression-tested;
  *     the SDK 55+ target wiring must remain active for every Android BlurView.
@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("SDK 56 keeps live Android blur routed through explicit target refs", () => {
+test("SDK 57 keeps live Android blur routed through explicit target refs", () => {
   const blur = read("../lib/blur.ts");
   assert.match(blur, /export const AUTH_BLUR_METHOD: BlurMethod = BLUR_METHOD/);
   assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
@@ -39,7 +39,7 @@ test("SDK 56 keeps live Android blur routed through explicit target refs", () =>
 
   const tabs = read("../app/(tabs)/_layout.tsx");
   assert.match(tabs, /<BlurTargetView ref=\{target\} style=\{styles\.screenTarget\}/);
-  assert.match(tabs, /<BlurView blurTarget=\{activeScreenTarget\}/);
+  assert.match(tabs, /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
 });
 
 test("the auth stack declares that policy once, above every screen in it", () => {
@@ -62,15 +62,16 @@ test("both auth glass primitives read the flow's policy, with sane fallbacks", (
   assert.doesNotMatch(glassCard, /blurMethod=\{BLUR_METHOD\}/);
 
   const glowInput = read("../components/ui/GlowInput.tsx");
-  /* The shared field defaults to the app-wide method: only a provider that says
-     otherwise (the auth flow) takes its native surface away. */
-  assert.match(glowInput, /const blurMethod = useAuthGlassMethod\(BLUR_METHOD\)/);
+  /* Auth fields use the separate control policy; the default auth stack uses
+     tinted Views so they do not each add another blur over the outer card. */
+  assert.match(glowInput, /const blurMethod = useAuthControlBlurMethod\(BLUR_METHOD\)/);
   assert.match(glowInput, /\{blurMethod === "none" \? \(/);
   assert.match(glowInput, /blurMethod=\{blurMethod\}/);
 
   const context = read("../components/ui/AuthGlass.tsx");
-  assert.match(context, /const AuthGlassContext = createContext<BlurMethod \| null>\(null\)/);
+  assert.match(context, /const AuthGlassContext = createContext<AuthGlassPolicy \| null>\(null\)/);
   assert.match(context, /blurMethod = AUTH_BLUR_METHOD/);
+  assert.match(context, /controlBlurMethod = "none"/);
 });
 
 test("an explicit no-blur policy never constructs the native view", () => {

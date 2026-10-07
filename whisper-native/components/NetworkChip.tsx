@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
+import { GlassPill } from "@/components/glass/GlassSurface";
 import { useNetworkState } from "@/lib/net";
 import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -24,7 +25,7 @@ export function NetworkChip({
   style,
 }: {
   pendingCount?: number;
-  style?: object;
+  style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeStyles);
   const network = useNetworkState();
@@ -41,7 +42,7 @@ export function NetworkChip({
         : "Syncing…";
 
   return (
-    <View
+    <GlassPill
       style={[styles.chip, style]}
       accessibilityRole="text"
       accessibilityLabel={label}
@@ -50,7 +51,7 @@ export function NetworkChip({
       <Text allowFontScaling={false} style={styles.text}>
         {label}
       </Text>
-    </View>
+    </GlassPill>
   );
 }
 
@@ -63,9 +64,6 @@ const makeStyles = () =>
       height: 26,
       paddingHorizontal: 9,
       borderRadius: RADIUS.pill,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
     },
     dot: { width: 6, height: 6, borderRadius: 3 },
     dotOffline: { backgroundColor: COLORS.danger },

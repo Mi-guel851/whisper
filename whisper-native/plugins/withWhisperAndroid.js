@@ -14,7 +14,7 @@
  *
  *   - minSdk 24 (Android 7.0) — every Android 8+ phone, with margin.
  *   - compileSdk / targetSdk 36 and build-tools 36.0.0 — the Android 16
- *     baseline used by Expo SDK 56 / React Native 0.85.3.
+ *     baseline used by Expo SDK 57 / React Native 0.86.3.
  *   - ARM-only ABIs: arm64-v8a for every phone from ~2016 on, armeabi-v7a so
  *     older/cheaper 32-bit phones still install. Skipping x86/x86_64 removes a
  *     second and third copy of every native library from the APK.

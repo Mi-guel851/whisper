@@ -8,9 +8,9 @@ import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "@/lib/safeBlur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
-import { BlurView } from "expo-blur";
+import { GlassSurface } from "@/components/glass/GlassSurface";
+import { BLUR_REDUCTION } from "@/lib/blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { blurProps } from "@/lib/blur";
 
 import { useBadges } from "@/lib/badges";
 import { noteStage } from "@/lib/crashGuard";
@@ -168,22 +168,13 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const targetRegistry = React.useContext(TabBlurTargetRegistryContext);
   const activeRouteKey = state.routes[state.index]?.key;
   const activeScreenTarget = activeRouteKey ? targetRegistry?.targets[activeRouteKey] : undefined;
-  /* THE GLASS DOCK — real frost on BOTH platforms (user directive 2026-10-06:
-   * the navbar must not be opaque; whatever scrolls under it shows through as
-   * frosted, watery blur).
-   *
-   * iOS keeps `UIVisualEffectView`; Android now runs expo-blur's Dimezis view,
-   * which on Android 12+ is the GPU `RenderEffectBlur` pipeline — a single
-   * bar-sized surface, so the chrome-tier downsampling (4) keeps it cheap.
-   * The translucent tint film is the THEME'S colour in both themes (never a
-   * fixed dark): the blur dims through it, and the hairline above the bar is
-   * 8% light-ink in dark and 8% dark-ink in light. The themed fill also stays
-   * under the blur, so a frame the engine hasn't sampled yet never reads as
-   * a clear window. */
+  /* ONE shared chrome surface: native Liquid Glass on supported iOS, the
+   * existing targeted Dimezis blur on Android, and a tinted View elsewhere.
+   * The material, opacity and blur budget come from the shared theme/policy;
+   * list rows do not inherit this live backdrop effect. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground =
-    tint === "dark" ? "rgba(11,9,23,0.80)" : "rgba(255,255,255,0.86)";
+  const barBackground = GLASS.tabBar.bg;
 
 
   const countFor = (name: string) => {
@@ -195,9 +186,17 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
-        {/* The real blur behind the row of tabs on every platform; the
-            translucent `barBackground` above is the tint the effect dims. */}
-        <BlurView blurTarget={activeScreenTarget} intensity={68} tint={tint} {...blurProps()} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        {/* A single live backdrop for the dock; its sample is restricted to
+            the active scene so it never blurs itself or another tab. */}
+        <GlassSurface
+          material="liquid"
+          blurTarget={activeScreenTarget}
+          intensity={GLASS.tabBar.intensity}
+          blurReductionFactor={BLUR_REDUCTION}
+          tint={tint}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
 
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);

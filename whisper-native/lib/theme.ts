@@ -244,7 +244,7 @@ export const DARK: Palette = {
   glass: {
     card: { intensity: 70, bg: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.13)", radius: 20 },
     header: { intensity: 85, bg: "rgba(0,0,0,0.6)" },
-    tabBar: { intensity: 90, bg: "rgba(0,0,0,0.55)", radius: 28, margin: 14 },
+    tabBar: { intensity: 68, bg: "rgba(0,0,0,0.55)", radius: 28, margin: 14 },
     input: { intensity: 50, bg: "rgba(255,255,255,0.06)", border: "rgba(255,255,255,0.15)", radius: 14 },
     sheet: { intensity: 85, bg: "rgba(0,0,0,0.7)", radius: 28 },
     // An opaque control face; glass remains reserved for non-button surfaces.
@@ -341,7 +341,7 @@ export const LIGHT: Palette = {
   glass: {
     card: { intensity: 70, bg: "rgba(255,255,255,0.72)", border: "rgba(22,23,44,0.09)", radius: 20 },
     header: { intensity: 85, bg: "rgba(255,255,255,0.86)" },
-    tabBar: { intensity: 90, bg: "rgba(255,255,255,0.94)", radius: 28, margin: 14 },
+    tabBar: { intensity: 68, bg: "rgba(255,255,255,0.72)", radius: 28, margin: 14 },
     input: { intensity: 50, bg: "rgba(22,23,44,0.04)", border: "rgba(22,23,44,0.08)", radius: 14 },
     sheet: { intensity: 85, bg: "rgba(255,255,255,0.96)", radius: 28 },
     buttonSecondary: { intensity: 0, bg: "#FFFFFF", border: "rgba(22,23,44,0.08)" },

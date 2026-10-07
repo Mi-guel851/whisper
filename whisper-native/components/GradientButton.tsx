@@ -17,7 +17,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { GlassSurface } from "@/components/glass/GlassSurface";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
 /**
@@ -153,10 +154,10 @@ export function GradientButton({
             {content}
           </LinearGradient>
         ) : variant === "glass" ? (
-          <View style={styles.glass}>
+          <GlassSurface material="tint" style={styles.glass}>
             <Animated.View style={[styles.overlay, overlayStyle]} />
             {content}
-          </View>
+          </GlassSurface>
         ) : (
           <View style={styles.ghost}>
             <Animated.View style={[styles.overlay, overlayStyle]} />
@@ -241,9 +242,9 @@ export function IconButton({
             {inner}
           </LinearGradient>
         ) : (
-          <View style={[styles.iconSurface, { borderRadius: size / 2 }]}>
+          <GlassSurface material="tint" style={[styles.iconSurface, { borderRadius: size / 2 }]}>
             {inner}
-          </View>
+          </GlassSurface>
         )}
       </Pressable>
     </Animated.View>
@@ -266,8 +267,8 @@ const makeStyles = () => StyleSheet.create({
     borderRadius: RADIUS.pill,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.card,
+    borderColor: GLASS.border,
+    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
     justifyContent: "center",
   },
   ghost: { justifyContent: "center" },
@@ -283,7 +284,11 @@ const makeStyles = () => StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: "#000000", // press darkens instead of lighting up the control
   },
-  iconSurface: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+  iconSurface: {
+    backgroundColor: GLASS.tint === "dark" ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+  },
   iconInner: { alignItems: "center", justifyContent: "center" },
   badge: {
     position: "absolute",

@@ -7,15 +7,18 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const pkg = JSON.parse(read("../package.json"));
 const config = JSON.parse(read("../app.json")).expo;
 
-test("SDK 56 enables its New Architecture runtime and Expo-matched worklets", () => {
-  assert.equal(pkg.dependencies.expo, "~56.0.23");
+test("SDK 57 enables its New Architecture runtime and Expo-matched worklets", () => {
+  assert.equal(pkg.dependencies.expo, "~57.0.27");
   assert.equal(pkg.dependencies.react, "19.2.3");
-  assert.equal(pkg.dependencies["react-native"], "0.85.3");
-  assert.equal(pkg.dependencies["react-native-reanimated"], "4.3.1");
-  assert.equal(pkg.dependencies["react-native-worklets"], "0.8.3");
+  assert.equal(pkg.dependencies["react-native"], "0.86.3");
+  assert.equal(pkg.dependencies["react-native-reanimated"], "4.5.1");
+  assert.equal(pkg.dependencies["react-native-worklets"], "0.10.1");
   assert.equal(config.newArchEnabled, true);
-  assert.equal(pkg.dependencies["expo-blur"], "~56.0.4");
-  assert.equal(pkg.devDependencies["babel-preset-expo"], "~56.0.20");
+  assert.equal(pkg.dependencies["expo-blur"], "~57.0.3");
+  assert.equal(pkg.dependencies["expo-router"], "~57.0.25");
+  assert.equal(pkg.dependencies["expo-glass-effect"], "~57.0.4");
+  assert.equal(pkg.dependencies["react-native-gesture-handler"], "~2.32.0");
+  assert.equal(pkg.devDependencies["babel-preset-expo"], "~57.0.14");
   assert.equal(pkg.devDependencies.typescript, "~6.0.3");
 
   const tabs = read("../app/(tabs)/_layout.tsx");
@@ -34,7 +37,7 @@ test("SDK 56 enables its New Architecture runtime and Expo-matched worklets", ()
   assert.doesNotMatch(babel, /react-native-reanimated\/plugin/);
 });
 
-test("essential native features resolve to current SDK 56-compatible packages", () => {
+test("essential native features resolve to SDK 57-compatible package peers", () => {
   assert.equal(pkg.dependencies["@config-plugins/react-native-webrtc"], "^15.0.2");
   const webrtcPlugin = JSON.parse(read("../node_modules/@config-plugins/react-native-webrtc/package.json"));
   assert.equal(webrtcPlugin.version, "15.0.2");

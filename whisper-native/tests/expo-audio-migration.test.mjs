@@ -25,16 +25,16 @@ function fakePlayer() {
   };
 }
 
-test("SDK 56 keeps expo-audio permissions and enables the New Architecture stack", () => {
+test("SDK 57 keeps expo-audio permissions and enables the New Architecture stack", () => {
   const pkg = JSON.parse(read("../package.json"));
   const config = JSON.parse(read("../app.json")).expo;
-  assert.equal(pkg.dependencies["expo-audio"], "~56.0.13");
+  assert.equal(pkg.dependencies["expo-audio"], "~57.0.5");
   assert.equal(pkg.dependencies["expo-av"], undefined);
-  assert.equal(pkg.dependencies.expo, "~56.0.23");
+  assert.equal(pkg.dependencies.expo, "~57.0.27");
   assert.equal(pkg.dependencies.react, "19.2.3");
-  assert.equal(pkg.dependencies["react-native"], "0.85.3");
-  assert.equal(pkg.dependencies["react-native-reanimated"], "4.3.1");
-  assert.equal(pkg.dependencies["react-native-worklets"], "0.8.3");
+  assert.equal(pkg.dependencies["react-native"], "0.86.3");
+  assert.equal(pkg.dependencies["react-native-reanimated"], "4.5.1");
+  assert.equal(pkg.dependencies["react-native-worklets"], "0.10.1");
   assert.equal(config.newArchEnabled, true);
   assert.equal(config.plugins.some((plugin) => plugin === "expo-av"), false);
   const audioPlugin = config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "expo-audio");

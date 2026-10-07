@@ -1,5 +1,5 @@
-import { BlurView } from "expo-blur";
 import { AUTH_BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
+import { GlassSurface } from "@/components/glass/GlassSurface";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -116,13 +116,14 @@ export function GlassCard({
       style={[{ borderRadius: radius }, style, FLAT_CONTROL]}
     >
       {blurOff ? (
-        <View style={panelStyle}>
-          {/* The violet sheen and top edge-light are retired: glass reads by its
-              fill and border now — no painted light anywhere on native. */}
+        <GlassSurface material="tint" style={panelStyle}>
+          {/* Fields stay quiet inside the single panel material; the violet
+              sheen and extra edge-light remain retired. */}
           {content}
-        </View>
+        </GlassSurface>
       ) : (
-        <BlurView
+        <GlassSurface
+          material="liquid"
           intensity={intensity}
           blurMethod={blurMethod}
           blurReductionFactor={BLUR_REDUCTION}
@@ -130,7 +131,7 @@ export function GlassCard({
           style={panelStyle}
         >
           {content}
-        </BlurView>
+        </GlassSurface>
       )}
     </View>
   );

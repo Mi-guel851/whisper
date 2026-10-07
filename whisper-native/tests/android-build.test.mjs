@@ -88,7 +88,7 @@ async function gradleProperties(env) {
   );
 }
 
-test("the plugin pins an Android 8+ floor and the Expo SDK 56 toolchain", async () => {
+test("the plugin pins an Android 8+ floor and the Expo SDK 57 / React Native 0.86.3 toolchain", async () => {
   const props = await gradleProperties();
   assert.equal(props.get("android.minSdkVersion"), "24");
   assert.ok(Number(props.get("android.minSdkVersion")) <= 26, "Android 8 is API 26 — the floor must be at or below it");
