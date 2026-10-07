@@ -39,10 +39,26 @@ import { Platform } from "react-native";
 /** Both Android backends; the policy below picks the live one. */
 export type BlurMethod = "none" | "dimezisBlurView";
 
-/** The one backend with real backdrop blur on Android. iOS ignores the prop.
- *  Typed as the union (not `as const`) so a future flip back to "none" stays a
- *  one-line change and the View fallbacks in the glass kit still type-check. */
-export const BLUR_METHOD: BlurMethod = "dimezisBlurView";
+/** The live backdrop-blur policy, per platform.
+ *
+ *  iOS keeps the real frost (UIVisualEffectView — it never samples a foreign
+ *  root). Android is "none" as of the 2026-10-07 crash pass: expo-blur
+ *  14.1.4's Android view anchors every BlurView to the activity root
+ *  (expo/expo#37904), and on device that produced the Start-tap death and the
+ *  intermittent "Whisper has stopped" dialogs on in-app screens that mount a
+ *  BlurView inside a react-native-screens transition or a Modal. Note the
+ *  prop alone cannot save Android: `ExpoBlurView.kt` runs `setupWith(rootView,
+ *  …)` in the view's CONSTRUCTOR, before `experimentalBlurMethod` arrives, so
+ *  the crash surface is the MOUNT, not the method. The mount gate lives in
+ *  `lib/safeBlur.tsx`, wired app-wide through the `expo-blur` babel alias:
+ *  when the effective method is "none" the native view is never constructed.
+ *  The glass kit's fill + hairline + EdgeGlow keeps the material's read.
+ *
+ *  THE WAY BACK: on Expo SDK 54 (expo-blur **15.0.0**, the release that carries
+ *  the expo/expo#37904 fix — per-screen sampling plus an explicit
+ *  BlurTargetView) set this constant's android arm back to "dimezisBlurView"
+ *  and delete the alias line from babel.config.js. Nothing else changes. */
+export const BLUR_METHOD: BlurMethod = Platform.OS === "android" ? "none" : "dimezisBlurView";
 export const SHEET_BLUR_METHOD = BLUR_METHOD;
 export const POPUP_BLUR_METHOD = BLUR_METHOD;
 export const MODAL_BLUR_METHOD = BLUR_METHOD;

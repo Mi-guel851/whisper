@@ -35,11 +35,13 @@ test("the legal ink tokens provide dark and light contrast", () => {
 });
 
 test("Activity and the navigation chrome share the live frosted-glass policy", () => {
-  /* 2026-10-06 directive: real expo blur everywhere — no plain cards, and the
-     navbar frosts what scrolls under it on BOTH platforms. The pins below
-     guard the policy and the two downsampling tiers that keep list surfaces
-     cheap while scrolling (see lib/blur.ts). */
-  assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
+  /* 2026-10-06 asked for real frost everywhere; the 2026-10-07 crash pass kept
+     it on iOS and moved Android to fill+rim until SDK 54 (expo-blur 14.1.4's
+     native view samples the activity root in its constructor — a fatal
+     main-thread crash mid-transition, expo/expo#37904). The pins below guard
+     the per-platform policy and the two downsampling tiers that keep list
+     surfaces cheap while scrolling (see lib/blur.ts). */
+  assert.match(blur, /export const BLUR_METHOD: BlurMethod = Platform\.OS === "android" \? "none" : "dimezisBlurView"/);
   assert.match(blur, /export const BLUR_REDUCTION = 4/);
   assert.match(blur, /export const BLUR_REDUCTION_LIST = 8/);
   assert.match(activity, /import \{ BLUR_METHOD, BLUR_REDUCTION_LIST \} from "@\/lib\/blur"/);
