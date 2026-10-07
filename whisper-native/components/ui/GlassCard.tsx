@@ -1,9 +1,10 @@
 import { BlurView } from "expo-blur";
-import { BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
+import { AUTH_BLUR_METHOD, BLUR_REDUCTION } from "@/lib/blur";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { FLAT_CONTROL, GLASS, useStyles } from "@/lib/theme";
+import { useAuthGlassMethod } from "./AuthGlass";
 import { AUTH } from "./tokens";
 
 /**
@@ -81,13 +82,25 @@ export function GlassCard({
   const border = borderColor ?? (isDark ? AUTH.glassBorder : "rgba(22,23,44,0.09)");
   const blurTint = tint ?? (isDark ? "dark" : "light");
 
-  /* With the app-wide blur policy at "none", expo-blur's own docs say the
-     Android BlurView "falls back to a semi-transparent view" — i.e. exactly
-     the View below. Rendering the plain View directly keeps the identical
-     look without mounting expo-blur's native surface, which on a signed-out
-     first launch is first touched on the signup card. Real blur (iOS dock,
-     a future per-surface opt-in) still goes through BlurView. */
-  const blurOff = BLUR_METHOD === "none" || noBlur;
+  /* THE AUTH PANEL'S BLUR, DECIDED BY THE FLOW, NOT BY THIS FILE.
+   *
+   * `AUTH_BLUR_METHOD` is "none" on this SDK: the signed-out shell must not
+   * construct expo-blur's Android view, because on 14.1.4 it samples the
+   * activity root — including the transition mounting this very screen — and
+   * that is the fatal main-thread crash ("Whisper has stopped") the Start tap
+   * has been hitting. See `lib/blur.ts` for the whole argument and the SDK-54
+   * way back.
+   *
+   * The panel is not "plain": the fill, the hairline and EdgeGlow's travelling
+   * rim are all still here, which is what the card reads as. With the method at
+   * "none" expo-blur's own docs say the native view "falls back to a
+   * semi-transparent view" — exactly the View below — so rendering it directly
+   * is the identical look, minus a native surface the launch never proved.
+   *
+   * Any other caller (a future in-app screen wanting frost) can pass `noBlur`
+   * false *and* be outside `AuthGlass`, and then the real BlurView is used. */
+  const blurMethod = useAuthGlassMethod(AUTH_BLUR_METHOD);
+  const blurOff = blurMethod === "none" || noBlur;
 
   const panelStyle = [
     styles.panel,
@@ -125,7 +138,7 @@ export function GlassCard({
       ) : (
         <BlurView
           intensity={intensity}
-          experimentalBlurMethod={BLUR_METHOD}
+          experimentalBlurMethod={blurMethod}
           blurReductionFactor={BLUR_REDUCTION}
           tint={blurTint}
           style={panelStyle}

@@ -62,7 +62,7 @@
       "navigationBar": {
         "visible": "leanBack"
       },
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-dev-client",

@@ -7,7 +7,7 @@ import { GhostMark } from "@/components/Logo";
 import { Sheet } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
 import { Screen } from "@/components/Screen";
-import { AuthButton, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
+import { AuthButton, AuthGlass, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
 import { apiBase } from "@/lib/feed";
@@ -220,201 +220,203 @@ export default function CompleteProfile() {
   }
 
   return (
-    <Screen edges={["top", "left", "right"]}>
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {/* The brand hierarchy, kept from the auth screens: mark → wordmark →
-              what this screen is for. */}
-          <View style={styles.header}>
-            <View style={styles.mark}>
-              <GhostMark size={26} />
+    <AuthGlass>
+      <Screen edges={["top", "left", "right"]}>
+        <KeyboardAvoidingView style={styles.flex} behavior="padding">
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {/* The brand hierarchy, kept from the auth screens: mark → wordmark →
+                what this screen is for. */}
+            <View style={styles.header}>
+              <View style={styles.mark}>
+                <GhostMark size={26} />
+              </View>
+              <Text style={styles.wordmark}>Whisper</Text>
+              <Text style={styles.title}>
+                {step === 1 ? "Finish setting up" : "Save your recovery phrase"}
+              </Text>
+              <Text style={styles.subtitle}>
+                {step === 1
+                  ? "One username, one country — then your Whisper link works everywhere."
+                  : "This phrase is the only way to recover your account if you forget your password. Whisper can't reset it for you."}
+              </Text>
             </View>
-            <Text style={styles.wordmark}>Whisper</Text>
-            <Text style={styles.title}>
-              {step === 1 ? "Finish setting up" : "Save your recovery phrase"}
-            </Text>
-            <Text style={styles.subtitle}>
-              {step === 1
-                ? "One username, one country — then your Whisper link works everywhere."
-                : "This phrase is the only way to recover your account if you forget your password. Whisper can't reset it for you."}
-            </Text>
-          </View>
 
-          <View style={styles.stepsRow}>
-            {[1, 2].map((n) => (
-              <View key={n} style={[styles.stepDot, n === step && styles.stepDotOn, n < step && styles.stepDotDone]} />
-            ))}
-            <Text style={styles.stepLabel}>Step {step} of 2</Text>
-          </View>
+            <View style={styles.stepsRow}>
+              {[1, 2].map((n) => (
+                <View key={n} style={[styles.stepDot, n === step && styles.stepDotOn, n < step && styles.stepDotDone]} />
+              ))}
+              <Text style={styles.stepLabel}>Step {step} of 2</Text>
+            </View>
 
-          <EdgeGlow style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
-            <GlassCard radius={RADIUS.xl} padding={20} noShadow>
-              {step === 1 ? (
-                <View style={styles.cardBody}>
-                  <GlowInput
-                    label="Username"
-                    icon="at-outline"
-                    value={username}
-                    onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
-                    placeholder={`at least ${USERNAME_MIN} characters`}
-                    autoCapitalize="none"
-                    autoComplete="username"
-                    maxLength={20}
-                    editable={!checking}
-                    error={usernameError}
-                  />
+            <EdgeGlow style={styles.cardEdge} intensity={0.68} radius={RADIUS.xl}>
+              <GlassCard radius={RADIUS.xl} padding={20} noShadow>
+                {step === 1 ? (
+                  <View style={styles.cardBody}>
+                    <GlowInput
+                      label="Username"
+                      icon="at-outline"
+                      value={username}
+                      onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+                      placeholder={`at least ${USERNAME_MIN} characters`}
+                      autoCapitalize="none"
+                      autoComplete="username"
+                      maxLength={20}
+                      editable={!checking}
+                      error={usernameError}
+                    />
 
-                  <PickerField
-                    label="Country"
-                    leading={countryCode ? flagFromCode(countryCode) : "🌍"}
-                    value={country ? country.name : "Select your country"}
-                    onPress={() => setCountrySheet(true)}
-                  />
+                    <PickerField
+                      label="Country"
+                      leading={countryCode ? flagFromCode(countryCode) : "🌍"}
+                      value={country ? country.name : "Select your country"}
+                      onPress={() => setCountrySheet(true)}
+                    />
 
-                  <GlowInput
-                    label="Phone number"
-                    icon="call-outline"
-                    value={phone}
-                    onChangeText={(value) => setPhone(value.replace(/[^\d\s+()-]/g, ""))}
-                    placeholder={country ? `${country.dialCode} ••• ••• ••••` : "Phone number"}
-                    keyboardType="phone-pad"
-                    autoComplete="tel"
-                  />
+                    <GlowInput
+                      label="Phone number"
+                      icon="call-outline"
+                      value={phone}
+                      onChangeText={(value) => setPhone(value.replace(/[^\d\s+()-]/g, ""))}
+                      placeholder={country ? `${country.dialCode} ••• ••• ••••` : "Phone number"}
+                      keyboardType="phone-pad"
+                      autoComplete="tel"
+                    />
 
-                  <Pressable
-                    style={styles.consentRow}
-                    onPress={() => setConsented((value) => !value)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: consented }}
-                  >
-                    <Toggle value={consented} onChange={setConsented} />
-                    <Text style={styles.consentText}>
-                      I agree to the{" "}
-                      <Text
-                        style={styles.consentLink}
-                        onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
-                      >
-                        Privacy Policy
-                      </Text>{" "}
-                      and{" "}
-                      <Text
-                        style={styles.consentLink}
-                        onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
-                      >
-                        Terms of Service
+                    <Pressable
+                      style={styles.consentRow}
+                      onPress={() => setConsented((value) => !value)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: consented }}
+                    >
+                      <Toggle value={consented} onChange={setConsented} />
+                      <Text style={styles.consentText}>
+                        I agree to the{" "}
+                        <Text
+                          style={styles.consentLink}
+                          onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })}
+                        >
+                          Privacy Policy
+                        </Text>{" "}
+                        and{" "}
+                        <Text
+                          style={styles.consentLink}
+                          onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
+                        >
+                          Terms of Service
+                        </Text>
+                        .
                       </Text>
-                      .
-                    </Text>
-                  </Pressable>
+                    </Pressable>
 
-                  <AuthButton
-                    label="Continue"
-                    icon="arrow-forward"
-                    loading={savingStep1}
-                    disabled={!step1Valid || checking || savingStep1}
-                    onPress={() => void saveStep1()}
-                    style={styles.cta}
-                  />
-                </View>
-              ) : (
-                <View style={styles.cardBody}>
-                  <View style={styles.phraseNotice}>
-                    <Ionicons name="key-outline" size={18} color={COLORS.warning} />
-                    <Text style={styles.phraseNoticeText}>
-                      Write it down and keep it offline. Anyone with this phrase can recover your
-                      account — including you, when the password is gone.
-                    </Text>
+                    <AuthButton
+                      label="Continue"
+                      icon="arrow-forward"
+                      loading={savingStep1}
+                      disabled={!step1Valid || checking || savingStep1}
+                      onPress={() => void saveStep1()}
+                      style={styles.cta}
+                    />
                   </View>
+                ) : (
+                  <View style={styles.cardBody}>
+                    <View style={styles.phraseNotice}>
+                      <Ionicons name="key-outline" size={18} color={COLORS.warning} />
+                      <Text style={styles.phraseNoticeText}>
+                        Write it down and keep it offline. Anyone with this phrase can recover your
+                        account — including you, when the password is gone.
+                      </Text>
+                    </View>
 
-                  <GlowInput
-                    label="Recovery phrase"
-                    icon="shield-checkmark-outline"
-                    value={phrase}
-                    onChangeText={setPhrase}
-                    placeholder="8+ characters you won't forget"
-                    secureTextEntry
-                    autoComplete="off"
-                  />
-                  <GlowInput
-                    label="Repeat it"
-                    icon="shield-checkmark-outline"
-                    value={phraseConfirm}
-                    onChangeText={setPhraseConfirm}
-                    placeholder="Same phrase, again"
-                    secureTextEntry
-                    autoComplete="off"
-                    error={phraseConfirm && phrase !== phraseConfirm ? "The phrases don't match." : null}
-                  />
+                    <GlowInput
+                      label="Recovery phrase"
+                      icon="shield-checkmark-outline"
+                      value={phrase}
+                      onChangeText={setPhrase}
+                      placeholder="8+ characters you won't forget"
+                      secureTextEntry
+                      autoComplete="off"
+                    />
+                    <GlowInput
+                      label="Repeat it"
+                      icon="shield-checkmark-outline"
+                      value={phraseConfirm}
+                      onChangeText={setPhraseConfirm}
+                      placeholder="Same phrase, again"
+                      secureTextEntry
+                      autoComplete="off"
+                      error={phraseConfirm && phrase !== phraseConfirm ? "The phrases don't match." : null}
+                    />
 
-                  <Pressable
-                    style={styles.consentRow}
-                    onPress={() => setSavedTick((v) => !v)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: savedTick }}
-                  >
-                    <Toggle value={savedTick} onChange={setSavedTick} />
-                    <Text style={styles.consentText}>I&apos;ve saved my phrase somewhere safe.</Text>
-                  </Pressable>
+                    <Pressable
+                      style={styles.consentRow}
+                      onPress={() => setSavedTick((v) => !v)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: savedTick }}
+                    >
+                      <Toggle value={savedTick} onChange={setSavedTick} />
+                      <Text style={styles.consentText}>I&apos;ve saved my phrase somewhere safe.</Text>
+                    </Pressable>
 
-                  <AuthButton
-                    label="Save and finish"
-                    icon="checkmark"
-                    loading={savingStep2}
-                    disabled={!step2Valid || savingStep2}
-                    onPress={() => void saveStep2()}
-                    style={styles.cta}
-                  />
-                </View>
-              )}
-            </GlassCard>
-          </EdgeGlow>
-        </ScrollView>
-      </KeyboardAvoidingView>
+                    <AuthButton
+                      label="Save and finish"
+                      icon="checkmark"
+                      loading={savingStep2}
+                      disabled={!step2Valid || savingStep2}
+                      onPress={() => void saveStep2()}
+                      style={styles.cta}
+                    />
+                  </View>
+                )}
+              </GlassCard>
+            </EdgeGlow>
+          </ScrollView>
+        </KeyboardAvoidingView>
 
-      {/* THE COUNTRY PICKER.
-          It used to render a black rectangle. The cause was not this screen: the
-          shared `Sheet` stacked a Dimezis window-wide blur, a 92% wash and an
-          opaque "depth" view behind the dialog, and when the content had not
-          painted yet all three composited to solid black. That stack is gone
-          from `components/Sheet.tsx`, and this sheet additionally:
-            • opts into the sheet's own scroller (`scroll`), so the list scrolls
-              the card rather than a ScrollView nested inside a fixed-height
-              parent — the nesting that clipped the last rows and squashed the
-              card on short phones;
-            • keeps taps working while a keyboard is open (`always`), because a
-              country list you cannot tap with the phone keyboard up reads as a
-              frozen screen. */}
-      <Sheet
-        visible={countrySheet}
-        onClose={() => setCountrySheet(false)}
-        title="Pick your country"
-        subtitle={`${COUNTRIES.length} countries`}
-        scroll
-      >
-        {COUNTRIES.map((c) => (
-          <Pressable
-            key={c.code}
-            style={({ pressed }) => [styles.countryRow, pressed && styles.countryRowPressed]}
-            onPress={() => {
-              // Selection closes the sheet immediately — the country is already
-              // applied to the form by the time the fade starts.
-              setCountryCode(c.code);
-              setCountrySheet(false);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: c.code === countryCode }}
-            accessibilityLabel={`${c.name}, ${c.dialCode}`}
-          >
-            <Text style={styles.countryFlag}>{flagFromCode(c.code)}</Text>
-            <Text style={styles.countryName} numberOfLines={1}>{c.name}</Text>
-            <Text style={styles.countryDial}>{c.dialCode}</Text>
-            {c.code === countryCode ? (
-              <Ionicons name="checkmark" size={16} color={COLORS.cyan} />
-            ) : null}
-          </Pressable>
-        ))}
-      </Sheet>
-    </Screen>
+        {/* THE COUNTRY PICKER.
+            It used to render a black rectangle. The cause was not this screen: the
+            shared `Sheet` stacked a Dimezis window-wide blur, a 92% wash and an
+            opaque "depth" view behind the dialog, and when the content had not
+            painted yet all three composited to solid black. That stack is gone
+            from `components/Sheet.tsx`, and this sheet additionally:
+              • opts into the sheet's own scroller (`scroll`), so the list scrolls
+                the card rather than a ScrollView nested inside a fixed-height
+                parent — the nesting that clipped the last rows and squashed the
+                card on short phones;
+              • keeps taps working while a keyboard is open (`always`), because a
+                country list you cannot tap with the phone keyboard up reads as a
+                frozen screen. */}
+        <Sheet
+          visible={countrySheet}
+          onClose={() => setCountrySheet(false)}
+          title="Pick your country"
+          subtitle={`${COUNTRIES.length} countries`}
+          scroll
+        >
+          {COUNTRIES.map((c) => (
+            <Pressable
+              key={c.code}
+              style={({ pressed }) => [styles.countryRow, pressed && styles.countryRowPressed]}
+              onPress={() => {
+                // Selection closes the sheet immediately — the country is already
+                // applied to the form by the time the fade starts.
+                setCountryCode(c.code);
+                setCountrySheet(false);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: c.code === countryCode }}
+              accessibilityLabel={`${c.name}, ${c.dialCode}`}
+            >
+              <Text style={styles.countryFlag}>{flagFromCode(c.code)}</Text>
+              <Text style={styles.countryName} numberOfLines={1}>{c.name}</Text>
+              <Text style={styles.countryDial}>{c.dialCode}</Text>
+              {c.code === countryCode ? (
+                <Ionicons name="checkmark" size={16} color={COLORS.cyan} />
+              ) : null}
+            </Pressable>
+          ))}
+        </Sheet>
+      </Screen>
+    </AuthGlass>
   );
 }
 

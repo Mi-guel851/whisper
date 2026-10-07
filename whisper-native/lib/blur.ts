@@ -47,6 +47,53 @@ export const SHEET_BLUR_METHOD = BLUR_METHOD;
 export const POPUP_BLUR_METHOD = BLUR_METHOD;
 export const MODAL_BLUR_METHOD = BLUR_METHOD;
 
+/**
+ * THE SIGNED-OUT SHELL'S POLICY — fill and rim, no frost.
+ *
+ * WHY THE AUTH CARDS ARE THE ONE PLACE WITHOUT REAL BLUR (2026-10-07)
+ *
+ * The installed Android build dies on the Start tap — the first frame of the
+ * signed-out auth screens (report: welcome art → tap Start → "Whisper has
+ * stopped"). Everything those screens draw has already been proven on the
+ * device by the launch itself: `react-native-svg`, `expo-linear-gradient`,
+ * core `Image`, Reanimated shared values, core `Animated`, AsyncStorage, the
+ * native stack. The one native *view* whose first construction in the process
+ * lands on that frame is expo-blur's `BlurView` with the Dimezis backend, and
+ * this SDK's copy of it is the version that anchors every BlurView on the
+ * **activity root**:
+ *
+ *   "The problem is that we need to configure a root for where the blur view
+ *    should start capturing the view hierarchy… currently, we just pick the
+ *    app's absolute root. However, when we are using react-native-screens, the
+ *    root should much rather be the screen itself. Otherwise we are capturing
+ *    the whole app including the screen transitions."
+ *      — expo/expo#37904, which FIXED exactly this, in expo-blur **15.0.0**
+ *
+ * This app is on expo-blur 14.1.4 (Expo SDK 53), i.e. the version *without*
+ * that fix. Sampling the app root from a BlurView that mounts while
+ * `react-native-screens` is animating the incoming screen is the documented
+ * way to hit the Dimezis engine's two fatal failure modes on the main thread
+ * — `IllegalStateException: Recording currently in progress - missing
+ * #endRecording() call?` (a nested display-list recording, because the root
+ * is already being drawn into the transition) and
+ * `IllegalArgumentException: Software rendering doesn't support drawRenderNode`
+ * (RenderEffect drawn onto a software canvas) — and a fatal main-thread
+ * exception is precisely the "app has stopped" dialog, not a JS red box.
+ *
+ * So the initial route after a cold, signed-out launch is built out of
+ * surfaces the launch has already proven, and frost is a privilege of screens
+ * the app can recover from. The glass does not go plain: the panel keeps its
+ * fill, hairline border and the travelling `EdgeGlow` rim, which is what the
+ * site's card reads as on a phone anyway — only the backdrop sample is gone.
+ *
+ * THE WAY BACK. On Expo SDK 54+ (expo-blur 15+) the Dimezis backend samples
+ * the enclosing screen and takes an explicit `BlurTargetView`, which is the
+ * shape this app wants: point the auth card's blur at the card's own screen.
+ * When the SDK is upgraded, set this constant back to `BLUR_METHOD` and the
+ * auth shell gets its frost back with no other change.
+ */
+export const AUTH_BLUR_METHOD: BlurMethod = "none";
+
 /** Chrome tier: navbar, headers, sheets, auth cards — one or two per screen. */
 export const BLUR_REDUCTION = 4;
 /** List tier: surfaces that repeat inside a scroll (bubbles, rows, cards). */

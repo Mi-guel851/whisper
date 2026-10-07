@@ -39,6 +39,15 @@ import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
+import * as Clipboard from "expo-clipboard";
+import {
+  beginGuardedRun,
+  dismissIncident,
+  formatIncident,
+  installJsErrorGuard,
+  useIncident,
+  type Incident,
+} from "@/lib/crashGuard";
 
 // Keep the OS splash up until the JS launch surface has painted its first
 // frame — this is what stops a white or black flash between the two. The JS
@@ -48,6 +57,27 @@ import { startSupabaseAutoRefresh } from "@/lib/supabase";
 try {
   void SplashScreen.preventAutoHideAsync();
 } catch {}
+
+/**
+ * THE FLIGHT RECORDER, ARMED BEFORE A SINGLE SCREEN EVALUATES.
+ *
+ * Both of these must be in place before the first route module is required, so
+ * they live at module scope — the same reason `preventAutoHideAsync` does:
+ *
+ *   `installJsErrorGuard()` — replaces React Native's global JS error handler,
+ *     which in a release build escalates an uncaught exception into a native
+ *     `FATAL EXCEPTION` (the "Whisper has stopped" dialog). With the guard in
+ *     place the error is recorded and painted on the app's own card instead,
+ *     and the process stays alive.
+ *   `beginGuardedRun()` — reads the marker the *previous* run left behind. A
+ *     marker that is still unsettled means that run died within a few seconds
+ *     of opening a screen, and this launch reports which screen. That is the
+ *     fact `adb logcat` would have told us, obtained without a laptop.
+ *
+ * See `lib/crashGuard.ts`.
+ */
+installJsErrorGuard();
+const bootReport = beginGuardedRun();
 
 /**
  * ROOT ERROR BOUNDARY — Production-ready per Spec §36, §62
@@ -81,6 +111,65 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
     return this.props.children;
   }
 }
+
+/**
+ * THE FLIGHT RECORDER'S VOICE.
+ *
+ * Two jobs, both small:
+ *
+ *  1. If the *previous* launch died, say so — on screen, once, with the report
+ *     on the clipboard so it can be pasted into a message. This is the whole
+ *     point of the recorder: the person holding the phone gets to see "the app
+ *     stopped while opening the sign-in screen" instead of a dialog that names
+ *     nothing, and we get a screenshot of it.
+ *
+ *  2. If *this* launch catches a JS error, cover the app with the same card the
+ *     error boundary uses, including the frames behind the long-press that
+ *     boundary already documents. `Try again` dismisses it and the app carries
+ *     on underneath — which is strictly better than the process dying.
+ */
+function CrashWatch() {
+  const incident = useIncident();
+  const { showToast } = useToast();
+  const announced = useRef(false);
+
+  useEffect(() => {
+    void bootReport.then((previous) => {
+      if (!previous || announced.current) return;
+      announced.current = true;
+      /* The clipboard is the delivery mechanism: a toast on a phone cannot be
+         copied by hand, and the report is one paste away from the support
+         thread. Failing to copy is not worth a second message. */
+      void Clipboard.setStringAsync(formatIncident(previous)).catch(() => {});
+      showToast(`${previous.message} Report copied — please send it to support.`, {
+        variant: "warning",
+        duration: 9_000,
+      });
+    });
+  }, [showToast]);
+
+  if (!incident) return null;
+
+  return (
+    <View style={crashStyles.layer} accessibilityViewIsModal>
+      <ErrorFallback
+        message={incident.message || "Something went wrong. Try reopening the app."}
+        detail={incident.stack ?? ""}
+        onRetry={dismissIncident}
+        report={formatIncident(incident)}
+      />
+    </View>
+  );
+}
+
+const crashStyles = StyleSheet.create({
+  layer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 2000, // above the launch overlay (1000) — a crash card outranks it
+    elevation: 2000,
+    backgroundColor: COLORS.background,
+  },
+});
 
 function ThemedStatusBar() {
   const { resolvedTheme, ready } = useTheme();
@@ -213,6 +302,7 @@ export default function RootLayout() {
                           <TermsGate />
                           <SocialFollowPrompt />
                           <AppBackToastRegistrar />
+                          <CrashWatch />
                           <BanGate />
                           <AnnouncementPrompt />
                           <CallSessionProvider />
@@ -226,6 +316,7 @@ export default function RootLayout() {
                           <TermsGate />
                           <SocialFollowPrompt />
                           <AppBackToastRegistrar />
+                          <CrashWatch />
                           <BanGate />
                           <AnnouncementPrompt />
                           <CallSessionProvider />
@@ -611,14 +702,23 @@ function ErrorFallback({
   message,
   detail,
   onRetry,
+  report,
 }: {
   message: string;
   /** The JS stack, revealed on a long-press — never painted unprompted. */
   detail?: string;
   onRetry: () => void;
+  /**
+   * The plain-text crash report the user can hand back to us, as
+   * `lib/crashGuard`'s `formatIncident` writes it. The boundary (a render
+   * error) leaves this unset — its report is the stack above; the flight
+   * recorder sets it so the report can leave the phone without an `adb` cable.
+   */
+  report?: string;
 }) {
   const styles = useStyles(makeErrorStyles);
   const [showDetail, setShowDetail] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
   const frames = (detail ?? "").split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 10);
   return (
     <View style={styles.container}>
@@ -639,6 +739,19 @@ function ErrorFallback({
         <Text style={styles.detail} selectable>
           {frames.join("\n")}
         </Text>
+      ) : null}
+      {report ? (
+        <Pressable
+          onPress={() => {
+            setCopied(true);
+            void Clipboard.setStringAsync(report).catch(() => setCopied(false));
+          }}
+          style={styles.copy}
+          accessibilityRole="button"
+          accessibilityLabel="Copy crash details"
+        >
+          <Text style={styles.copyText}>{copied ? "Details copied" : "Copy details"}</Text>
+        </Pressable>
       ) : null}
       <Pressable
         onPress={onRetry}
@@ -676,6 +789,15 @@ const makeErrorStyles = () => StyleSheet.create({
   },
   title: { color: COLORS.text, fontSize: 19, fontWeight: "800", textAlign: "center", marginTop: 6 },
   message: { color: COLORS.muted, fontSize: 13.5, lineHeight: 20, textAlign: "center", paddingHorizontal: 12 },
+  copy: {
+    marginTop: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: GLASS.borderStrong,
+  },
+  copyText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
   retry: {
     marginTop: 12,
     backgroundColor: COLORS.text,
