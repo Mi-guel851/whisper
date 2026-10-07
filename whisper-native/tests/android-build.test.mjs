@@ -240,38 +240,56 @@ test("the release shrinking mod refuses to write without a generated android pro
   );
 });
 
-test("WHISPER_NO_DEV_CLIENT=1 drops the developer menu from the native build", async () => {
-  const settingsGradle = `plugins {
-  id("expo-autolinking-settings")
-}
+test("release builds ship without a usable developer menu (SDK 57 mechanism)", async () => {
+  /* Up to SDK 53 this project excluded expo-dev-launcher/expo-dev-menu from
+     settings.gradle for release builds. SDK 57 makes that both impossible
+     (`expo-dev-client` resolves project(":expo-dev-menu") and fails Gradle
+     when the project is missing) and unnecessary: the dev modules compile
+     `src/disableInRelease/` no-op stubs into their release variant and keep
+     every real dependency debug-only. Assert the installed packages still
+     carry that mechanism, not a settings.gradle edit. */
+  const { existsSync, readFileSync } = await import("node:fs");
 
-expoAutolinking.useExpoModules()
+  for (const pkg of ["expo-dev-launcher", "expo-dev-menu"]) {
+    const pkgRoot = new URL(`node_modules/${pkg}/`, root);
+    const buildGradle = readFileSync(new URL("android/build.gradle", pkgRoot), "utf8");
+    assert.ok(
+      buildGradle.includes("src/disableInRelease/java"),
+      `${pkg} must compile its disableInRelease stubs into the release variant`
+    );
+    assert.ok(
+      existsSync(new URL("android/src/disableInRelease/java", pkgRoot)),
+      `${pkg} must ship the disableInRelease stub sources`
+    );
+  }
 
-rootProject.name = 'whisper'
-`;
-  const out = await runMod("settingsGradle", {
-    env: { WHISPER_NO_DEV_CLIENT: "1" },
-    modResults: { language: "groovy", contents: settingsGradle },
-  });
-  const contents = out.modResults.contents;
-  assert.ok(
-    contents.includes("expoAutolinking.exclude = ['expo-dev-launcher', 'expo-dev-menu']"),
-    "both developer-menu modules must be excluded"
+  // The launcher's release stub registers no native modules and its loadApp
+  // is a no-op — a release APK cannot open the launcher or the dev menu.
+  const delegate = readFileSync(
+    new URL(
+      "node_modules/expo-dev-launcher/android/src/disableInRelease/java/expo/modules/devlauncher/DevLauncherPackageDelegate.kt",
+      root
+    ),
+    "utf8"
   );
-  assert.ok(
-    contents.indexOf("expoAutolinking.exclude") < contents.indexOf("expoAutolinking.useExpoModules()"),
-    "the exclude list has to be set before useExpoModules() reads it"
-  );
+  assert.ok(delegate.includes("emptyList()"), "the release launcher stub must register nothing");
 
-  // Without the flag nothing is injected, so a development build keeps the
-  // dev client `expo start --dev-client` needs.
-  delete process.env.WHISPER_NO_DEV_CLIENT;
-  const untouched = loadPlugin()({
-    name: "Whisper",
-    slug: "whisper",
-    android: { package: "com.whisper.app" },
-  });
-  assert.equal(untouched.mods?.android?.settingsGradle, undefined);
+  // The plugin must not touch settings.gradle any more — with or without the
+  // legacy flag. (That exclusion is what broke the SDK 57 Gradle build.)
+  for (const env of [{}, { WHISPER_NO_DEV_CLIENT: "1" }]) {
+    const config = withEnv(env, () =>
+      loadPlugin()({
+        name: "Whisper",
+        slug: "whisper",
+        android: { package: "com.whisper.app" },
+      })
+    );
+    assert.equal(
+      config.mods?.android?.settingsGradle,
+      undefined,
+      "settings.gradle must stay untouched; the dev client family self-disables in release"
+    );
+  }
 });
 
 test("native versions are pinned so one commit builds one binary", async () => {
@@ -592,14 +610,17 @@ test("the Play profile ships an app bundle and every direct-install profile ship
     "the per-ABI profile is one APK per ABI — half the download of a universal APK"
   );
 
-  /* Release-profile hardening: the developer menu is not part of a release,
-     R8 runs on the store artefact and both optimised APK twins, and only Play
-     needs the uncompressed (16 KB-aligned) native libraries. */
-  for (const profile of ["preview", "production", "play", "production-apk"]) {
+  /* Release-profile hardening: R8 runs on the store artefact and both
+     optimised APK twins, and only Play needs the uncompressed (16 KB-aligned)
+     native libraries. The developer menu needs no profile flag since SDK 57:
+     expo-dev-launcher/expo-dev-menu compile to no-op stubs in release builds
+     on their own, and the old WHISPER_NO_DEV_CLIENT settings.gradle exclusion
+     broke the Gradle configuration — it must stay gone from every profile. */
+  for (const [profile, config] of Object.entries(easJson.build)) {
     assert.equal(
-      easJson.build[profile].env?.WHISPER_NO_DEV_CLIENT,
-      "1",
-      `eas.json profile "${profile}" must not ship the developer menu`
+      config.env?.WHISPER_NO_DEV_CLIENT,
+      undefined,
+      `eas.json profile "${profile}" must not set WHISPER_NO_DEV_CLIENT (broken since SDK 57)`
     );
   }
   for (const profile of ["production", "play", "production-apk"]) {

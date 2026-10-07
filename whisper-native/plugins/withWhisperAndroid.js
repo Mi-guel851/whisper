@@ -39,12 +39,8 @@
  *   WHISPER_REQUIRE_ENV=1                       fail the prebuild instead of
  *                                               warning when EXPO_PUBLIC_* is
  *                                               missing
- *   WHISPER_NO_DEV_CLIENT=1                     release build: do not link
- *                                               expo-dev-launcher / dev-menu
- *                                               (the in-app developer menu).
- *                                               `expo start --dev-client` keeps
- *                                               working: the development
- *                                               profile does not set this.
+ *   (WHISPER_NO_DEV_CLIENT is no longer read — see "The dev client and
+ *   release builds" below. Setting it only prints a warning.)
  *   WHISPER_R8=1                                release build: R8 (+ resource
  *                                               shrinking) with the keep rules
  *                                               in PROGUARD_RULES below.
@@ -57,7 +53,6 @@ const {
   withGradleProperties,
   withAppBuildGradle,
   withProjectBuildGradle,
-  withSettingsGradle,
   withDangerousMod,
   withAndroidManifest,
   createRunOncePlugin,
@@ -252,42 +247,45 @@ ${forces}
   });
 }
 
-/** Release-only: leave expo-dev-launcher and expo-dev-menu out of the native
- *  build. They are linked today because `expo-dev-client` (a runtime
- *  dependency, so `expo start --dev-client` works) depends on them, and Expo's
- *  autolinking walks transitive dependencies — so a release APK ships the
- *  developer menu nobody can open.
+/** THE DEV CLIENT AND RELEASE BUILDS (Expo SDK 57).
  *
- *  Excluding them here — in the generated `settings.gradle`, before
- *  `useExpoModules()` reads it — is the supported autolinking switch. The JS
- *  side is unaffected: no app code imports expo-dev-client (verified by
- *  `npm test`), and `expo-dev-client`'s own config plugin is a no-op on
- *  Android in SDK 53 (its dev-menu plugin returns the config unchanged and the
- *  launcher plugin only writes a manifest flag for `launchMode: "launcher"`).
- *  The development profile keeps the dev client; only release profiles set
- *  WHISPER_NO_DEV_CLIENT=1. */
-const DEV_CLIENT_MODULES = ["expo-dev-launcher", "expo-dev-menu"];
-
-function withDevClientExclusion(config) {
-  return withSettingsGradle(config, (cfg) => {
-    if (cfg.modResults.contents.includes("WHISPER_NO_DEV_CLIENT")) return cfg;
-    const list = DEV_CLIENT_MODULES.map((name) => `'${name}'`).join(", ");
-    const marker = /^(\s*)expoAutolinking\.useExpoModules\(\)/m;
-    if (!marker.test(cfg.modResults.contents)) {
-      throw new Error(
-        "withWhisperAndroid: could not find `expoAutolinking.useExpoModules()` in android/settings.gradle. " +
-          "WHISPER_NO_DEV_CLIENT would not be applied — refusing to build a release that ships the dev menu."
-      );
-    }
-    cfg.modResults.contents = cfg.modResults.contents.replace(
-      marker,
-      (match, indent) =>
-        `// WHISPER_NO_DEV_CLIENT=1 — the developer menu is not part of a release build.\n` +
-        `${indent}expoAutolinking.exclude = [${list}]\n` +
-        `${indent}${match.trim()}`
+ *  Up to SDK 53 this plugin removed `expo-dev-launcher` and `expo-dev-menu`
+ *  from the Gradle project graph (`expoAutolinking.exclude`) for release
+ *  builds, so the APK would not ship the developer menu.
+ *
+ *  That exclusion no longer works with SDK 57, and it is no longer needed:
+ *
+ *  1. WHY IT BREAKS — `expo-dev-client` stays in the build either way (it is
+ *     a runtime dependency), and its `android/build.gradle` now resolves
+ *     `project(":expo-dev-menu")` / `project(":expo-dev-launcher")`. Removing
+ *     those projects from `settings.gradle` while `:expo-dev-client` is still
+ *     configured fails Gradle with "Project with path ':expo-dev-menu' could
+ *     not be found in project ':expo-dev-client'", which cascades into the
+ *     "SoftwareComponent with name 'release' not found" failure on `:expo`
+ *     (the autolinking plugin's evaluation of the broken project graph trips
+ *     the module publication step).
+ *
+ *  2. WHY IT IS UNNECESSARY — SDK 57's dev modules disable themselves:
+ *     `expo-dev-launcher/android/build.gradle` and
+ *     `expo-dev-menu/android/build.gradle` compile `src/disableInRelease/`
+ *     (two no-op stubs each) for their release variant, and every one of
+ *     their real dependencies is `debugImplementation`-only. A release APK
+ *     built from this project therefore cannot open the dev menu or the
+ *     launcher — the SDK now guarantees exactly what the exclusion used to
+ *     approximate. `tests/android-build.test.mjs` asserts the stubs are in
+ *     the installed packages instead of asserting on settings.gradle.
+ *
+ *  `WHISPER_NO_DEV_CLIENT` is kept only so an old profile or a stale script
+ *  setting it warns at prebuild time instead of silently implying the menu
+ *  is still being stripped by Gradle. */
+function warnIfLegacyDevClientFlag() {
+  if (process.env.WHISPER_NO_DEV_CLIENT === "1") {
+    console.warn(
+      "⚠ WHISPER_NO_DEV_CLIENT=1 is a no-op since Expo SDK 57: expo-dev-launcher and expo-dev-menu " +
+        "compile to no-op stubs in release builds on their own, and excluding them from settings.gradle " +
+        "breaks the Gradle build. Remove it from the build profile / command line."
     );
-    return cfg;
-  });
+  }
 }
 
 /** Release-only: write the keep rules next to the generated native project.
@@ -563,12 +561,10 @@ function withWhisperAndroid(config) {
 
   config = withAbiSplits(config);
 
-  /* The two release-only switches. Both are off unless the profile asks:
-     `expo run:android`, `expo start --dev-client` and a local `npm run apk`
-     without env overrides behave exactly as before. */
-  if (process.env.WHISPER_NO_DEV_CLIENT === "1") {
-    config = withDevClientExclusion(config);
-  }
+  /* SDK 57: the dev client family stays linked in every build; its release
+     variants are no-op stubs by construction (see warnIfLegacyDevClientFlag).
+     The only release-only switch left is R8, off unless the profile asks. */
+  warnIfLegacyDevClientFlag();
   if (process.env.WHISPER_R8 === "1") {
     config = withReleaseShrinking(config);
   }
