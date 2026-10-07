@@ -167,7 +167,7 @@ export default function PaperPlaneFlight({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 50,
   },
   plane: {

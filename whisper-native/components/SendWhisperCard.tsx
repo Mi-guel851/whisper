@@ -235,6 +235,7 @@ export function SendWhisperCard({
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       quality: 0.85,
       allowsEditing: false,
     });
@@ -299,7 +300,7 @@ export function SendWhisperCard({
 
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={styles.cardInner}>
         {sent ? (
           <View style={styles.done}>
@@ -472,7 +473,7 @@ export function SendWhisperBlockedPanel({
   const name = showPublicIdentity ? subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account") : anonymousName;
   return (
     <View style={styles.card} pointerEvents="auto">
-      <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
       <View style={[styles.cardInner, { alignItems: "center" }]}>
         {onDismiss ? (
           <Pressable onPress={onDismiss} hitSlop={12} style={[styles.close, { position: "absolute", right: 14, top: 14 }]} accessibilityLabel="Close">
@@ -532,7 +533,7 @@ export function SendWhisperSheet({
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Reanimated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         </Reanimated.View>
         <Reanimated.View style={[styles.centerWrap, popStyle]}>
@@ -558,14 +559,14 @@ export function SendWhisperSheet({
           >
             {loading ? (
               <View style={styles.card}>
-                <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center", paddingVertical: 34 }]}>
                   <Spinner color={COLORS.cyan} />
                 </View>
               </View>
             ) : !subject ? (
               <View style={styles.card}>
-                <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={[styles.cardInner, { alignItems: "center" }]}>
                   <Ionicons name="person-circle-outline" size={44} color={COLORS.muted} />
                   <Text style={styles.blockTitle}>No such user</Text>
@@ -636,7 +637,7 @@ export function SendWhisperScreen({ username, userId }: { username?: string; use
 const makeStyles = () =>
   StyleSheet.create({
     overlay: { flex: 1 },
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
+    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: popupScrim(GLASS.tint === "dark") },
     centerWrap: { flex: 1 },
     fillWidth: { width: "100%" },
     centerScroll: { flexGrow: 1, justifyContent: "center", padding: 20 },

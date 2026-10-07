@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { supabase } from "./supabase";
+import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
 
 /**
  * Ban status — the native port of the web app's `lib/bans.ts`.
@@ -44,51 +44,53 @@ export function useBanStatus(): BanStatus & { checking: boolean; recheck: () => 
   }, []);
 
   const load = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!alive.current) return;
-    if (!session) {
-      setStatus(NOT_BANNED);
+    try {
+      const { data: sessionData, error: sessionError } = await withAuthTimeout("getSession", () =>
+        supabase.auth.getSession()
+      );
+      if (sessionError) throw sessionError;
+      if (!alive.current) return;
+      if (!sessionData.session) {
+        setStatus(NOT_BANNED);
+        setChecking(false);
+        return;
+      }
+
+      const { data, error } = await supabase.rpc("my_ban_status");
+      if (!alive.current) return;
+      if (error) throw error;
+
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | { banned?: boolean; reason?: string | null; duration?: "permanent" | "temporary" | null; expires_at?: string | null; created_at?: string | null }
+        | null;
+
+      if (!row || row.banned !== true) {
+        setStatus(NOT_BANNED);
+        setChecking(false);
+        return;
+      }
+
+      setStatus({
+        banned: true,
+        reason: row.reason ?? null,
+        duration: row.duration ?? null,
+        expiresAt: row.expires_at ?? null,
+        createdAt: row.created_at ?? null,
+      });
       setChecking(false);
-      return;
+    } catch (error) {
+      console.warn("[bans] could not refresh ban status:", error);
+      if (alive.current) {
+        setStatus(NOT_BANNED);
+        setChecking(false);
+      }
     }
-
-    const { data, error } = await supabase.rpc("my_ban_status");
-    if (!alive.current) return;
-
-    if (error) {
-      setStatus(NOT_BANNED);
-      setChecking(false);
-      return;
-    }
-
-    const row = (Array.isArray(data) ? data[0] : data) as
-      | { banned?: boolean; reason?: string | null; duration?: "permanent" | "temporary" | null; expires_at?: string | null; created_at?: string | null }
-      | null;
-
-    if (!row || row.banned !== true) {
-      setStatus(NOT_BANNED);
-      setChecking(false);
-      return;
-    }
-
-    setStatus({
-      banned: true,
-      reason: row.reason ?? null,
-      duration: row.duration ?? null,
-      expiresAt: row.expires_at ?? null,
-      createdAt: row.created_at ?? null,
-    });
-    setChecking(false);
   }, []);
 
   useEffect(() => {
     void load();
     const timer = setInterval(() => void load(), RECHECK_MS);
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    const subscription = subscribeToAuthChanges((event) => {
       if (event === "SIGNED_OUT") {
         setStatus(NOT_BANNED);
         setChecking(false);

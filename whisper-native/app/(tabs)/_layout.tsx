@@ -1,14 +1,16 @@
-import { router, withLayoutContext } from "expo-router";
+import { router } from "expo-router";
+import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import { BlurView } from "expo-blur";
+import { BlurTargetView } from "@/lib/safeBlur";
+import type { BlurTargetRef } from "@/lib/blurTargetContext";
+import { GlassSurface } from "@/components/glass/GlassSurface";
+import { BLUR_REDUCTION } from "@/lib/blur";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { blurProps } from "@/lib/blur";
 
 import { useBadges } from "@/lib/badges";
 import { noteStage } from "@/lib/crashGuard";
@@ -23,8 +25,44 @@ import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
  * surface, and immediate opacity feedback without a floating side margin.
  */
 
-const { Navigator } = createBottomTabNavigator();
-const BottomTabs = withLayoutContext(Navigator);
+
+type RegisterTabBlurTarget = (routeKey: string, target: BlurTargetRef) => () => void;
+
+type TabBlurTargetRegistry = {
+  targets: Record<string, BlurTargetRef>;
+  registerTarget: RegisterTabBlurTarget;
+};
+
+const TabBlurTargetRegistryContext = React.createContext<TabBlurTargetRegistry | null>(null);
+
+/**
+ * Each scene owns an explicit target for the dock. Its glass cards use the
+ * separate ambient target from RootLayout, so the scene snapshot cannot form a
+ * recursive blur graph.
+ */
+function RegisteredTabScreen({
+  routeKey,
+  registerTarget,
+  children,
+}: {
+  routeKey: string;
+  registerTarget: RegisterTabBlurTarget;
+  children: React.ReactElement;
+}) {
+  const target = React.useRef<View | null>(null);
+
+  React.useEffect(() => registerTarget(routeKey, target), [registerTarget, routeKey]);
+
+  return (
+    <BlurTargetView ref={target} style={styles.screenTarget} collapsable={false}>
+      {children}
+    </BlurTargetView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screenTarget: { flex: 1 },
+});
 
 /**
  * THE DOCK.
@@ -47,9 +85,32 @@ const BottomTabs = withLayoutContext(Navigator);
  *   - push, deep links and notification taps navigate into a tab, which mounts
  *     it then — the same path a tap takes.
  *
- * A tab that has been visited stays mounted (react-navigation keeps the
- * screens), so this is a launch-time saving, not a "reload every time" one. */
+ * A tab that has been visited stays mounted by the Expo Router tab navigator,
+ * so this is a launch-time saving, not a "reload every time" one. */
 export default function TabsLayout() {
+  const [targets, setTargets] = React.useState<Record<string, BlurTargetRef>>({});
+
+  const registerTarget = React.useCallback<RegisterTabBlurTarget>((routeKey, target) => {
+    setTargets((current) => (current[routeKey] === target ? current : { ...current, [routeKey]: target }));
+    return () => {
+      setTargets((current) => {
+        if (current[routeKey] !== target) return current;
+        const next = { ...current };
+        delete next[routeKey];
+        return next;
+      });
+    };
+  }, []);
+
+  const screenLayout = React.useCallback(
+    ({ route, children }: { route: { key: string }; children: React.ReactElement }) => (
+      <RegisteredTabScreen routeKey={route.key} registerTarget={registerTarget}>
+        {children}
+      </RegisteredTabScreen>
+    ),
+    [registerTarget]
+  );
+
   /* The recorder's last stage: the app itself. Reaching this screen and staying
      on it is what tells the next launch "we got in, the crash was earlier" —
      see `lib/crashGuard.ts`. */
@@ -58,17 +119,20 @@ export default function TabsLayout() {
   }, []);
 
   return (
-    <BottomTabs
-      initialRouteName="feed"
-      screenOptions={{ headerShown: false, animation: "none", lazy: true }}
-      tabBar={(props) => <GlassTabBar {...props} />}
-    >
-       <BottomTabs.Screen name="feed" />
-       <BottomTabs.Screen name="discover" />
-       <BottomTabs.Screen name="dms" />
-       <BottomTabs.Screen name="notifications" />
-       <BottomTabs.Screen name="profile" />
-    </BottomTabs>
+    <TabBlurTargetRegistryContext.Provider value={{ targets, registerTarget }}>
+      <Tabs
+        initialRouteName="feed"
+        screenOptions={{ headerShown: false, animation: "none", lazy: true }}
+        screenLayout={screenLayout}
+        tabBar={(props) => <GlassTabBar {...props} />}
+      >
+        <Tabs.Screen name="feed" />
+        <Tabs.Screen name="discover" />
+        <Tabs.Screen name="dms" />
+        <Tabs.Screen name="notifications" />
+        <Tabs.Screen name="profile" />
+      </Tabs>
+    </TabBlurTargetRegistryContext.Provider>
   );
 }
 
@@ -101,22 +165,16 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const badges = useBadges();
-  /* THE GLASS DOCK — real frost on BOTH platforms (user directive 2026-10-06:
-   * the navbar must not be opaque; whatever scrolls under it shows through as
-   * frosted, watery blur).
-   *
-   * iOS keeps `UIVisualEffectView`; Android now runs expo-blur's Dimezis view,
-   * which on Android 12+ is the GPU `RenderEffectBlur` pipeline — a single
-   * bar-sized surface, so the chrome-tier downsampling (4) keeps it cheap.
-   * The translucent tint film is the THEME'S colour in both themes (never a
-   * fixed dark): the blur dims through it, and the hairline above the bar is
-   * 8% light-ink in dark and 8% dark-ink in light. The themed fill also stays
-   * under the blur, so a frame the engine hasn't sampled yet never reads as
-   * a clear window. */
+  const targetRegistry = React.useContext(TabBlurTargetRegistryContext);
+  const activeRouteKey = state.routes[state.index]?.key;
+  const activeScreenTarget = activeRouteKey ? targetRegistry?.targets[activeRouteKey] : undefined;
+  /* ONE shared chrome surface: native Liquid Glass on supported iOS, the
+   * existing targeted Dimezis blur on Android, and a tinted View elsewhere.
+   * The material, opacity and blur budget come from the shared theme/policy;
+   * list rows do not inherit this live backdrop effect. */
   const tint = GLASS.tint;
   const idleColor = tint === "dark" ? "rgba(255,255,255,0.5)" : "rgba(22,23,44,0.45)";
-  const barBackground =
-    tint === "dark" ? "rgba(11,9,23,0.80)" : "rgba(255,255,255,0.86)";
+  const barBackground = GLASS.tabBar.bg;
 
 
   const countFor = (name: string) => {
@@ -128,9 +186,17 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View style={[styles.wrap, { bottom: 0, height: 64 + insets.bottom }]} pointerEvents="box-none">
       <View style={[styles.bar, { paddingBottom: insets.bottom, backgroundColor: barBackground }]}>
-        {/* The real blur behind the row of tabs on every platform; the
-            translucent `barBackground` above is the tint the effect dims. */}
-        <BlurView intensity={68} tint={tint} {...blurProps()} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        {/* A single live backdrop for the dock; its sample is restricted to
+            the active scene so it never blurs itself or another tab. */}
+        <GlassSurface
+          material="liquid"
+          blurTarget={activeScreenTarget}
+          intensity={GLASS.tabBar.intensity}
+          blurReductionFactor={BLUR_REDUCTION}
+          tint={tint}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
 
         {ITEMS.map((item) => {
           const index = state.routes.findIndex((route) => route.name === item.name);

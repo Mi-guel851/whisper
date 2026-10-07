@@ -24,91 +24,38 @@ import { Platform } from "react-native";
  *   `intensity` — the requested radius. Chrome surfaces keep their 46–80
  *     brief values; repeating list surfaces stay ≤ the GLASS card intensity.
  *
- * iOS ignores `experimentalBlurMethod` entirely (UIVisualEffectView), so one
- * constant serves both platforms.
+ * iOS ignores `blurMethod` entirely (UIVisualEffectView), so one constant
+ * serves both platforms.
  *
- * KNOWN DIMEZIS MANNERS (kept from the ban, still true, accepted by the
- * directive): the engine samples the activity's content root, so a BlurView
- * inside a separate native Modal window can only frost its own window — the
- * popup scrim below carries the frosted read there; and the sampling is
- * additive over whatever covers the window, which is why every glass surface
- * keeps its own themed fill + border under the blur instead of relying on the
- * blur alone for opacity.
+ * KNOWN DIMEZIS MANNERS: the engine samples the nearest screen root (or the
+ * app content root when no react-native-screens Screen exists). A BlurView
+ * inside a separate native Modal window can only frost that window — the popup
+ * scrim below carries the frosted read there. Sampling is additive over what
+ * covers the window, so every glass surface keeps its themed fill + border
+ * under the blur instead of relying on the blur alone for opacity.
  */
 
 /** Both Android backends; the policy below picks the live one. */
-export type BlurMethod = "none" | "dimezisBlurView";
+export type BlurMethod = "none" | "dimezisBlurView" | "dimezisBlurViewSdk31Plus";
 
-/** The live backdrop-blur policy, per platform.
+/**
+ * Live blur policy.
  *
- *  iOS keeps the real frost (UIVisualEffectView — it never samples a foreign
- *  root). Android is "none" as of the 2026-10-07 crash pass: expo-blur
- *  14.1.4's Android view anchors every BlurView to the activity root
- *  (expo/expo#37904), and on device that produced the Start-tap death and the
- *  intermittent "Whisper has stopped" dialogs on in-app screens that mount a
- *  BlurView inside a react-native-screens transition or a Modal. Note the
- *  prop alone cannot save Android: `ExpoBlurView.kt` runs `setupWith(rootView,
- *  …)` in the view's CONSTRUCTOR, before `experimentalBlurMethod` arrives, so
- *  the crash surface is the MOUNT, not the method. The mount gate lives in
- *  `lib/safeBlur.tsx`, wired app-wide through the `expo-blur` babel alias:
- *  when the effective method is "none" the native view is never constructed.
- *  The glass kit's fill + hairline + EdgeGlow keeps the material's read.
- *
- *  THE WAY BACK: on Expo SDK 54 (expo-blur **15.0.0**, the release that carries
- *  the expo/expo#37904 fix — per-screen sampling plus an explicit
- *  BlurTargetView) set this constant's android arm back to "dimezisBlurView"
- *  and delete the alias line from babel.config.js. Nothing else changes. */
-export const BLUR_METHOD: BlurMethod = Platform.OS === "android" ? "none" : "dimezisBlurView";
+ * SDK 54's expo-blur 15.0.8 fixed expo/expo#37904 by configuring after
+ * attachment, removing the transition-time root capture that caused the SDK 53
+ * launch crash. SDK 55 makes the Android sampling source explicit: every real
+ * BlurView receives a valid BlurTargetView through `safeBlur`, while the tab
+ * dock targets the active tab scene so scrolling content continues to frost
+ * beneath it. iOS continues to use UIVisualEffectView.
+ */
+export const BLUR_METHOD: BlurMethod = "dimezisBlurView";
 export const SHEET_BLUR_METHOD = BLUR_METHOD;
 export const POPUP_BLUR_METHOD = BLUR_METHOD;
 export const MODAL_BLUR_METHOD = BLUR_METHOD;
 
-/**
- * THE SIGNED-OUT SHELL'S POLICY — fill and rim, no frost.
- *
- * WHY THE AUTH CARDS ARE THE ONE PLACE WITHOUT REAL BLUR (2026-10-07)
- *
- * The installed Android build dies on the Start tap — the first frame of the
- * signed-out auth screens (report: welcome art → tap Start → "Whisper has
- * stopped"). Everything those screens draw has already been proven on the
- * device by the launch itself: `react-native-svg`, `expo-linear-gradient`,
- * core `Image`, Reanimated shared values, core `Animated`, AsyncStorage, the
- * native stack. The one native *view* whose first construction in the process
- * lands on that frame is expo-blur's `BlurView` with the Dimezis backend, and
- * this SDK's copy of it is the version that anchors every BlurView on the
- * **activity root**:
- *
- *   "The problem is that we need to configure a root for where the blur view
- *    should start capturing the view hierarchy… currently, we just pick the
- *    app's absolute root. However, when we are using react-native-screens, the
- *    root should much rather be the screen itself. Otherwise we are capturing
- *    the whole app including the screen transitions."
- *      — expo/expo#37904, which FIXED exactly this, in expo-blur **15.0.0**
- *
- * This app is on expo-blur 14.1.4 (Expo SDK 53), i.e. the version *without*
- * that fix. Sampling the app root from a BlurView that mounts while
- * `react-native-screens` is animating the incoming screen is the documented
- * way to hit the Dimezis engine's two fatal failure modes on the main thread
- * — `IllegalStateException: Recording currently in progress - missing
- * #endRecording() call?` (a nested display-list recording, because the root
- * is already being drawn into the transition) and
- * `IllegalArgumentException: Software rendering doesn't support drawRenderNode`
- * (RenderEffect drawn onto a software canvas) — and a fatal main-thread
- * exception is precisely the "app has stopped" dialog, not a JS red box.
- *
- * So the initial route after a cold, signed-out launch is built out of
- * surfaces the launch has already proven, and frost is a privilege of screens
- * the app can recover from. The glass does not go plain: the panel keeps its
- * fill, hairline border and the travelling `EdgeGlow` rim, which is what the
- * site's card reads as on a phone anyway — only the backdrop sample is gone.
- *
- * THE WAY BACK. On Expo SDK 54+ (expo-blur 15+) the Dimezis backend samples
- * the enclosing screen and takes an explicit `BlurTargetView`, which is the
- * shape this app wants: point the auth card's blur at the card's own screen.
- * When the SDK is upgraded, set this constant back to `BLUR_METHOD` and the
- * auth shell gets its frost back with no other change.
- */
-export const AUTH_BLUR_METHOD: BlurMethod = "none";
+/** Signed-out screens use the same live glass policy; the SDK 53-only
+ *  no-blur workaround is no longer needed after the expo-blur 15 fix. */
+export const AUTH_BLUR_METHOD: BlurMethod = BLUR_METHOD;
 
 /** Chrome tier: navbar, headers, sheets, auth cards — one or two per screen. */
 export const BLUR_REDUCTION = 4;
@@ -117,10 +64,10 @@ export const BLUR_REDUCTION_LIST = 8;
 
 /** Spread onto any `BlurView`: the live method plus a downsampling tier. */
 export function blurProps(reduction: number = BLUR_REDUCTION): {
-  experimentalBlurMethod: BlurMethod;
+  blurMethod: BlurMethod;
   blurReductionFactor: number;
 } {
-  return { experimentalBlurMethod: BLUR_METHOD, blurReductionFactor: reduction };
+  return { blurMethod: BLUR_METHOD, blurReductionFactor: reduction };
 }
 
 /**

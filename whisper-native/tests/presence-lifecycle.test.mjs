@@ -22,10 +22,10 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("signing out disconnects presence instead of leaving a ghost dot behind", () => {
   const presence = read("../lib/presence.ts");
-  /* Every sign-out in the app goes through supabase.auth.signOut, so this is
-     the one binding that covers settings, inactivity and a ban. */
-  assert.match(presence, /supabase\.auth\.onAuthStateChange\(\(event\) => \{/);
-  assert.match(presence, /if \(event === "SIGNED_OUT"\) void this\.disconnect\(\);/);
+  /* Every sign-out goes through the single guarded auth subscription helper,
+     so settings, inactivity and bans all reach this lifecycle hook. */
+  assert.match(presence, /this\.authSub = subscribeToAuthChanges\(\(event\) => \{/);
+  assert.match(presence, /if \(event === "SIGNED_OUT"\) \{\s*void this\.disconnect\(\)\.catch/);
   assert.match(presence, /async disconnect\(\): Promise<void> \{/);
   /* The channel is what announces the device; it must actually be removed and
      the wait honoured (the leave is what frees the topic). */

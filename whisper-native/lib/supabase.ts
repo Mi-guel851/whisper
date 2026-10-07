@@ -1,6 +1,19 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type AuthChangeEvent, type Session } from "@supabase/supabase-js";
 import { AppState, Platform } from "react-native";
+import { observeAuthCallback, withAuthTimeout } from "./authTimeout";
+
+export { AUTH_REQUEST_TIMEOUT_MS, AuthRequestTimeoutError, withAuthTimeout } from "./authTimeout";
+
+/** Apply the timeout and promote Supabase Auth's resolved `error` field. */
+export async function authRequest<T extends { error: unknown | null }>(
+  operation: string,
+  request: () => PromiseLike<T>
+): Promise<T> {
+  const result = await withAuthTimeout(operation, request);
+  if (result.error) throw result.error;
+  return result;
+}
 
 /**
  * The Supabase client.
@@ -124,6 +137,38 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 /**
+ * Put every listener behind a sync try/catch and observe returned async work.
+ * Supabase warns against awaiting inside its auth callback, so listeners remain
+ * fire-and-forget while still receiving the same ten-second failure budget.
+ */
+export function subscribeToAuthChanges(
+  listener: (event: AuthChangeEvent, session: Session | null) => void | PromiseLike<void>
+): { unsubscribe: () => void } {
+  let subscription: { unsubscribe: () => void } | null = null;
+  try {
+    const result = supabase.auth.onAuthStateChange((event, session) => {
+      try {
+        observeAuthCallback("onAuthStateChange callback", listener(event, session));
+      } catch (error) {
+        console.warn("[auth] onAuthStateChange callback failed:", error);
+      }
+    });
+    subscription = result.data.subscription;
+  } catch (error) {
+    console.error("[auth] onAuthStateChange registration failed:", error);
+  }
+  return {
+    unsubscribe() {
+      try {
+        subscription?.unsubscribe();
+      } catch (error) {
+        console.warn("[auth] onAuthStateChange unsubscribe failed:", error);
+      }
+    },
+  };
+}
+
+/**
  * Keeps the access token alive across backgrounding.
  *
  * `startAutoRefresh` is called when the app is active and `stopAutoRefresh`
@@ -135,15 +180,26 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 export function startSupabaseAutoRefresh() {
   if (Platform.OS === "web") return () => {};
 
+  const start = () => {
+    void withAuthTimeout("startAutoRefresh", () => supabase.auth.startAutoRefresh()).catch((error) => {
+      console.warn("[auth] Could not start token auto-refresh:", error);
+    });
+  };
+  const stop = () => {
+    void withAuthTimeout("stopAutoRefresh", () => supabase.auth.stopAutoRefresh()).catch((error) => {
+      console.warn("[auth] Could not stop token auto-refresh:", error);
+    });
+  };
+
   const subscription = AppState.addEventListener("change", (state) => {
-    if (state === "active") void supabase.auth.startAutoRefresh();
-    else void supabase.auth.stopAutoRefresh();
+    if (state === "active") start();
+    else stop();
   });
 
-  if (AppState.currentState === "active") void supabase.auth.startAutoRefresh();
+  if (AppState.currentState === "active") start();
 
   return () => {
     subscription.remove();
-    void supabase.auth.stopAutoRefresh();
+    stop();
   };
 }

@@ -1,5 +1,5 @@
-import { BlurView } from "expo-blur";
-import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
+import { BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
+import { GlassSurface, type GlassMaterial } from "@/components/glass/GlassSurface";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -33,6 +33,8 @@ interface GlassCardProps {
   noBorder?: boolean;
   noShadow?: boolean;
   edgeLight?: boolean;
+  /** Live frost is opt-in for costly surfaces; list cards stay translucent-only. */
+  material?: GlassMaterial;
 }
 
 function resolveGlass(level: GlassLevel) {
@@ -44,7 +46,7 @@ function resolveGlass(level: GlassLevel) {
   };
 }
 
-export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = true }: GlassCardProps) {
+export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = false, material }: GlassCardProps) {
   const styles = useStyles(makeStyles);
   const glass = resolveGlass(level);
 
@@ -61,12 +63,14 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
      thick chrome-tier frost; subtle/medium cards repeat inside lists, so they
      blur a coarser snapshot and stay cheap while scrolling (lib/blur.ts). */
   const reduction = level === "strong" ? BLUR_REDUCTION : BLUR_REDUCTION_LIST;
+  const surfaceMaterial = material ?? (level === "strong" ? "liquid" : "tint");
 
   const card = (
     <View style={[!noShadow && shadow, { borderRadius: radius }, style, FLAT_CONTROL]}>
-      <BlurView
+      <GlassSurface
+        material={surfaceMaterial}
+        level={level}
         intensity={glass.intensity}
-        experimentalBlurMethod={BLUR_METHOD}
         blurReductionFactor={reduction}
         tint={GLASS.tint}
         style={[
@@ -79,7 +83,7 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
         ]}
       >
         <View style={padded ? [styles.padded, padding !== undefined && { padding }] : undefined}>{children}</View>
-      </BlurView>
+      </GlassSurface>
     </View>
   );
 
@@ -101,11 +105,11 @@ export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle"
   const styles = useStyles(makeStyles);
   const glass = resolveGlass(level);
   return (
-    <BlurView
-      intensity={glass.intensity}
-      experimentalBlurMethod={BLUR_METHOD}
+    <GlassSurface
+      material="tint"
+      level={level}
       blurReductionFactor={BLUR_REDUCTION_LIST}
-        tint={GLASS.tint}
+      tint={GLASS.tint}
       style={[
         styles.blur,
         {
@@ -117,7 +121,7 @@ export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle"
       ]}
     >
       {children}
-    </BlurView>
+    </GlassSurface>
   );
 }
 

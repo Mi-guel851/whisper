@@ -3,6 +3,7 @@
     "name": "Whisper",
     "slug": "whisper",
     "version": "1.0.1",
+    "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "whisper",
@@ -58,7 +59,6 @@
         "android.permission.BLUETOOTH_CONNECT"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "edgeToEdgeEnabled": true,
       "navigationBar": {
         "visible": "leanBack"
       },
@@ -73,9 +73,11 @@
         }
       ],
       [
-        "expo-av",
+        "expo-audio",
         {
-          "microphonePermission": "Whisper uses your microphone for secure voice calls and voice notes you choose to send."
+          "microphonePermission": "Whisper uses your microphone for secure voice calls and voice notes you choose to send.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false
         }
       ],
       [
@@ -129,7 +131,10 @@
         }
       ],
       "./plugins/withWhisperAndroid",
-    "./plugins/withWhisperNotifications"
+      "./plugins/withWhisperNotifications",
+      "expo-asset",
+      "expo-image",
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

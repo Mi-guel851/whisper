@@ -1,4 +1,11 @@
-import { Audio } from "expo-av";
+import {
+  AudioQuality,
+  IOSOutputFormat,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  type RecordingOptions,
+} from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
@@ -13,22 +20,13 @@ import type { VoiceRecording } from "./types";
  * because the screens that use it are ports, and a different shape would mean
  * rewriting both of them rather than one.
  *
- * TWO THINGS THAT ARE NATIVE-SPECIFIC
+ * AAC in an MP4/M4A container is supported on both mobile platforms and is
+ * accepted by the `voice-messages` bucket. Metering is sampled at 10 Hz and
+ * persisted with the message so the receiver sees the sender's waveform.
  *
- *  1. Format. The web records WebM/Opus on Chromium and MP4/AAC on WebKit. A
- *     phone can record AAC in an MP4 container on both platforms, which every
- *     player in this ecosystem handles, and `audio/mp4` is on the
- *     `voice-messages` bucket's allowlist — so the upload is accepted without a
- *     transcode.
- *  2. Metering. `isMeteringEnabled` puts a dB level in the status callback, and
- *     that is what the waveform is drawn from. The peaks are stored with the
- *     message (`audio_waveform`) so the receiver's waveform is the sender's
- *     actual one rather than a decode of the file on every open.
- *
- * The elapsed clock is driven from the recording's own `durationMillis` rather
- * than a wall-clock timer, because a timer and the recorder disagree the moment
- * the app is backgrounded mid-recording — and the stored duration has to be the
- * audio's, not the UI's.
+ * The elapsed clock is based on the recorder's duration rather than wall time,
+ * so pausing or backgrounding cannot make the displayed duration drift from the
+ * saved audio.
  */
 
 export type RecorderStatus = "idle" | "recording" | "paused" | "finishing";
@@ -54,23 +52,22 @@ export type Recorder = {
 };
 
 /** AAC/MP4 on both platforms — see the note at the top of the file. */
-const RECORDING_OPTIONS: Audio.RecordingOptions = {
+const RECORDING_OPTIONS: RecordingOptions = {
+  extension: ".m4a",
   isMeteringEnabled: true,
+  sampleRate: 44100,
+  numberOfChannels: 1,
+  bitRate: 128000,
   android: {
     extension: ".m4a",
-    outputFormat: Audio.AndroidOutputFormat.MPEG_4,
-    audioEncoder: Audio.AndroidAudioEncoder.AAC,
-    sampleRate: 44100,
-    numberOfChannels: 1,
-    bitRate: 128000,
+    outputFormat: "mpeg4",
+    audioEncoder: "aac",
   },
   ios: {
     extension: ".m4a",
-    outputFormat: Audio.IOSOutputFormat.MPEG4AAC,
-    audioQuality: Audio.IOSAudioQuality.HIGH,
+    outputFormat: IOSOutputFormat.MPEG4AAC,
+    audioQuality: AudioQuality.HIGH,
     sampleRate: 44100,
-    numberOfChannels: 1,
-    bitRate: 128000,
     linearPCMBitDepth: 16,
     linearPCMIsBigEndian: false,
     linearPCMIsFloat: false,
@@ -96,12 +93,22 @@ function meteringToPeak(metering: number | undefined): number {
   return Math.max(4, Math.min(100, Math.round(normalized)));
 }
 
+const PLAYBACK_AUDIO_MODE = {
+  allowsRecording: false,
+  playsInSilentMode: true,
+  shouldPlayInBackground: false,
+  shouldRouteThroughEarpiece: false,
+  interruptionMode: "duckOthers" as const,
+};
+
 export function useVoiceRecorder(): Recorder {
+  const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  const recordingActiveRef = useRef(false);
+  const lifecycleRef = useRef(0);
   const pendingStartRef = useRef<Promise<void> | null>(null);
   const peaksRef = useRef<number[]>([]);
   const durationRef = useRef(0);
@@ -112,27 +119,39 @@ export function useVoiceRecorder(): Recorder {
 
   /** Never leave the microphone open behind a screen the user has left. */
   useEffect(() => {
+    lifecycleRef.current++;
     return () => {
-      const recording = recordingRef.current;
-      recordingRef.current = null;
-      if (recording) {
-        recording.stopAndUnloadAsync().catch(() => {});
+      lifecycleRef.current++;
+      const wasActive = recordingActiveRef.current;
+      recordingActiveRef.current = false;
+      if (wasActive) {
+        void Promise.resolve().then(() => recorder.stop()).catch((cause) => {
+          console.warn("[recorder] Unmount cleanup failed.", cause);
+        }).finally(() => {
+          void setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
+        });
       }
     };
-  }, []);
+  }, [recorder]);
 
-  const onStatus = useCallback((update: Audio.RecordingStatus) => {
-    /* A status callback can arrive before the recorder is prepared; those
-       updates carry no duration and would reset the clock to zero. */
+  /** expo-audio exposes recorder status by polling instead of a 10 Hz callback. */
+  const syncRecorderStatus = useCallback(() => {
+    let update;
+    try {
+      update = recorder.getStatus();
+    } catch {
+      return;
+    }
+
+    /* Ignore the idle status returned before the native recorder is prepared. */
     if (!update.canRecord && !update.isRecording && !update.durationMillis) return;
 
     if (typeof update.durationMillis === "number") {
       durationRef.current = Math.max(durationRef.current, update.durationMillis);
     }
 
-    /* The recorder reports at 10 Hz for the waveform, but the clock only shows
-       whole seconds. Keeping that clock in React state at one hertz avoids
-       repainting the chat transcript ten times a second. */
+    /* The recorder is sampled at 10 Hz, but React's elapsed clock only changes
+       once per second so the transcript does not repaint for every meter tick. */
     const displayedSecond = Math.floor(durationRef.current / 1000);
     if (displayedSecond !== displayedSecondRef.current) {
       displayedSecondRef.current = displayedSecond;
@@ -141,16 +160,22 @@ export function useVoiceRecorder(): Recorder {
 
     if (update.isRecording && typeof update.metering === "number") {
       const peak = meteringToPeak(update.metering);
-      /* Keep samples in a ref; spreading and slicing the whole history every
-         100 ms made a long recording do quadratic JS work. Five minutes at the
-         recorder's 10 Hz cadence is a bounded 3,000 samples. */
       if (peaksRef.current.length < MAX_PEAK_SAMPLES) peaksRef.current.push(peak);
       metering.value = withSpring(Math.max(0.04, peak / 100), { damping: 18, stiffness: 220 });
     }
-  }, [metering]);
+  }, [metering, recorder]);
+
+  useEffect(() => {
+    if (status !== "recording") return;
+    syncRecorderStatus();
+    const interval = setInterval(syncRecorderStatus, SAMPLE_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [status, syncRecorderStatus]);
 
   const beginRecording = useCallback(async () => {
-    if (recordingRef.current) return;
+    if (recordingActiveRef.current) return;
+    const lifecycle = lifecycleRef.current;
+    const isCurrent = () => lifecycle === lifecycleRef.current;
 
     setError(null);
     completedRef.current = null;
@@ -162,38 +187,46 @@ export function useVoiceRecorder(): Recorder {
     setElapsedMs(0);
 
     try {
-      const permission = await Audio.requestPermissionsAsync();
+      const permission = await requestRecordingPermissionsAsync();
+      if (!isCurrent()) return;
       if (!permission.granted) {
         setError("Microphone access was blocked. Allow it in your settings to send voice notes.");
         return;
       }
 
-      /* Recording and playback need different audio-session modes; this is the
-         one switch that makes the recorder actually capture on iOS instead of
-         silently producing a file of silence. */
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
-        shouldDuckAndroid: true,
-        playThroughEarpieceAndroid: false,
-        interruptionModeIOS: 1,
-        interruptionModeAndroid: 1,
+      /* Recording needs an exclusive play-and-record session on iOS. */
+      await setAudioModeAsync({
+        ...PLAYBACK_AUDIO_MODE,
+        allowsRecording: true,
+        interruptionMode: "doNotMix",
       });
-
-      const { recording } = await Audio.Recording.createAsync(
-        RECORDING_OPTIONS,
-        onStatus,
-        SAMPLE_INTERVAL_MS
-      );
-
-      recordingRef.current = recording;
+      if (!isCurrent()) {
+        await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
+        return;
+      }
+      await recorder.prepareToRecordAsync();
+      if (!isCurrent()) {
+        await recorder.stop();
+        await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
+        return;
+      }
+      recorder.record();
+      recordingActiveRef.current = true;
       setStatus("recording");
     } catch (cause) {
+      if (!isCurrent()) {
+        console.warn("[recorder] Recording setup cancelled during navigation.", cause);
+        await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch((error) => {
+          console.warn("[recorder] Could not restore playback mode.", error);
+        });
+        return;
+      }
+      recordingActiveRef.current = false;
       setError(cause instanceof Error ? cause.message : "Couldn't start recording.");
       setStatus("idle");
+      await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
     }
-  }, [metering, onStatus]);
+  }, [metering, recorder]);
 
   const start = useCallback((): Promise<void> => {
     if (pendingStartRef.current) return pendingStartRef.current;
@@ -206,28 +239,23 @@ export function useVoiceRecorder(): Recorder {
   }, [beginRecording]);
 
   const stop = useCallback(async (): Promise<VoiceRecording | null> => {
-    // A very short press may release before permission/audio setup completes.
+    // A short press can be released before permission/audio setup completes.
     // Wait for startup instead of leaving the microphone recording in the background.
     if (pendingStartRef.current) await pendingStartRef.current;
-    const recording = recordingRef.current;
-    if (!recording) return null;
+    if (!recordingActiveRef.current) return null;
 
     setStatus("finishing");
 
     try {
-      await recording.stopAndUnloadAsync();
-      const uri = recording.getURI();
-      recordingRef.current = null;
+      syncRecorderStatus();
+      /* Capture before stop: the native API resets its duration when finalized. */
+      durationRef.current = Math.max(durationRef.current, recorder.getStatus().durationMillis);
+      await recorder.stop();
+      recordingActiveRef.current = false;
+      const uri = recorder.uri;
 
-      /* Back to playback mode — leaving the session in record mode routes the
-         next audio playback through the earpiece at call volume. */
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-        shouldDuckAndroid: true,
-        playThroughEarpieceAndroid: false,
-      });
-
+      /* Restore normal playback routing; otherwise sounds can remain at call volume. */
+      await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
       setStatus("idle");
 
       if (!uri) {
@@ -246,55 +274,58 @@ export function useVoiceRecorder(): Recorder {
       setCompleted(finished);
       return finished;
     } catch (cause) {
-      recordingRef.current = null;
+      recordingActiveRef.current = false;
       setStatus("idle");
       setError(cause instanceof Error ? cause.message : "Couldn't finish that recording.");
+      await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
       return null;
     }
-  }, []);
+  }, [recorder, syncRecorderStatus]);
 
   const cancel = useCallback(async () => {
-    const recording = recordingRef.current;
-    recordingRef.current = null;
+    if (pendingStartRef.current) await pendingStartRef.current;
+    const wasActive = recordingActiveRef.current;
+    recordingActiveRef.current = false;
     completedRef.current = null;
     setCompleted(null);
     peaksRef.current = [];
+    durationRef.current = 0;
     displayedSecondRef.current = 0;
     metering.value = 0.08;
     setElapsedMs(0);
     setStatus("idle");
 
-    if (!recording) return;
+    if (!wasActive) return;
     try {
-      await recording.stopAndUnloadAsync();
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+      await recorder.stop();
+      await setAudioModeAsync(PLAYBACK_AUDIO_MODE);
     } catch {
       /* Discarding a recording that already stopped is not worth a message. */
+      await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
     }
-  }, [metering]);
+  }, [metering, recorder]);
 
   const pause = useCallback(async () => {
-    const recording = recordingRef.current;
-    if (!recording) return;
+    if (!recordingActiveRef.current) return;
     try {
-      await recording.pauseAsync();
+      syncRecorderStatus();
+      recorder.pause();
       metering.value = withSpring(0.06, { damping: 18, stiffness: 220 });
       setStatus("paused");
     } catch {
       setError("Couldn't pause the recording.");
     }
-  }, [metering]);
+  }, [metering, recorder, syncRecorderStatus]);
 
   const resume = useCallback(async () => {
-    const recording = recordingRef.current;
-    if (!recording) return;
+    if (!recordingActiveRef.current) return;
     try {
-      await recording.startAsync();
+      recorder.record();
       setStatus("recording");
     } catch {
       setError("Couldn't resume the recording.");
     }
-  }, []);
+  }, [recorder]);
 
   const consumeCompleted = useCallback(() => {
     const finished = completedRef.current;
@@ -305,8 +336,7 @@ export function useVoiceRecorder(): Recorder {
 
   const clearError = useCallback(() => setError(null), []);
 
-  /* The auto-stop at the cap is enforced here rather than in the UI so it holds
-     for every entry point, even if the recording panel is left open. */
+  /* Auto-stop at the cap for every entry point, even if the panel stays open. */
   useEffect(() => {
     if (status !== "recording" || elapsedMs < MAX_RECORDING_MS) return;
     void stop();

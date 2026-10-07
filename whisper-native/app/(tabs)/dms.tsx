@@ -1422,7 +1422,7 @@ const makeStyles = () =>
     menuRoot: { flex: 1 },
     menuScrim: { backgroundColor: popupScrim(GLASS.tint === "dark") },
     menuCard: { position: "absolute", borderRadius: 16 },
-    menuDepth: { ...StyleSheet.absoluteFillObject, borderRadius: 16, backgroundColor: COLORS.surfaceSolid },
+    menuDepth: { ...StyleSheet.absoluteFill, borderRadius: 16, backgroundColor: COLORS.surfaceSolid },
     menuSurface: {
       width: "100%",
       borderRadius: 16,

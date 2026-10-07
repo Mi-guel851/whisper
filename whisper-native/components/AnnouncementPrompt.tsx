@@ -90,14 +90,14 @@ export default function AnnouncementPrompt() {
     <Modal transparent visible={mounted} animationType="none" onRequestClose={() => dismiss(shown.id)}>
       <View style={styles.scrim}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss(shown.id)} accessibilityRole="button" accessibilityLabel="Dismiss announcement" />
         </Animated.View>
         <Animated.View style={[styles.card, popStyle]}>
           <BlurView
             intensity={80}
             tint={GLASS.tint}
-            experimentalBlurMethod={POPUP_BLUR_METHOD}
+            blurMethod={POPUP_BLUR_METHOD}
             style={styles.glass}
           />
           <View style={styles.accentHead}>
@@ -232,7 +232,7 @@ const makeStyles = () =>
       padding: 24,
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: popupScrim(GLASS.tint === "dark"),
     },
     card: {
@@ -249,7 +249,7 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     glass: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: RADIUS.xl,
     },
     accentHead: { flexDirection: "row", alignItems: "center", gap: 9 },
@@ -268,7 +268,7 @@ const makeStyles = () =>
     poll: { gap: 8 },
     pollRow: { borderRadius: RADIUS.md, overflow: "hidden" },
     pollBarTrack: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: "transparent",
     },
     pollBar: { position: "absolute", left: 0, top: 0, bottom: 0, opacity: 0.55 },

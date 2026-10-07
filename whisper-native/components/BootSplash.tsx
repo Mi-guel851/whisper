@@ -69,7 +69,7 @@ type BootSplashProps = {
 /** The ambient light behind the artwork — fills the side gutters on wide screens. */
 function MarginAmbience() {
   return (
-    <Svg style={StyleSheet.absoluteFillObject} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" accessible={false}>
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" accessible={false}>
       <Defs>
         <RadialGradient id="boot-violet" cx="30%" cy="14%" r="62%">
           <Stop offset="0%" stopColor="#4A2A8F" stopOpacity="0.85" />
@@ -227,7 +227,7 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
 
   return (
     <View style={styles.root} accessible accessibilityLabel="Whisper is opening" accessibilityState={{ busy: true }}>
-      <StatusBar style="light" translucent backgroundColor="transparent" />
+      <StatusBar style="light" />
       <Animated.View style={[StyleSheet.absoluteFill, bloomStyle]} pointerEvents="none">
         <MarginAmbience />
       </Animated.View>
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, overflow: "hidden", backgroundColor: SPLASH_BACKGROUND },
   artFrame: { position: "absolute" },
   artImage: { width: "100%", height: "100%" },
-  hideGuard: { ...StyleSheet.absoluteFillObject, backgroundColor: "transparent" },
+  hideGuard: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
   dashSlot: { position: "absolute" },
   track: { width: "100%", height: "100%", backgroundColor: "rgba(118,112,128,0.52)", borderRadius: 100, overflow: "hidden" },
   fill: { height: "100%", overflow: "hidden", borderRadius: 100 },

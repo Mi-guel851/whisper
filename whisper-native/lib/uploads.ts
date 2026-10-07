@@ -1,4 +1,4 @@
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 
 import { apiBase } from "./feed";
 import { supabase } from "./supabase";
@@ -153,9 +153,9 @@ export function validateImage(image: LocalImage, opts?: { maxBytes?: number }): 
 
 export async function validateImageUri(uri: string, maxBytes: number = MAX_UPLOAD_BYTES): Promise<MediaValidationResult> {
   try {
-    const info = await FileSystem.getInfoAsync(uri, { size: true });
-    if (info.exists && typeof (info as { size?: number }).size === "number") {
-      const size = (info as { size: number }).size;
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && typeof info.size === "number") {
+      const size = info.size;
       if (size > maxBytes) {
         const mb = (maxBytes / 1_048_576).toFixed(maxBytes >= 5_242_880 ? 0 : 1);
         return { ok: false, error: `That photo is too large — ${mb} MB max.` };
@@ -193,7 +193,7 @@ async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | 
       { compress: COMPRESS_QUALITY, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
     );
     if (!result?.uri) return null;
-    const info = await FileSystem.getInfoAsync(result.uri, { size: true }).catch(() => null);
+    const info = await FileSystem.getInfoAsync(result.uri).catch(() => null);
     return {
       uri: result.uri,
       mimeType: "image/jpeg",
@@ -395,6 +395,7 @@ export async function pickImagesFromLibrary(selectionLimit = 1): Promise<MediaPi
   const limit = Math.max(1, Math.min(4, Math.floor(selectionLimit)));
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     quality: 0.85,
     allowsEditing: false,
     allowsMultipleSelection: limit > 1,

@@ -87,6 +87,7 @@ let stage: BootStage = "boot";
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let latest: Incident | null = null;
 let startedAtRef = Date.now();
+let jsErrorGuardInstalled = false;
 
 /* ---------------------------------------------------------------------------
  * Writing the marker
@@ -253,6 +254,30 @@ export function formatIncident(incident: Incident): string {
  * The JS error guard
  * ------------------------------------------------------------------------ */
 
+function normaliseError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  if (typeof error === "string") return new Error(error);
+  if (error && typeof error === "object" && "message" in error) {
+    return new Error(String((error as { message?: unknown }).message ?? "Unknown error"));
+  }
+  return new Error(String(error ?? "Unknown error"));
+}
+
+/** Record a rejected promise that no caller handled before it escaped. */
+export function captureUnhandledRejection(reason: unknown): void {
+  const error = normaliseError(reason);
+  const incident: Incident = {
+    kind: "js",
+    stage,
+    at: Date.now(),
+    message: `Unhandled promise rejection: ${error.message || "Something went wrong."}`,
+    stack: error.stack ?? "",
+  };
+  void appendIncident(incident);
+  publish(incident);
+  console.error("[whisper] unhandled promise rejection:", error.message, error.stack);
+}
+
 type GlobalHandler = (error: unknown, isFatal?: boolean) => void;
 type ErrorUtilsLike = {
   getGlobalHandler?: () => GlobalHandler;
@@ -273,30 +298,33 @@ type ErrorUtilsLike = {
  * paint it — see `useIncident`.
  */
 export function installJsErrorGuard(): void {
+  if (jsErrorGuardInstalled) return;
   const utils = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils;
   if (!utils?.setGlobalHandler || !utils.getGlobalHandler) return;
 
-  const previous = utils.getGlobalHandler();
-  utils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
-    const asError =
-      error instanceof Error
-        ? error
-        : new Error(typeof error === "string" ? error : String(error ?? "Unknown error"));
+  try {
+    const previous = utils.getGlobalHandler();
+    utils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
+      const asError = normaliseError(error);
 
-    if (__DEV__) {
-      previous(error, isFatal);
-      return;
-    }
+      if (__DEV__) {
+        previous(error, isFatal);
+        return;
+      }
 
-    const incident: Incident = {
-      kind: "js",
-      stage,
-      at: Date.now(),
-      message: asError.message || "Something went wrong.",
-      stack: asError.stack ?? "",
-    };
-    void appendIncident(incident);
-    publish(incident);
-    console.error("[whisper] caught:", asError.message, asError.stack);
-  });
+      const incident: Incident = {
+        kind: "js",
+        stage,
+        at: Date.now(),
+        message: asError.message || "Something went wrong.",
+        stack: asError.stack ?? "",
+      };
+      void appendIncident(incident);
+      publish(incident);
+      console.error("[whisper] caught:", asError.message, asError.stack);
+    });
+    jsErrorGuardInstalled = true;
+  } catch (error) {
+    console.warn("[whisper] could not install the JS error guard:", error);
+  }
 }

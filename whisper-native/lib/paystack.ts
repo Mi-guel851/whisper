@@ -1,10 +1,11 @@
 import { useCallback, useContext, useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { PaystackContext } from "react-native-paystack-webview";
 
 import { apiBase } from "./feed";
 import { COIN_PACKAGES, MASKED_EMAIL, type CoinPackage } from "./coins";
 import { type CountryInfo, fetchLiveRatesPerUsd, getCountryInfo, localPriceFor } from "./currency";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 
 /**
  * Buying coins.
@@ -198,9 +199,14 @@ export function useCoinPurchase() {
         return { kind: "rejected", error: PAYMENTS_UNAVAILABLE };
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      let session: Session | null = null;
+      try {
+        const result = await authRequest("getSession", () => supabase.auth.getSession());
+        session = result.data.session;
+      } catch (error) {
+        console.warn("[paystack] could not read the signed-in session:", error);
+        return { kind: "rejected", error: "Couldn't confirm your sign-in. Please try again." };
+      }
 
       if (!session?.user) {
         return { kind: "rejected", error: "You need to be signed in to buy coins." };

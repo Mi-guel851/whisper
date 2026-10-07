@@ -127,12 +127,12 @@ export function Surface({ children, style, ...rest }: ViewProps & { children: Re
 
 const makeStyles = () => StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: COLORS.background,
     overflow: "hidden",
   },
   canvas: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   splashGlow: {
     position: "absolute",

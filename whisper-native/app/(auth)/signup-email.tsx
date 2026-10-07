@@ -22,7 +22,7 @@ import { isMissingSchema, safeErrorMessage } from "@/lib/errors";
 import { markOnboarded } from "@/lib/firstRun";
 import { vibrate } from "@/lib/haptics";
 import { completeProfile, fetchProfile, validateUsername } from "@/lib/profile";
-import { hasSupabaseConfig, supabase } from "@/lib/supabase";
+import { hasSupabaseConfig, supabase, withAuthTimeout } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { useStyles } from "@/lib/theme";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
@@ -40,7 +40,7 @@ import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
  * The logic is the previous `signup` screen's, unchanged and in the same order:
  *
  *   validate locally (email shape → `validateUsername` → 8+ alphanumeric password),
- *   race `supabase.auth.signUp` against a 14s timeout so a hung fetch cannot
+ *   bound `supabase.auth.signUp` with the shared ten-second Auth timeout so a hung fetch cannot
  *   freeze the button forever, write the username into `user_metadata`, and —
  *   if the round trip returned a session rather than a confirmation email —
  *   backfill `profiles.username` through `completeProfile` and mark the device
@@ -113,23 +113,18 @@ export default function SignupEmail() {
 
     busyRef.current = true;
     setBusy(true);
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
     try {
-      const signUpPromise = supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
-        options: {
-          data: { username: trimmedUsername },
-          emailRedirectTo: process.env.EXPO_PUBLIC_SITE_URL ? `${process.env.EXPO_PUBLIC_SITE_URL}/dashboard` : undefined,
-        },
-      });
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error("Request timed out. Check your connection.")), 14000);
-      });
-
-      const { data, error: signUpError } = (await Promise.race([signUpPromise, timeoutPromise])) as Awaited<typeof signUpPromise>;
-      if (timeoutId) clearTimeout(timeoutId);
+      const { data, error: signUpError } = await withAuthTimeout("signUp", () =>
+        supabase.auth.signUp({
+          email: trimmedEmail,
+          password,
+          options: {
+            data: { username: trimmedUsername },
+            emailRedirectTo: process.env.EXPO_PUBLIC_SITE_URL ? `${process.env.EXPO_PUBLIC_SITE_URL}/dashboard` : undefined,
+          },
+        })
+      );
 
       if (signUpError) {
         setError(friendlyAuthError(signUpError.message));
@@ -163,7 +158,6 @@ export default function SignupEmail() {
       setError(safeErrorMessage(cause, "Something went wrong. Try again."));
       vibrate("warning");
     } finally {
-      if (timeoutId) clearTimeout(timeoutId);
       busyRef.current = false;
       setBusy(false);
     }

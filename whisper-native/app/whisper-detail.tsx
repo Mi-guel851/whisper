@@ -493,7 +493,7 @@ export default function WhisperDetail() {
         />
 
         <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.composerInner}>
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.composerInner}>
             <View style={{ flex: 1 }}>
               <Pressable
                 accessibilityRole="switch"

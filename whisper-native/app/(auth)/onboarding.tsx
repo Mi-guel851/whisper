@@ -80,7 +80,7 @@ export default function Onboarding() {
         }
       }}
     >
-      <StatusBar style="dark" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
       <Image
         source={fallback ? require("../../assets/welcome-fallback.jpg") : require("../../assets/welcome-base.webp")}
         resizeMode="stretch"

@@ -31,7 +31,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -1346,6 +1346,7 @@ export default function ConversationScreen() {
 
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
         quality: 0.85,
         allowsEditing: false,
       });
@@ -2049,7 +2050,7 @@ export default function ConversationScreen() {
         }
       }}
     >
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION} style={styles.header}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION} style={styles.header}>
         <View style={[styles.headerInner, { paddingTop: insets.top + 6 }]}>
           <BackButton onPress={() => router.back()} />
 
@@ -3141,7 +3142,7 @@ function MessageBubble({
               <BlurView
                 intensity={GLASS.blurIntensity}
                 tint={GLASS.tint}
-                experimentalBlurMethod={BLUR_METHOD}
+                blurMethod={BLUR_METHOD}
                 blurReductionFactor={BLUR_REDUCTION_LIST}
                 style={[styles.bubble, styles.bubbleTheirs]}
               >
@@ -3427,7 +3428,7 @@ function TypingBubble({ recording }: { recording: boolean }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.typingRow}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={styles.typingBubble}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={styles.typingBubble}>
         {recording ? (
           <View style={styles.typingRecording}>
             <View style={styles.recordingDot} />

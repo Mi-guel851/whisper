@@ -1,7 +1,7 @@
 import { AppState } from "react-native";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
-import { supabase } from "./supabase";
+import { subscribeToAuthChanges, supabase } from "./supabase";
 
 /**
  * Global presence — the native port of the web app's
@@ -65,6 +65,9 @@ function stampActivity(userId: string) {
          throttle so the next attempt gets a fresh try. */
       lastActivityStampAt = 0;
     }
+  }).catch((error) => {
+    lastActivityStampAt = 0;
+    console.warn("[presence] could not stamp activity:", error);
   });
 }
 
@@ -129,7 +132,9 @@ class PresenceManager {
     this.appStateSub = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       if (!this.userId || (this.live && this.channel)) return;
-      void this.connect(this.userId);
+      void this.connect(this.userId).catch((error) => {
+        console.warn("[presence] could not reconnect after foregrounding:", error);
+      });
     });
   }
 
@@ -137,10 +142,11 @@ class PresenceManager {
       comment. Bound once, from the first `connect`. */
   private bindToAuth() {
     if (this.authSub) return;
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") void this.disconnect();
+    this.authSub = subscribeToAuthChanges((event) => {
+      if (event === "SIGNED_OUT") {
+        void this.disconnect().catch((error) => console.warn("[presence] sign-out cleanup failed:", error));
+      }
     });
-    this.authSub = data.subscription;
   }
 
   /** Stops announcing this device and empties every subscriber's list, so the
@@ -246,7 +252,9 @@ class PresenceManager {
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       if (!this.userId || this.live) return;
-      void this.connect(this.userId);
+      void this.connect(this.userId).catch((error) => {
+        console.warn("[presence] reconnect failed:", error);
+      });
     }, delay);
   }
 

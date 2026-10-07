@@ -360,7 +360,7 @@ function Section({
         {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
       </View>
 
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sectionCard}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.sectionCard}>
         <View style={styles.sectionInner}>{children}</View>
       </BlurView>
     </View>

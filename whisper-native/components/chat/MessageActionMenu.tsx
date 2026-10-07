@@ -216,7 +216,7 @@ export function MessageActionMenu({
     <BlurView
       intensity={80}
       tint={GLASS.tint}
-      experimentalBlurMethod={POPUP_BLUR_METHOD}
+      blurMethod={POPUP_BLUR_METHOD}
       style={[styles.emojiPill, { width: layout?.pill.width ?? fallbackPillWidth }]}
     >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.emojiRow} bounces={false}>
@@ -245,7 +245,7 @@ export function MessageActionMenu({
     <BlurView
       intensity={80}
       tint={GLASS.tint}
-      experimentalBlurMethod={POPUP_BLUR_METHOD}
+      blurMethod={POPUP_BLUR_METHOD}
       style={[styles.card, cardMenuStyle]}
     >
       {paletteOpen ? (

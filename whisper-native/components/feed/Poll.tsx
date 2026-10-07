@@ -140,7 +140,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
   },
   optionDisabled: { opacity: 0.7 },
-  fillWrap: { ...StyleSheet.absoluteFillObject },
+  fillWrap: { ...StyleSheet.absoluteFill },
   fill: { flex: 1 },
   optionRow: {
     flexDirection: "row",

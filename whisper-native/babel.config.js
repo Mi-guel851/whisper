@@ -10,7 +10,7 @@
  * Logout pill lost its frame, emoji tiles collapsed to one side. Plain React
  * JSX renders those exactly as written.
  *
- * `react-native-reanimated/plugin` must stay last.
+ * `react-native-worklets/plugin` must stay last for Reanimated 4.
  */
 module.exports = function (api) {
   api.cache(true);
@@ -24,16 +24,15 @@ module.exports = function (api) {
           root: ["./"],
           alias: {
             "@": "./",
-            /* THE CRASH GATE (2026-10-07): every `import { BlurView } from
-               "expo-blur"` in the app resolves to lib/safeBlur.tsx, which
-               never constructs expo-blur 14.1.4's Android native view when
-               the effective method is "none" (all of Android, on this SDK —
-               see lib/blur.ts). Removing this line is the SDK-54 way back. */
+            /* Explicit `"none"` policies resolve to a plain View, and SDK 57
+               surfaces receive their BlurTargetView ref through safeBlur.tsx.
+               Keep this alias so policy stays uniform without changing each
+               import site. */
             "expo-blur": "./lib/safeBlur",
           },
         },
       ],
-      "react-native-reanimated/plugin", // ← must stay last
+      "react-native-worklets/plugin", // ← must stay last
     ],
   };
 };

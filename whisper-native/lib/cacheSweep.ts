@@ -1,4 +1,4 @@
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 
 import { FIRST_SWEEP_MS, isExpiredScratch, isOwnScratchFile, SCRATCH_MAX_AGE_MS } from "./cacheHygiene";
 

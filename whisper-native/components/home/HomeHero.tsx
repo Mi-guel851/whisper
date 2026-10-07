@@ -158,7 +158,7 @@ const makeStyles = () =>
     orb: { position: "absolute", width: 220, height: 220, borderRadius: 110, overflow: "hidden" },
     orbTop: { top: -92, right: -72 },
     orbBottom: { bottom: -108, left: -84 },
-    wall: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
+    wall: { ...StyleSheet.absoluteFill, overflow: "hidden" },
     inner: { padding: 18 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     eyebrow: {

@@ -15,7 +15,7 @@ import {
 } from "react-native";
 
 import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
-import { useAuthGlassMethod } from "./AuthGlass";
+import { useAuthControlBlurMethod } from "./AuthGlass";
 import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitTypingSpark } from "@/lib/typingSparks";
@@ -119,7 +119,7 @@ export function GlowInput({
   const isDark = GLASS.tint === "dark";
   /* The flow decides whether this field may mount a native blur surface; on its
      own (a field inside the app) it keeps the app-wide real-blur policy. */
-  const blurMethod = useAuthGlassMethod(BLUR_METHOD);
+  const blurMethod = useAuthControlBlurMethod(BLUR_METHOD);
 
   const [revealed, setRevealed] = useState(false);
   const frameRef = useRef<View | null>(null);
@@ -239,7 +239,7 @@ export function GlowInput({
         ) : (
           <BlurView
             intensity={GLASS_LEVELS.subtle.blurIntensity}
-            experimentalBlurMethod={blurMethod}
+            blurMethod={blurMethod}
             blurReductionFactor={BLUR_REDUCTION_LIST}
             tint={GLASS.tint}
             style={frameStyle}
@@ -289,7 +289,7 @@ const makeStyles = () =>
        a rounder multiline field (Field passes RADIUS.xl) without this fighting it. */
     disabled: { opacity: 0.6 },
     tint: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     inner: {
       flexDirection: "row",

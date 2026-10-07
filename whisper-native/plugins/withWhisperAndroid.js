@@ -13,8 +13,8 @@
  * WHAT IT SETS
  *
  *   - minSdk 24 (Android 7.0) — every Android 8+ phone, with margin.
- *   - compileSdk / targetSdk 35 and build-tools 35.0.0 — what Expo SDK 53 and
- *     React Native 0.79.6 expect, and what Android 15/16 want to see.
+ *   - compileSdk / targetSdk 36 and build-tools 36.0.0 — the Android 16
+ *     baseline used by Expo SDK 57 / React Native 0.86.3.
  *   - ARM-only ABIs: arm64-v8a for every phone from ~2016 on, armeabi-v7a so
  *     older/cheaper 32-bit phones still install. Skipping x86/x86_64 removes a
  *     second and third copy of every native library from the APK.
@@ -50,7 +50,7 @@
  *                                               in PROGUARD_RULES below.
  *   WHISPER_UNCOMPRESSED_LIBS=1                 store .so uncompressed and
  *                                               16 KB-aligned (Play requires it
- *                                               for targetSdk 35; costs ~2 MB
+ *                                               for targetSdk 36; costs ~2 MB
  *                                               of APK size)
  */
 const {
@@ -344,19 +344,19 @@ function gradleProperties() {
     // ── SDK levels ───────────────────────────────────────────────────────────
     // Expo's Gradle settings plugin maps exactly these five properties onto the
     // `expoLibs` version catalog (which otherwise comes from React Native's
-    // gradle/libs.versions.toml, i.e. minSdk 24 / compileSdk 35 / targetSdk 35
-    // for RN 0.79), and expo-root-project copies the catalog into
+    // gradle/libs.versions.toml, i.e. minSdk 24 / compileSdk 36 / targetSdk 36
+    // for RN 0.83), and expo-root-project copies the catalog into
     // rootProject.ext. Pinning them here — rather than in a patch to
     // android/build.gradle, which the template changes between SDKs — is what
     // keeps "runs on Android 8 and up" true after an SDK upgrade.
     // `npm run verify:apk` fails any APK whose manifest reports minSdk > 26.
     { key: "android.minSdkVersion", value: "24" },
-    { key: "android.compileSdkVersion", value: "35" },
-    { key: "android.targetSdkVersion", value: "35" },
-    { key: "android.buildToolsVersion", value: "35.0.0" },
+    { key: "android.compileSdkVersion", value: "36" },
+    { key: "android.targetSdkVersion", value: "36" },
+    { key: "android.buildToolsVersion", value: "36.0.0" },
     // ── size & engine ───────────────────────────────────────────────────────
     { key: "reactNativeArchitectures", value: abis },
-    { key: "newArchEnabled", value: "false" },
+    { key: "newArchEnabled", value: "true" },
     { key: "hermesEnabled", value: "true" },
     // Legacy (compressed, unaligned) .so packaging: the smallest APK, and fine
     // for a sideloaded file. Google Play requires 16 KB page alignment for apps

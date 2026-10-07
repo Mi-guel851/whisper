@@ -54,7 +54,7 @@ export default function Legal() {
             const open = openIdx === idx;
             return (
               <View key={section.title} style={styles.section}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setOpenIdx(open ? null : idx)}

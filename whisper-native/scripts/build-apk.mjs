@@ -62,7 +62,7 @@ function preflight() {
     const version = `${java.stderr || ""}${java.stdout || ""}`;
     if (!/"(\d+)\./.test(version) || !/(1[7-9]|2[0-9])\./.test(version)) {
       problems.push(
-        `java is ${version.split("\n")[0].trim() || "unknown"} — Expo SDK 53 needs JDK 17 (AGP 8.8 rejects other majors).`
+        `java is ${version.split("\n")[0].trim() || "unknown"} — Expo SDK 55+ needs JDK 17 or newer.`
       );
     }
   }

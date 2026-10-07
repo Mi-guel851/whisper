@@ -1,10 +1,16 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Audio, type AVPlaybackStatus } from "expo-av";
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Waveform } from "./Waveform";
 import { formatDuration } from "@/lib/format";
+import { waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 
@@ -12,14 +18,12 @@ import { Spinner } from "@/components/Spinner";
  * Plays a voice note.
  *
  * `uri` may be a local file (a note the user just recorded), a remote URL, or —
- * for a view-once note — a value produced by the claim route. The component does
- * not care which; it owns one `Audio.Sound` at a time and unloads it on unmount,
- * which is what stops a scroll through twenty voice notes from leaving twenty
- * sounds resident.
+ * for a view-once note — a value produced by the claim route. The player is
+ * created only when playback is requested and is removed on unmount, so merely
+ * scrolling through voice notes does not load every audio file.
  *
  * Playback of a view-once note begins only after the caller has claimed it, so
- * the promise the sender was given ("this can be played once") is enforced before
- * any audio exists on the device — not by hiding a control after the fact.
+ * the one-play promise is enforced before any audio is loaded on the device.
  */
 export function VoiceNotePlayer({
   uri,
@@ -48,52 +52,72 @@ export function VoiceNotePlayer({
   tone?: "incoming" | "outgoing";
 }) {
   const styles = useStyles(makeStyles);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
+  const playerUriRef = useRef<string | null>(null);
+  const playerSubscriptionRef = useRef<{ remove: () => void } | null>(null);
+  const loadingRef = useRef<Promise<AudioPlayer | null> | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
   const [position, setPosition] = useState(0);
   const [source, setSource] = useState<string | null>(uri);
   const [error, setError] = useState<string | null>(null);
   const [finishedOnce, setFinishedOnce] = useState(consumed);
   const claimed = useRef(false);
+  const mountedRef = useRef(true);
+  const finishedOnceRef = useRef(consumed);
+  const finishHandledRef = useRef(false);
+  const viewOnceRef = useRef(viewOnce);
+  const onConsumedRef = useRef(onConsumed);
+
+  viewOnceRef.current = viewOnce;
+  onConsumedRef.current = onConsumed;
 
   useEffect(() => setSource(uri), [uri]);
   useEffect(() => {
-    if (consumed) setFinishedOnce(true);
+    if (consumed) {
+      finishedOnceRef.current = true;
+      setFinishedOnce(true);
+    }
   }, [consumed]);
 
-  /* One sound, always unloaded. */
+  const onPlaybackStatus = useCallback((update: AudioStatus) => {
+    if (!mountedRef.current || !update.isLoaded) return;
+    setPosition(Math.max(0, Math.round(update.currentTime * 1000)));
+
+    if (update.didJustFinish && !finishHandledRef.current) {
+      finishHandledRef.current = true;
+      setStatus("idle");
+      setPosition(0);
+      if (viewOnceRef.current) {
+        finishedOnceRef.current = true;
+        setFinishedOnce(true);
+        onConsumedRef.current?.();
+      }
+    }
+  }, []);
+
+  /* One player per mounted bubble; release its native resources on unmount. */
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      const sound = soundRef.current;
-      soundRef.current = null;
-      if (sound) void sound.unloadAsync().catch(() => {});
+      mountedRef.current = false;
+      loadingRef.current = null;
+      playerSubscriptionRef.current?.remove();
+      playerSubscriptionRef.current = null;
+      const player = playerRef.current;
+      playerRef.current = null;
+      playerUriRef.current = null;
+      player?.remove();
     };
   }, []);
 
-  const onPlaybackStatus = useCallback((update: AVPlaybackStatus) => {
-    if (!update.isLoaded) return;
-    setPosition(update.positionMillis ?? 0);
-    if (update.didJustFinish) {
-      setStatus("idle");
-      setPosition(0);
-      if (viewOnce) {
-        setFinishedOnce(true);
-        onConsumed?.();
-      }
-    }
-  }, [onConsumed, viewOnce]);
-
-  const ensureLoaded = useCallback(async (): Promise<Audio.Sound | null> => {
-    if (soundRef.current) return soundRef.current;
-
+  const ensureLoaded = useCallback(async (): Promise<AudioPlayer | null> => {
     let target = source;
 
-    /* A view-once note is fetched exactly once, when it is first played. */
+    /* A view-once note is claimed exactly once, when the user first plays it. */
     if (!target && onClaim && !claimed.current) {
       claimed.current = true;
-      setStatus("loading");
       target = await onClaim();
-
+      if (!mountedRef.current) return null;
       if (!target) {
         setStatus("error");
         setError("That voice note is no longer available.");
@@ -108,40 +132,83 @@ export function VoiceNotePlayer({
       return null;
     }
 
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
+    if (playerRef.current && playerUriRef.current === target && playerRef.current.isLoaded) {
+      return playerRef.current;
+    }
+    if (loadingRef.current) return loadingRef.current;
+
+    /* A changed source gets a fresh player; the previous one must not survive. */
+    playerSubscriptionRef.current?.remove();
+    playerSubscriptionRef.current = null;
+    playerRef.current?.remove();
+    playerRef.current = null;
+    playerUriRef.current = null;
+
+    await setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+      shouldRouteThroughEarpiece: false,
+      interruptionMode: "duckOthers",
     });
 
-    const { sound } = await Audio.Sound.createAsync({ uri: target }, { shouldPlay: false }, onPlaybackStatus);
-    soundRef.current = sound;
-    return sound;
+    const player = createAudioPlayer({ uri: target }, { updateInterval: 100 });
+    playerRef.current = player;
+    playerUriRef.current = target;
+    playerSubscriptionRef.current = player.addListener("playbackStatusUpdate", onPlaybackStatus);
+
+    const pending = waitForAudioPlayerLoad(player)
+      .then(() => {
+        if (!mountedRef.current || playerRef.current !== player) return null;
+        onPlaybackStatus(player.currentStatus);
+        return player;
+      })
+      .catch((cause) => {
+        if (playerRef.current === player) {
+          playerSubscriptionRef.current?.remove();
+          playerSubscriptionRef.current = null;
+          playerRef.current = null;
+          playerUriRef.current = null;
+          player.remove();
+        }
+        throw cause;
+      })
+      .finally(() => {
+        if (loadingRef.current === pending) loadingRef.current = null;
+      });
+    loadingRef.current = pending;
+    return pending;
   }, [onClaim, onPlaybackStatus, source]);
 
   const toggle = useCallback(async () => {
     if (viewOnce && finishedOnce) return;
+
+    if (status === "playing") {
+      playerRef.current?.pause();
+      setStatus("paused");
+      return;
+    }
+
+    setError(null);
+    setStatus("loading");
     try {
-      const sound = await ensureLoaded();
-      if (!sound) return;
+      const player = await ensureLoaded();
+      if (!player || !mountedRef.current) return;
 
-      if (status === "playing") {
-        await sound.pauseAsync();
-        setStatus("paused");
-        return;
+      if (player.currentStatus.didJustFinish || (player.duration > 0 && player.currentTime >= player.duration)) {
+        await player.seekTo(0);
       }
-
-      await sound.playAsync();
+      finishHandledRef.current = false;
+      player.play();
       setStatus("playing");
     } catch {
+      if (!mountedRef.current) return;
       setStatus("error");
       setError("Couldn't play that voice note.");
     }
   }, [ensureLoaded, finishedOnce, status, viewOnce]);
 
-  /* Autoplay is used by the chat's "just received" case, where the bubble
-     arrives with the user's thumb already on it. */
+  /* Autoplay is used by the chat's "just received" case. */
   useEffect(() => {
     if (!autoPlay) return;
     void toggle();
@@ -150,7 +217,6 @@ export function VoiceNotePlayer({
 
   const total = (durationMs ?? 0) / 1000;
   const progress = total > 0 ? Math.min(1, position / 1000 / total) : 0;
-
   const accent = tone === "outgoing" ? COLORS.contrast : COLORS.text;
 
   return (
@@ -217,4 +283,3 @@ const makeStyles = () => StyleSheet.create({
   time: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   error: { color: COLORS.danger, fontSize: 11, maxWidth: 120 },
 });
-

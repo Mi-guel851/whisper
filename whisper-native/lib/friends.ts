@@ -1,5 +1,5 @@
 import { apiBase } from "./feed";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import { safeErrorMessage } from "./errors";
 
 /**
@@ -220,7 +220,7 @@ export async function sendFriendRequest(
   try {
     const {
       data: { session },
-    } = await supabase.auth.getSession();
+    } = await authRequest("getSession", () => supabase.auth.getSession());
     if (!session) return { ok: false, error: "Sign in to add friends." };
 
     const response = await fetch(`${apiBase()}/api/friends/request`, {

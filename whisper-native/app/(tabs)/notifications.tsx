@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -34,7 +34,7 @@ import {
 } from "@/lib/notifications";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
-import { supabase } from "@/lib/supabase";
+import { authRequest, supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
@@ -548,7 +548,7 @@ export default function Notifications() {
     if (!deleteTarget || !userId) return;
     setDeleting(true);
     try {
-      const { data } = await supabase.auth.getSession();
+      const { data } = await authRequest("getSession", () => supabase.auth.getSession());
       const token = data.session?.access_token;
       if (!token) throw new Error("Not signed in.");
       const result = await deleteWhispers(deleteTarget.map((item) => item.id), token);
@@ -800,7 +800,7 @@ export default function Notifications() {
               <ErrorState title="Couldn't load your whispers" body={loadError} onRetry={() => void load()} />
             ) : filteredEmpty ? (
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <GhostMark size={26} tintColor={emptyAccent()} />
                 </View>
@@ -816,7 +816,7 @@ export default function Notifications() {
               /* Web empty state: a glass panel, the Ghost medallion, then the
                  title/body — not an icon in a frame. */
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <GhostMark size={26} tintColor={emptyAccent()} />
                 </View>
@@ -852,7 +852,7 @@ export default function Notifications() {
               </View>
             ) : (
               <View style={styles.emptyCard}>
-                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
                 <View style={styles.emptyMedallion}>
                   <Ionicons name="notifications-off-outline" size={26} color={emptyAccent()} />
                 </View>
@@ -1042,7 +1042,7 @@ function WhisperCardItem({
       accessibilityRole="button"
       accessibilityLabel={`${whisper.message || "Photo whisper"}. ${selectionMode ? (selected ? "Selected" : "Not selected") : "Press and hold to select"}`}
     >
-      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />
       {/* The rail: a two-stop ramp down the leading edge, unread only — the
           reference's quietest signal that this row is new. */}
       {unread ? (

@@ -87,7 +87,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden",
   },
-  gradient: { ...StyleSheet.absoluteFillObject },
+  gradient: { ...StyleSheet.absoluteFill },
   knob: { width: 22, height: 22, borderRadius: 11 },
   knobInner: {
     flex: 1,

@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import { MISSING_FUNCTION_CODES } from "./coins";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
 import type { MessageNotificationAction } from "./messageNotificationActions";
 
@@ -250,10 +250,16 @@ export async function saveDeviceToken(fcmToken: string, platform: "ios" | "andro
     return;
   }
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const userId = session?.user?.id;
+  let userId: string | undefined;
+  try {
+    const {
+      data: { session },
+    } = await authRequest("getSession", () => supabase.auth.getSession());
+    userId = session?.user?.id;
+  } catch (error) {
+    console.warn("[push] cannot read the session for token fallback:", error);
+    return;
+  }
   if (!userId) return;
 
   const { error: upsertError } = await supabase

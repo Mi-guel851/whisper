@@ -1,6 +1,6 @@
 import { Platform, TurboModuleRegistry } from "react-native";
 
-import { supabase } from "@/lib/supabase";
+import { supabase, withAuthTimeout } from "@/lib/supabase";
 import { isProfileComplete } from "@/lib/profile";
 
 /**
@@ -216,7 +216,9 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
     };
   }
 
-  const { data, error } = await supabase.auth.signInWithIdToken({ provider: "google", token: idToken });
+  const { data, error } = await withAuthTimeout("signInWithIdToken", () =>
+    supabase.auth.signInWithIdToken({ provider: "google", token: idToken })
+  );
   if (error) {
     console.error("[googleAuth] Supabase refused the Google id token:", error.message, {
       status: (error as { status?: number }).status,

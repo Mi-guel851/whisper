@@ -124,7 +124,7 @@ export default function Games() {
         {WHISPER_GAMES.map((game, index) => (
           <Animated.View key={game.id} entering={FadeInDown.delay(index * 55).springify().damping(16)}>
             <View style={styles.card}>
-              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+              <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
               <View style={styles.cardTop}>
                 <View style={[styles.tile, { backgroundColor: game.gradient[1] }]}>
                   <View
@@ -227,7 +227,7 @@ const makeStyles = () => StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden",
   },
-  tileInner: { ...StyleSheet.absoluteFillObject, opacity: 0.55 },
+  tileInner: { ...StyleSheet.absoluteFill, opacity: 0.55 },
   cardHeading: { flex: 1, gap: 2 },
   cardTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
   cardTagline: { color: COLORS.subtle, fontSize: 12, lineHeight: 16 },

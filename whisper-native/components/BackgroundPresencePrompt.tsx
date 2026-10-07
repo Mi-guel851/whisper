@@ -94,7 +94,7 @@ export default function BackgroundPresencePrompt() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
+    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.55)" },
     sheet: { flex: 1, justifyContent: "flex-end", paddingBottom: 24 },
     card: {
       marginHorizontal: 16,

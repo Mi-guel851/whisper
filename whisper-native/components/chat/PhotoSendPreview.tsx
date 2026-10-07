@@ -51,7 +51,7 @@ export function PhotoSendPreview({
         </View>
 
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 18) }]}> 
-          <BlurView intensity={90} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.sheet}>
+          <BlurView intensity={90} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.sheet}>
             <Text style={styles.captionLabel}>Caption</Text>
             <TextInput
               value={caption}

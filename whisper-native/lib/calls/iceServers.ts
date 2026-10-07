@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { authRequest, supabase } from "@/lib/supabase";
 
 /**
  * ICE servers for the call's RTCPeerConnection.
@@ -49,7 +49,7 @@ export function getIceServers(): Promise<NativeIceServer[]> {
     try {
       const {
         data: { session },
-      } = await supabase.auth.getSession();
+      } = await authRequest("getSession", () => supabase.auth.getSession());
       const accessToken = session?.access_token;
       if (!accessToken) return STUN_SERVERS;
 

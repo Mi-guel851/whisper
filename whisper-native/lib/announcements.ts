@@ -1,8 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 
-import { supabase } from "@/lib/supabase";
+import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
 
 /**
  * Announcements — the native port of the web app's `lib/announcements.ts`.
@@ -64,9 +65,15 @@ export function useAnnouncements() {
   const sawSignedOut = useRef(false);
 
   async function load(ignoreFloor = false) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    let session: Session | null = null;
+    try {
+      const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+      if (error) throw error;
+      session = data.session;
+    } catch (error) {
+      console.warn("[announcements] could not read the signed-in session:", error);
+      return;
+    }
     if (!session) return;
 
     if (!ignoreFloor) {
@@ -114,9 +121,7 @@ export function useAnnouncements() {
       if (state === "active") void load(true);
     });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    const subscription = subscribeToAuthChanges((event) => {
       if (cancelled) return;
       if (event === "SIGNED_OUT") {
         sawSignedOut.current = true;
