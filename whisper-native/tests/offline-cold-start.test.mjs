@@ -49,7 +49,10 @@ test("queries and auth exchanges are bounded so loading becomes cache + retry", 
   const client = read("../lib/supabase.ts");
   /* RN fetch has no timeout; a hung request keeps a skeleton alive far past
      the point where showing the cache would have been kind. */
-  assert.match(client, /QUERY_BUDGET_MS = 25_000/);
+  /* 10 s since the 2026-10-07 crash pass: the old 25 s budget's abort landed
+     exactly where a device reported a "has stopped" death (~24.9 s after the
+     sign-in screen opened). */
+  assert.match(client, /QUERY_BUDGET_MS = 10_000/);
   assert.match(client, /requestBudgetMs/);
   assert.match(client, /global: \{ fetch: fetchWithBudget \}/);
   /* The budget is only the wait for the first response — headers in, body

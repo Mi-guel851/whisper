@@ -60,7 +60,7 @@ export const hasSupabaseConfig = Boolean(
  * of showing the content it already has.
  *
  * So PostgREST and auth round-trips — small JSON requests whose response time
- * is the thing users experience — get a hard 25-second budget on reaching the
+ * is the thing users experience — get a hard 10-second budget on reaching the
  * FIRST RESPONSE byte. Storage uploads/downloads are deliberately untouched:
  * a big photo PUT on a slow radio legitimately streams for longer, and
  * killing it would turn "slow" into "broken". Realtime is a WebSocket and
@@ -73,7 +73,7 @@ export const hasSupabaseConfig = Boolean(
  * dead connection takes, which is exactly what makes screens degrade to cache
  * + offline chip instead of an error screen.
  */
-const QUERY_BUDGET_MS = 25_000;
+const QUERY_BUDGET_MS = 10_000;
 
 function requestBudgetMs(url: string): number | null {
   if (/\/(?:rest|auth)\/v1\//.test(url)) return QUERY_BUDGET_MS;

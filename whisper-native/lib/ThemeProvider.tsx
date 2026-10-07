@@ -143,9 +143,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     /** Resolves with `promise`'s value, or `fallback` if it takes longer than
      *  `ms`. The real promise starts immediately — the timer only decides when
      *  to stop waiting, never when to begin. */
-    const bounded = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+    /* `PromiseLike`, not `Promise`: a PostgREST builder is thenable but not a
+       `Promise` subtype (no `catch`/`finally` of its own), and it is exactly
+       the kind of hung-able request this budget exists to bound. */
+    const bounded = <T,>(promise: PromiseLike<T>, ms: number, fallback: T): Promise<T> =>
       Promise.race([
-        promise.catch(() => fallback),
+        Promise.resolve(promise).catch(() => fallback),
         new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
       ]);
 

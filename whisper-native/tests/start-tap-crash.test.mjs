@@ -34,9 +34,10 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("the signed-out shell's blur policy is fill-and-rim, not the live method", () => {
   const blur = read("../lib/blur.ts");
   assert.match(blur, /export const AUTH_BLUR_METHOD: BlurMethod = "none"/);
-  /* And the app-wide policy it must NOT be: the dock, sheets, bubbles and every
-     in-app field keep the real frost the user asked for. */
-  assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
+  /* The live policy after the 2026-10-07 crash pass: Android never mounts the
+     native view (its constructor samples the activity root before any prop
+     lands — expo/expo#37904), iOS keeps the real frost. */
+  assert.match(blur, /export const BLUR_METHOD: BlurMethod = Platform\.OS === "android" \? "none" : "dimezisBlurView"/);
   /* The reason has to stay attached to the constant — it is the only place a
      future reader can learn that SDK 54 undoes this in one line. */
   assert.match(blur, /expo-blur \*\*15\.0\.0\*\*/);
@@ -72,6 +73,20 @@ test("both auth glass primitives read the flow's policy, with sane fallbacks", (
   const context = read("../components/ui/AuthGlass.tsx");
   assert.match(context, /const AuthGlassContext = createContext<BlurMethod \| null>\(null\)/);
   assert.match(context, /blurMethod = AUTH_BLUR_METHOD/);
+});
+
+test("the expo-blur import is gated so Android never mounts the native view", () => {
+  /* The prop alone cannot save Android: ExpoBlurView.kt runs setupWith() in
+     the constructor, before experimentalBlurMethod arrives. The mount gate is
+     a babel alias that swaps the package for lib/safeBlur.tsx, which renders
+     a plain View whenever the effective method is "none". */
+  const babel = read("../babel.config.js");
+  assert.match(babel, /"expo-blur": "\.\/lib\/safeBlur"/);
+  const shim = read("../lib/safeBlur.tsx");
+  assert.match(shim, /const method = props\.experimentalBlurMethod \?\? BLUR_METHOD/);
+  assert.match(shim, /if \(method === "none"\)/);
+  /* The real view is imported by file path so the alias cannot recurse. */
+  assert.match(shim, /from "\.\.\/node_modules\/expo-blur\/build\/BlurView"/);
 });
 
 test("the Start handler still cannot crash a release build", () => {
