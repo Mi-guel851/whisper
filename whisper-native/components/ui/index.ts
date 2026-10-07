@@ -3,6 +3,8 @@
  *
  * One import for the material the auth screens are built from:
  *
+ *   AuthGlass       the flow's blur policy: the signed-out shell draws fill + rim
+ *                   and mounts no expo-blur surface (see lib/blur.ts)
  *   EdgeGlow        the rim light that travels around a card (4s loop)
  *   GlassCard       the liquid-glass panel it travels around
  *   GlowInput       the text field that bursts when you type in it
@@ -19,6 +21,7 @@
  * do follow the theme, because they are also used by screens inside the app
  * (complete-profile, and every field in the app through `components/Input.tsx`).
  */
+export { AuthGlass, useAuthGlassMethod } from "./AuthGlass";
 export { EdgeGlow } from "./EdgeGlow";
 export { EnterFade } from "./EnterFade";
 export { GlassCard } from "./GlassCard";

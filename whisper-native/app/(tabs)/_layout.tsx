@@ -1,7 +1,7 @@
 import { router, withLayoutContext } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
-import React from "react";
+import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { blurProps } from "@/lib/blur";
 
 import { useBadges } from "@/lib/badges";
+import { noteStage } from "@/lib/crashGuard";
 import { ROUTES, isAppRoute } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
@@ -49,6 +50,13 @@ const BottomTabs = withLayoutContext(Navigator);
  * A tab that has been visited stays mounted (react-navigation keeps the
  * screens), so this is a launch-time saving, not a "reload every time" one. */
 export default function TabsLayout() {
+  /* The recorder's last stage: the app itself. Reaching this screen and staying
+     on it is what tells the next launch "we got in, the crash was earlier" —
+     see `lib/crashGuard.ts`. */
+  useEffect(() => {
+    noteStage("app");
+  }, []);
+
   return (
     <BottomTabs
       initialRouteName="feed"

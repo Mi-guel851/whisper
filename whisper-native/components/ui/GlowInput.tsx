@@ -15,6 +15,7 @@ import {
 } from "react-native";
 
 import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
+import { useAuthGlassMethod } from "./AuthGlass";
 import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitTypingSpark } from "@/lib/typingSparks";
@@ -116,6 +117,9 @@ export function GlowInput({
   const styles = useStyles(makeStyles);
   const reduced = useReducedMotion();
   const isDark = GLASS.tint === "dark";
+  /* The flow decides whether this field may mount a native blur surface; on its
+     own (a field inside the app) it keeps the app-wide real-blur policy. */
+  const blurMethod = useAuthGlassMethod(BLUR_METHOD);
 
   const [revealed, setRevealed] = useState(false);
   const frameRef = useRef<View | null>(null);
@@ -226,15 +230,16 @@ export function GlowInput({
       {label ? <Text style={styles.label}>{label}</Text> : null}
 
       <View ref={frameRef} style={styles.frameWrap}>
-        {/* Same policy as GlassCard: with the app-wide blur method at "none"
-            the BlurView would only add a native surface for no visual gain —
-            a plain View paints the identical translucent field. */}
-        {BLUR_METHOD === "none" ? (
+        {/* Inside the auth flow the policy is "none" (see AuthGlass): the field
+            keeps its identical translucent frame with no native blur surface,
+            which is the one thing the launch has not already proven on this
+            device. Everywhere else in the app this is the real BlurView. */}
+        {blurMethod === "none" ? (
           <View style={frameStyle}>{fieldInner}</View>
         ) : (
           <BlurView
             intensity={GLASS_LEVELS.subtle.blurIntensity}
-            experimentalBlurMethod={BLUR_METHOD}
+            experimentalBlurMethod={blurMethod}
             blurReductionFactor={BLUR_REDUCTION_LIST}
             tint={GLASS.tint}
             style={frameStyle}
