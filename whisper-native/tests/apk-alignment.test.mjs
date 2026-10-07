@@ -204,10 +204,11 @@ test("the alignment check is wired into the profile that needs it", async () => 
 
   /* Play delivery is the build that must be 16 KB aligned — it is also the
      build that stops compressing the libraries. */
-  assert.equal(eas.build.production.env.WHISPER_UNCOMPRESSED_LIBS, "1");
+  assert.equal(eas.build.play.env.WHISPER_UNCOMPRESSED_LIBS, "1");
   assert.match(plugin, /value: process\.env\.WHISPER_UNCOMPRESSED_LIBS === "1" \? "false" : "true"/);
-  /* And the APK profile that is used for device testing keeps them compressed,
+  /* And the APK profiles that are used for device testing keep them compressed,
      which keeps the sideloaded file small — the verifier explains the
      difference instead of failing it. */
   assert.notEqual(eas.build["production-apk"].env.WHISPER_UNCOMPRESSED_LIBS, "1");
+  assert.notEqual(eas.build.production.env.WHISPER_UNCOMPRESSED_LIBS, "1");
 });
