@@ -228,7 +228,7 @@ assert.match(nativeMenu, /const menuWidth = 192;/);
 // so no anchor can put the card off screen. The latency this guard used to
 // protect is unchanged: the menu still opens on the press, not after a wait.
 assert.match(nativeMenu, /node\.measureInWindow\(\(x, y, rowWidth, rowHeight\) => \{/);
-assert.match(nativeMenu, /if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\) \{/);
+assert.match(nativeMenu, /(?:if \(Number\.isFinite\(x\) && Number\.isFinite\(y\)\)|const valid = \[x, y, rowWidth, rowHeight\]\.every\(Number\.isFinite\))/);
 assert.match(nativeMenu, /const anchored = Boolean\(point && Number\.isFinite\(point\.x\) && Number\.isFinite\(point\.y\)\);/);
 assert.doesNotMatch(nativeMenu, /nativeEvent\.page[XY]/, "the menu must not place itself from raw touch coordinates");
 assert.match(nativeMenu, /menuSurface: \{[\s\S]*?borderRadius: 16,[\s\S]*?borderWidth: 1,[\s\S]*?padding: 4,[\s\S]*?backgroundColor: COLORS\.surfaceSolid,/);
@@ -265,7 +265,7 @@ const [buttons, discover, feed, dms, toast, reactions, streak, cover, profileTab
   read("whisper-native/screens/profile/ProfileScreen.tsx"),
 ]);
 assert.doesNotMatch(buttons, /<BlurView|import \{ BlurView \}/);
-assert.match(buttons, /<View style=\{styles\.glass\}>/);
+assert.match(buttons, /<(?:View|GlassSurface).*?style=\{styles\.glass\}>/);
 assert.doesNotMatch(discover, /<BlurView|<GlassCard|<SoftGlow/);
 assert.match(discover, /<Text style=\{styles\.featureLabel\}/);
 assert.match(discover, /<Text style=\{styles\.legalLabel\}/);

@@ -146,7 +146,7 @@ const crashStyles = StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFill,
     zIndex: 2000, // above the launch overlay (1000) — a crash card outranks it
-    elevation: 2000,
+    elevation: 2000, // mirrors zIndex
     backgroundColor: COLORS.background,
   },
 });

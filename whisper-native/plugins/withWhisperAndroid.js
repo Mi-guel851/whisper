@@ -372,6 +372,14 @@ function gradleProperties() {
     // R8 + resource shrinking are a release-only decision (WHISPER_R8=1), made
     // by the build profile, never by a developer's local default. The keep
     // rules they need are written by withReleaseShrinking below.
+    // In Expo SDK 57 / React Native 0.86, the Gradle template reads
+    // `android.enableMinifyInReleaseBuilds` for code shrinking (`minifyEnabled`).
+    // If resource shrinking is enabled without code shrinking, AGP fails with
+    // "Removing unused resources requires unused code shrinking to be turned on."
+    {
+      key: "android.enableMinifyInReleaseBuilds",
+      value: process.env.WHISPER_R8 === "1" ? "true" : "false",
+    },
     {
       key: "android.enableProguardInReleaseBuilds",
       value: process.env.WHISPER_R8 === "1" ? "true" : "false",

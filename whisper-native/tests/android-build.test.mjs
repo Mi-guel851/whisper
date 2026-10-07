@@ -109,6 +109,11 @@ test("the plugin keeps the APK to ARM phones and turns on the size switches", as
   assert.equal(props.get("expo.webp.enabled"), "true", "the welcome layers and every sticker are WebP");
   assert.equal(props.get("expo.webp.animated"), "false", "animated WebP costs ~3 MB and nothing uses it");
   assert.equal(
+    props.get("android.enableMinifyInReleaseBuilds"),
+    "false",
+    "R8 is a release-profile decision (WHISPER_R8=1), never a local default"
+  );
+  assert.equal(
     props.get("android.enableProguardInReleaseBuilds"),
     "false",
     "R8 is a release-profile decision (WHISPER_R8=1), never a local default"
@@ -132,10 +137,12 @@ test("WHISPER_ABIS can widen the build for an emulator without editing the plugi
 
 test("WHISPER_R8=1 turns on R8 and resource shrinking for release builds only", async () => {
   const off = await gradleProperties();
+  assert.equal(off.get("android.enableMinifyInReleaseBuilds"), "false");
   assert.equal(off.get("android.enableProguardInReleaseBuilds"), "false");
   assert.equal(off.get("android.enableShrinkResourcesInReleaseBuilds"), "false");
 
   const on = await gradleProperties({ WHISPER_R8: "1" });
+  assert.equal(on.get("android.enableMinifyInReleaseBuilds"), "true");
   assert.equal(on.get("android.enableProguardInReleaseBuilds"), "true");
   assert.equal(
     on.get("android.enableShrinkResourcesInReleaseBuilds"),
