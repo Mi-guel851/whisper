@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 
-import { supabase } from "@/lib/supabase";
+import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
 import { applyPalette, DARK, LIGHT, type Palette } from "@/lib/theme";
 
 /**
@@ -147,10 +147,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
        `Promise` subtype (no `catch`/`finally` of its own), and it is exactly
        the kind of hung-able request this budget exists to bound. */
     const bounded = <T,>(promise: PromiseLike<T>, ms: number, fallback: T): Promise<T> =>
-      Promise.race([
-        Promise.resolve(promise).catch(() => fallback),
-        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
-      ]);
+      new Promise<T>((resolve) => {
+        const timer = setTimeout(() => resolve(fallback), ms);
+        Promise.resolve(promise).then(
+          (value) => {
+            clearTimeout(timer);
+            resolve(value);
+          },
+          () => {
+            clearTimeout(timer);
+            resolve(fallback);
+          }
+        );
+      });
 
     async function initTheme() {
       // Clean up the dead flag from the light-first build; harmless when absent.
@@ -164,7 +173,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const [stored, sessionResult] = await Promise.all([
         bounded<unknown>(AsyncStorage.getItem(STORAGE_KEY), LOCAL_THEME_BUDGET_MS, null),
         bounded<{ session: unknown } | null>(
-          supabase.auth.getSession().then(({ data }) => data),
+          withAuthTimeout("getSession", () => supabase.auth.getSession()).then(({ data, error }) => {
+            if (error) throw error;
+            return data;
+          }),
           LOCAL_THEME_BUDGET_MS,
           null
         ),
@@ -195,7 +207,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
            user, their account preference still follows them. */
         void (async () => {
           try {
-            const { data } = await supabase.auth.getSession();
+            const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+            if (error) throw error;
             const lateUserId = data.session?.user?.id;
             if (active && lateUserId) await adoptAccountTheme(lateUserId);
           } catch {}
@@ -203,7 +216,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    void initTheme();
+    void initTheme().catch((error) => {
+      console.warn("[theme] initialization failed open:", error);
+      settle("dark");
+    });
     /* The gate can never outlive this: whatever the reads above do, the app is
        open in dark (the correct default for every fresh launch) after the
        budget. This is the second half of the fix for "a launch that never
@@ -217,28 +233,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const subscription = subscribeToAuthChanges((event, session) => {
       if (event === "SIGNED_IN" && session) {
         // Pick up (or adopt) the account's preference the moment the user is in.
-        try {
-          const { data } = await supabase
-            .from("profiles")
-            .select("theme_preference")
-            .eq("id", session.user.id)
-            .single();
-          const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-          if (isPreference(pref)) {
-            setThemeIdState(pref);
-            void AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
+        return (async () => {
+          try {
+            const { data, error } = await withAuthTimeout("load account theme", () =>
+              supabase
+                .from("profiles")
+                .select("theme_preference")
+                .eq("id", session.user.id)
+                .single()
+            );
+            if (error) throw error;
+            const pref = (data as { theme_preference?: string } | null)?.theme_preference;
+            if (isPreference(pref)) {
+              setThemeIdState(pref);
+              await AsyncStorage.setItem(STORAGE_KEY, pref);
+            }
+          } catch (error) {
+            console.warn("[theme] could not load the account preference:", error);
           }
-        } catch {}
+        })();
       }
       if (event === "SIGNED_OUT") {
         // Back to the default surface: dark.
         setThemeIdState("dark");
       }
     });
-    return () => sub.subscription.unsubscribe();
+    return () => subscription.unsubscribe();
   }, []);
 
   useLayoutEffect(() => {
@@ -250,12 +273,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(STORAGE_KEY, id).catch(() => {});
     void (async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+        if (error) throw error;
+        const session = data.session;
         if (!session) return;
-        await supabase.from("profiles").update({ theme_preference: id }).eq("id", session.user.id);
-      } catch {}
+        const update = await withAuthTimeout("save account theme", () =>
+          supabase.from("profiles").update({ theme_preference: id }).eq("id", session.user.id)
+        );
+        if (update.error) throw update.error;
+      } catch (error) {
+        console.warn("[theme] could not save the account preference:", error);
+      }
     })();
   }, []);
 

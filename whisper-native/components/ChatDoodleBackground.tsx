@@ -99,8 +99,8 @@ export default function ChatDoodleBackground() {
 const makeStyles = () =>
   StyleSheet.create({
     root: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       opacity: DOODLES.opacity,
     },
-    tile: { ...StyleSheet.absoluteFillObject },
+    tile: { ...StyleSheet.absoluteFill },
   });

@@ -207,7 +207,7 @@ function WordWallImpl({ variant }: { variant: Variant }) {
     return (
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFillObject, styles.root]}
+        style={[StyleSheet.absoluteFill, styles.root]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
@@ -228,7 +228,7 @@ function WordWallImpl({ variant }: { variant: Variant }) {
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFillObject, styles.root]}
+      style={[StyleSheet.absoluteFill, styles.root]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >

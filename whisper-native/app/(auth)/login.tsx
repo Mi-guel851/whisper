@@ -27,7 +27,7 @@ import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { vibrate } from "@/lib/haptics";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
-import { supabase } from "@/lib/supabase";
+import { supabase, withAuthTimeout } from "@/lib/supabase";
 
 /**
  * The native login is deliberately assembled from the same pieces as the web
@@ -60,7 +60,9 @@ export default function Login() {
     setBusy(true);
     vibrate("tap");
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: trimmedEmail, password });
+      const { error } = await withAuthTimeout("signInWithPassword", () =>
+        supabase.auth.signInWithPassword({ email: trimmedEmail, password })
+      );
       if (error) {
         showToast(error.message, { variant: "error" });
         vibrate("warning");

@@ -438,7 +438,7 @@ function AcceptButton({ onAccept }: { onAccept?: () => void }) {
 const makeStyles = () =>
   StyleSheet.create({
     root: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       zIndex: 200,
       backgroundColor: CALL_COLORS.island,
       /* The call shell fills a separate native Modal window. Do not clip its

@@ -652,7 +652,7 @@ const makeStyles = () => {
   return StyleSheet.create({
     layer: { flex: 1 },
     // `.feed-drawer-scrim` under `[data-native]`.
-    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: DRAWER_SCRIM },
+    scrim: { ...StyleSheet.absoluteFill, backgroundColor: DRAWER_SCRIM },
     panel: { position: "absolute", left: 0, top: 0, bottom: 0 },
     // `.feed-drawer`: the solid surface with a 1px strong border on the right.
     surface: {

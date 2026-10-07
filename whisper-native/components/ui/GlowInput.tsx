@@ -239,7 +239,7 @@ export function GlowInput({
         ) : (
           <BlurView
             intensity={GLASS_LEVELS.subtle.blurIntensity}
-            experimentalBlurMethod={blurMethod}
+            blurMethod={blurMethod}
             blurReductionFactor={BLUR_REDUCTION_LIST}
             tint={GLASS.tint}
             style={frameStyle}
@@ -289,7 +289,7 @@ const makeStyles = () =>
        a rounder multiline field (Field passes RADIUS.xl) without this fighting it. */
     disabled: { opacity: 0.6 },
     tint: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     inner: {
       flexDirection: "row",

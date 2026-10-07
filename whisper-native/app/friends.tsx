@@ -130,7 +130,7 @@ function FriendsAurora() {
       <View style={aurora.cyan} />
       <View style={aurora.purple} />
       <View style={aurora.pink} />
-      <BlurView intensity={46} tint="dark" experimentalBlurMethod={BLUR_METHOD} style={aurora.veil} />
+      <BlurView intensity={46} tint="dark" blurMethod={BLUR_METHOD} style={aurora.veil} />
     </View>
   );
 }
@@ -881,7 +881,7 @@ export default function Friends() {
         <BlurView
           intensity={GLASS_LEVELS.subtle.blurIntensity}
           tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
+          blurMethod={BLUR_METHOD}
           style={[
             StyleSheet.absoluteFill,
             {
@@ -997,7 +997,7 @@ export default function Friends() {
           ) : null}
 
           <View style={styles.friendListCard}>
-            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+            <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             {loading ? (
               <View style={styles.discoverLoading}>
                 <Spinner color={COLORS.cyan} />
@@ -1145,7 +1145,7 @@ export default function Friends() {
             const busy = busyId === item.row.id;
             return (
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <Avatar
                     authorId={item.kind === "in" ? item.row.sender_id : item.row.receiver_id}
@@ -1276,7 +1276,7 @@ export default function Friends() {
             const isPending = pendingIdSet.has(id);
             return (
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.personRow}>
                   <View>
                     <Avatar authorId={id} size={44} />
@@ -1784,7 +1784,7 @@ function FindMatchSection({
 
   if (state === "idle") {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.radarCard}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.radarCard}>
         <View style={styles.radarIcon}>
           <Ionicons name="scan-outline" size={24} color={COLORS.cyan} />
         </View>
@@ -1806,14 +1806,14 @@ function FindMatchSection({
 
   if (state === "scanning") {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={[styles.radarCard, { minHeight: 185, justifyContent: "center" }]}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={[styles.radarCard, { minHeight: 185, justifyContent: "center" }]}>
         <NativeRadarSweep />
       </BlurView>
     );
   }
 
   return (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.resultsCard}>
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.resultsCard}>
       <View style={styles.resultsHeader}>
         <View style={styles.resultsTitleRow}>
           <Text style={styles.resultsTitle}>Matches on this sweep</Text>
@@ -1896,7 +1896,7 @@ function FriendsDock() {
       <BlurView
         intensity={GLASS.tabBar.intensity}
         tint={GLASS.tint}
-        experimentalBlurMethod={BLUR_METHOD}
+        blurMethod={BLUR_METHOD}
         style={[styles.friendsDockBar, { paddingBottom: insets.bottom }]}
       >
         <View style={styles.friendsDockOverlay} />
@@ -2156,7 +2156,7 @@ const makeStyles = () => {
   rosterEmptyBody: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, textAlign: "center" },
   friendsDockWrap: { position: "absolute", left: -16, right: -16, bottom: 0, zIndex: 100 },
   friendsDockBar: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-around", overflow: "hidden", borderTopWidth: 1, borderTopColor: GLASS.border },
-  friendsDockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: GLASS.tabBar.bg },
+  friendsDockOverlay: { ...StyleSheet.absoluteFill, backgroundColor: GLASS.tabBar.bg },
   dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center", position: "relative" },
   dockItemActive: { backgroundColor: "rgba(139,92,246,0.05)" },
   dockIconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },

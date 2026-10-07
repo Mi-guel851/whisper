@@ -79,6 +79,6 @@ export function PostHighlight() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    frame: { ...StyleSheet.absoluteFillObject, borderRadius: HIGHLIGHT_RADIUS, overflow: "hidden" },
+    frame: { ...StyleSheet.absoluteFill, borderRadius: HIGHLIGHT_RADIUS, overflow: "hidden" },
     bar: { position: "absolute", left: 0, top: 0 },
   });

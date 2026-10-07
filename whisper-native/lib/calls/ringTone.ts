@@ -1,73 +1,79 @@
-import { Audio } from "expo-av";
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
+
+import { waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 
 /**
  * The in-app ring tone, both directions: the caller hears it while ringing
  * out, the callee hears it while the overlay is up.
  *
- * A port of the web app's `lib/calls/ringTone.ts` — the same sound, because a
- * ring is identity: the web synthesises two sine partials (440 + 480 Hz) in
- * the classic one-on-two-off cadence at gain 0.16. React Native has no
- * WebAudio, so the burst is a 16-bit WAV synthesised offline to that exact
- * spec (`assets/sounds/ring-burst.wav` — 8kHz mono, 1s, 30ms attack / 80ms
- * release, matching `playBurst` sample for sample within its resolution), and
- * the cadence (1s on / 2s off) is the same `setInterval` the web module keeps.
- *
- * The web module's caveat survives in spirit: a sound that cannot start must
- * never crash its caller. Every failure here is silent — the vibration loop,
- * driven separately by the session engine, still guarantees the ring is felt.
+ * The bundled 8 kHz WAV preserves the web client's 440 + 480 Hz ring burst and
+ * its one-second-on / two-seconds-off cadence. Failures stay silent; vibration
+ * is driven separately by the call session.
  */
 
 const BURST_ON_MS = 1_000;
 const BURST_OFF_MS = 2_000;
 
-type AudioSound = InstanceType<typeof Audio.Sound>;
-
-let sound: AudioSound | null = null;
+let player: AudioPlayer | null = null;
 let burstTimer: ReturnType<typeof setInterval> | null = null;
 let started = false;
 let prepared: Promise<void> | null = null;
+let generation = 0;
 
-async function prepare(): Promise<void> {
+async function prepare(run: number): Promise<void> {
   if (prepared) return prepared;
 
-  prepared = (async () => {
+  const pending = (async () => {
     try {
-      /* A ring must come out of the loudspeaker at media volume — the same
-         way other apps' phones ring. `playThroughEarpieceAndroid: false`
-         undoes any earlier call's earpiece routing (a finished call leaves
-         the session in call mode, which would whisper the ring into the
-         earpiece), and `staysActiveInBackground` keeps the cadence alive
-         while the app is backgrounded mid-ring instead of going silent. */
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: true,
-        shouldDuckAndroid: true,
-        playThroughEarpieceAndroid: false,
+      /* Keep incoming/outgoing ring bursts audible while the app is backgrounded. */
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        shouldRouteThroughEarpiece: false,
+        interruptionMode: "duckOthers",
       });
     } catch {
       /* Mode is best-effort; the burst itself is what matters. */
     }
 
-    const { sound: loaded } = await Audio.Sound.createAsync(
-      // The asset is bundled; require keeps Metro's asset pipeline happy.
-      require("../../assets/sounds/ring-burst.wav"),
-      { volume: 1, isLooping: false, shouldPlay: false },
-      undefined,
-      false
-    );
-    sound = loaded;
+    if (!started || run !== generation) return;
+
+    const next = createAudioPlayer(require("../../assets/sounds/ring-burst.wav"), {
+      updateInterval: 100,
+      keepAudioSessionActive: true,
+    });
+    next.volume = 1;
+    player = next;
+
+    try {
+      await waitForAudioPlayerLoad(next);
+      if (!started || run !== generation) {
+        if (player === next) player = null;
+        next.remove();
+      }
+    } catch (cause) {
+      if (player === next) player = null;
+      next.remove();
+      throw cause;
+    }
   })();
 
-  return prepared;
+  prepared = pending;
+  try {
+    await pending;
+  } catch (cause) {
+    if (prepared === pending) prepared = null;
+    throw cause;
+  }
 }
 
 async function playBurst(): Promise<void> {
-  const current = sound;
-  if (!current) return;
+  const current = player;
+  if (!current?.isLoaded) return;
   try {
-    await current.setPositionAsync(0);
-    await current.playAsync();
+    await current.seekTo(0);
+    current.play();
   } catch {
     /* A refused burst is silent, not broken — see the module note. */
   }
@@ -78,17 +84,18 @@ export function startRingTone(): boolean {
   if (started) return started;
 
   started = true;
-  void prepare()
+  const run = ++generation;
+  void prepare(run)
     .then(() => {
-      /* First burst immediately (a ring that waits a second to start reads as
-         broken), then the cadence. */
+      if (!started || run !== generation || !player?.isLoaded) return;
+      /* First burst immediately, then the established one-on/two-off cadence. */
       void playBurst();
       burstTimer = setInterval(() => {
-        void playBurst();
+        if (started && run === generation) void playBurst();
       }, BURST_ON_MS + BURST_OFF_MS);
     })
     .catch(() => {
-      started = false;
+      if (run === generation) started = false;
     });
 
   return true;
@@ -96,18 +103,24 @@ export function startRingTone(): boolean {
 
 /** Stops the ring and releases the player. Safe to call when not ringing. */
 export function stopRingTone() {
+  generation++;
+  started = false;
   if (burstTimer) {
     clearInterval(burstTimer);
     burstTimer = null;
   }
-  if (sound) {
-    void sound.stopAsync().catch(() => {});
-    void sound.unloadAsync().catch(() => {});
-    sound = null;
-  }
+
+  const current = player;
+  player = null;
   prepared = null;
-  started = false;
-  /* Hand the session back to ordinary playback: a ring that ended must not
-     keep the audio session alive in the background. */
-  void Audio.setAudioModeAsync({ staysActiveInBackground: false }).catch(() => {});
+  current?.remove();
+
+  /* Hand the session back to ordinary playback. */
+  void setAudioModeAsync({
+    allowsRecording: false,
+    playsInSilentMode: true,
+    shouldPlayInBackground: false,
+    shouldRouteThroughEarpiece: false,
+    interruptionMode: "duckOthers",
+  }).catch(() => {});
 }

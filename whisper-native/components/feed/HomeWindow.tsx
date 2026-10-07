@@ -100,7 +100,7 @@ export function HomeWindow({
     <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <View style={styles.root} pointerEvents="box-none">
       <Animated.View style={[styles.scrim, scrimStyle]}>
-        <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+        <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close home" />
       </Animated.View>
       <Animated.View
@@ -117,7 +117,7 @@ export function HomeWindow({
         <BlurView
           intensity={GLASS_LEVELS.strong.blurIntensity}
           tint={GLASS.tint}
-          experimentalBlurMethod={POPUP_BLUR_METHOD}
+          blurMethod={POPUP_BLUR_METHOD}
           style={[
             StyleSheet.absoluteFill,
             {
@@ -178,8 +178,8 @@ export function HomeWindow({
 
 const makeStyles = () =>
   StyleSheet.create({
-    root: { ...StyleSheet.absoluteFillObject, zIndex: 40 },
-    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
+    root: { ...StyleSheet.absoluteFill, zIndex: 40 },
+    scrim: { ...StyleSheet.absoluteFill, backgroundColor: popupScrim(GLASS.tint === "dark") },
     panel: {
       position: "absolute",
       top: 0,

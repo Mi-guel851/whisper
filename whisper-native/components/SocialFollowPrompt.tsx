@@ -13,7 +13,7 @@ import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
 import { SOCIAL_LABELS, SocialChip, type SocialPlatform } from "@/components/SocialIcon";
 import { useSession } from "@/lib/session";
-import { supabase } from "@/lib/supabase";
+import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
 import {
   isTermsPromptOpen,
   setIntroPromptPending,
@@ -112,14 +112,16 @@ export default function SocialFollowPrompt() {
       };
     }
     setTermsCheck("checking");
-    void supabase
-      .from("profiles")
-      .select("terms_accepted")
-      .eq("id", userId)
-      .maybeSingle()
+    void withAuthTimeout("check terms acceptance", () =>
+      supabase.from("profiles").select("terms_accepted").eq("id", userId).maybeSingle()
+    )
       .then(({ data, error }) => {
         if (!alive) return;
         setTermsCheck(error ? "closed" : data?.terms_accepted === true ? "closed" : "open");
+      })
+      .catch((error) => {
+        console.warn("[terms] could not check acceptance:", error);
+        if (alive) setTermsCheck("closed");
       });
     return () => {
       alive = false;
@@ -127,7 +129,7 @@ export default function SocialFollowPrompt() {
   }, [userId]);
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    const subscription = subscribeToAuthChanges((event, session) => {
       if (!session) {
         sawSignedOut = true;
         shownThisRuntime = false;
@@ -142,7 +144,7 @@ export default function SocialFollowPrompt() {
         setArm((value) => value + 1);
       }
     });
-    return () => data.subscription.unsubscribe();
+    return () => subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -217,11 +219,11 @@ export default function SocialFollowPrompt() {
     <Modal transparent visible={mounted} animationType="none" onRequestClose={close} statusBarTranslucent>
       <View style={styles.scrim}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <BlurView intensity={36} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={36} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Dismiss follow prompt" />
         </Animated.View>
         <Animated.View style={[styles.card, popStyle]}>
-          <BlurView intensity={80} tint={GLASS.tint} experimentalBlurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
+          <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={styles.glass} />
           <View style={styles.heroWash} />
           <View style={styles.brandTile}>
             <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
@@ -275,7 +277,7 @@ const makeStyles = () => StyleSheet.create({
     padding: 20,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: popupScrim(GLASS.tint === "dark"),
   },
   card: {
@@ -293,7 +295,7 @@ const makeStyles = () => StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 16,
   },
-  glass: { ...StyleSheet.absoluteFillObject },
+  glass: { ...StyleSheet.absoluteFill },
   heroWash: {
     position: "absolute",
     top: 0,

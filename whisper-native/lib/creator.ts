@@ -1,5 +1,5 @@
 import { apiBase } from "./feed";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import type { FeedPost } from "./types";
 
 /**
@@ -41,17 +41,22 @@ export type CreatorAccess =
  * the screen should say so rather than accuse the user.
  */
 export async function checkCreatorAccess(): Promise<CreatorAccess> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (!session) return { state: "no" };
+  try {
+    const {
+      data: { session },
+    } = await authRequest("getSession", () => supabase.auth.getSession());
+    if (!session) return { state: "no" };
 
-  const { data, error } = await supabase.rpc("is_whisper_creator");
-  if (error) {
-    console.warn("[creator] is_whisper_creator unavailable:", error.message);
+    const { data, error } = await supabase.rpc("is_whisper_creator");
+    if (error) {
+      console.warn("[creator] is_whisper_creator unavailable:", error.message);
+      return { state: "unavailable" };
+    }
+    return data === true ? { state: "yes", userId: session.user.id } : { state: "no" };
+  } catch (error) {
+    console.warn("[creator] access check failed:", error);
     return { state: "unavailable" };
   }
-  return data === true ? { state: "yes", userId: session.user.id } : { state: "no" };
 }
 
 /**
@@ -69,7 +74,7 @@ export async function publishOfficialPost(input: {
 }): Promise<FeedPost> {
   const {
     data: { session },
-  } = await supabase.auth.getSession();
+  } = await authRequest("getSession", () => supabase.auth.getSession());
   if (!session) throw new Error("Sign in to publish.");
 
   const res = await fetch(`${apiBase()}/api/creator/post`, {

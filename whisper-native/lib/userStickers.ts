@@ -1,4 +1,4 @@
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 
 import { CLOUDINARY_FOLDERS, UploadError, discardUpload, isCloudinaryUrl, uploadImage } from "@/lib/uploads";
 import { supabase } from "@/lib/supabase";
@@ -84,7 +84,7 @@ export async function saveReceivedSticker({
       throw new Error("Couldn't download that sticker. Please try again.");
     }
 
-    const fileInfo = await FileSystem.getInfoAsync(download.uri, { size: true });
+    const fileInfo = await FileSystem.getInfoAsync(download.uri);
     if (!fileInfo.exists) throw new Error("Couldn't download that sticker. Please try again.");
     const fileSize = typeof (fileInfo as { size?: number }).size === "number"
       ? (fileInfo as { size: number }).size

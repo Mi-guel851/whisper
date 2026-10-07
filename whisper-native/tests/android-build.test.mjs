@@ -88,14 +88,14 @@ async function gradleProperties(env) {
   );
 }
 
-test("the plugin pins an Android 8+ floor and the Expo SDK 53 toolchain", async () => {
+test("the plugin pins an Android 8+ floor and the Expo SDK 56 toolchain", async () => {
   const props = await gradleProperties();
   assert.equal(props.get("android.minSdkVersion"), "24");
   assert.ok(Number(props.get("android.minSdkVersion")) <= 26, "Android 8 is API 26 — the floor must be at or below it");
-  assert.equal(props.get("android.compileSdkVersion"), "35");
-  assert.equal(props.get("android.targetSdkVersion"), "35");
-  assert.equal(props.get("android.buildToolsVersion"), "35.0.0");
-  assert.equal(props.get("newArchEnabled"), "false");
+  assert.equal(props.get("android.compileSdkVersion"), "36");
+  assert.equal(props.get("android.targetSdkVersion"), "36");
+  assert.equal(props.get("android.buildToolsVersion"), "36.0.0");
+  assert.equal(props.get("newArchEnabled"), "true");
   assert.equal(props.get("hermesEnabled"), "true");
 });
 

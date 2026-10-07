@@ -374,7 +374,7 @@ export function WhispersAi({
 
 const makeStyles = () => StyleSheet.create({
   root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: popupScrim(GLASS.tint === "dark") },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: popupScrim(GLASS.tint === "dark") },
   avoider: { flex: 1, width: "100%", justifyContent: "center", alignItems: "center" },
   panel: {
     width: "100%",

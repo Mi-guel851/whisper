@@ -197,7 +197,7 @@ const makeStyles = () =>
     googleLabel: { fontWeight: "600", color: AUTH.googleText },
     ghostLabel: { fontWeight: "600" },
     overlay: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: "#000000",
     },
   });

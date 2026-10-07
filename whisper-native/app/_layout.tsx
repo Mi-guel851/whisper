@@ -27,6 +27,9 @@ import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { BootSplash, SPLASH_BACKGROUND } from "@/components/BootSplash";
+import { Background } from "@/components/Background";
+import { BlurTargetView } from "@/lib/safeBlur";
+import { BlurTargetContext } from "@/lib/blurTargetContext";
 import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
@@ -40,14 +43,8 @@ import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
 import * as Clipboard from "expo-clipboard";
-import {
-  beginGuardedRun,
-  dismissIncident,
-  formatIncident,
-  installJsErrorGuard,
-  useIncident,
-  type Incident,
-} from "@/lib/crashGuard";
+import { dismissIncident, formatIncident, useIncident, type Incident } from "@/lib/crashGuard";
+import { bootReportPromise } from "@/lib/globalErrorHandler";
 
 // Keep the OS splash up until the JS launch surface has painted its first
 // frame — this is what stops a white or black flash between the two. The JS
@@ -58,26 +55,9 @@ try {
   void SplashScreen.preventAutoHideAsync();
 } catch {}
 
-/**
- * THE FLIGHT RECORDER, ARMED BEFORE A SINGLE SCREEN EVALUATES.
- *
- * Both of these must be in place before the first route module is required, so
- * they live at module scope — the same reason `preventAutoHideAsync` does:
- *
- *   `installJsErrorGuard()` — replaces React Native's global JS error handler,
- *     which in a release build escalates an uncaught exception into a native
- *     `FATAL EXCEPTION` (the "Whisper has stopped" dialog). With the guard in
- *     place the error is recorded and painted on the app's own card instead,
- *     and the process stays alive.
- *   `beginGuardedRun()` — reads the marker the *previous* run left behind. A
- *     marker that is still unsettled means that run died within a few seconds
- *     of opening a screen, and this launch reports which screen. That is the
- *     fact `adb logcat` would have told us, obtained without a laptop.
- *
- * See `lib/crashGuard.ts`.
- */
-installJsErrorGuard();
-const bootReport = beginGuardedRun();
+/* `index.js` installs the guard and starts the flight recorder before
+   expo-router/entry evaluates route modules. Reuse its one launch report. */
+const bootReport = bootReportPromise;
 
 /**
  * ROOT ERROR BOUNDARY — Production-ready per Spec §36, §62
@@ -164,7 +144,7 @@ function CrashWatch() {
 
 const crashStyles = StyleSheet.create({
   layer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 2000, // above the launch overlay (1000) — a crash card outranks it
     elevation: 2000,
     backgroundColor: COLORS.background,
@@ -173,13 +153,13 @@ const crashStyles = StyleSheet.create({
 
 function ThemedStatusBar() {
   const { resolvedTheme, ready } = useTheme();
-  return <StatusBar style={ready && resolvedTheme === "light" ? "dark" : "light"} translucent backgroundColor="transparent" />;
+  return <StatusBar style={ready && resolvedTheme === "light" ? "dark" : "light"} />;
 }
 
 /**
  * HARDWARE BACK HANDLER — Spec §39 + user bug: "back button exits app instead of previous screen"
  * 
- * expo-router + react-navigation already handle hardware back for Stack, BUT:
+ * Expo Router's Stack already handles hardware back, BUT:
  * - When history is empty (deep link, cold start, index Redirect replaces), canGoBack() is false
  *   and default Platform back exits the app. Users expect back to stay inside app.
  * - Tabs root should require double-press to exit, not single press.
@@ -236,7 +216,7 @@ function useHardwareBackHandler() {
     if (Platform.OS === "android") {
       // Emit a global to show "Press again to exit"
       // Using a simple global event
-      (global as any).__whisperShowExitToast?.();
+      (globalThis as any).__whisperShowExitToast?.();
     }
     return true; // consume first press
   }, []);
@@ -252,11 +232,11 @@ function useHardwareBackHandler() {
 function AppBackToastRegistrar() {
   const { showToast } = useToast();
   useEffect(() => {
-    (global as any).__whisperShowExitToast = () => {
+    (globalThis as any).__whisperShowExitToast = () => {
       showToast("Press back again to exit", { variant: "subtle", duration: 1800 });
     };
     return () => {
-      delete (global as any).__whisperShowExitToast;
+      delete (globalThis as any).__whisperShowExitToast;
     };
   }, [showToast]);
   return null;
@@ -264,6 +244,7 @@ function AppBackToastRegistrar() {
 
 export default function RootLayout() {
   const styles = useStyles(makeStyles);
+  const appBlurTarget = useRef<View | null>(null);
   const paystackKey = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
 
   useEffect(() => {
@@ -280,53 +261,66 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <ThemeProvider>
             <View style={styles.root}>
-              <ThemedStatusBar />
-              <SessionProvider>
-                <ToastProvider>
-                  <KeyboardShift>
-                    <GlobalWhispersAiProvider>
-                      {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
-                      {paystackActive ? (
-                        <PaystackProvider
-                          publicKey={paystackKey}
-                          currency="NGN"
-                          /* The web's inline PaystackPop shows every channel the
-                             account has enabled; the webview SDK defaults to
-                             `['card']`, which is why the native store looked
-                             card-only next to the web. Ask for the full set —
-                             Paystack hides any channel the account lacks. */
-                          defaultChannels={["card", "bank", "bank_transfer", "ussd", "mobile_money", "qr", "apple_pay"]}
-                        >
-                          <RootShell />
-                          <TypingSparks />
-                          <TermsGate />
-                          <SocialFollowPrompt />
-                          <AppBackToastRegistrar />
-                          <CrashWatch />
-                          <BanGate />
-                          <AnnouncementPrompt />
-                          <CallSessionProvider />
-                          <BackgroundPresencePrompt />
-                          <FeedDrawerOverlay />
-                        </PaystackProvider>
-                      ) : (
-                        <>
-                          <RootShell />
-                          <TypingSparks />
-                          <TermsGate />
-                          <SocialFollowPrompt />
-                          <AppBackToastRegistrar />
-                          <CrashWatch />
-                          <BanGate />
-                          <AnnouncementPrompt />
-                          <CallSessionProvider />
-                          <FeedDrawerOverlay />
-                        </>
-                      )}
-                    </GlobalWhispersAiProvider>
-                  </KeyboardShift>
-                </ToastProvider>
-              </SessionProvider>
+              {/* The ambient target contains only the static themed canvas. All
+                  glass surfaces can sample it without capturing themselves. */}
+              <BlurTargetView
+                ref={appBlurTarget}
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+              >
+                <Background />
+              </BlurTargetView>
+              <BlurTargetContext.Provider value={appBlurTarget}>
+                <View style={styles.root}>
+                  <ThemedStatusBar />
+                  <SessionProvider>
+                    <ToastProvider>
+                      <KeyboardShift>
+                        <GlobalWhispersAiProvider>
+                          {/* Paystack only when key valid — prevents crash on empty key (login force-stop root cause) */}
+                          {paystackActive ? (
+                            <PaystackProvider
+                              publicKey={paystackKey}
+                              currency="NGN"
+                              /* The web's inline PaystackPop shows every channel the
+                                 account has enabled; the webview SDK defaults to
+                                 `['card']`, which is why the native store looked
+                                 card-only next to the web. Ask for the full set —
+                                 Paystack hides any channel the account lacks. */
+                              defaultChannels={["card", "bank", "bank_transfer", "ussd", "mobile_money", "qr", "apple_pay"]}
+                            >
+                              <RootShell />
+                              <TypingSparks />
+                              <TermsGate />
+                              <SocialFollowPrompt />
+                              <AppBackToastRegistrar />
+                              <CrashWatch />
+                              <BanGate />
+                              <AnnouncementPrompt />
+                              <CallSessionProvider />
+                              <BackgroundPresencePrompt />
+                              <FeedDrawerOverlay />
+                            </PaystackProvider>
+                          ) : (
+                            <>
+                              <RootShell />
+                              <TypingSparks />
+                              <TermsGate />
+                              <SocialFollowPrompt />
+                              <AppBackToastRegistrar />
+                              <CrashWatch />
+                              <BanGate />
+                              <AnnouncementPrompt />
+                              <CallSessionProvider />
+                              <FeedDrawerOverlay />
+                            </>
+                          )}
+                        </GlobalWhispersAiProvider>
+                      </KeyboardShift>
+                    </ToastProvider>
+                  </SessionProvider>
+                </View>
+              </BlurTargetContext.Provider>
             </View>
           </ThemeProvider>
         </SafeAreaProvider>
@@ -684,7 +678,7 @@ function LaunchOverlay({ hiding, readyToReveal, progressLimit, onComplete }: { h
    fragments while the launch art covers their first paint. */
 const bootOverlayStyles = StyleSheet.create({
   full: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 1000,
     elevation: 1000, // mirrors zIndex
     backgroundColor: SPLASH_BACKGROUND,

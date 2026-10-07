@@ -1,5 +1,5 @@
 import { apiBase } from "./feed";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 
 /**
  * Verification — the native twin of the web app's `lib/verification.ts`.
@@ -150,8 +150,13 @@ export async function verificationAvailable(): Promise<boolean> {
 }
 
 async function accessToken(): Promise<string | null> {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
+  try {
+    const { data } = await authRequest("getSession", () => supabase.auth.getSession());
+    return data.session?.access_token ?? null;
+  } catch (error) {
+    console.warn("[verification] could not read the session:", error);
+    return null;
+  }
 }
 
 /**
@@ -228,7 +233,7 @@ export async function applyForVerification(autoRenew = false): Promise<ApplyResu
   try {
     const {
       data: { user },
-    } = await supabase.auth.getUser();
+    } = await authRequest("getUser", () => supabase.auth.getUser());
     if (!user) return { ok: false, error: "Sign in to apply for verification." };
 
     const { data, error } = await supabase.rpc("purchase_verification_application", {

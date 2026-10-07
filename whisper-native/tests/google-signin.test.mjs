@@ -133,7 +133,7 @@ test("Google sign-in is native ID-token auth with no browser or callback path", 
   assert.match(setup, /Leave “Skip nonce check” off/);
   assert.match(setup, /has no caller-supplied nonce parameter/);
   assert.match(setup, /not the newer Android Credential Manager/);
-  assert.equal(packageJson.dependencies["@react-native-google-signin/google-signin"], "13.3.1");
+  assert.equal(packageJson.dependencies["@react-native-google-signin/google-signin"], "^16.1.5");
   assert.ok(
     appConfig.plugins.some((plugin) =>
       Array.isArray(plugin) ? plugin[0] === "@react-native-google-signin/google-signin" : plugin === "@react-native-google-signin/google-signin",

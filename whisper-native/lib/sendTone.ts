@@ -1,56 +1,81 @@
-import { Audio } from "expo-av";
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
+
+import { waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 
 /**
  * The chat-send chirp.
  *
- * Kept short and low-latency: a successful send gets an immediate audible
- * confirmation without feeling like a push notification. Failures stay silent.
+ * A successful send gets immediate, low-latency audible confirmation without
+ * feeling like a push notification. Failures stay silent.
  */
 let prepared: Promise<void> | null = null;
-let sound: InstanceType<typeof Audio.Sound> | null = null;
+let player: AudioPlayer | null = null;
+let generation = 0;
 
-async function prepare() {
+async function prepare(): Promise<void> {
   if (prepared) return prepared;
-  prepared = (async () => {
+  const run = generation;
+
+  const pending = (async () => {
     try {
-      await Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
-        shouldDuckAndroid: true,
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+        shouldRouteThroughEarpiece: false,
+        interruptionMode: "duckOthers",
       });
     } catch {
       /* Best-effort only. */
     }
-    const loaded = await Audio.Sound.createAsync(
-      require("../assets/sounds/send-snap.wav"),
-      { shouldPlay: false, isLooping: false, volume: 0.65 },
-      undefined,
-      false
-    );
-    sound = loaded.sound;
-  })().catch((error) => {
-    prepared = null;
-    sound = null;
-    throw error;
-  });
-  return prepared;
+
+    if (run !== generation) return;
+
+    const next = createAudioPlayer(require("../assets/sounds/send-snap.wav"), {
+      updateInterval: 100,
+      keepAudioSessionActive: true,
+    });
+    next.volume = 0.65;
+    player = next;
+
+    try {
+      await waitForAudioPlayerLoad(next);
+      if (run !== generation) {
+        if (player === next) player = null;
+        next.remove();
+      }
+    } catch (cause) {
+      if (player === next) player = null;
+      next.remove();
+      throw cause;
+    }
+  })();
+
+  prepared = pending;
+  try {
+    await pending;
+  } catch (cause) {
+    if (prepared === pending) prepared = null;
+    throw cause;
+  }
 }
 
 export async function playSendTone() {
   try {
     await prepare();
-    if (!sound) return;
-    await sound.setPositionAsync(0);
-    await sound.playAsync();
+    const current = player;
+    if (!current?.isLoaded) return;
+    await current.seekTo(0);
+    current.play();
   } catch {
     /* Sound is additive, never required. */
   }
 }
 
 export function unloadSendTone() {
-  if (sound) {
-    void sound.unloadAsync().catch(() => {});
-    sound = null;
-  }
+  generation++;
+  const current = player;
+  player = null;
   prepared = null;
+  current?.remove();
 }

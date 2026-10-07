@@ -1,10 +1,10 @@
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { safeErrorMessage } from "./errors";
 import { isTransportError, reportReachable, reportUnreachable } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
 
@@ -774,8 +774,15 @@ export async function unlockChat(conversationId: string): Promise<{ balance: num
   });
   if (error) throw error;
 
-  const { data: session } = await supabase.auth.getSession();
-  const userId = session.session?.user?.id;
+  let userId: string | undefined;
+  try {
+    const { data } = await authRequest("getSession", () => supabase.auth.getSession());
+    userId = data.session?.user?.id;
+  } catch (sessionError) {
+    /* The server has already committed the unlock. A transient local session
+       read must not turn a successful purchase into a failed UI action. */
+    console.warn("[dms] unlock succeeded, but the local session could not be read:", sessionError);
+  }
   if (userId) {
     await primeUnlockCache(userId, conversationId);
     // The thread is now permanently writable, so every other arm of the gate is
@@ -947,7 +954,7 @@ async function claimViewOnce(
   }
 }
 
-/** A `data:` URI for a blob, which expo-av can play without touching disk. */
+/** A `data:` URI fallback for a blob when a cached file cannot be written. */
 export async function blobToDataUri(blob: Blob, mimeType?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

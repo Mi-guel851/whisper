@@ -49,7 +49,7 @@ export function VoiceRecorderPanel({
   const styles = useStyles(makeStyles);
   if (pending) {
     return (
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.panel}>
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.panel}>
         <View style={styles.reviewRow}>
           <VoiceNotePlayer
             uri={pending.uri}
@@ -100,7 +100,7 @@ export function VoiceRecorderPanel({
   }
 
   return (
-    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={styles.panel}>
+    <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.panel}>
       <View style={styles.liveRow}>
         <RecordingPulse active={recorder.status === "recording"} />
 

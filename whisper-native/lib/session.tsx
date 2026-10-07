@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { registerForPushNotifications } from "./push";
-import { supabase } from "./supabase";
+import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
 import { activityKey, isInactive } from "./sessionActivity";
 
 /**
@@ -84,7 +84,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let initializing = true;
-    const { data: subscription } = supabase.auth.onAuthStateChange((event, next) => {
+    const subscription = subscribeToAuthChanges((event, next) => {
       if (cancelled || initializing) return;
       if (event === "TOKEN_REFRESHED") {
         setSession(next ?? null);
@@ -101,7 +101,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     void (async () => {
       try {
-        const result = await bounded(supabase.auth.getSession(), SESSION_RESTORE_BUDGET_MS, null);
+        const result = await bounded(
+          withAuthTimeout("getSession", () => supabase.auth.getSession()),
+          SESSION_RESTORE_BUDGET_MS,
+          null
+        );
         if (!result) {
           /* Deliberately not an error: the session is simply not known yet.
              `onAuthStateChange` delivers it when the refresh completes. */
@@ -113,7 +117,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           const key = activityKey(restored.user.id);
           const previous = await AsyncStorage.getItem(key);
           if (isInactive(previous)) {
-            await supabase.auth.signOut({ scope: "local" });
+            await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
             if (!cancelled) setSession(null);
           } else {
             await AsyncStorage.setItem(key, String(Date.now()));
@@ -131,7 +135,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
-      subscription.subscription.unsubscribe();
+      subscription.unsubscribe();
     };
   }, []);
 
@@ -147,7 +151,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         const previous = await AsyncStorage.getItem(key);
         if (disposed) return;
         if (isInactive(previous)) {
-          await supabase.auth.signOut({ scope: "local" });
+          await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
           if (!disposed) setSession(null);
           return;
         }
@@ -192,8 +196,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     /* Local scope: the refresh token on the server is harmless once the device
        has forgotten it, and a failed network call must not trap somebody in an
        account they asked to leave. */
-    await supabase.auth.signOut({ scope: "local" });
-    if (userId) await AsyncStorage.removeItem(activityKey(userId));
+    try {
+      const { error } = await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
+      if (error) console.warn("[session] Supabase could not clear the local session:", error);
+    } catch (error) {
+      console.warn("[session] Supabase could not clear the local session:", error);
+    }
+    if (userId) {
+      try {
+        await AsyncStorage.removeItem(activityKey(userId));
+      } catch (error) {
+        console.warn("[session] could not clear account activity:", error);
+      }
+    }
     setSession(null);
   }, [userId]);
 
@@ -203,8 +218,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const refreshSession = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    setSession(data.session ?? null);
+    try {
+      const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
+      if (error) throw error;
+      setSession(data.session ?? null);
+    } catch (error) {
+      console.warn("[session] could not refresh the local session:", error);
+    }
   }, []);
 
   const value = useMemo(

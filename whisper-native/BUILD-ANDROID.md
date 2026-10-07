@@ -4,12 +4,17 @@ Everything below is about the **native Android build** of `whisper-native`: why
 it used to fail, what makes it work now, and how to check the APK before
 installing it on a phone.
 
+**Current validated baseline:** Expo SDK 56.0.23, React 19.2.3, React Native
+0.85.3, New Architecture enabled, compile/target SDK 36, Build Tools 36.0.0. The clean
+prebuild and Android JS export pass; a native APK build still requires a local
+JDK/Android SDK or EAS runner, and was not available in this sandbox.
+
 Commands first, reasoning after.
 
 ```bash
 cd whisper-native
 cp .env.example .env      # fill in EXPO_PUBLIC_SUPABASE_URL / _ANON_KEY
-npm install
+npm ci                    # clean install; also applies the native compatibility patch
 npm run apk               # prebuild → assembleRelease → verify, prints the path
 ```
 
@@ -21,7 +26,8 @@ sideloading, not for Play).
 
 ## 1. Why the project would not build
 
-`whisper-native/android/` contained **four committed files and nothing else**:
+Before the SDK migration, `whisper-native/android/` contained **four committed
+files and nothing else**:
 
 ```
 android/app/build.gradle
@@ -56,7 +62,8 @@ Three further traps in the same area:
   imports it, but only as a transitive package: autolinking reads *this* project's
   `package.json`, so no `RNCWebViewPackage` was ever added to the app. The Coin
   Store had a WebView with no native view behind it. It is now pinned to exactly
-  `13.13.5` — the version Expo SDK 53 ships — so it links and cannot float to 14.x.
+  `13.16.1`, the SDK 56-compatible release, so autolinking includes it and it
+  cannot float to 14.x.
 * **The coin screen could throw on its own.** `lib/paystack.ts` called
   `usePaystack()`, which throws when no `PaystackProvider` is mounted — and
   `app/_layout.tsx` mounts that provider only when a Paystack key is configured.
@@ -117,10 +124,10 @@ tests/android-build.test.mjs      `npm test` guards all of the above
 | Setting | Value | Why |
 | --- | --- | --- |
 | `android.minSdkVersion` | `24` | Android 7.0 and up, i.e. every Android 8+ phone. Expo maps this property straight onto its Gradle version catalog, so it survives SDK upgrades. |
-| `android.compileSdkVersion` / `android.targetSdkVersion` | `35` | What SDK 53 / RN 0.79 are built for, and what Android 15/16 expect. |
-| `android.buildToolsVersion` | `35.0.0` | Matches the SDK. |
+| `android.compileSdkVersion` / `android.targetSdkVersion` | `36` | SDK 56 / RN 0.85.3 and Android 16. |
+| `android.buildToolsVersion` | `36.0.0` | Matches the SDK. |
 | `reactNativeArchitectures` | `arm64-v8a,armeabi-v7a` | Real phones only. Dropping x86/x86_64 removes a second copy of every `.so`. Override with `WHISPER_ABIS=…` for an emulator. |
-| `newArchEnabled` | `false` | The app and its native modules are the legacy-architecture set; flipping this is a separate, tested change. |
+| `newArchEnabled` | `true` | SDK 56/RN 0.85 uses the New Architecture; this was enabled at SDK 55 after the explicitly requested SDK 54 opt-out and remains on. Reanimated 4 and Worklets are configured together. |
 | `hermesEnabled` | `true` | Hermes bytecode — smaller and faster than JSC. |
 | `expo.useLegacyPackaging` | `true`, or `false` under `WHISPER_UNCOMPRESSED_LIBS=1` | Compressed `.so` is smaller and is what a sideloaded APK wants. The Play release stores them uncompressed so Android 15's 16 KB-page devices can map them directly from the APK; that build is also the one `verify:apk` alignment-checks. |
 | `android.enableBundleCompression` | `true` | The Hermes bundle is stored deflated. |
@@ -231,12 +238,13 @@ editing the generated folder).
 * **Floor: API 24 (Android 7.0), pinned.** Every Android 8+ phone is covered with
   margin, and `npm run verify:apk` fails the artifact if the manifest ever reports
   `minSdk > 26`.
-* **Ceiling: API 35 target.** Android 15 and 16 run the app with the behaviour it
-  was tested against; `expo.edgeToEdgeEnabled` is on and the screens use safe-area
-  insets, which is what Android 15+ requires anyway.
+* **Ceiling: API 36 target.** SDK 56 compiles and targets Android 16 (API 36).
+  Edge-to-edge is enabled by the generated Expo Android project; the obsolete
+  app-level `android.edgeToEdgeEnabled` property is intentionally absent. Runtime
+  behavior still needs device verification.
 * **Both ABIs:** `arm64-v8a` (every 64-bit phone) and `armeabi-v7a` (older/cheaper
   32-bit phones). A single universal APK, so nothing to choose when installing.
-* **16 KB page sizes:** React Native 0.79.6 and WebRTC M124 (`react-native-webrtc`
+* **16 KB page sizes:** React Native 0.85.3 and WebRTC M124 (`react-native-webrtc`
   124.0.8) ship 16 KB-aligned libraries, and legacy packaging means the `.so`
   files are extracted at install rather than mapped out of the APK. If a future
   native dependency breaks this, `adb logcat` says so in one line (§2).
@@ -284,8 +292,8 @@ npx eas-cli build --platform android --profile play         # .aab, for Google P
 
 What EAS does with this repository: it uploads the files that are *not* ignored
 (so `.easignore` keeps `android/`, `ios/`, `node_modules/`, logs and docs out),
-runs `expo prebuild` itself on its own machine (JDK 17 + Android SDK 35 are part
-of its image), and then `./gradlew assembleRelease`. Because the native project
+runs `expo prebuild` itself on its own machine (JDK 17 + Android SDK 36 must be
+available to build the generated project), and then `./gradlew assembleRelease`. Because the native project
 is generated there from the same `app.json` and the same config plugin, the
 cloud APK and a local `npm run apk` are the same app. Profiles `preview`,
 `production` and `production-apk` all build an APK, set `WHISPER_REQUIRE_ENV=1`
@@ -459,7 +467,7 @@ adb uninstall com.whisper.app
 ## 7. Commands
 
 ```bash
-# Release APK, verified (JDK 17 + Android SDK 35 required)
+# Release APK, verified (JDK 17 + Android SDK 36 required)
 npm run apk
 
 # Re-verify an APK you already have — ABIs, minSdk, bundle, signature, category
@@ -517,3 +525,4 @@ npm run typecheck
    `eas submit -p android --profile play`). If the
    Play console complains about page sizes, run `npm run verify:apk` on the APK
    extracted from the AAB (`bundletool build-apks`) before touching Gradle.
+he AAB (`bundletool build-apks`) before touching Gradle.

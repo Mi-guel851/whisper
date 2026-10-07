@@ -253,7 +253,7 @@ export function FeedCard({
               <BlurView
                 intensity={GLASS.blurIntensity}
                 tint={GLASS.tint}
-                experimentalBlurMethod={BLUR_METHOD}
+                blurMethod={BLUR_METHOD}
                 blurReductionFactor={BLUR_REDUCTION_LIST}
                 style={StyleSheet.absoluteFill}
               />

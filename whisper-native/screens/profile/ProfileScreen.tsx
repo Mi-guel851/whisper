@@ -459,6 +459,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       quality: 0.8,
       aspect: [1, 1],
       allowsEditing: true,
@@ -795,7 +796,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         <BlurView
           intensity={GLASS.blurIntensity}
           tint={GLASS.tint}
-          experimentalBlurMethod={BLUR_METHOD}
+          blurMethod={BLUR_METHOD}
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.profileEmptyIcon}>

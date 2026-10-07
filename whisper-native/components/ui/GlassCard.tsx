@@ -22,9 +22,8 @@ import { AUTH } from "./tokens";
  *   card separation                               → the fill and a quiet hairline, never a shadow
  *
  * Blur is what makes it read as glass rather than as a dark rectangle, so it is
- * on by default; on the Android versions expo-blur cannot blur, the fill and the
- * `noBlur` is
- * there for a screen that stacks several cards and wants the fill only.
+ * on by default. `noBlur` remains an explicit opt-out for callers that prefer
+ * the fill and rim without a backdrop sample.
  *
  * Pair it with `<EdgeGlow>` *outside* — the rim light travels around this panel,
  * it is not drawn by it:
@@ -82,23 +81,10 @@ export function GlassCard({
   const border = borderColor ?? (isDark ? AUTH.glassBorder : "rgba(22,23,44,0.09)");
   const blurTint = tint ?? (isDark ? "dark" : "light");
 
-  /* THE AUTH PANEL'S BLUR, DECIDED BY THE FLOW, NOT BY THIS FILE.
-   *
-   * `AUTH_BLUR_METHOD` is "none" on this SDK: the signed-out shell must not
-   * construct expo-blur's Android view, because on 14.1.4 it samples the
-   * activity root — including the transition mounting this very screen — and
-   * that is the fatal main-thread crash ("Whisper has stopped") the Start tap
-   * has been hitting. See `lib/blur.ts` for the whole argument and the SDK-54
-   * way back.
-   *
-   * The panel is not "plain": the fill, the hairline and EdgeGlow's travelling
-   * rim are all still here, which is what the card reads as. With the method at
-   * "none" expo-blur's own docs say the native view "falls back to a
-   * semi-transparent view" — exactly the View below — so rendering it directly
-   * is the identical look, minus a native surface the launch never proved.
-   *
-   * Any other caller (a future in-app screen wanting frost) can pass `noBlur`
-   * false *and* be outside `AuthGlass`, and then the real BlurView is used. */
+  /* The auth flow supplies its blur policy through AuthGlass. SDK 55 routes
+   * each Android BlurView through the valid target provided by safeBlur, so
+   * auth cards keep the same real Dimezis frost as other surfaces. `noBlur`
+   * remains an explicit per-card opt-out. */
   const blurMethod = useAuthGlassMethod(AUTH_BLUR_METHOD);
   const blurOff = blurMethod === "none" || noBlur;
 
@@ -138,7 +124,7 @@ export function GlassCard({
       ) : (
         <BlurView
           intensity={intensity}
-          experimentalBlurMethod={blurMethod}
+          blurMethod={blurMethod}
           blurReductionFactor={BLUR_REDUCTION}
           tint={blurTint}
           style={panelStyle}

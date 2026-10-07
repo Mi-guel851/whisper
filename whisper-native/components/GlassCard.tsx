@@ -66,7 +66,7 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
     <View style={[!noShadow && shadow, { borderRadius: radius }, style, FLAT_CONTROL]}>
       <BlurView
         intensity={glass.intensity}
-        experimentalBlurMethod={BLUR_METHOD}
+        blurMethod={BLUR_METHOD}
         blurReductionFactor={reduction}
         tint={GLASS.tint}
         style={[
@@ -103,7 +103,7 @@ export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle"
   return (
     <BlurView
       intensity={glass.intensity}
-      experimentalBlurMethod={BLUR_METHOD}
+      blurMethod={BLUR_METHOD}
       blurReductionFactor={BLUR_REDUCTION_LIST}
         tint={GLASS.tint}
       style={[

@@ -5,25 +5,19 @@ import { readFileSync } from "node:fs";
 /**
  * THE START-TAP CRASH — the posture that must survive future passes.
  *
- * The report: signed-out cold launch paints the welcome art, the tap on Start
- * kills the process ("Whisper has stopped", back to the home screen). Every
- * surface the signed-out shell draws had already been proven by the launch
- * itself — `react-native-svg`, `expo-linear-gradient`, core `Image`, Reanimated
- * shared values, core `Animated`, AsyncStorage, the native stack. The one
- * native *view* whose first construction in the process landed on that frame
- * was expo-blur's, and on Expo SDK 53 (expo-blur 14.1.4) that view samples the
- * activity root — including the `react-native-screens` transition mounting the
- * screen it sits on. expo/expo#37904 fixes exactly that, and it shipped in
- * expo-blur **15.0.0**; see the long note on `AUTH_BLUR_METHOD` in `lib/blur.ts`.
+ * The report: a signed-out cold launch or a screen transition could end in
+ * "Whisper has stopped". The SDK 53 expo-blur 14.1.x Android view sampled the
+ * activity root during transitions; expo/expo#37904 fixed that in expo-blur
+ * 15.0.0, used by SDK 54. SDK 55 introduced explicit Android BlurTargetView
+ * targets; SDK 56 carries that live-target design forward. The regression tests below pin those refs alongside the
+ * original crash guard and real-blur policy.
  *
  * So the rules this file pins, mechanically:
  *
- *  1. The signed-out shell draws fill-and-rim glass and mounts no expo-blur
- *     native surface. The policy lives in `lib/blur.ts` and reaches both glass
- *     primitives through `AuthGlass`, so a *new* auth screen cannot forget it.
- *  2. The blur the user asked for is untouched everywhere else — the tab dock,
- *     sheets, chat bubbles, every field in the app — and `BLUR_METHOD` (pinned
- *     by `theme-screen-regressions.test.mjs`) is still the live policy.
+ *  1. SDK 56 keeps the explicit BlurTargetView refs and live Dimezis
+ *     blur without letting a BlurView recursively sample itself.
+ *  2. The SDK 53 crash guard and the SDK 54 native fix remain regression-tested;
+ *     the SDK 55+ target wiring must remain active for every Android BlurView.
  *  3. The app records where it died and reports it on the next launch, and a
  *     JS error no longer escalates to a process death. That is what makes the
  *     next report name a screen instead of a symptom.
@@ -31,17 +25,21 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("the signed-out shell's blur policy is fill-and-rim, not the live method", () => {
+test("SDK 56 keeps live Android blur routed through explicit target refs", () => {
   const blur = read("../lib/blur.ts");
-  assert.match(blur, /export const AUTH_BLUR_METHOD: BlurMethod = "none"/);
-  /* The live policy after the 2026-10-07 crash pass: Android never mounts the
-     native view (its constructor samples the activity root before any prop
-     lands — expo/expo#37904), iOS keeps the real frost. */
-  assert.match(blur, /export const BLUR_METHOD: BlurMethod = Platform\.OS === "android" \? "none" : "dimezisBlurView"/);
-  /* The reason has to stay attached to the constant — it is the only place a
-     future reader can learn that SDK 54 undoes this in one line. */
-  assert.match(blur, /expo-blur \*\*15\.0\.0\*\*/);
+  assert.match(blur, /export const AUTH_BLUR_METHOD: BlurMethod = BLUR_METHOD/);
+  assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
+  assert.match(blur, /expo-blur 15\.0\.8/);
   assert.match(blur, /expo\/expo#37904/);
+  assert.match(blur, /SDK 55 makes the Android sampling source explicit/);
+
+  const root = read("../app/_layout.tsx");
+  assert.match(root, /<BlurTargetView[\s\S]*?<Background \/>[\s\S]*?<\/BlurTargetView>/);
+  assert.match(root, /<BlurTargetContext\.Provider value=\{appBlurTarget\}>/);
+
+  const tabs = read("../app/(tabs)/_layout.tsx");
+  assert.match(tabs, /<BlurTargetView ref=\{target\} style=\{styles\.screenTarget\}/);
+  assert.match(tabs, /<BlurView blurTarget=\{activeScreenTarget\}/);
 });
 
 test("the auth stack declares that policy once, above every screen in it", () => {
@@ -59,34 +57,37 @@ test("both auth glass primitives read the flow's policy, with sane fallbacks", (
   const glassCard = read("../components/ui/GlassCard.tsx");
   assert.match(glassCard, /const blurMethod = useAuthGlassMethod\(AUTH_BLUR_METHOD\)/);
   assert.match(glassCard, /const blurOff = blurMethod === "none" \|\| noBlur/);
-  assert.match(glassCard, /experimentalBlurMethod=\{blurMethod\}/);
+  assert.match(glassCard, /blurMethod=\{blurMethod\}/);
   /* No BlurView is reachable on a "none" policy. */
-  assert.doesNotMatch(glassCard, /experimentalBlurMethod=\{BLUR_METHOD\}/);
+  assert.doesNotMatch(glassCard, /blurMethod=\{BLUR_METHOD\}/);
 
   const glowInput = read("../components/ui/GlowInput.tsx");
   /* The shared field defaults to the app-wide method: only a provider that says
      otherwise (the auth flow) takes its native surface away. */
   assert.match(glowInput, /const blurMethod = useAuthGlassMethod\(BLUR_METHOD\)/);
   assert.match(glowInput, /\{blurMethod === "none" \? \(/);
-  assert.match(glowInput, /experimentalBlurMethod=\{blurMethod\}/);
+  assert.match(glowInput, /blurMethod=\{blurMethod\}/);
 
   const context = read("../components/ui/AuthGlass.tsx");
   assert.match(context, /const AuthGlassContext = createContext<BlurMethod \| null>\(null\)/);
   assert.match(context, /blurMethod = AUTH_BLUR_METHOD/);
 });
 
-test("the expo-blur import is gated so Android never mounts the native view", () => {
-  /* The prop alone cannot save Android: ExpoBlurView.kt runs setupWith() in
-     the constructor, before experimentalBlurMethod arrives. The mount gate is
-     a babel alias that swaps the package for lib/safeBlur.tsx, which renders
-     a plain View whenever the effective method is "none". */
+test("an explicit no-blur policy never constructs the native view", () => {
+  /* The SDK 55+ shim resolves the explicit target and stable blurMethod prop.
+     Missing Android targets safely take the existing translucent fallback. */
   const babel = read("../babel.config.js");
   assert.match(babel, /"expo-blur": "\.\/lib\/safeBlur"/);
+  assert.match(babel, /"react-native-worklets\/plugin"/);
   const shim = read("../lib/safeBlur.tsx");
-  assert.match(shim, /const method = props\.experimentalBlurMethod \?\? BLUR_METHOD/);
+  assert.match(shim, /const blurTarget = explicitTarget \?\? ambientTarget/);
+  assert.match(shim, /const requested = requestedMethod \?\? legacyMethod \?\? BLUR_METHOD/);
+  assert.match(shim, /Platform\.OS === "android" && requested !== "none" && !blurTarget/);
   assert.match(shim, /if \(method === "none"\)/);
-  /* The real view is imported by file path so the alias cannot recurse. */
+  assert.match(shim, /export const BlurTargetView = NativeBlurTargetView/);
+  /* Both native components are imported by file path so the alias cannot recurse. */
   assert.match(shim, /from "\.\.\/node_modules\/expo-blur\/build\/BlurView"/);
+  assert.match(shim, /from "\.\.\/node_modules\/expo-blur\/build\/BlurTargetView"/);
 });
 
 test("the Start handler still cannot crash a release build", () => {
@@ -101,15 +102,29 @@ test("the Start handler still cannot crash a release build", () => {
   assert.match(handler, /if \(navigating\.current\) return;/);
 });
 
-test("the flight recorder is armed before a single screen evaluates", () => {
+test("the flight recorder is armed in the entry before Expo Router loads routes", () => {
+  const entry = read("../index.js");
+  assert.match(entry, /import "\.\/lib\/globalErrorHandler";[\s\S]*import "expo-router\/entry";/);
+  const pkg = JSON.parse(read("../package.json"));
+  assert.equal(pkg.main, "index.js");
+
+  const globalHandler = read("../lib/globalErrorHandler.ts");
+  assert.match(globalHandler, /installGlobalErrorHandlers\(\);/);
+  assert.match(globalHandler, /beginGuardedRun\(\)\.catch/);
   const layout = read("../app/_layout.tsx");
-  const moduleScope = layout.slice(0, layout.indexOf("class RootErrorBoundary"));
-  assert.match(moduleScope, /installJsErrorGuard\(\);/);
-  assert.match(moduleScope, /const bootReport = beginGuardedRun\(\);/);
+  assert.match(layout, /const bootReport = bootReportPromise;/);
   /* The card is painted, and the report is copied for the user to send. */
   assert.match(layout, /function CrashWatch\(\)/);
   assert.match(layout, /Clipboard\.setStringAsync\(formatIncident\(previous\)\)/);
   assert.match(layout, /<CrashWatch \/>/);
+});
+
+test("release builds persist unhandled promise rejections as crash incidents", () => {
+  const globalHandler = read("../lib/globalErrorHandler.ts");
+  const guard = read("../lib/crashGuard.ts");
+  assert.match(globalHandler, /enablePromiseRejectionTracker/);
+  assert.match(globalHandler, /onUnhandled: \(_promiseId, rejection\) => captureUnhandledRejection\(rejection\)/);
+  assert.match(guard, /Unhandled promise rejection:/);
 });
 
 test("a JS error is recorded and painted instead of killing the process", () => {

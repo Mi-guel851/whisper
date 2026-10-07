@@ -1,4 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
+import { useIsFocused } from "expo-router";
 import { usePathname } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";

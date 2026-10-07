@@ -35,19 +35,16 @@ test("the legal ink tokens provide dark and light contrast", () => {
 });
 
 test("Activity and the navigation chrome share the live frosted-glass policy", () => {
-  /* 2026-10-06 asked for real frost everywhere; the 2026-10-07 crash pass kept
-     it on iOS and moved Android to fill+rim until SDK 54 (expo-blur 14.1.4's
-     native view samples the activity root in its constructor — a fatal
-     main-thread crash mid-transition, expo/expo#37904). The pins below guard
-     the per-platform policy and the two downsampling tiers that keep list
-     surfaces cheap while scrolling (see lib/blur.ts). */
-  assert.match(blur, /export const BLUR_METHOD: BlurMethod = Platform\.OS === "android" \? "none" : "dimezisBlurView"/);
+  /* SDK 55 introduced the valid Android BlurTargetView; SDK 56 keeps it. The tab dock targets
+     the active scene while other surfaces use the isolated ambient backdrop.
+     Real Dimezis blur remains enabled, with downsampling for scroll surfaces. */
+  assert.match(blur, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView"/);
   assert.match(blur, /export const BLUR_REDUCTION = 4/);
   assert.match(blur, /export const BLUR_REDUCTION_LIST = 8/);
   assert.match(activity, /import \{ BLUR_METHOD, BLUR_REDUCTION_LIST \} from "@\/lib\/blur"/);
   assert.equal((activity.match(/blurReductionFactor=\{BLUR_REDUCTION_LIST\}/g) ?? []).length, 4);
   assert.match(friends, /import \{ BLUR_METHOD \} from "@\/lib\/blur"/);
-  assert.match(friends, /experimentalBlurMethod=\{BLUR_METHOD\}/);
+  assert.match(friends, /blurMethod=\{BLUR_METHOD\}/);
   const tabs = read("../app/(tabs)/_layout.tsx");
-  assert.match(tabs, /<BlurView intensity=\{68\} tint=\{tint\} \{\.\.\.blurProps\(\)\}/);
+  assert.match(tabs, /<BlurView blurTarget=\{activeScreenTarget\} intensity=\{68\} tint=\{tint\} \{\.\.\.blurProps\(\)\}/);
 });

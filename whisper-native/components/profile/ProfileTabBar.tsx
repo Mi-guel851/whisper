@@ -274,10 +274,10 @@ const makeStyles = () =>
       borderColor: COLORS.border,
     },
     mediaImage: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     mediaFallback: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       alignItems: "center",
       justifyContent: "center",
     },

@@ -280,7 +280,7 @@ const makeStyles = () => StyleSheet.create({
   },
   label: { fontWeight: "800", letterSpacing: 0.2 },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "#000000", // press darkens instead of lighting up the control
   },
   iconSurface: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },

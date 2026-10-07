@@ -173,7 +173,7 @@ const makeStyles = () => StyleSheet.create({
   /* Self-sized: the pill hugs its text and sits centred, capped so a long
      message wraps to a second line instead of spanning the screen. */
   toastPressable: { maxWidth: 360, alignSelf: "center" },
-  toastDepth: { ...StyleSheet.absoluteFillObject, borderRadius: 999, backgroundColor: COLORS.surfaceSolid },
+  toastDepth: { ...StyleSheet.absoluteFill, borderRadius: 999, backgroundColor: COLORS.surfaceSolid },
   ring: { borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong },
   pill: {
     minHeight: 42,

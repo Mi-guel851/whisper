@@ -33,7 +33,7 @@ export function StatRow({ stats }: { stats: ProfileStat[] }) {
 
   return (
     <View style={styles.wrap}>
-      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
       {stats.map((stat, index) => {
         const column = (
           <View style={styles.column} key={stat.key}>

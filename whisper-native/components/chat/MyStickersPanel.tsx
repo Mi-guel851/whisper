@@ -384,11 +384,13 @@ function StickerMaker({
     const picked = await (fromCamera
       ? ImagePicker.launchCameraAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
           quality: 0.9,
           exif: false,
         })
       : ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
           quality: 0.9,
           exif: false,
         }));
@@ -832,7 +834,7 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     confirmVeil: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       zIndex: 30,
       backgroundColor: "rgba(0,0,0,0.6)",
       alignItems: "center",
@@ -858,7 +860,7 @@ const makeStyles = () =>
     confirmDelete: { backgroundColor: "#f43f5e" },
     confirmDeleteText: { color: "#fff", fontSize: 12, fontWeight: "900" },
 
-    maker: { ...StyleSheet.absoluteFillObject, zIndex: 30, backgroundColor: CHAT.chrome },
+    maker: { ...StyleSheet.absoluteFill, zIndex: 30, backgroundColor: CHAT.chrome },
     makerHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -891,7 +893,7 @@ const makeStyles = () =>
       overflow: "hidden",
     },
     canvas: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: "transparent",
       justifyContent: "flex-end",
       alignItems: "center",

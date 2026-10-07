@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { GradientButton } from "@/components/GradientButton";
 import { GhostMark } from "@/components/Logo";
-import { supabase } from "@/lib/supabase";
+import { authRequest, supabase, withAuthTimeout } from "@/lib/supabase";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 
@@ -54,15 +54,23 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
     setLoading(true);
     vibrate("success");
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session) {
-      await supabase.from("profiles").update({ terms_accepted: true }).eq("id", session.user.id);
+    try {
+      const {
+        data: { session },
+      } = await authRequest("getSession", () => supabase.auth.getSession());
+      if (session) {
+        const { error } = await withAuthTimeout("save terms acceptance", () =>
+          supabase.from("profiles").update({ terms_accepted: true }).eq("id", session.user.id)
+        );
+        if (error) throw error;
+      }
+    } catch (error) {
+      // Consent is already explicit; don't strand the app if the backend is down.
+      console.warn("[terms] acceptance could not be synced:", error);
+    } finally {
+      setLoading(false);
+      onAccept();
     }
-
-    setLoading(false);
-    onAccept();
   }
 
   return (
@@ -71,7 +79,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
         <BlurView
           intensity={36}
           tint={GLASS.tint}
-          experimentalBlurMethod={POPUP_BLUR_METHOD}
+          blurMethod={POPUP_BLUR_METHOD}
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={styles.scrimShade} />
@@ -88,7 +96,7 @@ export default function TermsModal({ onAccept }: { onAccept: () => void }) {
             <BlurView
               intensity={80}
               tint={GLASS.tint}
-              experimentalBlurMethod={POPUP_BLUR_METHOD}
+              blurMethod={POPUP_BLUR_METHOD}
               style={styles.glass}
             />
             <View style={styles.cardContent}>
@@ -141,7 +149,7 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     scrimShade: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: popupScrim(GLASS.tint === "dark"),
     },
     centerScroll: { flex: 1, width: "100%" },
@@ -164,7 +172,7 @@ const makeStyles = () =>
     },
     cardContent: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
     glass: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: RADIUS.xxl,
     },
     head: { alignItems: "center", gap: 6 },

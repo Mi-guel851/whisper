@@ -27,7 +27,7 @@ export default function Favorites() {
         </Pressable>
 
         <View style={styles.card}>
-          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
           <View style={styles.mark}>
             <Ionicons name="heart-outline" size={30} color={COLORS.pink} />
           </View>

@@ -38,7 +38,7 @@ export function OverlayLayer({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   layer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     // Must sit above the tab bar so the drawer covers the dock and the scrim
     // catches taps outside the panel.
     zIndex: 90,

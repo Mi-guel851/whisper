@@ -1,5 +1,5 @@
 import { apiBase } from "./feed";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 
 /**
  * The native half of Whispers AI.
@@ -183,7 +183,7 @@ export async function askWhispersAi(input: {
        the caller and answers 401. */
     const {
       data: { session },
-    } = await supabase.auth.getSession();
+    } = await authRequest("getSession", () => supabase.auth.getSession());
     const accessToken = session?.access_token;
 
     if (!accessToken) {

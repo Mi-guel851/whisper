@@ -213,7 +213,7 @@ const makeStyles = () =>
     },
     sticker: { width: "100%", height: "100%" },
     sendingVeil: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderRadius: 12,
       backgroundColor: "rgba(0,0,0,0.4)",
       alignItems: "center",

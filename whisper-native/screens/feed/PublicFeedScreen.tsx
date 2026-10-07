@@ -885,7 +885,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     <BlurView
       intensity={80}
       tint={GLASS.tint}
-      experimentalBlurMethod={BLUR_METHOD}
+      blurMethod={BLUR_METHOD}
       style={[styles.header, { paddingTop: insets.top }]}
     >
       <View style={styles.headerTop}>

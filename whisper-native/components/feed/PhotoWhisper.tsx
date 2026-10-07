@@ -249,7 +249,7 @@ const makeStyles = () => StyleSheet.create({
 
   placeholder: { backgroundColor: FILLS[2] },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
@@ -267,7 +267,7 @@ const makeStyles = () => StyleSheet.create({
   },
   hint: { color: GLASS.tint === "dark" ? "#FFFFFF" : COLORS.text, fontSize: 12.5, fontWeight: "700" },
   statusOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.72)" : "rgba(255,255,255,0.78)",

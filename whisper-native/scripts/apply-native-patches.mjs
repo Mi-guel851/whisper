@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+/**
+ * Applies narrowly-scoped compatibility fixes to native dependencies that
+ * cannot be expressed in app.json. This runs after npm installs and before
+ * Expo prebuild/Gradle builds.
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const gradleFile = path.join(
+  projectRoot,
+  "node_modules",
+  "@jacobjmc",
+  "react-native-background-remover",
+  "android",
+  "build.gradle"
+);
+const staleAgp = /^([ \t]*)classpath ["']com\.android\.tools\.build:gradle:7\.2\.1["'][ \t]*$/m;
+
+try {
+  const source = readFileSync(gradleFile, "utf8");
+  if (staleAgp.test(source)) {
+    const patched = source.replace(
+      staleAgp,
+      "$1// AGP is supplied by the Expo/RN root project (8.12+); upstream 7.2.1 conflicts with SDK 55+."
+    );
+    writeFileSync(gradleFile, patched);
+    console.log("Applied Expo SDK 55+ AGP compatibility patch to background-remover.");
+  }
+} catch (error) {
+  if (error?.code === "ENOENT") {
+    // Expo web-only/test installs may not install this direct native package.
+    process.exit(0);
+  }
+  throw error;
+}

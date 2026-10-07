@@ -13,14 +13,11 @@ import { COLORS, useStyles } from "@/lib/theme";
  *
  * Two shell-level decisions live here rather than in the screens:
  *
- *  1. `AuthGlass` — the whole signed-out flow draws fill-and-rim glass, with no
- *     expo-blur native surface. On this SDK (expo-blur 14.1.4 / Expo SDK 53)
- *     that surface samples the activity root, which is what makes the first
- *     frame after the Start tap a fatal main-thread crash on Android. The auth
- *     screens are the one place the app cannot recover from it, so the policy
- *     is declared once, above every screen in the stack — a screen cannot
- *     forget it. See `lib/blur.ts` for the full argument and the SDK-54 way
- *     back to real auth frost.
+ *  1. `AuthGlass` — the entire signed-out flow shares one glass policy. SDK 54's
+ *     expo-blur 15.0.8 fixed the transition-time root capture; SDK 55's safeBlur
+ *     supplies the explicit ambient BlurTargetView, keeping real Dimezis blur
+ *     on Android auth cards. `safeBlur` renders a plain View only for surfaces
+ *     that explicitly opt out. See `lib/blur.ts`.
  *
  *  2. The crash guard's stage marker: `welcome` for the pictured first screen,
  *     `auth` for everything else in this stack. If the process dies, the next

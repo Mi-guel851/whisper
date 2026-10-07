@@ -169,7 +169,7 @@ test("the inbox menu is an opaque sheet over a dismiss surface", () => {
   /* Item 11 of the report: no pop-up may be transparent. The card is the
      theme's opaque chrome colour, the dim layer is the app's shared scrim, and
      it stays mounted for the fade-out instead of vanishing. */
-  assert.match(inbox, /menuDepth: \{ \.\.\.StyleSheet\.absoluteFillObject, borderRadius: 16, backgroundColor: COLORS\.surfaceSolid \},/);
+  assert.match(inbox, /menuDepth: \{ \.\.\.StyleSheet\.absoluteFill, borderRadius: 16, backgroundColor: COLORS\.surfaceSolid \},/);
   assert.match(inbox, /backgroundColor: COLORS\.surfaceSolid,\s*\}/);
   assert.match(inbox, /menuScrim: \{ backgroundColor: popupScrim\(GLASS\.tint === "dark"\) \},/);
   assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 0, duration: 90,/);

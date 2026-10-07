@@ -287,7 +287,7 @@ const makeStyles = () =>
     root: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
     dialogShift: { flex: 0, width: "100%", alignItems: "stretch" },
     dialogFrame: { alignSelf: "center", width: "100%", maxWidth: 400, flexGrow: 0, flexShrink: 0, borderRadius: RADIUS.xxl },
-    dialogDepth: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.xxl, backgroundColor: COLORS.surfaceSolid },
+    dialogDepth: { ...StyleSheet.absoluteFill, borderRadius: RADIUS.xxl, backgroundColor: COLORS.surfaceSolid },
     dialog: {
       width: "100%",
       borderRadius: RADIUS.xxl,
@@ -299,7 +299,7 @@ const makeStyles = () =>
       // depth view. The card owns its own rounding now, so the clip moves to
       // the children that actually need it (the scroll body below).
     },
-    backdrop: { ...StyleSheet.absoluteFillObject },
+    backdrop: { ...StyleSheet.absoluteFill },
     dragHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginTop: -6, marginBottom: 12 },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 1, gap: 10 },
     headerBlock: { paddingBottom: 10, zIndex: 1 },

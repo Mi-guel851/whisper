@@ -111,6 +111,7 @@ export default function CreatorConsole() {
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       quality: 0.9,
       exif: false,
     });
@@ -237,7 +238,7 @@ export default function CreatorConsole() {
             <Animated.View entering={FadeInUp.duration(360)}>
               {/* The composer */}
               <View style={styles.card}>
-                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} experimentalBlurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
+                <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
                 <View style={styles.identityRow}>
                   <Avatar authorId={userId ?? ""} size={40} official />
                   <View style={styles.identityText}>
