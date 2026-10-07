@@ -67,6 +67,9 @@
     "react-native-worklets": "0.10.1",
     "tailwindcss": "^3.4.19"
   },
+  "overrides": {
+    "react-native-safe-area-context": "$react-native-safe-area-context"
+  },
   "devDependencies": {
     "@react-native-community/cli": "^20.2.0",
     "@react-native-community/cli-platform-android": "^20.2.0",

@@ -85,7 +85,7 @@ How to produce the two numbers:
 npm run apk && npm run verify:apk -- android/app/build/outputs/apk/release/app-release.apk
 
 # per-ABI release
-WHISPER_ABI_SPLIT=1 WHISPER_R8=1 WHISPER_NO_DEV_CLIENT=1 npm run apk
+WHISPER_ABI_SPLIT=1 WHISPER_R8=1 npm run apk
 ls android/app/build/outputs/apk/release/            # one file per ABI
 npm run verify:apk -- android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
 ```

@@ -15,8 +15,7 @@
       "distribution": "internal",
       "environment": "production",
       "env": {
-        "WHISPER_REQUIRE_ENV": "1",
-        "WHISPER_NO_DEV_CLIENT": "1"
+        "WHISPER_REQUIRE_ENV": "1"
       },
       "android": {
         "buildType": "apk"
@@ -27,7 +26,6 @@
       "environment": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
-        "WHISPER_NO_DEV_CLIENT": "1",
         "WHISPER_R8": "1"
       },
       "android": {
@@ -39,7 +37,6 @@
       "environment": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
-        "WHISPER_NO_DEV_CLIENT": "1",
         "WHISPER_R8": "1",
         "WHISPER_ABI_SPLIT": "1"
       },
@@ -51,7 +48,6 @@
       "environment": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
-        "WHISPER_NO_DEV_CLIENT": "1",
         "WHISPER_R8": "1",
         "WHISPER_UNCOMPRESSED_LIBS": "1"
       },

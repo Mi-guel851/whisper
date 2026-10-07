@@ -137,15 +137,17 @@ tests/android-build.test.mjs      `npm test` guards all of the above
 | `android.packagingOptions.pickFirsts` | `libcrypto`, `libssl`, `libc++_shared`, `libreact_native_jni`, `libjscexecutor` | Several libraries ship these; without the list, packaging fails with *"2 files found with path 'lib/arm64-v8a/libcrypto.so'"*. |
 | `org.gradle.jvmargs` | `-Xmx4096m -XX:MaxMetaspaceSize=1024m` | Enough heap for an R8-free release build. Lower it on a small machine if Gradle is killed. |
 
-Five opt-in knobs, all off by default, each owned by a build profile:
+Four opt-in knobs, all off by default, each owned by a build profile:
 
 ```bash
 WHISPER_ABIS=arm64-v8a,armeabi-v7a,x86_64 npm run apk   # for an emulator
 WHISPER_ABI_SPLIT=1 npm run apk                        # one APK per ABI (≈ half the size each)
 WHISPER_R8=1 npm run apk                               # R8 + resource shrinking + keep rules
-WHISPER_NO_DEV_CLIENT=1 npm run apk                    # drop the developer menu from a release
 WHISPER_UNCOMPRESSED_LIBS=1 npm run apk                # 16 KB-aligned, uncompressed .so (Play)
 ```
+
+(There used to be a fifth, `WHISPER_NO_DEV_CLIENT=1`; it is gone since Expo
+SDK 57 — see “On `expo-dev-client`” below.)
 
 ### 3b. The five delivery profiles
 
@@ -153,13 +155,13 @@ WHISPER_UNCOMPRESSED_LIBS=1 npm run apk                # 16 KB-aligned, uncompre
 what keep them honest. Nothing here is set by hand at build time — the profile
 sets it, and `tests/android-build.test.mjs` asserts the matrix.
 
-| Profile | Artifact | Version | `R8` | `NO_DEV_CLIENT` | `UNCOMPRESSED_LIBS` | Use |
-| --- | --- | --- | --- | --- | --- | --- |
-| `development` | APK | dev client | – | – | – | `npx expo start --dev-client` on a phone |
-| `preview` | APK | release | – | ✔ | – | the known-good comparison artifact: same code as production, none of its shrinking |
-| `production` | **APK** (universal) | release | ✔ | ✔ | – | the release APK you hand out — and what `eas build` uses with no `--profile` |
-| `production-apk` | APK per ABI | release | ✔ | ✔ | – | the same release, split per ABI: ~40 % smaller download, two files |
-| `play` | **AAB** | release | ✔ | ✔ | ✔ | Google Play only |
+| Profile | Artifact | Version | `R8` | `UNCOMPRESSED_LIBS` | Use |
+| --- | --- | --- | --- | --- | --- |
+| `development` | APK | dev client | – | – | `npx expo start --dev-client` on a phone |
+| `preview` | APK | release | – | – | the known-good comparison artifact: same code as production, none of its shrinking |
+| `production` | **APK** (universal) | release | ✔ | – | the release APK you hand out — and what `eas build` uses with no `--profile` |
+| `production-apk` | APK per ABI | release | ✔ | – | the same release, split per ABI: ~40 % smaller download, two files |
+| `play` | **AAB** | release | ✔ | ✔ | Google Play only |
 
 Why the split: an `.aab` is what Play delivers (per-device splits), and Play's
 16 KB requirement is a property of the AAB's libraries, so the store build is the
@@ -170,14 +172,17 @@ all. **Only `play` builds an `.aab`; every other profile produces something you
 can `adb install`.**
 
 **On `expo-dev-client`.** The package stays a dependency — the development
-profile and `npx expo run:android` need it. Release profiles set
-`WHISPER_NO_DEV_CLIENT=1`, and the plugin then adds an `expoAutolinking.exclude`
-line to the generated `android/settings.gradle`, before `useExpoModules()`, so
-the dev launcher and dev menu are not linked into a release build at all. (The
-old estimate of "3–5 MB" for removing it was a guess about a dependency graph
-nobody had unpacked; it is not repeated here. The honest statement is: the two
-modules are excluded, and the saving is `NOT MEASURED` until someone diffs two
-built APKs.)
+profile and `npx expo run:android` need it. Since Expo SDK 57, release builds
+stop it shipping without any flag from this project: `expo-dev-launcher` and
+`expo-dev-menu` compile a `src/disableInRelease/` no-op stub into their
+release variant, and every one of their real dependencies is
+`debugImplementation`-only, so a release APK cannot open the launcher or the
+developer menu. The older approach — setting `WHISPER_NO_DEV_CLIENT=1` so the
+plugin added an `expoAutolinking.exclude` line to `android/settings.gradle` —
+was removed because SDK 57's `expo-dev-client` resolves
+`project(":expo-dev-menu")` itself and fails Gradle the moment that project
+is excluded from the build. `tests/android-build.test.mjs` asserts the
+self-disabling stubs are present in the installed packages instead.
 
 ---
 
@@ -220,7 +225,7 @@ Remaining levers, in order of payoff:
 | --- | --- | --- |
 | ~40 % | `WHISPER_ABI_SPLIT=1` (one APK per ABI) or ship an `.aab` — **implemented** (`production-apk`) | Two files to hand out instead of one |
 | ~3–8 % *(estimated)* | R8 + resource shrinking with targeted keep rules — **implemented** (`WHISPER_R8=1`) | Needs a device pass before it is trusted; keep rules are WebRTC/WebView/InCallManager/Google-Sign-In aware |
-| *(not measured)* | `expo-dev-client` excluded from release builds — **implemented** (`WHISPER_NO_DEV_CLIENT=1`) | None for users; the development profile keeps the dev client |
+| *(not measured)* | `expo-dev-client` ships as no-op stubs in release builds — automatic since SDK 57, no flag needed | None for users; the development profile keeps the full dev client |
 | ~2 MB **cost** | `expo.useLegacyPackaging=false` on the Play build — **implemented** | It is the price of 16 KB page support on the store build |
 | ~0.4 MB | Bundle a subset of the sticker set | Fewer reactions available |
 | ~0.2 MB | Compress `assets/splash.png` (2760²) | Native splash re-check |
