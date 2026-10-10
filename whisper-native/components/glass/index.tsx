@@ -6,5 +6,6 @@
  * GlassIconButton, GlassDivider, GlassSkeleton
  */
 export { GlassCard, GlassRow, GlassHeader, GlassPanel, GlassDivider, GlassSkeleton } from "@/components/GlassCard";
+export { FrostPanel, frostFill, type FrostPanelVariant, type FrostPanelProps } from "./FrostPanel";
 export { GlassSurface, GlassContainer, GlassPill, type GlassMaterial, type GlassLevel, type GlassSurfaceProps, type GlassPillProps } from "./GlassSurface";
 export { Background, SplashBackground, FadeIn, Surface } from "@/components/Background";

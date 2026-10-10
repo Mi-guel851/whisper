@@ -1,6 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { LinearGradient } from "expo-linear-gradient";
+import { FrostPanel } from "@/components/glass/FrostPanel";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -84,8 +85,8 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
   }, [link, showToast]);
 
   return (
-    <View style={styles.card}>
-      {/* The edge light: a hairline ramp around one opaque surface. */}
+    <FrostPanel variant="prominent" style={styles.card}>
+      {/* The edge light: a hairline ramp around one frosted surface. */}
       <LinearGradient
         colors={GRADIENT_COLORS}
         start={{ x: 0, y: 0 }}
@@ -132,7 +133,7 @@ export function WhisperLinkCard({ username: usernameProp }: { username?: string 
         </View>
       </View>
       {prompt}
-    </View>
+    </FrostPanel>
   );
 }
 
@@ -143,7 +144,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.28)" : "rgba(109, 63, 224, 0.18)",
-      backgroundColor: COLORS.card,
+      backgroundColor: GLASS.card.bg,
     },
     /* A 1px gradient frame: the outer card keeps its own opaque fill, this sits
        on top of the border box only. */
@@ -171,7 +172,7 @@ const makeStyles = () =>
       borderRadius: 14,
       borderWidth: 1,
       borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
+      backgroundColor: GLASS.buttonSecondary.bg,
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",
