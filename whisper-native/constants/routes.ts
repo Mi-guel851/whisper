@@ -15,6 +15,7 @@ export const ROUTES = {
   PREMIUM: '/premium',
   SETTINGS: '/settings',
   APPEARANCE: '/appearance',
+  NOTIFICATION_SOUNDS: '/notification-sounds',
   ANALYTICS: '/analytics',
   VERIFICATION: '/settings',
   PRIVACY: '/privacy',

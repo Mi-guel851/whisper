@@ -88,7 +88,9 @@
           "androidMode": "default",
           "androidCollapsedTitle": "Whisper",
           "sounds": [
-            "./assets/sounds/whisper_chime.wav"
+            "./assets/sounds/whisper_chime.wav",
+            "./assets/sounds/ring_burst.wav",
+            "./assets/sounds/send_snap.wav"
           ]
         }
       ],
