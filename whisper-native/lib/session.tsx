@@ -1,9 +1,10 @@
 import type { Session, User } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import { registerForPushNotifications } from "./push";
+import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
+import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
 import { activityKey, isInactive } from "./sessionActivity";
 
@@ -177,6 +178,30 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId]);
 
+  /* The device's side of the account, for every way it can change — including
+     the auth layer ending a session without `signOut` being called. Signing in
+     opens the presentation gate and the queue for this account; a token rotation
+     is registered for it; leaving the account releases whatever it left behind. */
+  const previousUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = previousUserRef.current;
+    previousUserRef.current = userId;
+    /* Released before entered: the device session queues transitions in order,
+       so an account switch never leaves the previous account's gate open. */
+    if (previous && previous !== userId) {
+      void releaseDeviceSession(previous, { revokeToken: false }).catch((error) => {
+        console.warn("[session] device not released:", error);
+      });
+    }
+    if (userId) {
+      void enterDeviceSession(userId).catch((error) => {
+        console.warn("[session] device session not entered:", error);
+      });
+      return watchPushTokenRefresh(userId);
+    }
+    return undefined;
+  }, [userId]);
+
   useEffect(() => {
     if (!userId) {
       setPushedFor(null);
@@ -193,6 +218,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [pushedFor, userId]);
 
   const signOut = useCallback(async () => {
+    /* The device lets go of the account before the session is cleared: the
+       token revocation below needs the session, and nothing may be shown for
+       this account once it has started to leave. */
+    if (userId) {
+      try {
+        await releaseDeviceSession(userId, { revokeToken: true });
+      } catch (error) {
+        console.warn("[session] could not release this device:", error);
+      }
+    }
     /* Local scope: the refresh token on the server is harmless once the device
        has forgotten it, and a failed network call must not trap somebody in an
        account they asked to leave. */
@@ -214,7 +249,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const refreshPush = useCallback(async () => {
     if (!userId) return;
-    await registerForPushNotifications(userId);
+    await registerForPushNotifications(userId, { prompt: true });
   }, [userId]);
 
   const refreshSession = useCallback(async () => {

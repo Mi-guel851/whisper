@@ -34,10 +34,13 @@ test("message notification exposes actionable reply, read, and mute controls", (
   assert.match(push, /MESSAGE_CATEGORY_ID = "whisper-message"/);
   for (const action of ["reply", "read", "mute"]) assert.match(push, new RegExp(`whisper-message-${action}`));
   assert.match(push, /textInput: \{ submitButtonTitle: "Send"/);
-  assert.match(root, /handleMessageNotificationAction\(/);
+  /* Every button goes through the one router, and a reply is queued in the
+     outbox (the send path that survives being offline), never a bare insert. */
+  assert.match(root, /routeNotificationAction\(/);
   assert.match(actions, /\.from\("conversations"\)/);
   assert.match(actions, /\.from\("muted_conversations"\)/);
-  assert.match(actions, /sendMessage\(/);
+  assert.match(actions, /enqueue\(\{ id, conversationId/);
+  assert.doesNotMatch(actions, /sendMessage\(/);
 });
 
 test("incoming call buttons retain their intent across a cold launch", () => {

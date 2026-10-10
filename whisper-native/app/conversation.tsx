@@ -2,6 +2,8 @@ import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
+import { enterConversation } from "@/lib/activeConversation";
+import { dismissDeviceNotification } from "@/lib/push";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
@@ -896,7 +898,17 @@ export default function ConversationScreen() {
     if (unread.length > 0) void markRead(unread);
     void stampConversationRead(conversationId, userId, conversation);
     void refreshBadges(userId);
+    /* Reading the thread settles its alerts on this device. Server read state is
+       what the thread just wrote; the device only removes what it was showing. */
+    if (conversationId) void dismissDeviceNotification(conversationId);
   }, [conversation, conversationId, messages, userId]);
+
+  /* While this thread is on screen, a message for it is not announced by a
+     banner over the bubble that is already visible. See lib/push.ts. */
+  useEffect(() => {
+    if (!conversationId) return;
+    return enterConversation(conversationId);
+  }, [conversationId]);
 
   useEffect(() => {
     if (loading) return;

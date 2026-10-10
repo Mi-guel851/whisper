@@ -1,9 +1,13 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
+import { activeConversationId } from "./activeConversation";
 import { MISSING_FUNCTION_CODES } from "./coins";
+import { getMessagePreviewMode } from "./notificationPolicy";
+import type { PreviewMode } from "./notificationPolicyCore";
 import { authRequest, supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
 import type { MessageNotificationAction } from "./messageNotificationActions";
@@ -34,15 +38,27 @@ import type { MessageNotificationAction } from "./messageNotificationActions";
  * below is the tap handler, and it is also the cold-start path.
  */
 
-/** Foreground presentation: show the banner rather than swallowing the push. */
+/**
+ * Foreground presentation.
+ *
+ * A message for the chat already on screen is not announced again: its bubble is
+ * visible, and a banner over the same conversation is noise. Everything else is
+ * shown as before. Background presentation is native (see
+ * plugins/withWhisperNotifications.js) and never reaches this handler.
+ */
 try {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-    }),
+    handleNotification: async (notification) => {
+      const data = (notification.request.content.data ?? {}) as Record<string, unknown>;
+      const conversationId = typeof data.conversationId === "string" ? data.conversationId : null;
+      const openChat = data.type === "message" && conversationId !== null && conversationId === activeConversationId();
+      return {
+        shouldShowBanner: !openChat,
+        shouldShowList: !openChat,
+        shouldPlaySound: !openChat,
+        shouldSetBadge: true,
+      };
+    },
   });
 } catch (error) {
   console.warn("Notifications not available in Expo Go:", error);
@@ -55,7 +71,8 @@ try {
  * able to answer from the shade without unlocking, and the person calling has
  * five seconds of ringing to lose. A message is the second: WhatsApp-style
  * Reply / Mark as read / Mute is what makes an inbox notification actionable
- * without opening the app.
+ * without opening the app. A friend request is the third: Accept / Decline is the
+ * whole job of the notification, so it should not need the app either.
  *
  * THE BINDING IS `data.categoryId`. Android's builder reads the category from
  * the *content*, and for a remote push that content is built from the FCM data
@@ -66,7 +83,10 @@ try {
  * `categoryIdentifier` renders with no buttons at all — which is exactly the
  * bug these constants were reconciled for, so keep them equal to
  * `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in
- * `supabase/functions/_shared/pushPayload.ts`.
+ * `supabase/functions/_shared/pushPayload.ts`. The friend-request category has
+ * no server stamp yet; the native policy attaches it from the push's type (see
+ * `fallbackCategoryId` in the Kotlin policy), and that is listed as a backend
+ * capability in the native notification report.
  *
  * Registration happens once, at module load, before any push can be handled;
  * the identifiers are stable across releases so a category registered by an
@@ -76,8 +96,10 @@ export const CALL_CATEGORY_ID = "whisper-call";
 
 export const MESSAGE_CATEGORY_ID = "whisper-message";
 
+export const FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request";
+
 /** Both ids, for the guard that keeps the server's contract in step. */
-export const NOTIFICATION_CATEGORY_IDS = [MESSAGE_CATEGORY_ID, CALL_CATEGORY_ID] as const;
+export const NOTIFICATION_CATEGORY_IDS = [MESSAGE_CATEGORY_ID, CALL_CATEGORY_ID, FRIEND_REQUEST_CATEGORY_ID] as const;
 export const MESSAGE_ACTIONS = {
   reply: "whisper-message-reply",
   read: "whisper-message-read",
@@ -101,6 +123,30 @@ export function messageActionFromResponse(response: Notifications.NotificationRe
   if (response.actionIdentifier === MESSAGE_ACTIONS.mute) return "mute";
   return null;
 }
+
+export const FRIEND_ACTIONS = {
+  accept: "whisper-friend-request-accept",
+  decline: "whisper-friend-request-decline",
+} as const;
+
+/* The friend actions open the app: the request is resolved in JavaScript, where
+   the session and the backend checks are. */
+void Notifications.setNotificationCategoryAsync(FRIEND_REQUEST_CATEGORY_ID, [
+  { identifier: FRIEND_ACTIONS.accept, buttonTitle: "Accept", options: { opensAppToForeground: true } },
+  {
+    identifier: FRIEND_ACTIONS.decline,
+    buttonTitle: "Decline",
+    options: { opensAppToForeground: true, isDestructive: true },
+  },
+]).catch((error) => console.warn("[push] friend request category unavailable:", error));
+
+export function friendActionFromResponse(response: Notifications.NotificationResponse): FriendAction | null {
+  if (response.actionIdentifier === FRIEND_ACTIONS.accept) return "accept";
+  if (response.actionIdentifier === FRIEND_ACTIONS.decline) return "decline";
+  return null;
+}
+
+export type FriendAction = "accept" | "decline";
 
 export type CallAction = "accept" | "decline";
 
@@ -142,28 +188,90 @@ export type PushRouteHint = {
 };
 
 /**
+ * Channels. The IDs are the contract with the server (`CHANNELS` in
+ * `supabase/functions/_shared/pushPayload.ts`) and with every installed copy of
+ * the app, so they never change. Android fixes a channel's sound and importance
+ * at creation and lets the user override both, so these values are a starting
+ * point, not a promise; the Settings screen says so.
+ */
+const NOTIFICATION_CHANNELS = [
+  {
+    id: "messages_chime_v1",
+    name: "Messages",
+    importance: Notifications.AndroidImportance.HIGH,
+    description: "Direct messages. What the notification shows follows your message preview setting.",
+  },
+  {
+    id: "calls_chime_v1",
+    name: "Calls",
+    importance: Notifications.AndroidImportance.MAX,
+    description: "Incoming and missed calls. A call can ring when Whisper is closed.",
+  },
+  {
+    id: "friend_requests_chime_v1",
+    name: "Friend requests",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    description: "New friend requests and friend requests you have had accepted.",
+  },
+  {
+    id: "whispers_chime_v1",
+    name: "Whispers",
+    importance: Notifications.AndroidImportance.HIGH,
+    description: "Anonymous whispers sent to you.",
+  },
+  {
+    id: "feed_chime_v1",
+    name: "Feed activity",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    description: "Replies, reactions and reposts on your posts and whispers.",
+  },
+  {
+    id: "coins_chime_v1",
+    name: "Coin activity",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    description: "Coins received, transferred or refunded.",
+  },
+  {
+    id: "general_chime_v1",
+    name: "General",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    description: "Announcements and other updates from Whisper.",
+  },
+] as const;
+
+const PERMISSION_ASKED_KEY = "whisper:push-permission-asked";
+
+/**
  * Registers this device for push, if the user has not turned pushes off.
  *
  * Returns the token that was sent to the server, or null when nothing was
  * registered — permission denied, a simulator, or the profile switch off. All
  * three are normal, so a null is not logged as an error.
+ *
+ * The system permission prompt is shown automatically once per install. After
+ * that, it is shown again only when the user asks for pushes themselves (the
+ * Settings switch, or Resync) — an automatic re-prompt on every launch is what
+ * users learn to dismiss without reading.
  */
-export async function registerForPushNotifications(userId: string): Promise<string | null> {
+export async function registerForPushNotifications(
+  userId: string,
+  options: { prompt?: boolean } = {}
+): Promise<string | null> {
   try {
     if (!Device.isDevice) {
-    /* A simulator cannot receive an FCM/APNs token. Silent, because this is
-       what every developer sees on their first run. */
+      /* A simulator cannot receive an FCM/APNs token. Silent, because this is
+         what every developer sees on their first run. */
       return null;
     }
 
-  /* The user's own switch wins. NULL means on (`is distinct from false` in the
-     triggers), and a profile row that has not loaded yet must not be read as
-     "off". */
+    /* The user's own switch wins. NULL means on (`is distinct from false` in the
+       triggers), and a profile row that has not loaded yet must not be read as
+       "off". */
     const { data: profile } = await supabase
-    .from("profiles")
-    .select("push_notifications")
-    .eq("id", userId)
-    .maybeSingle();
+      .from("profiles")
+      .select("push_notifications")
+      .eq("id", userId)
+      .maybeSingle();
 
     if ((profile as { push_notifications?: boolean | null } | null)?.push_notifications === false) {
       return null;
@@ -175,25 +283,17 @@ export async function registerForPushNotifications(userId: string): Promise<stri
          server-side channel alive here rather than only creating `default`.
          Channel ids intentionally mirror the web/API and edge-function senders:
          a user can then mute feeds without muting calls or messages. */
-      const channels = [
-        { id: "general_chime_v1", name: "General", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "whispers_chime_v1", name: "Whispers", importance: Notifications.AndroidImportance.HIGH },
-        { id: "messages_chime_v1", name: "Messages", importance: Notifications.AndroidImportance.HIGH },
-        { id: "friend_requests_chime_v1", name: "Friend requests", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "feed_chime_v1", name: "Feed activity", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "coins_chime_v1", name: "Coin activity", importance: Notifications.AndroidImportance.DEFAULT },
-        { id: "calls_chime_v1", name: "Calls", importance: Notifications.AndroidImportance.MAX },
-      ] as const;
-
       await Promise.all(
-        channels.map(({ id, name, importance }) =>
+        NOTIFICATION_CHANNELS.map(({ id, name, importance, description }) =>
           Notifications.setNotificationChannelAsync(id, {
             name,
+            description,
             importance,
             vibrationPattern: [0, 250, 250, 250],
             sound: "whisper_chime.wav",
             lightColor: COLORS.cyan,
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+            showBadge: true,
           })
         )
       );
@@ -203,15 +303,28 @@ export async function registerForPushNotifications(userId: string): Promise<stri
     let status = existing.status;
 
     if (status !== "granted") {
-      const requested = await Notifications.requestPermissionsAsync();
-      status = requested.status;
+      let asked = false;
+      try {
+        asked = (await AsyncStorage.getItem(PERMISSION_ASKED_KEY)) === "1";
+      } catch {
+        asked = false;
+      }
+      if (options.prompt || !asked) {
+        try {
+          await AsyncStorage.setItem(PERMISSION_ASKED_KEY, "1");
+        } catch {
+          /* Worst case the prompt is shown once more on the next launch. */
+        }
+        const requested = await Notifications.requestPermissionsAsync();
+        status = requested.status;
+      }
     }
 
     if (status !== "granted") return null;
 
-  /* `getDevicePushTokenAsync` returns the raw FCM/APNs token the server's
-     senders expect. `getExpoPushTokenAsync` would return an Expo relay token,
-     which the Edge Functions cannot use — they post straight to FCM. */
+    /* `getDevicePushTokenAsync` returns the raw FCM/APNs token the server's
+       senders expect. `getExpoPushTokenAsync` would return an Expo relay token,
+       which the Edge Functions cannot use — they post straight to FCM. */
     const token = await Notifications.getDevicePushTokenAsync();
     const value = token.data;
 
@@ -225,14 +338,42 @@ export async function registerForPushNotifications(userId: string): Promise<stri
   }
 }
 
+const PUSH_TOKEN_KEY = "whisper:push-token";
+
+/** The last token this device registered, so sign-out can revoke exactly it. */
+export async function readStoredPushToken(): Promise<string | null> {
+  try {
+    return (await AsyncStorage.getItem(PUSH_TOKEN_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearStoredPushToken(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  } catch {
+    /* Nothing to clear is the same as cleared. */
+  }
+}
+
 /** Stores the token, preferring the definer RPC over a direct upsert. */
 export async function saveDeviceToken(fcmToken: string, platform: "ios" | "android"): Promise<void> {
+  try {
+    await AsyncStorage.setItem(PUSH_TOKEN_KEY, fcmToken);
+  } catch {
+    /* Revocation falls back to the next registration; not worth failing for. */
+  }
+
   const v2 = await supabase.rpc("register_device_token_v2", {
     p_fcm_token: fcmToken,
     p_platform: platform,
     p_client_kind: "expo",
   });
-  if (!v2.error) return;
+  if (!v2.error) {
+    await syncDeviceMessagePreview();
+    return;
+  }
   if (!MISSING_FUNCTION_CODES.has(v2.error.code ?? "")) {
     console.warn("[push] token registration failed:", v2.error.message);
     return;
@@ -244,7 +385,10 @@ export async function saveDeviceToken(fcmToken: string, platform: "ios" | "andro
     p_fcm_token: fcmToken,
     p_platform: platform,
   });
-  if (!legacy.error) return;
+  if (!legacy.error) {
+    await syncDeviceMessagePreview();
+    return;
+  }
   if (!MISSING_FUNCTION_CODES.has(legacy.error.code ?? "")) {
     console.warn("[push] legacy token registration failed:", legacy.error.message);
     return;
@@ -268,10 +412,69 @@ export async function saveDeviceToken(fcmToken: string, platform: "ios" | "andro
 
   if (upsertError) {
     console.warn("[push] token registration failed on all paths:", upsertError.message);
+    return;
+  }
+  await syncDeviceMessagePreview();
+}
+
+/**
+ * Tells the server how THIS device's chat messages may be described in a push.
+ *
+ * The server builds each push from the mode stored on this device's token row,
+ * so the setting has to reach it. It is written through an RPC that only
+ * changes the row for the signed-in account's own token. Other devices on the
+ * same account are not affected.
+ *
+ * Called after every successful registration, so a token that changed hands
+ * or was refreshed picks up the stored choice again. Until the first success,
+ * the server keeps its safe default, "sender".
+ */
+export async function syncDeviceMessagePreview(mode?: PreviewMode): Promise<boolean> {
+  try {
+    const token = await readStoredPushToken();
+    if (!token) return false;
+    const preview = mode ?? (await getMessagePreviewMode());
+    const { data, error } = await supabase.rpc("set_device_message_preview", {
+      p_fcm_token: token,
+      p_mode: preview,
+    });
+    if (error) {
+      console.warn("[push] message preview not synced:", error.message);
+      return false;
+    }
+    // false: this token is not owned by the signed-in account, so nothing changed.
+    return data === true;
+  } catch (error) {
+    console.warn("[push] message preview not synced:", error);
+    return false;
   }
 }
 
-/** The payload a push carries, as the notification data blob. */
+/**
+ * Keeps the server's copy of this device's token current.
+ *
+ * FCM rotates tokens without asking. Without this listener a rotated token stays
+ * unregistered until the next cold start, and every push in between is lost.
+ * The RPC assigns the new token to the signed-in user, so the listener can only
+ * ever re-register this device for the account that is signed in.
+ */
+export function watchPushTokenRefresh(userId: string): () => void {
+  if (!userId) return () => {};
+  try {
+    const subscription = Notifications.addPushTokenListener((token) => {
+      if (token.type !== "android" && token.type !== "ios") return;
+      if (typeof token.data !== "string" || !token.data) return;
+      void saveDeviceToken(token.data, token.type).catch((error) =>
+        console.warn("[push] refreshed token could not be registered:", error)
+      );
+    });
+    return () => subscription.remove();
+  } catch (error) {
+    console.warn("[push] token refresh is unavailable:", error);
+    return () => {};
+  }
+}
+
 /** Which button, if any, the user pressed on a call notification. */
 export function callActionFromResponse(response: Notifications.NotificationResponse): CallAction | null {
   const action = response.actionIdentifier;
@@ -322,6 +525,23 @@ export function routeHintFromNotification(notification: Notifications.Notificati
 }
 
 /**
+ * Removes this device's presentation of one notification, by its identifier.
+ *
+ * The identifier is the tag the push was posted under: the conversation id for a
+ * direct message, the notification id for a friend request. Dismissing is the
+ * device's own business. It never changes server read state, because Android
+ * removes a notification for many reasons that are not "the user read it".
+ */
+export async function dismissDeviceNotification(identifier: string): Promise<void> {
+  if (!identifier || identifier.length > 200) return;
+  try {
+    await Notifications.dismissNotificationAsync(identifier);
+  } catch {
+    /* Already gone, or not a platform that keeps a tray. */
+  }
+}
+
+/**
  * The tap handler, wired once at the root.
  *
  * Returns an unsubscribe function. `getLastNotificationResponseAsync` covers the
@@ -332,16 +552,34 @@ export function routeHintFromNotification(notification: Notifications.Notificati
 const handledResponses = new Set<string>();
 
 export function handleNotificationResponse(
-  handler: (hint: PushRouteHint, action: CallAction | null, messageAction: MessageNotificationAction | null, userText?: string) => void
+  handler: (
+    hint: PushRouteHint,
+    action: CallAction | null,
+    messageAction: MessageNotificationAction | null,
+    userText?: string,
+    friendAction?: FriendAction | null
+  ) => void
 ): () => void {
   const deliver = (response: Notifications.NotificationResponse) => {
-    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
-        !callActionFromResponse(response) && !messageActionFromResponse(response)) return;
+    if (
+      response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
+      !callActionFromResponse(response) &&
+      !messageActionFromResponse(response) &&
+      !friendActionFromResponse(response)
+    ) {
+      return;
+    }
     const key = `${response.notification.request.identifier}:${response.actionIdentifier}:${response.userText ?? ""}`;
     if (handledResponses.has(key)) return;
     handledResponses.add(key);
     if (handledResponses.size > 200) handledResponses.clear();
-    handler(routeHintFromNotification(response.notification), callActionFromResponse(response), messageActionFromResponse(response), response.userText);
+    handler(
+      routeHintFromNotification(response.notification),
+      callActionFromResponse(response),
+      messageActionFromResponse(response),
+      response.userText,
+      friendActionFromResponse(response)
+    );
     void Notifications.clearLastNotificationResponseAsync().catch(() => {});
   };
   try {

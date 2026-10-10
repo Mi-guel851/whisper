@@ -7,6 +7,7 @@ import {
   isAndroid,
   MESSAGE_CATEGORY_ID,
 } from "../_shared/pushPayload.ts";
+import { messageAlertFor, previewModesByToken } from "../_shared/messagePreview.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -169,6 +170,11 @@ Deno.serve(async (req) => {
       ? "🎙️ Sent you a voice note"
       : (message.content || "New message").slice(0, 120);
 
+    /* Each device decides what its push may say: the text only when that
+       device's own setting is Full. Missing or stale values use the generic
+       payload (see _shared/messagePreview). */
+    const previewModes = await previewModesByToken(supabase, String(receiverId));
+
     const { data: senderProfile } = await supabase.from("profiles")
       .select("anon_name").eq("id", senderId).maybeSingle();
     /* The stored handle wins; the generated one is what the app falls back to
@@ -180,8 +186,13 @@ Deno.serve(async (req) => {
     const senderAvatar = senderId ? generatedAvatarUrl(String(senderId)) : "";
     // 5. Send FCM push to all devices
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string; platform?: string | null }) =>
-        fetch(
+      tokens.map((t: { fcm_token: string; platform?: string | null }) => {
+        const alert = messageAlertFor(previewModes.get(t.fcm_token), {
+          senderName,
+          messageText: body,
+          senderAvatar: senderAvatar || null,
+        });
+        return fetch(
           `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
           {
             method: "POST",
@@ -204,9 +215,9 @@ Deno.serve(async (req) => {
                   ? {
                       data: androidPushData({
                         route: "message",
-                        title: senderName,
-                        body,
-                        image: senderAvatar,
+                        title: alert.title,
+                        body: alert.body,
+                        image: alert.image,
                         tag: String(conversationId ?? ""),
                         extra: {
                           conversationId: String(conversationId ?? ""),
@@ -219,12 +230,12 @@ Deno.serve(async (req) => {
                       }),
                     }
                   : {
-                      notification: { title: senderName, body },
+                      notification: { title: alert.title, body: alert.body },
                       data: androidPushData({
                         route: "message",
-                        title: senderName,
-                        body,
-                        image: senderAvatar,
+                        title: alert.title,
+                        body: alert.body,
+                        image: alert.image,
                         tag: String(conversationId ?? ""),
                         extra: {
                           conversationId: String(conversationId ?? ""),
@@ -237,7 +248,7 @@ Deno.serve(async (req) => {
                   headers: { "apns-priority": "10" },
                   payload: {
                     aps: {
-                      alert: { title: senderName, body },
+                      alert: { title: alert.title, body: alert.body },
                       sound: "whisper_chime.wav",
                       category: MESSAGE_CATEGORY_ID,
                     },
@@ -246,8 +257,8 @@ Deno.serve(async (req) => {
               },
             }),
           }
-        )
-      )
+        );
+      })
     );
 
     const failures: string[] = [];
