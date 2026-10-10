@@ -34,7 +34,7 @@ export const HIDDEN_TITLE = "Whisper";
 export const PREVIEW_COPY: Record<PreviewMode, { label: string; detail: string }> = {
   full: {
     label: "Full preview",
-    detail: "Shows who wrote and the message itself. Anyone who can see the screen can read it.",
+    detail: "Currently behaves like Sender only. Message text is not sent in notifications, so Full preview cannot show it yet.",
   },
   sender: {
     label: "Sender only",

@@ -4,6 +4,8 @@ import {
   androidPushData,
   generatedAvatarUrl,
   isAndroid,
+  parseSoundPrefs,
+  soundForRoute,
 } from "../_shared/pushPayload.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
@@ -105,6 +107,7 @@ function unauthorized() {
   });
 }
 
+
 Deno.serve(async (req) => {
   try {
     if (!(await requireServiceRole(req))) return unauthorized();
@@ -151,10 +154,20 @@ Deno.serve(async (req) => {
     }
 
     // Get tokens
-    const { data: tokens } = await supabase
+    let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform")
+      .select("fcm_token, platform, notification_sounds")
       .eq("user_id", receiverId);
+    if (tokenError) {
+      /* A database without the notification_sounds column must not stop pushes:
+         retry on the columns that have always existed. Every device then uses
+         its default channel. */
+      console.warn("[push] sound choices unavailable; using the default channel");
+      ({ data: tokens } = await supabase
+        .from("device_tokens")
+        .select("fcm_token, platform")
+        .eq("user_id", receiverId));
+    }
 
     if (!tokens || tokens.length === 0) {
       return new Response(JSON.stringify({ skipped: "no device tokens" }), { status: 200 });
@@ -163,7 +176,7 @@ Deno.serve(async (req) => {
     const accessToken = await getAccessToken();
 
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string; platform?: string | null }) =>
+      tokens.map((t: { fcm_token: string; platform?: string | null; notification_sounds?: unknown }) =>
         fetch(
           `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
           {
@@ -181,6 +194,7 @@ Deno.serve(async (req) => {
                 ...(isAndroid(t.platform) ? {} : { notification: { title, body } }),
                 data: androidPushData({
                   route: "friend_request",
+                  sound: soundForRoute("friend_request", parseSoundPrefs(t.notification_sounds)),
                   title,
                   body,
                   image: actorId ? generatedAvatarUrl(actorId) : null,

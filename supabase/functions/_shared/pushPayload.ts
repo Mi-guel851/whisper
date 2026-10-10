@@ -103,6 +103,72 @@ export const CHANNELS: Record<string, string> = {
   call: "calls_chime_v1",
 };
 
+/**
+ * Notification sounds (migration 202610110001). Keep these lists in step with
+ * `lib/notificationSoundsCore.ts` in the native app and with the RPC allow-list.
+ *
+ * A device with no stored choice keeps its legacy `*_chime_v1` channel, so the
+ * default path is unchanged. A device with a choice gets the `*_<sound>_v2`
+ * channel for that category. The app creates every combination at startup, so
+ * the named channel exists before the push arrives.
+ */
+export const NOTIFICATION_SOUND_KEYS = ["whisper_chime", "ring_burst", "send_snap", "silent"] as const;
+export type NotificationSoundKey = (typeof NOTIFICATION_SOUND_KEYS)[number];
+export const SOUND_CATEGORY_KEYS = ["message", "call", "friend_request", "feed"] as const;
+export type SoundCategoryKey = (typeof SOUND_CATEGORY_KEYS)[number];
+export type SoundPrefs = Partial<Record<SoundCategoryKey, NotificationSoundKey>>;
+
+/** Channel-name stem for each sound category. Must match the app's channel ids. */
+const SOUND_CHANNEL_STEM: Record<string, string> = {
+  message: "messages",
+  call: "calls",
+  friend_request: "friend_requests",
+  feed: "feed",
+};
+
+export function isNotificationSoundKey(value: unknown): value is NotificationSoundKey {
+  return typeof value === "string" && (NOTIFICATION_SOUND_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * Validates a stored `notification_sounds` value. Unknown categories and values
+ * are dropped, never coerced, so a malformed row falls back to the default channel.
+ */
+export function parseSoundPrefs(raw: unknown): SoundPrefs {
+  let source: unknown = raw;
+  if (typeof source === "string") {
+    try {
+      source = JSON.parse(source);
+    } catch {
+      return {};
+    }
+  }
+  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
+  const out: SoundPrefs = {};
+  for (const category of SOUND_CATEGORY_KEYS) {
+    const value = (source as Record<string, unknown>)[category];
+    if (isNotificationSoundKey(value)) out[category] = value;
+  }
+  return out;
+}
+
+/** The stored sound for a route's category, or null when the device has no choice. */
+export function soundForRoute(route: string, prefs: SoundPrefs): NotificationSoundKey | null {
+  const category = SOUND_CATEGORY_KEYS.find((key) => key === route);
+  return category ? (prefs[category] ?? null) : null;
+}
+
+/**
+ * The named channel for a route and a chosen sound, or null when the choice is
+ * missing, unknown, or the route has no sound category. `null` means: keep the
+ * default channel.
+ */
+export function soundChannelFor(route: string, sound: unknown): string | null {
+  const stem = SOUND_CHANNEL_STEM[route];
+  if (!stem || !isNotificationSoundKey(sound)) return null;
+  return `${stem}_${sound}_v2`;
+}
+
 /** Must equal `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in `lib/push.ts`. */
 export const MESSAGE_CATEGORY_ID = "whisper-message";
 export const CALL_CATEGORY_ID = "whisper-call";
@@ -167,6 +233,12 @@ export type AndroidPushInput = {
   actions?: unknown;
   /** Notification id used to collapse/replace a row for the same conversation. */
   tag?: string | null;
+  /**
+   * The device's stored sound for this route's category, from soundForRoute().
+   * Only a known built-in key changes the channel. Anything else is ignored and
+   * the route's default channel is used.
+   */
+  sound?: unknown;
 };
 
 /**
@@ -181,6 +253,7 @@ export function androidPushData({
   extra = {},
   actions,
   tag,
+  sound,
 }: AndroidPushInput): Record<string, string> {
   const category = categoryForRoute(route);
   const data = toStringData({
@@ -192,7 +265,7 @@ export function androidPushData({
     title,
     body,
     message: body,
-    channelId: CHANNELS[route] ?? "general_chime_v1",
+    channelId: soundChannelFor(route, sound) ?? CHANNELS[route] ?? "general_chime_v1",
     vibrate: "true",
     ...(category ? { categoryId: category, categoryIdentifier: category } : {}),
     ...(image ? { image, senderAvatar: image } : {}),
