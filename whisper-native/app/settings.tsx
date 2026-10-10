@@ -14,6 +14,9 @@ import { Toggle } from "@/components/Toggle";
 import { maskAddress, fetchWallet } from "@/lib/coins";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
+import { getMessagePreviewMode, setMessagePreviewMode } from "@/lib/notificationPolicy";
+import { syncDeviceMessagePreview } from "@/lib/push";
+import { DEFAULT_PREVIEW_MODE, PREVIEW_COPY, PREVIEW_MODES, type PreviewMode } from "@/lib/notificationPolicyCore";
 import {
   DEFAULT_PREFS,
   fetchNotificationPrefs,
@@ -42,6 +45,17 @@ export default function Settings() {
   const [balance, setBalance] = useState<number | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
+  const [previewMode, setPreviewMode] = useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getMessagePreviewMode().then((mode) => {
+      if (!cancelled) setPreviewMode(mode);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(null);
 
   const load = useCallback(async () => {
@@ -180,6 +194,49 @@ export default function Settings() {
               onChange={(value) => void flip(row.key, value)}
             />
           ))}
+        </Section>
+
+        <Section title="Message previews" subtitle="What a message notification shows on your lock screen">
+          {PREVIEW_MODES.map((mode) => (
+            <SheetRow
+              key={mode}
+              icon={previewMode === mode ? "checkmark-circle" : "ellipse-outline"}
+              label={PREVIEW_COPY[mode].label}
+              detail={PREVIEW_COPY[mode].detail}
+              showChevron={false}
+              onPress={() => {
+                if (mode === previewMode) return;
+                setPreviewMode(mode);
+                void setMessagePreviewMode(mode)
+                  .then(async () => {
+                    // The server decides what a background push may say, so the
+                    // choice has to reach it. Until it does, the server keeps the
+                    // safe default ("sender"), which never shows message text.
+                    const synced = await syncDeviceMessagePreview(mode);
+                    showToast(
+                      synced
+                        ? `Message previews: ${PREVIEW_COPY[mode].label}`
+                        : "Saved on this phone. It will reach the server the next time the app connects.",
+                      { variant: "subtle" }
+                    );
+                  })
+                  .catch(() => showToast("Couldn't save that setting. Try again.", { variant: "error" }));
+              }}
+            />
+          ))}
+          <Text style={styles.settingDetail}>
+            Android decides how notifications look and whether they show on the lock screen, and a channel's own settings can override this choice. Full preview is the only setting that shows message words on the lock screen.
+          </Text>
+          <SheetRow
+            icon="options-outline"
+            label="Open Android notification settings"
+            detail="Sound, importance and lock-screen behavior for each kind of alert"
+            onPress={() => {
+              void Linking.openSettings().catch(() =>
+                showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
+              );
+            }}
+          />
         </Section>
 
         {Platform.OS === "android" ? (

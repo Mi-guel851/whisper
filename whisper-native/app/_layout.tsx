@@ -37,7 +37,9 @@ import { startNetworkMonitor } from "@/lib/net";
 import { startCacheSweep } from "@/lib/cacheSweep";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { sendMessage } from "@/lib/dms";
-import { handleMessageNotificationAction } from "@/lib/messageNotificationActions";
+import { routeNotificationAction } from "@/lib/notificationActionRouter";
+import { isRouteId } from "@/lib/notificationActionCore";
+import { syncNativeNotificationPolicy } from "@/lib/notificationPolicy";
 import { OverlayLayer } from "@/components/OverlayHost";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
@@ -474,6 +476,10 @@ function RootShell() {
      its own bubble immediately); see `lib/outbox.ts`. */
   useEffect(() => {
     void loadOutbox();
+    /* The native notification path reads the policy from disk while the app is
+       closed; re-write it from storage once per launch so the file is never
+       older than the setting the user last chose. */
+    void syncNativeNotificationPolicy();
     const unregister = registerOutboxSender(async (entry) => {
       const result = await sendMessage({
         conversationId: entry.conversationId,
@@ -535,24 +541,37 @@ function RootShell() {
 
   useEffect(() => {
     if (!userId) return;
-    return handleNotificationResponse((hint, action, messageAction, userText) => {
+    return handleNotificationResponse((hint, action, messageAction, userText, friendAction) => {
+      /* Every button on a message or friend notification is resolved by the
+         action router: it validates the ids, proves ownership under this
+         session, and reports exactly what happened. The screen only shows it. */
       if (messageAction) {
-        if (!hint.conversationId) {
-          showToast("This chat is no longer available.", { variant: "error" });
-          return;
-        }
-        void handleMessageNotificationAction({
+        void routeNotificationAction({
+          kind: "message",
           action: messageAction,
           conversationId: hint.conversationId,
           messageId: hint.messageId,
           notificationId: hint.notificationId,
           text: userText,
           userId,
-        }).then(() => {
-          showToast(messageAction === "reply" ? "Reply sent" : messageAction === "read" ? "Marked as read" : "Chat muted for 8 hours", { variant: "subtle" });
-        }).catch((error) => {
-          showToast(error instanceof Error ? error.message : "Couldn't complete that action.", { variant: "error" });
-          if (messageAction === "reply") router.push({ pathname: "/conversation", params: { conversationId: hint.conversationId } });
+        }).then((outcome) => {
+          showToast(outcome.message, { variant: outcome.status === "failed" ? "error" : "subtle" });
+          /* A reply that did not go out is not thrown away: the thread opens so
+             the user can write it again where the conversation is. */
+          if (outcome.status === "failed" && messageAction === "reply" && hint.conversationId) {
+            router.push({ pathname: "/conversation", params: { conversationId: hint.conversationId } });
+          }
+        });
+        return;
+      }
+      if (friendAction) {
+        void routeNotificationAction({
+          kind: "friend",
+          action: friendAction,
+          notificationId: hint.notificationId,
+          userId,
+        }).then((outcome) => {
+          showToast(outcome.message, { variant: outcome.status === "failed" ? "error" : "subtle" });
         });
         return;
       }
@@ -576,12 +595,18 @@ function RootShell() {
         return;
       }
       const navigate = () => {
+        /* Ids from a payload are validated before they become a route parameter.
+           A malformed id opens nothing rather than a screen for the wrong thing. */
         if (hint.conversationId) {
-          router.push({ pathname: "/conversation", params: { conversationId: hint.conversationId } });
+          if (isRouteId(hint.conversationId)) {
+            router.push({ pathname: "/conversation", params: { conversationId: hint.conversationId } });
+          }
           return;
         }
         if (hint.postId) {
-          router.push({ pathname: "/whisper-detail", params: { postId: hint.postId } });
+          if (isRouteId(hint.postId)) {
+            router.push({ pathname: "/whisper-detail", params: { postId: hint.postId } });
+          }
           return;
         }
 

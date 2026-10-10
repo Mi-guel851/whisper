@@ -8,6 +8,7 @@ import {
   generatedAvatarUrl,
   isAndroid,
 } from "../_shared/pushPayload.ts";
+import { messageAlertFor, previewModesByToken } from "../_shared/messagePreview.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -344,24 +345,45 @@ Deno.serve(async (req) => {
         ? enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? notification.id
         : enrichedMeta.postId ?? enrichedMeta.call_id ?? notification.id
     );
-    const messageData = androidPushData({
-      route,
-      title: pushTitle,
-      body: pushBody,
-      image: senderAvatar || callerAvatar,
-      tag: pushTag,
-      extra: {
+    /* A message's text is only ever sent to a device whose own setting is Full.
+       Every other device gets the generic title and body. Missing or stale
+       values use the generic payload (see _shared/messagePreview). Other routes
+       carry no chat text and are unchanged. */
+    const previewModes = route === "message"
+      ? await previewModesByToken(supabase, String(notification.user_id))
+      : new Map<string, string>();
+    const dataFor = (title: string, text: string, image: string | null) => {
+      const extra: Record<string, unknown> = {
         ...enrichedMeta,
         ...(senderId ? { senderId } : {}),
         notificationId: notification.id,
-      },
-      actions,
-    });
+      };
+      /* enrichedMeta carries the sender's face URL. A device whose mode withholds
+         the face must not receive it under another key either. */
+      if (route === "message" && !image) delete extra.sender_avatar;
+      return androidPushData({
+        route,
+        title,
+        body: text,
+        image,
+        tag: pushTag,
+        extra,
+        actions,
+      });
+    };
 
     const results = await Promise.all(
       tokens.map(async (t: { fcm_token: string; platform?: string | null; client_kind?: string | null }) => {
-        const alertTitle = pushTitle;
-        const alertBody = pushBody;
+        const shown = route === "message"
+          ? messageAlertFor(previewModes.get(t.fcm_token), {
+              senderName: pushTitle,
+              messageText: pushBody,
+              senderAvatar: senderAvatar || null,
+            })
+          : { title: pushTitle, body: pushBody, image: senderAvatar || callerAvatar || null };
+        const alertTitle = shown.title;
+        const alertBody = shown.body;
+        const messageData = dataFor(shown.title, shown.body, shown.image);
         const category = categoryForRoute(route);
         const collapse = isCall && enrichedMeta.call_id
           ? `call-${enrichedMeta.call_id}`

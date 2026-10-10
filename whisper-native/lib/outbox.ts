@@ -45,6 +45,9 @@ export type OutboxEntry = {
 const STORAGE_KEY = "whisper-outbox-v1";
 
 let entries: OutboxEntry[] = [];
+/* The account whose queued messages may be sent right now. Null while signed out
+   or before the session is known, so nothing is sent until it is. */
+let outboxAccount: string | null = null;
 let loaded = false;
 let flushing = false;
 const listeners = new Set<() => void>();
@@ -72,6 +75,11 @@ export async function loadOutbox(): Promise<void> {
     }
   } catch {}
   emit();
+}
+
+/** Set on sign-in, cleared on sign-out. Only this account's entries are sent. */
+export function setOutboxAccount(userId: string | null): void {
+  outboxAccount = userId;
 }
 
 export function getOutbox(): OutboxEntry[] {
@@ -162,6 +170,11 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
   try {
     for (const entry of entries) {
       if (!isOnline()) break;
+      /* An entry is sent only by the account that wrote it. It is left queued,
+         not refused: another account's session must never send it, and it must
+         not be dropped as a refusal either, since it belongs to someone who may
+         sign back in. */
+      if (outboxAccount === null || entry.senderId !== outboxAccount) continue;
 
       const result = await send(entry);
       if (result.ok) {

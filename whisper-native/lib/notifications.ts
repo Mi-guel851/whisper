@@ -52,6 +52,22 @@ export async function markNotificationRead(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Marks one alert read on behalf of a notification action.
+ *
+ * Unlike `markNotificationRead`, the owner is part of the filter. The id arrived
+ * from a notification payload, so it is never trusted to be the caller's own row;
+ * the row must belong to the signed-in user or nothing is updated.
+ */
+export async function markOwnedNotificationRead(id: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from("notifications")
+    .update({ is_read: true })
+    .eq("id", id)
+    .eq("user_id", userId);
+  if (error) throw error;
+}
+
 export async function markAllNotificationsRead(userId: string): Promise<void> {
   const { error } = await supabase
     .from("notifications")
