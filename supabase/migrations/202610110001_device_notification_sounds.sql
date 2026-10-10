@@ -147,11 +147,11 @@ begin
   normalized_client_kind := p_client_kind;
 
   insert into public.device_tokens (user_id, fcm_token, platform, client_kind, message_preview)
-  values (caller, trim(p_fcm_token), normalized_platform, normalized_client_kind, 'sender')
+  values (caller, trim(p_fcm_token), normalized_platform, normalized_client_kind, 'full')
   on conflict (fcm_token) do update
     set message_preview = case
           when public.device_tokens.user_id = caller then public.device_tokens.message_preview
-          else 'sender'
+          else 'full'
         end,
         notification_sounds = case
           when public.device_tokens.user_id = caller then public.device_tokens.notification_sounds
@@ -193,12 +193,12 @@ begin
     caller,
     trim(p_fcm_token),
     case when p_platform in ('android', 'ios', 'web') then p_platform else 'android' end,
-    'sender'
+    'full'
   )
   on conflict (fcm_token) do update
     set message_preview = case
           when public.device_tokens.user_id = caller then public.device_tokens.message_preview
-          else 'sender'
+          else 'full'
         end,
         notification_sounds = case
           when public.device_tokens.user_id = caller then public.device_tokens.notification_sounds

@@ -225,7 +225,7 @@ export default function Settings() {
             />
           ))}
           <Text style={styles.settingDetail}>
-            Android decides how notifications look and whether they show on the lock screen, and a channel's own settings can override this choice. Message text is not sent in notifications, so no preview setting shows message words on the lock screen.
+            Android decides how notifications look and whether they show on the lock screen, and a channel's own settings can override this choice. Full preview is the only setting that shows message words on the lock screen.
           </Text>
           <SheetRow
             icon="musical-notes-outline"

@@ -1,12 +1,16 @@
 /**
  * What a message push may say, decided per receiving device.
  *
- * The rule lives here, once, and is shared by every sender that can notify
- * about a chat message (notify-new-direct-message and notify-on-notification).
- * The native app enforces the same modes on the lock screen, but that only
- * protects what is shown after the device receives the push. It cannot take
- * back text the server already put in the FCM payload, so the words are kept
- * out of the payload here.
+ * The rule lives here, once, and is used by every sender that can notify about a
+ * chat message (notify-new-direct-message and notify-on-notification). Modes:
+ *
+ *   full    sender name and message text. The product default for a device that
+ *           has never chosen. A deliberate, user-visible choice.
+ *   sender  sender name, generic body. Never includes message text.
+ *   hidden  generic title and body, no sender name, no face.
+ *
+ * A device with no stored row, an unreadable row, or an unknown value resolves to
+ * "sender", never "full". A failed lookup cannot widen what is shown.
  *
  * Pure: no imports, no I/O. Safe to unit-test from Node.
  */

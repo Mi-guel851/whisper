@@ -32,6 +32,7 @@ import {
 } from "../../supabase/functions/_shared/messagePreview.ts";
 import {
   DEFAULT_PREVIEW_MODE,
+  SAFE_FALLBACK_PREVIEW_MODE,
   HIDDEN_TITLE as APP_HIDDEN_TITLE,
   PLACEHOLDER_TEXT,
 } from "../lib/notificationPolicyCore.ts";
@@ -72,7 +73,7 @@ test("a missing, null, empty, misspelt or unknown mode is 'sender', never 'full'
 test("the server's generic strings match the app's placeholder and hidden title", () => {
   assert.equal(GENERIC_MESSAGE_BODY, PLACEHOLDER_TEXT);
   assert.equal(SERVER_HIDDEN_TITLE, APP_HIDDEN_TITLE);
-  assert.equal(parsePreviewMode("anything-else"), DEFAULT_PREVIEW_MODE);
+  assert.equal(parsePreviewMode("anything-else"), SAFE_FALLBACK_PREVIEW_MODE);
 });
 
 /* ------------------------------------------------- per-device lookup ----- */

@@ -178,11 +178,15 @@ Deno.serve(async (req) => {
     // 4. Build notification body
     const accessToken = await getAccessToken();
 
-    /* The message text never leaves the database in a push. The FCM payload
-       cannot be recalled once a device has it, so the text is not read here at
-       all. Every device gets the generic line. Its own setting only decides
-       whether the sender's name is shown (see _shared/messagePreview). A photo
-       or voice note is not text, and the same generic line covers it. */
+    /* The text is the candidate body. messageAlertFor decides per device whether
+       it may be sent: Full (the product default) sends it, Sender only and
+       Hidden never do. A photo or voice note is not text and gets its label. */
+    const body = message.image_path
+      ? "📷 Sent you a photo"
+      : message.audio_path
+      ? "🎙️ Sent you a voice note"
+      : (message.content || GENERIC_MESSAGE_BODY).slice(0, 120);
+
     const previewModes = await previewModesByToken(supabase, String(receiverId));
 
     const { data: senderProfile } = await supabase.from("profiles")
@@ -199,7 +203,7 @@ Deno.serve(async (req) => {
       tokens.map((t: { fcm_token: string; platform?: string | null; notification_sounds?: unknown }) => {
         const alert = messageAlertFor(previewModes.get(t.fcm_token), {
           senderName,
-          messageText: GENERIC_MESSAGE_BODY,
+          messageText: body,
           senderAvatar: senderAvatar || null,
         });
         return fetch(

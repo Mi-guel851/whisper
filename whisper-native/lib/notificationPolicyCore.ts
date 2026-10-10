@@ -22,8 +22,17 @@ export const POLICY_VERSION = 1;
 export const PREVIEW_MODES = ["full", "sender", "hidden"] as const;
 export type PreviewMode = (typeof PREVIEW_MODES)[number];
 
-/** Privacy-conscious by default: the sender is shown, the words are not. */
-export const DEFAULT_PREVIEW_MODE: PreviewMode = "sender";
+/**
+ * Product default for a device that has never stored a choice: Full previews
+ * (sender and message text). An explicit choice always wins over this.
+ */
+export const DEFAULT_PREVIEW_MODE: PreviewMode = "full";
+
+/**
+ * What an unknown, malformed or unreadable value resolves to. Never "full":
+ * a value we cannot read must not widen what is shown.
+ */
+export const SAFE_FALLBACK_PREVIEW_MODE: PreviewMode = "sender";
 
 /** Shown in place of message content. Matches PLACEHOLDER_TEXT in the Kotlin policy. */
 export const PLACEHOLDER_TEXT = "New message";
@@ -34,7 +43,7 @@ export const HIDDEN_TITLE = "Whisper";
 export const PREVIEW_COPY: Record<PreviewMode, { label: string; detail: string }> = {
   full: {
     label: "Full preview",
-    detail: "Currently behaves like Sender only. Message text is not sent in notifications, so Full preview cannot show it yet.",
+    detail: "Shows who wrote and the message itself. Anyone who can see the screen can read it.",
   },
   sender: {
     label: "Sender only",
@@ -52,7 +61,7 @@ export function isPreviewMode(value: unknown): value is PreviewMode {
 
 /** Anything that is not a known mode becomes the privacy default, never "full". */
 export function parsePreviewMode(value: unknown): PreviewMode {
-  return isPreviewMode(value) ? value : DEFAULT_PREVIEW_MODE;
+  return isPreviewMode(value) ? value : SAFE_FALLBACK_PREVIEW_MODE;
 }
 
 function clean(value: string | null | undefined): string | null {

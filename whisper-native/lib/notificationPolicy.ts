@@ -4,6 +4,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import {
   DEFAULT_PREVIEW_MODE,
   POLICY_FILE_NAME,
+  SAFE_FALLBACK_PREVIEW_MODE,
   parsePreviewMode,
   policyFileContents,
   type PreviewMode,
@@ -36,10 +37,15 @@ async function load(): Promise<PolicyState> {
       AsyncStorage.getItem(PREVIEW_KEY),
       AsyncStorage.getItem(SIGNED_IN_KEY),
     ]);
-    state = { previewMode: parsePreviewMode(mode), signedIn: signedIn !== "false" };
+    // Never chosen on this device (null) gets the product default; anything
+    // unreadable gets the safe fallback, never Full.
+    state = {
+      previewMode: mode === null ? DEFAULT_PREVIEW_MODE : parsePreviewMode(mode),
+      signedIn: signedIn !== "false",
+    };
   } catch (error) {
     console.warn("[notifications] policy could not be read; using defaults:", error);
-    state = { previewMode: DEFAULT_PREVIEW_MODE, signedIn: true };
+    state = { previewMode: SAFE_FALLBACK_PREVIEW_MODE, signedIn: true };
   }
   return state;
 }
