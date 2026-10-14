@@ -4,6 +4,7 @@ import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 
 import { Avatar } from "@/components/Avatar";
+import { FrostPanel } from "@/components/glass/FrostPanel";
 import { apiBase } from "@/lib/feed";
 import { compactCount, timeAgo } from "@/lib/format";
 import { topicMeta } from "@/lib/feed";
@@ -76,12 +77,16 @@ export function AppHomePostCard({
     void Share.share({ message: url, url, title: "Anonymous whisper" }).catch(() => {});
   };
 
+  /* Glass wraps the card; the Pressable inside carries the press, the padding
+     and the accessibility role. Text sits on the subtle tier, so contrast does
+     not depend on the blur alone (see components/glass/FrostPanel). */
   return (
+    <FrostPanel variant="subtle" style={[styles.glassCard, highlight && styles.highlighted]}>
     <Pressable
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`Open whisper by ${name}`}
-      style={({ pressed }) => [styles.card, highlight && styles.highlighted, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       <View style={styles.head}>
         <Avatar authorId={post.author_id} size={38} ring={false} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />
@@ -161,16 +166,14 @@ export function AppHomePostCard({
         </Pressable>
       </View>
     </Pressable>
+    </FrostPanel>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
+    glassCard: { borderRadius: 16 },
     card: {
-      backgroundColor: COLORS.card,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: 16,
       padding: 14,
     },
     highlighted: { borderColor: "#a855f7" },

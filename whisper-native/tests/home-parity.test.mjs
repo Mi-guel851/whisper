@@ -135,8 +135,8 @@ test("the dashboard's shapes survive the port", () => {
   assert.match(link, /<FrostPanel variant="prominent"/);
   assert.match(link, /styles\.rim/);
   assert.match(link, /borderRadius: 22/);
-  // Preview card: flat over a hairline, 16px.
-  assert.match(post, /backgroundColor: COLORS\.card/);
+  // Preview card: 16px, now a subtle liquid-glass panel (was a flat COLORS.card fill).
+  assert.match(post, /<FrostPanel variant="subtle"/);
   assert.match(post, /borderRadius: 16/);
   // The sort tabs are the web's segmented pill, not four bare labels, and the
   // active tab is the brand ramp itself — `.is-active { background:
