@@ -84,7 +84,6 @@ export function render(rows) {
     "- `/coins`: payments screen with a designed wallet hero. Left unchanged; glass would alter a payment-critical layout without a device check.",
     "- `/create-whisper`: composer. Text entry must stay readable on any glass backdrop. Only non-text controls are candidates.",
     "- `/(tabs)/feed`: post cards are glass (`AppHomePostCard`). Header, sort tabs and chrome are still plain rounded containers.",
-    "- `/appearance`: three plain rounded containers, not yet converted.",
     "- `/_layout`: root layout. Its rounded containers are overlays, not screen content.",
     "- Text fields across all screens: left plain for legibility.",
     "",

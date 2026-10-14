@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 5, n/a 38, covered 15, partial 10.
+Totals: gap 4, n/a 38, covered 16, partial 10.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -35,7 +35,7 @@ Totals: gap 5, n/a 38, covered 15, partial 10.
 | `/activity-log` | covered | 6 | 0 | 1 | 80 |
 | `/analytics` | covered | 8 | 0 | 4 | 360 |
 | `/app` | n/a | 0 | 0 | 0 | 6 |
-| `/appearance` | gap | 0 | 0 | 3 | 83 |
+| `/appearance` | covered | 3 | 0 | 3 | 84 |
 | `/banned` | n/a | 0 | 0 | 2 | 171 |
 | `/blocked-keywords` | n/a | 0 | 0 | 0 | 6 |
 | `/blocklist` | covered | 8 | 0 | 9 | 374 |
@@ -94,7 +94,6 @@ Deferred on purpose. Each needs a device check before it changes.
 - `/coins`: payments screen with a designed wallet hero. Left unchanged; glass would alter a payment-critical layout without a device check.
 - `/create-whisper`: composer. Text entry must stay readable on any glass backdrop. Only non-text controls are candidates.
 - `/(tabs)/feed`: post cards are glass (`AppHomePostCard`). Header, sort tabs and chrome are still plain rounded containers.
-- `/appearance`: three plain rounded containers, not yet converted.
 - `/_layout`: root layout. Its rounded containers are overlays, not screen content.
 - Text fields across all screens: left plain for legibility.
 
