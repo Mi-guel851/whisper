@@ -93,7 +93,7 @@ test("stored recent searches are validated, so corrupt storage yields an empty l
 test("the RPC argument is escaped, and the fallback applies the same filter", () => {
   const feed = read("../lib/feed.ts");
   assert.match(feed, /p_search: search\.length \? escapeLikePattern\(search\) : null/);
-  assert.match(feed, /const rows = filterFallbackRows\(await withAuthorIdentity\(rawRows\), query\);/);
+  assert.match(feed, /const filtered = filterFallbackRows\(await withAuthorIdentity\(rawRows\), query\);/);
 });
 
 test("the feed header search opens the search screen, and the route is registered", () => {
