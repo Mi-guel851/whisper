@@ -18,7 +18,7 @@ Totals: gap 4, n/a 38, covered 16, partial 10.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 829 |
+| `/_layout` | gap | 0 | 0 | 3 | 836 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |

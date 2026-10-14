@@ -34,6 +34,8 @@ import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
 import { startNetworkMonitor } from "@/lib/net";
+import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
+import "@/lib/feedIntents";
 import { startCacheSweep } from "@/lib/cacheSweep";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { sendMessage } from "@/lib/dms";
@@ -462,9 +464,14 @@ function RootShell() {
     markLaunch();
     const stopNetworkMonitor = startNetworkMonitor();
     const stopSupabaseAutoRefresh = startSupabaseAutoRefresh();
+    /* The global intent queue: taps recorded offline are sent on reconnect and
+       foreground, from here, whichever screen the user is on. */
+    void loadIntents();
+    const stopIntentQueue = startIntentQueue();
     return () => {
       stopNetworkMonitor();
       stopSupabaseAutoRefresh();
+      stopIntentQueue();
     };
   }, []);
 
