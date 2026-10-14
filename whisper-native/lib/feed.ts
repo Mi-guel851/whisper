@@ -1,4 +1,5 @@
 import { isMissingSchema } from "./errors";
+import { escapeLikePattern, filterFallbackRows, normalizeSearchQuery } from "./feedSearchCore";
 import { supabase } from "./supabase";
 import type { FeedPost, FeedPostNode } from "./types";
 
@@ -130,11 +131,12 @@ export type FeedPageResponse =
   | { mode: "fallback"; rows: FeedPost[]; threaded: boolean };
 
 function rpcArgs(query: FeedQuery, limit: number, offset: number) {
-  const search = query.search.trim();
+  const search = normalizeSearchQuery(query.search);
   return {
     p_sort: query.sort,
     p_topic: query.topic,
-    p_search: search.length ? search : null,
+    /* Escaped so % and _ match literally. The server's ILIKE uses backslash. */
+    p_search: search.length ? escapeLikePattern(search) : null,
     p_limit: limit,
     p_offset: offset,
   };
@@ -223,7 +225,9 @@ export async function fetchFeedPage(
   }
 
   const { rows: rawRows, threaded } = await fetchWholeWindow();
-  const rows = await withAuthorIdentity(rawRows);
+  /* The fallback ignores the server's ranking, but it must still honour the
+     topic and the search, or a search returns the whole window. */
+  const rows = filterFallbackRows(await withAuthorIdentity(rawRows), query);
   return { mode: "fallback", rows, threaded };
 }
 

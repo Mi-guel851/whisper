@@ -1,0 +1,406 @@
+import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { router } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { useSignInGate } from "@/components/SignInPrompt";
+import { FrostPanel } from "@/components/glass/FrostPanel";
+import { AppHomePostCard } from "@/components/home/AppHomePostCard";
+import { Screen } from "@/components/Screen";
+import { BackButton } from "@/components/ui/BackButton";
+import { Shimmer } from "@/components/ui/Shimmer";
+import { ROUTES } from "@/constants/routes";
+import { FEED_TOPICS, fetchFeedPage, type FeedQuery } from "@/lib/feed";
+import {
+  SEARCH_MAX_CHARS,
+  normalizeSearchQuery,
+  parseRecentSearches,
+  pushRecentSearch,
+  removeRecentSearch,
+} from "@/lib/feedSearchCore";
+import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { useSession } from "@/lib/session";
+import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import type { FeedPost } from "@/lib/types";
+
+const PAGE = 20;
+const DEBOUNCE_MS = 350;
+const RECENT_KEY = "whisper:feed-search-recent:v1";
+
+/** Top = the server's trending ranking over matches. Latest = newest first. */
+const SORTS = [
+  { key: "trending", label: "Top" },
+  { key: "new", label: "Latest" },
+] as const;
+type SearchSort = (typeof SORTS)[number]["key"];
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+}
+
+type Status = "idle" | "loading" | "ready" | "error";
+
+export default function FeedSearchScreen() {
+  const insets = useSafeAreaInsets();
+  const styles = useStyles(makeStyles);
+  const { userId, session } = useSession();
+  const { gate } = useSignInGate();
+  const engagement = useFeedEngagement(userId);
+
+  const [input, setInput] = useState("");
+  const [sort, setSort] = useState<SearchSort>("trending");
+  const [topic, setTopic] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [results, setResults] = useState<FeedPost[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const query = useDebounced(normalizeSearchQuery(input), DEBOUNCE_MS);
+  const active = query.length > 0 || topic !== null;
+
+  /* Every request gets a number. Only the newest may write results, so a slow
+     older response cannot overwrite what the user is looking at now. */
+  const seq = useRef(0);
+  const fetched = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(RECENT_KEY)
+      .then((raw) => {
+        if (cancelled) return;
+        try {
+          setRecent(parseRecentSearches(raw ? JSON.parse(raw) : []));
+        } catch {
+          setRecent([]);
+        }
+      })
+      .catch(() => {
+        /* Recent searches are a convenience. A failed read leaves the list empty. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistRecent = useCallback((next: string[]) => {
+    setRecent(next);
+    AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {
+      /* Not saved this time; the in-memory list still works for this visit. */
+    });
+  }, []);
+
+  const load = useCallback(
+    async (offset: number) => {
+      const id = ++seq.current;
+      const append = offset > 0;
+      const q: FeedQuery = { sort, topic, search: query };
+      if (append) setLoadingMore(true);
+      else {
+        setStatus("loading");
+        setErrorText(null);
+      }
+      try {
+        const page = await fetchFeedPage(q, offset, PAGE);
+        if (id !== seq.current) return;
+        const rows = page.rows;
+        fetched.current = append ? fetched.current + rows.length : rows.length;
+        setResults((previous) => {
+          if (!append) return rows;
+          const seen = new Set(previous.map((row) => row.id));
+          return [...previous, ...rows.filter((row) => !seen.has(row.id))];
+        });
+        setHasMore(page.mode === "rpc" ? page.hasMore : false);
+        engagement.seed(rows, userId ?? "");
+        setStatus("ready");
+        if (!append && query) persistRecent(pushRecentSearch(recent, query));
+      } catch {
+        if (id !== seq.current) return;
+        if (append) setStatus("ready");
+        else {
+          setStatus("error");
+          setErrorText("Couldn't load whispers. Check your connection and try again.");
+        }
+      } finally {
+        if (id === seq.current) setLoadingMore(false);
+      }
+    },
+    // `engagement` is a fresh object each render; only its stable seed is needed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sort, topic, query, userId, recent, persistRecent, engagement.seed]
+  );
+
+  useEffect(() => {
+    if (!active) {
+      seq.current++;
+      setResults([]);
+      setStatus("idle");
+      setHasMore(false);
+      return;
+    }
+    void load(0);
+    // Runs on the debounced query, sort and topic only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, sort, topic]);
+
+  const openPost = useCallback((post: FeedPost) => {
+    router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
+  }, []);
+
+  const runRecent = useCallback((term: string) => {
+    setInput(term);
+  }, []);
+
+  const clearInput = useCallback(() => {
+    setInput("");
+  }, []);
+
+  const headerNote = useMemo(() => {
+    if (!active) return null;
+    if (query && topic) return `“${query}” in ${FEED_TOPICS.find((t) => t.key === topic)?.label ?? topic}`;
+    if (query) return `Results for “${query}”`;
+    return `${FEED_TOPICS.find((t) => t.key === topic)?.label ?? "Topic"} whispers`;
+  }, [active, query, topic]);
+
+  const renderIdle = () => (
+    <View style={styles.idle}>
+      {recent.length > 0 ? (
+        <>
+          <View style={styles.rowBetween}>
+            <Text style={styles.sectionTitle}>Recent</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear recent searches" onPress={() => persistRecent([])} hitSlop={8}>
+              <Text style={styles.linkText}>Clear all</Text>
+            </Pressable>
+          </View>
+          {recent.map((term) => (
+            <View key={term} style={styles.recentRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Search for ${term}`}
+                onPress={() => runRecent(term)}
+                style={styles.recentMain}
+              >
+                <Ionicons name="time-outline" size={16} color={COLORS.subtle} />
+                <Text style={styles.recentText} numberOfLines={1}>{term}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${term} from recent searches`}
+                onPress={() => persistRecent(removeRecentSearch(recent, term))}
+                hitSlop={10}
+              >
+                <Ionicons name="close" size={16} color={COLORS.subtle} />
+              </Pressable>
+            </View>
+          ))}
+        </>
+      ) : (
+        <Text style={styles.hint}>Search whispers by words, or pick a topic above to browse.</Text>
+      )}
+    </View>
+  );
+
+  const listEmpty = () => {
+    if (status === "loading") {
+      return (
+        <View style={styles.skeleton}>
+          <Shimmer height={120} borderRadius={16} />
+          <Shimmer height={120} borderRadius={16} />
+        </View>
+      );
+    }
+    if (status === "error") {
+      return (
+        <View style={styles.stateBox}>
+          <Text style={styles.stateText}>{errorText}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void load(0)} style={styles.retry}>
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.stateBox}>
+        <Text style={styles.stateTitle}>No whispers match</Text>
+        <Text style={styles.stateText}>
+          {query ? `Nothing public matches “${query}”${topic ? " in this topic" : ""}.` : "Nothing in this topic yet."}
+        </Text>
+      </View>
+    );
+  };
+
+  return (
+    <Screen edges={["top", "left", "right"]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <BackButton onPress={() => router.back()} />
+        <FrostPanel variant="regular" style={styles.searchField}>
+          <Ionicons name="search-outline" size={17} color={COLORS.subtle} />
+          <TextInput
+            accessibilityLabel="Search whispers"
+            value={input}
+            onChangeText={setInput}
+            placeholder="Search whispers"
+            placeholderTextColor={COLORS.subtle}
+            style={styles.input}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            maxLength={SEARCH_MAX_CHARS}
+          />
+          {input.length > 0 ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={clearInput} hitSlop={10}>
+              <Ionicons name="close-circle" size={18} color={COLORS.subtle} />
+            </Pressable>
+          ) : null}
+        </FrostPanel>
+      </View>
+
+      <View style={styles.controls}>
+        <View style={styles.segment} accessibilityRole="tablist">
+          {SORTS.map((option) => {
+            const selected = option.key === sort;
+            return (
+              <Pressable
+                key={option.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setSort(option.key)}
+                style={[styles.segmentItem, selected && styles.segmentItemOn]}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextOn]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topicRow}>
+          {FEED_TOPICS.map((item) => {
+            const selected = item.key === topic;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Topic ${item.label}`}
+                accessibilityState={{ selected }}
+                onPress={() => setTopic(selected ? null : item.key)}
+                style={[styles.chip, selected && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextOn]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {headerNote ? <Text style={styles.note}>{headerNote}</Text> : null}
+      </View>
+
+      {!active ? (
+        renderIdle()
+      ) : (
+        <FlatList
+          data={results}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={listEmpty}
+          ListFooterComponent={loadingMore ? <Shimmer height={80} borderRadius={16} /> : null}
+          onEndReachedThreshold={0.6}
+          onEndReached={() => {
+            if (hasMore && !loadingMore && status === "ready") void load(fetched.current);
+          }}
+          renderItem={({ item }) => (
+            <View style={styles.card}>
+              <AppHomePostCard
+                post={item}
+                liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
+                likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
+                replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
+                onToggleLike={() => gate("To like this whisper", () => void engagement.toggleLike(item))}
+                onOpen={() => openPost(item)}
+              />
+            </View>
+          )}
+        />
+      )}
+    </Screen>
+  );
+}
+
+function makeStyles() {
+  return StyleSheet.create({
+    header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
+    searchField: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      height: 44,
+      borderRadius: RADIUS.lg,
+      paddingHorizontal: 12,
+    },
+    input: { flex: 1, color: COLORS.text, fontSize: 16, paddingVertical: 0 },
+    controls: { paddingHorizontal: 16, gap: 10, paddingBottom: 8 },
+    segment: {
+      flexDirection: "row",
+      alignSelf: "flex-start",
+      borderRadius: RADIUS.pill ?? 999,
+      padding: 3,
+      backgroundColor: GLASS.buttonSecondary.bg,
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+    },
+    segmentItem: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 },
+    segmentItemOn: { backgroundColor: COLORS.violet },
+    segmentText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
+    segmentTextOn: { color: COLORS.contrast },
+    topicRow: { gap: 8, paddingRight: 16 },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
+    },
+    chipOn: { borderColor: COLORS.violet, backgroundColor: COLORS.violet },
+    chipText: { color: COLORS.textSoft, fontSize: 12, fontWeight: "700" },
+    chipTextOn: { color: COLORS.contrast },
+    note: { color: COLORS.subtle, fontSize: 12 },
+    idle: { paddingHorizontal: 16, paddingTop: 12, gap: 6 },
+    rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
+    sectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+    linkText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
+    recentRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: GLASS.card.border,
+    },
+    recentMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+    recentText: { color: COLORS.text, fontSize: 15, flexShrink: 1 },
+    hint: { color: COLORS.subtle, fontSize: 14, lineHeight: 20, paddingTop: 8 },
+    list: { paddingHorizontal: 16, gap: 12, paddingTop: 8 },
+    card: { marginBottom: 12 },
+    skeleton: { gap: 12 },
+    stateBox: { paddingVertical: 36, alignItems: "center", gap: 8 },
+    stateTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
+    stateText: { color: COLORS.subtle, fontSize: 14, textAlign: "center", lineHeight: 20, paddingHorizontal: 24 },
+    retry: {
+      marginTop: 6,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: COLORS.violet,
+    },
+    retryText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
+  });
+}

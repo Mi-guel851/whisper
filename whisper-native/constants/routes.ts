@@ -16,6 +16,7 @@ export const ROUTES = {
   SETTINGS: '/settings',
   APPEARANCE: '/appearance',
   NOTIFICATION_SOUNDS: '/notification-sounds',
+  FEED_SEARCH: '/feed-search',
   ANALYTICS: '/analytics',
   VERIFICATION: '/settings',
   PRIVACY: '/privacy',
