@@ -1,17 +1,19 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   claimFeedPhoto,
   fetchRepostStates,
   fetchSavedIds,
   areSavesAvailable,
-  toggleLike as toggleLikeRow,
   toggleRepost as toggleRepostRow,
   toggleSave,
 } from "@/lib/feed";
 import { confirmServerRepost, flipLocalRepost } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
+import { FEED_LIKE_KIND } from "@/lib/feedIntents";
+import { hasPendingIntent, onIntentRollback, recordIntent } from "@/lib/intentQueue";
+import { isOnline } from "@/lib/net";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -42,6 +44,15 @@ export function useFeedEngagement(viewerId: string | null) {
 
   const repostedRef = useRef<Record<string, boolean>>({});
   repostedRef.current = reposted;
+
+  /* The like state the NEXT tap should read. Written synchronously on every tap,
+     so two taps before a re-render still toggle from the state the first one
+     produced. Reading the `liked` closure instead would let a fast double tap
+     send two requests that disagree. */
+  const likedRef = useRef<Record<string, boolean>>({});
+  likedRef.current = liked;
+  /* What the server said before this burst of taps, so a refusal restores it exactly. */
+  const likeBaselineRef = useRef<Record<string, { liked: boolean; count: number }>>({});
 
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
     if (rows.length === 0) return;
@@ -128,27 +139,58 @@ export function useFeedEngagement(viewerId: string | null) {
     setReplyCounts((value) => ({ ...value, [parentPostId]: (value[parentPostId] ?? 0) + 1 }));
   }, []);
 
+  /*
+   * LIKE — optimistic, and durable.
+   *
+   * The heart flips on the tap. The desired state goes to the global intent
+   * queue (lib/intentQueue.ts), which persists it and sends it in the background.
+   * Offline, the tap is kept and sent on reconnect, instead of being rolled
+   * back. Only a server refusal rolls the heart back, to the baseline captured
+   * before this burst of taps.
+   */
   const toggleLike = useCallback(
-    async (post: FeedPost) => {
+    (post: FeedPost) => {
       if (!viewerId) return;
 
-      const wasLiked = Boolean(liked[post.id]);
-      const optimistic = optimisticLike(likeCounts[post.id] ?? 0, wasLiked);
+      const wasLiked = Boolean(likedRef.current[post.id]);
+      const currentCount = likeCounts[post.id] ?? 0;
+      const optimistic = optimisticLike(currentCount, wasLiked);
 
+      if (!hasPendingIntent(FEED_LIKE_KIND, post.id, viewerId)) {
+        likeBaselineRef.current[post.id] = { liked: wasLiked, count: currentCount };
+      }
+
+      likedRef.current = { ...likedRef.current, [post.id]: optimistic.liked };
       setLiked((value) => ({ ...value, [post.id]: optimistic.liked }));
       setLikeCounts((value) => ({ ...value, [post.id]: optimistic.count }));
       vibrate("select");
 
-      try {
-        await toggleLikeRow(post.id, viewerId, wasLiked);
-        showToast(optimistic.liked ? "Liked" : "Like removed", { variant: "subtle" });
-      } catch {
-        setLiked((value) => ({ ...value, [post.id]: wasLiked }));
-        setLikeCounts((value) => ({ ...value, [post.id]: likeCounts[post.id] ?? 0 }));
-        showToast("Couldn't save that like.", { variant: "error" });
-      }
+      recordIntent(FEED_LIKE_KIND, post.id, optimistic.liked, viewerId);
+      showToast(
+        isOnline()
+          ? optimistic.liked ? "Liked" : "Like removed"
+          : "Saved offline. It will sync when you're back online.",
+        { variant: "subtle" },
+      );
     },
-    [likeCounts, liked, showToast, viewerId]
+    [likeCounts, showToast, viewerId]
+  );
+
+  /* A refused like restores the server's state for that post. Registered once
+     per mounted hook; a rollback for a post this screen does not show is harmless. */
+  useEffect(
+    () =>
+      onIntentRollback(FEED_LIKE_KIND, (postId, restored) => {
+        const baseline = likeBaselineRef.current[postId];
+        const liked = baseline ? baseline.liked : restored;
+        const count = baseline ? baseline.count : undefined;
+        delete likeBaselineRef.current[postId];
+        likedRef.current = { ...likedRef.current, [postId]: liked };
+        setLiked((value) => ({ ...value, [postId]: liked }));
+        if (count !== undefined) setLikeCounts((value) => ({ ...value, [postId]: count }));
+        showToast("Couldn't save that like.", { variant: "error" });
+      }),
+    [showToast]
   );
 
   /**

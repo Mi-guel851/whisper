@@ -1,7 +1,7 @@
 import { BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { GlassSurface, type GlassMaterial } from "@/components/glass/GlassSurface";
 import React from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { COLORS, FILLS, FLAT_CONTROL, GLASS, GLASS_LEVELS, RADIUS, SHADOWS, useStyles } from "@/lib/theme";
 import { EdgeGlow } from "@/components/ui/EdgeGlow";
@@ -63,7 +63,12 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
      thick chrome-tier frost; subtle/medium cards repeat inside lists, so they
      blur a coarser snapshot and stay cheap while scrolling (lib/blur.ts). */
   const reduction = level === "strong" ? BLUR_REDUCTION : BLUR_REDUCTION_LIST;
-  const surfaceMaterial = material ?? (level === "strong" ? "liquid" : "tint");
+  /* Android has no native Liquid Glass, so a medium card gets the expo-blur
+     frost there (it is a real BlurView, sampled from the ambient target). iOS
+     keeps its existing tint default. */
+  const defaultMaterial: GlassMaterial =
+    level === "strong" ? "liquid" : Platform.OS === "android" ? "frost" : "tint";
+  const surfaceMaterial = material ?? defaultMaterial;
 
   const card = (
     <View style={[!noShadow && shadow, { borderRadius: radius }, style, FLAT_CONTROL]}>
@@ -106,7 +111,7 @@ export function GlassRow({ children, style, radius = RADIUS.lg, level = "subtle"
   const glass = resolveGlass(level);
   return (
     <GlassSurface
-      material="tint"
+      material={Platform.OS === "android" ? "frost" : "tint"}
       level={level}
       blurReductionFactor={BLUR_REDUCTION_LIST}
       tint={GLASS.tint}

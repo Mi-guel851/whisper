@@ -128,15 +128,15 @@ test("the dashboard's shapes survive the port", () => {
   assert.match(hero, /color: COLORS\.muted/);
   // Tiles: the theme card, 14px, tabular value ink. The web sets 1.65rem on
   // desktop and 1.4rem on a phone; 24px is the phone reading of that pair.
-  assert.match(stats, /backgroundColor: COLORS\.card/);
+  assert.match(stats, /<FrostPanel\s+key=\{tile\.key\}\s+variant="subtle"/);
   assert.match(stats, /borderRadius: 14/);
   assert.match(stats, /color: COLORS\.text, fontVariant: \["tabular-nums"\]/);
   // Link card: one flat surface with the ramp as a 1px rim.
-  assert.match(link, /backgroundColor: COLORS\.card/);
+  assert.match(link, /<FrostPanel variant="prominent"/);
   assert.match(link, /styles\.rim/);
   assert.match(link, /borderRadius: 22/);
-  // Preview card: flat over a hairline, 16px.
-  assert.match(post, /backgroundColor: COLORS\.card/);
+  // Preview card: 16px, now a subtle liquid-glass panel (was a flat COLORS.card fill).
+  assert.match(post, /<FrostPanel variant="subtle"/);
   assert.match(post, /borderRadius: 16/);
   // The sort tabs are the web's segmented pill, not four bare labels, and the
   // active tab is the brand ramp itself — `.is-active { background:

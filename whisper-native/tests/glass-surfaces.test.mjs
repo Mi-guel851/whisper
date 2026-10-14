@@ -24,14 +24,15 @@ test("SDK 57's reusable glass primitive gates native Liquid Glass and has safe f
   assert.match(tints, /light: "rgba\(/);
 });
 
-test("ordinary and repeated app cards use tinted material; live glass is explicit", () => {
+test("medium cards and rows use expo-blur frost on Android, tint on iOS; strong cards stay liquid", () => {
   const card = read("../components/GlassCard.tsx");
-  assert.match(card, /surfaceMaterial = material \?\? \(level === "strong" \? "liquid" : "tint"\)/);
+  assert.match(card, /level === "strong" \? "liquid" : Platform\.OS === "android" \? "frost" : "tint"/);
+  assert.match(card, /surfaceMaterial = material \?\? defaultMaterial/);
   assert.match(card, /edgeLight = false/);
   assert.doesNotMatch(card, /from "expo-blur"/);
 
   const row = card.slice(card.indexOf("export function GlassRow"), card.indexOf("export function GlassHeader"));
-  assert.match(row, /material="tint"/);
+  assert.match(row, /material=\{Platform\.OS === "android" \? "frost" : "tint"\}/);
   assert.doesNotMatch(row, /material="liquid"|<BlurView/);
 });
 

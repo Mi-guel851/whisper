@@ -261,7 +261,7 @@ export default function Home() {
         </View>
         <View style={styles.headerActions}>
           {screenWidth >= 390 ? <NetworkChip /> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Search Whisper" onPress={() => router.push(ROUTES.DISCOVER)} style={styles.headerIconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} style={styles.headerIconButton}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => router.push(ROUTES.WHISPERS)} style={styles.headerIconButton}>

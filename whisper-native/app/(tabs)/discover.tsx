@@ -34,6 +34,7 @@ import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GRADIENT_COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
+import { FrostPanel } from "@/components/glass/FrostPanel";
 
 /**
  * Discover — native copy of the web hub (`app/discover/page.tsx`).
@@ -525,6 +526,7 @@ export default function Discover() {
                     style={({ pressed }) => [styles.supportSlot, pressed && styles.supportSlotPressed]}
                   >
                     <View style={styles.supportGlass}>
+                      <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
                       <View style={styles.supportBody}>
                         <View style={[styles.supportIcon, { backgroundColor: withAlpha(card.tint, 0.13) }]}>
                           <LucideIcon name={card.icon} size={24} color={card.tint} strokeWidth={2.1} />
@@ -560,6 +562,7 @@ export default function Discover() {
                 style={({ pressed }) => [styles.legalRow, pressed && styles.legalRowPressed]}
               >
                 <View style={styles.legalGlass}>
+                  <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
                   <View style={styles.legalInner}>
                     <View style={[styles.legalIcon, { backgroundColor: withAlpha(row.tint, 0.13) }]}>
                       <LucideIcon name={row.icon} size={20} color={row.tint} strokeWidth={2.1} />
@@ -627,11 +630,12 @@ function HeroTileCard({
         onPress={() => openHref(tile.href)}
         style={({ pressed }) => [
           styles.featureCard,
-          { width: TILE_WIDTH, backgroundColor: COLORS.card },
+          { width: TILE_WIDTH, backgroundColor: "transparent" },
           pressed && styles.pressedTile,
         ]}
       >
         <View style={styles.featureGlass}>
+          <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.featureRow}>
             <View style={styles.featureMain}>
               <View
@@ -757,8 +761,7 @@ const makeStyles = () => {
       overflow: "hidden",
       height: TILE_HEIGHT,
       width: TILE_WIDTH,
-      backgroundColor: COLORS.card,
-      borderColor: COLORS.border,
+      borderColor: GLASS.card.border,
     },
     featureRow: { flex: 1, flexDirection: "row", alignItems: "flex-start", padding: 16 },
     featureMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 12 },
@@ -954,7 +957,7 @@ const makeStyles = () => {
     supportRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
     supportSlot: { flex: 1, minWidth: 0, borderRadius: 16 },
     supportSlotPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
-    supportGlass: { width: "100%", minHeight: 124, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card },
+    supportGlass: { width: "100%", minHeight: 124, borderRadius: 16, borderWidth: 1, borderColor: GLASS.card.border, overflow: "hidden" },
     supportBody: {
       width: "100%",
       minHeight: 124,
@@ -982,7 +985,7 @@ const makeStyles = () => {
     legalList: { alignItems: "stretch", paddingHorizontal: PAGE_INSET, gap: 8 },
     legalRow: { alignSelf: "stretch", borderRadius: 14 },
     legalRowPressed: { opacity: 0.88 },
-    legalGlass: { width: "100%", borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card },
+    legalGlass: { width: "100%", borderRadius: 14, borderWidth: 1, borderColor: GLASS.card.border, overflow: "hidden" },
     legalInner: {
       width: "100%",
       flexDirection: "row",

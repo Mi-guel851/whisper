@@ -2,6 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { FrostPanel } from "@/components/glass/FrostPanel";
 import { compactCount } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
@@ -91,8 +92,9 @@ export function GlanceStats({ userId }: { userId: string }) {
         const entry = values[tile.key];
         const jewel = GLASS.tint === "dark" ? tile.jewel.dark : tile.jewel.light;
         return (
-          <View
+          <FrostPanel
             key={tile.key}
+            variant="subtle"
             style={[styles.tile, { borderColor: COLORS.border }]}
           >
             {/* The tile's jewel: a corner wash in the colour its label and delta
@@ -108,7 +110,7 @@ export function GlanceStats({ userId }: { userId: string }) {
             {/* `.stat-value + div` on the web paints the delta in
                 `--theme-accent-purple`, not in the tile's own hue. */}
             <Text style={styles.delta} numberOfLines={2}>{entry.delta}</Text>
-          </View>
+          </FrostPanel>
         );
       })}
     </View>
@@ -125,7 +127,6 @@ const makeStyles = () =>
       borderRadius: 14,
       borderWidth: 1,
       padding: 12,
-      backgroundColor: COLORS.card,
     },
     wash: { position: "absolute", top: -30, right: -30, width: 90, height: 90, borderRadius: 45 },
     eyebrow: { flexDirection: "row", alignItems: "center", gap: 6 },

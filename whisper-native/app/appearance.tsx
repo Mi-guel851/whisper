@@ -10,10 +10,11 @@ import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
+import { FrostPanel } from "@/components/glass";
 
 /**
  * WHISPER NATIVE 3.0 — Appearance Screen
- * Theme selection uses opaque, matte native controls.
+ * Theme rows are liquid-glass interactive panels; the active row keeps its ring.
  */
 
 const THEMES = [
@@ -43,7 +44,7 @@ export default function Appearance() {
             return (
               <Animated.View key={t.id} entering={FadeInDown.delay(idx * 100).springify()}>
                 <Pressable onPress={() => setThemeId(t.id as any)} style={styles.themeItemWrap}>
-                  <View style={[styles.themeItem, active && styles.themeItemActive]}>
+                  <FrostPanel variant="interactive" style={[styles.themeItem, active && styles.themeItemActive]}>
                     <View style={styles.swatch}>
                       {t.swatch.map((c, i) => (
                         <View key={i} style={[styles.swatchPart, { backgroundColor: c }]} />
@@ -55,7 +56,7 @@ export default function Appearance() {
                         <Ionicons name="checkmark" size={16} color={COLORS.contrast} />
                       </LinearGradient>
                     )}
-                  </View>
+                  </FrostPanel>
                 </Pressable>
               </Animated.View>
             );
@@ -73,7 +74,7 @@ const makeStyles = () => StyleSheet.create({
   sectionTitle: { color: COLORS.muted, fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1, marginBottom: 16 },
   list: { gap: 12 },
   themeItemWrap: { borderRadius: 20, overflow: "hidden" },
-  themeItem: { flexDirection: "row", alignItems: "center", padding: 16, gap: 16, backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+  themeItem: { flexDirection: "row", alignItems: "center", padding: 16, gap: 16, borderWidth: 1, borderColor: COLORS.border },
   themeItemActive: { borderColor: COLORS.cyan, borderWidth: 2 },
   swatch: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", flexDirection: "row" },
   swatchPart: { flex: 1 },

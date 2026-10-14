@@ -64,6 +64,7 @@ import {
 import { ROUTES } from "@/constants/routes";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
+import { FrostPanel } from "@/components/glass/FrostPanel";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
@@ -952,6 +953,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             }}
             style={({ pressed }) => [styles.walletChip, pressed && styles.walletChipPressed]}
           >
+            <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
             <View style={styles.walletChipIcon}>
               <Ionicons name="diamond" size={13} color={COLORS.violet} />
             </View>
@@ -1019,6 +1021,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                     : "Apply for Whisper verification"
           }
         >
+          <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.verifyRowIcon}>
             {verificationRow === "verified" ? (
               <VerifiedBadge size={22} official={profile?.username?.toLowerCase() === "whisper"} />
@@ -1244,6 +1247,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
       >
+        <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
         <LinearGradient
           colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
           start={{ x: 0, y: 0 }}
@@ -1764,7 +1768,7 @@ const makeProfileStyles = () => StyleSheet.create({
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSolid,
+    backgroundColor: "transparent",
   },
   walletChipPressed: { opacity: 0.85 },
   walletChipIcon: {
@@ -1944,7 +1948,7 @@ const makeProfileStyles = () => StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginTop: 10,
-    backgroundColor: COLORS.card,
+    backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: GLASS.buttonSecondary.border,
     borderRadius: 12,

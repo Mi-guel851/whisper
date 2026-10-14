@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import {
   DEFAULT_PREVIEW_MODE,
+  SAFE_FALLBACK_PREVIEW_MODE,
   HIDDEN_TITLE,
   PLACEHOLDER_TEXT,
   PREVIEW_MODES,
@@ -28,8 +29,9 @@ const push = read("../lib/push.ts");
  * the pure rules that the native policy mirrors.
  */
 
-test("the default is the privacy-conscious one: the sender is shown, the words are not", () => {
-  assert.equal(DEFAULT_PREVIEW_MODE, "sender");
+test("the product default is Full; an unreadable or unknown value falls back to Sender only", () => {
+  assert.equal(DEFAULT_PREVIEW_MODE, "full");
+  assert.equal(SAFE_FALLBACK_PREVIEW_MODE, "sender");
   assert.deepEqual([...PREVIEW_MODES], ["full", "sender", "hidden"]);
   assert.equal(parsePreviewMode(undefined), "sender");
   assert.equal(parsePreviewMode(null), "sender");

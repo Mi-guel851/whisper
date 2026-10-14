@@ -25,6 +25,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
+import { FrostPanel } from "@/components/glass/FrostPanel";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
@@ -82,7 +83,7 @@ const keyExtractor = (item: ConversationRow) => item.id;
 const STRIP_AVATAR = 52;
 
 /** 135° `#4a6fa5 → #5b7bc4 → #6a5acd`, exactly as specified. */
-const STRIP_GRADIENT = ["#4a6fa5", "#5b7bc4", "#6a5acd"] as const;
+const STRIP_GRADIENT = ["rgba(74,111,165,0.62)", "rgba(91,123,196,0.52)", "rgba(106,90,205,0.62)"] as const;
 const STRIP_DOT_BORDER = "#5b7bc4";
 const OFFLINE_DOT = "#8a8aaa";
 const ONLINE_DOT = "#22C55E";
@@ -633,6 +634,7 @@ export default function Dms() {
 
               {/* 2. SEARCH BAR */}
               <View style={styles.search}>
+                <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
                 <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
                 <TextInput
                   value={search}
@@ -963,6 +965,7 @@ function FriendsStrip({
 
   return (
     <View style={styles.strip}>
+      <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
       <LinearGradient
         pointerEvents="none"
         colors={STRIP_GRADIENT}
@@ -1132,6 +1135,7 @@ function ChatCardBase({
         style={({ pressed }) => [(pressed || held) && styles.pressedDim]}
       >
         <View style={styles.card}>
+          <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.cardInner}>
             {/* LEFT: generated avatar + presence dot */}
             <View style={styles.rowAvatarWrap}>
@@ -1264,6 +1268,7 @@ const makeStyles = () =>
       paddingVertical: 10,
       paddingHorizontal: 14,
       borderRadius: 12,
+      overflow: "hidden",
       backgroundColor: GLASS.input.bg,
       borderWidth: 0.5,
       borderColor: GLASS.input.border,
@@ -1278,7 +1283,7 @@ const makeStyles = () =>
       overflow: "hidden",
       paddingTop: 16,
       paddingBottom: 18,
-      backgroundColor: "#5b7bc4",
+      backgroundColor: "transparent",
     },
     stripHead: {
       flexDirection: "row",
@@ -1348,8 +1353,7 @@ const makeStyles = () =>
       borderRadius: 18,
       overflow: "hidden",
       borderWidth: 0.5,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
+      borderColor: GLASS.card.border,
     },
     cardInner: {
       flexDirection: "row",

@@ -6,8 +6,10 @@ import {
   generatedAvatarUrl,
   isAndroid,
   MESSAGE_CATEGORY_ID,
+  parseSoundPrefs,
+  soundForRoute,
 } from "../_shared/pushPayload.ts";
-import { messageAlertFor, previewModesByToken } from "../_shared/messagePreview.ts";
+import { GENERIC_MESSAGE_BODY, messageAlertFor, previewModesByToken } from "../_shared/messagePreview.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
@@ -108,6 +110,7 @@ function unauthorized() {
   });
 }
 
+
 Deno.serve(async (req) => {
   try {
     if (!(await requireServiceRole(req))) return unauthorized();
@@ -153,10 +156,20 @@ Deno.serve(async (req) => {
     if (muted) return new Response(JSON.stringify({ skipped: "chat muted" }), { status: 200 });
 
     // 3. Get FCM tokens
-    const { data: tokens } = await supabase
+    let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform")
+      .select("fcm_token, platform, notification_sounds")
       .eq("user_id", receiverId);
+    if (tokenError) {
+      /* A database without the notification_sounds column must not stop pushes:
+         retry on the columns that have always existed. Every device then uses
+         its default channel. */
+      console.warn("[push] sound choices unavailable; using the default channel");
+      ({ data: tokens } = await supabase
+        .from("device_tokens")
+        .select("fcm_token, platform")
+        .eq("user_id", receiverId));
+    }
 
     if (!tokens || tokens.length === 0) {
       return new Response(JSON.stringify({ skipped: "no device tokens" }), { status: 200 });
@@ -164,15 +177,16 @@ Deno.serve(async (req) => {
 
     // 4. Build notification body
     const accessToken = await getAccessToken();
+
+    /* The text is the candidate body. messageAlertFor decides per device whether
+       it may be sent: Full (the product default) sends it, Sender only and
+       Hidden never do. A photo or voice note is not text and gets its label. */
     const body = message.image_path
       ? "📷 Sent you a photo"
       : message.audio_path
       ? "🎙️ Sent you a voice note"
-      : (message.content || "New message").slice(0, 120);
+      : (message.content || GENERIC_MESSAGE_BODY).slice(0, 120);
 
-    /* Each device decides what its push may say: the text only when that
-       device's own setting is Full. Missing or stale values use the generic
-       payload (see _shared/messagePreview). */
     const previewModes = await previewModesByToken(supabase, String(receiverId));
 
     const { data: senderProfile } = await supabase.from("profiles")
@@ -186,7 +200,7 @@ Deno.serve(async (req) => {
     const senderAvatar = senderId ? generatedAvatarUrl(String(senderId)) : "";
     // 5. Send FCM push to all devices
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string; platform?: string | null }) => {
+      tokens.map((t: { fcm_token: string; platform?: string | null; notification_sounds?: unknown }) => {
         const alert = messageAlertFor(previewModes.get(t.fcm_token), {
           senderName,
           messageText: body,
@@ -215,6 +229,7 @@ Deno.serve(async (req) => {
                   ? {
                       data: androidPushData({
                         route: "message",
+                        sound: soundForRoute("message", parseSoundPrefs(t.notification_sounds)),
                         title: alert.title,
                         body: alert.body,
                         image: alert.image,
@@ -233,6 +248,7 @@ Deno.serve(async (req) => {
                       notification: { title: alert.title, body: alert.body },
                       data: androidPushData({
                         route: "message",
+                        sound: soundForRoute("message", parseSoundPrefs(t.notification_sounds)),
                         title: alert.title,
                         body: alert.body,
                         image: alert.image,

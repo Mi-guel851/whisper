@@ -61,7 +61,8 @@ test("the profile header carries the wallet chip with tabular figures", () => {
   assert.match(profile, /walletChipBalance: \{[\s\S]*?fontVariant: \["tabular-nums"\]/);
   assert.match(profile, /router\.push\("\/coins"\);/);
   assert.match(profile, /\[styles\.walletChip, pressed && styles\.walletChipPressed\]/);
-  assert.match(profile, /borderWidth: StyleSheet\.hairlineWidth,\n    borderColor: COLORS\.border,\n    backgroundColor: COLORS\.surfaceSolid,/);
+  /* The chip is a live glass surface: a FrostPanel backdrop beneath a translucent fill. */
+  assert.match(profile, /<FrostPanel variant="regular" pointerEvents="none"[^>]*\/>\n\s*<View style=\{styles\.walletChipIcon\}>/);
   assert.match(profile, /fetchWallet\(viewerId\)\.then\(setWallet\)\.catch\(\(\) => \{\}\);/);
   /* Small-screen safety: the chip wraps and every label clamps. */
   assert.match(profile, /walletChip: \{[\s\S]*?flexWrap: "wrap"/);

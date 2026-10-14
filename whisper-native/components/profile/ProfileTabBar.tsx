@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { FrostPanel } from "@/components/glass/FrostPanel";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
@@ -48,6 +49,7 @@ export function ProfileTabBar({
 
   return (
     <View style={styles.wrap}>
+      <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
       {tabs.map((tab) => {
         const isActive = tab.key === active;
         return (
@@ -122,6 +124,7 @@ export function ProfileGridCard({
       accessibilityRole="button"
       accessibilityLabel={header ? `${header}. ${body}` : body}
     >
+      <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
       <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
         {header ? (
           <View style={styles.replyHeaderRow}>
@@ -186,7 +189,7 @@ const makeStyles = () =>
   StyleSheet.create({
     wrap: {
       flexDirection: "row",
-      backgroundColor: COLORS.card,
+      backgroundColor: "transparent",
       borderWidth: 1,
       borderColor: COLORS.border,
       borderRadius: 14,
@@ -221,7 +224,8 @@ const makeStyles = () =>
 
     card: {
       flex: 1,
-      backgroundColor: COLORS.card,
+      overflow: "hidden",
+      backgroundColor: "transparent",
       borderWidth: 1,
       borderColor: COLORS.border,
       borderRadius: 14,

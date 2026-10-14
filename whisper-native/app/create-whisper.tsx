@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -44,6 +45,7 @@ import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { discardUpload, pickImagesFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
+import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from "@/lib/composerDraft";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
 const MAX_POLL_OPTIONS = 4;
@@ -110,6 +112,9 @@ export default function CreateWhisper() {
   const pollParam = typeof params.poll === "string" && params.poll === "1";
   const isReply = Boolean(parentPostIdString);
   const isQuote = Boolean(quotePostId) && !isReply;
+  /* Only a new top-level whisper keeps a draft. A reply, a quote, an AI prompt
+     or a poll opened from a route is started with its own context. */
+  const draftEligible = !isReply && !isQuote && !prompt && !pollParam;
 
   const [body, setBody] = useState(() => (prompt ? `${prompt}\n\n` : ""));
   const [topic, setTopic] = useState<string | null>(topicParam);
@@ -237,6 +242,65 @@ export default function CreateWhisper() {
   const filledPoll = (pollOptions ?? []).map((option) => option.trim()).filter(Boolean);
   const pollReady = !pollOptions || filledPoll.length >= 2;
   const canPost = body.trim().length > 0 || Boolean(imageUrl) || filledPoll.length >= 2;
+
+  /* Draft: restored once on open, autosaved while typing, cleared only after the
+     server accepts the post, or when the author explicitly discards it. */
+  const [draftReady, setDraftReady] = useState(!draftEligible);
+  useEffect(() => {
+    if (!draftEligible || !userId) {
+      setDraftReady(true);
+      return;
+    }
+    let cancelled = false;
+    void loadComposerDraft(userId).then((draft) => {
+      if (cancelled) return;
+      if (draft) {
+        setBody((current) => (current.trim() ? current : draft.body));
+        setTopic((current) => current ?? draft.topic);
+      }
+      setDraftReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [draftEligible, userId]);
+
+  useEffect(() => {
+    if (!draftEligible || !userId || !draftReady) return;
+    const timer = setTimeout(() => {
+      void saveComposerDraft(userId, { body, topic });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [body, topic, draftEligible, draftReady, userId]);
+
+  /* Closing with work in progress asks first. A centred system alert, not a sheet. */
+  const hasWork =
+    body.trim().length > 0 || Boolean(image) || Boolean(pollOptions?.some((option) => option.trim().length > 0));
+  const requestClose = () => {
+    if (!hasWork || submitting) {
+      router.back();
+      return;
+    }
+    if (!draftEligible) {
+      Alert.alert("Discard this whisper?", "Your text and photos will be lost.", [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: () => router.back() },
+      ]);
+      return;
+    }
+    Alert.alert(
+      "Keep this draft?",
+      "Your text is saved on this phone. Photos are not kept.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: () => {
+            if (userId) void clearComposerDraft(userId);
+            router.back();
+          } },
+        { text: "Save draft", onPress: () => router.back() },
+      ]
+    );
+  };
 
   const setPollOption = (index: number, value: string) =>
     setPollOptions((current) => {
@@ -412,6 +476,9 @@ export default function CreateWhisper() {
         return;
       }
 
+      /* The server accepted it, so the draft is no longer needed. A failure
+         never reaches here, so the draft survives a refused post. */
+      if (draftEligible && userId) void clearComposerDraft(userId);
       if (tempId) clearPostRetry(tempId);
 
       /* Historical shorthand kept here for parity guards:
@@ -581,7 +648,7 @@ export default function CreateWhisper() {
             accessibilityRole="button"
             accessibilityLabel="Close"
             hitSlop={10}
-            onPress={() => router.back()}
+            onPress={requestClose}
             style={({ pressed }) => [styles.close, pressed && styles.pressed]}
           >
             <Ionicons name="close" size={22} color={COLORS.text} />

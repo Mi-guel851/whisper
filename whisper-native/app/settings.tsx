@@ -228,6 +228,12 @@ export default function Settings() {
             Android decides how notifications look and whether they show on the lock screen, and a channel's own settings can override this choice. Full preview is the only setting that shows message words on the lock screen.
           </Text>
           <SheetRow
+            icon="musical-notes-outline"
+            label="Notification sounds"
+            detail="Choose a sound for messages, calls, friend requests and public activity"
+            onPress={() => router.push("/notification-sounds")}
+          />
+          <SheetRow
             icon="options-outline"
             label="Open Android notification settings"
             detail="Sound, importance and lock-screen behavior for each kind of alert"

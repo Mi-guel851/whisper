@@ -2,6 +2,7 @@ import * as Notifications from "expo-notifications";
 
 import { takePendingRing } from "./calls/pendingRing";
 import { setNotificationsSignedIn } from "./notificationPolicy";
+import { setIntentOwner } from "./intentQueue";
 import { kickOutbox, setOutboxAccount } from "./outbox";
 import { clearBadge, clearStoredPushToken, readStoredPushToken } from "./push";
 import { supabase } from "./supabase";
@@ -36,6 +37,7 @@ function inOrder(task: () => Promise<void>): Promise<void> {
 export function enterDeviceSession(userId: string): Promise<void> {
   return inOrder(async () => {
     setOutboxAccount(userId);
+    setIntentOwner(userId);
     kickOutbox();
     await setNotificationsSignedIn(true);
   });
@@ -64,6 +66,7 @@ export function releaseDeviceSession(userId: string | null, options: { revokeTok
 
 async function releaseNow(userId: string | null, options: { revokeToken: boolean }): Promise<void> {
   setOutboxAccount(null);
+  setIntentOwner(null);
 
   try {
     await setNotificationsSignedIn(false);

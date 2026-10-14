@@ -80,8 +80,11 @@ test("pinning and unpinning a message flip before the write", () => {
 
 test("liking, saving, voting and reposting all land before the network", () => {
   const like = handler(engagement, "const toggleLike = useCallback(");
-  flipsFirst(like, "setLiked((value) => ({ ...value, [post.id]: optimistic.liked }));", "await toggleLikeRow(", "like");
-  assert.match(like, /setLiked\(\(value\) => \(\{ \.\.\.value, \[post\.id\]: wasLiked \}\)\)/, "a failed like rolls back");
+  flipsFirst(like, "setLiked((value) => ({ ...value, [post.id]: optimistic.liked }));", "recordIntent(FEED_LIKE_KIND", "like");
+  /* The like is queued, not awaited: an offline tap is kept, and only a server
+     refusal rolls the heart back (see the rollback registered in the same hook). */
+  assert.doesNotMatch(like, /await toggleLikeRow\(/, "the tap must not await the network");
+  assert.match(engagement, /onIntentRollback\(FEED_LIKE_KIND, \(postId, restored\) =>/, "a refused like rolls back");
 
   const save = handler(engagement, "const toggleSaved = useCallback(");
   flipsFirst(save, "setSavedIds((value) => ({ ...value, [post.id]: !wasSaved }));", "await toggleSave(", "save");

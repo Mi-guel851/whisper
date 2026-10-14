@@ -7,6 +7,7 @@ import { Platform } from "react-native";
 import { activeConversationId } from "./activeConversation";
 import { MISSING_FUNCTION_CODES } from "./coins";
 import { getMessagePreviewMode } from "./notificationPolicy";
+import { allSoundChannels } from "./notificationSoundsCore";
 import type { PreviewMode } from "./notificationPolicyCore";
 import { authRequest, supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
@@ -194,6 +195,13 @@ export type PushRouteHint = {
  * at creation and lets the user override both, so these values are a starting
  * point, not a promise; the Settings screen says so.
  */
+/** Importance per category, identical to the legacy channel for that category. */
+function importanceForSoundCategory(category: string): Notifications.AndroidImportance {
+  if (category === "call") return Notifications.AndroidImportance.MAX;
+  if (category === "message") return Notifications.AndroidImportance.HIGH;
+  return Notifications.AndroidImportance.DEFAULT;
+}
+
 const NOTIFICATION_CHANNELS = [
   {
     id: "messages_chime_v1",
@@ -283,8 +291,8 @@ export async function registerForPushNotifications(
          server-side channel alive here rather than only creating `default`.
          Channel ids intentionally mirror the web/API and edge-function senders:
          a user can then mute feeds without muting calls or messages. */
-      await Promise.all(
-        NOTIFICATION_CHANNELS.map(({ id, name, importance, description }) =>
+      await Promise.all([
+        ...NOTIFICATION_CHANNELS.map(({ id, name, importance, description }) =>
           Notifications.setNotificationChannelAsync(id, {
             name,
             description,
@@ -295,8 +303,24 @@ export async function registerForPushNotifications(
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
             showBadge: true,
           })
-        )
-      );
+        ),
+        /* The per-sound channels (category × sound). A channel's sound is fixed at
+           creation, so each combination is its own channel; creating an existing
+           one again is a no-op for its sound. Importance matches the category's
+           legacy channel so a sound choice never changes how loud a push is. */
+        ...allSoundChannels().map(({ id, category, name, resource }) =>
+          Notifications.setNotificationChannelAsync(id, {
+            name,
+            description: `Notification sound for ${name}.`,
+            importance: importanceForSoundCategory(category),
+            vibrationPattern: [0, 250, 250, 250],
+            sound: resource,
+            lightColor: COLORS.cyan,
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+            showBadge: true,
+          })
+        ),
+      ]);
     }
 
     const existing = await Notifications.getPermissionsAsync();
