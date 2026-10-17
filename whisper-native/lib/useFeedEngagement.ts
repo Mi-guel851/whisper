@@ -8,6 +8,7 @@ import {
   toggleRepost as toggleRepostRow,
   toggleSave,
 } from "@/lib/feed";
+import { safeErrorMessage } from "@/lib/errors";
 import { confirmServerRepost, flipLocalRepost } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
@@ -301,7 +302,7 @@ export function useFeedEngagement(viewerId: string | null) {
 
       if ("error" in result) {
         setImageStates((value) => ({ ...value, [post.id]: "unavailable" }));
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 

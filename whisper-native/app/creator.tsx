@@ -37,6 +37,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
  * The creator console — the native port of the web app's `/creator`
@@ -165,7 +166,7 @@ export default function CreatorConsole() {
       if (uploaded) {
         await discardUpload(uploaded.url, session.access_token).catch(() => {});
       }
-      showToast(cause instanceof Error ? cause.message : "Couldn't publish that.", { variant: "error" });
+      showToast(safeErrorMessage(cause, "Couldn't publish that."), { variant: "error" });
     } finally {
       setPublishing(false);
     }

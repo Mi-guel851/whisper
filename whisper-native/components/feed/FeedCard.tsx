@@ -79,6 +79,7 @@ export function FeedCard({
   pollPending,
   enteringIndex,
   onOpenGallery,
+  onDoubleTapLike,
   readOnlyActions = false,
   highlight = false,
   isRoot = false,
@@ -113,6 +114,12 @@ export function FeedCard({
   pollPending?: boolean;
   enteringIndex?: number;
   onOpenGallery?: () => void;
+  /**
+   * Double-tap-to-like on the photo, X's shortcut. Passed straight through to
+   * `PhotoWhisper`, which owns the timing and the heart; the card never sees the
+   * gesture, so a post without a photo is unaffected.
+   */
+  onDoubleTapLike?: () => void;
   readOnlyActions?: boolean;
   highlight?: boolean;
   isRoot?: boolean;
@@ -189,9 +196,23 @@ export function FeedCard({
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{timeAgo(post.created_at)}</Text>
             {topic ? (
-              <Text style={styles.topic} numberOfLines={1}>
-                {topic.emoji} {topic.label}
-              </Text>
+              /* X sends a topic tap to that topic's own page. Before this the
+                 label was inert text: the only way to see more of a topic was to
+                 find its chip in the feed header, which the reader had already
+                 scrolled past. */
+              <Pressable
+                onPress={() => {
+                  if (!post.topic) return;
+                  router.push({ pathname: "/topic/[topic]", params: { topic: post.topic } });
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Open the ${topic.label} topic`}
+              >
+                <Text style={styles.topic} numberOfLines={1}>
+                  {topic.emoji} {topic.label}
+                </Text>
+              </Pressable>
             ) : null}
             {!readOnlyActions && onOpenMenu ? (
               <Pressable
@@ -284,6 +305,7 @@ export function FeedCard({
                 ? [publicFeedPhotoUrl(post.id), ...(post.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(post.id, index + 1))]
                 : undefined}
               onOpen={onOpenGallery}
+              onDoubleTapLike={onDoubleTapLike}
             />
           ) : null}
 
@@ -342,13 +364,7 @@ export function FeedCard({
                   <Animated.View style={heartStyle}>
                     <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.violet : COLORS.muted} />
                   </Animated.View>
-                  {likeCount > 0 ? (
-                    liked ? (
-                      <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>
-                    ) : (
-                      <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>
-                    )
-                  ) : null}
+                  {likeCount > 0 ? <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text> : null}
                 </Pressable>
               ) : (
                 <View style={styles.action} />

@@ -101,6 +101,15 @@ export const CHANNELS: Record<string, string> = {
   feed: "feed_chime_v1",
   coins: "coins_chime_v1",
   call: "calls_chime_v1",
+  /**
+   * A missed call is a call, not a chat message: it belongs on the calls
+   * channel (MAX importance, the ring tone the user chose for calls) and not
+   * on the messages channel, where it used to land because the database row
+   * that carries it is `type = 'message'` for the web client's sake. The row's
+   * `metadata.type` says `missed_call`; that is what routes it (see
+   * `notify_missed_call` in 202610140001).
+   */
+  missed_call: "calls_chime_v1",
 };
 
 /**
@@ -126,9 +135,22 @@ const SOUND_CHANNEL_STEM: Record<string, string> = {
   feed: "feed",
 };
 
+/**
+ * Which sound category a route belongs to. A missed call follows the calls
+ * choice: the user who silenced calls asked for a silent missed-call alert too.
+ */
+const ROUTE_SOUND_CATEGORY: Record<string, SoundCategoryKey> = {
+  message: "message",
+  call: "call",
+  friend_request: "friend_request",
+  feed: "feed",
+  missed_call: "call",
+};
+
 export function isNotificationSoundKey(value: unknown): value is NotificationSoundKey {
   return typeof value === "string" && (NOTIFICATION_SOUND_KEYS as readonly string[]).includes(value);
 }
+
 
 /**
  * Validates a stored `notification_sounds` value. Unknown categories and values
@@ -154,7 +176,7 @@ export function parseSoundPrefs(raw: unknown): SoundPrefs {
 
 /** The stored sound for a route's category, or null when the device has no choice. */
 export function soundForRoute(route: string, prefs: SoundPrefs): NotificationSoundKey | null {
-  const category = SOUND_CATEGORY_KEYS.find((key) => key === route);
+  const category = ROUTE_SOUND_CATEGORY[route];
   return category ? (prefs[category] ?? null) : null;
 }
 
@@ -164,7 +186,7 @@ export function soundForRoute(route: string, prefs: SoundPrefs): NotificationSou
  * default channel.
  */
 export function soundChannelFor(route: string, sound: unknown): string | null {
-  const stem = SOUND_CHANNEL_STEM[route];
+  const stem = SOUND_CHANNEL_STEM[ROUTE_SOUND_CATEGORY[route] ?? route];
   if (!stem || !isNotificationSoundKey(sound)) return null;
   return `${stem}_${sound}_v2`;
 }
@@ -172,11 +194,29 @@ export function soundChannelFor(route: string, sound: unknown): string | null {
 /** Must equal `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in `lib/push.ts`. */
 export const MESSAGE_CATEGORY_ID = "whisper-message";
 export const CALL_CATEGORY_ID = "whisper-call";
+export const FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request";
+export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
 
-/** The category a route's buttons are registered under, or null when it has none. */
-export function categoryForRoute(route: string): string | null {
+/**
+ * The category a route's buttons are registered under, or null when it has none.
+ *
+ * `extra` is the routing bundle for THIS push, because one route does not always
+ * deserve its buttons:
+ *
+ *   - a friend request only has Accept / Decline while it is still a request.
+ *     The "Request Accepted" notice rides the same route but names no sender and
+ *     has nothing left to act on, so it gets no category — otherwise the shade
+ *     would offer a button that can only fail;
+ *   - a missed call gets Call back / Mark as read, never the message set: Reply
+ *     to a call that is over is not a thing a user can do.
+ */
+export function categoryForRoute(route: string, extra: Record<string, unknown> = {}): string | null {
   if (route === "message") return MESSAGE_CATEGORY_ID;
   if (route === "call") return CALL_CATEGORY_ID;
+  if (route === "missed_call") return MISSED_CALL_CATEGORY_ID;
+  if (route === "friend_request" && (extra.sender_id != null || extra.senderId != null)) {
+    return FRIEND_REQUEST_CATEGORY_ID;
+  }
   return null;
 }
 
@@ -255,7 +295,7 @@ export function androidPushData({
   tag,
   sound,
 }: AndroidPushInput): Record<string, string> {
-  const category = categoryForRoute(route);
+  const category = categoryForRoute(route, extra);
   const data = toStringData({
     ...extra,
     type: route,

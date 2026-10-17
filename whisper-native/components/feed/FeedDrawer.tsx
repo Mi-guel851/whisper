@@ -3,13 +3,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   ReduceMotion,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,6 +18,13 @@ import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { fetchWallet } from "@/lib/coins";
 import { checkCreatorAccess } from "@/lib/creator";
 import { fetchRandomPost } from "@/lib/feed";
+import {
+  drawerScrim,
+  drawerSlide,
+  setDrawerPanelWidth,
+  setDrawerReducedMotion,
+} from "@/lib/feedDrawerMotion";
+import { DRAWER_ENTER_MS } from "@/lib/feedDrawerMotionCore";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { fetchProfile, fetchProfileVerified } from "@/lib/profile";
@@ -29,14 +34,7 @@ import type { FeedPost } from "@/lib/types";
 
 import { CssLinearGradient, InsetRim } from "./cssPaint";
 import { DrawerText, PressFeedback } from "./drawerPrimitives";
-import {
-  BORDER,
-  COMPACT_MAX_WIDTH,
-  DRAWER_SCRIM,
-  EASE_OUT_QUINT,
-  drawerTokens,
-  type DrawerTokens,
-} from "./drawerTokens";
+import { BORDER, COMPACT_MAX_WIDTH, DRAWER_SCRIM, drawerTokens, type DrawerTokens } from "./drawerTokens";
 import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
@@ -50,13 +48,18 @@ import { FeedDiscovery } from "./FeedDiscovery";
  * `drawerTokens`, all labels flat ink because the site's are flat
  * (`.feed-drawer-row { color: var(--theme-text) }`).
  *
- * Motion is the web's too. `motion.aside` opens with `spring.gentle` and closes
- * the same way, dragged only leftwards with 35% elastic; that is `ENTRY_SPRING`
- * here, on the UI thread, from a panel that is *already mounted*. A drawer is a
- * thing you tap while the timeline is busy, so nothing may be built in the frame
- * after the tap: no `Modal` (a native window appearing costs 50–150ms and is why
- * this panel used to crawl out a third of the way), no mount, no first layout.
- * `OverlayPortal` hands the always-mounted layer to the tab shell, which is what
+ * Motion is the web's in content and direction, and no longer in type: the panel
+ * travels on `--ease-out-quint` instead of `spring.gentle`, because a spring
+ * leaves rest at zero velocity and read as a drag before the slide. Drags stay
+ * springs — 35% elastic leftwards, with the release carrying the thumb's own
+ * momentum — and the values themselves live in `lib/feedDrawerMotion.ts`, which
+ * the store retargets on the tap's own turn.
+ *
+ * A drawer is a thing you tap while the timeline is busy, so nothing may be
+ * built in the frame after the tap: no `Modal` (a native window appearing costs
+ * 50–150ms and is why this panel used to crawl out a third of the way), no
+ * mount, no first layout, and no work that the travel has to wait for.
+ * `OverlayLayer` hands the always-mounted layer to the tab shell, which is what
  * the web's `createPortal(…, document.body)` + `z-index: 60` are for.
  *
  * Deliberately absent, as on the web: a title, a close button, and the
@@ -98,25 +101,6 @@ export const DRAWER_MAX_WIDTH = 352;
 export const DRAWER_EDGE_GAP = 12;
 
 /**
- * Match the web drawer's `spring.gentle` exactly on the panel itself. Native
- * still feels immediate because this panel is already mounted in the overlay
- * tree, so the tap retargets a shared value instead of constructing a Modal.
- */
-/* spring.gentle: stiffness: 220, damping: 30, mass: 1 */
-const ENTRY_SPRING = {
-  stiffness: 220,
-  damping: 30,
-  mass: 1,
-  restDisplacementThreshold: 0.4,
-  restSpeedThreshold: 0.4,
-  reduceMotion: ReduceMotion.Never,
-};
-/** The web falls back to a short 0.14s tween when motion is reduced. */
-const REDUCED = { duration: 140, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never };
-/** The drawer scrim keeps the web's 260ms veil fade. */
-const SCRIM_FADE = { duration: 260, easing: Easing.bezier(...EASE_OUT_QUINT), reduceMotion: ReduceMotion.Never };
-
-/**
  * Snap back when drag released short of threshold — faster bounce.
  */
 const SNAP_BACK = {
@@ -147,6 +131,7 @@ export function FeedDrawer({
   question,
   spotlight,
   onOpenPost,
+  openCycle,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -159,6 +144,12 @@ export function FeedDrawer({
    * post opens on its own screen.
    */
   onOpenPost?: (post: FeedPost) => void;
+  /**
+   * Which open this is, from the store. Used as the spark card's key so its
+   * clock restarts on every open — computed during the commit the tap already
+   * causes, where it used to cost a second render of this whole panel.
+   */
+  openCycle: number;
 }) {
   const styles = useStyles(makeStyles);
   const t = drawerTokens();
@@ -173,22 +164,27 @@ export function FeedDrawer({
   // this native rail never has the web panel's 384pt for two pills in one row.
   const compact = panelWidth <= COMPACT_MAX_WIDTH;
 
-  // The panel keeps its shared values between opens, so a tap retargets a
-  // flight instead of starting one: a spring that is interrupted mid-slide
-  // continues from where the finger left it, which is what `AnimatePresence`
-  // plus `dragMomentum={false}` give the web.
-  const slide = useSharedValue(-panelWidth);
-  const scrim = useSharedValue(0);
+  /* `slide` and `scrim` are NOT this component's state. They live in
+     `lib/feedDrawerMotion.ts` so that the tap can retarget them from the store
+     before React is told anything — the panel is already travelling while this
+     subtree is still being diffed. All this component does is tell the module
+     the two things only it knows: the panel's width, and the OS's motion
+     preference. */
   /** This swipe only. Rests at 0; combined with `slide` in the panel's style. */
   const dragOffset = useSharedValue(0);
 
   // Rotating or resizing a window while the drawer is shut must not leave the
   // resting place set for the old geometry — that is how a drawer opens
-  // showing a stub of itself.
+  // showing a stub of itself. (The module re-seats instantly while shut, and
+  // leaves a drawer that is already on screen alone.)
   useEffect(() => {
-    if (!visible) slide.value = -panelWidth;
+    setDrawerPanelWidth(panelWidth);
     dragOffset.value = 0;
-  }, [panelWidth, visible, slide, dragOffset]);
+  }, [panelWidth, dragOffset]);
+
+  useEffect(() => {
+    setDrawerReducedMotion(reducedMotion);
+  }, [reducedMotion]);
 
   // The feed passes a fresh `onClose` on every render; route every close
   // through one stable function so the gesture and handlers are built once.
@@ -215,31 +211,20 @@ export function FeedDrawer({
   const name = useAnonName(userId);
 
   /**
-   * Open and close are one animation with two directions. The panel is mounted
-   * and laid out long before the tap, so the frame after `openFeedDrawer()`
-   * is already the frame the spring starts in — no modal window, no mount, no
-   * first layout, which is what makes it feel instant on a slow phone.
+   * OPEN AND CLOSE ARE NOT AN EFFECT. They are a retarget that already happened:
+   * `openFeedDrawer()` / `closeFeedDrawer()` notify the motion module
+   * synchronously, on the turn the tap arrives, and only then re-render this
+   * component. Starting the travel here instead — one effect after the commit
+   * that re-renders the entire panel — is what made the drawer sit still and
+   * then creep out on a busy phone.
+   *
+   * `dragOffset` is reset on every open so a swipe interrupted mid-flight cannot
+   * offset the next one. That is this component's own value, so it is the one
+   * piece of the motion that does belong in an effect.
    */
   useEffect(() => {
-    if (visible) {
-      // A swipe interrupted mid-flight must not offset the next open.
-      dragOffset.value = 0;
-      slide.value = reducedMotion ? withTiming(0, REDUCED) : withSpring(0, ENTRY_SPRING);
-      scrim.value = withTiming(1, SCRIM_FADE);
-      return;
-    }
-    // Always animate home — even from rest, where the spring is a no-op.
-    // (Reading `slide.value` here to skip that no-op is a trap: the JS mirror
-    // of a shared value can lag the UI thread, and a skipped close is a drawer
-    // that stays painted open while the app beneath takes the taps.)
-    dragOffset.value = 0;
-    slide.value = reducedMotion
-      ? withTiming(-panelWidth, REDUCED)
-      : withSpring(-panelWidth, ENTRY_SPRING);
-    scrim.value = withTiming(0, SCRIM_FADE);
-    // The open state drives this; nothing else may restart it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+    if (visible) dragOffset.value = 0;
+  }, [visible, dragOffset]);
 
   /** Android's Back closes the panel, the way Escape does on the web. */
   useEffect(() => {
@@ -251,35 +236,50 @@ export function FeedDrawer({
     return () => sub.remove();
   }, [visible, requestClose]);
 
-  /**
+  /*
    * The card's sparks and live dot run off a shared clock that starts with the
    * card (`feed-spark-pop` restarts whenever the drawer re-renders the panel on
-   * the web). Keeping the card mounted needs the same restart, so a fresh key
-   * per open gives it one — remounting an already-mounted subtree costs nothing
-   * at the moment of the tap, which is the frame that matters.
+   * the web), so the card is keyed per open. That key now comes from the store's
+   * `openCount` — the same restart, in the commit the tap already causes. A
+   * counter kept in local state and bumped from an effect used to add a second
+   * full render of this panel to the tap's frame: pure cost on the one frame
+   * the user is waiting on, since no pixel of it was visible until the panel
+   * had already arrived.
    */
-  const [openId, setOpenId] = useState(0);
-  useEffect(() => {
-    if (visible) setOpenId((id) => id + 1);
-  }, [visible]);
 
   useEffect(() => {
-    if (!visible || !userId) return;
+    if (!visible || !userId) return undefined;
     let alive = true;
-    setVerified(false);
-    void fetchProfile(userId).then(async (row) => {
-      if (alive) setHandle(row?.username || null);
-      const isVerified = row?.username ? await fetchProfileVerified(row.username) : false;
-      if (alive) setVerified(isVerified);
-    });
-    void fetchWallet(userId).then((wallet) => {
-      if (alive) setCoins(wallet?.balance ?? null);
-    });
-    void checkCreatorAccess().then((access) => {
-      if (alive) setCreator(access.state === "yes");
-    });
+
+    /**
+     * NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING.
+     *
+     * Opening fires three requests, and their answers are four `setState` calls
+     * that re-render this whole subtree. They used to arrive wherever they
+     * arrived — usually in the middle of the entrance — which cost the frame
+     * that mattered and could visibly repaint the balance and the badge mid
+     * slide. The panel shows what it already knows (the last-known balance, the
+     * name) and settles before any of this can land. A close before the timer
+     * fires cancels it; the next open restarts it.
+     */
+    const timer = setTimeout(() => {
+      setVerified(false);
+      void fetchProfile(userId).then(async (row) => {
+        if (alive) setHandle(row?.username || null);
+        const isVerified = row?.username ? await fetchProfileVerified(row.username) : false;
+        if (alive) setVerified(isVerified);
+      });
+      void fetchWallet(userId).then((wallet) => {
+        if (alive) setCoins(wallet?.balance ?? null);
+      });
+      void checkCreatorAccess().then((access) => {
+        if (alive) setCreator(access.state === "yes");
+      });
+    }, DRAWER_ENTER_MS);
+
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [visible, userId]);
 
@@ -374,7 +374,7 @@ export function FeedDrawer({
           if (event.translationX < -DISMISS_DISTANCE || event.velocityX < -DISMISS_VELOCITY) {
             // The close spring starts from where the thumb let go, as Framer's
             // `dragControls` do when `onDragEnd` calls `close()`.
-            slide.value = slide.value + dragOffset.value;
+            drawerSlide.value = drawerSlide.value + dragOffset.value;
             dragOffset.value = 0;
             // `onEnd` runs on the UI thread: a plain call would never reach
             // JS, which is a swipe that visibly drags and then refuses to go.
@@ -383,12 +383,12 @@ export function FeedDrawer({
             dragOffset.value = withSpring(0, SNAP_BACK);
           }
         }),
-    [reducedMotion, requestClose, slide, dragOffset],
+    [reducedMotion, requestClose, dragOffset],
   );
 
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: drawerScrim.value }));
   const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: slide.value + dragOffset.value }],
+    transform: [{ translateX: drawerSlide.value + dragOffset.value }],
   }));
 
   return (
@@ -481,7 +481,7 @@ export function FeedDrawer({
 
               <View style={styles.discovery} testID="discovery">
                 <FeedDiscovery
-                  key={openId}
+                  key={openCycle}
                   question={question}
                   spotlight={spotlight}
                   surprising={surprising}

@@ -16,7 +16,8 @@
 
 /** The file the native notification path reads. Written to `documentDirectory`. */
 export const POLICY_FILE_NAME = "whisper-notification-policy.json";
-export const POLICY_VERSION = 1;
+/** 2 added the bubbles flag. The Kotlin reads it defensively, so both versions load. */
+export const POLICY_VERSION = 2;
 
 /** What a message notification may show on the lock screen and in the shade. */
 export const PREVIEW_MODES = ["full", "sender", "hidden"] as const;
@@ -86,11 +87,39 @@ export function messageNotificationContent(
   return { title: sender, text: clean(input.body) ?? PLACEHOLDER_TEXT };
 }
 
+/* ---------------------------------------------------------------------------
+ * Bubbles
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Whether Whisper may offer a conversation as an Android bubble.
+ *
+ * Off by default, and off for anything that is not an explicit true: a bubble is
+ * a window that floats over whatever the user is doing, and starting one because
+ * a settings file was unreadable is not a decision this app gets to make. The
+ * system's own per-app bubble permission decides on top of this — Whisper asking
+ * is necessary, never sufficient.
+ */
+export function parseBubbles(value: unknown): boolean {
+  return value === true || value === "true";
+}
+
+export const BUBBLES_COPY = {
+  label: "Chat bubbles",
+  detail:
+    "Offers each chat as an Android bubble when a message arrives. Android decides whether one is shown: bubbles must also be allowed for Whisper in your phone's notification settings.",
+} as const;
+
 /** The exact JSON the native side reads. Carries no identifiers and no content. */
-export function policyFileContents(state: { previewMode: PreviewMode; signedIn: boolean }): string {
+export function policyFileContents(state: {
+  previewMode: PreviewMode;
+  signedIn: boolean;
+  bubbles?: boolean;
+}): string {
   return JSON.stringify({
     version: POLICY_VERSION,
     previewMode: state.previewMode,
     signedIn: state.signedIn === true,
+    bubbles: state.bubbles === true,
   });
 }

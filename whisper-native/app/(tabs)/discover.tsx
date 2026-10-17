@@ -19,12 +19,15 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
+import { safeErrorMessage } from "@/lib/errors";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 
 import { Avatar } from "@/components/Avatar";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
 import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
+import { FEED_TOPICS, fetchFeedPage } from "@/lib/feed";
+import { rankTopics, trendsCaption, type TrendingTopic } from "@/lib/feedTrends";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
@@ -32,7 +35,7 @@ import { presenceManager } from "@/lib/presence";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 
@@ -178,6 +181,10 @@ function countOnline(friends: { friend_id: string }[], online: Set<string>): num
   return count;
 }
 
+/** How many live rows the trends rail counts, and how many topics it shows. */
+const TREND_SAMPLE = 60;
+const TREND_ROWS = 5;
+
 export default function Discover() {
   const styles = useStyles(makeStyles);
   const { width: screenWidth } = useWindowDimensions();
@@ -195,6 +202,11 @@ export default function Discover() {
   const [mutuals, setMutuals] = useState<Record<string, number>>({});
   const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [railLoading, setRailLoading] = useState(true);
+  /* WHAT IS HOT, COUNTED. One page of the live `trending` ranking, counted by
+     topic (`rankTopics`) — the schema has no `trending_topics` RPC, and a made-up
+     number next to a topic is worse than a real count over a named sample. */
+  const [trends, setTrends] = useState<TrendingTopic[]>([]);
+  const [trendSample, setTrendSample] = useState(0);
   const [railError, setRailError] = useState(false);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -209,6 +221,24 @@ export default function Discover() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+
+      /* The trends rail does not need the viewer: it is a ranking of public rows,
+         and it is what makes the topic pages reachable from Explore. */
+      async function loadTrends() {
+        try {
+          const page = await fetchFeedPage({ sort: "trending", topic: null, search: "" }, 0, TREND_SAMPLE);
+          if (cancelled) return;
+          const roots = page.rows.filter((row) => !row.parent_post_id);
+          setTrends(rankTopics(roots, FEED_TOPICS, TREND_ROWS));
+          setTrendSample(roots.length);
+        } catch {
+          if (!cancelled) {
+            setTrends([]);
+            setTrendSample(0);
+          }
+        }
+      }
+      void loadTrends();
 
       async function loadRail() {
         if (!userId) {
@@ -307,7 +337,7 @@ export default function Discover() {
       });
       return;
     }
-    showToast(result.error ?? "Friend request failed.", { variant: "error" });
+    showToast(safeErrorMessage(result.error, "Friend request failed."), { variant: "error" });
   };
 
   const featureTiles = HERO_TILES.map((tile, index) => (
@@ -365,6 +395,47 @@ export default function Discover() {
         >
           {featureTiles}
         </ScrollView>
+
+        {trends.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <View style={styles.sectionTitleRow}>
+                <LucideIcon name="flame" size={15} color={COLORS.subtle} />
+                <Text style={styles.sectionTitle}>Hot right now</Text>
+              </View>
+            </View>
+
+            {/* Each row is a place to go: the topic's own page, with its own
+                Top/Latest order — not a search that re-types the topic as a
+                query. */}
+            <View style={styles.trendList}>
+              {trends.map((trend) => (
+                <Pressable
+                  key={trend.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open the ${trend.label} topic, ${trend.count} whispers`}
+                  onPress={() => {
+                    vibrate("tap");
+                    router.push({ pathname: "/topic/[topic]", params: { topic: trend.key } });
+                  }}
+                  style={({ pressed }) => [styles.trendRow, pressed && styles.pressedLink]}
+                >
+                  <Text style={styles.trendEmoji}>{trend.emoji}</Text>
+                  <View style={styles.trendText}>
+                    <Text style={styles.trendLabel}>{trend.label}</Text>
+                    <Text style={styles.trendCount}>
+                      {trend.count} {trend.count === 1 ? "whisper" : "whispers"}
+                    </Text>
+                  </View>
+                  <LucideIcon name="arrow-right" size={14} color={COLORS.muted} strokeWidth={2.4} />
+                </Pressable>
+              ))}
+            </View>
+
+            {/* Says what was counted, so the number is never read as a total. */}
+            <Text style={styles.trendCaption}>{trendsCaption(trendSample)}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -952,6 +1023,22 @@ const makeStyles = () => {
     skeletonMeta: { width: 56, height: 12, borderRadius: 999, backgroundColor: tokens.fill2 },
     skeletonButton: { width: "100%", height: 32, borderRadius: 10, backgroundColor: tokens.fill2, marginTop: 4 },
 
+    trendList: { gap: 6 },
+    trendRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+    },
+    trendEmoji: { fontSize: 18 },
+    trendText: { flex: 1 },
+    trendLabel: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
+    trendCount: { color: COLORS.muted, fontSize: 12, marginTop: 1 },
+    trendCaption: { color: COLORS.subtle, fontSize: 11, marginTop: 8, lineHeight: 15 },
     supportSection: { marginTop: 24 },
     supportGrid: { gap: 12, paddingHorizontal: PAGE_INSET },
     supportRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },

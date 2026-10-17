@@ -57,6 +57,9 @@ const webTopBar = read("components/feed/FeedTopBar.tsx");
 const nativeButton = read("whisper-native/components/feed/FeedDrawerButton.tsx");
 const nativeAvatar = read("whisper-native/components/feed/FeedAvatar.tsx");
 const nativeFeed = read("whisper-native/app/(tabs)/feed.tsx");
+const nativeDrawerMotion = read("whisper-native/lib/feedDrawerMotion.ts");
+const nativeDrawerMotionCore = read("whisper-native/lib/feedDrawerMotionCore.ts");
+const nativeDrawerStore = read("whisper-native/lib/feedDrawerStore.ts");
 
 /* --- helpers -------------------------------------------------------------- */
 
@@ -286,15 +289,21 @@ for (const name of glyphNames) {
 console.log("the motion");
 
 // `transition={reducedMotion ? { duration: 0.14 } : spring.gentle}` on the web's
-// `motion.aside`; native runs the same spring on a panel that is already mounted,
-// so the tap retargets a shared value instead of building a subtree in a Modal.
+// `motion.aside`. Native diverges on the TYPE of that travel, deliberately: a
+// spring leaves rest at zero velocity, so even a perfectly timed entrance reads
+// as the panel being dragged out — the panel moves on the site's own ease
+// instead. What it keeps is the important part: started on the tap's own turn
+// (the store retargets the shared value before React is told anything), on a
+// panel that is already mounted, with no Modal in the way.
 const gentle = webMotion.match(/gentle: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
-ok("entry is the web's spring.gentle, on the opening tap, with no Modal in the way",
+ok("entry is retargeted on the opening tap, on the site's ease, with no Modal in the way",
   gentle &&
-    /const ENTRY_SPRING = \{\s*stiffness: 220,\s*damping: 30,\s*mass: 1,/.test(nativeDrawer) &&
-    new RegExp(`stiffness: ${gentle[1]}, damping: ${gentle[2]}, mass: ${gentle[3]}`).test(nativeDrawer) &&
-    /slide\.value = reducedMotion \? withTiming\(0, REDUCED\) : withSpring\(0, ENTRY_SPRING\);/.test(nativeDrawer) &&
-    /const \[openId, setOpenId\]/.test(nativeDrawer) &&
+    /export const DRAWER_EASE = \[0\.22, 1, 0\.36, 1\] as const;/.test(nativeDrawerMotionCore) &&
+    /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/.test(nativeDrawerMotion) &&
+    /drawerSlide\.value = withTiming\(plan\.x, \{/.test(nativeDrawerMotion) &&
+    /retargetMotion\(true\);\s*\n\s*emit\(\);/.test(nativeDrawerStore) &&
+    /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/.test(read("whisper-native/app/_layout.tsx")) &&
+    /key=\{openCycle\}/.test(nativeDrawer) &&
     !/<Modal|onShow=|setMounted|mountedRef/.test(nativeDrawer));
 const bouncy = webMotion.match(/bouncy: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
 ok("the die turns with spring.bouncy", bouncy && new RegExp(`stiffness: ${bouncy[1]}, damping: ${bouncy[2]}, mass: ${bouncy[3]}`).test(nativeDiscovery));
@@ -308,8 +317,9 @@ ok(
 );
 ok("reduced motion uses a short tween on both; native drag is disabled",
   /reducedMotion \? \{ duration: 0\.14 \} : spring\.gentle/.test(webDrawer) &&
-  /const REDUCED = \{ duration: 140,/.test(nativeDrawer) &&
-  /withTiming\(-panelWidth, REDUCED\)/.test(nativeDrawer) &&
+  /export const DRAWER_REDUCED_MS = 140;/.test(nativeDrawerMotionCore) &&
+  /duration: reducedMotion \? DRAWER_REDUCED_MS : open \? DRAWER_ENTER_MS : DRAWER_EXIT_MS,/.test(nativeDrawerMotionCore) &&
+  /setDrawerReducedMotion\(reducedMotion\)/.test(nativeDrawer) &&
   /Gesture\.Pan\(\)\s*\.enabled\(!reducedMotion\)/.test(nativeDrawer));
 
 /* ------------------------------------------------------------------------ */

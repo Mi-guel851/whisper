@@ -9,6 +9,7 @@ import { GlassCard } from "@/components/GlassCard";
 import { ErrorState, EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
+import { safeErrorMessage } from "@/lib/errors";
 
 type Entry = { id: string; title: string; detail: string; timestamp: string; device: string; platform: string };
 
@@ -43,7 +44,7 @@ export default function ActivityLogScreen() {
       await AsyncStorage.setItem(key, JSON.stringify(next));
       setEntries(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Activity log could not be loaded.");
+      setError(safeErrorMessage(cause, "Activity log could not be loaded."));
     } finally {
       setLoading(false);
     }

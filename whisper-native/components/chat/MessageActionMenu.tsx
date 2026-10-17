@@ -43,6 +43,19 @@ type Action = {
 const CARD_WIDTH = 252;
 const ROW_HEIGHT = 48;
 const BACKDROP_LONG_PRESS_GUARD_MS = 100;
+/**
+ * THE ENTRANCE, WHICH IS DELIBERATELY ALMOST NOTHING.
+ *
+ * The menu is committed on the press turn — the row measured itself while the
+ * finger was going down — so the animation is no longer covering any work. A long
+ * ease would only add the impression of lag back. The card fades in over
+ * `OPEN_DURATION_MS` and travels `OPEN_TRAVEL_PX`, and the clone of the pressed
+ * bubble does not move at all: it is drawn at the row's exact frame, so the swap
+ * from the real bubble to its copy is invisible rather than a 2% pop.
+ */
+const OPEN_DURATION_MS = 64;
+const OPEN_SCALE_FROM = 0.97;
+const OPEN_TRAVEL_PX = 4;
 
 /**
  * The chat's long-press context menu — the native take on the web chat's
@@ -122,7 +135,7 @@ export function MessageActionMenu({
 
     if (visible) {
       setPaletteOpen(false);
-      progress.value = withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) });
+      progress.value = withTiming(1, { duration: OPEN_DURATION_MS, easing: Easing.out(Easing.cubic) });
       return;
     }
 
@@ -142,12 +155,10 @@ export function MessageActionMenu({
 
   const popStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ scale: 0.94 + progress.value * 0.06 }, { translateY: (1 - progress.value) * 10 }],
-  }));
-
-  /* The focused bubble's own entrance (web: scale 1.02 once focused). */
-  const cloneStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.98 + progress.value * 0.04 }],
+    transform: [
+      { scale: OPEN_SCALE_FROM + progress.value * (1 - OPEN_SCALE_FROM) },
+      { translateY: (1 - progress.value) * OPEN_TRAVEL_PX },
+    ],
   }));
 
   if (!visible) return null;
@@ -317,9 +328,12 @@ export function MessageActionMenu({
             {/* The sharp bubble stays in focus over the dimmed conversation.
                 The real row hides itself while this copy is up, so there is
                 never a ghost under the clone. */}
-            <Animated.View pointerEvents="none" style={[styles.clone, cloneFrame, cloneStyle]}>
+            {/* Not animated on purpose: the clone is the pressed row's own
+                frame and content, so any transform on it would be a visible
+                jump between the bubble and its copy. */}
+            <View pointerEvents="none" style={[styles.clone, cloneFrame]}>
               {clone}
-            </Animated.View>
+            </View>
             <Animated.View style={[styles.pillAnchored, pillFrame, popStyle]}>{pill}</Animated.View>
             <Animated.View style={[styles.cardAnchored, cardFrame, popStyle]}>{card}</Animated.View>
           </>

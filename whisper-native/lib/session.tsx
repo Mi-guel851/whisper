@@ -5,6 +5,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 
 import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
 import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
+import { isOnline } from "./net";
+import {
+  clearMirroredSession,
+  mirrorStoredSession,
+  readStoredSession,
+} from "./sessionRestore";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "./supabase";
 import { activityKey, isInactive } from "./sessionActivity";
 
@@ -35,20 +41,22 @@ import { activityKey, isInactive } from "./sessionActivity";
  */
 
 /**
- * How long a cold start may wait for the persisted session before the app is
- * shown anyway.
+ * How long a cold start may wait for a NETWORK answer about the session.
  *
- * `supabase.auth.getSession()` is a local read *normally* — but when the stored
- * access token has expired, supabase-js awaits a token refresh inside
- * `initializePromise`, and on a slow or half-broken network that request has no
- * timeout of its own. The old code awaited it unconditionally, so a hang there
- * meant `loading` never became false: `app/index.tsx` rendered nothing, the
- * launch artwork completed at five seconds, removed itself at nine, and what
- * was left was the app's own dark background with no route in it.
+ * The session itself no longer waits on this. It is read from the device's own
+ * storage first (see `lib/sessionRestore`), so the app knows who is signed in
+ * before this budget is even relevant, and offline it opens signed-in and
+ * complete.
  *
- * Past the budget the app opens on the signed-out surface — the recoverable
- * direction — and the session that eventually arrives still lands through
- * `onAuthStateChange`, which sends the user to their real home.
+ * What this budget still governs is the *refresh*: when the stored access token
+ * has expired, `supabase.auth.getSession()` first awaits a token exchange, and
+ * on a slow or half-broken network that request has no timeout of its own. The
+ * old code let that block the launch — and, worse, treated the empty result as
+ * "signed out", which is how a signed-in user met a login screen on a plane.
+ *
+ * Past the budget the *stored* session stands and the refresh lands late through
+ * `onAuthStateChange`. Only a device with no stored session at all is signed
+ * out.
  */
 const SESSION_RESTORE_BUDGET_MS = 3_500;
 
@@ -87,11 +95,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let initializing = true;
     const subscription = subscribeToAuthChanges((event, next) => {
       if (cancelled || initializing) return;
+
+      /* AN OFFLINE DEVICE CANNOT KNOW A SESSION WAS REVOKED. supabase-js gives
+         up on a refresh it cannot complete and reports the session gone; taken
+         at face value, that is a signed-in user thrown back to the login screen
+         for the crime of opening the app in a tunnel. While offline the event is
+         ignored and the stored session stands — connectivity returning is what
+         decides it, and a real revocation is then honoured within one refresh. */
+      if (event === "SIGNED_OUT" && !isOnline()) return;
+
       if (event === "TOKEN_REFRESHED") {
         setSession(next ?? null);
+        void mirrorStoredSession(next ?? null);
         return;
       }
       setSession(next ?? null);
+      if (event === "SIGNED_IN") void mirrorStoredSession(next ?? null);
       setLoading(false);
       if (event === "SIGNED_IN" && next?.user?.id) {
         void AsyncStorage.setItem(activityKey(next.user.id), String(Date.now())).catch((error) =>
@@ -101,6 +120,44 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     });
 
     void (async () => {
+      /* ---------------------------------------------------------------- *
+       * 1. THE DEVICE'S OWN SESSION — local, immediate, network-free.     *
+       *                                                                   *
+       * This is the step that makes an offline launch work: the app knows *
+       * who is signed in from storage alone, so the shell, the tabs and   *
+       * every cached screen can open while the radio is down.             *
+       * ---------------------------------------------------------------- */
+      let stored: Session | null = null;
+      try {
+        stored = await readStoredSession();
+      } catch (error) {
+        console.warn("[session] could not read the stored session", error);
+      }
+      if (cancelled) return;
+
+      if (stored?.user?.id) {
+        const key = activityKey(stored.user.id);
+        const previous = await AsyncStorage.getItem(key).catch(() => null);
+        if (isInactive(previous)) {
+          /* A local decision from a local stamp — this one stands offline. */
+          await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" })).catch(() => null);
+          await clearMirroredSession();
+          initializing = false;
+          if (!cancelled) {
+            setSession(null);
+            setLoading(false);
+          }
+          return;
+        }
+        await AsyncStorage.setItem(key, String(Date.now())).catch(() => null);
+        if (cancelled) return;
+        setSession(stored);
+        setLoading(false);
+      }
+
+      /* ---------------------------------------------------------------- *
+       * 2. THE NETWORK ANSWER — may improve it, must never remove it.     *
+       * ---------------------------------------------------------------- */
       try {
         const result = await bounded(
           withAuthTimeout("getSession", () => supabase.auth.getSession()),
@@ -108,26 +165,23 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           null
         );
         if (!result) {
-          /* Deliberately not an error: the session is simply not known yet.
-             `onAuthStateChange` delivers it when the refresh completes. */
-          console.warn("[session] session restore exceeded its budget — opening signed-out");
+          /* Deliberately not an error: offline, or a refresh that is still in
+             flight. The stored session above is already on screen. */
+          console.warn("[session] session refresh exceeded its budget — keeping the stored session");
         }
-        if (result?.error) console.warn("[session] could not restore session", result.error);
+        if (result?.error) console.warn("[session] could not refresh session", result.error);
         const restored = result?.data.session ?? null;
         if (restored?.user?.id) {
-          const key = activityKey(restored.user.id);
-          const previous = await AsyncStorage.getItem(key);
-          if (isInactive(previous)) {
-            await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
-            if (!cancelled) setSession(null);
-          } else {
-            await AsyncStorage.setItem(key, String(Date.now()));
-            if (!cancelled) setSession(restored);
-          }
-        } else if (!cancelled) setSession(null);
+          await mirrorStoredSession(restored);
+          if (!cancelled) setSession(restored);
+        } else if (!stored) {
+          /* Nothing on the device and nothing from the server: this is the only
+             way to the login screen. */
+          if (!cancelled) setSession(null);
+        }
       } catch (error) {
         // Storage/network failures are not evidence of three weeks of inactivity.
-        console.warn("[session] session restoration failed", error);
+        console.warn("[session] session refresh failed; keeping the stored session", error);
       } finally {
         initializing = false;
         if (!cancelled) setLoading(false);
@@ -244,6 +298,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         console.warn("[session] could not clear account activity:", error);
       }
     }
+    /* The mirror goes with the session: it must never be a way back in for an
+       account this device was told to leave. */
+    await clearMirroredSession();
     setSession(null);
   }, [userId]);
 

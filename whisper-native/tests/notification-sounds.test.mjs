@@ -167,8 +167,11 @@ test("every built-in sound resource exists as an asset and is registered with th
 test("the client creates a channel for every category and sound, with the matching sound", () => {
   const push = read("../lib/push.ts");
   assert.match(push, /allSoundChannels\(\)\.map\(/);
-  assert.match(push, /sound: resource,/);
-  assert.match(push, /importanceForSoundCategory/);
+  /* The resource is the channel's sound, and the category decides the
+     importance — both through the one shared channel shape (see
+     `tests/notification-channels.test.mjs` for the rest of that shape). */
+  assert.match(push, /channelShape\(importanceForSoundCategory\(category\), resource, category === "call"\)/);
+  assert.match(push, /sound: sound \?\? "default",/);
 });
 
 /* ---------------------------------------------------------------------------

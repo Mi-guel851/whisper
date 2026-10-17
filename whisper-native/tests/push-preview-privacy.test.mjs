@@ -20,7 +20,7 @@
  * displays. That needs the device checks listed in the report.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -180,6 +180,56 @@ test("the migration is additive: it creates no table and drops no column", () =>
   assert.doesNotMatch(migration, /create table/i);
 });
 
+/*
+ * The last word on the default wins, and it has to be 'sender'.
+ *
+ * 202610100001 chose 'sender' for a device that has never asked. 202610110001
+ * re-declared both registration functions for an unrelated reason (the sound
+ * reset) and wrote 'full' into the insert and the owner reset, which quietly
+ * opted every new row — and every account switch — into full message text. The
+ * fix is 202610140005. This test reads the newest definition of each function
+ * rather than the one file the rule was first written in.
+ */
+const migrationDir = new URL("../../supabase/migrations/", import.meta.url);
+
+function newestDefinition(name) {
+  const files = readdirSync(migrationDir).filter((file) => file.endsWith(".sql")).sort();
+  let newest = null;
+  for (const file of files) {
+    const source = readFileSync(new URL(file, migrationDir), "utf8");
+    if (new RegExp(`function public\\.${name}\\s*\\(`).test(source)) newest = { file, source };
+  }
+  assert.ok(newest, `${name} is never defined by a migration`);
+  return newest;
+}
+
+test("the newest registration functions still default a device that never asked to 'sender'", () => {
+  /* Comments are stripped first: these files explain the bug they fix, and the
+     word 'full' is allowed to appear in that explanation. What may not appear
+     is a 'full' in the SQL that decides a new row's mode. */
+  const sqlOnly = (source) => source.replace(/--[^\n]*/g, "");
+  for (const fn of ["register_device_token_v2", "register_device_token"]) {
+    const { file, source } = newestDefinition(fn);
+    const sql = sqlOnly(source);
+    assert.doesNotMatch(
+      sql,
+      /'full'/,
+      `${file} puts a new ${fn} row, or a token that changed hands, on Full previews`,
+    );
+    assert.match(
+      sql,
+      /else 'sender'/,
+      `${file} must reset a token that changed owner to the safe mode`,
+    );
+  }
+  const repair = read("../../supabase/migrations/202610140005_message_preview_default_repair.sql");
+  assert.doesNotMatch(sqlOnly(repair), /'full'/, "the repair itself must not reintroduce Full as a default");
+  assert.match(repair, /alter column message_preview set default 'sender'/);
+  // Re-runnable, and it may not touch a row a person may have chosen for.
+  assert.doesNotMatch(repair, /update public\.device_tokens/i);
+  assert.doesNotMatch(repair, /drop (table|column)/i);
+});
+
 /* ------------------------------------------------------- senders -------- */
 
 const dm = read("../../supabase/functions/notify-new-direct-message/index.ts");
@@ -204,15 +254,44 @@ test("the direct-message sender never puts the raw text in a title, alert or dat
   assert.match(dm, /alert: \{ title: alert\.title, body: alert\.body \}/);
 });
 
-test("the notification sender uses the per-token alert for message routes only", () => {
+test("the notification sender narrows a payload per device, not per route", () => {
+  /* One notification fans out to several devices of the same account, and each
+     device's own row decides what its copy may say. The device is chosen inside
+     the per-token loop; a payload built once outside it would be a single
+     decision imposed on all of them. */
   assert.match(notif, /route === "message"\s*\?\s*messageAlertFor\(/);
-  assert.match(notif, /const messageData = dataFor\(shown\.title, shown\.body, shown\.image\)/);
+  assert.match(notif, /isMissedCall\s*\?\s*missedCallAlertFor\(/);
+  // The per-device alert is what is sent — never the raw title/body pair.
+  assert.match(notif, /const alertTitle = shown\.title;/);
+  assert.match(notif, /const alertBody = shown\.body;/);
+  assert.match(notif, /dataFor\(\s*\n?\s*shown,/);
+  // A route with no words to withhold never consults the setting at all.
+  assert.match(
+    notif,
+    /const previewModes =\s*\n\s*route === "message" \|\| isMissedCall\s*\n\s*\? await previewModesByToken\(/,
+  );
+  assert.match(notif, /: new Map<string, string>\(\);/);
 });
 
-test("a device whose mode withholds the face gets no face URL under any key", () => {
-  // notify-on-notification copies enrichedMeta (which holds sender_avatar) into
-  // the data bundle, so the strip must run whenever no image is sent.
-  assert.match(notif, /if \(route === "message" && !image\) delete extra\.sender_avatar;/);
+test("a device whose mode withholds a name or face gets neither under any key", () => {
+  /* notify-on-notification spreads enrichedMeta — which holds sender_avatar and
+     caller_avatar for the same person — into the data bundle the Android
+     renderers and the ring overlay read. Stripping only the key the alert text
+     uses would hand the withheld fact back through a sibling key. */
+  const from = notif.indexOf("const dataFor = (");
+  assert.ok(from > 0, "the data bundle builder is not where this test expects it");
+  const strip = notif.slice(from, notif.indexOf("const results = await Promise.all(", from));
+  assert.match(strip, /if \(\(route === "message" \|\| isMissedCall\) && !image\) \{/);
+  for (const key of ["sender_avatar", "caller_avatar"]) {
+    assert.match(strip, new RegExp(`delete extra\\.${key};`), `${key} is never stripped`);
+  }
+  // A mode that named nobody also drops the handle the overlay would show.
+  assert.match(strip, /if \(anonymous\) \{/);
+  assert.match(strip, /delete extra\.caller_name;/);
+  assert.match(
+    notif,
+    /const anonymous =\s*\n\s*\(route === "message" \|\| isMissedCall\) &&\s*\n\s*\(previewModes\.get\(t\.fcm_token\) \?\? "sender"\) === "hidden";/,
+  );
   // The direct-message sender never adds the face to the extra keys at all.
   assert.doesNotMatch(dm, /extra: \{[^}]*sender_avatar/);
 });

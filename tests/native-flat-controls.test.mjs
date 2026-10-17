@@ -325,17 +325,18 @@ assert.match(drawer, /<FeedDiscovery[\s\S]*?compact=\{compact\}/);
 // retargets a shared value that already exists.
 assert.doesNotMatch(drawer, /from "react-native"[^;]*?Modal|<Modal|onShow=|setMounted|mountedRef/,
   "a native Modal window is what made the drawer arrive late and stop short");
-assert.match(drawer, /const slide = useSharedValue\(-panelWidth\);/);
 assert.match(drawer, /const dragOffset = useSharedValue\(0\);/);
-assert.match(drawer, /transform: \[\{ translateX: slide\.value \+ dragOffset\.value \}\]/);
-// The web's `spring.gentle` in both directions, and its 0.14s reduced-motion
-// fallback; the scrim fades on `tween.base`.
-assert.match(drawer, /const ENTRY_SPRING = \{\n\s*stiffness: 220,\n\s*damping: 30,\n\s*mass: 1,/);
-assert.match(drawer, /const REDUCED = \{ duration: 140,/);
-assert.match(drawer, /const SCRIM_FADE = \{ duration: 260,/);
-assert.match(drawer, /slide\.value = reducedMotion \? withTiming\(0, REDUCED\) : withSpring\(0, ENTRY_SPRING\);/);
-assert.match(drawer, /withTiming\(-panelWidth, REDUCED\)/);
-assert.match(drawer, /withSpring\(-panelWidth, ENTRY_SPRING\)/);
+assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffset\.value \}\]/);
+// THE TRAVEL IS NOT THE COMPONENT'S TO START (2026-10): the panel's x lives in
+// a module the store retargets synchronously — on the tap's own turn, before
+// React re-renders the panel — so no render sits between the tap and the first
+// animated frame. Still a shared value on the UI thread, still no Modal.
+assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);
+const drawerMotion = await read("whisper-native/lib/feedDrawerMotion.ts");
+assert.match(drawerMotion, /export const drawerSlide = makeMutable\(0\);/);
+assert.match(drawerMotion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
+assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /retargetMotion\(true\);/);
 // `dragElastic={{ left: 0.35, right: 0 }}` and the web's `onDragEnd` thresholds,
 // written into the drag's own offset so a release can never strand the panel.
 assert.match(drawer, /const DRAG_ELASTIC = 0\.35;/);
@@ -357,7 +358,7 @@ assert.doesNotMatch(await read("whisper-native/app/(tabs)/feed.tsx"), /<FeedDraw
 assert.match(await read("whisper-native/app/(tabs)/feed.tsx"), /openFeedDrawer\(\{ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost \}\)/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /export function openFeedDrawer/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /export function closeFeedDrawer/);
-assert.match(drawer, /if \(!visible \|\| !userId\) return;/);
+assert.match(drawer, /if \(!visible \|\| !userId\) return undefined;/);
 assert.doesNotMatch(drawer, /badgeGlow|CssBoxShadow/, "drawer controls stay flat, as `[data-native]` makes them");
 console.log("NATIVE FEED DRAWER WIDTH, ALWAYS-MOUNTED ENTRANCE AND SWIPE GUARDS PASSED");
 

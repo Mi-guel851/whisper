@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
@@ -14,9 +15,20 @@ import { Toggle } from "@/components/Toggle";
 import { maskAddress, fetchWallet } from "@/lib/coins";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
-import { getMessagePreviewMode, setMessagePreviewMode } from "@/lib/notificationPolicy";
+import {
+  getBubblesEnabled,
+  getMessagePreviewMode,
+  setBubblesEnabled,
+  setMessagePreviewMode,
+} from "@/lib/notificationPolicy";
 import { syncDeviceMessagePreview } from "@/lib/push";
-import { DEFAULT_PREVIEW_MODE, PREVIEW_COPY, PREVIEW_MODES, type PreviewMode } from "@/lib/notificationPolicyCore";
+import {
+  BUBBLES_COPY,
+  DEFAULT_PREVIEW_MODE,
+  PREVIEW_COPY,
+  PREVIEW_MODES,
+  type PreviewMode,
+} from "@/lib/notificationPolicyCore";
 import {
   DEFAULT_PREFS,
   fetchNotificationPrefs,
@@ -46,11 +58,15 @@ export default function Settings() {
   const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
   const [previewMode, setPreviewMode] = useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
+  const [bubbles, setBubbles] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void getMessagePreviewMode().then((mode) => {
       if (!cancelled) setPreviewMode(mode);
+    });
+    void getBubblesEnabled().then((enabled) => {
+      if (!cancelled) setBubbles(enabled);
     });
     return () => {
       cancelled = true;
@@ -99,7 +115,7 @@ export default function Settings() {
       if (key === "push_notifications" && !value) await detachNotifications();
     } catch (error) {
       setPrefs((current) => ({ ...current, [key]: previous }));
-      showToast(error instanceof Error ? error.message : "Couldn't save that setting.", {
+      showToast(safeErrorMessage(error, "Couldn't save that setting."), {
         variant: "error",
       });
     } finally {
@@ -243,6 +259,26 @@ export default function Settings() {
               );
             }}
           />
+        </Section>
+
+        {/* Conversation presentation is its own decision, not a preview one: it
+            changes how a chat's notifications are GROUPED, never what they say. */}
+        <Section title="Conversation notifications" subtitle="Conversations space and chat bubbles">
+          <SettingRow
+            icon="chatbubbles-outline"
+            label={BUBBLES_COPY.label}
+            detail={BUBBLES_COPY.detail}
+            value={bubbles}
+            onChange={(value) => {
+              setBubbles(value);
+              void setBubblesEnabled(value).catch(() =>
+                showToast("Couldn't save that setting. Try again.", { variant: "error" })
+              );
+            }}
+          />
+          <Text style={styles.settingDetail}>
+            On Android 11 and newer each chat is grouped under Conversations in the shade. A bubble can also float over other apps, but only if bubbles are allowed for Whisper in your phone's notification settings — Android decides, and this switch only asks.
+          </Text>
         </Section>
 
         {Platform.OS === "android" ? (

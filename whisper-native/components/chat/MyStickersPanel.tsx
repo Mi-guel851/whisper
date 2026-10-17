@@ -26,6 +26,7 @@ import { supabase } from "@/lib/supabase";
 import { CHAT, COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage } from "@/lib/uploads";
 import type { UserSticker } from "@/lib/userStickers";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
  * The "Created" tab — a port of the web repo's `components/chat/MyStickersPanel.tsx`.
@@ -518,7 +519,7 @@ function StickerMaker({
       onSaved(mutation.data as UserSticker);
     } catch (error) {
       if (uploadedUrl) void discardUpload(uploadedUrl, accessToken);
-      showToast(error instanceof UploadError ? error.message : "Couldn't create that sticker.");
+      showToast(safeErrorMessage(error, "Couldn't create that sticker."));
     } finally {
       setSaving(false);
     }
@@ -582,7 +583,7 @@ function StickerMaker({
               <Ionicons name="alert-circle-outline" size={24} color={COLORS.purple} />
             </View>
             <Text style={styles.emptyTitle}>Couldn't make the sticker</Text>
-            <Text style={styles.emptyText}>{failure?.message ?? "Something went wrong."}</Text>
+            <Text style={styles.emptyText}>{safeErrorMessage(failure, "Couldn't load your stickers.")}</Text>
             {failure?.code !== "unsupported" ? (
               <Pressable
                 onPress={() => source && void runCutout(source)}

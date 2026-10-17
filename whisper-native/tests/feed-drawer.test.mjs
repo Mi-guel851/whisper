@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import {
   closeFeedDrawer,
   getFeedDrawerState,
+  observeFeedDrawerMotion,
   openFeedDrawer,
   subscribeFeedDrawer,
 } from "../lib/feedDrawerStore.ts";
@@ -111,4 +112,58 @@ test("the drawer keeps a Menu label and closes through the one ref-routed close 
   const drawer = read("../components/feed/FeedDrawer.tsx");
   assert.match(drawer, /accessibilityLabel="Menu"/);
   assert.match(drawer, /const requestClose = useCallback\(\(\) => onCloseRef\.current\(\), \[\]\)/);
+});
+
+test("the panel is already moving before any subscriber hears about the open", () => {
+  /* THE FIX, IN ONE ASSERTION. The travel used to start in the drawer's own
+     effect — after React had re-rendered the whole panel subtree — so on a busy
+     thread the panel sat still, then crept out. The store now retargets the
+     motion synchronously, on the tap's own turn, and only then notifies React. */
+  reset();
+  const order = [];
+  const stopMotion = observeFeedDrawerMotion((visible) => order.push(`motion:${visible}`));
+  const stopState = subscribeFeedDrawer(() => order.push("react"));
+
+  openFeedDrawer(payload());
+  assert.deepEqual(order, ["motion:true", "react"], "the motion is retargeted first");
+
+  order.length = 0;
+  closeFeedDrawer();
+  assert.deepEqual(order, ["motion:false", "react"]);
+
+  stopMotion();
+  stopState();
+});
+
+test("the motion is retargeted only for a real change", () => {
+  reset();
+  const seen = [];
+  const stop = observeFeedDrawerMotion((visible) => seen.push(visible));
+
+  openFeedDrawer(payload());
+  openFeedDrawer(payload());
+  assert.deepEqual(seen, [true], "a re-render cannot restart the entrance");
+
+  /* A payload refresh while the drawer is up is not a new open, and must not
+     re-run the travel under the user's finger. */
+  openFeedDrawer(payload({ question: "A different question" }));
+  assert.deepEqual(seen, [true]);
+
+  closeFeedDrawer();
+  closeFeedDrawer();
+  assert.deepEqual(seen, [true, false]);
+
+  stop();
+});
+
+test("each open gets its own cycle, and a refresh does not", () => {
+  reset();
+  const before = getFeedDrawerState().openCount;
+  openFeedDrawer(payload());
+  assert.equal(getFeedDrawerState().openCount, before + 1, "the first open is the first cycle");
+  openFeedDrawer(payload({ question: "Still open" }));
+  assert.equal(getFeedDrawerState().openCount, before + 1, "a refresh while open is not a new cycle");
+  closeFeedDrawer();
+  openFeedDrawer(payload());
+  assert.equal(getFeedDrawerState().openCount, before + 2, "and the next open is the next cycle");
 });

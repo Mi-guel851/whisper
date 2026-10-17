@@ -43,6 +43,7 @@ import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
@@ -137,6 +138,27 @@ const CALL_LOG_LIMIT = 200;
 const NEAR_BOTTOM_PX = 140;
 /** Native row measurement usually returns on the next UI turn; never hold the menu past this. */
 const MENU_MEASURE_TIMEOUT_MS = 100;
+/** A fresh measurement may correct the pre-measured anchor, but only when the
+ *  row really moved — jitter must not twitch the card under the finger. */
+const MENU_ANCHOR_DRIFT_PX = 8;
+
+/** Measure a row in window coordinates. Never throws, and reports `null` when
+ *  the native view cannot answer: the menu then takes the full-screen sheet
+ *  rather than drawing itself at (0, 0). */
+function measureTranscriptRow(node: View | null, done: (anchor: MenuAnchor | null) => void) {
+  if (!node) {
+    done(null);
+    return;
+  }
+  try {
+    node.measureInWindow((x, y, width, height) => {
+      const valid = [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0;
+      done(valid ? { x, y, width, height } : null);
+    });
+  } catch {
+    done(null);
+  }
+}
 
 /** The one-line preview the pin bar and the duration sheet show. */
 function makeOptimisticMessageId() {
@@ -369,6 +391,10 @@ export default function ConversationScreen() {
     menuMeasureRequestRef.current += 1;
     if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
     menuMeasureTimerRef.current = null;
+    /* The row's ghost is released through the store, in the same turn the menu
+       closes: a frame with neither the clone nor the bubble would read as the
+       message having been deleted. */
+    setMenuFocusedMessageId(null);
     setMenuMessageId(null);
     setMenuAnchor(null);
     setMenuAnchorReady(false);
@@ -538,42 +564,65 @@ export default function ConversationScreen() {
      them plus the thread data itself — never on `draft` — and `TranscriptRow` is
      memoized, so a row only repaints when something it actually reads changes.
      -------------------------------------------------------------------- */
-  const openMenuFor = useCallback((messageId: string, node: View | null) => {
-    const request = ++menuMeasureRequestRef.current;
-    if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
-    setMenuMessageId(messageId);
-    setMenuAnchor(null);
-    setMenuAnchorReady(false);
-
-    let settled = false;
-    const finish = (anchor: MenuAnchor | null) => {
-      if (settled || request !== menuMeasureRequestRef.current) return;
-      settled = true;
+  const openMenuFor = useCallback(
+    (messageId: string, node: View | null, premeasured?: MenuAnchor | null) => {
+      const request = ++menuMeasureRequestRef.current;
       if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
-      menuMeasureTimerRef.current = null;
-      setMenuAnchor(anchor);
-      setMenuAnchorReady(true);
-    };
+      setMenuMessageId(messageId);
+      setMenuAnchor(null);
+      setMenuAnchorReady(false);
+      /* Nothing is ghosted until there is a frame to put the clone on, so the
+         bubble cannot blink out and back during a measurement. */
+      setMenuFocusedMessageId(null);
 
-    if (!node) {
-      finish(null);
-      return;
-    }
+      let settled = false;
+      let shown: MenuAnchor | null = null;
+      const finish = (anchor: MenuAnchor | null) => {
+        if (settled || request !== menuMeasureRequestRef.current) return;
+        settled = true;
+        if (menuMeasureTimerRef.current) clearTimeout(menuMeasureTimerRef.current);
+        menuMeasureTimerRef.current = null;
+        shown = anchor;
+        /* Ghost the real row only when the menu is anchored over it. The
+           fallback sheet is drawn over the whole screen, so the bubble behind
+           it must stay visible rather than vanish. */
+        setMenuFocusedMessageId(anchor ? messageId : null);
+        setMenuAnchor(anchor);
+        setMenuAnchorReady(true);
+      };
 
-    /* The row is already laid out when the hold gesture is recognized. Measure
-       on this turn rather than paying for an extra animation frame; invalid or
-       missing native geometry takes the safe sheet fallback, never (0, 0). */
-    menuMeasureTimerRef.current = setTimeout(() => finish(null), MENU_MEASURE_TIMEOUT_MS);
-    try {
-      node.measureInWindow((x, y, width, height) => {
-        if (request !== menuMeasureRequestRef.current) return;
-        const valid = [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0;
-        finish(valid ? { x, y, width, height } : null);
-      });
-    } catch {
-      finish(null);
-    }
-  }, []);
+      /* THE FINGER IS STILL DOWN AND THE RECT IS ALREADY IN HAND. The row
+         measured itself when the press began (see `TranscriptRow`), so the popup
+         is committed on this turn: no wait on a callback, no native round trip
+         between the haptic and the menu. The fresh measurement below never
+         gates anything — it can only correct the anchor when the layout really
+         moved underneath the press. */
+      if (premeasured) {
+        finish(premeasured);
+        measureTranscriptRow(node, (anchor) => {
+          if (request !== menuMeasureRequestRef.current || !anchor || !shown) return;
+          const drifted =
+            Math.abs(anchor.x - shown.x) > MENU_ANCHOR_DRIFT_PX || Math.abs(anchor.y - shown.y) > MENU_ANCHOR_DRIFT_PX;
+          if (!drifted) return;
+          shown = anchor;
+          setMenuAnchor(anchor);
+        });
+        return;
+      }
+
+      if (!node) {
+        finish(null);
+        return;
+      }
+
+      /* No pre-measurement (a press that did not come from a bubble, or a row
+         whose first measurement was invalid): measure now, but never hold the
+         menu past the fallback. */
+      menuMeasureTimerRef.current = setTimeout(() => finish(null), MENU_MEASURE_TIMEOUT_MS);
+      measureTranscriptRow(node, finish);
+    },
+    []
+  );
 
   const openPhotoFor = useCallback((uri: string, caption: string) => {
     setPhotoViewer({ uri, caption });
@@ -675,6 +724,7 @@ export default function ConversationScreen() {
         senderId: entry.senderId,
         content: entry.content,
         replyToId: entry.replyToId,
+        clientId: entry.id,
       });
       if (!result.ok) return { ok: false as const, error: result.error };
       setMessages((current) =>
@@ -1065,7 +1115,7 @@ export default function ConversationScreen() {
       );
       await load();
     } else {
-      showToast(result.error, { variant: "error" });
+      showToast(safeErrorMessage(result.error), { variant: "error" });
     }
     setUnblocking(false);
   }, [userId, otherId, unblocking, showToast, load]);
@@ -1123,7 +1173,7 @@ export default function ConversationScreen() {
     void (async () => {
       let result: Awaited<ReturnType<typeof sendMessage>>;
       try {
-        result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId });
+        result = await sendMessage({ conversationId, senderId: userId, content: body, replyToId, clientId });
       } catch (error) {
         result = { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
       }
@@ -1164,7 +1214,7 @@ export default function ConversationScreen() {
           showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
           return;
         }
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 
@@ -1294,7 +1344,7 @@ export default function ConversationScreen() {
             showToast("Unlock this chat once to send photos, stickers and voice notes.", { variant: "warning" });
             return;
           }
-          showToast(result.error, { variant: "error" });
+          showToast(safeErrorMessage(result.error), { variant: "error" });
           return;
         }
 
@@ -1463,7 +1513,7 @@ export default function ConversationScreen() {
         setDraft(oldDraft);
       }
       setReplyingTo((current) => current ?? replyTo);
-      showToast(error, { variant: "error" });
+      showToast(safeErrorMessage(error), { variant: "error" });
     };
 
     /* Upload → charge → insert continues after the UI has already responded.
@@ -1483,7 +1533,7 @@ export default function ConversationScreen() {
         if (!result.ok) {
           if (isTransportError(result.error)) reportUnreachable(result.error);
           else reportReachable();
-          restoreFailedSend(result.error);
+          restoreFailedSend(safeErrorMessage(result.error, "Couldn't send that photo."));
           return;
         }
 
@@ -1499,7 +1549,7 @@ export default function ConversationScreen() {
         showToast(`Photo sent · ${SEND_IMAGE_COST} coins`, { variant: "subtle" });
         void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       } catch (error) {
-        restoreFailedSend(error instanceof Error ? error.message : "Couldn't send that photo.");
+        restoreFailedSend(safeErrorMessage(error, "Couldn't send that photo."));
       }
     })();
   }, [blockState.either, conversationId, draftStore, pendingPhoto, pendingPhotoCaption, replyingTo, session?.access_token, showToast, userId]);
@@ -1594,7 +1644,7 @@ export default function ConversationScreen() {
           if (offline) {
             showToast("You're offline — the voice note is saved here. Tap send when you're back.", { variant: "subtle" });
           } else {
-            showToast(result.error, { variant: "error" });
+            showToast(safeErrorMessage(result.error), { variant: "error" });
           }
           return;
         }
@@ -1670,7 +1720,7 @@ export default function ConversationScreen() {
       });
 
       if ("error" in result) {
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 
@@ -1804,7 +1854,7 @@ export default function ConversationScreen() {
             return;
           }
           setPinnedIds((current) => new Set([...current, messageId]));
-          showToast(result.error || "Couldn't unpin that message.", { variant: "error" });
+          showToast(safeErrorMessage(result.error, "Couldn't unpin that message."), { variant: "error" });
         });
         return;
       }
@@ -1825,19 +1875,42 @@ export default function ConversationScreen() {
         return;
       }
       closeMessageMenu();
+      /* The chip is on the bubble before this function returns, and the write
+         follows. `Reaction` is a `{ message_id, user_id, emoji }` triple, so the
+         optimistic value and the stored row are the same thing — which is what
+         makes a refusal easy to undo exactly. */
       let wasSame = false;
+      let previous: ChatReaction | null = null;
       setReactions((prev) => {
         const existing = prev.find((r) => r.message_id === persistedId && r.user_id === userId);
+        previous = existing ?? null;
         wasSame = existing?.emoji === emoji;
         const withoutMine = prev.filter((r) => !(r.message_id === persistedId && r.user_id === userId));
         return wasSame ? withoutMine : [...withoutMine, { message_id: persistedId, user_id: userId, emoji }];
       });
-      if (wasSame) {
-        await supabase.from("message_reactions").delete().eq("message_id", persistedId).eq("user_id", userId);
-      } else {
-        await supabase
-          .from("message_reactions")
-          .upsert({ message_id: persistedId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
+
+      /* A reaction that cannot be written is taken back off the bubble and said
+         out loud. Before this it was fired and forgotten: a rejected promise
+         left the chip on screen forever, so the sender believed a reaction the
+         recipient never received. */
+      const undo = () => {
+        setReactions((prev) => {
+          const withoutMine = prev.filter((r) => !(r.message_id === persistedId && r.user_id === userId));
+          return previous ? [...withoutMine, previous] : withoutMine;
+        });
+        showToast("Couldn't save that reaction.", { variant: "error" });
+      };
+
+      try {
+        const { error } = wasSame
+          ? await supabase.from("message_reactions").delete().eq("message_id", persistedId).eq("user_id", userId)
+          : await supabase
+              .from("message_reactions")
+              .upsert({ message_id: persistedId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
+        if (error) undo();
+      } catch {
+        /* Offline: the chip comes back off and the toast says why. */
+        undo();
       }
     },
     [closeMessageMenu, showToast, userId],
@@ -1937,7 +2010,7 @@ export default function ConversationScreen() {
           next.delete(messageId);
           return next;
         });
-        showToast(result.error || "Couldn't pin that message.", { variant: "error" });
+        showToast(safeErrorMessage(result.error, "Couldn't pin that message."), { variant: "error" });
       });
     },
     [conversationId, showToast, userId]
@@ -2018,7 +2091,10 @@ export default function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
-        menuOpen={item.kind === "message" && menuAnchorReady && Boolean(menuAnchor) && menuMessageId === item.message.id}
+        /* NO MENU STATE HERE, DELIBERATELY. A prop that changes when the menu
+           opens makes this callback a new function, and FlatList repaints every
+           mounted cell when `renderItem` changes identity. The pressed row
+           subscribes to lib/messageMenuFocus for itself instead; see that file. */
         onOpenMenu={openMenuFor}
         onClaim={claimPhotoFor}
         onOpenPhoto={openPhotoFor}
@@ -2034,8 +2110,6 @@ export default function ConversationScreen() {
       dissolvingIds,
       isFriend,
       markAudioPlayed,
-      menuAnchorReady,
-      menuMessageId,
       messagesById,
       openMenuFor,
       openPhotoFor,
@@ -2381,7 +2455,7 @@ export default function ConversationScreen() {
               showToast(alreadySaved ? "Sticker already saved" : "Sticker saved to My stickers", { variant: "success" })
             )
             .catch((error) =>
-              showToast(error instanceof Error ? error.message : "Couldn't save that sticker.", { variant: "error" })
+              showToast(safeErrorMessage(error, "Couldn't save that sticker."), { variant: "error" })
             );
         }}
         anchor={menuAnchor}
@@ -2391,6 +2465,7 @@ export default function ConversationScreen() {
           menuMessage ? (
             <MessageBubble
               message={menuMessage}
+              presentational
               mine={menuMessage.sender_id === userId}
               claimedPhotoUri={claimedPhotos[menuMessage.id]}
               claimedAudioUri={claimedAudio[menuMessage.id]}
@@ -2895,7 +2970,6 @@ const TranscriptRow = memo(function TranscriptRow({
   reactions,
   replyPreview,
   bubbleStyleId,
-  menuOpen,
   onOpenMenu,
   onClaim,
   onOpenPhoto,
@@ -2915,8 +2989,7 @@ const TranscriptRow = memo(function TranscriptRow({
   reactions: Record<string, number>;
   replyPreview: string | null;
   bubbleStyleId: string;
-  menuOpen: boolean;
-  onOpenMenu: (messageId: string, node: View | null) => void;
+  onOpenMenu: (messageId: string, node: View | null, premeasured?: MenuAnchor | null) => void;
   onClaim: (message: DirectMessage) => void;
   onOpenPhoto: (uri: string, caption: string) => void;
   onAudioConsumed: (id: string) => void;
@@ -2924,6 +2997,26 @@ const TranscriptRow = memo(function TranscriptRow({
 }) {
   const styles = useStyles(makeStyles);
   const nodeRef = useRef<View | null>(null);
+  /* The row's frame, measured the instant the finger lands on the bubble. It is
+     a ref and never state: a press that turns into a scroll costs one native
+     measurement call and NO render, and by the time the 200 ms hold completes
+     the rect is already in hand, which is what lets the menu open on the press
+     turn instead of one measurement callback later. */
+  const pressAnchorRef = useRef<MenuAnchor | null>(null);
+  const measureForMenu = useCallback(() => {
+    measureTranscriptRow(nodeRef.current, (anchor) => {
+      pressAnchorRef.current = anchor;
+    });
+  }, []);
+  /* THE PRESSED ROW IS TOLD, NOT THE LIST. Every row subscribes, but only the
+     one the menu is up for reads a different value — everyone else's snapshot
+     stays `false`, so React bails out and they never repaint. This is what
+     makes the popup appear on the frame the hold is recognised. */
+  const menuOpen = useSyncExternalStore(
+    subscribeMenuFocus,
+    () => isMenuFocused(item.kind === "message" ? item.message.id : null),
+    () => false
+  );
 
   if (item.kind === "divider") return <DayDivider label={item.label} />;
   if (item.kind === "unread") return <UnreadDivider count={item.count} />;
@@ -2974,8 +3067,9 @@ const TranscriptRow = memo(function TranscriptRow({
           onReply={() => onReply(message)}
           onLongPress={() => {
             vibrate("select");
-            onOpenMenu(message.id, nodeRef.current);
+            onOpenMenu(message.id, nodeRef.current, pressAnchorRef.current);
           }}
+          onHoldBegin={measureForMenu}
         />
       </View>
     </DissolveRow>
@@ -2997,7 +3091,9 @@ function MessageBubble({
   onOpenPhoto,
   onAudioConsumed,
   onLongPress,
+  onHoldBegin,
   onReply,
+  presentational = false,
 }: {
   message: DirectMessage;
   mine: boolean;
@@ -3013,7 +3109,18 @@ function MessageBubble({
   onOpenPhoto: (uri: string) => void;
   onAudioConsumed: () => void;
   onLongPress: () => void;
+  /** Fired when the finger lands, before the hold threshold — the row measures
+   *  itself here so the menu has a rect the moment the hold completes. */
+  onHoldBegin?: () => void;
   onReply?: () => void;
+  /**
+   * The sharp clone the long-press menu floats over its scrim. It must LOOK
+   * identical and cost nothing: no Pan/LongPress graph is attached, the swipe
+   * affordance is not mounted, and nothing it contains can be tapped. The
+   * handlers are still accepted so the caller can pass the same ones it passes
+   * the real row without branching.
+   */
+  presentational?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
@@ -3093,7 +3200,18 @@ function MessageBubble({
     });
 
   const longPress = Gesture.LongPress()
-    .minDuration(240)
+    /* 200 ms: long enough that a scroll or a swipe cannot trip it, short enough
+       that the menu arrives while the finger is still pressing deliberately.
+       The row has been measuring itself since touch-down, so at this threshold
+       the popup is committed on the same turn as the haptic below. */
+    .minDuration(200)
+    /* Measure on touch-down. `onBegin` runs as the finger lands, 200 ms before
+       the hold is recognised, so the rect is ready and the menu never waits on
+       a measurement callback. It writes to a ref, so a press that becomes a
+       scroll costs no render. */
+    .onBegin(() => {
+      if (onHoldBegin) runOnJS(onHoldBegin)();
+    })
     /* Open when the threshold is recognized, not on release: waiting for the
        finger to lift made the menu feel delayed by an entire gesture cycle. */
     .onStart(() => runOnJS(onLongPress)());
@@ -3114,24 +3232,28 @@ function MessageBubble({
     transform: [{ translateX: translateX.value }, { scale: iconScale.value }],
   }));
 
-  return (
-    <View style={[styles.swipeOuter, mine && styles.swipeOuterMine]}>
-      {/* Reply icon that fades in as you swipe */}
-      <Animated.View
-        style={[
-          styles.replySwipeIcon,
-          mine ? styles.replySwipeIconMine : styles.replySwipeIconTheirs,
-          animatedIconStyle,
-        ]}
-        pointerEvents="none"
-      >
-        <View style={styles.replySwipeCircle}>
-          <Ionicons name="arrow-undo" size={16} color={COLORS.purple} />
-        </View>
-      </Animated.View>
+  /* THE SWIPE AFFORDANCE AND THE GESTURE GRAPH ARE NOT FREE, and the clone in
+     the menu has no use for either: it cannot be swiped, held or tapped. Both
+     are therefore built only for the real row. (The hooks above still run for
+     the clone — hook order is not negotiable — but nothing they describe is
+     attached to a native gesture handler.) */
+  const swipeReplyIcon = presentational ? null : (
+    <Animated.View
+      style={[
+        styles.replySwipeIcon,
+        mine ? styles.replySwipeIconMine : styles.replySwipeIconTheirs,
+        animatedIconStyle,
+      ]}
+      pointerEvents="none"
+    >
+      <View style={styles.replySwipeCircle}>
+        <Ionicons name="arrow-undo" size={16} color={COLORS.purple} />
+      </View>
+    </Animated.View>
+  );
 
-      <GestureDetector gesture={composed}>
-        <Animated.View style={[styles.bubbleRow, mine && styles.bubbleRowMine, animatedRowStyle]}>
+  const bubbleRow = (
+    <Animated.View style={[styles.bubbleRow, mine && styles.bubbleRowMine, animatedRowStyle]}>
           {/* THE REACTION SITS ON THE MESSAGE, NOT UNDER IT.
               WhatsApp pins the emoji to the bubble it belongs to — a small pill
               riding the bubble's bottom edge, near the corner on whichever side
@@ -3200,8 +3322,13 @@ function MessageBubble({
               </>
             ) : null}
           </View>
-        </Animated.View>
-      </GestureDetector>
+    </Animated.View>
+  );
+
+  return (
+    <View style={[styles.swipeOuter, mine && styles.swipeOuterMine]}>
+      {swipeReplyIcon}
+      {presentational ? bubbleRow : <GestureDetector gesture={composed}>{bubbleRow}</GestureDetector>}
     </View>
   );
 }

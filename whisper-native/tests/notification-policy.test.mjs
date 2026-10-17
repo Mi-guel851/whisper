@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 
 import {
+  BUBBLES_COPY,
   DEFAULT_PREVIEW_MODE,
   SAFE_FALLBACK_PREVIEW_MODE,
   HIDDEN_TITLE,
@@ -13,6 +14,7 @@ import {
   PREVIEW_MODES,
   POLICY_FILE_NAME,
   messageNotificationContent,
+  parseBubbles,
   parsePreviewMode,
   policyFileContents,
 } from "../lib/notificationPolicyCore.ts";
@@ -76,13 +78,31 @@ test("a message with no usable text still produces a visible notification", () =
 });
 
 test("the file the native side reads carries the policy and nothing else", () => {
-  const parsed = JSON.parse(policyFileContents({ previewMode: "hidden", signedIn: false }));
-  assert.deepEqual(Object.keys(parsed).sort(), ["previewMode", "signedIn", "version"]);
+  const parsed = JSON.parse(
+    policyFileContents({ previewMode: "hidden", signedIn: false, bubbles: true })
+  );
+  assert.deepEqual(Object.keys(parsed).sort(), ["bubbles", "previewMode", "signedIn", "version"]);
   assert.equal(parsed.previewMode, "hidden");
   assert.equal(parsed.signedIn, false);
-  assert.equal(parsed.version, 1);
+  assert.equal(parsed.bubbles, true);
+  assert.equal(parsed.version, 2);
   assert.equal(POLICY_FILE_NAME, "whisper-notification-policy.json");
   assert.equal(JSON.parse(policyFileContents({ previewMode: "full", signedIn: "yes" })).signedIn, false, "signedIn must be a real boolean");
+  /* No message text, no ids, no user id — the file is read while the app is
+     closed and must not carry anything a settings file should not. */
+  assert.equal(JSON.stringify(parsed).includes("conversation"), false);
+});
+
+test("bubbles are opt-in and unreadable values never switch them on", () => {
+  assert.equal(parseBubbles(undefined), false);
+  assert.equal(parseBubbles(null), false);
+  assert.equal(parseBubbles(""), false);
+  assert.equal(parseBubbles("TRUE"), false);
+  assert.equal(parseBubbles("true"), true);
+  assert.equal(parseBubbles(true), true);
+  assert.equal(JSON.parse(policyFileContents({ previewMode: "full", signedIn: true })).bubbles, false, "a policy with no bubbles key means off");
+  /* The native reader must hold the same rule. */
+  assert.match(kotlin, /json\.optBoolean\("bubbles", false\)/);
 });
 
 /*

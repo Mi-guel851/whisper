@@ -12,6 +12,7 @@ import { useAnnouncements, type Announcement } from "@/lib/announcements";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles, type ThemeColors } from "@/lib/theme";
 import { isIntroPromptPending, subscribePromptState } from "@/lib/promptBus";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
  * The announcement prompt — the native port of the web app's
@@ -83,7 +84,7 @@ export default function AnnouncementPrompt() {
     setError(null);
     vibrate("tap");
     const result = await vote(shown.id, optionIndex);
-    if (!result.ok) setError(result.error ?? "Couldn't record that vote.");
+    if (!result.ok) setError(safeErrorMessage(result.error, "Couldn't record that vote."));
   };
 
   return (

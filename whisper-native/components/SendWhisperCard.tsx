@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { KeyboardShift } from "@/components/KeyboardShift";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -272,7 +273,7 @@ export function SendWhisperCard({
           const uploaded = await uploadImage(image, `whisper/message-images/${subject.id}`, session.access_token);
           imageUrl = uploaded.url;
         } catch (error) {
-          showToast(error instanceof Error ? error.message : "Couldn't upload that photo.", {
+          showToast(safeErrorMessage(error, "Couldn't upload that photo."), {
             variant: "error",
           });
           return;
@@ -283,7 +284,7 @@ export function SendWhisperCard({
 
       const result = await sendWhisper({ recipientId: subject.id, message, imageUrl, context });
       if (!result.ok) {
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
       vibrate();

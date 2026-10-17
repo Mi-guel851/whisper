@@ -23,10 +23,17 @@ test("the crash screen paints the message, not the stack", () => {
   assert.match(fallback, /\{message\}/, "the message is what the reader sees first");
   /* The frames render only behind the flag the long-press flips. */
   assert.match(fallback, /const \[showDetail, setShowDetail\] = React\.useState\(false\)/);
-  assert.match(fallback, /\{showDetail && frames\.length > 0 \?/);
-  assert.match(fallback, /onLongPress=\{\(\) => setShowDetail\(\(open\) => !open\)\}/);
+  assert.match(fallback, /\{developer && showDetail && frames\.length > 0 \?/);
+  assert.match(fallback, /onLongPress=\{developer \? \(\) => setShowDetail\(\(open\) => !open\) : undefined\}/);
   /* Bounded: a stack is long, and the card is not a log viewer. */
   assert.match(fallback, /\.slice\(0, 10\)/);
+  /* AND THE FRAMES ARE THE OPERATOR'S. A stack names files, routes and internal
+     functions; that is a debugging aid for the two allowlisted accounts, not
+     something the person holding a crashed phone should be able to open. See
+     `lib/errors.ts` (`isDeveloperEmail`) and the suite in `error-gate.test.mjs`. */
+  assert.match(fallback, /const developer = developerModeEnabled\(\);/);
+  assert.match(fallback, /const frames = developer/);
+  assert.match(fallback, /\{developer && report \? \(/);
 });
 
 test("the boundary hands the fallback the stack it captured", () => {

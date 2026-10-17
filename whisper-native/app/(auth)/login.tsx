@@ -64,7 +64,7 @@ export default function Login() {
         supabase.auth.signInWithPassword({ email: trimmedEmail, password })
       );
       if (error) {
-        showToast(error.message, { variant: "error" });
+        showToast(safeErrorMessage(error), { variant: "error" });
         vibrate("warning");
       } else {
         vibrate("success");

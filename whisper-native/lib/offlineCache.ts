@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { guardJsonSafety } from "./cacheIds";
 import { isOnline, isTransportError, reportReachable, reportUnreachable } from "./net";
+import { reportError } from "./errors";
 
 /**
  * THE PERSISTENT CACHE — the local half of the offline-first architecture.
@@ -278,7 +279,10 @@ export function useCachedResource<T>(options: {
   loading: boolean;
   refreshing: boolean;
   stale: boolean;
+  /** The sentence a screen may show. Safe by construction. */
   error: unknown;
+  /** The untouched failure, for classification only. Never render this. */
+  rawError: unknown;
   refresh: () => void;
   /** Writes straight into the cache and the screen — for optimistic updates. */
   setLocal: (next: T) => void;
@@ -288,7 +292,10 @@ export function useCachedResource<T>(options: {
   const [hydrated, setHydrated] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [stale, setStale] = useState(false);
+  /** The sentence to show. Safe by construction — see the setter below. */
   const [error, setError] = useState<unknown>(null);
+  /** The untouched failure, for classification only. Never render this. */
+  const [rawError, setRawError] = useState<unknown>(null);
   const alive = useRef(true);
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -317,7 +324,13 @@ export function useCachedResource<T>(options: {
       if (!alive.current) return;
       if (result.data !== null) setData(result.data);
       setStale(result.stale);
-      setError(result.error);
+      /* GATED AT THE SOURCE. This hook hands its `error` to screens, and a
+         screen renders what it is given; so the raw object never leaves here.
+         The detail goes to the log (see `reportError`), and callers that need to
+         CLASSIFY a failure — `isMissingSchema`, a transport check — get the raw
+         value through `rawError` instead of scraping it back out of copy. */
+      setError(result.error ? reportError("cache.load", result.error) : null);
+      setRawError(result.error ?? null);
       setRefreshing(false);
       setHydrated(true);
     },
@@ -350,7 +363,11 @@ export function useCachedResource<T>(options: {
     loading: !hydrated && enabled,
     refreshing,
     stale,
+    /* `error` is a sentence for a screen; `rawError` is for a decision. Both
+       are here so no caller has to choose between showing the detail and
+       classifying the failure. */
     error,
+    rawError,
     refresh,
     setLocal,
   };

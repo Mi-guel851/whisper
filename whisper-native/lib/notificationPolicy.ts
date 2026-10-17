@@ -5,6 +5,7 @@ import {
   DEFAULT_PREVIEW_MODE,
   POLICY_FILE_NAME,
   SAFE_FALLBACK_PREVIEW_MODE,
+  parseBubbles,
   parsePreviewMode,
   policyFileContents,
   type PreviewMode,
@@ -25,27 +26,32 @@ import {
 
 const PREVIEW_KEY = "whisper:notification-preview-mode";
 const SIGNED_IN_KEY = "whisper:notification-signed-in";
+const BUBBLES_KEY = "whisper:notification-bubbles";
 
-type PolicyState = { previewMode: PreviewMode; signedIn: boolean };
+type PolicyState = { previewMode: PreviewMode; signedIn: boolean; bubbles: boolean };
 
 let state: PolicyState | null = null;
 
 async function load(): Promise<PolicyState> {
   if (state) return state;
   try {
-    const [mode, signedIn] = await Promise.all([
+    const [mode, signedIn, bubbles] = await Promise.all([
       AsyncStorage.getItem(PREVIEW_KEY),
       AsyncStorage.getItem(SIGNED_IN_KEY),
+      AsyncStorage.getItem(BUBBLES_KEY),
     ]);
     // Never chosen on this device (null) gets the product default; anything
     // unreadable gets the safe fallback, never Full.
     state = {
       previewMode: mode === null ? DEFAULT_PREVIEW_MODE : parsePreviewMode(mode),
       signedIn: signedIn !== "false",
+      // Bubbles are the one setting where an unreadable value resolves to off:
+      // a floating window is not something a read failure may switch on.
+      bubbles: parseBubbles(bubbles),
     };
   } catch (error) {
     console.warn("[notifications] policy could not be read; using defaults:", error);
-    state = { previewMode: SAFE_FALLBACK_PREVIEW_MODE, signedIn: true };
+    state = { previewMode: SAFE_FALLBACK_PREVIEW_MODE, signedIn: true, bubbles: false };
   }
   return state;
 }
@@ -74,6 +80,23 @@ export async function setMessagePreviewMode(mode: PreviewMode): Promise<void> {
     await AsyncStorage.setItem(PREVIEW_KEY, next.previewMode);
   } catch (error) {
     console.warn("[notifications] could not save the preview setting:", error);
+  }
+  await mirror(next);
+}
+
+/** Whether a chat may be offered as an Android bubble. */
+export async function getBubblesEnabled(): Promise<boolean> {
+  return (await load()).bubbles;
+}
+
+export async function setBubblesEnabled(enabled: boolean): Promise<void> {
+  const current = await load();
+  const next: PolicyState = { ...current, bubbles: enabled === true };
+  state = next;
+  try {
+    await AsyncStorage.setItem(BUBBLES_KEY, next.bubbles ? "true" : "false");
+  } catch (error) {
+    console.warn("[notifications] could not save the bubbles setting:", error);
   }
   await mirror(next);
 }

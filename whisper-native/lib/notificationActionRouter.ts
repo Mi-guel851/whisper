@@ -1,14 +1,17 @@
 import { handleFriendNotificationAction, type FriendNotificationAction } from "./friendNotificationActions";
 import { handleMessageNotificationAction, type MessageNotificationAction } from "./messageNotificationActions";
+import { handleMissedCallAction } from "./missedCallActions";
 import { isRouteId, type NotificationActionOutcome } from "./notificationActionCore";
 
 /**
  * THE ONE PLACE A NOTIFICATION BUTTON BECOMES WORK.
  *
- * Every Reply, Mark as read, Mute, Accept and Decline from the shade arrives here
- * and nowhere else. Screens never interpret a notification action themselves, so
- * the rules (validate, prove ownership, act once, report honestly) live in one
- * place and cannot drift between a cold start and a warm one.
+ * Every Reply, Mark as read, Mute, Accept, Decline and Call back from the shade
+ * arrives here and nowhere else. (A missed call's "Mark as read" is the message
+ * read path on purpose: one implementation of "read this conversation", not
+ * two.) Screens never interpret a notification action themselves, so the rules
+ * (validate, prove ownership, act once, report honestly) live in one place and
+ * cannot drift between a cold start and a warm one.
  *
  * `userId` must be the session's CURRENT user at the moment the action runs. The
  * caller reads it from the live session, never from the notification, and the
@@ -29,6 +32,13 @@ export type NotificationActionRequest =
       action: FriendNotificationAction;
       userId: string;
       notificationId?: string;
+    }
+  | {
+      kind: "missed_call";
+      action: "call_back";
+      userId: string;
+      conversationId?: string;
+      notificationId?: string;
     };
 
 export function routeNotificationAction(request: NotificationActionRequest): Promise<NotificationActionOutcome> {
@@ -45,8 +55,16 @@ export function routeNotificationAction(request: NotificationActionRequest): Pro
       userId: request.userId,
     });
   }
-  return handleFriendNotificationAction({
+  if (request.kind === "friend") {
+    return handleFriendNotificationAction({
+      action: request.action,
+      notificationId: request.notificationId,
+      userId: request.userId,
+    });
+  }
+  return handleMissedCallAction({
     action: request.action,
+    conversationId: request.conversationId,
     notificationId: request.notificationId,
     userId: request.userId,
   });

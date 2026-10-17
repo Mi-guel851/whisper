@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
@@ -45,6 +46,8 @@ import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { formatCoins, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
+import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
+import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
@@ -107,10 +110,53 @@ export default function WhisperDetail() {
   const [imageState, setImageState] = useState<Record<string, "locked" | "loading" | "spent" | "unavailable">>({});
   const [balance, setBalance] = useState<number | null>(null);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
+  /* Which whisper opens this viewer profile — the same server row the profile
+     and the feed menu edit. */
+  const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
   const [tipping, setTipping] = useState(false);
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
+
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void loadProfilePin(userId).then((result) => {
+      if (alive) setPin(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  /** Pin / unpin from the thread post-options sheet. */
+  const togglePin = async (post: FeedPost) => {
+    if (!userId) return;
+    const isPinned = pin.postId === post.id;
+
+    if (!isPinned) {
+      const refusal = pinRefusal(post, userId);
+      if (refusal) {
+        showToast(pinRefusalMessage(refusal), { variant: "warning" });
+        return;
+      }
+    }
+
+    const ok = isPinned ? await unpinPost(userId, post.id) : await pinPost(userId, post.id);
+    if (!ok) {
+      showToast("Couldn't change your pinned whisper.", { variant: "error" });
+      void loadProfilePin(userId).then(setPin);
+      return;
+    }
+
+    setPin((current) => ({ ...current, postId: isPinned ? null : post.id }));
+    /* Re-read once: if the pin moved on another device, or this delete matched
+       nothing because it had, the label follows the server rather than memory. */
+    void loadProfilePin(userId).then(setPin);
+    showToast(isPinned ? "Unpinned from your profile." : "Pinned to your profile.", {
+      variant: "subtle",
+    });
+  };
 
   const rootAuthorName = useAnonName(root?.author_id);
   const rootAuthor = root && isCreatorPost(root)
@@ -260,7 +306,7 @@ export default function WhisperDetail() {
 
       if ("error" in result) {
         setImageState((current) => ({ ...current, [post.id]: "unavailable" }));
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 
@@ -317,7 +363,7 @@ export default function WhisperDetail() {
         );
         setReplyCounts((current) => ({ ...current, [postId]: Math.max(0, (current[postId] ?? 1) - 1) }));
         setDraft((current) => current || body);
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 
@@ -592,6 +638,18 @@ export default function WhisperDetail() {
                   .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
               }}
             />
+            {menuPost.author_id === userId && pin.available && canPinPost(menuPost, userId) && (
+              <SheetRow
+                icon={pin.postId === menuPost.id ? "pin" : "pin-outline"}
+                label={pinMenuLabel(pin.postId === menuPost.id)}
+                detail="First on your profile, for as long as the whisper lasts"
+                onPress={() => {
+                  const target = menuPost;
+                  setMenuPost(null);
+                  if (target) void togglePin(target);
+                }}
+              />
+            )}
             {menuPost.author_id === userId && (
               <SheetRow
                 icon="trash-outline"
@@ -608,9 +666,15 @@ export default function WhisperDetail() {
                     .eq("author_id", userId)
                     .then(({ error }) => {
                       if (error) {
-                        showToast(error.message, { variant: "error" });
+                        showToast(safeErrorMessage(error), { variant: "error" });
                         return;
                       }
+                      /* The pin cascades away with the whisper in the database;
+                         this keeps the copy in this screen honest about it. */
+                      setPin((current) => ({
+                        ...current,
+                        postId: nextPinAfterDelete(current.postId, target.id),
+                      }));
                       showToast("Deleted", { variant: "subtle" });
                       router.back();
                     });

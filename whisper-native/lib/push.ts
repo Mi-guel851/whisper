@@ -122,7 +122,20 @@ export function messageActionFromResponse(response: Notifications.NotificationRe
   if (response.actionIdentifier === MESSAGE_ACTIONS.reply) return "reply";
   if (response.actionIdentifier === MESSAGE_ACTIONS.read) return "read";
   if (response.actionIdentifier === MESSAGE_ACTIONS.mute) return "mute";
+  /* "Mark as read" on a missed-call alert is the same job as on a message, and
+     it is deliberately the same action: the message path proves the caller owns
+     the conversation, marks the other person's messages read, stamps the
+     conversation's read time and clears the chat's notification. A second
+     implementation would be a second place to get that wrong. */
+  if (response.actionIdentifier === MISSED_CALL_ACTIONS.read) return "read";
   return null;
+}
+
+/** The one missed-call button whose work is navigation rather than a write. */
+export function missedCallActionFromResponse(
+  response: Notifications.NotificationResponse
+): "call_back" | null {
+  return response.actionIdentifier === MISSED_CALL_ACTIONS.callback ? "call_back" : null;
 }
 
 export const FRIEND_ACTIONS = {
@@ -174,6 +187,37 @@ try {
   console.warn("[push] call category unavailable:", error);
 }
 
+/**
+ * A missed call is not an incoming one: "Answer" on a call that ended ten
+ * minutes ago is a button that can only fail. Its own category carries the two
+ * things a missed call actually offers — call the person back, or clear it —
+ * and the server stamps it on the `missed_call` route
+ * (`MISSED_CALL_CATEGORY_ID` in `_shared/pushPayload.ts`).
+ */
+export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
+
+export const MISSED_CALL_ACTIONS = {
+  callback: "whisper-missed-call-back",
+  read: "whisper-missed-call-read",
+} as const;
+
+try {
+  void Notifications.setNotificationCategoryAsync(MISSED_CALL_CATEGORY_ID, [
+    {
+      identifier: MISSED_CALL_ACTIONS.callback,
+      buttonTitle: "Call back",
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: MISSED_CALL_ACTIONS.read,
+      buttonTitle: "Mark as read",
+      options: { opensAppToForeground: true },
+    },
+  ]).catch((error) => console.warn("[push] missed call category unavailable:", error));
+} catch (error) {
+  console.warn("[push] missed call category unavailable:", error);
+}
+
 export type PushRouteHint = {
   conversationId?: string;
   messageId?: string;
@@ -186,6 +230,13 @@ export type PushRouteHint = {
   callId?: string;
   callerName?: string | null;
   callerAvatar?: string | null;
+  /**
+   * Set only for a button pressed on a missed-call alert: "call_back" starts a
+   * call to the conversation's other participant. `read` is deliberately NOT
+   * here — it travels through the message action path, which already proves
+   * ownership and marks the conversation read.
+   */
+  missedCallAction?: "call_back";
 };
 
 /**
@@ -195,6 +246,45 @@ export type PushRouteHint = {
  * at creation and lets the user override both, so these values are a starting
  * point, not a promise; the Settings screen says so.
  */
+/**
+ * The channel shape every category shares.
+ *
+ * `audioAttributes` is the difference between a "premium" Android notification
+ * and one that behaves like a media player: with `NOTIFICATION`/`SONIFICATION`
+ * the alert follows the phone's notification stream, so it respects notification
+ * volume and Do Not Disturb instead of blasting through the media volume — and
+ * Android does not skip the sound when media is muted.
+ *
+ * `bypassDnd` is offered on CALLS only. Android still requires the user to grant
+ * Do Not Disturb access before this does anything (the system shows that switch
+ * on the channel), so it is a request the person can refuse, not a bypass we
+ * claim. A ringing phone in a meeting is the one alert worth asking for.
+ */
+function channelShape(
+  importance: Notifications.AndroidImportance,
+  sound: string | null,
+  bypassDnd: boolean
+): Omit<Notifications.NotificationChannelInput, "name"> {
+  return {
+    importance,
+    sound: sound ?? "default",
+    vibrationPattern: [0, 250, 250, 250],
+    lightColor: COLORS.cyan,
+    enableLights: true,
+    enableVibrate: true,
+    showBadge: true,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    audioAttributes: {
+      usage: Notifications.AndroidAudioUsage.NOTIFICATION,
+      contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+    },
+    bypassDnd,
+  };
+}
+
+/** The call category owns the one channel allowed to ask DND for an exception. */
+const DND_EXEMPT_PREFIX = "calls_";
+
 /** Importance per category, identical to the legacy channel for that category. */
 function importanceForSoundCategory(category: string): Notifications.AndroidImportance {
   if (category === "call") return Notifications.AndroidImportance.MAX;
@@ -296,12 +386,7 @@ export async function registerForPushNotifications(
           Notifications.setNotificationChannelAsync(id, {
             name,
             description,
-            importance,
-            vibrationPattern: [0, 250, 250, 250],
-            sound: "whisper_chime.wav",
-            lightColor: COLORS.cyan,
-            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-            showBadge: true,
+            ...channelShape(importance, "whisper_chime.wav", id.startsWith(DND_EXEMPT_PREFIX)),
           })
         ),
         /* The per-sound channels (category × sound). A channel's sound is fixed at
@@ -312,12 +397,7 @@ export async function registerForPushNotifications(
           Notifications.setNotificationChannelAsync(id, {
             name,
             description: `Notification sound for ${name}.`,
-            importance: importanceForSoundCategory(category),
-            vibrationPattern: [0, 250, 250, 250],
-            sound: resource,
-            lightColor: COLORS.cyan,
-            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-            showBadge: true,
+            ...channelShape(importanceForSoundCategory(category), resource, category === "call"),
           })
         ),
       ]);
@@ -585,11 +665,13 @@ export function handleNotificationResponse(
   ) => void
 ): () => void {
   const deliver = (response: Notifications.NotificationResponse) => {
+    const missedCall = missedCallActionFromResponse(response);
     if (
       response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
       !callActionFromResponse(response) &&
       !messageActionFromResponse(response) &&
-      !friendActionFromResponse(response)
+      !friendActionFromResponse(response) &&
+      !missedCall
     ) {
       return;
     }
@@ -597,8 +679,10 @@ export function handleNotificationResponse(
     if (handledResponses.has(key)) return;
     handledResponses.add(key);
     if (handledResponses.size > 200) handledResponses.clear();
+    const hint = routeHintFromNotification(response.notification);
+    if (missedCall) hint.missedCallAction = missedCall;
     handler(
-      routeHintFromNotification(response.notification),
+      hint,
       callActionFromResponse(response),
       messageActionFromResponse(response),
       response.userText,

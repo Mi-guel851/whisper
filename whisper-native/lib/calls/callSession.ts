@@ -300,6 +300,15 @@ class CallSession {
   }
 
   /** The signed-in user. The provider owns auth; the engine only needs the id. */
+  /**
+   * Whether the engine knows who is signed in. A notification action can arrive
+   * before the session has been handed over (a cold-start tap), and dialling
+   * without an identity is a silent no-op — so the caller asks first.
+   */
+  isReady() {
+    return Boolean(this.myId);
+  }
+
   setIdentity(userId: string | null) {
     if (this.myId === userId) return;
     this.myId = userId;

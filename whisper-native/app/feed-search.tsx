@@ -21,6 +21,17 @@ import {
   removeRecentSearch,
 } from "@/lib/feedSearchCore";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { Avatar } from "@/components/Avatar";
+import { useAnonNames } from "@/lib/identity";
+import { fetchPeoplePool, resolveHandle, type PeoplePool } from "@/lib/peopleSearch";
+import {
+  SEARCH_TABS,
+  handleFromQuery,
+  matchPeople,
+  matchTopics,
+  type SearchTabKey,
+} from "@/lib/searchCore";
+import { filterFollowSuggestions } from "@/lib/whoToFollowCore";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
@@ -28,6 +39,10 @@ import type { FeedPost } from "@/lib/types";
 const PAGE = 20;
 const DEBOUNCE_MS = 350;
 const RECENT_KEY = "whisper:feed-search-recent:v1";
+
+/** How many of each kind a tab shows. X's People tab is a short list too. */
+const PEOPLE_RESULT_LIMIT = 12;
+const TOPIC_RESULT_LIMIT = 6;
 
 /** Top = the server's trending ranking over matches. Latest = newest first. */
 const SORTS = [
@@ -54,6 +69,7 @@ export default function FeedSearchScreen() {
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
 
+  const [tab, setTab] = useState<SearchTabKey>("top");
   const [input, setInput] = useState("");
   const [sort, setSort] = useState<SearchSort>("trending");
   const [topic, setTopic] = useState<string | null>(null);
@@ -66,6 +82,90 @@ export default function FeedSearchScreen() {
 
   const query = useDebounced(normalizeSearchQuery(input), DEBOUNCE_MS);
   const active = query.length > 0 || topic !== null;
+
+  /* ---------------------------------------------------------------- People
+   *
+   * The pool is read once per viewer, on the first visit to the tab — never per
+   * keystroke. Matching then happens on the phone, which is what makes typing
+   * feel immediate: a local filter has no network in it at all.
+   *
+   * The pool is a window (see `lib/peopleSearch`), and the tab says so when it
+   * comes up empty rather than implying every account was searched. */
+  const [pool, setPool] = useState<PeoplePool | null>(null);
+  const [poolState, setPoolState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [handleId, setHandleId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (tab !== "people" || pool || poolState === "loading" || !userId) return;
+    let alive = true;
+    setPoolState("loading");
+    fetchPeoplePool(userId)
+      .then((next) => {
+        if (!alive) return;
+        setPool(next);
+        setPoolState("ready");
+      })
+      .catch(() => {
+        if (alive) setPoolState("error");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [pool, poolState, tab, userId]);
+
+  /* A pasted shared-link handle resolves to ONE account, and only when the query
+     is handle-shaped — an anon name like `Mystery.4821` never is. */
+  useEffect(() => {
+    const handle = handleFromQuery(query);
+    if (!handle || tab !== "people") {
+      setHandleId(null);
+      return;
+    }
+    let alive = true;
+    void resolveHandle(handle).then((id) => {
+      if (alive) setHandleId(id);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [query, tab]);
+
+  /* The ids the People tab may show: the pool minus everyone the viewer already
+     knows or has blocked — the same exclusion rule the "Who to follow" module
+     uses, so "known" means one thing app-wide — with the resolved handle at the
+     front when the query named one. */
+  const peopleIds = useMemo(() => {
+    const base = pool
+      ? filterFollowSuggestions({
+          candidates: pool.ids.map((id) => ({ profile_id: id })),
+          viewerId: userId,
+          friendIds: pool.related.friendIds,
+          pendingIds: pool.related.pendingIds,
+          blockedIds: pool.related.blockedUserIds,
+          limit: pool.ids.length,
+        }).map((candidate) => candidate.profile_id)
+      : [];
+    if (handleId && !base.includes(handleId)) return [handleId, ...base];
+    return base;
+  }, [handleId, pool, userId]);
+
+  const peopleNames = useAnonNames(peopleIds);
+  const peopleResults = useMemo(
+    () =>
+      matchPeople(
+        query,
+        peopleIds.map((id, index) => ({
+          id,
+          name: peopleNames[index] ?? "",
+          friend: Boolean(pool?.related.friendIds.has(id)),
+        })),
+        PEOPLE_RESULT_LIMIT
+      ),
+    [peopleIds, peopleNames, pool, query]
+  );
+
+  /* Topics are local data: no request, no debounce, no empty flash. */
+  const topicResults = useMemo(() => matchTopics(query, FEED_TOPICS, TOPIC_RESULT_LIMIT), [query]);
 
   /* Every request gets a number. Only the newest may write results, so a slow
      older response cannot overwrite what the user is looking at now. */
@@ -263,6 +363,28 @@ export default function FeedSearchScreen() {
         </FrostPanel>
       </View>
 
+      {/* ONE SEARCH, THREE KINDS OF ANSWER. X opens results on tabs because a
+          person typing "love" may want the topic, and a person pasting a shared
+          link wants that account; before this the only tab was whisper text. */}
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {SEARCH_TABS.map((option) => {
+          const selected = option.key === tab;
+          return (
+            <Pressable
+              key={option.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${option.label} results`}
+              onPress={() => setTab(option.key)}
+              style={[styles.tab, selected && styles.tabOn]}
+            >
+              <Text style={[styles.tabText, selected && styles.tabTextOn]}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {tab === "top" ? (
       <View style={styles.controls}>
         <View style={styles.segment} accessibilityRole="tablist">
           {SORTS.map((option) => {
@@ -299,8 +421,98 @@ export default function FeedSearchScreen() {
         </ScrollView>
         {headerNote ? <Text style={styles.note}>{headerNote}</Text> : null}
       </View>
+      ) : null}
 
-      {!active ? (
+      {tab === "people" ? (
+        <FlatList
+          data={active ? peopleResults : []}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            !active ? (
+              <View style={styles.stateBox}>
+                <Text style={styles.stateTitle}>Find a person</Text>
+                <Text style={styles.stateText}>
+                  Type the name you know them by — the one shown on their posts. You can also paste a shared
+                  profile link to go straight to that account.
+                </Text>
+              </View>
+            ) : poolState === "loading" || poolState === "idle" ? (
+              <View style={styles.skeleton}>
+                <Shimmer height={64} borderRadius={16} />
+                <Shimmer height={64} borderRadius={16} />
+              </View>
+            ) : peopleResults.length === 0 ? (
+              <View style={styles.stateBox}>
+                <Text style={styles.stateTitle}>Nobody matches</Text>
+                <Text style={styles.stateText}>
+                  {poolState === "error"
+                    ? "The people list could not be loaded. Check your connection and try again."
+                    : `No account in the recent people list is called “${query}”. Try the name as it appears on their posts, or find them in Discover.`}
+                </Text>
+                <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/discover")} style={styles.retry}>
+                  <Text style={styles.retryText}>Open Discover</Text>
+                </Pressable>
+              </View>
+            ) : null
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${item.name}${item.friend ? ", a friend" : ""}`}
+              onPress={() => router.push({ pathname: "/u", params: { userId: item.id } })}
+              style={styles.personRow}
+            >
+              <Avatar authorId={item.id} size={40} />
+              <View style={styles.personText}>
+                <View style={styles.personNameRow}>
+                  <Text style={styles.personName} numberOfLines={1}>{item.name}</Text>
+                  {item.friend ? <Text style={styles.personTag}>Friend</Text> : null}
+                </View>
+                <Text style={styles.personHint}>Whisper name — tap to open the profile</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+            </Pressable>
+          )}
+        />
+      ) : null}
+
+      {tab === "topics" ? (
+        <FlatList
+          data={active ? topicResults : FEED_TOPICS.slice(0, TOPIC_RESULT_LIMIT)}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <Text style={styles.note}>
+              {active ? "Live whispers under each topic, from the last 24 hours." : "Every topic in Whisper."}
+            </Text>
+          }
+          ListEmptyComponent={
+            <View style={styles.stateBox}>
+              <Text style={styles.stateTitle}>No topic matches</Text>
+              <Text style={styles.stateText}>Topics are a fixed set of eight. Try one word, or clear the field.</Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Open the ${item.label} topic`}
+              onPress={() => router.push({ pathname: "/topic/[topic]", params: { topic: item.key } })}
+              style={styles.topicRowItem}
+            >
+              <Text style={styles.topicEmoji}>{item.emoji}</Text>
+              <Text style={styles.topicLabel}>{item.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.subtle} />
+            </Pressable>
+          )}
+        />
+      ) : null}
+
+      {tab === "top" ? (!active ? (
         renderIdle()
       ) : (
         <FlatList
@@ -328,13 +540,48 @@ export default function FeedSearchScreen() {
             </View>
           )}
         />
-      )}
+      )) : null}
     </Screen>
   );
 }
 
 function makeStyles() {
   return StyleSheet.create({
+    tabs: { flexDirection: "row", gap: 6, paddingHorizontal: 16, paddingBottom: 8 },
+    tab: {
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: GLASS.card.border,
+      backgroundColor: GLASS.buttonSecondary.bg,
+    },
+    tabOn: { borderColor: COLORS.violet, backgroundColor: COLORS.violet },
+    tabText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
+    tabTextOn: { color: COLORS.contrast },
+    personRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 10,
+    },
+    personText: { flex: 1 },
+    personNameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    personName: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
+    personTag: {
+      color: COLORS.cyan,
+      fontSize: 11,
+      fontWeight: "800",
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: COLORS.cyan,
+    },
+    personHint: { color: COLORS.subtle, fontSize: 12, marginTop: 2 },
+    topicRowItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
+    topicEmoji: { fontSize: 18 },
+    topicLabel: { color: COLORS.text, fontSize: 15, fontWeight: "600", flex: 1 },
     header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
     searchField: {
       flex: 1,

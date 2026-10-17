@@ -41,12 +41,23 @@ import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Scr
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, fetchProfileVerified, type VerificationStatus } from "@/lib/verification";
-import { apiBase, fetchMyPosts, fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { apiBase, fetchMyPosts, fetchPost, fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
 import { BeforeYouWhisperModal } from "@/components/ui/BeforeYouWhisperModal";
 import { fetchProfileByUsername, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
+import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
+import {
+  PIN_DETAIL,
+  PIN_MARKER,
+  applyPin,
+  canPinPost,
+  nextPinAfterDelete,
+  pinMenuLabel,
+  pinRefusal,
+  pinRefusalMessage,
+} from "@/lib/pinCore";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import {
@@ -123,6 +134,8 @@ type TabRow = {
   header?: string | null;
   headerIcon?: keyof typeof Ionicons.glyphMap;
   uri?: string | null;
+  /** This is the whisper that opens the profile. */
+  pinned?: boolean;
 };
 
 export type ProfileScreenProps = {
@@ -184,6 +197,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
   const [deleting, setDeleting] = useState(false);
+  /* The pinned whisper: whose it is (`pin.postId`), whether this deployment can
+     pin at all (`pin.available` — false once a read shows no `profile_pins`), and
+     the row fetched when the pin is older than the newest forty posts. */
+  const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
+  const [pinnedExtra, setPinnedExtra] = useState<FeedPost | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
   const [optionsSheet, setOptionsSheet] = useState(false);
   const [reportSheet, setReportSheet] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
@@ -324,6 +343,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
   }, []);
 
+  /* Whose whisper opens this profile. `loadProfilePin` never throws, and a
+     missing `profile_pins` comes back as `available: false`, which is what hides
+     the pin option instead of offering one that would fail when tapped. */
+  const loadPin = useCallback(async (id: string) => {
+    setPin(await loadProfilePin(id));
+  }, []);
+
   const load = useCallback(async () => {
     if (mode === "own") {
       if (!viewerId) return;
@@ -338,6 +364,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       setBio(row?.bio ?? "");
       setPosts(mine);
       void loadVerification();
+      void loadPin(viewerId);
       void loadStats(viewerId, mine);
       void loadSaved();
       setLoading(false);
@@ -361,6 +388,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     const [row, mine] = await Promise.all([fetchProfile(id), fetchMyPosts(id, 40)]);
     setProfile(row);
     setPosts(mine);
+    void loadPin(id);
     if (row?.username) void loadOtherVerified(row.username);
     if (viewerId && viewerId !== id) {
       void loadFriendState(viewerId, id);
@@ -369,7 +397,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     void loadStats(id, mine);
     setLoading(false);
     setRefreshing(false);
-  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadStats, loadSaved, loadOtherVerified, loadFriendState, loadBlockedState]);
+  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadPin, loadStats, loadSaved, loadOtherVerified, loadFriendState, loadBlockedState]);
 
   useFocusEffect(
     useCallback(() => {
@@ -390,10 +418,40 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id), [posts]);
   const mediaPosts = useMemo(() => posts.filter((post) => post.has_image), [posts]);
 
+  /* THE PIN OUTLIVES THE PAGE. `fetchMyPosts` returns the newest forty, and the
+     pinned whisper is whatever the account chose — usually recent, but not
+     necessarily. When the pin is not among the loaded rows, it is fetched by id
+     so the profile still opens with it, which is the whole point of pinning. The
+     fetch is skipped whenever the row is already here, so the common case costs
+     nothing. */
+  useEffect(() => {
+    const pinnedId = pin.postId;
+    if (!pinnedId || posts.some((post) => post.id === pinnedId)) {
+      setPinnedExtra(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const found = await fetchPost(pinnedId);
+      if (!cancelled) setPinnedExtra(found);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pin.postId, posts]);
+
+  /* A pinned *reply* still reads as a reply: the attribution line above its body
+     has to know who it answered, exactly like the ones in the Replies tab. */
+  const pinnedForAttribution = pinnedExtra && pinnedExtra.parent_post_id ? [pinnedExtra] : [];
+
   useEffect(() => {
     let cancelled = false;
     const parentIds = [
-      ...new Set(replyPosts.map((post) => post.parent_post_id).filter((value): value is string => Boolean(value))),
+      ...new Set(
+        [...replyPosts, ...pinnedForAttribution]
+          .map((post) => post.parent_post_id)
+          .filter((value): value is string => Boolean(value))
+      ),
     ];
     if (parentIds.length === 0) {
       setReplyParents({});
@@ -433,7 +491,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return () => {
       cancelled = true;
     };
-  }, [replyPosts]);
+  }, [replyPosts, pinnedForAttribution]);
 
   /* ------------------------------------------------------------------ */
   /* Actions — the old screen's flows, byte for byte where it matters    */
@@ -601,6 +659,48 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
   };
 
+  /**
+   * Pin this whisper to the profile, or take it down.
+   *
+   * The refusal is checked *before* the request, so an expired whisper or a row
+   * still sending gets a sentence instead of a failed round trip. The server
+   * checks the same rules again — it has to, since nothing stops an older build
+   * from asking.
+   */
+  const togglePin = async (post: FeedPost) => {
+    if (!viewerId || pinBusy) return;
+    const isPinned = pin.postId === post.id;
+
+    if (!isPinned) {
+      const refusal = pinRefusal(post, viewerId);
+      if (refusal) {
+        showToast(pinRefusalMessage(refusal), { variant: "warning" });
+        return;
+      }
+    }
+
+    setPinBusy(true);
+    const ok = isPinned ? await unpinPost(viewerId, post.id) : await pinPost(viewerId, post.id);
+    setPinBusy(false);
+
+    if (!ok) {
+      showToast("Couldn't change your pinned whisper.", { variant: "error" });
+      /* The write can be the first thing to discover there is no
+         `profile_pins` on this server; read once more so the option goes away
+         instead of failing again. */
+      void loadPin(viewerId);
+      return;
+    }
+
+    setPin((current) => ({ ...current, postId: isPinned ? null : post.id }));
+    /* Re-read once: if the pin moved on another device, or this delete matched
+       nothing because it had, the label follows the server rather than memory. */
+    void loadProfilePin(viewerId).then(setPin);
+    showToast(isPinned ? "Unpinned from your profile." : "Pinned to your profile.", {
+      variant: "subtle",
+    });
+  };
+
   const removePost = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -625,6 +725,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     }
 
     setPosts((current) => current.filter((post) => post.id !== deleteTarget.id));
+    /* The database cascades the pin away with the whisper; this is the same
+       answer for the copy already on screen. */
+    setPin((current) => ({ ...current, postId: nextPinAfterDelete(current.postId, deleteTarget.id) }));
     setStats((current) => ({
       ...current,
       whispers: current.whispers === null ? null : Math.max(0, current.whispers - 1),
@@ -788,8 +891,29 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (activeTab === "saved") {
       return savedRows.map((post) => ({ key: post.id, post }));
     }
-    return topPosts.map((post) => ({ key: post.id, post }));
-  }, [activeTab, mediaPosts, replyPosts, replyParents, savedRows, topPosts]);
+    /* THE PROFILE OPENS WITH THE PIN. `pinnedExtra` is the pinned whisper when it
+       was older than the loaded window; when it is already in `topPosts` the
+       reorder below finds it there and nothing is added twice. */
+    const whisperRows: TabRow[] = [
+      ...(pinnedExtra && !topPosts.some((post) => post.id === pinnedExtra.id)
+        ? [{ key: pinnedExtra.id, post: pinnedExtra }]
+        : []),
+      ...topPosts.map((post) => ({ key: post.id, post })),
+    ];
+    const { rows, pinnedKey } = applyPin(whisperRows, pin.postId);
+    return rows.map((row) => {
+      if (!pinnedKey || row.key !== pinnedKey) return row;
+      const parentName = row.post.parent_post_id ? replyParents[row.post.parent_post_id] : undefined;
+      return {
+        ...row,
+        pinned: true,
+        /* A pinned reply keeps its attribution: "Pinned" is the card's own line
+           above the body, not a replacement for who it answered. */
+        header: row.post.parent_post_id ? (parentName ? `Reply to @${parentName}` : "Reply") : row.header ?? null,
+        headerIcon: row.post.parent_post_id ? "return-up-back-outline" : row.headerIcon,
+      };
+    });
+  }, [activeTab, mediaPosts, pinnedExtra, pin.postId, replyPosts, replyParents, savedRows, topPosts]);
 
   const ownEmptyState = (
     <View style={styles.profileEmptyWrap}>
@@ -1347,6 +1471,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 hasMedia={Boolean(item.post.has_image)}
                 header={item.header}
                 headerIcon={item.headerIcon}
+                pinned={Boolean(item.pinned)}
                 onPress={() => openThread(item.post.id)}
                 /* The owner menu (share / delete) is for the viewer's own
                    whispers only — the Saved tab mixes in other people's
@@ -1385,6 +1510,22 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Your whisper">
             {menuPost && (
               <View style={{ paddingBottom: 10 }}>
+                {/* Offered only where the server would accept it: own whisper,
+                    still sending nothing, and a deployment that has
+                    `profile_pins` at all. A reply can be pinned too — X allows
+                    it, and the card keeps its "Reply to" line under "Pinned". */}
+                {mode === "own" && pin.available && canPinPost(menuPost, viewerId) ? (
+                  <SheetRow
+                    icon={pin.postId === menuPost.id ? "pin" : "pin-outline"}
+                    label={pinMenuLabel(pin.postId === menuPost.id)}
+                    detail={PIN_DETAIL}
+                    onPress={() => {
+                      const target = menuPost;
+                      setMenuPost(null);
+                      if (target) void togglePin(target);
+                    }}
+                  />
+                ) : null}
                 <SheetRow
                   icon="chatbubbles-outline"
                   label="Open the thread"

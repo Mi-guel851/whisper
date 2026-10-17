@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
@@ -467,7 +468,7 @@ export default function CreateWhisper() {
         } else if (result.status === 429) {
           showToast("Slow down a moment — too many posts in a row.", { variant: "warning" });
         } else {
-          showToast(result.error, { variant: "error" });
+          showToast(safeErrorMessage(result.error), { variant: "error" });
         }
         /* Keep the assets for a root post's visible Retry action, which reuses
            these exact URLs. A refused reply has no retry row, so its uploads can
