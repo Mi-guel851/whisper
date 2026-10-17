@@ -12,7 +12,20 @@
           "package_name": "com.whisper.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "843868218772-6ale91nq9vju53khfr8gs10h1rggivqt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.whisper.app",
+            "certificate_hash": "e2e2865bf25513c01f6abe7baabf85d7fa4da6a2"
+          }
+        },
+        {
+          "client_id": "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCnsHgDsj0GkewcsCeglAKvPSHtzhMBfXQ"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
