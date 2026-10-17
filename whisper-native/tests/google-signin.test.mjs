@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import googleOAuth from "../scripts/google-oauth-config.cjs";
 import { inspectGoogleServices } from "../scripts/check-env.mjs";
 
 const here = new URL("../", import.meta.url);
@@ -62,7 +63,13 @@ test("the Web client used for ID tokens belongs to the Firebase project", () => 
   const fallback = /const WEB_CLIENT_ID_FALLBACK\s*=\s*"([^"]+)"/.exec(auth)?.[1];
   assert.ok(fallback, "lib/googleAuth.ts must declare WEB_CLIENT_ID_FALLBACK");
   assert.equal(projectOf(fallback), String(googleServices?.project_info?.project_number));
-  assert.match(check, /843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk\.apps\.googleusercontent\.com/);
+
+  /* ONE LITERAL, THREE CONSUMERS. googleAuth.ts is what the app requests, the
+     shared rules file is what check:env and the prebuild enforce, and check-env
+     must re-export it rather than hold a second copy that can drift. */
+  assert.equal(fallback, googleOAuth.DEFAULT_GOOGLE_WEB_CLIENT_ID);
+  assert.match(check, /export const DEFAULT_GOOGLE_WEB_CLIENT_ID = googleOAuth\.DEFAULT_GOOGLE_WEB_CLIENT_ID/);
+  assert.doesNotMatch(check, /843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk/);
 });
 
 test("Expo points Android at google-services.json for the app package", () => {
@@ -204,4 +211,30 @@ test("the committed google-services.json is ready for native Google builds", () 
   const result = inspectGoogleServices(new URL("../", import.meta.url).pathname, {});
   assert.deepEqual(result.problems, [], JSON.stringify(result.problems));
   assert.deepEqual(result.warnings, []);
+});
+
+test("the EAS production signing certificate stays registered for the app", () => {
+  /* E2:E2:86:5B:… is the verified SHA-1 of the EAS production upload key. It is
+     what every production APK is signed with, and Google accepts the picker
+     only for a certificate registered on the Android OAuth client — so a
+     re-downloaded google-services.json that silently drops it would break the
+     store build with DEVELOPER_ERROR (10) and nothing else would notice. */
+  const EAS_PRODUCTION_SHA1 = "e2e2865bf25513c01f6abe7baabf85d7fa4da6a2";
+  const androidClients = (googleServices?.client ?? [])
+    .flatMap((entry) => entry?.oauth_client ?? [])
+    .filter((entry) => entry?.client_type === 1);
+
+  assert.ok(
+    androidClients.some(
+      (entry) =>
+        String(entry?.android_info?.certificate_hash ?? "").toLowerCase() === EAS_PRODUCTION_SHA1 &&
+        entry?.android_info?.package_name === "com.whisper.app"
+    ),
+    "google-services.json must register the EAS production SHA-1 for com.whisper.app"
+  );
+
+  /* The setup guide names the same fingerprint, so whoever re-downloads the
+     file can see which key it is supposed to contain. */
+  const setup = text("docs/GOOGLE-SIGNIN-SETUP.md");
+  assert.match(setup, /E2:E2:86:5B:F2:55:13:C0:1F:6A:BE:7B:AA:BF:85:D7:FA:4D:A6:A2/);
 });

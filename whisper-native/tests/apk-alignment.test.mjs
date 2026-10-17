@@ -276,6 +276,7 @@ function runVerifier(entries, options = {}) {
     writeFileSync(configFile, JSON.stringify(options.googleServices, null, 2));
     args.push("--google-services", configFile);
   }
+  if (options.expectSha1) args.push("--expect-sha1", options.expectSha1);
 
   try {
     const stdout = execFileSync(process.execPath, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -386,4 +387,35 @@ test("the v1 (JAR) certificate is read out of a DER PKCS#7 signature file", () =
   assert.match(stdout, new RegExp(`Signing certificate SHA-1: ${fingerprint} \\(v1 \\(JAR\\)\\)`));
   assert.match(stdout, new RegExp(`SHA-1 ${fingerprint} is registered for com\\.whisper\\.app`));
   assert.equal(status, 0);
+});
+
+test("--expect-sha1 proves which certificate signed a release APK", () => {
+  /* The EAS production build must carry the certificate whose SHA-1 is
+     registered in google-services.json; a local build must never pass for it. */
+  const fingerprint = sha1Of(CERT_DER);
+  const colonised = fingerprint.toUpperCase().match(/../g).join(":");
+
+  const right = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+    expectSha1: colonised,
+  });
+  assert.match(right.stdout, /Signing certificate matches the expected SHA-1/);
+  assert.equal(right.status, 0);
+
+  const wrong = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+    expectSha1: "e2e2865bf25513c01f6abe7baabf85d7fa4da6a2",
+  });
+  assert.match(wrong.stdout, /not the expected e2e2865b/);
+  assert.equal(wrong.status, 1);
+});
+
+test("the verifier prints both fingerprints, as EAS and Play report them", () => {
+  const { stdout } = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+  });
+  const sha1 = sha1Of(CERT_DER);
+  const sha256 = createHash("sha256").update(CERT_DER).digest("hex");
+  assert.match(stdout, new RegExp(`Signing certificate SHA-1: ${sha1}`));
+  assert.match(stdout, new RegExp(`Signing certificate SHA-256: ${sha256}`));
 });

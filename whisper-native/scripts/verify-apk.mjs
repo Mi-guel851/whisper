@@ -35,6 +35,7 @@
  *   --google-services <file>   compare the signing certificate with another
  *                              google-services.json (default: this project's)
  *   --no-google-signin         skip that comparison
+ *   --expect-sha1 <hash>       fail unless the APK is signed by this certificate
  *
  * Exit code is 1 when something that breaks installation or launch is found.
  */
@@ -289,11 +290,15 @@ function certificatesInSchemeBlock(value, hasSdkRange) {
 
 /** Every signing certificate in the APK, with where it was found. */
 function signingCertificates(fd, entries, size) {
-  const found = new Map(); // sha1 -> { sha1, sources:Set }
+  const found = new Map(); // sha1 -> { sha1, sha256, sources:Set }
   const add = (derBytes, source) => {
     if (!derBytes?.length) return;
     const sha1 = createHash("sha1").update(derBytes).digest("hex");
-    const entry = found.get(sha1) ?? { sha1, sources: new Set() };
+    /* SHA-256 is what `eas credentials` prints next to the SHA-1, and what Play
+       Console shows for the app-signing key — printing both makes a build's
+       identity comparable with either. */
+    const sha256 = createHash("sha256").update(derBytes).digest("hex");
+    const entry = found.get(sha1) ?? { sha1, sha256, sources: new Set() };
     entry.sources.add(source);
     found.set(sha1, entry);
   };
@@ -415,9 +420,20 @@ let googleServicesFile = null;
 if (googleFlag) googleServicesFile = googleFlag.slice("--google-services=".length);
 if (googleFlagIndex >= 0 && argv[googleFlagIndex + 1]) googleServicesFile = argv[googleFlagIndex + 1];
 const skipGoogleCheck = argv.includes("--no-google-signin");
+const expectSha1Index = argv.indexOf("--expect-sha1");
+const expectSha1Flag = argv.find((argument) => argument.startsWith("--expect-sha1="));
+const expectSha1Raw = expectSha1Flag
+  ? expectSha1Flag.slice("--expect-sha1=".length)
+  : expectSha1Index >= 0
+    ? argv[expectSha1Index + 1]
+    : null;
+/** `E2:E2:86:…` or `e2e2865b…` — the same certificate, written two ways. */
+const expectSha1 = expectSha1Raw ? String(expectSha1Raw).replace(/:/g, "").toLowerCase() : null;
 const positional = argv.filter(
   (argument, index) =>
-    !argument.startsWith("--") && !(googleFlagIndex >= 0 && index === googleFlagIndex + 1)
+    !argument.startsWith("--") &&
+    !(googleFlagIndex >= 0 && index === googleFlagIndex + 1) &&
+    !(expectSha1Index >= 0 && index === expectSha1Index + 1)
 );
 
 const target = positional[0] || "android/app/build/outputs/apk/release/app-release.apk";
@@ -550,6 +566,27 @@ for (const certificate of signingCerts) {
   notes.push(
     `Signing certificate SHA-1: ${certificate.sha1} (${[...certificate.sources].sort().join(", ")})`
   );
+  notes.push(`Signing certificate SHA-256: ${certificate.sha256}`);
+}
+
+/* An explicit assertion, for a release artifact: `--expect-sha1` turns "this
+ * APK is signed by the key I think it is" into a build check instead of a
+ * lookup. The EAS production certificate, for instance, must be the one
+ * registered in google-services.json, and a local build must never be passed
+ * off as it. */
+if (expectSha1) {
+  if (!/^[0-9a-f]{40}$/.test(expectSha1)) {
+    fail(`--expect-sha1 is not a SHA-1 fingerprint (${expectSha1Raw}).`);
+  } else if (!signingCerts.length) {
+    fail("--expect-sha1 was given, but this APK's signing certificate could not be read.");
+  } else if (!signingCerts.some((certificate) => certificate.sha1 === expectSha1)) {
+    fail(
+      `This APK is signed with SHA-1 ${signingCerts.map((certificate) => certificate.sha1).join(", ")}, ` +
+        `not the expected ${expectSha1}.`
+    );
+  } else {
+    notes.push(`Signing certificate matches the expected SHA-1 ${expectSha1}.`);
+  }
 }
 
 if (googleServicesPath) {

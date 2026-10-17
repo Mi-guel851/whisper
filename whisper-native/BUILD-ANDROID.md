@@ -398,14 +398,26 @@ depending on how it is built:
 | Build | Key | SHA-1 |
 | --- | --- | --- |
 | `expo run:android` / `npm run apk` (local) | `android/app/debug.keystore` (Expo template) | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` for SDK 57 |
-| EAS Build | the project's upload keystore (`eas credentials`) | check the credential |
+| EAS Build (`production`, `production-apk`, `play`) | the project's upload keystore (`eas credentials`) | `E2:E2:86:5B:F2:55:13:C0:1F:6A:BE:7B:AA:BF:85:D7:FA:4D:A6:A2` — **registered** in `google-services.json` |
 | Google Play installs | Play App Signing certificate | Play Console → App integrity |
 
 Only fingerprints registered in Firebase/Google Cloud are accepted by the
 picker; any other build fails with `DEVELOPER_ERROR` (10) at the account
 chooser. `npm run verify:apk -- <apk>` prints the APK's certificate SHA-1 and
-says whether `google-services.json` registers it — run it on the exact APK you
-install, including an EAS download.
+SHA-256 and says whether `google-services.json` registers it — run it on the
+exact APK you install, including an EAS download. To make that an assertion
+rather than a lookup, pass the certificate you expect; for an EAS production
+artifact:
+
+```bash
+npm run verify:apk -- <downloaded.apk> \
+  --expect-sha1 E2:E2:86:5B:F2:55:13:C0:1F:6A:BE:7B:AA:BF:85:D7:FA:4D:A6:A2
+```
+
+The same applies to the Web client: an `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the
+EAS environment overrides the built-in default, so the prebuild validates it
+(and fails when `WHISPER_REQUIRE_ENV=1`) instead of letting a stale value reach
+a device.
 
 ### Required setup
 
