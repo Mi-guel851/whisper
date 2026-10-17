@@ -540,8 +540,70 @@ ${abis.map((abi) => `            include "${abi.trim()}"`).join("\n")}
   });
 }
 
+/** Google Sign-In's OAuth configuration, checked against `google-services.json`.
+ *
+ *  WHY THIS ALSO RUNS AT PREBUILD, NOT ONLY IN `npm run check:env`
+ *
+ *  `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is inlined into the JS bundle, so the
+ *  value an EAS build uses comes from the EAS environment — which a local
+ *  `check:env` run on a developer machine never sees. A stale value there (the
+ *  retired project 226343458064, or an Android client id) overrides the correct
+ *  built-in default and produces `DEVELOPER_ERROR` only on the device that
+ *  installed the cloud APK. EAS runs this prebuild, so checking here is what
+ *  makes the cloud build validate the same thing the local one does.
+ *
+ *  The rules are shared with `npm run check:env` (scripts/google-oauth-config.cjs)
+ *  so the two doors cannot drift. `WHISPER_REQUIRE_ENV=1` — set by every EAS
+ *  profile that produces an installable artifact — turns a problem into a build
+ *  failure; without it the warning still names every problem. */
+function checkGoogleOAuth() {
+  const projectRoot = path.join(__dirname, "..");
+  let googleServices = null;
+  try {
+    googleServices = JSON.parse(fs.readFileSync(path.join(projectRoot, "google-services.json"), "utf8"));
+  } catch {
+    googleServices = null;
+  }
+
+  let expectedPackage = null;
+  try {
+    const appJson = JSON.parse(fs.readFileSync(path.join(projectRoot, "app.json"), "utf8"))?.expo;
+    expectedPackage = appJson?.android?.package ? String(appJson.android.package) : null;
+  } catch {
+    expectedPackage = null;
+  }
+
+  const { inspectGoogleOAuth } = require("../scripts/google-oauth-config.cjs");
+  const result = inspectGoogleOAuth({
+    googleServices,
+    expectedPackage,
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  });
+
+  const problems = googleServices
+    ? result.problems
+    : [
+        "google-services.json is missing or unreadable — native Google Sign-In cannot be configured (see docs/GOOGLE-SIGNIN-SETUP.md).",
+      ];
+  if (!problems.length) return;
+
+  const message =
+    `whisper-native: Google Sign-In is misconfigured for this build ` +
+    `(webClientId = ${result.webClientId}).\n` +
+    problems.map((problem) => `  • ${problem}`).join("\n") +
+    `\n  Local build : fix google-services.json / .env, then run npm run check:env` +
+    `\n  Cloud build : check the EAS environment this profile uses — eas env:list --environment production` +
+    `\n                (an EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID there overrides the built-in Web client).`;
+
+  if (process.env.WHISPER_REQUIRE_ENV === "1") {
+    throw new Error(message.replace("whisper-native: ", ""));
+  }
+  console.warn(`⚠ ${message}`);
+}
+
 function withWhisperAndroid(config) {
   checkEnvVars();
+  checkGoogleOAuth();
 
   config = withPresenceManifest(config);
 

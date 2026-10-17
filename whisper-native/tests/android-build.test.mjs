@@ -362,6 +362,57 @@ test("the default build does not touch app/build.gradle at all", async () => {
 });
 
 
+test("a wrong Google webClientId fails the EAS prebuild, not just check:env", () => {
+  /* The EAS production environment is the one place EXPO_PUBLIC_* values come
+     from that a developer machine never sees, and an EXPO_PUBLIC_GOOGLE_WEB_
+     CLIENT_ID there overrides the correct built-in fallback. Every profile that
+     produces an installable artifact sets WHISPER_REQUIRE_ENV=1, so a stale or
+     Android client id must stop the cloud build. */
+  const base = {
+    EXPO_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: "header.payload.signature",
+    EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY: "pk_test_example",
+  };
+  const retired = "226343458064-tq6nf31ekoos2h6r7dk4dc1o1cobaoh5.apps.googleusercontent.com";
+  const androidClient = "843868218772-6ale91nq9vju53khfr8gs10h1rggivqt.apps.googleusercontent.com";
+
+  for (const bad of [retired, androidClient]) {
+    assert.throws(
+      () =>
+        withEnv(
+          { ...base, WHISPER_REQUIRE_ENV: "1", EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: bad },
+          () => loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+        ),
+      /Google Sign-In is misconfigured/
+    );
+  }
+
+  /* The supplied Web client passes, and so does a build with no override at
+     all (the built-in Web client default). */
+  assert.doesNotThrow(() =>
+    withEnv(
+      {
+        ...base,
+        WHISPER_REQUIRE_ENV: "1",
+        EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com",
+      },
+      () => loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+    )
+  );
+
+  const previous = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+  delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+  try {
+    assert.doesNotThrow(() =>
+      withEnv({ ...base, WHISPER_REQUIRE_ENV: "1" }, () =>
+        loadPlugin()({ name: "Whisper", slug: "whisper", android: { package: "com.whisper.app" } })
+      )
+    );
+  } finally {
+    if (previous !== undefined) process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = previous;
+  }
+});
+
 test("a service-role or Paystack secret key fails the build instead of shipping", () => {
   const anonJwt =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -57,7 +58,7 @@ function paddingExtra(length) {
  * directory, an end-of-central-directory record. `alignTo` pads the local extra
  * field so the payload lands on that boundary — this is the knob under test.
  */
-function writeApk(file, entries) {
+function writeApk(file, entries, signingBlock = Buffer.alloc(0)) {
   const locals = [];
   const offsetOf = [];
   let cursor = 0;
@@ -115,10 +116,129 @@ function writeApk(file, entries) {
   eocd.writeUInt16LE(entries.length, 8);
   eocd.writeUInt16LE(entries.length, 10);
   eocd.writeUInt32LE(centralSize, 12);
-  eocd.writeUInt32LE(cursor, 16);
+  /* The APK Signing Block sits between the local entries and the central
+     directory, and the EOCD's central-directory offset must point past it —
+     exactly what a real signer rewrites. */
+  eocd.writeUInt32LE(cursor + signingBlock.length, 16);
 
-  writeFileSync(file, Buffer.concat([...locals.filter((part) => Buffer.isBuffer(part)), ...centralParts, eocd]));
+  writeFileSync(
+    file,
+    Buffer.concat([
+      ...locals.filter((part) => Buffer.isBuffer(part)),
+      signingBlock,
+      ...centralParts,
+      eocd,
+    ]),
+  );
 }
+
+/* ------------------------------------------- v2 signing block + fake certs --- */
+
+const uint64 = (value) => {
+  const buffer = Buffer.alloc(8);
+  buffer.writeBigUInt64LE(BigInt(value));
+  return buffer;
+};
+const uint32 = (value) => {
+  const buffer = Buffer.alloc(4);
+  buffer.writeUInt32LE(value);
+  return buffer;
+};
+
+/** Minimal DER writer — enough for a certificate and a PKCS#7 wrapper. */
+function der(tag, ...parts) {
+  const content = Buffer.concat(parts);
+  if (content.length < 0x80) return Buffer.concat([Buffer.from([tag, content.length]), content]);
+  const length = [];
+  let remaining = content.length;
+  while (remaining > 0) {
+    length.unshift(remaining & 0xff);
+    remaining >>= 8;
+  }
+  return Buffer.concat([Buffer.from([tag, 0x80 | length.length, ...length]), content]);
+}
+
+const OID = (...bytes) => der(0x06, Buffer.from(bytes));
+const INTEGER = (value) => der(0x02, Buffer.from([value]));
+
+const SIGNATURE_OID = OID(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b);
+const PKCS7_SIGNED_DATA_OID = OID(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02);
+
+/** X.509-shaped enough for the structural reader: version, serial, algorithm,
+ *  issuer, validity, subject, SPKI. AlgorithmIdentifier is a SEQUENCE, as in a
+ *  real certificate. The SHA-1 is over these bytes. */
+const CERT_DER = der(
+  0x30,
+  der(
+    0x30,
+    der(0xa0, INTEGER(2)),
+    INTEGER(1),
+    der(0x30, SIGNATURE_OID),
+    der(0x30, Buffer.alloc(0)),
+    der(0x30, Buffer.alloc(0)),
+    der(0x30, Buffer.alloc(0)),
+    der(0x30, Buffer.alloc(0)),
+  ),
+  der(0x30, SIGNATURE_OID),
+  der(0x03, Buffer.from([0x00, 0xde, 0xad, 0xbe, 0xef])),
+);
+
+/** PKCS#7 SignedData carrying `CERT_DER`, as META-INF/CERT.RSA does. */
+const PKCS7_DER = der(
+  0x30,
+  PKCS7_SIGNED_DATA_OID,
+  der(
+    0xa0,
+    der(
+      0x30,
+      INTEGER(1),
+      der(0x31),
+      der(0x30, PKCS7_SIGNED_DATA_OID),
+      der(0xa0, CERT_DER),
+    ),
+  ),
+);
+
+/** A v2 APK Signing Block with one signer that carries `certificate`. */
+function v2SigningBlock(certificate) {
+  const certificates = Buffer.concat([uint64(certificate.length), certificate]);
+  const signedData = Buffer.concat([
+    uint64(0), // digests
+    uint64(certificates.length),
+    certificates,
+    uint64(0), // additional attributes
+  ]);
+  const signer = Buffer.concat([
+    uint64(signedData.length),
+    signedData,
+    uint64(0), // signatures
+    uint64(0), // public key
+  ]);
+  const value = Buffer.concat([uint64(signer.length), signer]);
+  const pair = Buffer.concat([uint32(0x7109871a), value]);
+  const pairs = Buffer.concat([uint64(pair.length), pair]);
+  const size = pairs.length + 8 + 16;
+  return Buffer.concat([uint64(size), pairs, uint64(size), Buffer.from("APK Sig Block 42")]);
+}
+
+const sha1Of = (buffer) => createHash("sha1").update(buffer).digest("hex");
+
+/** A google-services.json with one Android client for `hash`. */
+const googleServices = (hash, packageName = "com.whisper.app") => ({
+  project_info: { project_number: "843868218772", project_id: "whisper-8390a" },
+  client: [
+    {
+      client_info: { android_client_info: { package_name: packageName } },
+      oauth_client: [
+        {
+          client_id: "843868218772-6ale91nq9vju53khfr8gs10h1rggivqt.apps.googleusercontent.com",
+          client_type: 1,
+          android_info: { package_name: packageName, certificate_hash: hash },
+        },
+      ],
+    },
+  ],
+});
 
 /* ------------------------------------------------------- the archive under --- */
 
@@ -148,9 +268,18 @@ function apkEntries({ alignTo, compressed = false }) {
 function runVerifier(entries, options = {}) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "whisper-apk-"));
   const file = path.join(directory, "app-release.apk");
-  writeApk(file, entries);
+  writeApk(file, entries, options.signingBlock ?? Buffer.alloc(0));
+
+  const args = [SCRIPT, file];
+  if (options.googleServices) {
+    const configFile = path.join(directory, "google-services.json");
+    writeFileSync(configFile, JSON.stringify(options.googleServices, null, 2));
+    args.push("--google-services", configFile);
+  }
+  if (options.expectSha1) args.push("--expect-sha1", options.expectSha1);
+
   try {
-    const stdout = execFileSync(process.execPath, [SCRIPT, file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const stdout = execFileSync(process.execPath, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { status: 0, stdout };
   } catch (error) {
     return { status: error.status ?? 1, stdout: `${error.stdout ?? ""}${error.stderr ?? ""}` };
@@ -211,4 +340,82 @@ test("the alignment check is wired into the profile that needs it", async () => 
      difference instead of failing it. */
   assert.notEqual(eas.build["production-apk"].env.WHISPER_UNCOMPRESSED_LIBS, "1");
   assert.notEqual(eas.build.production.env.WHISPER_UNCOMPRESSED_LIBS, "1");
+});
+
+/* ----------------------------------- Google Sign-In signing certificate --- */
+
+test("a v2-signed APK whose certificate google-services.json registers passes the sign-in check", () => {
+  const fingerprint = sha1Of(CERT_DER);
+  const { status, stdout } = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+    googleServices: googleServices(fingerprint),
+  });
+  assert.match(stdout, new RegExp(`Signing certificate SHA-1: ${fingerprint} \\(v2\\)`));
+  assert.match(
+    stdout,
+    new RegExp(`Google Sign-In: SHA-1 ${fingerprint} is registered for com\\.whisper\\.app`),
+  );
+  assert.doesNotMatch(stdout, /DEVELOPER_ERROR/);
+  assert.equal(status, 0);
+});
+
+test("an APK signed with an unregistered certificate is called out as DEVELOPER_ERROR", () => {
+  /* The failure this check exists for: the app's client ids are all correct,
+     and the build still cannot sign in because the certificate is not one of
+     the fingerprints the Android OAuth client was registered with. */
+  const fingerprint = sha1Of(CERT_DER);
+  const registered = "e2e2865bf25513c01f6abe7baabf85d7fa4da6a2";
+  const { status, stdout } = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+    googleServices: googleServices(registered),
+  });
+  assert.match(stdout, new RegExp(`SHA-1 ${fingerprint}`));
+  assert.match(stdout, new RegExp(`registered: ${registered}`));
+  assert.match(stdout, /DEVELOPER_ERROR \(10\)/);
+  assert.match(stdout, /Add fingerprint/);
+  /* Sign-in breaks; installation does not. The verifier's exit code is about
+     install/launch, so this must stay a warning rather than a false failure. */
+  assert.equal(status, 0);
+});
+
+test("the v1 (JAR) certificate is read out of a DER PKCS#7 signature file", () => {
+  const fingerprint = sha1Of(CERT_DER);
+  const entries = apkEntries({ alignTo: 16 * 1024 }).map((entry) =>
+    entry.name === "META-INF/CERT.RSA" ? { ...entry, data: PKCS7_DER } : entry,
+  );
+  const { status, stdout } = runVerifier(entries, { googleServices: googleServices(fingerprint) });
+  assert.match(stdout, new RegExp(`Signing certificate SHA-1: ${fingerprint} \\(v1 \\(JAR\\)\\)`));
+  assert.match(stdout, new RegExp(`SHA-1 ${fingerprint} is registered for com\\.whisper\\.app`));
+  assert.equal(status, 0);
+});
+
+test("--expect-sha1 proves which certificate signed a release APK", () => {
+  /* The EAS production build must carry the certificate whose SHA-1 is
+     registered in google-services.json; a local build must never pass for it. */
+  const fingerprint = sha1Of(CERT_DER);
+  const colonised = fingerprint.toUpperCase().match(/../g).join(":");
+
+  const right = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+    expectSha1: colonised,
+  });
+  assert.match(right.stdout, /Signing certificate matches the expected SHA-1/);
+  assert.equal(right.status, 0);
+
+  const wrong = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+    expectSha1: "e2e2865bf25513c01f6abe7baabf85d7fa4da6a2",
+  });
+  assert.match(wrong.stdout, /not the expected e2e2865b/);
+  assert.equal(wrong.status, 1);
+});
+
+test("the verifier prints both fingerprints, as EAS and Play report them", () => {
+  const { stdout } = runVerifier(apkEntries({ alignTo: 16 * 1024 }), {
+    signingBlock: v2SigningBlock(CERT_DER),
+  });
+  const sha1 = sha1Of(CERT_DER);
+  const sha256 = createHash("sha256").update(CERT_DER).digest("hex");
+  assert.match(stdout, new RegExp(`Signing certificate SHA-1: ${sha1}`));
+  assert.match(stdout, new RegExp(`Signing certificate SHA-256: ${sha256}`));
 });

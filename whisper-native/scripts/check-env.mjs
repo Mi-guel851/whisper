@@ -30,6 +30,12 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import googleOAuth from "./google-oauth-config.cjs";
+
+/** The Web client a build without EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID requests an ID token for. */
+export const DEFAULT_GOOGLE_WEB_CLIENT_ID = googleOAuth.DEFAULT_GOOGLE_WEB_CLIENT_ID;
+const { inspectGoogleOAuth } = googleOAuth;
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, "..");
 
@@ -176,107 +182,44 @@ export function inspect(values) {
 }
 
 /**
- * Native Google Sign-In is the only Android Google door, so a matching Android
- * OAuth client and signing SHA-1 are required before any APK/release build.
+ * Native Google Sign-In is the only Android Google door. The rules themselves
+ * live in scripts/google-oauth-config.cjs so that `npm run check:env`, the
+ * prebuild every EAS build runs, and the tests all apply the same ones; this
+ * wrapper only supplies the files.
  */
 export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
-  const problems = [];
-  const warnings = [];
   const file = path.join(root, "google-services.json");
-
   if (!existsSync(file)) {
-    problems.push(
-      "google-services.json is missing — native Google Sign-In requires the Firebase configuration for this Android app."
-    );
-    return { problems, warnings };
+    return {
+      problems: [
+        "google-services.json is missing — native Google Sign-In requires the Firebase configuration for this Android app.",
+      ],
+      warnings: [],
+    };
   }
 
   let config;
   try {
     config = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    problems.push(`google-services.json is not valid JSON: ${error instanceof Error ? error.message : error}`);
-    return { problems, warnings };
+    return {
+      problems: [`google-services.json is not valid JSON: ${error instanceof Error ? error.message : error}`],
+      warnings: [],
+    };
   }
 
-  let appConfig;
+  let expectedPackage = null;
   try {
-    appConfig = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8"))?.expo;
+    expectedPackage = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8"))?.expo?.android?.package ?? null;
   } catch {
-    appConfig = null;
+    expectedPackage = null;
   }
 
-  const expectedPackage = appConfig?.android?.package ? String(appConfig.android.package) : null;
-  const projectNumber = config?.project_info?.project_number ? String(config.project_info.project_number) : null;
-  const clients = Array.isArray(config?.client) ? config.client : [];
-  const client =
-    clients.find((entry) => entry?.client_info?.android_client_info?.package_name === expectedPackage) ??
-    clients[0] ??
-    null;
-  const actualPackage = client?.client_info?.android_client_info?.package_name ?? null;
-  const packageName = expectedPackage ?? actualPackage;
-  const oauthClients = Array.isArray(client?.oauth_client) ? client.oauth_client : [];
-
-  if (!projectNumber) {
-    problems.push("google-services.json has no project_info.project_number.");
-  }
-  if (!client) {
-    problems.push(`google-services.json has no Android app entry for package ${packageName ?? "<unknown>"}.`);
-  } else if (expectedPackage && actualPackage !== expectedPackage) {
-    problems.push(
-      `google-services.json names package ${actualPackage ?? "<missing>"}, but app.json builds ${expectedPackage}.`
-    );
-  }
-
-  const androidClients = oauthClients.filter((entry) => entry?.client_type === 1);
-  if (androidClients.length === 0) {
-    problems.push(
-      `google-services.json has no Android OAuth client (client_type: 1) for package ${packageName ?? "<package>"}. ` +
-        "Create an Android OAuth client with this package and its signing SHA-1 fingerprint(s), then re-download " +
-        "the file to whisper-native/google-services.json."
-    );
-  } else {
-    const packageClients = androidClients.filter((entry) => entry?.android_info?.package_name === packageName);
-    if (packageClients.length === 0) {
-      problems.push(
-        `The Android OAuth client does not name package ${packageName ?? "<package>"}; match the android.package in app.json.`
-      );
-    } else {
-      const sameProjectClients = packageClients.filter(
-        (entry) => String(entry?.client_id ?? "").split("-")[0] === projectNumber,
-      );
-      if (projectNumber && sameProjectClients.length === 0) {
-        problems.push(
-          `The Android OAuth client for ${packageName} does not belong to Firebase project ${projectNumber}. Create it in the same Google Cloud project and re-download google-services.json.`
-        );
-      }
-      const hasSha1 = sameProjectClients.some((entry) =>
-        /^[0-9a-f]{40}$/i.test(String(entry?.android_info?.certificate_hash ?? ""))
-      );
-      if (!hasSha1) {
-        problems.push(
-          `The Android OAuth client for ${packageName} has no valid 40-character SHA-1 certificate_hash in Firebase project ${projectNumber ?? "<unknown>"}. ` +
-            "Register the debug, release/EAS, and Play App Signing fingerprints in Firebase/Google Cloud and re-download google-services.json."
-        );
-      }
-    }
-  }
-
-  const webClientId = (values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "").trim();
-  /* Keep identical to lib/googleAuth.ts: this is the audience requested by the
-     native SDK when no build-time override is supplied. */
-  const clientId = webClientId || "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
-  const clientProject = clientId.split("-")[0];
-  if (!/^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(clientId)) {
-    problems.push("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not a valid Google Web OAuth client ID.");
-  }
-  if (projectNumber && clientProject && projectNumber !== clientProject) {
-    problems.push(
-      `Google project mismatch: google-services.json is project ${projectNumber}, but EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID belongs to project ${clientProject}. Use the Web client from the same Google Cloud project.`
-    );
-  }
-
-  return { problems, warnings };
+  return inspectGoogleOAuth({
+    googleServices: config,
+    expectedPackage: expectedPackage ? String(expectedPackage) : null,
+    webClientId: values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  });
 }
 
 /** Names the app reads, in three buckets, for reporting. */
