@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
+import { safeErrorMessage } from "@/lib/errors";
 import { Avatar } from "@/components/Avatar";
 import { GlassCard } from "@/components/GlassCard";
 import { GradientButton } from "@/components/GradientButton";
@@ -113,7 +114,7 @@ export default function Blocklist() {
       );
     } else {
       setIds(snapshot);
-      showToast(result.error, { variant: "error" });
+      showToast(safeErrorMessage(result.error), { variant: "error" });
     }
 
     setBusy(null);

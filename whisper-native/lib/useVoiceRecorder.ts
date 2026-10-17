@@ -11,6 +11,7 @@ import { Platform } from "react-native";
 import { useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 
 import type { VoiceRecording } from "./types";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
  * Microphone capture for voice notes.
@@ -222,7 +223,7 @@ export function useVoiceRecorder(): Recorder {
         return;
       }
       recordingActiveRef.current = false;
-      setError(cause instanceof Error ? cause.message : "Couldn't start recording.");
+      setError(safeErrorMessage(cause, "Couldn't start recording."));
       setStatus("idle");
       await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
     }
@@ -276,7 +277,7 @@ export function useVoiceRecorder(): Recorder {
     } catch (cause) {
       recordingActiveRef.current = false;
       setStatus("idle");
-      setError(cause instanceof Error ? cause.message : "Couldn't finish that recording.");
+      setError(safeErrorMessage(cause, "Couldn't finish that recording."));
       await setAudioModeAsync(PLAYBACK_AUDIO_MODE).catch(() => {});
       return null;
     }

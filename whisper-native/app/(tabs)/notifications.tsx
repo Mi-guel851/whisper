@@ -40,6 +40,7 @@ import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
 import { fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
 import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
  * Activity — the two inboxes this account has, in one screen.
@@ -73,7 +74,13 @@ import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
  * one-for-one: ghost mark, `notifications`, `bulb`.
  */
 
-const LONG_PRESS_MS = 420;
+/**
+ * The same hold as the chat bubble menu and the inbox row (200 ms): one
+ * press-and-hold vocabulary for the native app. Held to the transcript's
+ * threshold rather than its own, so a longer press never means something
+ * different in the list next door.
+ */
+const LONG_PRESS_MS = 200;
 const RAIL_COLORS = ["#22D3EE", "#8B5CF6"] as const;
 const NEW_BADGE_COLORS = ["#22D3EE", "#8B5CF6"] as const;
 const AVATAR_COLORS = ["#EC4899", "#EF4444"] as const;
@@ -418,7 +425,7 @@ export default function Notifications() {
       void refreshBadges(userId);
     } catch (cause) {
       setWhispers((current) => current.map((item) => (ids.has(item.id) ? { ...item, is_read: false } : item)));
-      showToast(cause instanceof Error ? cause.message : "Couldn't mark those read.", { variant: "error" });
+      showToast(safeErrorMessage(cause, "Couldn't mark those read."), { variant: "error" });
     } finally {
       setMarkingAll(false);
     }
@@ -441,7 +448,7 @@ export default function Notifications() {
       /* Re-read rather than un-reading in place: the server is the truth about
          which rows were already read and which this call failed to reach. */
       void load();
-      showToast(cause instanceof Error ? cause.message : "Couldn't clear those alerts.", { variant: "error" });
+      showToast(safeErrorMessage(cause, "Couldn't clear those alerts."), { variant: "error" });
     } finally {
       setClearingAlerts(false);
     }
@@ -514,7 +521,7 @@ export default function Notifications() {
         showToast("Unlocked, but the hint didn't load. Tap Load to try again.", { variant: "subtle" });
       }
     } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : "Couldn't unlock the hint.", { variant: "error" });
+      showToast(safeErrorMessage(cause, "Couldn't unlock the hint."), { variant: "error" });
     } finally {
       setUnlockingHintId(null);
     }
@@ -538,7 +545,7 @@ export default function Notifications() {
       await MediaLibrary.createAssetAsync(result.uri);
       showToast("Saved to your photos.", { variant: "subtle" });
     } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : "Couldn't save that image.", { variant: "error" });
+      showToast(safeErrorMessage(cause, "Couldn't save that image."), { variant: "error" });
     } finally {
       setSavingId(null);
     }
@@ -560,7 +567,7 @@ export default function Notifications() {
       void refreshBadges(userId);
       showToast(deleteTarget.length > 1 ? `${deleteTarget.length} whispers deleted.` : "Whisper deleted.", { variant: "subtle" });
     } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : "Couldn't delete those whispers.", { variant: "error" });
+      showToast(safeErrorMessage(cause, "Couldn't delete those whispers."), { variant: "error" });
     } finally {
       setDeleting(false);
     }

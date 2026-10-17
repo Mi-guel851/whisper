@@ -11,6 +11,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { safeErrorMessage } from "@/lib/errors";
 
 type Stats = {
   totalMessages: number;
@@ -164,7 +165,7 @@ export default function AnalyticsScreen() {
       setDays(nextDays);
       setUpdatedAt(new Date());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Analytics could not be loaded. Try again.");
+      setError(safeErrorMessage(cause, "Analytics could not be loaded. Try again."));
     } finally {
       setLoading(false);
     }

@@ -13,6 +13,7 @@ import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { safeErrorMessage } from "@/lib/errors";
 
 /**
  * The coin tip.
@@ -110,7 +111,7 @@ export function CoinTipSheet({
 
     if (!result.ok) {
       vibrate("warning");
-      setError(result.error ?? "The transfer didn't go through.");
+      setError(safeErrorMessage(result.error, "The transfer didn't go through."));
       return;
     }
 

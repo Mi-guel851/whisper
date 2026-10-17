@@ -1,0 +1,64 @@
+/**
+ * THE DRAWER'S MOTION, AS NUMBERS — no React, no reanimated, so a test can run
+ * the decisions.
+ *
+ * THE TWO MISTAKES THIS FILE EXISTS TO PREVENT
+ *
+ *  1. The panel used to start moving in an effect: one React commit after the
+ *     tap, and that commit re-rendered the entire panel subtree (identity row,
+ *     discovery card, the cards, eight rows). On a mid-range Android that is
+ *     tens of milliseconds of the panel sitting perfectly still — and then the
+ *     three requests the drawer fires on open resolved *during* the slide. The
+ *     motion is now retargeted from the store, synchronously, on the tap's own
+ *     turn (`lib/feedDrawerMotion.ts`), so nothing about the travel waits for a
+ *     render.
+ *
+ *  2. The travel was the web's `spring.gentle`. A spring leaves rest at zero
+ *     velocity — its first 50 ms move a few pixels of a 352pt panel — which is
+ *     the other half of "it drags before it slides out". `--ease-out-quint` is
+ *     already the site's ease and starts at full speed, so the panel is a third
+ *     of the way out in the first frame instead of a tenth of the way out after
+ *     five. This is a deliberate divergence from the web drawer's spring, and
+ *     the only one: the drag-release springs stay springs, because a finger let
+ *     go mid-swipe should carry its own momentum.
+ */
+
+/** `--ease-out-quint`, the site's standard ease: fast out, no overshoot. */
+export const DRAWER_EASE = [0.22, 1, 0.36, 1] as const;
+
+/** The panel's travel: 220 ms out, 190 ms back in. */
+export const DRAWER_ENTER_MS = 220;
+export const DRAWER_EXIT_MS = 190;
+/** The veil keeps the web's 260 ms fade — a scrim that snaps reads as a flash. */
+export const DRAWER_SCRIM_MS = 260;
+/** What the OS's "reduce motion" gets: a short tween, never a spring. */
+export const DRAWER_REDUCED_MS = 140;
+
+export type DrawerMotionPlan = {
+  /** Where the panel comes to rest, in points from its open position. */
+  x: number;
+  /** The veil's opacity: 0 shut, 1 open. */
+  scrim: number;
+  /** How long the travel takes. */
+  duration: number;
+};
+
+/** Where the panel rests: flush open, one panel-width off-screen when shut. */
+export function drawerRestingX(open: boolean, panelWidth: number): number {
+  const width = Number.isFinite(panelWidth) ? Math.max(0, panelWidth) : 0;
+  if (open || width === 0) return 0;
+  return -width;
+}
+
+/** Everything the motion module needs to retarget the panel, for one direction. */
+export function planDrawerMotion(
+  open: boolean,
+  panelWidth: number,
+  reducedMotion: boolean
+): DrawerMotionPlan {
+  return {
+    x: drawerRestingX(open, panelWidth),
+    scrim: open ? 1 : 0,
+    duration: reducedMotion ? DRAWER_REDUCED_MS : open ? DRAWER_ENTER_MS : DRAWER_EXIT_MS,
+  };
+}

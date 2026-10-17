@@ -1,0 +1,162 @@
+/**
+ * THE DRAWER'S TRAVEL: THE TAP STARTS IT, NOT A RENDER.
+ *
+ * The complaint this suite exists for: "it drags and lags before sliding out".
+ * Two causes, both structural, both now pinned here —
+ *
+ *   1. the panel began moving in an effect, one React commit after the tap,
+ *      and that commit re-rendered the entire panel subtree;
+ *   2. the travel was a spring, which leaves rest at zero velocity, so even a
+ *      perfectly-timed entrance opened with a creep instead of a movement.
+ *
+ * The numbers are RUN. The wiring is read: `lib/feedDrawerMotion.ts` imports
+ * reanimated, which cannot be loaded in plain Node, so its correctness rests on
+ * the pure plan in `feedDrawerMotionCore` plus the source pins below. There is
+ * no device or emulator in this environment — nothing here claims a measured
+ * frame time.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import {
+  DRAWER_ENTER_MS,
+  DRAWER_EXIT_MS,
+  DRAWER_REDUCED_MS,
+  DRAWER_SCRIM_MS,
+  drawerRestingX,
+  planDrawerMotion,
+} from "../lib/feedDrawerMotionCore.ts";
+
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const core = read("../lib/feedDrawerMotionCore.ts");
+const motion = read("../lib/feedDrawerMotion.ts");
+const store = read("../lib/feedDrawerStore.ts");
+const drawer = read("../components/feed/FeedDrawer.tsx");
+const layout = read("../app/_layout.tsx");
+
+/* --------------------------------------------------------------------- *
+ * The numbers                                                           *
+ * --------------------------------------------------------------------- */
+
+test("the panel rests off-screen by exactly its own width", () => {
+  assert.equal(drawerRestingX(true, 352), 0, "open is flush");
+  assert.equal(drawerRestingX(false, 352), -352, "shut is one full panel off-screen");
+  assert.equal(drawerRestingX(false, 0), 0, "a zero width cannot push the panel anywhere");
+  assert.equal(drawerRestingX(false, Number.NaN), 0, "and neither can a broken measurement");
+  assert.equal(drawerRestingX(false, -40), 0, "a negative width is clamped, never mirrored");
+});
+
+test("opening and closing are one plan with two directions", () => {
+  const open = planDrawerMotion(true, 352, false);
+  assert.deepEqual(open, { x: 0, scrim: 1, duration: DRAWER_ENTER_MS });
+
+  const shut = planDrawerMotion(false, 352, false);
+  assert.deepEqual(shut, { x: -352, scrim: 0, duration: DRAWER_EXIT_MS });
+
+  /* Reduced motion is a short tween, and it is shorter than both. */
+  assert.equal(planDrawerMotion(true, 352, true).duration, DRAWER_REDUCED_MS);
+  assert.equal(planDrawerMotion(false, 352, true).duration, DRAWER_REDUCED_MS);
+  assert.ok(DRAWER_REDUCED_MS < DRAWER_EXIT_MS && DRAWER_REDUCED_MS < DRAWER_ENTER_MS);
+
+  /* Both directions are quick — a drawer that takes a third of a second to
+     answer a tap is the thing being fixed here. */
+  assert.ok(DRAWER_ENTER_MS <= 240, `entrance is ${DRAWER_ENTER_MS} ms`);
+  assert.ok(DRAWER_EXIT_MS <= 240, `exit is ${DRAWER_EXIT_MS} ms`);
+  /* The veil keeps the web's slower fade: it is a wash, not the panel. */
+  assert.ok(DRAWER_SCRIM_MS >= DRAWER_ENTER_MS && DRAWER_SCRIM_MS <= 300, `veil is ${DRAWER_SCRIM_MS} ms`);
+});
+
+test("the travel uses the site's fast-out curve, not a spring's soft start", () => {
+  assert.match(core, /export const DRAWER_EASE = \[0\.22, 1, 0\.36, 1\] as const;/);
+  assert.match(core, /--ease-out-quint/);
+  assert.match(core, /A spring leaves rest at zero/);
+  assert.match(core, /starts at full speed/);
+  assert.match(motion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
+  assert.match(motion, /duration: plan\.duration/);
+  /* The web's spring is gone from the panel and from the motion module. */
+  assert.doesNotMatch(motion, /withSpring|stiffness|damping/);
+});
+
+/* --------------------------------------------------------------------- *
+ * Who starts it                                                         *
+ * --------------------------------------------------------------------- */
+
+test("the store retargets the motion on the tap's own turn, before React", () => {
+  const open = store.slice(store.indexOf("export function openFeedDrawer"), store.indexOf("export function closeFeedDrawer"));
+  const close = store.slice(store.indexOf("export function closeFeedDrawer"), store.indexOf("export function getFeedDrawerState"));
+  for (const [name, body] of [
+    ["open", open],
+    ["close", close],
+  ]) {
+    const retarget = body.indexOf("retargetMotion(");
+    const emit = body.indexOf("emit()");
+    assert.ok(retarget > 0, `${name} must retarget the motion`);
+    assert.ok(retarget < emit, `${name} must retarget the motion BEFORE React is notified`);
+  }
+  /* Only a real transition moves the panel: a payload refresh while it is up
+     must not restart the travel under the user's finger. */
+  assert.match(open, /if \(opening\) retargetMotion\(true\);/);
+  assert.doesNotMatch(open, /count === 1|openCount \+ 1\);\s*\n\s*retargetMotion/);
+  /* And the vehicle is a subscription, so the store never imports reanimated —
+     its own tests run in plain Node. */
+  assert.doesNotMatch(store, /react-native-reanimated/);
+  assert.match(store, /export function observeFeedDrawerMotion/);
+});
+
+test("the motion module owns exactly one pair of values, created once per process", () => {
+  assert.match(motion, /export const drawerSlide = makeMutable\(0\);/);
+  assert.match(motion, /export const drawerScrim = makeMutable\(0\);/);
+  assert.equal((motion.match(/makeMutable\(/g) ?? []).length, 2, "two values, no more");
+  /* Registered at import: the drawer component imports this module, so the
+     subscription exists long before any tap. */
+  assert.match(motion, /observeFeedDrawerMotion\(runDrawerMotion\);/);
+  /* Geometry and the OS preference are pushed in from the component, which is
+     the only place that knows them. */
+  assert.match(motion, /export function setDrawerPanelWidth/);
+  assert.match(motion, /export function setDrawerReducedMotion/);
+  assert.match(motion, /if \(!open\) drawerSlide\.value = drawerRestingX\(false, panelWidth\);/);
+});
+
+test("the drawer reads the travel and never starts it", () => {
+  assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+  assert.match(drawer, /const scrimStyle = useAnimatedStyle\(\(\) => \(\{ opacity: drawerScrim\.value \}\)\);/);
+  assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffset\.value \}\]/);
+  assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);
+  assert.match(drawer, /setDrawerReducedMotion\(reducedMotion\)/);
+
+  /* NO entrance or exit animation may come back here: the values are not this
+     component's to start. The one spring left is the drag release, which is
+     the one gesture that should carry the finger's momentum. */
+  assert.doesNotMatch(drawer, /withTiming\(/, "no tween may be started by the component");
+  assert.equal((drawer.match(/withSpring\(/g) ?? []).length, 1);
+  assert.match(drawer, /dragOffset\.value = withSpring\(0, SNAP_BACK\)/);
+  assert.doesNotMatch(drawer, /ENTRY_SPRING|SCRIM_FADE|const slide = useSharedValue/);
+  /* The swipe that dismisses still hands the panel over from the thumb. */
+  assert.match(drawer, /drawerSlide\.value = drawerSlide\.value \+ dragOffset\.value;/);
+});
+
+test("nothing lands while the panel is still travelling", () => {
+  /* The three requests fired on open used to resolve in the middle of the
+     entrance, each re-rendering the whole panel subtree. They now wait for the
+     travel to finish, and a close before then cancels them. */
+  const effect = drawer.slice(drawer.indexOf("NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING"));
+  assert.match(effect, /const timer = setTimeout\(\(\) => \{/);
+  assert.match(effect, /\}, DRAWER_ENTER_MS\);/);
+  assert.match(effect, /return \(\) => \{\s*alive = false;\s*clearTimeout\(timer\);/);
+  const timerAt = effect.indexOf("const timer = setTimeout");
+  for (const call of ["fetchProfile(userId)", "fetchWallet(userId)", "checkCreatorAccess()"]) {
+    assert.ok(effect.indexOf(call) > timerAt, `${call} must wait for the travel`);
+  }
+});
+
+test("the spark card restarts inside the tap's own commit", () => {
+  /* The card is keyed per open so its clock restarts. Computing that key from
+     the store means it happens in the commit the tap already causes; a
+     `setOpenId` in an effect added a second full render of the panel to the
+     exact frame the user was waiting on. */
+  assert.match(layout, /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/);
+  assert.match(layout, /openCycle=\{openCount\}/);
+  assert.match(drawer, /key=\{openCycle\}/);
+  assert.doesNotMatch(drawer, /openId|setOpenId/);
+});

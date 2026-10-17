@@ -37,6 +37,7 @@ import * as Clipboard from "expo-clipboard";
 
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
+import { WhoToFollowModule } from "@/components/feed/WhoToFollowModule";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { closeFeedDrawer, openFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
@@ -52,6 +53,8 @@ import { cacheKey, readCache, writeCache } from "@/lib/offlineCache";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
+import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
+import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { SearchField } from "@/components/Input";
 import { GhostMark } from "@/components/Logo";
 import { Screen } from "@/components/Screen";
@@ -68,6 +71,8 @@ import {
 import { refreshBadges, watchBadges } from "@/lib/badges";
 import { fetchWallet } from "@/lib/coins";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { fetchRelatedUserIds } from "@/lib/friends";
+import { MODULE_SLOT_INDEX, shouldShowModule } from "@/lib/whoToFollowCore";
 import {
   FEED_PAGE_SIZE,
   FEED_SORTS,
@@ -87,6 +92,7 @@ import {
   type FeedSort,
 } from "@/lib/feed";
 import { dailyQuestionFor } from "@/lib/games";
+import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { fetchProfile, whisperLink } from "@/lib/profile";
 import type { FeedPost } from "@/lib/types";
 import { vibrate } from "@/lib/haptics";
@@ -117,10 +123,13 @@ const PAGE_FRAME = 390;
 
 function FeedEmptyPanel({
   filtering,
+  friendsOnly,
   onWrite,
   onClear,
 }: {
   filtering: boolean;
+  /** The Friends column, which is empty for a different reason than a filter. */
+  friendsOnly: boolean;
   onWrite: () => void;
   onClear: () => void;
 }) {
@@ -143,29 +152,33 @@ function FeedEmptyPanel({
     <View style={[styles.body, styles.emptyState]}>
       <Animated.View style={[styles.emptyMedallion, medallionStyle]}>
         <Ionicons
-          name={filtering ? "search-outline" : "chatbox-ellipses-outline"}
+          name={filtering ? "search-outline" : friendsOnly ? "people-outline" : "chatbox-ellipses-outline"}
           size={26}
           color={COLORS.purple}
         />
       </Animated.View>
-      <Text style={styles.emptyTitle}>{filtering ? "Nothing matches" : "The feed is quiet"}</Text>
+      <Text style={styles.emptyTitle}>
+        {filtering ? "Nothing matches" : friendsOnly ? "Nothing from friends yet" : "The feed is quiet"}
+      </Text>
       <Text style={styles.emptyBody}>
         {filtering
           ? "No live whisper fits that filter. The feed only holds the last 24 hours, so there is less here than you might expect."
-          : "Posts here disappear after 24 hours, so there is nothing to catch up on yet. Say the first thing."}
+          : friendsOnly
+            ? "Nothing your friends posted in the last 24 hours. The Friends column only holds their whispers — switch back to For you, or find more people in Discover."
+            : "Posts here disappear after 24 hours, so there is nothing to catch up on yet. Say the first thing."}
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={filtering ? "Clear filters" : "Write a post"}
+        accessibilityLabel={filtering || friendsOnly ? "Clear filters" : "Write a post"}
         onPress={() => {
           vibrate("tap");
-          if (filtering) onClear();
+          if (filtering || friendsOnly) onClear();
           else onWrite();
         }}
         style={({ pressed }) => [styles.emptyCta, pressed && styles.emptyCtaPressed]}
       >
         <LinearGradient pointerEvents="none" colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
-        <Text style={styles.emptyCtaText}>{filtering ? "Clear filters" : "Write a post"}</Text>
+        <Text style={styles.emptyCtaText}>{filtering || friendsOnly ? "Clear filters" : "Write a post"}</Text>
       </Pressable>
     </View>
   );
@@ -191,6 +204,16 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [firstPaint, setFirstPaint] = useState(true);
   const [sort, setSort] = useState<FeedSort>("for_you");
   const [topic, setTopic] = useState<string | null>(null);
+  /* THE FOLLOWING COLUMN, AS X HAS IT.
+     X's feed opens with two columns: "For you" (the ranker) and "Following"
+     (only the accounts you chose). Whisper's relationship is a friendship, so
+     this is the same column under this app's name — the posts of people the
+     viewer is friends with, in the same ranked order, filtered here rather than
+     by a second query: the feed only ever holds the last 24 hours, and asking
+     the server for a second listing would double the egress to answer a
+     question about rows the client already has. */
+  const [friendsOnly, setFriendsOnly] = useState(false);
+  const [friendIds, setFriendIds] = useState<Set<string>>(() => new Set());
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -225,6 +248,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
   const [quotes, setQuotes] = useState<Record<string, FeedPost | null>>({});
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
+  /* Which whisper opens the viewer profile — read once per session so the menu
+     can say "Pin" or "Unpin" without a request per tap. `available` goes false
+     when the deployment has no `profile_pins`, and the option disappears rather
+     than failing in front of the user. */
+  const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
   const [threads, setThreads] = useState<Record<string, FeedPost[]>>({});
   const [loadingThread, setLoadingThread] = useState<Record<string, boolean>>({});
@@ -289,6 +317,88 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
   const query = useMemo(() => ({ sort, topic, search: search.trim() }), [sort, topic, search]);
   const filtering = Boolean(topic || search.trim());
+
+  /* One read of `friends` per viewer, from the same source the inbox, the
+     Friends tab and Discover use — so "friend" means one thing across the app.
+     A failed read leaves the set empty and the column says so instead of
+     silently showing a ranked feed under a heading that promises friends. */
+  useEffect(() => {
+    if (!userId) {
+      setFriendIds(new Set());
+      return;
+    }
+    let alive = true;
+    void fetchRelatedUserIds(userId)
+      .then((related) => {
+        if (alive) setFriendIds(related.friendIds);
+      })
+      .catch(() => {
+        if (alive) setFriendIds(new Set());
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void loadProfilePin(userId).then((result) => {
+      if (alive) setPin(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  /**
+   * Pin / unpin from the feed sheet — the same rules and the same server row the
+   * profile edits (`lib/pinCore.ts`, `lib/profilePins.ts`). One variable keeps
+   * the label honest about the post in front of it.
+   */
+  const togglePin = async (post: FeedPost) => {
+    if (!userId) return;
+    const isPinned = pin.postId === post.id;
+
+    if (!isPinned) {
+      const refusal = pinRefusal(post, userId);
+      if (refusal) {
+        showToast(pinRefusalMessage(refusal), { variant: "warning" });
+        return;
+      }
+    }
+
+    const ok = isPinned ? await unpinPost(userId, post.id) : await pinPost(userId, post.id);
+    if (!ok) {
+      showToast("Couldn't change your pinned whisper.", { variant: "error" });
+      void loadProfilePin(userId).then(setPin);
+      return;
+    }
+
+    setPin((current) => ({ ...current, postId: isPinned ? null : post.id }));
+    /* Re-read once: if the pin moved on another device, or this delete matched
+       nothing because it had, the label follows the server rather than memory. */
+    void loadProfilePin(userId).then(setPin);
+    showToast(isPinned ? "Unpinned from your profile." : "Pinned to your profile.", {
+      variant: "subtle",
+    });
+  };
+
+  /* What the list renders. The filter is applied after the ranker, so the
+     Friends column keeps the same order as For you and pagination is untouched
+     (the rows still exist; only their display is narrowed). */
+  const visiblePosts = useMemo(
+    () => (friendsOnly ? posts.filter((post) => friendIds.has(post.author_id)) : posts),
+    [friendIds, friendsOnly, posts]
+  );
+
+  /* The module needs a timeline to sit in. Computed from the rows the reader is
+     actually looking at — a filtered or Friends column that has shrunk below the
+     slot must not sprout a suggestion box — and only when signed in. */
+  const okToShowModule = shouldShowModule(visiblePosts.length, {
+    signedIn: Boolean(userId),
+    dismissed: false,
+  });
   const postsRef = useRef<FeedPost[]>([]);
 
   /* Record native feed impressions through the same RPC and view_count column
@@ -971,10 +1081,16 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           contentContainerStyle={styles.tabsContent}
         >
           {[
+            /* First, where X puts it: the people you follow, then the ranker. */
+            { key: "friends", label: "Friends", topic: null as string | null },
             ...FEED_SORTS.map((entry) => ({ key: entry.key, label: entry.label, topic: null as string | null })),
             ...FEED_TOPICS.map((entry) => ({ key: entry.key, label: entry.label, topic: entry.key })),
           ].map((entry) => {
-            const active = entry.topic ? topic === entry.topic : !topic && entry.key === sort;
+            const active = entry.key === "friends"
+              ? friendsOnly
+              : entry.topic
+                ? topic === entry.topic
+                : !friendsOnly && !topic && entry.key === sort;
             return (
               <Pressable
                 key={entry.key}
@@ -982,6 +1098,13 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
                 accessibilityState={{ selected: active }}
                 onPress={() => {
                   vibrate("tap");
+                  if (entry.key === "friends") {
+                    /* Tapping the active column returns to the ranker, the same
+                       way tapping the active topic clears it. */
+                    setFriendsOnly((on) => !on);
+                    return;
+                  }
+                  setFriendsOnly(false);
                   if (entry.topic) {
                     setTopic(topic === entry.topic ? null : entry.topic);
                   } else {
@@ -1015,7 +1138,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       <View style={styles.frame}>
       <FlatList
         ref={listRef}
-        data={posts}
+        data={visiblePosts}
         keyExtractor={(item) => item.id}
         /* Recycling budget for low-end Android: a slightly smaller render
            batch avoids one long JS frame when the feed lands, and a tighter
@@ -1039,7 +1162,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         }}
         stickyHeaderIndices={[0]}
         ListHeaderComponent={<View style={styles.stickyHeader}>{header}</View>}
-        contentContainerStyle={[styles.listContent, !posts.length && styles.emptyListContent]}
+        contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1054,6 +1177,16 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         }
         renderItem={({ item, index }) => (
           <Animated.View style={styles.body} entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
+            {/* WHO TO FOLLOW — X runs it a few posts down the timeline, and so
+                does this: a feed that opens with an advert for other people is
+                not a feed. It renders nothing at all when there is nobody left
+                to suggest (see `WhoToFollowModule`), so the row below it is not
+                pushed down by an empty box. */}
+            {okToShowModule && index === MODULE_SLOT_INDEX ? (
+              <Animated.View entering={FadeInDown.delay(120).springify()}>
+                <WhoToFollowModule />
+              </Animated.View>
+            ) : null}
             <FeedCard
               post={item}
               myId={userId ?? ""}
@@ -1085,6 +1218,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               onToggleLike={() => void toggleLike(item)}
               onVote={(idx: number) => void vote(item, idx)}
               onOpenGallery={() => void openPhoto(item)}
+              /* X's shortcut on the photo. Only where a like can land: signed
+                 out, or already liked, the card keeps the instant single tap and
+                 draws no heart (see `likeOnDoubleTap`). */
+              onDoubleTapLike={
+                userId && likeOnDoubleTap(Boolean(liked[item.id])) ? () => void toggleLike(item) : undefined
+              }
               onOpenThread={() => openThread(item)}
               onOpenMenu={() => setMenuPost(item)}
               saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
@@ -1175,8 +1314,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           ) : (
             <FeedEmptyPanel
               filtering={filtering}
+              friendsOnly={friendsOnly}
               onWrite={() => router.push("/create-whisper")}
               onClear={() => {
+                setFriendsOnly(false);
                 setTopic(null);
                 setSearch("");
                 setSearchOpen(false);
@@ -1260,6 +1401,18 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
             onPress: () => openAnalytics(menuPost),
           },
           ...(menuPost.author_id === userId ? [
+            /* One tile, two labels: "Pin to profile" or "Unpin from profile",
+               decided by the pin this screen already knows. Hidden entirely on a
+               deployment without `profile_pins`, and refused with a sentence for
+               a whisper that is expired or still sending. */
+            ...(pin.available && canPinPost(menuPost, userId)
+              ? [{
+                  key: "pin",
+                  label: pinMenuLabel(pin.postId === menuPost.id),
+                  icon: (pin.postId === menuPost.id ? "pin" : "pin-outline") as "pin" | "pin-outline",
+                  onPress: () => { void togglePin(menuPost); },
+                }]
+              : []),
             /* Offered only while the server would still accept it. The window is
                read from the row's own timestamp, and the seconds remaining are
                shown rather than a bare "Edit" that might already be too late. */
@@ -1294,6 +1447,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
                   }
                   setPosts((current) => current.filter((post) => post.id !== menuPost.id));
                   postsRef.current = postsRef.current.filter((post) => post.id !== menuPost.id);
+                  /* The database cascades the pin away with the whisper; this is
+                     the same answer for the copies already on screen. */
+                  setPin((current) => ({
+                    ...current,
+                    postId: nextPinAfterDelete(current.postId, menuPost.id),
+                  }));
                   showToast("Post deleted.", { variant: "subtle" });
                 } catch {
                   showToast("Couldn't delete that post.", { variant: "error" });

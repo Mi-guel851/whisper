@@ -69,6 +69,36 @@ export function messageAlertFor(
   return { title: HIDDEN_TITLE, body: GENERIC_MESSAGE_BODY, image: null };
 }
 
+/** What a missed call says, whatever the preview mode. No message body exists. */
+export const MISSED_CALL_BODY = "Missed call";
+
+export type MissedCallAlert = {
+  title: string;
+  body: string;
+  /** Caller face, or null when the mode withholds it. */
+  image: string | null;
+};
+
+/**
+ * The title, body and face a missed-call push may carry for a device in `mode`.
+ *
+ * A missed call has no message text to withhold, but it names a person, and
+ * that is the same class of thing the preview setting governs. Full and Sender
+ * only name the caller; Hidden says only that a call was missed. There is no
+ * mode in which this resolves to more than the user asked to see.
+ */
+export function missedCallAlertFor(
+  mode: unknown,
+  input: { callerName: string; callerAvatar: string | null },
+): MissedCallAlert {
+  const resolved = parsePreviewMode(mode);
+  if (resolved === "hidden") {
+    return { title: HIDDEN_TITLE, body: MISSED_CALL_BODY, image: null };
+  }
+  const name = input.callerName.trim() || HIDDEN_TITLE;
+  return { title: name, body: MISSED_CALL_BODY, image: input.callerAvatar };
+}
+
 /**
  * Reads each token's preview mode for one account. Any read error, including a
  * deployment where the column has not been migrated yet, yields an empty map.

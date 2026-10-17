@@ -48,6 +48,12 @@ import { configureGoogleSignIn } from "@/lib/googleAuth";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
 import * as Clipboard from "expo-clipboard";
 import { dismissIncident, formatIncident, useIncident, type Incident } from "@/lib/crashGuard";
+import {
+  developerModeEnabled,
+  isDeveloperEmail,
+  safeErrorMessage,
+  setDeveloperMode,
+} from "@/lib/errors";
 import { bootReportPromise } from "@/lib/globalErrorHandler";
 
 // Keep the OS splash up until the JS launch surface has painted its first
@@ -86,7 +92,11 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
     if (this.state.error) {
       return (
         <ErrorFallback
-          message={this.state.error.message || "Something went wrong. Try reopening the app."}
+          /* A runtime message ("undefined is not a function") is a developer's
+             symptom, not a person's explanation. The sentence is composed here;
+             the real text goes to the log, and to the card's details only for an
+             operator account — see `ErrorFallback`. */
+          message={safeErrorMessage(this.state.error, "Something went wrong. Try reopening the app.")}
           detail={this.state.error.stack ?? ""}
           onRetry={() => this.setState({ error: null })}
         />
@@ -125,10 +135,17 @@ function CrashWatch() {
          copied by hand, and the report is one paste away from the support
          thread. Failing to copy is not worth a second message. */
       void Clipboard.setStringAsync(formatIncident(previous)).catch(() => {});
-      showToast(`${previous.message} Report copied — please send it to support.`, {
-        variant: "warning",
-        duration: 9_000,
-      });
+      /* The card above already explains the crash in the person's words; this
+         toast adds that a report is on the clipboard. It used to lead with the
+         RAW message, which is how "undefined is not a function" reached people
+         in a toast of all places. The sentence, not the symptom — and the
+         clipboard hand-off is named only for the accounts that can use it. */
+      showToast(
+        developerModeEnabled()
+          ? `${safeErrorMessage(previous.message)} Report copied — please send it to support.`
+          : `${safeErrorMessage(previous.message)} You can try again or reopen Whisper.`,
+        { variant: "warning", duration: 9_000 }
+      );
     });
   }, [showToast]);
 
@@ -137,7 +154,7 @@ function CrashWatch() {
   return (
     <View style={crashStyles.layer} accessibilityViewIsModal>
       <ErrorFallback
-        message={incident.message || "Something went wrong. Try reopening the app."}
+        message={safeErrorMessage(incident.message, "Something went wrong. Try reopening the app.")}
         detail={incident.stack ?? ""}
         onRetry={dismissIncident}
         report={formatIncident(incident)}
@@ -343,11 +360,15 @@ export default function RootLayout() {
  * tap is a drawer that arrives late and stops half way.
  */
 function FeedDrawerOverlay() {
-  const { visible, payload } = useFeedDrawer();
+  const { visible, payload, openCount } = useFeedDrawer();
   return (
     <OverlayLayer>
       <FeedDrawer
         visible={visible}
+        /* Which open this is: the panel's spark card restarts its clock on a
+           remount, and the store is the only place that knows a *new* open
+           began (a payload refresh while it is already up is not one). */
+        openCycle={openCount}
         onClose={closeFeedDrawer}
         userId={payload.userId}
         question={payload.question}
@@ -411,6 +432,7 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
       <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="topic/[topic]" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
@@ -436,13 +458,21 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
 
 function RootShell() {
   const styles = useStyles(makeStyles);
-  const { userId, loading } = useSession();
+  const { userId, loading, user } = useSession();
   const { showToast } = useToast();
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
   const routeKey = segments.join("/");
   const splashPhase = useSplashPhase();
   const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
+  /* WHO MAY SEE CRASH DETAIL. Read once per session change, from the email the
+     session already holds: the two operator accounts get the frames and the
+     report button on the crash card, everybody else gets the sentence. */
+  const email = user?.email ?? null;
+  useEffect(() => {
+    setDeveloperMode(isDeveloperEmail(email));
+  }, [email]);
+
   const sessionReady = !loading;
   const shellReady = sessionReady && themeReady;
   const destinationReady = shellReady && isSplashDestination(segments, Boolean(userId));
@@ -493,6 +523,9 @@ function RootShell() {
         senderId: entry.senderId,
         content: entry.content,
         replyToId: entry.replyToId,
+        /* The queue entry's own id: the same value on every retry, so a reply
+           whose receipt was lost is picked up rather than sent twice. */
+        clientId: entry.id,
       });
       return result.ok ? { ok: true as const, messageId: result.message.id } : { ok: false as const, error: result.error };
     });
@@ -575,6 +608,22 @@ function RootShell() {
         void routeNotificationAction({
           kind: "friend",
           action: friendAction,
+          notificationId: hint.notificationId,
+          userId,
+        }).then((outcome) => {
+          showToast(outcome.message, { variant: outcome.status === "failed" ? "error" : "subtle" });
+        });
+        return;
+      }
+      if (hint.missedCallAction === "call_back") {
+        /* Resolved by the action router like every other button: it proves the
+           conversation is this user's own, waits for the call engine to know who
+           is signed in (a cold-start tap can beat it), and reports honestly when
+           the call cannot be placed. The engine owns the call surface. */
+        void routeNotificationAction({
+          kind: "missed_call",
+          action: "call_back",
+          conversationId: hint.conversationId,
           notificationId: hint.notificationId,
           userId,
         }).then((outcome) => {
@@ -745,7 +794,15 @@ function ErrorFallback({
   const styles = useStyles(makeErrorStyles);
   const [showDetail, setShowDetail] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
-  const frames = (detail ?? "").split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 10);
+  /* Frames and the crash report are for the two operator accounts. A person
+     whose app just fell over gets the sentence, the retry button, and nothing
+     to scroll: `undefined is not a function` over a list of file names reads as
+     a broken app rather than a recoverable one, and it names routes and modules
+     nobody outside this repo should be reading. */
+  const developer = developerModeEnabled();
+  const frames = developer
+    ? (detail ?? "").split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 10)
+    : [];
   return (
     <View style={styles.container}>
       <View style={styles.iconWrap}>
@@ -753,20 +810,21 @@ function ErrorFallback({
       </View>
       <Text style={styles.title}>Whisper hit a bump</Text>
       <Pressable
-        onLongPress={() => setShowDetail((open) => !open)}
+        onLongPress={developer ? () => setShowDetail((open) => !open) : undefined}
         delayLongPress={450}
-        accessibilityRole="button"
-        accessibilityLabel="Show crash details"
-        accessibilityHint="Long press to reveal where the app stopped"
+        disabled={!developer}
+        accessibilityRole={developer ? "button" : undefined}
+        accessibilityLabel={developer ? "Show crash details" : undefined}
+        accessibilityHint={developer ? "Long press to reveal where the app stopped" : undefined}
       >
         <Text style={styles.message}>{message}</Text>
       </Pressable>
-      {showDetail && frames.length > 0 ? (
+      {developer && showDetail && frames.length > 0 ? (
         <Text style={styles.detail} selectable>
           {frames.join("\n")}
         </Text>
       ) : null}
-      {report ? (
+      {developer && report ? (
         <Pressable
           onPress={() => {
             setCopied(true);

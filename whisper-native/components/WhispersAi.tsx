@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { WhispersAiLauncher } from "@/components/WhispersAiLauncher";
 import { vibrate } from "@/lib/haptics";
+import { safeErrorMessage } from "@/lib/errors";
 import {
   AI_LIMITS,
   QUICK_QUESTIONS,
@@ -325,7 +326,7 @@ export function WhispersAi({
                   ) : error ? (
                     <View style={styles.errorRow}>
                       <Ionicons name="alert-circle-outline" size={16} color={COLORS.warning} />
-                      <Text style={styles.errorText}>{error.message}</Text>
+                      <Text style={styles.errorText}>{safeErrorMessage(error, "Whisper AI could not answer. Try again.")}</Text>
                       {error.retryable && retryRef.current && (
                         <Pressable onPress={retry} hitSlop={8} accessibilityRole="button">
                           <Text style={styles.retryText}>Retry</Text>

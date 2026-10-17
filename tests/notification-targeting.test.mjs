@@ -330,7 +330,15 @@ test("notify-on-notification: per-type channels, prefs, collapse, TTL", () => {
   assert.match(t, /androidDataOnlyNode\(\{/, "Android rides the data-only node — no notification block to render");
   assert.match(t, /notificationId: notification\.id/, "the row id rides inside the data for tracing/retraction");
   assert.match(t, /body: pushBody/, "the banner body is authored once, never re-queried");
-  assert.match(t, /deadTokens/, "unregistered tokens pruned");
+  /* Unregistered tokens are pruned — but only the ones FCM said are gone. A 5xx
+     or a timeout must never delete a live device: the decision lives in the
+     shared sender so every function prunes by the same rule. See _shared/fcm.ts. */
+  assert.match(t, /pruneTokens\(supabase, tokens, results\)/, "unregistered tokens pruned");
+  assert.match(t, /import \{ fcmAccessToken, pruneTokens, sendFcm \}/, "via the shared FCM sender");
+  const fcm = read("supabase/functions/_shared/fcm.ts");
+  assert.match(fcm, /outcomes\[index\]\?\.stale/, "only a result marked stale is pruned");
+  assert.match(fcm, /UNREGISTERED\|INVALID_ARGUMENT/, "stale means what FCM says is stale");
+  assert.match(fcm, /\.delete\(\)\.in\("fcm_token", dead\)/, "the delete is keyed by token, not by row id");
 });
 
 test("feed push is recipients-only, in-function; the webhook paths are retired", () => {

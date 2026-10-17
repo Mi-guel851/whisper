@@ -1,13 +1,35 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import React from "react";
-import { Modal, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import {
+  Modal,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedImageState } from "@/lib/feedState";
 import { Spinner } from "@/components/Spinner";
 import { useProtectedImage } from "@/lib/useProtectedImage";
+import {
+  DOUBLE_TAP_WINDOW_MS,
+  LIKE_BURST_MS,
+  burstPlacement,
+  classifyTap,
+  type TapRecord,
+} from "@/lib/doubleTapCore";
 
 /**
  * A photo whisper.
@@ -44,11 +66,21 @@ export function PhotoWhisper({
   openUri,
   ordinaryUri,
   ordinaryUris,
+  onDoubleTapLike,
 }: {
   preview: string | null;
   state: FeedImageState;
   isAuthor: boolean;
   onOpen?: () => void;
+  /**
+   * Double-tap-to-like, X's shortcut. Its presence is what turns the window on:
+   * with it, a single tap waits `DOUBLE_TAP_WINDOW_MS` so a second tap can still
+   * mean "like"; without it, the tap is instant, exactly as before. That matters
+   * most on a view-once plate — a single tap SPENDS the look, so the delay is
+   * what keeps a quick double tap from paying for a picture the person did not
+   * mean to open.
+   */
+  onDoubleTapLike?: () => void;
   /** The claimed photo, once the route has answered. */
   openUri?: string | null;
   /**
@@ -77,6 +109,94 @@ export function PhotoWhisper({
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlay.value }));
 
+  /* ---------------------------------------------------------------- *
+   *  DOUBLE TAP TO LIKE
+   *
+   *  The gesture the whole file above is careful not to confuse with the
+   *  single tap: on a locked plate one tap SPENDS the viewer's look, so a
+   *  double tap that liked and also spent would be a bug with a price on it.
+   *  The decision itself is pure (`lib/doubleTapCore`); this holds the state,
+   *  the pending single tap, and the heart.
+   * ---------------------------------------------------------------- */
+  const tapRef = React.useRef<TapRecord>(null);
+  const pendingOpenRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const burstIdRef = React.useRef(0);
+  const [burst, setBurst] = React.useState<{ id: number; x: number; y: number } | null>(null);
+  const burstProgress = useSharedValue(0);
+
+  const cancelPendingOpen = React.useCallback(() => {
+    if (pendingOpenRef.current) clearTimeout(pendingOpenRef.current);
+    pendingOpenRef.current = null;
+  }, []);
+
+  React.useEffect(() => cancelPendingOpen, [cancelPendingOpen]);
+
+  const burstStyle = useAnimatedStyle(() => ({
+    opacity: burstProgress.value === 0 ? 0 : 1 - Math.max(0, burstProgress.value - 0.65) / 0.35,
+    transform: [{ scale: 0.55 + burstProgress.value * 0.65 }],
+  }));
+
+  const showBurst = (x: number, y: number) => {
+    burstIdRef.current += 1;
+    burstProgress.value = 0;
+    setBurst({ id: burstIdRef.current, x, y });
+    burstProgress.value = withSequence(
+      withTiming(1, { duration: LIKE_BURST_MS * 0.5, easing: Easing.out(Easing.back(2.2)) }),
+      withDelay(LIKE_BURST_MS * 0.35, withTiming(0, { duration: 1, easing: Easing.linear }))
+    );
+    /* The heart unmounts after its life, so a card scrolled away and back is not
+       still holding a finished animation. */
+    setTimeout(() => setBurst((current) => (current && current.id === burstIdRef.current ? null : current)), LIKE_BURST_MS);
+  };
+
+  /**
+   * One tap. Either half of a double tap decides here, and `open` is whatever
+   * that surface's single tap means — the gallery for an ordinary photo, the
+   * claim for a view-once plate.
+   */
+  const handleTap = (event: GestureResponderEvent, open?: () => void) => {
+    const { locationX, locationY } = event.nativeEvent;
+
+    if (!onDoubleTapLike) {
+      open?.();
+      return;
+    }
+
+    const verdict = classifyTap(tapRef.current, { at: Date.now(), x: locationX, y: locationY });
+    tapRef.current = verdict.record;
+
+    if (verdict.double) {
+      cancelPendingOpen();
+      onDoubleTapLike();
+      showBurst(locationX, locationY);
+      return;
+    }
+
+    /* Half a gesture so far. Wait out the window before doing the single-tap
+       action — a like that arrives after the viewer opened would be a like the
+       person never sees. */
+    if (!open) return;
+    cancelPendingOpen();
+    pendingOpenRef.current = setTimeout(() => {
+      pendingOpenRef.current = null;
+      open();
+    }, DOUBLE_TAP_WINDOW_MS);
+  };
+
+  /** The heart, drawn where the second tap landed and deaf to further taps. */
+  const likeBurst = burst ? (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.burst,
+        burstPlacement(burst.x, burst.y),
+        burstStyle,
+      ]}
+    >
+      <Ionicons name="heart" size={84} color="#fff" />
+    </Animated.View>
+  ) : null;
+
   const showPhoto = !isOrdinary && state === "spent" && Boolean(openUri);
   const protection = useProtectedImage(!isOrdinary && (state === "loading" || showPhoto));
 
@@ -97,10 +217,12 @@ export function PhotoWhisper({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={ordinaryGallery.length > 1 ? `Open photo ${ordinaryIndex + 1} of ${ordinaryGallery.length}` : "Open photo"}
-            onPress={() => setViewerOpen(true)}
+            accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
+            onPress={(event) => handleTap(event, () => setViewerOpen(true))}
             style={StyleSheet.absoluteFill}
           >
             <Image source={{ uri: image }} style={styles.preview} contentFit="cover" />
+            {likeBurst}
           </Pressable>
           {ordinaryGallery.length > 1 ? (
             <>
@@ -142,9 +264,16 @@ export function PhotoWhisper({
 
   return (
     <Pressable
-      onPress={state === "locked" ? onOpen : undefined}
+      /* A locked plate's tap spends a look, so it goes through the same window:
+         two quick taps like the whisper WITHOUT paying for the picture. */
+      onPress={
+        state === "locked" && onOpen
+          ? (event) => handleTap(event, onOpen)
+          : undefined
+      }
       disabled={state !== "locked" || !onOpen}
       style={styles.wrap}
+      accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
       accessibilityRole={state === "locked" && onOpen ? "button" : "image"}
       accessibilityLabel={
         state === "locked"
@@ -191,11 +320,23 @@ export function PhotoWhisper({
           <Text style={styles.unavailable}>This photo is no longer available.</Text>
         </View>
       )}
+
+      {likeBurst}
     </Pressable>
   );
 }
 
 const makeStyles = () => StyleSheet.create({
+  /* The heart, in the pressed view's own coordinates. Absolute with no zIndex
+     games: it is a child of the pressed view and deaf to touches, so the next
+     tap lands where it would have landed anyway. */
+  burst: {
+    position: "absolute",
+    width: 84,
+    height: 84,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   wrap: {
     marginTop: 10,
     borderRadius: RADIUS.lg,

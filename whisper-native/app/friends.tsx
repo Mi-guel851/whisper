@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
+import { safeErrorMessage } from "@/lib/errors";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -440,7 +441,7 @@ export default function Friends() {
         setHasMorePeople(result.hasMore);
         setDiscoverPage(page);
       } catch (error) {
-        showToast(error instanceof Error ? error.message : "Could not discover people.", { variant: "error" });
+        showToast(safeErrorMessage(error, "Could not discover people."), { variant: "error" });
       } finally {
         setDiscoverLoading(false);
       }
@@ -501,7 +502,7 @@ export default function Friends() {
       /* Keep whatever is on screen. Only a first load with nothing cached — or
          a genuine server refusal — is worth a toast. */
       if (friends.length === 0 && incoming.length === 0 && !isTransportError(error)) {
-        showToast(error instanceof Error ? error.message : "Could not load friends.", { variant: "error" });
+        showToast(safeErrorMessage(error, "Could not load friends."), { variant: "error" });
       }
     } finally {
       setLoading(false);
@@ -565,7 +566,7 @@ export default function Friends() {
         } else if (result.rateLimited) {
           showToast("Slow down — you're sending friend requests too quickly.", { variant: "warning" });
         } else {
-          showToast(result.error, { variant: result.duplicate ? "subtle" : "error" });
+          showToast(safeErrorMessage(result.error), { variant: result.duplicate ? "subtle" : "error" });
         }
         await refreshAll();
       } finally {
@@ -582,7 +583,7 @@ export default function Friends() {
       setBusyId(requestId);
       try {
         const result = await acceptRequest(userId, requestId);
-        if (result.error) showToast(result.error, { variant: result.gone ? "subtle" : "error" });
+        if (result.error) showToast(safeErrorMessage(result.error), { variant: result.gone ? "subtle" : "error" });
         else showToast("Friend added.", { variant: "success" });
         await refreshAll();
       } finally {
@@ -598,7 +599,7 @@ export default function Friends() {
       setBusyId(requestId);
       try {
         const result = await declineRequest(userId, requestId);
-        if (result.error) showToast(result.error, { variant: "error" });
+        if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
         else showToast("Request declined.", { variant: "subtle" });
         await refreshAll();
       } finally {
@@ -614,7 +615,7 @@ export default function Friends() {
       setBusyId(requestId);
       try {
         const result = await cancelRequest(userId, requestId);
-        if (result.error) showToast(result.error, { variant: "error" });
+        if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
         else showToast("Request cancelled.", { variant: "subtle" });
         await refreshAll();
       } finally {
@@ -630,7 +631,7 @@ export default function Friends() {
       setBusyId(friendId);
       try {
         const result = await removeFriend(userId, friendId);
-        if (result.error) showToast(result.error, { variant: "error" });
+        if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
         else showToast("Removed.", { variant: "subtle" });
         await refreshAll();
       } finally {
@@ -647,7 +648,7 @@ export default function Friends() {
       try {
         const result = await startChatWithFriend(userId, friendId);
         if (!result.ok || !result.conversationId) {
-          if (result.error) showToast(result.error, { variant: "error" });
+          if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
           return;
         }
         router.push({ pathname: "/conversation", params: { conversationId: result.conversationId } });
@@ -664,7 +665,7 @@ export default function Friends() {
       try {
         const result = await openPendingThread(profileId);
         if (!result.ok || !result.conversationId) {
-          showToast(result.error || "Couldn't open the pending thread.", {
+          showToast(safeErrorMessage(result.error, "Couldn't open the pending thread."), {
             variant: result.unsupported ? "subtle" : "error",
           });
           return;
@@ -736,7 +737,7 @@ export default function Friends() {
         showToast("Blocked. They can't whisper, call or request you.", { variant: "success" });
         await refreshAll();
       } else {
-        showToast(result.error, { variant: "error" });
+        showToast(safeErrorMessage(result.error), { variant: "error" });
       }
     } finally {
       setBusyId(null);
@@ -788,7 +789,7 @@ export default function Friends() {
       );
       await refreshAll();
     } else {
-      showToast(result.error, { variant: "error" });
+      showToast(safeErrorMessage(result.error), { variant: "error" });
     }
     setUnblockBusy(null);
   };

@@ -132,7 +132,9 @@ test("the inbox menu premeasures during the hold and has a finite immediate fall
   assert.match(inbox, /Number\.isFinite\(pageX\) && Number\.isFinite\(pageY\)/);
   assert.match(inbox, /onLongPress\(conversation, measuredAnchor \?\? touchAnchor\)/);
   assert.match(inbox, /delayLongPress=\{CHAT_ACTION_LONG_PRESS_MS\}/);
-  assert.match(inbox, /CHAT_ACTION_LONG_PRESS_MS = 240/);
+  /* The transcript's hold, exactly: 200 ms, and no longer than it. */
+  assert.match(inbox, /CHAT_ACTION_LONG_PRESS_MS = 200/);
+  assert.match(conversation, /\.minDuration\(200\)/);
 
   /* Placement stays clamped, centres only when there is no usable anchor, and
      flips above the row when the card would not fit below it. */
@@ -169,6 +171,12 @@ test("the inbox menu is an opaque sheet over a dismiss surface", () => {
   assert.match(inbox, /backgroundColor: COLORS\.surfaceSolid,\s*\}/);
   assert.match(inbox, /menuScrim: \{ backgroundColor: popupScrim\(GLASS\.tint === "dark"\) \},/);
   assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 0, duration: 90,/);
+  /* And the entrance matches the transcript popover's snap: 64 ms, from 3%
+     small. A snackbar-length ease here would undo the point of the 200 ms hold. */
+  assert.match(inbox, /const MENU_ENTER_MS = 64;/);
+  assert.match(inbox, /const MENU_ENTER_SCALE_FROM = 0\.97;/);
+  assert.match(inbox, /RNAnimated\.timing\(pop, \{ toValue: 1, duration: MENU_ENTER_MS,/);
+  assert.match(inbox, /outputRange: \[MENU_ENTER_SCALE_FROM, 1\]/);
 });
 
 test("a stale popup outro cannot unmount a menu that has already reopened", () => {

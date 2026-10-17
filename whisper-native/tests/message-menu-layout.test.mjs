@@ -86,7 +86,10 @@ test("swipe and long-press are mutually exclusive, and the menu opens as soon as
   assert.match(conversation, /Gesture\.Race\(longPress, pan\)/);
   assert.match(conversation, /\.onFinalize\(\(\) => \{[\s\S]*?translateX\.value = withSpring\(0/);
   assert.match(conversation, /transform: \[\{ translateX: translateX\.value \}, \{ scale: iconScale\.value \}\]/);
-  assert.match(conversation, /const longPress = Gesture\.LongPress\(\)\s*\.minDuration\(240\)[\s\S]*?\.onStart\(\(\) => runOnJS\(onLongPress\)\(\)\)/);
+  assert.match(
+    conversation,
+    /const longPress = Gesture\.LongPress\(\)[\s\S]{0,400}?\.minDuration\(200\)[\s\S]*?\.onStart\(\(\) => runOnJS\(onLongPress\)\(\)\)/
+  );
   assert.doesNotMatch(conversation, /Gesture\.Simultaneous\(pan, longPress\)/);
 });
 
@@ -107,5 +110,21 @@ test("opening release is guarded and the native overlay is mounted only while vi
   assert.match(menu, /pointerEvents=\{visible \? "auto" : "none"\}/);
   assert.match(menu, /const fallbackCardMaxHeight = Math\.max\(/);
   assert.match(menu, /width: fallbackStackWidth/);
-  assert.match(conversation, /menuOpen=\{item\.kind === "message" && menuAnchorReady && Boolean\(menuAnchor\)/);
+  /* THE PRESSED ROW IS TOLD THROUGH THE STORE, NEVER THROUGH `renderItem`.
+     Passing `menuOpen` (or any menu state) to the row made `renderItem` a new
+     function on press, and FlatList repaints every mounted cell when that
+     identity changes — twice per open, since the measurement lands a frame
+     later. The row now subscribes for its own id (lib/messageMenuFocus) and the
+     screen publishes the focus only once there is a measured frame to float the
+     clone on. */
+  assert.match(conversation, /const menuOpen = useSyncExternalStore\s*\(\s*subscribeMenuFocus,/);
+  assert.match(conversation, /setMenuFocusedMessageId\(anchor \? messageId : null\)/);
+  assert.match(conversation, /style=\{menuOpen \? styles\.menuGhost : undefined\}/);
+  assert.doesNotMatch(conversation, /menuOpen=\{/, "the menu state must not come back as a row prop");
+  const deps = conversation.slice(
+    conversation.indexOf("const renderTranscriptItem = useCallback("),
+    conversation.indexOf("const renderTranscriptItem = useCallback(") + 2600
+  );
+  assert.doesNotMatch(deps, /^\s*menuAnchorReady,$/m, "renderItem must not depend on the menu anchor");
+  assert.doesNotMatch(deps, /^\s*menuMessageId,$/m, "renderItem must not depend on the focused id");
 });

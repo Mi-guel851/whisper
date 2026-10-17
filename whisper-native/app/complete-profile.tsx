@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { rawErrorText, safeErrorMessage } from "@/lib/errors";
 
 /**
  * Complete your profile — the native port of the web app's `/complete-profile`.
@@ -150,9 +151,14 @@ export default function CompleteProfile() {
         .eq("id", userId);
 
       if (error) {
-        showToast(error.message.includes("duplicate")
-          ? "That username is taken — try another."
-          : "Couldn't save your details. Try again.", { variant: "error" });
+        /* `duplicate` is checked on the SERVER's text — that is a decision, not
+           copy — and the person is told which of the two failures happened. */
+        showToast(
+          /duplicate/i.test(rawErrorText(error))
+            ? "That username is taken — try another."
+            : safeErrorMessage(error, "Couldn't save your details. Try again."),
+          { variant: "error" }
+        );
         return;
       }
 

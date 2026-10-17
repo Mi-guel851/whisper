@@ -154,21 +154,45 @@ test("call notifications use the full-screen Android call intent", () => {
   assert.ok(manifestPermissions.includes("android.permission.USE_FULL_SCREEN_INTENT"));
 });
 
-test("FCM call cancellation dismisses the row by the identifier used for incoming rings", () => {
+test("control packets dismiss a row instead of presenting one", () => {
   const source = read(
     "../node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/" +
       "service/delegates/FirebaseMessagingDelegate.kt"
   );
   const patched = plugin.patchFirebaseMessagingDelegateSource(source);
-  assert.match(patched, /remoteMessage\.data\["action"\] == "cancel"/);
+  /* Two verbs, one code path: "cancel" retires a ringing call, "dismiss" retires
+     a conversation's message alert that was read on another device. Both name the
+     row to retire in data["tag"] — the identifier Expo used when posting it. */
+  assert.match(patched, /remoteMessage\.data\["action"\]/);
+  assert.match(patched, /control == "cancel" \|\| control == "dismiss"/);
   assert.match(patched, /remoteMessage\.data\["tag"\]/);
   assert.match(patched, /NotificationsService\.dismiss\(context, arrayOf\(identifier\)\)/);
-  assert.equal(plugin.patchFirebaseMessagingDelegateSource(patched), patched, "cancellation patch must be idempotent");
+  /* A packet the app does not recognise must never be drawn as a notification:
+     both verbs return before the presentation path is reached. */
+  assert.match(patched, /return\n(?:.|\n)*?val notification = createNotification\(remoteMessage\)/);
+  assert.equal(plugin.patchFirebaseMessagingDelegateSource(patched), patched, "the control patch must be idempotent");
+
+  /* An installation patched by the previous release upgrades in place; it must
+     not end up with the block twice. */
+  const upgraded = plugin.patchFirebaseMessagingDelegateSource(plugin.MESSAGE_RECEIVED_PATCHED_V1 + source);
+  assert.equal(
+    (upgraded.match(/control == "cancel"/g) ?? []).length,
+    1,
+    "upgrading a v1 patch must replace it, not add a second block"
+  );
 
   const edge = read("../../supabase/functions/notify-on-notification/index.ts");
   assert.match(edge, /payload\?\.action === "cancel"/);
   assert.match(edge, /client_kind\", \"expo\"/);
   assert.match(edge, /route: "call_cancel"/);
+
+  /* The read-reconciliation sender targets only the client that understands the
+     verb, and carries the conversation as the tag to dismiss. */
+  const readDismissal = read("../../supabase/functions/notify-conversation-read/index.ts");
+  assert.match(readDismissal, /action: "dismiss"/);
+  assert.match(readDismissal, /\.eq\("client_kind", "expo"\)/);
+  assert.match(readDismissal, /route: "message_read"/);
+  assert.match(readDismissal, /tag: conversationId/);
 });
 
 test("a module that moved fails the prebuild instead of losing the face", () => {

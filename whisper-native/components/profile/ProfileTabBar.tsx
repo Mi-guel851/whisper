@@ -86,6 +86,7 @@ export function ProfileGridCard({
   hasMedia = false,
   header,
   headerIcon,
+  pinned = false,
   onPress,
   onLongPress,
 }: {
@@ -96,6 +97,9 @@ export function ProfileGridCard({
   /** Attribution line above the body, paired with a native icon. */
   header?: string | null;
   headerIcon?: keyof typeof Ionicons.glyphMap;
+  /** This whisper opens the profile (`lib/pinCore.ts` chose it). Renders its
+      own line above any attribution, so a pinned reply keeps both. */
+  pinned?: boolean;
   onPress: () => void;
   /** Owner menu on the user's own profile (share / delete). */
   onLongPress?: () => void;
@@ -122,10 +126,16 @@ export function ProfileGridCard({
           : undefined
       }
       accessibilityRole="button"
-      accessibilityLabel={header ? `${header}. ${body}` : body}
+      accessibilityLabel={[pinned ? "Pinned" : null, header, body].filter(Boolean).join(". ")}
     >
       <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
       <Animated.View style={[{ flex: 1, gap: 8 }, animatedStyle]}>
+        {pinned ? (
+          <View style={styles.pinnedRow}>
+            <Ionicons name="pin" size={11} color={COLORS.cyan} />
+            <Text style={styles.pinnedText} numberOfLines={1}>Pinned</Text>
+          </View>
+        ) : null}
         {header ? (
           <View style={styles.replyHeaderRow}>
             {headerIcon ? <Ionicons name={headerIcon} size={12} color={COLORS.violet} /> : null}
@@ -231,6 +241,14 @@ const makeStyles = () =>
       borderRadius: 14,
       padding: 14,
       gap: 8,
+    },
+    pinnedRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    pinnedText: {
+      color: COLORS.cyan,
+      opacity: 0.85,
+      fontSize: 10.5,
+      fontWeight: "700",
+      letterSpacing: 0.3,
     },
     replyHeaderRow: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
     replyHeader: {

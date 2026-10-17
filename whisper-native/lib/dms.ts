@@ -234,28 +234,83 @@ export async function fetchMessage(messageId: string): Promise<DirectMessage | n
  * Sending
  * ------------------------------------------------------------------------ */
 
-/** A plain text DM. The notification row is written by the database trigger. */
+/**
+ * A plain text DM. The notification row is written by the database trigger.
+ *
+ * `clientId` is the sender's own id for this message — the same id the outbox
+ * entry carries, generated once per tap and kept across every retry, restart and
+ * reconnect. It is sent so a retried insert cannot duplicate the message: the
+ * unique index in 202610140002 refuses the second insert, and this function then
+ * reads the message the first attempt actually wrote and reports success. That is
+ * the difference between "the reply went out and we lost the receipt" and "the
+ * recipient got it twice".
+ *
+ * A deployment that has not applied that migration yet has no `client_id`
+ * column; the write then fails with 42703 / PGRST204 and is retried without it,
+ * which is exactly the old behaviour rather than a broken send.
+ */
 export async function sendMessage(input: {
   conversationId: string;
   senderId: string;
   content: string;
   replyToId?: string | null;
+  /** Stable per-message id from the sender. Retries reuse it. */
+  clientId?: string | null;
 }): Promise<{ ok: true; message: DirectMessage } | { ok: false; error: string }> {
-  const { data, error } = await supabase
-    .from("direct_messages")
-    .insert({
-      conversation_id: input.conversationId,
-      sender_id: input.senderId,
-      content: input.content,
-      reply_to_id: input.replyToId ?? null,
-    })
-    .select(MESSAGE_COLUMNS)
-    .single();
+  const row: Record<string, unknown> = {
+    conversation_id: input.conversationId,
+    sender_id: input.senderId,
+    content: input.content,
+    reply_to_id: input.replyToId ?? null,
+  };
+  const clientId = typeof input.clientId === "string" ? input.clientId.slice(0, 64) : null;
+  if (clientId) row.client_id = clientId;
+
+  const insert = (payload: Record<string, unknown>) =>
+    supabase.from("direct_messages").insert(payload).select(MESSAGE_COLUMNS).single();
+
+  let { data, error } = await insert(row);
+
+  if (error && clientId && columnMissing(error)) {
+    const withoutClientId = { ...row };
+    delete withoutClientId.client_id;
+    const retry = await insert(withoutClientId);
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error && clientId && isDuplicate(error)) {
+    /* The server already has this message: the first attempt committed and the
+       answer was lost. Reading it back is how the caller learns the id and stops
+       the outbox from sending anything else for this entry. */
+    const existing = await supabase
+      .from("direct_messages")
+      .select(MESSAGE_COLUMNS)
+      .eq("conversation_id", input.conversationId)
+      .eq("client_id", clientId)
+      .maybeSingle();
+    if (existing.data) return { ok: true, message: existing.data as unknown as DirectMessage };
+    return { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
+  }
 
   if (error) {
     return { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
   }
   return { ok: true, message: data as unknown as DirectMessage };
+}
+
+/** True when the database (or PostgREST's schema cache) has no `client_id` yet. */
+function columnMissing(error: { code?: string | null; message?: string | null }): boolean {
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    /could not find the 'client_id' column|column "client_id" of relation/i.test(error.message ?? "")
+  );
+}
+
+/** True for the unique-index violation the client id exists to cause. */
+function isDuplicate(error: { code?: string | null; message?: string | null }): boolean {
+  return error.code === "23505" || /duplicate key/i.test(error.message ?? "");
 }
 
 /**
@@ -657,6 +712,21 @@ export async function isChatUnlocked(conversationId: string, userId: string): Pr
 
 function unlockCacheKey(userId: string, conversationId: string) {
   return `chat-unlock:${userId}:${conversationId}`;
+}
+
+/**
+ * What this DEVICE already knows about the paid unlock, with no network call at
+ * all: `true` only when a cached `true` exists.
+ *
+ * The inbox needs this because its own unlock check is a bulk read that can be
+ * stale or can fail; a conversation bought a minute ago must not keep wearing a
+ * price tag in the list until that read happens to succeed. A miss answers
+ * `false` — meaning "this device knows nothing", which the caller must treat as
+ * not-locked, never as locked.
+ */
+export async function readCachedUnlock(userId: string, conversationId: string): Promise<boolean> {
+  const entry = await readCache<boolean>(unlockCacheKey(userId, conversationId));
+  return entry?.data === true;
 }
 
 /**

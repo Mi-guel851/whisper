@@ -14,11 +14,11 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 4, n/a 38, covered 16, partial 10.
+Totals: gap 5, n/a 38, covered 16, partial 10.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 836 |
+| `/_layout` | gap | 0 | 0 | 3 | 894 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
@@ -26,37 +26,37 @@ Totals: gap 4, n/a 38, covered 16, partial 10.
 | `/(auth)/signup` | covered | 3 | 0 | 1 | 158 |
 | `/(auth)/signup-email` | covered | 4 | 0 | 0 | 298 |
 | `/(tabs)/_layout` | covered | 3 | 0 | 3 | 386 |
-| `/(tabs)/discover` | covered | 5 | 0 | 27 | 1029 |
-| `/(tabs)/dms` | covered | 5 | 0 | 19 | 1472 |
+| `/(tabs)/discover` | covered | 5 | 0 | 28 | 1116 |
+| `/(tabs)/dms` | covered | 5 | 0 | 19 | 1521 |
 | `/(tabs)/feed` | gap | 0 | 0 | 9 | 543 |
-| `/(tabs)/notifications` | partial | 0 | 5 | 31 | 1542 |
+| `/(tabs)/notifications` | partial | 0 | 5 | 31 | 1549 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 11 |
 | `/active` | n/a | 0 | 0 | 0 | 7 |
-| `/activity-log` | covered | 6 | 0 | 1 | 80 |
-| `/analytics` | covered | 8 | 0 | 4 | 360 |
+| `/activity-log` | covered | 6 | 0 | 1 | 81 |
+| `/analytics` | covered | 8 | 0 | 4 | 361 |
 | `/app` | n/a | 0 | 0 | 0 | 6 |
 | `/appearance` | covered | 3 | 0 | 3 | 84 |
 | `/banned` | n/a | 0 | 0 | 2 | 171 |
 | `/blocked-keywords` | n/a | 0 | 0 | 0 | 6 |
-| `/blocklist` | covered | 8 | 0 | 9 | 374 |
+| `/blocklist` | covered | 8 | 0 | 9 | 375 |
 | `/call` | n/a | 0 | 0 | 0 | 24 |
 | `/call/[conversationId]` | n/a | 0 | 0 | 0 | 10 |
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |
 | `/coins` | gap | 0 | 0 | 16 | 793 |
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
-| `/complete-profile` | covered | 4 | 0 | 4 | 506 |
+| `/complete-profile` | covered | 4 | 0 | 4 | 512 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 8 | 25 | 3890 |
-| `/create-whisper` | gap | 0 | 0 | 19 | 1274 |
-| `/creator` | covered | 4 | 2 | 5 | 457 |
+| `/conversation` | partial | 0 | 8 | 25 | 4017 |
+| `/create-whisper` | gap | 0 | 0 | 19 | 1275 |
+| `/creator` | covered | 4 | 2 | 5 | 458 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
 | `/discover` | n/a | 0 | 0 | 0 | 13 |
 | `/favorites` | partial | 0 | 2 | 3 | 92 |
-| `/feed-search` | covered | 4 | 0 | 8 | 407 |
+| `/feed-search` | covered | 4 | 0 | 12 | 654 |
 | `/feedback` | partial | 0 | 3 | 3 | 185 |
 | `/forgot-password` | covered | 3 | 0 | 1 | 283 |
-| `/friends` | partial | 0 | 14 | 49 | 2359 |
+| `/friends` | partial | 0 | 14 | 49 | 2360 |
 | `/games` | partial | 0 | 2 | 4 | 250 |
 | `/help` | partial | 0 | 3 | 4 | 168 |
 | `/help-center` | n/a | 0 | 0 | 0 | 6 |
@@ -76,16 +76,17 @@ Totals: gap 4, n/a 38, covered 16, partial 10.
 | `/saved` | n/a | 0 | 0 | 2 | 377 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
-| `/settings` | covered | 0 | 3 | 2 | 547 |
+| `/settings` | covered | 0 | 3 | 2 | 583 |
 | `/setup` | n/a | 0 | 0 | 0 | 6 |
 | `/support` | partial | 0 | 3 | 4 | 220 |
 | `/terms` | n/a | 0 | 0 | 0 | 6 |
+| `/topic/[topic]` | gap | 0 | 0 | 5 | 325 |
 | `/u` | n/a | 0 | 0 | 0 | 27 |
 | `/u/[username]` | n/a | 0 | 0 | 0 | 9 |
 | `/u/[username]/followers` | n/a | 0 | 0 | 0 | 8 |
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/whisper` | n/a | 0 | 0 | 0 | 21 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 688 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 752 |
 
 ## Open gaps and device limits
 

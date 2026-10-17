@@ -32,15 +32,45 @@ export type FeedDrawerPayload = {
 export type FeedDrawerState = {
   visible: boolean;
   payload: FeedDrawerPayload;
+  /**
+   * Bumped once per *open* (never on a payload refresh while it is already up).
+   * The panel's spark card is keyed by it: the card's clock restarts when it is
+   * remounted, and computing that key here is what keeps the restart inside the
+   * commit the tap already causes instead of a second render on top of it.
+   */
+  openCount: number;
 };
 
 const EMPTY_PAYLOAD: FeedDrawerPayload = { userId: null, question: "", spotlight: null };
 
-let state: FeedDrawerState = { visible: false, payload: EMPTY_PAYLOAD };
+let state: FeedDrawerState = { visible: false, payload: EMPTY_PAYLOAD, openCount: 0 };
 const listeners = new Set<() => void>();
 
 function emit() {
   for (const listener of [...listeners]) listener();
+}
+
+/**
+ * THE MOTION LISTENERS — the reason `openFeedDrawer` is not just a `setState`.
+ *
+ * The panel's travel is a shared value owned by `lib/feedDrawerMotion.ts`, which
+ * subscribes here at import time. Retargeting it happens BEFORE `emit()`, on the
+ * same JS turn as the tap, so the drawer starts sliding on the UI thread without
+ * waiting for the render this store is about to cause. Keeping the motion out of
+ * this file (it is a subscription, not an import) is also what lets the store's
+ * own tests run in plain Node, with no reanimated in the room.
+ */
+type DrawerMotionListener = (visible: boolean) => void;
+const motionListeners = new Set<DrawerMotionListener>();
+
+/** How the motion module attaches. Returns its own unsubscribe. */
+export function observeFeedDrawerMotion(listener: DrawerMotionListener): () => void {
+  motionListeners.add(listener);
+  return () => motionListeners.delete(listener);
+}
+
+function retargetMotion(visible: boolean) {
+  for (const listener of [...motionListeners]) listener(visible);
 }
 
 /** Open the drawer with the feed's own data. Idempotent, so a re-render may call it. */
@@ -51,7 +81,12 @@ export function openFeedDrawer(payload: FeedDrawerPayload) {
     payload.spotlight !== state.payload.spotlight ||
     payload.onOpenPost !== state.payload.onOpenPost;
   if (state.visible && !changedPayload) return;
-  state = { visible: true, payload };
+  const opening = !state.visible;
+  state = { visible: true, payload, openCount: opening ? state.openCount + 1 : state.openCount };
+  /* Only a real transition moves the panel. A payload refresh while the drawer
+     is up (the spotlight arriving late, a new daily question) re-renders it and
+     must not re-run the travel under the user's finger. */
+  if (opening) retargetMotion(true);
   emit();
 }
 
@@ -59,6 +94,7 @@ export function openFeedDrawer(payload: FeedDrawerPayload) {
 export function closeFeedDrawer() {
   if (!state.visible) return;
   state = { ...state, visible: false };
+  retargetMotion(false);
   emit();
 }
 

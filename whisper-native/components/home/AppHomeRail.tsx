@@ -1,3 +1,4 @@
+import { safeErrorMessage } from "@/lib/errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { GradientButton } from "@/components/GradientButton";
@@ -135,7 +136,7 @@ export function AppHomePeople() {
         showToast("Slow down! You're sending friend requests too quickly. Try again shortly.", { variant: "warning" });
         return;
       }
-      showToast(result.error, { variant: "error" });
+      showToast(safeErrorMessage(result.error), { variant: "error" });
     },
     [gate, showToast, userId]
   );

@@ -94,6 +94,7 @@ const BUILDER_FILE = path.join(
 
 const MARKER = "WHISPER_LARGE_ICON_FROM_DATA";
 const CANCEL_MARKER = "WHISPER_DISMISS_CALL_BY_FCM_TAG";
+const DISMISS_MARKER = "WHISPER_DISMISS_READ_CONVERSATION_BY_FCM_TAG";
 const FULL_SCREEN_CALL_MARKER = "WHISPER_FULL_SCREEN_CALL_NOTIFICATION";
 
 const IMPORT_ANCHOR = "import com.google.firebase.messaging.RemoteMessage\n";
@@ -125,7 +126,10 @@ const CONTAINS_PATCHED = `  override fun containsImage(): Boolean {
 
 const MESSAGE_RECEIVED_ANCHOR = `  override fun onMessageReceived(remoteMessage: RemoteMessage) {
 `;
-const MESSAGE_RECEIVED_PATCHED = `  override fun onMessageReceived(remoteMessage: RemoteMessage) {
+
+/* The old body, kept so a machine that already ran the previous version of this
+   plugin upgrades in place instead of being patched twice. */
+const MESSAGE_RECEIVED_PATCHED_V1 = `  override fun onMessageReceived(remoteMessage: RemoteMessage) {
     // ${CANCEL_MARKER} — an outgoing call ended before this device answered.
     // The incoming-call push used data["tag"] as Expo's notification identifier;
     // dismiss that exact row instead of rendering a second notification.
@@ -133,6 +137,26 @@ const MESSAGE_RECEIVED_PATCHED = `  override fun onMessageReceived(remoteMessage
       val identifier = remoteMessage.data["tag"]
         ?: remoteMessage.data["call_id"]
         ?: remoteMessage.data["callId"]
+      if (!identifier.isNullOrBlank()) {
+        NotificationsService.dismiss(context, arrayOf(identifier))
+      }
+      return
+    }
+`;
+
+const MESSAGE_RECEIVED_PATCHED = `  override fun onMessageReceived(remoteMessage: RemoteMessage) {
+    // ${CANCEL_MARKER} ${DISMISS_MARKER} — control packets are not notifications.
+    // "cancel" retires a ringing call on every device of the callee; "dismiss"
+    // retires a conversation's message alert when it has been read somewhere
+    // else (notify-conversation-read). Both name the row in data["tag"] — the
+    // same value Expo used as its notification identifier — and both return
+    // without presenting anything.
+    val control = remoteMessage.data["action"]
+    if (control == "cancel" || control == "dismiss") {
+      val identifier = remoteMessage.data["tag"]
+        ?: remoteMessage.data["call_id"]
+        ?: remoteMessage.data["callId"]
+        ?: remoteMessage.data["conversationId"]
       if (!identifier.isNullOrBlank()) {
         NotificationsService.dismiss(context, arrayOf(identifier))
       }
@@ -173,6 +197,17 @@ const POLICY_FILE = path.join(
   "notifications",
   "whisper",
   "WhisperNotificationPolicy.kt"
+);
+const CONVERSATIONS_FILE = path.join(
+  "android",
+  "src",
+  "main",
+  "java",
+  "expo",
+  "modules",
+  "notifications",
+  "whisper",
+  "WhisperConversations.kt"
 );
 
 const POLICY_CATEGORY_MARKER = "WHISPER_NOTIFICATION_POLICY_CATEGORY";
@@ -253,18 +288,21 @@ object WhisperNotificationPolicy {
   const val HISTORY_LIMIT = 5
   const val BURST_WINDOW_MS = 3000L
 
-  class Policy(val previewMode: String, val signedIn: Boolean)
+  class Policy(val previewMode: String, val signedIn: Boolean, val bubbles: Boolean)
 
   fun read(context: Context): Policy {
     val file = File(context.filesDir, POLICY_FILE_NAME)
-    if (!file.exists()) return Policy(PREVIEW_SENDER, true)
+    if (!file.exists()) return Policy(PREVIEW_SENDER, true, false)
     return try {
       val json = JSONObject(file.readText(Charsets.UTF_8))
       val mode = json.optString("previewMode", PREVIEW_SENDER)
       val safeMode = if (mode == PREVIEW_FULL || mode == PREVIEW_HIDDEN) mode else PREVIEW_SENDER
-      Policy(safeMode, json.optBoolean("signedIn", true))
+      /* Bubbles are opt-in: only an explicit true turns them on, so a policy file
+         written by an older build (no such key) can never start floating windows
+         over someone's screen on its own. */
+      Policy(safeMode, json.optBoolean("signedIn", true), json.optBoolean("bubbles", false))
     } catch (error: Exception) {
-      Policy(PREVIEW_SENDER, true)
+      Policy(PREVIEW_SENDER, true, false)
     }
   }
 
@@ -297,18 +335,24 @@ object WhisperNotificationPolicy {
     builder: NotificationCompat.Builder
   ): Boolean {
     if (categoryId != MESSAGE_CATEGORY_ID) return false
-    val previewMode = read(context).previewMode
+    val policy = read(context)
+    val previewMode = policy.previewMode
     val now = System.currentTimeMillis()
+    val safeName = title?.trim()?.takeIf { it.isNotEmpty() } ?: HIDDEN_TITLE
 
     if (previewMode == PREVIEW_HIDDEN) {
       builder.setContentTitle(HIDDEN_TITLE)
       builder.setContentText(PLACEHOLDER_TEXT)
       builder.setStyle(NotificationCompat.BigTextStyle().bigText(PLACEHOLDER_TEXT))
       builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+      /* Still a conversation — Android's own conversation space and a bubble both
+         show the chat, never the words, so a hidden-preview device keeps the
+         feature without giving up the setting. */
+      WhisperConversations.attach(context, identifier, HIDDEN_TITLE, policy.bubbles, builder)
       return true
     }
 
-    val senderName = title?.trim()?.takeIf { it.isNotEmpty() } ?: HIDDEN_TITLE
+    val senderName = safeName
     val fullPreview = previewMode == PREVIEW_FULL
     val incoming: String =
       if (fullPreview) (text?.trim()?.takeIf { it.isNotEmpty() } ?: PLACEHOLDER_TEXT) else PLACEHOLDER_TEXT
@@ -337,6 +381,9 @@ object WhisperNotificationPolicy {
     builder.setNumber(style.messages.size)
     /* A burst of messages alerts once; the rest update the conversation quietly. */
     if (burst) builder.setOnlyAlertOnce(true)
+    /* Android 11+: name the conversation so the shade groups it under
+       Conversations, and offer it as a bubble when the user asked for that. */
+    WhisperConversations.attach(context, identifier, senderName, policy.bubbles, builder)
     return true
   }
 
@@ -349,6 +396,141 @@ object WhisperNotificationPolicy {
     }
     val match = active.firstOrNull { it.tag == identifier } ?: return emptyList()
     return NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(match.notification)?.messages ?: emptyList()
+  }
+}
+`;
+
+/* Android 11 put conversations in their own space in the shade: a long-lived
+   shortcut with the `conversation` category, named in the notification, is what
+   puts a chat there, and it is also the only thing that lets a notification
+   become a bubble. Whisper's own conversation id IS the notification tag for a
+   message push, so the shortcut is derived from it — no new identity, no new
+   storage, and the shortcut's own intent deep-links straight to the thread.
+
+   Everything here is best-effort and contained: a device below Android 11, a
+   rate-limited ShortcutManager, an icon the platform refuses — each returns
+   without touching the notification, which is exactly the behaviour before this
+   patch. The bubble is attached only when the user has asked for bubbles in
+   Whisper's own Settings, and Android still decides whether one is shown (the
+   system bubble permission is per-app and per-user, and a user who has not
+   granted it sees an ordinary notification). Kotlin only: no template
+   placeholders, no `$`. */
+const WHISPER_CONVERSATIONS_KOTLIN = `package expo.modules.notifications.whisper
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.BubbleMetadata
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+
+/**
+ * Conversation shortcuts and bubbles, generated by
+ * plugins/withWhisperNotifications.js — edit the plugin, not node_modules.
+ *
+ * A message notification's identifier is the conversation id (the server sends
+ * it as the FCM tag). Android 11 and later group notifications that name a
+ * long-lived conversation shortcut into the Conversations space, and the same
+ * shortcut is what a bubble is built from. Neither is required for the
+ * notification to be correct: if anything here fails, the row is posted exactly
+ * as it would have been before.
+ */
+object WhisperConversations {
+  const val SHORTCUT_ID_PREFIX = "whisper-chat-"
+  const val CONVERSATION_CATEGORY = "android.shortcut.conversation"
+  const val DEEP_LINK_SCHEME = "whisper"
+  const val DEEP_LINK_HOST = "chat"
+
+  /** A conversation id, exactly as the app's own IDs are shaped. */
+  private val CONVERSATION_ID = Regex(
+    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+  )
+
+  /** The conversation a notification identifier names, or null when it names none. */
+  fun conversationIdOf(identifier: String?): String? {
+    val value = identifier?.trim() ?: return null
+    return if (CONVERSATION_ID.matches(value)) value.lowercase() else null
+  }
+
+  fun shortcutIdFor(conversationId: String?): String? {
+    val id = conversationIdOf(conversationId) ?: return null
+    return SHORTCUT_ID_PREFIX + id
+  }
+
+  /**
+   * Names the notification's conversation and, when the user asked for bubbles,
+   * offers it as one. Does nothing at all before Android 11, where neither
+   * feature exists.
+   */
+  fun attach(
+    context: Context,
+    identifier: String?,
+    senderName: String,
+    bubblesEnabled: Boolean,
+    builder: NotificationCompat.Builder
+  ) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    val conversationId = conversationIdOf(identifier) ?: return
+    val shortcutId = publish(context, conversationId, senderName) ?: return
+
+    builder.setShortcutId(shortcutId)
+
+    if (!bubblesEnabled) return
+    try {
+      builder.setBubbleMetadata(BubbleMetadata.Builder(shortcutId).build())
+    } catch (error: Exception) {
+      /* The bubble metadata is optional; the conversation notification stands. */
+    }
+  }
+
+  /**
+   * Publishes (or refreshes) the long-lived shortcut and returns its id, or null
+   * when the platform refused. ShortcutManagerCompat.pushDynamicShortcut is the
+   * call Android asks messaging apps to use for conversations: it keeps the most
+   * recent ones and evicts the rest, so nothing has to be cleaned up here — and
+   * it is rate limited by the platform, which is one more reason every failure
+   * below is swallowed: a conversation that cannot be published is still a
+   * notification that has to be posted.
+   */
+  private fun publish(context: Context, conversationId: String, senderName: String): String? {
+    return try {
+      val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+      launch.action = Intent.ACTION_VIEW
+      launch.data = Uri.parse(DEEP_LINK_SCHEME + "://" + DEEP_LINK_HOST + "/" + conversationId)
+
+      /* The app's notification mark when it has one, the launcher icon
+         otherwise. Looked up by name because this file is compiled into the
+         expo-notifications package and cannot import the app's R class. */
+      val named = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
+      val icon = IconCompat.createWithResource(context, if (named != 0) named else context.applicationInfo.icon)
+      val person = Person.Builder()
+        .setName(senderName)
+        .setKey(conversationId)
+        .setIcon(icon)
+        .setImportant(true)
+        .build()
+
+      val label = if (senderName.length > 24) senderName.substring(0, 24) else senderName
+      val shortcutId = SHORTCUT_ID_PREFIX + conversationId
+      val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
+        .setShortLabel(label)
+        .setLongLabel(label)
+        .setIcon(icon)
+        .setIntent(launch)
+        .setCategories(setOf(CONVERSATION_CATEGORY))
+        .setLongLived(true)
+        .setPerson(person)
+        .build()
+
+      ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+      shortcutId
+    } catch (error: Exception) {
+      null
+    }
   }
 }
 `;
@@ -383,9 +565,18 @@ function patchSource(source) {
     .replace(CONTAINS_ANCHOR, CONTAINS_PATCHED);
 }
 
-/** Patch the FCM entry point to dismiss a call row sent with action=cancel. */
+/**
+ * Patch the FCM entry point so a control packet dismisses a row instead of being
+ * presented: `action=cancel` for a ringing call, `action=dismiss` for a
+ * conversation read on another device.
+ */
 function patchFirebaseMessagingDelegateSource(source) {
-  if (source.includes(CANCEL_MARKER)) return source;
+  if (source.includes(DISMISS_MARKER)) return source;
+  /* An install patched by the previous version of this plugin carries only the
+     cancel marker; upgrade the block in place rather than inserting a second. */
+  if (source.includes(MESSAGE_RECEIVED_PATCHED_V1)) {
+    return source.replace(MESSAGE_RECEIVED_PATCHED_V1, MESSAGE_RECEIVED_PATCHED);
+  }
   if (!source.includes(MESSAGE_RECEIVED_ANCHOR)) {
     throw new Error(
       "withWhisperNotifications: expo-notifications changed — FirebaseMessagingDelegate.onMessageReceived is not where it was. " +
@@ -494,6 +685,12 @@ function applyPatch(projectRoot, fs = require("fs")) {
       "withWhisperNotifications: the resolved expo-notifications package could not be located for the policy module."
     );
   }
+  const conversationsFile = resolvePackageFile(projectRoot, CONVERSATIONS_FILE);
+  if (!conversationsFile) {
+    throw new Error(
+      "withWhisperNotifications: the resolved expo-notifications package could not be located for the conversation module."
+    );
+  }
 
   const moduleSource = fs.readFileSync(moduleFile, "utf8");
   const delegateSource = fs.readFileSync(delegateFile, "utf8");
@@ -508,6 +705,10 @@ function applyPatch(projectRoot, fs = require("fs")) {
   const builderChanged = patchedBuilder !== builderSource;
   const existingPolicy = fs.existsSync(policyFile) ? fs.readFileSync(policyFile, "utf8") : null;
   const policyChanged = existingPolicy !== WHISPER_POLICY_KOTLIN;
+  const existingConversations = fs.existsSync(conversationsFile)
+    ? fs.readFileSync(conversationsFile, "utf8")
+    : null;
+  const conversationsChanged = existingConversations !== WHISPER_CONVERSATIONS_KOTLIN;
   if (moduleChanged) fs.writeFileSync(moduleFile, patchedModule);
   if (delegateChanged) fs.writeFileSync(delegateFile, patchedDelegate);
   if (builderChanged) fs.writeFileSync(builderFile, patchedBuilder);
@@ -515,7 +716,13 @@ function applyPatch(projectRoot, fs = require("fs")) {
     fs.mkdirSync(path.dirname(policyFile), { recursive: true });
     fs.writeFileSync(policyFile, WHISPER_POLICY_KOTLIN);
   }
-  return moduleChanged || delegateChanged || builderChanged || policyChanged;
+  if (conversationsChanged) {
+    fs.mkdirSync(path.dirname(conversationsFile), { recursive: true });
+    fs.writeFileSync(conversationsFile, WHISPER_CONVERSATIONS_KOTLIN);
+  }
+  return (
+    moduleChanged || delegateChanged || builderChanged || policyChanged || conversationsChanged
+  );
 }
 
 /** @type {import('@expo/config-plugins').ConfigPlugin} */
@@ -552,6 +759,11 @@ module.exports.patchBuilderPolicySource = patchBuilderPolicySource;
 module.exports.patchSignedInGateSource = patchSignedInGateSource;
 module.exports.POLICY_FILE = POLICY_FILE;
 module.exports.WHISPER_POLICY_KOTLIN = WHISPER_POLICY_KOTLIN;
+module.exports.CONVERSATIONS_FILE = CONVERSATIONS_FILE;
+module.exports.WHISPER_CONVERSATIONS_KOTLIN = WHISPER_CONVERSATIONS_KOTLIN;
+module.exports.MESSAGE_RECEIVED_PATCHED = MESSAGE_RECEIVED_PATCHED;
+module.exports.MESSAGE_RECEIVED_PATCHED_V1 = MESSAGE_RECEIVED_PATCHED_V1;
+module.exports.DISMISS_MARKER = DISMISS_MARKER;
 module.exports.POLICY_CATEGORY_MARKER = POLICY_CATEGORY_MARKER;
 module.exports.POLICY_BUILDER_MARKER = POLICY_BUILDER_MARKER;
 module.exports.POLICY_SIGNED_IN_MARKER = POLICY_SIGNED_IN_MARKER;

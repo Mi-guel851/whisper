@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { safeErrorMessage } from "@/lib/errors";
 import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -29,8 +30,8 @@ import { FrostPanel } from "@/components/glass/FrostPanel";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
-import { UNLOCK_CHAT_COST } from "@/lib/coins";
-import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
+import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant, readCachedUnlock } from "@/lib/dms";
+import { computeInboxGate, lockedRowHint } from "@/lib/inboxGate";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
@@ -75,8 +76,14 @@ import type { ConversationRow, DirectMessage } from "@/lib/types";
 
 const PAGE_INSET = 16;
 const ROW_AVATAR = 46;
-const CHAT_ACTION_LONG_PRESS_MS = 240;
+/* The same hold the transcript uses (200 ms), measured the same way: the row
+   takes its own frame on press-in (`MENU_ANCHOR_PREFETCH_MS`, with the touch
+   point as a fallback), so this threshold is not paying for a measurement. */
+const CHAT_ACTION_LONG_PRESS_MS = 200;
 const MENU_ANCHOR_PREFETCH_MS = 48;
+/* The chat popover's entrance, matched: snap into place rather than glide. */
+const MENU_ENTER_MS = 64;
+const MENU_ENTER_SCALE_FROM = 0.97;
 
 /* Hoisted: a new `keyExtractor` identity makes the whole list re-key. */
 const keyExtractor = (item: ConversationRow) => item.id;
@@ -165,13 +172,18 @@ export default function Dms() {
       rows: saved.rows ?? [],
       previews: saved.previews ?? {},
       unread: saved.unread ?? {},
-      locked: saved.locked ?? [],
+      /* THE CACHED GATE IS DELIBERATELY NOT RESTORED. The rows, previews and
+         unread counts are content and hydrate exactly as they were; the gate is
+         a decision, and a decision made by an older rule (or made before an
+         unlock that has since been bought) only tells lies the moment it is
+         painted. It is recomputed by the refresh below, and an unknown gate
+         shows no lock at all — never a price. */
+      locked: [],
       friendIds: saved.friendIds ?? [],
     };
     if (saved.rows?.length) setRows(saved.rows);
     setPreviews(saved.previews ?? {});
     setUnread(saved.unread ?? {});
-    if (saved.locked) setLocked(new Set(saved.locked));
     if (saved.friendIds) setFriendIds(saved.friendIds);
     setLoading(false);
   });
@@ -199,12 +211,17 @@ export default function Dms() {
       if (inboxKey) void writeCache<InboxCache>(inboxKey, partialSnapshot);
 
       const ids = conversations.map((row) => row.id);
-      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult] = await Promise.all([
+      const [previewMap, unreadMap, blocked, unlockResult, friendshipResult, pendingResult] = await Promise.all([
         fetchPreviews(ids),
         fetchUnreadCounts(ids, userId),
         fetchBlockedIds(userId),
         supabase.from("chat_unlocks").select("conversation_id").eq("user_id", userId),
         supabase.from("friends").select("friend_id").eq("user_id", userId),
+        /* Who I have asked to be friends and who has not answered. The free tier
+           lets the sender of a still-pending request write up to 100 messages,
+           which is how every conversation on this screen began — without this
+           read, the newest rows were the ones wearing a paywall. */
+        supabase.from("friend_requests").select("receiver_id").eq("sender_id", userId).eq("status", "pending"),
       ]);
       if (request !== loadRequestRef.current) return;
 
@@ -212,10 +229,11 @@ export default function Dms() {
 
       /* One read of `friends` answers both questions the screen has: which faces
          belong in the strip, and which conversations are still behind the coin
-         gate. A failed metadata read keeps the last known gate rather than
+         gate. A failed metadata read keeps the last known roster rather than
          turning a transient server error into a new client-side paywall. */
       const unlockError = unlockResult.error;
       const friendshipError = friendshipResult.error;
+      const pendingError = pendingResult.error;
       const unlockedIds = new Set((unlockResult.data ?? []).map((row) => (row as any).conversation_id));
       const roster = friendshipError
         ? inboxSnapshotRef.current.friendIds
@@ -223,15 +241,38 @@ export default function Dms() {
       const friendSet = new Set(roster);
       setFriendIds(roster);
 
-      const gated = new Set<string>();
-      if (unlockError || friendshipError) {
-        for (const id of inboxSnapshotRef.current.locked) gated.add(id);
-      } else {
-        for (const conversation of conversations) {
-          const other = otherParticipant(conversation, userId);
-          if (!other || unlockedIds.has(conversation.id) || friendSet.has(other)) continue;
-          gated.add(conversation.id);
-        }
+      /* A failed check is neither a paywall nor an unlock: fall back to the last
+         decision this screen made, which was itself computed from real data. */
+      const gated =
+        unlockError || friendshipError || pendingError
+          ? new Set(inboxSnapshotRef.current.locked)
+          : computeInboxGate({
+              rows: conversations.map((conversation) => ({
+                id: conversation.id,
+                other: otherParticipant(conversation, userId),
+              })),
+              unlockedIds,
+              locallyUnlockedIds: [],
+              friendIds: roster,
+              pendingOutgoingIds: (pendingResult.data ?? []).map((row) => (row as any).receiver_id as string),
+              /* Both halves: my blocks, and the ones against me, which is what
+                 `fetchBlockedIds` returns. A block is not something coins fix. */
+              blockedIds: blocked,
+            });
+      /* THE DEVICE'S OWN ANSWER, SUBTRACTED FROM WHATEVER IS LEFT.
+         `unlockChat` writes a per-conversation `true` the instant the coins are
+         spent, so a conversation bought a moment ago drops its price here even
+         when the bulk read above is stale, failed, or still in flight. Only the
+         rows that would otherwise be gated are consulted — one cache read each,
+         no network — and a purchase can only ever remove a gate, never add one.
+         This runs on the failed-read path too, on purpose: a cached "yes" is
+         authoritative precisely because `chat_unlocks` rows are never deleted. */
+      if (gated.size) {
+        const bought = await Promise.all(
+          [...gated].map(async (id) => ((await readCachedUnlock(userId, id)) ? id : null))
+        );
+        if (request !== loadRequestRef.current) return;
+        for (const id of bought) if (id) gated.delete(id);
       }
       setLocked(gated);
 
@@ -469,7 +510,7 @@ export default function Dms() {
       try {
         const result = await startChatWithFriend(userId, friendId);
         if (!result.ok || !result.conversationId) {
-          showToast(result.error ?? "Couldn't open that chat.", { variant: "error" });
+          showToast(safeErrorMessage(result.error, "Couldn't open that chat."), { variant: "error" });
           return;
         }
         router.push({
@@ -555,7 +596,7 @@ export default function Dms() {
       );
       void load();
     } else {
-      showToast(result.error, { variant: "error" });
+      showToast(safeErrorMessage(result.error), { variant: "error" });
     }
     setBlocking(false);
   }, [blockPrompt, blocking, load, showToast]);
@@ -827,7 +868,7 @@ function InboxChatMenuOverlay({
       mountedRef.current = true;
       setMounted(true);
       pop.setValue(0);
-      RNAnimated.timing(pop, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      RNAnimated.timing(pop, { toValue: 1, duration: MENU_ENTER_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     } else if (mountedRef.current) {
       /* Stay mounted for the fade-out. A new open invalidates this callback, so
          a stale close can never unmount (or flash) the newly opened menu. */
@@ -856,7 +897,7 @@ function InboxChatMenuOverlay({
     opacity: pop,
     transform: [
       {
-        scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }),
+        scale: pop.interpolate({ inputRange: [0, 1], outputRange: [MENU_ENTER_SCALE_FROM, 1] }),
       },
     ],
   };
@@ -1165,11 +1206,20 @@ function ChatCardBase({
                   ) : mine ? (
                     <DeliveryTicks deliveredAt={preview?.delivered_at ?? null} readAt={preview?.read_at ?? null} />
                   ) : null}
+                  {/* THE MESSAGE, ALWAYS.
+                      This used to be `locked ? \`Unlock for 40 coins\` : body`,
+                      which hid a preview the thread itself shows for free behind
+                      a price that was usually not even owed — the free tier pays
+                      for the first 100 messages, and reading was never gated at
+                      all. Coins are marked by the glyph above and explained in
+                      the chat's own banner; the list states no price it cannot
+                      stand behind. */}
                   <Text
-                    style={[styles.rowPreview, unread && styles.rowPreviewUnread, locked && styles.rowPreviewLocked]}
+                    style={[styles.rowPreview, unread && styles.rowPreviewUnread]}
                     numberOfLines={1}
+                    accessibilityLabel={locked ? `${body}. ${lockedRowHint(name)}` : undefined}
                   >
-                    {locked ? `Unlock for ${UNLOCK_CHAT_COST} coins` : body}
+                    {body}
                   </Text>
                 </View>
                 {unread ? (
@@ -1393,7 +1443,6 @@ const makeStyles = () =>
     rowPreviewWrap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
     rowPreview: { color: COLORS.muted, fontSize: 14, flexShrink: 1 },
     rowPreviewUnread: { color: COLORS.textSoft },
-    rowPreviewLocked: { color: LOCK_PURPLE, fontWeight: "600" },
     unreadBadge: {
       minWidth: 24,
       height: 24,

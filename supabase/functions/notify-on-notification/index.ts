@@ -7,64 +7,24 @@ import {
   categoryForRoute,
   generatedAvatarUrl,
   isAndroid,
+  parseSoundPrefs,
+  soundForRoute,
 } from "../_shared/pushPayload.ts";
-import { messageAlertFor, previewModesByToken } from "../_shared/messagePreview.ts";
+import {
+  missedCallAlertFor,
+  messageAlertFor,
+  previewModesByToken,
+} from "../_shared/messagePreview.ts";
+import { fcmAccessToken, pruneTokens, sendFcm } from "../_shared/fcm.ts";
+import { isServiceRoleRequest, unauthorizedResponse } from "../_shared/serviceRole.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
 const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SERVICE_ROLE_KEY")!;
+const SUPABASE_SERVICE_ROLE_KEY =
+  Deno.env.get("SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-
-async function getAccessToken(): Promise<string> {
-  const serviceAccount = JSON.parse(FCM_SERVICE_ACCOUNT_JSON);
-  const header = { alg: "RS256", typ: "JWT" };
-  const now = Math.floor(Date.now() / 1000);
-  const claims = {
-    iss: serviceAccount.client_email,
-    scope: "https://www.googleapis.com/auth/firebase.messaging",
-    aud: "https://oauth2.googleapis.com/token",
-    exp: now + 3600,
-    iat: now,
-  };
-  const encode = (obj: unknown) =>
-    btoa(JSON.stringify(obj)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-  const unsigned = `${encode(header)}.${encode(claims)}`;
-  const key = await crypto.subtle.importKey(
-    "pkcs8",
-    pemToArrayBuffer(serviceAccount.private_key),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const signature = await crypto.subtle.sign(
-    "RSASSA-PKCS1-v1_5",
-    key,
-    new TextEncoder().encode(unsigned)
-  );
-  const jwt = `${unsigned}.${btoa(
-    String.fromCharCode(...new Uint8Array(signature))
-  ).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
-  });
-  const data = await res.json();
-  return data.access_token;
-}
-
-function pemToArrayBuffer(pem: string): ArrayBuffer {
-  const b64 = pem
-    .replace("-----BEGIN PRIVATE KEY-----", "")
-    .replace("-----END PRIVATE KEY-----", "")
-    .replace(/\s/g, "");
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
 
 function routeFor(notification: {
   type?: string;
@@ -106,38 +66,6 @@ function buildActions(route: string, meta: Record<string, unknown>, notification
   return null;
 }
 
-async function sendOne(
-  accessToken: string,
-  deviceToken: string,
-  message: unknown
-): Promise<{ ok: boolean; stale: boolean }> {
-  const post = () =>
-    fetch(
-      `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ message }),
-      }
-    ).catch(() => null);
-
-  let response = await post();
-  if (!response || response.status === 429 || response.status >= 500) {
-    await new Promise((r) => setTimeout(r, 400 + Math.floor(Math.random() * 400)));
-    response = await post();
-    if (!response) return { ok: false, stale: false };
-  }
-  if (response.ok) return { ok: true, stale: false };
-  const body = (await response.text().catch(() => "")).slice(0, 300);
-  const stale =
-    response.status === 404 ||
-    /UNREGISTERED|INVALID_ARGUMENT.*registration token/i.test(body);
-  return { ok: false, stale };
-}
-
 /**
  * Dismiss an incoming-call notification on the signed-in Expo Android client
  * when its caller cancels. This is deliberately data-only: the native Expo
@@ -173,7 +101,7 @@ async function cancelIncomingCall(payload: Record<string, unknown>): Promise<Res
     return new Response(JSON.stringify({ skipped: "no Expo Android tokens" }), { status: 200 });
   }
 
-  const accessToken = await getAccessToken();
+  const accessToken = await fcmAccessToken();
   if (!accessToken) return new Response(JSON.stringify({ error: "fcm auth failed" }), { status: 500 });
 
   const data = androidPushData({
@@ -187,9 +115,8 @@ async function cancelIncomingCall(payload: Record<string, unknown>): Promise<Res
     data,
     android: androidDataOnlyNode({ collapseKey: `call-cancel-${callId}`, ttl: "60s" }),
   };
-  const results = await Promise.all(tokens.map((token) => sendOne(accessToken, token.fcm_token, { ...message, token: token.fcm_token })));
-  const deadTokens = tokens.filter((_, index) => results[index].stale).map((token) => token.fcm_token);
-  if (deadTokens.length) await supabase.from("device_tokens").delete().in("fcm_token", deadTokens);
+  const results = await Promise.all(tokens.map((token) => sendFcm(accessToken, { ...message, token: token.fcm_token })));
+  await pruneTokens(supabase, tokens, results);
   const sent = results.filter((result) => result.ok).length;
   console.log(`[notify-on-notification] canceled call ring:${sent}/${tokens.length}`);
   return new Response(JSON.stringify({ sent, failed: tokens.length - sent, route: "call_cancel" }), { status: 200 });
@@ -197,6 +124,12 @@ async function cancelIncomingCall(payload: Record<string, unknown>): Promise<Res
 
 Deno.serve(async (req) => {
   try {
+    /* Database-only endpoint. `verify_jwt` accepts any signed-in user's token,
+       and this function believes the body about WHO to notify — so without this
+       line any account could forge pushes to any other account. See
+       _shared/serviceRole.ts. */
+    if (!(await isServiceRoleRequest(req))) return unauthorizedResponse();
+
     const payload = await req.json();
     console.log("[notify-on-notification] received payload:", JSON.stringify(payload).slice(0, 200));
 
@@ -219,17 +152,27 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "notifications disabled" }), { status: 200 });
     }
 
-    let tokens: { fcm_token: string; platform?: string | null; client_kind?: string | null }[] | null = null;
+    type TokenRow = {
+      fcm_token: string;
+      platform?: string | null;
+      client_kind?: string | null;
+      notification_sounds?: unknown;
+    };
+    let tokens: TokenRow[] | null = null;
     const tokenResult = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform, client_kind")
+      .select("fcm_token, platform, client_kind, notification_sounds")
       .eq("user_id", notification.user_id);
 
     if (tokenResult.error) {
-      // A rolling deploy may reach this function before the discriminator
-      // migration. In that case preserve delivery for every device, but use the
-      // standard FCM notification payload until the client kind is available.
-      if (tokenResult.error.code === "42703" || /client_kind/i.test(tokenResult.error.message ?? "")) {
+      // A rolling deploy may reach this function before one of the migrations
+      // (the client kind discriminator, the per-device sound choices). In that
+      // case preserve delivery for every device on the columns that have always
+      // existed; each device then uses its default channel.
+      if (
+        tokenResult.error.code === "42703" ||
+        /client_kind|notification_sounds/i.test(tokenResult.error.message ?? "")
+      ) {
         const legacy = await supabase
           .from("device_tokens")
           .select("fcm_token, platform")
@@ -240,7 +183,7 @@ Deno.serve(async (req) => {
         throw tokenResult.error;
       }
     } else {
-      tokens = tokenResult.data ?? [];
+      tokens = (tokenResult.data ?? []) as TokenRow[];
     }
 
     if (!tokens || tokens.length === 0) {
@@ -248,7 +191,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "no tokens" }), { status: 200 });
     }
 
-    const accessToken = await getAccessToken();
+    const accessToken = await fcmAccessToken();
     if (!accessToken) {
       console.error("[notify-on-notification] FCM auth failed");
       return new Response(JSON.stringify({ error: "fcm auth failed" }), { status: 500 });
@@ -257,6 +200,12 @@ Deno.serve(async (req) => {
     const route = routeFor(notification);
     const meta = notification.metadata ?? {};
     const isCall = route === "call";
+    /* A missed call is delivered as `metadata.type = 'missed_call'` on a row
+       that stays `type = 'message'` (see 202610140001): the web client's inbox
+       still reads it as a message, while the push gets the calls channel, the
+       Call back / Mark as read buttons and the caller's own face instead of the
+       message set, where "Reply" to a call that is over means nothing. */
+    const isMissedCall = route === "missed_call";
     if (route === "message") {
       const conversationId = String(meta.conversation_id ?? meta.conversationId ?? "");
       if (conversationId) {
@@ -296,6 +245,24 @@ Deno.serve(async (req) => {
       if (senderId) senderAvatar = generatedAvatarUrl(senderId);
     }
 
+    /* A missed call names the person who called, the same way a message names
+       its sender: the stored handle first, then the generated one. Never the
+       generic "Someone" — the chat says a name for this person. */
+    let missedCallerName: string | null = null;
+    let missedCallerAvatar: string | null = null;
+    if (isMissedCall) {
+      const callerId = String(meta.caller_id ?? meta.callerId ?? "") || null;
+      if (callerId) {
+        const { data: caller } = await supabase
+          .from("profiles")
+          .select("anon_name")
+          .eq("id", callerId)
+          .maybeSingle();
+        missedCallerName = (caller?.anon_name as string | null) || anonymousName(callerId);
+        missedCallerAvatar = generatedAvatarUrl(callerId);
+      }
+    }
+
     // Pre-fetch caller info for call screen (pre-fetch so call screen doesn't need Supabase round trip)
     let callerName: string | null = null;
     let callerAvatar: string | null = null;
@@ -325,6 +292,16 @@ Deno.serve(async (req) => {
     }
     if (callerAvatar) enrichedMeta.caller_avatar = callerAvatar;
     if (senderAvatar) enrichedMeta.sender_avatar = senderAvatar;
+    /* The Call back button and the ring overlay both need the caller's identity
+       in the payload; the missed-call row carries caller_id already (the
+       migration stamps it), so only the display pair is added here. */
+    if (isMissedCall) {
+      if (missedCallerName) enrichedMeta.caller_name = missedCallerName;
+      if (missedCallerAvatar) {
+        enrichedMeta.caller_avatar = missedCallerAvatar;
+        enrichedMeta.sender_avatar = missedCallerAvatar;
+      }
+    }
     // Ensure conversation_id is present for call screen
     if (isCall && !enrichedMeta.conversation_id && enrichedMeta.conversationId) {
       enrichedMeta.conversation_id = enrichedMeta.conversationId;
@@ -340,8 +317,14 @@ Deno.serve(async (req) => {
        Capacitor MessagingStyle and the Expo large icon take from here. */
     const pushTitle = messageTitle ?? notification.title ?? "Whisper";
     const pushBody = messageBody ?? notification.body ?? "";
+    /* What the Android row is identified by. A message and a missed call are
+       both about one conversation: same tag, so a newer alert replaces the older
+       one, the row joins that conversation's space, and a read on another device
+       (notify-conversation-read, which sends the conversation id) can retire it.
+       A ringing call is about a CALL, not a conversation, so it keeps the call
+       id — the cancel packet names the same id. */
     const pushTag = String(
-      route === "message"
+      route === "message" || isMissedCall
         ? enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? notification.id
         : enrichedMeta.postId ?? enrichedMeta.call_id ?? notification.id
     );
@@ -349,18 +332,37 @@ Deno.serve(async (req) => {
        Every other device gets the generic title and body. Missing or stale
        values use the generic payload (see _shared/messagePreview). Other routes
        carry no chat text and are unchanged. */
-    const previewModes = route === "message"
-      ? await previewModesByToken(supabase, String(notification.user_id))
-      : new Map<string, string>();
-    const dataFor = (title: string, text: string, image: string | null) => {
+    const previewModes =
+      route === "message" || isMissedCall
+        ? await previewModesByToken(supabase, String(notification.user_id))
+        : new Map<string, string>();
+    const dataFor = (
+      shown: { title: string; body: string; image: string | null },
+      sound: unknown,
+      /* True when the alert for this device named nobody. The data bundle is a
+         second copy of the same facts, and it feeds the ring overlay, so a mode
+         that withholds a name must withhold it here too. */
+      anonymous: boolean,
+    ) => {
+      const { title, body: text, image } = shown;
       const extra: Record<string, unknown> = {
         ...enrichedMeta,
         ...(senderId ? { senderId } : {}),
         notificationId: notification.id,
       };
-      /* enrichedMeta carries the sender's face URL. A device whose mode withholds
-         the face must not receive it under another key either. */
-      if (route === "message" && !image) delete extra.sender_avatar;
+      /* enrichedMeta carries the face URL more than once (sender_avatar for the
+         message renderers, caller_avatar for the ring overlay). A device whose
+         mode withholds the face must not receive it under any other key either,
+         so every face key is stripped together, never just the one. */
+      if ((route === "message" || isMissedCall) && !image) {
+        delete extra.sender_avatar;
+        delete extra.caller_avatar;
+      }
+      if (anonymous) {
+        delete extra.caller_name;
+        delete extra.sender_avatar;
+        delete extra.caller_avatar;
+      }
       return androidPushData({
         route,
         title,
@@ -369,21 +371,41 @@ Deno.serve(async (req) => {
         tag: pushTag,
         extra,
         actions,
+        /* The device's own sound choice for this category, read from its token
+           row. Without it every push used the category's default channel and the
+           per-sound channels the app creates were never reached. */
+        sound,
       });
     };
 
     const results = await Promise.all(
-      tokens.map(async (t: { fcm_token: string; platform?: string | null; client_kind?: string | null }) => {
+      tokens.map(async (t: TokenRow) => {
+        /* What THIS device's own settings allow. Full preview shows the words;
+           Sender only and Hidden never do; a failed lookup never widens it. */
         const shown = route === "message"
           ? messageAlertFor(previewModes.get(t.fcm_token), {
               senderName: pushTitle,
               messageText: pushBody,
               senderAvatar: senderAvatar || null,
             })
+          : isMissedCall
+          ? missedCallAlertFor(previewModes.get(t.fcm_token), {
+              callerName: missedCallerName ?? "Someone",
+              callerAvatar: missedCallerAvatar,
+            })
           : { title: pushTitle, body: pushBody, image: senderAvatar || callerAvatar || null };
         const alertTitle = shown.title;
         const alertBody = shown.body;
-        const messageData = dataFor(shown.title, shown.body, shown.image);
+        /* A message or a missed call is the only thing whose alert can be
+           anonymous, and only ever because this device's own mode said so. */
+        const anonymous =
+          (route === "message" || isMissedCall) &&
+          (previewModes.get(t.fcm_token) ?? "sender") === "hidden";
+        const messageData = dataFor(
+          shown,
+          soundForRoute(route, parseSoundPrefs(t.notification_sounds)),
+          anonymous,
+        );
         const category = categoryForRoute(route);
         const collapse = isCall && enrichedMeta.call_id
           ? `call-${enrichedMeta.call_id}`
@@ -416,29 +438,17 @@ Deno.serve(async (req) => {
           },
         };
 
-        return sendOne(accessToken, t.fcm_token, message);
+        return sendFcm(accessToken, message);
       })
     );
 
-    let sent = 0;
-    let failed = 0;
-    const deadTokens: string[] = [];
-    for (let i = 0; i < results.length; i++) {
-      const outcome = results[i];
-      if (outcome.ok) sent++;
-      else {
-        failed++;
-        if (outcome.stale) deadTokens.push(tokens[i].fcm_token);
-      }
-    }
-
-    if (deadTokens.length) {
-      await supabase.from("device_tokens").delete().in("fcm_token", deadTokens);
-    }
+    const sent = results.filter((outcome) => outcome.ok).length;
+    const failed = results.length - sent;
+    const pruned = await pruneTokens(supabase, tokens, results);
 
     console.log(`[notify-on-notification] sent:${sent} failed:${failed} route:${route} actions:${actions ? actions.length : 0}`);
     return new Response(
-      JSON.stringify({ sent, failed, pruned: deadTokens.length, route }),
+      JSON.stringify({ sent, failed, pruned, route }),
       { status: 200 }
     );
   } catch (err) {
