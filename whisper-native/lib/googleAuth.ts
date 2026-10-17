@@ -12,15 +12,23 @@ import { isProfileComplete } from "@/lib/profile";
  */
 
 /**
- * The web (server) OAuth client id.
+ * The Web (server) OAuth client id — the audience of the ID token.
  *
  * `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is authoritative; the built-in web client
  * belongs to the Firebase project used by the Android app, so an unconfigured
  * build still requests an ID token with the expected audience.
+ *
+ * This MUST be a Web application client (google-services.json
+ * `client_type: 3`), never the Android client (`client_type: 1`) or its
+ * certificate-bound identity. `npm run check:env` rejects an Android id here,
+ * because Google mints no usable token for it and the picker fails with
+ * DEVELOPER_ERROR (10). Trimmed: a trailing newline pasted into `.env` or an
+ * EAS variable would otherwise become part of the audience string.
  */
 const WEB_CLIENT_ID_FALLBACK = "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
 
-export const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || WEB_CLIENT_ID_FALLBACK;
+export const googleWebClientId =
+  (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "").trim() || WEB_CLIENT_ID_FALLBACK;
 
 /** iOS uses its own client id, paired with the reversed-scheme URL in app.json. */
 export const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || "";

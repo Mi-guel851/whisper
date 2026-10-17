@@ -176,6 +176,21 @@ export function inspect(values) {
 }
 
 /**
+ * The Web (server) OAuth client `GoogleSignin.configure` uses as the ID-token
+ * audience.
+ *
+ * Keep identical to `WEB_CLIENT_ID_FALLBACK` in `lib/googleAuth.ts`: this is the
+ * value a build without `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` requests its Google
+ * ID token for, and `tests/google-signin.test.mjs` fails if the two drift.
+ *
+ * An *Android* OAuth client (`client_type: 1`) must never be used here: the
+ * token's `aud` would no longer be a Web client, and the native picker fails
+ * with DEVELOPER_ERROR (status 10) before Supabase ever sees a token.
+ */
+export const DEFAULT_GOOGLE_WEB_CLIENT_ID =
+  "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
+
+/**
  * Native Google Sign-In is the only Android Google door, so a matching Android
  * OAuth client and signing SHA-1 are required before any APK/release build.
  */
@@ -263,16 +278,43 @@ export function inspectGoogleServices(root = DEFAULT_ROOT, values = {}) {
   }
 
   const webClientId = (values.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "").trim();
-  /* Keep identical to lib/googleAuth.ts: this is the audience requested by the
-     native SDK when no build-time override is supplied. */
-  const clientId = webClientId || "843868218772-25vfin4sglvbo1b2092j09vut1a7d3kk.apps.googleusercontent.com";
+  const clientId = webClientId || DEFAULT_GOOGLE_WEB_CLIENT_ID;
+  const source = webClientId ? "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" : "the built-in Web client default";
   const clientProject = clientId.split("-")[0];
   if (!/^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(clientId)) {
-    problems.push("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not a valid Google Web OAuth client ID.");
+    problems.push(`${source} is not a valid Google Web OAuth client ID (${clientId || "<empty>"}).`);
   }
   if (projectNumber && clientProject && projectNumber !== clientProject) {
     problems.push(
-      `Google project mismatch: google-services.json is project ${projectNumber}, but EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID belongs to project ${clientProject}. Use the Web client from the same Google Cloud project.`
+      `Google project mismatch: google-services.json is project ${projectNumber}, but ${source} belongs to project ${clientProject}. Use the Web client from the same Google Cloud project.`
+    );
+  }
+
+  /* THE ORIGINAL DEVELOPER_ERROR: an Android client id in `webClientId`.
+   *
+   * `client_type: 1` entries are Android OAuth clients — their identity is the
+   * package + signing certificate, not a callable audience. Asking the picker
+   * for an ID token addressed to one of them is not a valid Google Sign-In
+   * configuration; it fails with DEVELOPER_ERROR (10) at the account picker.
+   * `client_type: 3` is the Web application client the ID token must be minted
+   * for. The file lists every OAuth client in the Firebase project, so this
+   * comparison is exact — no guessing from the id's shape. */
+  const webClients = oauthClients.filter((entry) => entry?.client_type === 3);
+  const androidClientIds = new Set(
+    oauthClients.filter((entry) => entry?.client_type === 1).map((entry) => String(entry?.client_id ?? ""))
+  );
+  if (clientId && androidClientIds.has(clientId)) {
+    problems.push(
+      `${source} is the Android OAuth client ${clientId} (client_type: 1). \`webClientId\` must be a Web ` +
+        "application client (client_type: 3) — Google would mint the ID token for an Android client and the " +
+        "native picker fails with DEVELOPER_ERROR (10). Use the Web client from the same project " +
+        `(${DEFAULT_GOOGLE_WEB_CLIENT_ID}).`
+    );
+  } else if (clientId && !webClients.some((entry) => String(entry?.client_id ?? "") === clientId)) {
+    problems.push(
+      `${source} (${clientId}) is not listed as a Web OAuth client (client_type: 3) in google-services.json ` +
+        `(project ${projectNumber ?? "<unknown>"}). A Web client must exist in the same Google Cloud project and ` +
+        "be exported into this file; re-download google-services.json from Firebase after creating/verifying it."
     );
   }
 

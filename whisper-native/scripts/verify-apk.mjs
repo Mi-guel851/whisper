@@ -25,12 +25,24 @@
  *      those services without them, and anyone can unzip an APK), but a
  *      service-role key (`"role":"service_role"`), a Paystack secret key
  *      (`sk_…`) or a bundled `.env` never does.
+ *   9. Is this APK's signing certificate one of the SHA-1 fingerprints
+ *      `google-services.json` registers for the Android OAuth client? Google
+ *      Sign-In binds the native picker to the *installed* certificate, so a
+ *      build signed with an unregistered key fails at the account chooser with
+ *      `DEVELOPER_ERROR` (10) no matter how correct the client ids are.
+ *
+ * Flags:
+ *   --google-services <file>   compare the signing certificate with another
+ *                              google-services.json (default: this project's)
+ *   --no-google-signin         skip that comparison
  *
  * Exit code is 1 when something that breaks installation or launch is found.
  */
 
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 
 const HERMES_MAGIC = [0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f];
@@ -125,6 +137,197 @@ function extract(fd, entry) {
   return Buffer.alloc(0);
 }
 
+/* ------------------------------------------------------ signing certificate --- */
+
+/**
+ * WHO SIGNED THIS APK? — the question Google Sign-In actually asks.
+ *
+ * Google binds an Android OAuth client to the package name **and** the SHA-1 of
+ * the certificate the installed APK was signed with. A build signed by a key
+ * that was never registered in the Firebase/Google Cloud project fails inside
+ * the account picker with `DEVELOPER_ERROR` (10); the app's client ids can all
+ * be correct and it still fails. `npm run apk` signs with Expo's template debug
+ * keystore, EAS signs with the project's upload key, and Play re-signs with the
+ * app-signing key — three different certificates, three registrations.
+ *
+ * These readers are dependency-free on purpose (the verifier must run on a
+ * machine with no Android SDK): v2/v3 certificates come straight out of the
+ * APK Signing Block, and v1 (JAR) certificates out of the PKCS#7 blob in
+ * `META-INF/*.RSA` with a minimal DER walk. Only the certificate bytes are
+ * hashed — no signature is verified, because the question here is identity,
+ * not trust.
+ */
+
+/** One DER TLV node, with offsets so its raw bytes can be hashed later. */
+function derNodeAt(buffer, offset) {
+  if (offset + 2 > buffer.length) return null;
+  const tag = buffer[offset];
+  let cursor = offset + 1;
+  let length = buffer[cursor++];
+  if (length & 0x80) {
+    const bytes = length & 0x7f;
+    if (bytes === 0 || bytes > 4) return null;
+    length = 0;
+    for (let i = 0; i < bytes; i += 1) {
+      if (cursor >= buffer.length) return null;
+      length = length * 256 + buffer[cursor++];
+    }
+  }
+  const contentStart = cursor;
+  const end = contentStart + length;
+  if (end > buffer.length) return null;
+  return { tag, start: offset, contentStart, end };
+}
+
+function derChildren(buffer, node) {
+  const children = [];
+  let offset = node.contentStart;
+  while (offset < node.end) {
+    const child = derNodeAt(buffer, offset);
+    if (!child || child.end <= offset) break;
+    children.push(child);
+    offset = child.end;
+  }
+  return children;
+}
+
+/** `Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signature }`
+ *  — recognized structurally, so no ASN.1 schema or OID table is needed. */
+function looksLikeCertificate(buffer, node) {
+  if (node.tag !== 0x30) return false;
+  const children = derChildren(buffer, node);
+  if (!children.length || children[0].tag !== 0x30) return false;
+  const tbs = derChildren(buffer, children[0]);
+  let index = tbs[0]?.tag === 0xa0 /* [0] EXPLICIT version */ ? 1 : 0;
+  return (
+    tbs[index]?.tag === 0x02 /* serialNumber INTEGER */ &&
+    tbs[index + 1]?.tag === 0x30 /* signature AlgorithmIdentifier */ &&
+    tbs[index + 2]?.tag === 0x30 /* issuer Name */
+  );
+}
+
+function findCertificatesInDer(buffer) {
+  const certificates = [];
+  const walk = (start, end) => {
+    let offset = start;
+    while (offset < end) {
+      const node = derNodeAt(buffer, offset);
+      if (!node || node.end <= offset) return;
+      if (looksLikeCertificate(buffer, node)) {
+        certificates.push(buffer.subarray(node.start, node.end));
+      } else if (node.tag === 0x30 || node.tag === 0x31 || node.tag === 0xa0) {
+        /* SEQUENCE / SET / context [0] — certificates live inside these. */
+        walk(node.contentStart, node.end);
+      }
+      offset = node.end;
+    }
+  };
+  walk(0, buffer.length);
+  return certificates;
+}
+
+/** Locates the APK Signing Block immediately before the central directory. */
+function readSigningBlock(fd, size) {
+  const tailLength = Math.min(size, 2 * 1024 * 1024);
+  const tailStart = size - tailLength;
+  const tail = readAt(fd, tailStart, tailLength);
+  const magic = Buffer.from("APK Sig Block 42");
+  const index = tail.lastIndexOf(magic);
+  if (index < 8) return null;
+  const magicOffset = tailStart + index;
+  const blockSize = Number(tail.readBigUInt64LE(index - 8));
+  /* Block = [uint64 size][pairs][uint64 size][16-byte magic]; `size` excludes
+     only the leading size field. */
+  const blockStart = magicOffset + 8 - blockSize;
+  if (blockSize < 32 || blockStart < 0) return null;
+  const header = readAt(fd, blockStart, 8);
+  if (header.length < 8 || Number(header.readBigUInt64LE(0)) !== blockSize) return null;
+  const pairsStart = blockStart + 8;
+  const pairsEnd = magicOffset - 8;
+  return { pairs: readAt(fd, pairsStart, Math.max(0, pairsEnd - pairsStart)) };
+}
+
+/** v2 (id 0x7109871a) and v3 (0xf05368c0) signer records: the certificate
+ *  list lives in the signed-data section, preceded by minSdk/maxSdk in v3. */
+function certificatesInSchemeBlock(value, hasSdkRange) {
+  const certificates = [];
+  if (value.length < 8) return certificates;
+  const signersEnd = Math.min(value.length, 8 + Number(value.readBigUInt64LE(0)));
+  let offset = 8;
+  while (offset + 8 <= signersEnd) {
+    const signedDataStart = offset + 8;
+    const signedDataEnd = signedDataStart + Number(value.readBigUInt64LE(offset));
+    if (signedDataEnd > signersEnd || signedDataEnd < signedDataStart) break;
+
+    let cursor = signedDataStart + (hasSdkRange ? 16 : 0);
+    if (cursor + 8 > signedDataEnd) break;
+    cursor += 8 + Number(value.readBigUInt64LE(cursor)); // digests
+    if (cursor + 8 > signedDataEnd) break;
+    const certificatesLength = Number(value.readBigUInt64LE(cursor));
+    cursor += 8;
+    const certificatesEnd = cursor + certificatesLength;
+    if (certificatesEnd > signedDataEnd) break;
+    while (cursor + 8 <= certificatesEnd) {
+      const certificateLength = Number(value.readBigUInt64LE(cursor));
+      const certificateStart = cursor + 8;
+      const certificateEnd = certificateStart + certificateLength;
+      if (certificateEnd > certificatesEnd) break;
+      certificates.push(value.subarray(certificateStart, certificateEnd));
+      cursor = certificateEnd;
+    }
+
+    /* Next signer: signatures, then the public key. */
+    let next = signedDataEnd;
+    if (next + 8 > signersEnd) break;
+    next += 8 + Number(value.readBigUInt64LE(next));
+    if (next + 8 > signersEnd) break;
+    next += 8 + Number(value.readBigUInt64LE(next));
+    offset = next;
+  }
+  return certificates;
+}
+
+/** Every signing certificate in the APK, with where it was found. */
+function signingCertificates(fd, entries, size) {
+  const found = new Map(); // sha1 -> { sha1, sources:Set }
+  const add = (derBytes, source) => {
+    if (!derBytes?.length) return;
+    const sha1 = createHash("sha1").update(derBytes).digest("hex");
+    const entry = found.get(sha1) ?? { sha1, sources: new Set() };
+    entry.sources.add(source);
+    found.set(sha1, entry);
+  };
+
+  for (const entry of entries) {
+    if (!/^META-INF\/[^/]+\.(RSA|DSA|EC)$/i.test(entry.name)) continue;
+    try {
+      for (const certificate of findCertificatesInDer(extract(fd, entry))) {
+        add(certificate, "v1 (JAR)");
+      }
+    } catch {
+      /* An unreadable v1 block is not a failure — v2 may still answer. */
+    }
+  }
+
+  const block = readSigningBlock(fd, size);
+  if (block) {
+    for (let offset = 0; offset + 12 <= block.pairs.length; ) {
+      const pairLength = Number(block.pairs.readBigUInt64LE(offset));
+      if (pairLength < 4 || offset + 8 + pairLength > block.pairs.length) break;
+      const id = block.pairs.readUInt32LE(offset + 8);
+      const value = block.pairs.subarray(offset + 12, offset + 8 + pairLength);
+      if (id === 0x7109871a) {
+        for (const certificate of certificatesInSchemeBlock(value, false)) add(certificate, "v2");
+      } else if (id === 0xf05368c0) {
+        for (const certificate of certificatesInSchemeBlock(value, true)) add(certificate, "v3");
+      }
+      offset += 8 + pairLength;
+    }
+  }
+
+  return [...found.values()];
+}
+
 /* ------------------------------------------------- binary AndroidManifest --- */
 
 /** Minimal AXML reader: enough to pull minSdkVersion / targetSdkVersion out. */
@@ -205,7 +408,19 @@ function readSdkLevels(manifest) {
 
 /* ------------------------------------------------------------------ main --- */
 
-const target = process.argv[2] || "android/app/build/outputs/apk/release/app-release.apk";
+const argv = process.argv.slice(2);
+const googleFlag = argv.find((argument) => argument.startsWith("--google-services="));
+const googleFlagIndex = argv.indexOf("--google-services");
+let googleServicesFile = null;
+if (googleFlag) googleServicesFile = googleFlag.slice("--google-services=".length);
+if (googleFlagIndex >= 0 && argv[googleFlagIndex + 1]) googleServicesFile = argv[googleFlagIndex + 1];
+const skipGoogleCheck = argv.includes("--no-google-signin");
+const positional = argv.filter(
+  (argument, index) =>
+    !argument.startsWith("--") && !(googleFlagIndex >= 0 && index === googleFlagIndex + 1)
+);
+
+const target = positional[0] || "android/app/build/outputs/apk/release/app-release.apk";
 const apkPath = path.resolve(process.cwd(), target);
 
 const fd = (() => {
@@ -315,6 +530,81 @@ if (hasV1 || signingBlock) {
   notes.push(`Signed: ${[hasV1 ? "v1 (JAR)" : null, signingBlock ? "v2/v3 (APK Signing Block)" : null].filter(Boolean).join(" + ")}`);
 } else {
   warn("No APK signature block found — `adb install` will refuse this file.");
+}
+
+/* 3c. Google Sign-In: is this APK's certificate registered for the app?
+ *
+ * The account picker identifies the caller by package name + signing
+ * certificate SHA-1. `google-services.json` carries the fingerprints that were
+ * registered when the Android OAuth client was created, so a comparison here
+ * answers the DEVELOPER_ERROR question before the APK reaches a phone. */
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const googleServicesPath = skipGoogleCheck
+  ? null
+  : googleServicesFile === null
+    ? path.join(PROJECT_ROOT, "google-services.json")
+    : path.resolve(process.cwd(), googleServicesFile);
+
+const signingCerts = signingCertificates(fd, entries, size);
+for (const certificate of signingCerts) {
+  notes.push(
+    `Signing certificate SHA-1: ${certificate.sha1} (${[...certificate.sources].sort().join(", ")})`
+  );
+}
+
+if (googleServicesPath) {
+  try {
+    if (!existsSync(googleServicesPath)) {
+      notes.push(
+        `Google Sign-In: no ${path.basename(googleServicesPath)} to compare against — fingerprint check skipped.`
+      );
+    } else {
+      const googleConfig = JSON.parse(readFileSync(googleServicesPath, "utf8"));
+      const androidOAuthClients = (googleConfig?.client ?? []).flatMap((entry) =>
+        (entry?.oauth_client ?? []).filter((client) => client?.client_type === 1)
+      );
+      const registered = new Map();
+      for (const client of androidOAuthClients) {
+        const hash = String(client?.android_info?.certificate_hash ?? "").toLowerCase();
+        if (/^[0-9a-f]{40}$/.test(hash)) {
+          registered.set(hash, client?.android_info?.package_name ?? "<unknown package>");
+        }
+      }
+
+      if (!registered.size) {
+        warn(
+          "Google Sign-In: google-services.json registers no Android OAuth client fingerprint — every native " +
+            "Google sign-in fails with DEVELOPER_ERROR (10). Add the signing SHA-1s in Firebase/Google Cloud and " +
+            "re-download the file."
+        );
+      } else if (!signingCerts.length) {
+        warn(
+          "Google Sign-In: could not read this APK's signing certificate, so its SHA-1 cannot be compared with " +
+            `google-services.json (registered: ${[...registered.keys()].join(", ")}).`
+        );
+      } else if (signingCerts.some((certificate) => registered.has(certificate.sha1))) {
+        const match = signingCerts.find((certificate) => registered.has(certificate.sha1));
+        notes.push(
+          `Google Sign-In: SHA-1 ${match.sha1} is registered for ${registered.get(match.sha1)} — the account picker can accept this build.`
+        );
+      } else {
+        const packages = [...new Set(registered.values())].join(", ");
+        warn(
+          `Google Sign-In: this APK is signed with SHA-1 ${signingCerts.map((certificate) => certificate.sha1).join(", ")}, ` +
+            `which google-services.json does not register for ${packages} (registered: ${[...registered.keys()].join(", ")}). ` +
+            "Installed, the Google account picker fails with DEVELOPER_ERROR (10). Register that SHA-1 for the package " +
+            "in Google Cloud → APIs & Services → Credentials → OAuth client ID → Android (or Firebase → Project " +
+            "settings → Your apps → Android app → Add fingerprint), re-download google-services.json, and rebuild. " +
+            "`npm run apk` signs with Expo's template debug keystore; EAS and Play use different keys, so each needs " +
+            "its own registered fingerprint."
+        );
+      }
+    }
+  } catch (error) {
+    warn(
+      `Google Sign-In: could not read ${path.basename(googleServicesPath)} (${error instanceof Error ? error.message : error}) — fingerprint check skipped.`
+    );
+  }
 }
 
 /* 3b. 16 KB page alignment of the native libraries.

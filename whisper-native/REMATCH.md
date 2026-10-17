@@ -81,7 +81,7 @@ No Supabase **database** migration is needed — **no new tables, policies, or f
 - Keep the **Google provider** enabled in **Supabase → Auth → Providers → Google** and reuse the site's existing Web client ID/secret.
 - Register Android OAuth clients for package `com.whisper.app` and every signing SHA-1 (debug, EAS/release, and Play App Signing). Add fingerprints in Firebase and re-download `google-services.json` to `whisper-native/google-services.json`.
 - In Supabase, add the Web client ID first and every Android client ID to **Authorized Client IDs**. Leave **Skip nonce check** off for Android unless an observed token proves it is required; see [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md). No `whisper://auth-callback` URL is used by native Google sign-in.
-- Android builds are blocked by `npm run check:env` until the matching Android OAuth client and SHA-1 are in the Firebase file. See [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md) for exact console steps and verification.
+- `npm run check:env` now verifies the Android OAuth client, the package, the SHA-1 format, and that the Web client is a `client_type: 3` entry. The Firebase file has one registered SHA-1 (`E2:E2:…`); **each signing key you build with must be registered too** — a local prebuild signs with Expo's template debug key (`5E:8F:…`). `npm run verify:apk -- <apk>` reports the APK's certificate SHA-1 and whether it is registered. See [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md) for exact console steps and verification.
 
 ### 3. Build a real dev build — **Expo Go will NOT work**
 Voice calls (WebRTC), push notifications, and the native Google picker all need native modules:

@@ -384,10 +384,28 @@ or native `auth-callback` route. Expo Go cannot load this native module; use a
 Whisper development or release build.
 
 The Android OAuth client is a required build input. The committed
-`google-services.json` currently has an empty `oauth_client` list, so
-`npm run check:env` correctly blocks APK/release builds until the Google client
-and certificate fingerprints are configured. Do not bypass that check or add a
-browser fallback.
+`google-services.json` now contains it — package `com.whisper.app`, one
+registered SHA-1 (`E2:E2:86:5B:…`), and the supplied Web client as
+`client_type: 3` — so `npm run check:env` passes its Google preflight and
+rejects a missing client, a wrong package, a non-SHA-1 hash, or a `webClientId`
+that the file registers as an Android client instead of a Web client. Do not
+bypass that check or add a browser fallback.
+
+**The certificate is the part that still varies per build.** Google identifies a
+native install by package + signing SHA-1, and this project uses different keys
+depending on how it is built:
+
+| Build | Key | SHA-1 |
+| --- | --- | --- |
+| `expo run:android` / `npm run apk` (local) | `android/app/debug.keystore` (Expo template) | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` for SDK 57 |
+| EAS Build | the project's upload keystore (`eas credentials`) | check the credential |
+| Google Play installs | Play App Signing certificate | Play Console → App integrity |
+
+Only fingerprints registered in Firebase/Google Cloud are accepted by the
+picker; any other build fails with `DEVELOPER_ERROR` (10) at the account
+chooser. `npm run verify:apk -- <apk>` prints the APK's certificate SHA-1 and
+says whether `google-services.json` registers it — run it on the exact APK you
+install, including an EAS download.
 
 ### Required setup
 

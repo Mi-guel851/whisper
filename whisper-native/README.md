@@ -82,9 +82,11 @@ what to do when a phone says the app has stopped.
 - **`RNGoogleSignin` could not be found:** the device is running Expo Go or a
   development binary built before the Google Sign-In package was added. Run the
   clean prebuild and `expo run:android` commands above, then launch the new
-  Whisper app. Missing OAuth client/SHA-1 is a separate Google Cloud/Firebase
-  setup issue; `npm run check:env` blocks Android builds until it is fixed. See
-  [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md) and `BUILD-ANDROID.md` §6c.
+  Whisper app. A missing or unregistered signing SHA-1 is a separate Google
+  Cloud/Firebase issue: `npm run check:env` validates the client configuration,
+  and `npm run verify:apk -- <apk>` reports whether that APK's certificate is
+  registered. See [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md)
+  and `BUILD-ANDROID.md` §6c.
 - **Metro cannot resolve `@/lib/emoji`:** the chat imports the local
   `lib/emoji/index.ts`. Confirm that file exists in this checkout, then restart
   from `whisper-native` with `npx expo start --dev-client --clear` to rebuild
@@ -148,9 +150,13 @@ without at least the first two values.
 | `EXPO_PUBLIC_ADMIN_EMAILS` | the admin console (optional) | defaults to the web app's `lib/admin/emails.ts` |
 
 The Android Firebase file is also used by native Google Sign-In. FCM is already
-configured, but the current `whisper-native/google-services.json` has no Android
-OAuth client yet. Register the app's signing SHA-1 fingerprints, re-download the
-file, and pass `npm run check:env` before building; see
+configured, and `whisper-native/google-services.json` now carries the Android
+OAuth client for `com.whisper.app` plus the Web client as a `client_type: 3`
+entry. Google still binds the picker to the APK's signing certificate: the one
+registered fingerprint is `E2:E2:86:5B:…`, while a fresh local prebuild signs
+with Expo's template debug key (`5E:8F:16:06:…`). Run
+`npm run verify:apk -- <apk>` — it prints the APK's SHA-1 and whether
+`google-services.json` registers it — and register every key you build with; see
 [`docs/GOOGLE-SIGNIN-SETUP.md`](docs/GOOGLE-SIGNIN-SETUP.md).
 
 `EXPO_PUBLIC_*` values are inlined at build time, so **changing `.env` requires
