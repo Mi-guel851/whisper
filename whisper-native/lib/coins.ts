@@ -27,8 +27,18 @@ export const SEND_IMAGE_COST = 10;
  * same reason.
  */
 export const SEND_VOICE_COST = 20;
-export const FEED_POST_COST = 5;
+/** Text is free on the Public Feed; photos are the priced act — 20 coins once
+ *  per post, at any number of photos. Mirrors lib/coins.ts (web) and the server
+ *  that both clients post through (`/api/coins/feed-post` derives the debit from
+ *  the same three numbers), so this label and that charge cannot disagree. */
+export const FEED_POST_COST = 0;
+export const FEED_PHOTO_POST_COST = 20;
 export const FEED_REPLY_COST = 0;
+
+/** The composer's price, derived the same way the server derives the debit. */
+export function feedPostCost(imageCount: number, isReply = false): number {
+  return imageCount > 0 ? FEED_PHOTO_POST_COST : isReply ? FEED_REPLY_COST : FEED_POST_COST;
+}
 
 /** 100 coins = ₦1,000 in the NGN region, or $1 elsewhere. */
 export const NGN_PER_100_COINS = 1000;

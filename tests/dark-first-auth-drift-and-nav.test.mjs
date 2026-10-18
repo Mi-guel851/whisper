@@ -23,36 +23,48 @@ test("no welcome-back toast survives anywhere", () => {
   assert.match(webLogin, /Set a new password to continue\./);
 });
 
-/* ── 2. Dark by default, logged-out always dark ───────────────────────── */
+/* ── 2. Dark by default; a chosen theme belongs to the device ─────────── */
 
 test("the base CSS and metadata paint dark before anything else", () => {
   const css = read("../app/globals.css");
   const layout = read("../app/layout.tsx");
   assert.match(css, /:root,\n\[data-surface="dark"\] \{\n  color-scheme: dark;\n\n  --theme-bg:             #000000;/);
   assert.match(layout, /themeColor: "#000000"/);
-  /* The pre-paint script: a stored light belongs to an account, so it only
-     paints when the browser actually holds a session token. */
-  assert.match(layout, /indexOf\("sb-"\) === 0 && k\.indexOf\("-auth-token"\) !== -1/);
-  assert.match(layout, /var pref = signedIn && \(stored === "light"/);
+  /* The pre-paint script paints the stored preference whatever the session
+     state is — and it no longer scans every localStorage entry looking for a
+     token to decide, which is both the gate and the cost. */
+  assert.match(layout, /var pref = stored === "light" \|\| stored === "dark" \|\| stored === "system" \? stored : "dark";/);
+  assert.doesNotMatch(layout, /indexOf\("-auth-token"\)/);
+  assert.doesNotMatch(layout, /var signedIn = false;/);
 });
 
-test("the provider signs out into dark and adopts the account theme on sign-in", () => {
+test("the provider keeps the device theme and replicates it to the account", () => {
   const provider = read("../components/ThemeProvider.tsx");
   assert.match(provider, /useState<ThemeId>\("dark"\)/);
-  assert.match(provider, /Signed out: always dark/);
-  assert.match(provider, /selected = "dark";/);
+  assert.match(provider, /let selected: ThemeId = deviceTheme \?\? "dark";/);
+  /* The two rules that made a chosen theme die on reload or sign-out. */
+  assert.doesNotMatch(provider, /Signed out: always dark/);
+  assert.doesNotMatch(provider, /selected = "dark";/);
   assert.match(provider, /onAuthStateChange/);
   assert.match(provider, /event === "SIGNED_IN"/);
   assert.match(provider, /event === "SIGNED_OUT"/);
-  /* Account sync stays: the whole point of storing it server-side. */
+  /* Signing out re-applies the device pick; it does not reset it. */
+  assert.match(provider, /if \(event === "SIGNED_OUT"\) \{[\s\S]{0,900}readStoredThemeOrNull\(\)/);
+  /* Account sync stays — as a replica. The device writes across a disagreeing
+     row rather than being overwritten by it, because `theme_preference` is
+     `not null default 'dark'` (202608050001) for every row never updated. */
   assert.match(provider, /theme_preference: id/);
+  assert.match(provider, /theme_preference: deviceTheme/);
+  assert.match(provider, /const chosen = deviceTheme \?\? accountTheme;/);
 });
 
-test("the appearance picker is a signed-in surface", () => {
+test("the appearance picker is a device surface, open while signed out", () => {
   const appearance = read("../app/appearance/page.tsx");
   assert.match(appearance, /const \[signedIn, setSignedIn\] = useState<boolean \| null>\(null\);/);
-  assert.match(appearance, /Whisper stays dark while you&apos;re signed out\./);
-  assert.match(appearance, /space-y-3 \$\{signedIn === false \? "hidden" : ""\}/);
+  assert.match(appearance, /Your theme lives on this device, so it stays put signed out\./);
+  /* The gate that hid the picker from a signed-out visitor is gone. */
+  assert.doesNotMatch(appearance, /signedIn === false \? "hidden"/);
+  assert.match(appearance, /<div className="space-y-3">/);
 });
 
 /* ── 3. The word wall: present, GPU-only, reduced-motion aware, at parity ── */

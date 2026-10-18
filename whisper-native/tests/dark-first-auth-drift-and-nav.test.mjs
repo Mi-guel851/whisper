@@ -15,18 +15,29 @@ test("the welcome-back toast is gone and login still haptics on success", () => 
   assert.match(login, /vibrate\("success"\)/);
 });
 
-test("the theme provider is dark-first and never signs the UI into light", () => {
+test("the theme is the device's own — dark-first, and it survives a sign-out", () => {
   const provider = read("../lib/ThemeProvider.tsx");
+  /* "Dark-first" means the FRESH-LAUNCH default. It was never supposed to mean
+     the app argues with the person using it, and for a while it did: a stored
+     preference was overwritten by the account, and signed-out meant dark. */
   assert.match(provider, /useState<ThemePreference>\("dark"\)/);
-  assert.match(provider, /if \(!signedIn\) selected = "dark";/);
-  assert.match(provider, /if \(event === "SIGNED_OUT"\) \{\n        \/\/ Back to the default surface: dark\./);
-  /* The light-first mechanism is deleted, not shadowed: the legacy flag is
-     removed and the old forcing branches must not come back. */
+  assert.match(provider, /const selected: ThemePreference = storedPreference \?\? "dark";/);
+  /* The two forcing rules, pinned as GONE. */
+  assert.doesNotMatch(provider, /if \(!signedIn\) selected = "dark";/);
+  assert.doesNotMatch(provider, /Back to the default surface: dark/);
+  /* A sign-out re-reads the device value instead of painting dark. */
+  assert.match(provider, /if \(event === "SIGNED_OUT"\) \{[\s\S]{0,900}AsyncStorage\.getItem\(STORAGE_KEY\)/);
+  /* The account is a REPLICA: pulled from only when this device has never
+     chosen, pushed to when it has. `adoptAccountTheme` was the pull-only shape
+     that lost the user's pick to the column default, and it must not return. */
+  assert.doesNotMatch(provider, /adoptAccountTheme/);
+  assert.match(provider, /reconcileAccountTheme\(userId, storedPreference\)/);
+  assert.match(provider, /if \(accountTheme === devicePreference\) return;/);
+  assert.match(provider, /theme_preference: devicePreference/);
+  /* The light-first mechanism stays deleted, not shadowed. */
   assert.match(provider, /removeItem\(LEGACY_EXPLICIT_KEY\)/);
   assert.doesNotMatch(provider, /Force light/);
   assert.doesNotMatch(provider, /update\(\{ theme_preference: "light" \}\)/);
-  /* A saved preference is honoured without any "explicit" gate. */
-  assert.match(provider, /if \(isPreference\(stored\)\) selected = stored;/);
 });
 
 test("the splash will not reveal before the theme read settles (or fails open)", () => {

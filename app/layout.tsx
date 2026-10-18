@@ -80,20 +80,16 @@ export default function RootLayout({
         <Script id="theme-init" strategy="beforeInteractive">{`
           try {
             var stored = localStorage.getItem("whisper-theme");
-            /* Logged-out is ALWAYS dark (§2): a stored "light" belongs to an
-               account, so it waits for the session rather than painting the
-               auth screens. The Supabase web client persists its session
-               under an sb-*-auth-token key - checking that key here is the
-               only session signal available before first paint. */
-            var signedIn = false;
-            for (var i = 0; i < localStorage.length; i++) {
-              var k = localStorage.key(i);
-              if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") !== -1 && localStorage.getItem(k)) {
-                signedIn = true;
-                break;
-              }
-            }
-            var pref = signedIn && (stored === "light" || stored === "dark" || stored === "system") ? stored : "dark";
+            /* The stored value belongs to the DEVICE, so it paints whether or not
+               somebody is signed in. This is as far back as the reported bug went:
+               the rule used to be "logged-out is ALWAYS dark", gated on finding an
+               sb-*-auth-token key by scanning every localStorage entry on the way
+               to the first paint — which both cost the scan and threw a chosen
+               theme away on the sign-in screen, before React had even loaded. The
+               scan is gone: a preference that survives sign-out cannot also
+               depend on a session, and dark remains only what a device that was
+               never asked shows. */
+            var pref = stored === "light" || stored === "dark" || stored === "system" ? stored : "dark";
             var resolved = pref === "system"
               ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
               : pref;

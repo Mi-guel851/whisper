@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import { Screen } from "@/components/Screen";
-import { FEED_POST_COST, FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
+import { feedPostCost, fetchWallet } from "@/lib/coins";
 import { AI_WRITE_SUGGESTIONS } from "@/lib/aiWriteSuggestions";
 import { FEED_TOPICS, createFeedPost, sanitizePost } from "@/lib/feed";
 import {
@@ -89,7 +89,8 @@ const VERIFIED_BODY_LIMIT = 600;
  * `POST /api/coins/feed-post`, never a direct insert. The route is where the
  * ban gate, the 6-per-minute rate limit, the attachment validation and the
  * debit/refund live; a client that inserted into `public_feed_posts` directly
- * would bypass every one of them. A root post costs 5 coins, a reply is free,
+ * would bypass every one of them. Text is free, a post that carries a picture
+ * costs 20 coins, a reply is free,
  * and the response carries the row the feed should show.
  */
 export default function CreateWhisper() {
@@ -238,7 +239,13 @@ export default function CreateWhisper() {
   const maxChars = verified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT;
   const remaining = Math.max(0, maxChars - body.length);
 
-  const cost = isReply ? FEED_REPLY_COST : FEED_POST_COST;
+  /* What THIS draft costs: text is free, so the price appears the moment a photo
+     is in the tray and disappears when it is removed. Derived from the same
+     helper the server uses for the debit (lib/coins.ts), so the label on the
+     button, the affordability gate below and the charge in the ledger are one
+     rule in three places rather than three chances to drift. */
+  const attachedPhotoCount = (image ? 1 : 0) + additionalImages.length;
+  const cost = feedPostCost(attachedPhotoCount, isReply);
   const affordable = balance === null || balance >= cost;
   const filledPoll = (pollOptions ?? []).map((option) => option.trim()).filter(Boolean);
   const pollReady = !pollOptions || filledPoll.length >= 2;
@@ -411,7 +418,12 @@ export default function CreateWhisper() {
   const submit = async () => {
     if (!userId || submitting || !canPost) return;
     if (!affordable) {
-      showToast(`You need ${cost} coins to post.`, { variant: "warning" });
+      showToast(
+        attachedPhotoCount > 0
+          ? `Photos cost ${cost} coins a post. Remove them to post the text free, or top up in the Coin Store.`
+          : `You need ${cost} coins to post.`,
+        { variant: "warning" }
+      );
       return;
     }
 

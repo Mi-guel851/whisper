@@ -13,7 +13,30 @@ import GlassPanel from "@/components/GlassPanel";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
 import { useToast } from "@/components/ToastProvider";
 import { HAPTIC, vibrate } from "@/lib/haptics";
-import { Heart, Download, Trash2, Lightbulb, LockKeyhole, Loader2, ChevronDown, Check, X, Ghost, Image as ImageIcon } from "lucide-react";
+import { Heart, Download, Trash2, Lightbulb, LockKeyhole, Loader2, ChevronDown, Check, X, Ghost, Bell, Image as ImageIcon } from "lucide-react";
+import SegmentedTabs from "@/components/SegmentedTabs";
+
+/* ── Whispers | Alerts ───────────────────────────────────────────────────
+   The same two halves the native app gives this screen (whisper-native
+   app/(tabs)/notifications.tsx `ACTIVITY_TABS`), with the same keys, so a
+   person who uses both surfaces finds the same pair of tabs in the same order
+   and switching is a muscle memory rather than a relearn. */
+type ActivityTab = "whispers" | "alerts";
+
+/** Remembered per device, not per account: the last half you wanted is the half
+ *  you want next, whoever you are signed in as. */
+const ACTIVITY_TAB_KEY = "whisper:activity-tab";
+
+function readStoredActivityTab(): ActivityTab | null {
+  try {
+    const value = window.localStorage.getItem(ACTIVITY_TAB_KEY);
+    return value === "whispers" || value === "alerts" ? value : null;
+  } catch {
+    /* Private mode, a full quota, a blocked storage API — none of them are a
+       reason to show the wrong list, so the default stands. */
+    return null;
+  }
+}
 
 type Notification = {
   id: string;
@@ -54,6 +77,25 @@ const LONG_PRESS_MS = 420;
 export default function NotificationsPage() {
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  /* Initialized to the whisper half on purpose and corrected in the effect
+     below: reading storage during the first render would disagree with the
+     server HTML and Next would log a hydration mismatch to "fix" a preference
+     nobody can see for one frame. */
+  const [tab, setTab] = useState<ActivityTab>("whispers");
+  const [alertsUnread, setAlertsUnread] = useState(0);
+
+  /* Corrected after the first paint, not during it: see the note on `tab`. A
+     `?tab=` on the URL wins over storage, so a shared or reopened link lands where
+     the person left it. */
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("tab");
+    if (fromUrl === "whispers" || fromUrl === "alerts") {
+      setTab(fromUrl);
+      return;
+    }
+    const stored = readStoredActivityTab();
+    if (stored) setTab(stored);
+  }, []);
   const [loading, setLoading] = useState(true);
   /* A failed fetch must never read as "no whispers": the empty state is only
      true when the query succeeds and returns zero rows. */
@@ -464,6 +506,33 @@ export default function NotificationsPage() {
     showToast(items.length > 1 ? `${items.length} whispers deleted.` : "Whisper deleted.", { variant: "subtle" });
   }
 
+  /* Switching halves is a preference, not a route: `history.replaceState`
+     rather than the Next router, so no Suspense boundary is needed for a search
+     param and no re-render of the tree behind a tab tap. Both lists stay MOUNTED
+     (each half is `hidden`, not unmounted) — their realtime subscriptions and the
+     badge counts depend on it, and remounting on every switch is how a tab becomes
+     the laggy one. */
+  function selectTab(next: ActivityTab) {
+    if (next === tab) return;
+    vibrate(HAPTIC.tap);
+    setTab(next);
+    /* Selection belongs to the whisper list; carrying it across the switch would
+       leave a delete toolbar on screen for rows the person cannot see. */
+    if (next !== "whispers" && selectionMode) exitSelection();
+    try {
+      window.localStorage.setItem(ACTIVITY_TAB_KEY, next);
+    } catch {
+      /* A device that will not store the preference still switches. */
+    }
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      /* No history access is not a reason to refuse a tab switch. */
+    }
+  }
+
   return (
     <main className="min-h-screen theme-bg-gradient pb-28" style={{ color: "var(--theme-text)" }}>
       {/* A readable centred column instead of rows stretched wall-to-wall:
@@ -535,20 +604,53 @@ export default function NotificationsPage() {
               </span>
               <div className="min-w-0">
                 <h1 className="page-title mb-0.5">Activity</h1>
-                {notifications.length > 0 && (
+                {notifications.length > 0 && tab === "whispers" ? (
                   <p className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
                     Press and hold a whisper to select several, then delete them together.
                   </p>
-                )}
+                ) : null}
               </div>
             </div>
           </>
         )}
 
+        {/* The switch itself, under the heading and outside both lists: the
+            unread counts are its labels, so it has to stay visible while either
+            half scrolls. Same two keys and the same order as the native app. */}
+        {!selectionMode ? (
+          <div className="mt-5">
+            <SegmentedTabs
+              label="Activity sections"
+              value={tab}
+              onChange={(next) => selectTab(next as ActivityTab)}
+              tabs={[
+                {
+                  value: "whispers",
+                  label: "Whispers",
+                  icon: <Ghost size={14} aria-hidden />,
+                  badge: notifications.filter((item) => !item.is_read).length,
+                },
+                {
+                  value: "alerts",
+                  label: "Alerts",
+                  icon: <Bell size={14} aria-hidden />,
+                  badge: alertsUnread,
+                },
+              ]}
+            />
+          </div>
+        ) : null}
+
         {/* Everything the server told you — replies, transfers, calls, friend
             events — persistent and deep-linked. The whispers below are the
-            anonymous inbox; this is the rest of the story. */}
-        <NotificationActivityList />
+            anonymous inbox; this is the rest of the story. Hidden rather than
+            unmounted, so its realtime channel and its unread count survive a
+            trip to the other half. */}
+        <div hidden={tab !== "alerts"} aria-hidden={tab !== "alerts"}>
+          <NotificationActivityList embedded onUnreadChange={setAlertsUnread} />
+        </div>
+
+        <div hidden={tab !== "whispers"} aria-hidden={tab !== "whispers"}>
 
         {loading ? (
           /* Skeleton rows in the shape of the real list — a bare "Loading..."
@@ -787,6 +889,7 @@ export default function NotificationsPage() {
             })}
           </div>
         )}
+        </div>
       </div>
 
       {viewing && (

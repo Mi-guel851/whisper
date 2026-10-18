@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -9,6 +9,7 @@ import { GlassCard } from "@/components/GlassCard";
 import { EmptyState, ErrorState, Screen, SkeletonRow } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { supabase } from "@/lib/supabase";
+import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";
@@ -73,6 +74,12 @@ function relativeTime(value: string) {
   return `${Math.floor(hours / 24)}d`;
 }
 
+/* Realtime is the update path; this only reconciles a dropped socket, and it must
+   not wake the database every few seconds for ambient numbers. Same budget as the
+   web dashboard (components/StatsRow.tsx), which is the point: the two surfaces
+   are meant to be the same measurement on the same clock. */
+const RECONCILE_MS = 120_000;
+
 function formatUpdated(value: Date | null) {
   if (!value) return "Updated just now";
   return `Updated ${value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
@@ -87,6 +94,27 @@ export default function AnalyticsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+
+  /**
+   * Absolute `view_count` per one of this author's posts — seeded by the read
+   * below, then kept current by the realtime subscription. "Post Views" is the
+   * SUM of this map, so it is computed from exactly the column the public feed
+   * shows its readers: the two surfaces cannot disagree, and a view counted there
+   * is a view counted here. (Twitter/X's own analytics work the same way —
+   * impressions are a per-post counter maintained by the server, and the
+   * dashboard is a sum over posts, never a recount of events.)
+   */
+  const postViewsById = useRef<Map<string, number>>(new Map());
+
+  /* A slow response must not land on an unmounted screen — and, with the
+     reconciliation poll below, it must not land after a newer one either. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -109,20 +137,46 @@ export default function AnalyticsScreen() {
         supabase.from("messages").select("id,message,image_url,created_at,is_read").eq("recipient_id", userId).order("created_at", { ascending: false }).limit(3),
       ]);
 
-      if (totalMessages.error || weekMessages.error || totalViews.error || todayViews.error || posts.error || messages.error) {
+      /* ONE FIGURE, ONE QUERY. This used to be `if (any.error) throw`, and that
+         single line is most of "the analytics don't count like the web app": one
+         momentarily-denied table (a rate limit, an RLS read still settling on a
+         just-posted row) blanked the whole screen into an error state, so numbers
+         that HAD been counted went on screen as nothing at all. A missing table or
+         column resolves with `data: null` and an error rather than throwing, so
+         every figure is only overwritten when its own query answered; the previous
+         value stands in until the next pass. */
+      if (!alive.current) return;
+
+      /* Tolerant is not the same as silent. If NOTHING answered — a signed-out
+         token, a network down, a revocation that took the whole schema with it —
+         that is not a zero to paint, it is a screen that failed, and the retry
+         button is the only honest thing to show. */
+      if ([totalMessages, weekMessages, totalViews, todayViews, posts, messages].every((result) => result.error)) {
         throw new Error("Analytics could not be loaded. Try again.");
       }
 
-      const postRows = (posts.data ?? []) as { view_count: number | null; expires_at: string }[];
-      setStats({
-        totalMessages: totalMessages.count ?? 0,
-        messagesThisWeek: weekMessages.count ?? 0,
-        totalViews: totalViews.count ?? 0,
-        viewsToday: todayViews.count ?? 0,
-        postViews: postRows.reduce((sum, row) => sum + numberValue(row.view_count), 0),
-        livePosts: postRows.filter((row) => new Date(row.expires_at).getTime() > Date.now()).length,
-      });
-      setRecent((messages.data ?? []) as RecentMessage[]);
+      const postRows = (posts.data ?? []) as { id: string; view_count: number | null; expires_at: string }[];
+      const byId = postViewsById.current;
+      if (!posts.error) {
+        byId.clear();
+        for (const row of postRows) byId.set(row.id, numberValue(row.view_count));
+      }
+      const feedTotal = posts.error ? null : [...byId.values()].reduce((sum, value) => sum + value, 0);
+      const now = Date.now();
+
+      setStats((current) => ({
+        totalMessages: totalMessages.error ? current.totalMessages : totalMessages.count ?? 0,
+        messagesThisWeek: weekMessages.error ? current.messagesThisWeek : weekMessages.count ?? 0,
+        totalViews: totalViews.error ? current.totalViews : totalViews.count ?? 0,
+        viewsToday: todayViews.error ? current.viewsToday : todayViews.count ?? 0,
+        postViews: feedTotal ?? current.postViews,
+        /* Lifetime impressions, live posts. A post is only in the feed for 24h, so
+           "how many are earning views right now" is the delta that means something
+           next to a lifetime total — the web tile uses the same pair, and a
+           "+N today" beside a lifetime sum would be two clocks in one number. */
+        livePosts: posts.error ? current.livePosts : postRows.filter((row) => new Date(row.expires_at).getTime() > now).length,
+      }));
+      if (!messages.error) setRecent((messages.data ?? []) as RecentMessage[]);
 
       const nextDays = emptyDays();
       const byDate = new Map(nextDays.map((day) => [day.date, day]));
@@ -137,11 +191,9 @@ export default function AnalyticsScreen() {
           day.postLikes = numberValue(row.post_likes);
         }
       } else {
-        const missingRpc =
-          engagementError.code === "42883" ||
-          engagementError.code === "PGRST202" ||
-          /could not find the function|does not exist/i.test(engagementError.message ?? "");
-        if (!missingRpc) throw new Error("Analytics could not be loaded. Try again.");
+        /* Any RPC failure — missing or broken — takes the fallback path rather
+           than the error screen: the two client-readable series are still the
+           truth about this week, and the tiles above carry the rest. */
 
         // Same pre-migration fallback as the web ActivityChart: show the two
         // client-readable series, never fabricate post-view or post-like data.
@@ -151,17 +203,17 @@ export default function AnalyticsScreen() {
             supabase.from("messages").select("created_at").eq("recipient_id", userId).gte("created_at", since),
             supabase.from("profile_views").select("created_at").eq("profile_id", userId).gte("created_at", since),
           ]);
-          if (whispers.error || profileViews.error) throw new Error("Analytics could not be loaded. Try again.");
           for (const row of whispers.data ?? []) {
             const day = byDate.get(String(row.created_at).slice(0, 10));
             if (day) day.whispers += 1;
           }
-          for (const row of profileViews.data ?? []) {
+          for (const row of (whispers.error || profileViews.error) ? [] : (profileViews.data ?? [])) {
             const day = byDate.get(String(row.created_at).slice(0, 10));
             if (day) day.profileViews += 1;
           }
         }
       }
+      if (!alive.current) return;
       setDays(nextDays);
       setUpdatedAt(new Date());
     } catch (cause) {
@@ -174,6 +226,92 @@ export default function AnalyticsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /* REALTIME POST VIEWS — the web dashboard's `stats-views-${uid}` channel, in
+     the native idiom. The public-feed table is already in the realtime
+     publication (the feed itself streams it), and `view_count` on the row is the
+     absolute number the trigger maintains (202608030001_public_feed_metrics.sql),
+     so a view counted anywhere in the app ticks this tile up within the second it
+     happens. That is what "counting the way Twitter/X counts" actually means: the
+     number under a post and the number on the analytics page are one counter, read
+     twice — not a recount that has to catch up. */
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(subscriptionTopic(`analytics-views-${userId}`))
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "public_feed_posts", filter: `author_id=eq.${userId}` },
+        (payload) => {
+          const row = payload.new as { id?: string; view_count?: number | null };
+          if (!row.id || typeof row.view_count !== "number") return;
+          const previous = postViewsById.current.get(row.id);
+          /* The server is authoritative, and only ahead: a replayed or resent
+             event must never walk a published count backwards. */
+          if (previous === undefined || row.view_count > previous) {
+            postViewsById.current.set(row.id, row.view_count);
+            let total = 0;
+            for (const value of postViewsById.current.values()) total += value;
+            if (alive.current) setStats((current) => ({ ...current, postViews: total }));
+          }
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
+  /* A whisper that arrives while this screen is open moves the tile immediately.
+     Waiting for the reconciliation pass would make a received message read as
+     "not counted yet", which is the other half of the complaint. */
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(subscriptionTopic(`analytics-whispers-${userId}`))
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
+        () => {
+          void load();
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, load]);
+
+  /* Reconciliation for a dropped socket — and never in the background. A
+     foreground-only interval is the native equivalent of the web tab's
+     `document.hidden` gate: same 120s budget, no battery spent on numbers
+     nobody can see, and one refresh the moment the app comes back. */
+  useEffect(() => {
+    if (!userId) return;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer) return;
+      timer = setInterval(() => void load(), RECONCILE_MS);
+    };
+    const stop = () => {
+      if (!timer) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    start();
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") {
+        void load();
+        start();
+      } else {
+        stop();
+      }
+    });
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [userId, load]);
 
   const totals = useMemo(() => days.reduce(
     (sum, day) => ({

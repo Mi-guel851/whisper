@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BadgeCheck, Coins, MessageCircle, Phone, Sparkles, UserPlus, X } from "lucide-react";
+import { BadgeCheck, Bell, Coins, MessageCircle, Phone, Sparkles, UserPlus, X } from "lucide-react";
+import GlassPanel from "@/components/GlassPanel";
 
 import { supabase } from "@/lib/supabase/client";
 
@@ -53,8 +54,30 @@ function safeRoute(metadata: ActivityRow["metadata"]): string | null {
   return /^\/[a-zA-Z0-9_\-./?=&%]*$/.test(route) ? route : null;
 }
 
-export default function NotificationActivityList() {
+export type NotificationActivityListProps = {
+  /**
+   * Fires with the unread count after every read of `public.notifications`,
+   * including the one a click triggers. The Activity page's "Alerts" pill needs
+   * it: a segmented control whose badge lies is worse than no badge, and this
+   * list — not the page — is what owns the rows.
+   */
+  onUnreadChange?: (unread: number) => void;
+  /**
+   * Inside a segment the page already says what the section is, so the list
+   * drops its own "Recent alerts" heading and its top margin. As a stacked
+   * section on any other surface the heading is what makes it read as its own
+   * thing, so this stays off by default.
+   */
+  embedded?: boolean;
+};
+
+export default function NotificationActivityList({ onUnreadChange, embedded = false }: NotificationActivityListProps = {}) {
   const [rows, setRows] = useState<ActivityRow[]>([]);
+  /* Three states, not one: this list used to answer "still loading" and
+     "loaded and empty" identically — by rendering nothing. On a segmented page
+     that is indistinguishable from a broken tab, which is how a blank half of
+     the screen gets reported as a bug. */
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     const {
@@ -67,8 +90,11 @@ export default function NotificationActivityList() {
       .eq("user_id", session.user.id)
       .order("created_at", { ascending: false })
       .limit(24);
-    setRows((data as ActivityRow[]) || []);
-  }, []);
+    const next = (data as ActivityRow[]) || [];
+    setRows(next);
+    setLoaded(true);
+    onUnreadChange?.(next.filter((row) => !row.is_read).length);
+  }, [onUnreadChange]);
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -98,13 +124,36 @@ export default function NotificationActivityList() {
     void load();
   }
 
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    if (!loaded) {
+      return (
+        <div className="mt-8 space-y-1.5" aria-label="Loading alerts" role="status">
+          {[0, 1].map((n) => (
+            <div key={n} className="skeleton h-[60px] rounded-2xl" />
+          ))}
+        </div>
+      );
+    }
+    return (
+      <GlassPanel className="mt-8 rounded-3xl p-8 text-center">
+        <span className="empty-medallion mx-auto mb-4" aria-hidden>
+          <Bell size={26} />
+        </span>
+        <h2 className="text-xl font-bold">No alerts yet</h2>
+        <p className="mt-2 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
+          Replies, friend requests, transfers and missed calls collect here, and stay after you have read them.
+        </p>
+      </GlassPanel>
+    );
+  }
 
   return (
-    <section className="mb-6" aria-label="Recent activity">
-      <div className="mb-2 flex items-center justify-between px-1">
-        <h2 className="text-xs font-bold uppercase tracking-wider theme-text-subtle">Recent alerts</h2>
-      </div>
+    <section className={embedded ? "" : "mb-6"} aria-label="Recent activity">
+      {embedded ? null : (
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2 className="text-xs font-bold uppercase tracking-wider theme-text-subtle">Recent alerts</h2>
+        </div>
+      )}
       <ul className="space-y-1.5">
         {rows.map((row) => {
           const Icon = ICONS[row.type] ?? Sparkles;

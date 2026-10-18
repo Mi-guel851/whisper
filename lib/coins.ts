@@ -34,15 +34,45 @@ export const SEND_VOICE_COST = 20;
  * These two used to be the other way round — posting free, replies 2 coins.
  * Inverted deliberately: a post is the act with reach (it goes to the whole feed
  * and carries the author's Whisper link), while a reply is the conversation, and
- * a feed that charges for conversation gets none. Pricing the post also puts a
- * cost on spam at the point spam enters.
+ * a feed that charges for conversation gets none.
+ *
+ * PRICING AS OF 2026-10-18: the words are free, the picture is not.
+ * `FEED_POST_COST` was 5 for every root post, which charged a person for typing
+ * and made the composer's own "Post · 5" the first thing a new account (0 coins,
+ * no signup grant) hit — so the feed read as locked rather than as priced. Now a
+ * post or a reply of pure text costs nothing, and the only paid act on the feed
+ * is publishing with photos attached: `FEED_PHOTO_POST_COST`, once per post, at
+ * any number of photos. Both clients derive the charge from the presence of
+ * attachments (app/api/coins/feed-post/route.ts is the single enforcement point
+ * both of them call), so the composer's label and the wallet's debit cannot
+ * disagree.
+ *
+ * The trade is stated plainly: pricing the post was also the feed's blunt spam
+ * brake, and that job now belongs entirely to the moderation engine, the
+ * per-user publish cooldown and the 24-hour expiry. Photos keep a price because
+ * they are the heavy asset and the one that carries other people's faces.
  *
  * `FEED_REPLY_COST` stays as a named zero rather than being deleted: the charge
- * is derived from it in app/api/coins/feed-post/route.ts, so a future decision to
- * price replies again is one number here, not a re-plumbing.
+ * is derived from the shape of the post in app/api/coins/feed-post/route.ts, so a
+ * future decision to price text again is one number here, not a re-plumbing.
  */
-export const FEED_POST_COST = 5;
+export const FEED_POST_COST = 0;
+export const FEED_PHOTO_POST_COST = 20;
 export const FEED_REPLY_COST = 0;
+
+/**
+ * The price of publishing on the Public Feed, given what is attached.
+ *
+ * One function rather than a ternary at each call site, because the number is
+ * read by the composer's own button, by the coin debit and by the refund, and a
+ * fourth time by the native app: three of those agreeing and the fourth drifting
+ * is exactly the "you told me Free and charged me 20" class of bug. The web
+ * server route imports it, so even the refusal the client cannot see is derived
+ * from the same line.
+ */
+export function feedPostCost(imageCount: number, isReply = false): number {
+  return imageCount > 0 ? FEED_PHOTO_POST_COST : isReply ? FEED_REPLY_COST : FEED_POST_COST;
+}
 
 // Base pricing (before local-currency conversion):
 //   Africa + India -> priced in NGN, 100 coins = ₦1,000

@@ -44,12 +44,17 @@ import type { Profile } from "@/lib/types";
 
 /**
  * Settings — Appearance removed (now only in AccountOptionsSheet).
- * Light theme is default globally after login until user explicitly changes
- * via account > Appearance.
+ *
+ * Dark is the fresh-launch default and a chosen theme belongs to the DEVICE:
+ * it survives a restart and it survives signing out (lib/ThemeProvider.tsx).
+ * The old note here claimed light was the default after login until changed —
+ * that stopped being true when the app went dark-first, and the mismatch is the
+ * paper trail of the bug where an explicit pick was overwritten on the next
+ * cold start by `profiles.theme_preference`'s column default.
  */
 export default function Settings() {
   const styles = useStyles(makeStyles);
-  const { session, userId, refreshPush } = useSession();
+  const { session, signOut, userId, refreshPush } = useSession();
   const { showToast } = useToast();
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
@@ -405,6 +410,18 @@ export default function Settings() {
             label="Community guidelines"
             detail="What keeps Whisper kind"
             onPress={() => router.push({ pathname: "/legal", params: { slug: "guidelines" } })}
+          />
+          {/* Sign out, in the app that had none. `signOut` owns the navigation
+              (lib/session.tsx dismisses the whole stack to the start surface), so
+              this row must not add a second push behind it — two navigations on
+              one sign-out is how a logout ends up looking like it half worked. */}
+          <SheetRow
+            icon="log-out-outline"
+            label="Sign out of this device"
+            detail="Your theme and settings stay on the phone"
+            onPress={() => {
+              void signOut().then(() => showToast("Signed out", { variant: "subtle" }));
+            }}
           />
         </Section>
 

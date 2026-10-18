@@ -986,7 +986,7 @@ export default function Friends() {
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  <Text style={styles.filterText}>{option.label}</Text>
+                  <Text style={[styles.filterText, selected && styles.filterTextOn]}>{option.label}</Text>
                 </Pressable>
               );
             })}
@@ -2081,7 +2081,12 @@ const makeStyles = () => {
     borderColor: GLASS.buttonSecondary.border,
   },
   filterPillOn: { borderColor: COLORS.purple },
-  filterText: { fontSize: 11, fontWeight: "700" },
+  /* A Text with no `color` paints with the platform default, which is BLACK on
+     Android — invisible on the dark ground. This is the whole of the "the Friends
+     nav text renders black" report: the dock and the sort pills were the only two
+     places in the app whose labels never asked the palette for anything. */
+  filterText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+  filterTextOn: { color: COLORS.purple },
   filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
   filterDotOn: { backgroundColor: COLORS.success },
   friendScroll: { flex: 1, minHeight: 0 },
@@ -2150,7 +2155,7 @@ const makeStyles = () => {
     borderColor: GLASS.buttonSecondary.border,
   },
   removeFriendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: COLORS.danger, backgroundColor: GLASS.buttonSecondary.bg },
-  removeFriendText: { fontSize: 11.5, fontWeight: "800" },
+  removeFriendText: { color: COLORS.danger, fontSize: 11.5, fontWeight: "800" },
   rosterEmpty: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 9 },
   rosterEmptyIcon: { width: 49, height: 49, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   rosterEmptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
@@ -2161,8 +2166,11 @@ const makeStyles = () => {
   dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center", position: "relative" },
   dockItemActive: { backgroundColor: "rgba(139,92,246,0.05)" },
   dockIconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
-  dockLabel: { marginTop: 2, fontSize: 9.5, fontWeight: "700" },
-  dockLabelIdle: { opacity: 0.7 },
+  /* Paired exactly like the real dock (app/(tabs)/_layout.tsx): the active item
+     takes the accent, the resting items take muted text — not an opacity wash on
+     black text, which is what made both states unreadable in dark. */
+  dockLabel: { color: COLORS.purple, marginTop: 2, fontSize: 9.5, fontWeight: "700" },
+  dockLabelIdle: { color: COLORS.muted, opacity: 1 },
   dockActiveLine: { position: "absolute", bottom: 5, width: 27, height: 3, borderRadius: 2, backgroundColor: COLORS.purple },
   dockPersistentDot: { position: "absolute", top: -1, right: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
   dockBadge: { position: "absolute", top: -7, right: -8, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.background },
@@ -2248,7 +2256,7 @@ const makeStyles = () => {
   activeHeaderTitle: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
   activeHeaderSub: { color: COLORS.muted, fontSize: 12, fontWeight: "700", marginTop: 2 },
   findMatchLink: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: GLASS.borderStrong, backgroundColor: COLORS.cyanSoft },
-  findMatchLinkText: { fontSize: 12, fontWeight: "800" },
+  findMatchLinkText: { color: COLORS.cyan, fontSize: 12, fontWeight: "800" },
   findPeopleHeader: { paddingHorizontal: 2, marginBottom: 2 },
   requestSectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9, marginBottom: 1, paddingHorizontal: 3 },
   requestSectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
@@ -2354,6 +2362,6 @@ const makeStyles = () => {
   matchEmpty: { alignItems: "center", justifyContent: "center", minWidth: 220, gap: 5, paddingVertical: 10 },
   matchEmptyDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: "center", maxWidth: 240 },
   scanAgain: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingVertical: 8, paddingHorizontal: 16 },
-  scanAgainText: { fontSize: 13, fontWeight: "700" },
+  scanAgainText: { color: COLORS.cyan, fontSize: 13, fontWeight: "700" },
   });
 };

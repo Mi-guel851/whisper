@@ -184,10 +184,67 @@ check(
   })()
 );
 check(
-  "Public Feed post price in the knowledge base equals FEED_POST_COST",
+  "no leftover sentence in either assistant contradicting a price it just stated",
   (() => {
-    const cost = Number((read("lib/coins.ts").match(/FEED_POST_COST = (\d+)/) ?? [])[1]);
-    return knowledge.includes(`Public Feed post (${cost};`) && !knowledge.includes("Public Feed (2)");
+    const knowledgeBases = [knowledge, read("supabase/functions/whispers-ai/knowledge.ts")];
+    return knowledgeBases.every((k) => {
+      /* The 2026-10 pricing pass rewrote these sentences and left the originals
+         in place, so one answer carried "a voice note 20" AND "Voice notes cost
+         5". A knowledge base that argues with itself is worse than an old one,
+         because the assistant picks at random. Prices appear once each. */
+      if (/Voice notes cost 5/.test(k)) return false;
+      if ((k.match(/Sending a photo costs 10 coins and it sends view-once/g) || []).length > 0) return false;
+      if (!/a voice note 20 whichever tier you are on/.test(k)) return false;
+      return true;
+    });
+  })()
+);
+
+check(
+  "Public Feed pricing: text free, pictures FEED_PHOTO_POST_COST — one number in code and in both assistants",
+  (() => {
+    const web = read("lib/coins.ts");
+    const native = read("whisper-native/lib/coins.ts");
+    const num = (src, name) => Number((src.match(new RegExp(`${name} = (\\d+)`)) ?? [])[1]);
+    const post = num(web, "FEED_POST_COST");
+    const photo = num(web, "FEED_PHOTO_POST_COST");
+    const reply = num(web, "FEED_REPLY_COST");
+    /* The 2026-10-18 pricing rule, as a test: a text post is free everywhere, a
+       picture post costs the same on both clients, a reply is never billed, and
+       nobody gets to re-declare the number. `feedPostCost()` is the single place
+       the picture/text branch is decided, so the API route must call it rather
+       than keep a literal of its own — the failure mode this guards is a price
+       that moved in one file and stayed in another, which is how "free feed
+       posting" ended up meaning three different things at once. */
+    if (!(post === 0 && reply === 0 && photo > 0)) return false;
+    if (num(native, "FEED_POST_COST") !== post) return false;
+    if (num(native, "FEED_PHOTO_POST_COST") !== photo) return false;
+    if (num(native, "FEED_REPLY_COST") !== reply) return false;
+
+    const route = read("app/api/coins/feed-post/route.ts");
+    if (!/const cost = feedPostCost\(imagePaths\.length, isReply\)/.test(route)) return false;
+    if (/const cost = (?:FEED_POST_COST|FEED_REPLY_COST|\d+)/.test(route)) return false;
+    /* Debit and refund must name the SAME expression (`p_amount: cost` twice), or
+       a failed upload gives back a number that was never taken. */
+    if ((route.match(/p_amount: cost/g) || []).length < 2) return false;
+
+    /* The legacy reply route is the reason this check reads the whole surface
+       rather than the one route the apps call: it carried a private `COST = 2`
+       for a reply every screen insisted was free. Any endpoint that can debit the
+       feed wallet must ask the helper, and only the helper. */
+    const replyRoute = read("app/api/coins/reply/route.ts");
+    if (!replyRoute.includes("feedPostCost(0, true)")) return false;
+    if (/const COST = (?!feedPostCost)\d+/.test(replyRoute)) return false;
+
+    const copy = `Public Feed posts (free for text, ${photo} with pictures; replies free)`;
+    const knowledgeBases = [knowledge, read("supabase/functions/whispers-ai/knowledge.ts")];
+    if (!knowledgeBases.every((k) => k.includes(copy))) return false;
+    if (knowledge.includes("Public Feed (2)") || knowledge.includes("posting costs 5 coins")) return false;
+    if (knowledgeBases.some((k) => /Replies cost coins/.test(k))) return false;
+
+    return read("components/feed/FeedComposer.tsx").includes("photoCost") &&
+      read("app/public-feed/page.tsx").includes("FEED_PHOTO_POST_COST") &&
+      read("whisper-native/app/create-whisper.tsx").includes("feedPostCost");
   })()
 );
 

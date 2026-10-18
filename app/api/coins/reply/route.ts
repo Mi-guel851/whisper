@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { checkActionCooldown, rateLimitedJson } from "@/lib/serverRateLimit";
 import { errorTextFor } from "@/lib/errorTextFor";
+import { feedPostCost } from "@/lib/coins";
 import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine";
 
 export async function POST(req: NextRequest) {
@@ -66,32 +67,45 @@ export async function POST(req: NextRequest) {
        deploy. Its debit used to be a select/JS-subtract/write-back triple, which
        loses one of two concurrent spends; it now rides the same guarded, atomic
        `debit_whisper_coins` as the primary feed route, called under the caller's
-       own JWT so the wallet it can touch is this user's and only this user's. */
-    const COST = 2;
+       own JWT so the wallet it can touch is this user's and only this user's.
 
-    const asUser = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { headers: { Authorization: `Bearer ${accessToken}` } },
+       And it no longer sets its own price. It carried a hard-coded cost of two
+       coins of its own, which is precisely how "replies are free" became a lie:
+       every screen of both apps said nothing for a reply while a stale build
+       pointed at this route paid two coins for one. The number comes from the same helper the
+       primary route derives from — this endpoint is text-only, so it resolves to
+       `FEED_REPLY_COST`, 0 — and a free reply skips the wallet write entirely
+       rather than logging a zero-coin movement, exactly as the primary route
+       does. A zero-cost response omits `balance`, again matching the primary
+       route: there was no spend, so there is nothing new to report. */
+    const COST = feedPostCost(0, true);
+
+    let newBalance: number | null = null;
+    if (COST > 0) {
+      const asUser = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        {
+          auth: { persistSession: false, autoRefreshToken: false },
+          global: { headers: { Authorization: `Bearer ${accessToken}` } },
+        }
+      );
+
+      const { data: debited, error: debitError } = await asUser.rpc("debit_whisper_coins", {
+        p_amount: COST,
+        p_description: "Public reply",
+      });
+
+      if (debitError) {
+        if (/insufficient/i.test(debitError.message)) {
+          return NextResponse.json({ error: "Insufficient coins" }, { status: 402 });
+        }
+        console.error("[coins/reply] debit error:", debitError.message);
+        return NextResponse.json({ error: "Failed to update balance" }, { status: 500 });
       }
-    );
 
-    const { data: debited, error: debitError } = await asUser.rpc("debit_whisper_coins", {
-      p_amount: COST,
-      p_description: "Public reply",
-    });
-
-    if (debitError) {
-      if (/insufficient/i.test(debitError.message)) {
-        return NextResponse.json({ error: "Insufficient coins" }, { status: 402 });
-      }
-      console.error("[coins/reply] debit error:", debitError.message);
-      return NextResponse.json({ error: "Failed to update balance" }, { status: 500 });
+      newBalance = Number(debited ?? 0);
     }
-
-    const newBalance = Number(debited ?? 0);
 
     /**
      * Create the public feed post.
@@ -102,6 +116,10 @@ export async function POST(req: NextRequest) {
      * balance and the transaction are rolled back before reporting the error.
      */
     async function refund(reason: string) {
+      /* Nothing was taken, so there is nothing to give back — and a refund of 0
+         would still write a row to the ledger, which is how a free reply starts
+         looking like a transaction the user never made. */
+      if (COST <= 0) return true;
       const { error: refundError } = await supabaseAdmin.rpc("refund_whisper_coins_for", {
         p_user_id: user!.id,
         p_amount: COST,
@@ -200,7 +218,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, balance: newBalance, post: createdPost });
+    return NextResponse.json({
+      success: true,
+      ...(newBalance === null ? {} : { balance: newBalance }),
+      post: createdPost,
+    });
   } catch (err) {
     console.error("Reply route error:", err);
     return NextResponse.json({ error: "Server error" }, { status: 500 });
