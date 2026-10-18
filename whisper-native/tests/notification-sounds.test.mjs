@@ -9,13 +9,17 @@ import { test } from "node:test";
 
 import {
   BUILT_IN_SOUNDS,
+  BUILT_IN_SOUND_KEYS,
+  CUSTOM_SOUND_MAX_VERSION,
   DEFAULT_SOUND,
   IMPORT_MAX_BYTES,
   IMPORT_MAX_DURATION_MS,
+  IMPORT_MIN_DURATION_MS,
   NOTIFICATION_SOUND_KEYS,
   SOUND_CATEGORIES,
   allSoundChannels,
   channelIdFor,
+  customChannelIdFor,
   extensionOf,
   prefsForServer,
   resolvedSound,
@@ -43,9 +47,9 @@ test("server and client agree on the sound keys and categories", () => {
   assert.deepEqual([...SOUND_CATEGORY_KEYS], SOUND_CATEGORIES.map((c) => c.key));
 });
 
-test("every category and sound produces the same channel id on both sides", () => {
+test("every category and built-in sound produces the same channel id on both sides", () => {
   for (const category of SOUND_CATEGORIES) {
-    for (const sound of NOTIFICATION_SOUND_KEYS) {
+    for (const sound of BUILT_IN_SOUND_KEYS) {
       assert.equal(
         soundChannelFor(category.key, sound),
         channelIdFor(category.key, sound),
@@ -55,10 +59,27 @@ test("every category and sound produces the same channel id on both sides", () =
   }
 });
 
+test("the custom sound is versioned per device, and both sides build the same id", () => {
+  /* No version (a device that never imported a file): no channel, on either
+     side. The fallback is the category default — never a guessed channel. */
+  assert.equal(soundChannelFor("message", "custom"), null);
+  assert.equal(soundChannelFor("message", "custom", 0), null);
+  assert.equal(customChannelIdFor("message", 0), null);
+  assert.equal(customChannelIdFor("message", -3), null);
+  /* With a version: the same id on both sides, for every category. */
+  for (const category of SOUND_CATEGORIES) {
+    assert.equal(soundChannelFor(category.key, "custom", 3), customChannelIdFor(category.key, 3));
+  }
+  assert.equal(customChannelIdFor("message", 1), "messages_custom_v1");
+  assert.equal(customChannelIdFor("call", 427), "calls_custom_v427");
+  /* The version cap matches the server's column CHECK. */
+  assert.equal(customChannelIdFor("feed", CUSTOM_SOUND_MAX_VERSION + 1), `feed_custom_v${CUSTOM_SOUND_MAX_VERSION}`);
+});
+
 test("the server sends a push to the channel the client created for the chosen sound", () => {
   const created = new Set(allSoundChannels().map((c) => c.id));
   for (const category of SOUND_CATEGORIES) {
-    for (const sound of NOTIFICATION_SOUND_KEYS) {
+    for (const sound of BUILT_IN_SOUND_KEYS) {
       const channel = soundChannelFor(category.key, sound);
       assert.ok(created.has(channel), `client never creates ${channel}`);
     }
@@ -72,7 +93,15 @@ test("per-sound channel ids never collide with the legacy *_chime_v1 channels", 
   }
   const ids = allSoundChannels().map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length, "channel ids are unique");
-  assert.equal(ids.length, SOUND_CATEGORIES.length * NOTIFICATION_SOUND_KEYS.length);
+  /* The built-in grid only; the custom sound's channels are versioned per
+     device and created separately (asserted below). */
+  assert.equal(ids.length, SOUND_CATEGORIES.length * BUILT_IN_SOUND_KEYS.length);
+  for (const { id } of allSoundChannels()) {
+    assert.doesNotMatch(id, /_custom_v/, "the custom sound has no unversioned channel");
+  }
+  /* Custom ids never collide with any built-in id or the legacy channels. */
+  const custom = customChannelIdFor("message", 2);
+  assert.ok(custom && !ids.includes(custom) && !/_chime_v1$/.test(custom));
 });
 
 test("the default path still uses the legacy channel when no sound is chosen", () => {
@@ -138,7 +167,7 @@ test("prefsForServer sends only built-in keys for known categories", () => {
  * ------------------------------------------------------------------------- */
 
 test("every built-in sound with a resource has a valid Android raw resource name", () => {
-  for (const key of NOTIFICATION_SOUND_KEYS) {
+  for (const key of BUILT_IN_SOUND_KEYS) {
     const resource = BUILT_IN_SOUNDS[key].resource;
     if (resource === null) {
       assert.equal(key, "silent");
@@ -146,12 +175,15 @@ test("every built-in sound with a resource has a valid Android raw resource name
     }
     assert.match(resource, /^[a-z][a-z0-9_]*\.wav$/, `${key}: ${resource} is not a valid res/raw name`);
   }
+  /* "custom" is a CHOICE, not a built-in: it names the imported file and has
+     no bundled resource, so it must not appear in the built-in catalogue. */
+  assert.equal("custom" in BUILT_IN_SOUNDS, false);
 });
 
 test("every built-in sound resource exists as an asset and is registered with the Android plugin", () => {
   const app = JSON.parse(read("../app.json"));
   const plugin = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === "expo-notifications")[1];
-  for (const key of NOTIFICATION_SOUND_KEYS) {
+  for (const key of BUILT_IN_SOUND_KEYS) {
     const resource = BUILT_IN_SOUNDS[key].resource;
     if (!resource) continue;
     const asset = new URL(`../assets/sounds/${resource}`, import.meta.url);
@@ -200,12 +232,28 @@ test("sanitizeSoundName strips paths, control characters and extensions and caps
   assert.equal(extensionOf("Alarm.M4A"), "m4a");
 });
 
-test("imported files are copied into app-private storage, not uploaded", () => {
+test("importing is local and free; uploading happens only inside the gated register flow", () => {
   const lib = read("../lib/notificationSounds.ts");
   assert.match(lib, /new Directory\(Paths\.document, "notification-sounds"\)/);
   assert.match(lib, /copyToCacheDirectory: true/);
-  assert.doesNotMatch(lib, /storage\.from\(|\.upload\(/, "no upload path for sound files");
-  // The RPC receives only the category map of built-in keys.
+  /* The upload exists now — the 20-coin unlock — but ONLY inside
+     registerImportedSound, after purchaseCustomSoundUnlock succeeded. The
+     import path itself (importCustomSound) still copies locally and stops. */
+  assert.match(lib, /export async function registerImportedSound\(/);
+  const registerStart = lib.indexOf("export async function registerImportedSound(");
+  const registerEnd = lib.indexOf("\nexport ", registerStart + 10);
+  const registerBody = lib.slice(registerStart, registerEnd);
+  const uploadAt = lib.indexOf(".from(\"custom-sounds\")");
+  assert.ok(uploadAt > registerStart && uploadAt < registerEnd, "the upload lives inside registerImportedSound");
+  assert.ok(
+    registerBody.indexOf("purchaseCustomSoundUnlock()") < registerBody.indexOf(".upload("),
+    "the unlock purchase happens before the upload"
+  );
+  const importStart = lib.indexOf("export async function importCustomSound(");
+  const importEnd = lib.indexOf("\nexport ", importStart + 10);
+  const importBody = lib.slice(importStart, importEnd);
+  assert.doesNotMatch(importBody, /storage\.from\(|\.upload\(/, "importing never uploads");
+  // The RPC still receives only the category map of known keys.
   assert.match(lib, /p_sounds: prefsForServer\(current\.prefs\)/);
 });
 
@@ -268,9 +316,16 @@ test("the migration adds a shape-checked column and an owner-only, allow-listed 
   assert.match(sql, /revoke execute on function public\.set_device_notification_sounds\(text, jsonb\) from anon;/);
   assert.match(sql, /raise exception 'unknown notification sound'/);
   assert.match(sql, /raise exception 'unknown notification category'/);
-  // Allow-lists in the migration match the server and client sets.
-  for (const key of NOTIFICATION_SOUND_KEYS) assert.match(sql, new RegExp(`'${key}'`));
+  // Allow-lists in the original migration match the BUILT-IN sets.
+  for (const key of BUILT_IN_SOUND_KEYS) assert.match(sql, new RegExp(`'${key}'`));
   for (const category of SOUND_CATEGORY_KEYS) assert.match(sql, new RegExp(`'${category}'`));
+  /* "custom" joined the allow-list with the personalization market (202610180004):
+     the choice a device with an imported file makes, versioned on its token row. */
+  const market = read("../../supabase/migrations/202610180004_personalization_market.sql");
+  assert.match(market, /'whisper_chime', 'ring_burst', 'send_snap', 'silent', 'custom'/);
+  assert.match(market, /create or replace function public\.set_device_custom_sound_version/);
+  assert.match(market, /add column if not exists custom_sound_version int not null default 0;/);
+  assert.match(market, /device_tokens_custom_sound_version_range[\s\S]{0,200}check \(custom_sound_version between 0 and 999\)/);
 });
 
 test("a token that changes owner resets its sound choices, as message_preview already does", () => {

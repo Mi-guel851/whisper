@@ -11,18 +11,21 @@ import { BackButton } from "@/components/ui/BackButton";
 import { vibrate } from "@/lib/haptics";
 import {
   BUILT_IN_SOUNDS,
-  NOTIFICATION_SOUND_KEYS,
+  BUILT_IN_SOUND_KEYS,
   SOUND_CATEGORIES,
+  isCustomSoundKey,
   type NotificationSoundKey,
   type SoundCategory,
 } from "@/lib/notificationSoundsCore";
 import {
   type CustomSound,
   type NotificationSoundState,
+  activeCustomSound,
   importCustomSound,
   loadNotificationSounds,
   previewBuiltInSound,
   previewImportedSound,
+  registerImportedSound,
   removeImportedSound,
   renameImportedSound,
   restoreDefaultSounds,
@@ -32,6 +35,7 @@ import {
   stopSoundPreview,
   syncNotificationSoundsToServer,
 } from "@/lib/notificationSounds";
+import { CUSTOM_SOUND_UNLOCK_COST } from "@/lib/coins";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -39,17 +43,35 @@ import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 const REJECTION_COPY: Record<string, string> = {
   "unsupported-format": "That file type can't be used for a notification. Choose an MP3, M4A, WAV or OGG file.",
   "too-large": "That file is larger than 1 MB. Choose a shorter or smaller sound.",
-  "too-long": "That sound is longer than 5 seconds. Notification sounds should be short.",
+  "too-long": "That sound is longer than 10 seconds. Notification sounds should be short.",
+  "too-short": "That sound is shorter than a third of a second.",
   empty: "That file is empty.",
   unreadable: "Whisper couldn't read that audio file. Try a different file.",
   "copy-failed": "The file couldn't be saved on this phone. Free some storage and try again.",
 };
 
+/** Copy for every way making a sound your notification sound can fail. */
+function registerFailureCopy(outcome: Awaited<ReturnType<typeof registerImportedSound>>): string {
+  switch (outcome.status) {
+    case "not-unlocked":
+      return outcome.message || `You need ${CUSTOM_SOUND_UNLOCK_COST} coins to unlock this.`;
+    case "missing-file":
+      return "This file is no longer on the phone. Import it again.";
+    case "upload-failed":
+      return "The sound couldn't be uploaded. Check your connection and try again.";
+    case "rejected":
+    case "error":
+      return outcome.message || "The sound couldn't be set up.";
+    default:
+      return "The sound couldn't be set up.";
+  }
+}
+
 export default function NotificationSounds() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
-  const [state, setState] = useState<NotificationSoundState>({ prefs: {}, custom: [] });
+  const [state, setState] = useState<NotificationSoundState>({ prefs: {}, custom: [], customVersion: 0 });
   const [permission, setPermission] = useState<string>("unknown");
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -71,12 +93,19 @@ export default function NotificationSounds() {
   const chooseSound = useCallback(
     async (category: SoundCategory, sound: NotificationSoundKey) => {
       vibrate("tap");
-      // Applied at once: the row shows the new choice before anything is saved or synced.
-      setState((prev) => ({ ...prev, prefs: { ...prev.prefs, [category]: sound } }));
-      const next = await setCategorySound(category, sound);
-      setState(next);
+      /* The custom choice needs a registered file on this phone; the guard in
+         setCategorySound says so instead of applying a choice that rings
+         nothing. Nothing is applied before it succeeds. */
+      try {
+        const next = await setCategorySound(category, sound);
+        setState(next);
+      } catch {
+        /* The only throw is the "no registered file" guard; its exact words are
+           known here, so the toast is a sentence, never a raw error. */
+        showToast("Import and unlock a sound file first.", { variant: "error" });
+      }
     },
-    []
+    [showToast]
   );
 
   const previewBuiltIn = useCallback(async (sound: NotificationSoundKey) => {
@@ -107,6 +136,40 @@ export default function NotificationSounds() {
       setBusy(null);
     }
   }, [busy, showToast]);
+
+  /** Makes an imported file THE notification sound: unlock (first time only,
+   *  20 coins), upload, register, new channels. Confirmed first because it
+   *  spends coins. */
+  const confirmRegister = useCallback(
+    (sound: CustomSound) => {
+      Alert.alert(
+        sound.serverId ? "Use this sound for notifications?" : `Unlock for ${CUSTOM_SOUND_UNLOCK_COST} coins?`,
+        sound.serverId
+          ? `“${sound.name}” is already on your account. This phone will use it now.`
+          : `Making your own sound ring costs ${CUSTOM_SOUND_UNLOCK_COST} Whisper Coins, once. “${sound.name}” will be saved to your account and used for notifications on this phone.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: sound.serverId ? "Use it" : `Unlock · ${CUSTOM_SOUND_UNLOCK_COST} coins`,
+            onPress: () => {
+              setBusy(`register-${sound.id}`);
+              void (async () => {
+                const outcome = await registerImportedSound(sound);
+                setBusy(null);
+                if (outcome.status === "registered") {
+                  setState(await loadNotificationSounds());
+                  showToast(`“${sound.name}” is now your notification sound.`, { variant: "success" });
+                } else {
+                  showToast(registerFailureCopy(outcome), { variant: "error" });
+                }
+              })();
+            },
+          },
+        ]
+      );
+    },
+    [showToast]
+  );
 
   const confirmRemove = useCallback(
     (sound: CustomSound) => {
@@ -218,6 +281,16 @@ export default function NotificationSounds() {
         <Text style={styles.sectionTitle}>Sound for each notification</Text>
         {SOUND_CATEGORIES.map((category) => {
           const current = soundFor(state, category.key);
+          /* The imported file is offered only when this phone holds a
+             registered one — a chip that rings nothing is worse than no chip. */
+          const custom = activeCustomSound(state);
+          const currentIsCustom = isCustomSoundKey(current);
+          const currentLabel = currentIsCustom
+            ? (custom?.name ?? "Imported sound")
+            : BUILT_IN_SOUNDS[current].label;
+          const currentDescription = currentIsCustom
+            ? `Your imported sound${custom ? `: “${custom.name}”` : ""}. It plays on this phone's notification channels.`
+            : BUILT_IN_SOUNDS[current].description;
           return (
             <FrostPanel key={category.key} variant="regular" style={styles.card}>
               <View style={styles.row}>
@@ -227,7 +300,7 @@ export default function NotificationSounds() {
                 </View>
               </View>
               <View style={styles.chipRow}>
-                {NOTIFICATION_SOUND_KEYS.map((key) => {
+                {BUILT_IN_SOUND_KEYS.map((key) => {
                   const active = current === key;
                   return (
                     <Pressable
@@ -242,15 +315,28 @@ export default function NotificationSounds() {
                     </Pressable>
                   );
                 })}
+                {custom ? (
+                  <Pressable
+                    onPress={() => void chooseSound(category.key, "custom")}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: currentIsCustom }}
+                    accessibilityLabel={`${category.label}: your imported sound, ${custom.name}`}
+                    style={[styles.chip, currentIsCustom && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, currentIsCustom && styles.chipTextActive]} numberOfLines={1}>
+                      {custom.name}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
-              <Text style={styles.rowSub}>{BUILT_IN_SOUNDS[current].description}</Text>
+              <Text style={styles.rowSub}>{currentDescription}</Text>
             </FrostPanel>
           );
         })}
 
         <Text style={styles.sectionTitle}>Preview</Text>
         <FrostPanel variant="regular" style={styles.card}>
-          {NOTIFICATION_SOUND_KEYS.map((key) => (
+          {BUILT_IN_SOUND_KEYS.map((key) => (
             <Pressable
               key={key}
               onPress={() => void previewBuiltIn(key)}
@@ -274,8 +360,9 @@ export default function NotificationSounds() {
         <Text style={styles.sectionTitle}>Your imported sounds</Text>
         <FrostPanel variant="regular" style={styles.card}>
           <Text style={styles.rowSub}>
-            Imported sounds are copied into Whisper's private storage on this phone. They play here as previews. Android
-            can't use a file added at runtime as a notification sound, so they aren't offered for notifications.
+            Importing is free and stays on this phone. Making a sound ring for your notifications is a one-time{" "}
+            {CUSTOM_SOUND_UNLOCK_COST}-coin unlock on your account: the sound is saved to your account and this phone
+            gets its own notification channels for it. Other phones keep their own sounds until you set them too.
           </Text>
           <Pressable
             onPress={() => void importSound()}
@@ -289,7 +376,7 @@ export default function NotificationSounds() {
           </Pressable>
 
           {state.custom.length === 0 ? (
-            <Text style={styles.rowSub}>No imported sounds yet. MP3, M4A, WAV or OGG, up to 5 seconds and 1 MB.</Text>
+            <Text style={styles.rowSub}>No imported sounds yet. MP3, M4A, WAV or OGG, 0.3 to 10 seconds, up to 1 MB.</Text>
           ) : null}
 
           {state.custom.map((sound) => (
@@ -310,6 +397,23 @@ export default function NotificationSounds() {
                 <Text style={styles.rowTitle} numberOfLines={1}>{sound.name}</Text>
               )}
               <View style={styles.customActions}>
+                <Pressable
+                  onPress={() => confirmRegister(sound)}
+                  disabled={busy === `register-${sound.id}` || Boolean(sound.serverId)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    sound.serverId
+                      ? `${sound.name} is your notification sound`
+                      : `Use ${sound.name} for notifications — ${CUSTOM_SOUND_UNLOCK_COST} coins, once`
+                  }
+                  style={[styles.iconButton, (busy === `register-${sound.id}` || sound.serverId) && styles.disabled]}
+                >
+                  <Ionicons
+                    name={sound.serverId ? "checkmark-circle" : "notifications-outline"}
+                    size={20}
+                    color={sound.serverId ? COLORS.success : COLORS.cyan}
+                  />
+                </Pressable>
                 <Pressable
                   onPress={() => void previewImportedSound(sound).then((ok) => { if (!ok) showToast("This file is no longer on the phone.", { variant: "error" }); })}
                   accessibilityRole="button"

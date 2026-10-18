@@ -22,6 +22,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  Alert,
   FlatList,
   Image as NativeImage,
   Keyboard,
@@ -65,7 +66,16 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
-import { FREE_MESSAGE_COUNT, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
+import { BUBBLE_STYLE_COST, FREE_MESSAGE_COUNT, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
+import {
+  applyBubbleStyle,
+  bubbleStyleOf,
+  fetchBubbleStyleState,
+  isBubbleStyleKey,
+  migrateBubbleStyleKey,
+  type BubbleStyleKey,
+} from "@/lib/bubbleStyle";
+import { useCallGate } from "@/lib/calls/callGate";
 import {
   areFriends,
   claimAudio,
@@ -425,9 +435,14 @@ export default function ConversationScreen() {
   const [reactions, setReactions] = useState<ChatReaction[]>([]);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
-  const [bubbleStyleId, setBubbleStyleId] = useState("default");
+  /* The bubble style (202610180004): a 5-coin purchase per style on the
+     account, aurora free. The local id remains the render source (a style must
+     survive offline), but the account is the truth for owned/current — it is
+     read on mount and the local value follows it. */
+  const [bubbleStyleId, setBubbleStyleId] = useState<BubbleStyleKey>("aurora");
+  const [ownedStyles, setOwnedStyles] = useState<Set<BubbleStyleKey> | null>(null);
   const currentBubbleColors = useMemo(
-    () => BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string]),
+    () => bubbleStyleOf(bubbleStyleId).colors,
     [bubbleStyleId]
   );
   /* Pins: which messages in this thread are pinned, the message awaiting a
@@ -477,21 +492,38 @@ export default function ConversationScreen() {
     void recorder.start();
   }, [blockState.either, locked, pendingVoice, recorder]);
 
-  /* The bubble palette is a device-local preference, read once on mount. A
-     storage hiccup must never take the thread down with it — the fallback is
-     simply the theme gradient — and the value is validated against
-     BUBBLE_STYLES so anything stale or foreign is ignored. */
+  /* The bubble palette: the stored local choice renders instantly, then the
+     account's own state (owned styles + live selection) takes over — a
+     purchase on another device lands here without a reinstall. The stored
+     value is migrated onto the market's ids first: the old free looks the
+     server never knew resolve to the free default, never to a style the
+     account does not own. */
   useEffect(() => {
     let alive = true;
     AsyncStorage.getItem(BUBBLE_STYLE_KEY)
       .then((value) => {
-        if (alive && value && BUBBLE_STYLES.some((entry) => entry.id === value)) setBubbleStyleId(value);
+        if (!alive) return;
+        setBubbleStyleId(migrateBubbleStyleKey(value));
+        if (value !== null && !isBubbleStyleKey(value)) {
+          void AsyncStorage.setItem(BUBBLE_STYLE_KEY, migrateBubbleStyleKey(value)).catch(() => {});
+        }
       })
       .catch(() => {});
+    if (!userId) return () => {
+      alive = false;
+    };
+    void fetchBubbleStyleState(userId).then((state) => {
+      if (!alive) return;
+      setOwnedStyles(state.owned);
+      if (state.current) {
+        setBubbleStyleId(state.current);
+        void AsyncStorage.setItem(BUBBLE_STYLE_KEY, state.current).catch(() => {});
+      }
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [userId]);
 
   /* Delete-for-me tombstones: one set per account on this device, loaded
      with the screen. The filter itself lives in `visibleMessages` below. */
@@ -927,6 +959,88 @@ export default function ConversationScreen() {
   /** The one place a call is placed from: the header button and the
       timeline's "Call back". Both go through the shared engine, so both get
       the server's busy/friendship checks before a microphone opens. */
+  /** Picks a bubble style. Everything is the server's word: the price badge in
+      the palette came from the account's owned set, and this sends the price it
+      displayed so the server can refuse a mismatch (WH201). A style already
+      owned applies for free on any device; aurora is always free; an unowned
+      style costs 5 coins the FIRST time only. Nothing is applied locally
+      before the server agrees — a style that shows bought but isn't is a lie
+      that costs money the next time it's tapped. */
+  const chooseBubbleStyle = useCallback(
+    async (style: BubbleStyleKey) => {
+      if (style === bubbleStyleId) return;
+      vibrate("tap");
+      const knownOwned = ownedStyles?.has(style) || style === "aurora";
+      if (!knownOwned) {
+        Alert.alert(
+          `Buy ${bubbleStyleOf(style).label}?`,
+          `${BUBBLE_STYLE_COST} Whisper Coins, once — yours on every device after that.`,
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: `Buy · ${BUBBLE_STYLE_COST} coins`,
+              onPress: () => {
+                void (async () => {
+                  const result = await applyBubbleStyle(style);
+                  if (result.status === "applied") {
+                    setBubbleStyleId(style);
+                    setOwnedStyles((prev) => {
+                      const next = new Set<BubbleStyleKey>(prev ?? ["aurora"]);
+                      next.add(style);
+                      return next;
+                    });
+                    void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
+                    showToast(
+                      result.charged > 0
+                        ? `${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`
+                        : `${bubbleStyleOf(style).label} restored — already yours.`,
+                      { variant: "success" }
+                    );
+                  } else {
+                    showToast(result.message, { variant: "error" });
+                  }
+                })();
+              },
+            },
+          ]
+        );
+        return;
+      }
+      const result = await applyBubbleStyle(style);
+      if (result.status === "applied") {
+        setBubbleStyleId(style);
+        void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
+        if (result.charged > 0) {
+          showToast(`${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`, { variant: "success" });
+        }
+      } else {
+        showToast(result.message, { variant: "error" });
+      }
+    },
+    [bubbleStyleId, ownedStyles, showToast]
+  );
+
+  /* The 7-day call gate (202610180002). The rule is the server's —
+     start_call_log raises WH100 — this is the courtesy layer: the lock, the
+     real progress, and the moment it lifts, live. */
+  const { gate: callGate, justUnlocked, dismissCeremony } = useCallGate(
+    conversationId,
+    isFriend && !blockState.either
+  );
+
+  /* The seventh mutual day, celebrated once: this fires only on the LIVE
+     false-to-true flip (never on revisit - the unlock is permanent, the
+     celebration is once per visit to the thread). */
+  useEffect(() => {
+    if (!justUnlocked) return;
+    vibrate("success");
+    Alert.alert(
+      "Seven days, together!",
+      "Your streak is complete — voice calls are unlocked in this conversation.",
+      [{ text: "Say it out loud", onPress: dismissCeremony }]
+    );
+  }, [justUnlocked, dismissCeremony]);
+
   const startVoiceCall = useCallback(() => {
     if (!conversationId || !otherId) return;
     void callSession.startCall({ conversationId, peerId: otherId });
@@ -2165,21 +2279,42 @@ export default function ConversationScreen() {
           </Pressable>
 
           {isFriend && !locked && !blockState.either ? (
-            <IconButton
-              icon="call-outline"
-              size={40}
-              color={WEBRTC_AVAILABLE ? undefined : COLORS.subtle}
-              onPress={
-                WEBRTC_AVAILABLE
-                  ? startVoiceCall
-                  : () =>
-                      showToast(
-                        "Calls are not available in Expo Go. Use a native development build to make a call.",
-                        { variant: "subtle" }
-                      )
-              }
-              accessibilityLabel={WEBRTC_AVAILABLE ? "Start a voice call" : "Calls not available in Expo Go"}
-            />
+            /* The 7-day gate (202610180002): while locked, the button carries
+               the lock and explains itself on tap. A null gate (RPC missing /
+               offline) shows the normal button — the server still refuses an
+               illegal call, and an unreachable truth must not mute a working
+               feature. */
+            callGate && !callGate.eligible ? (
+              <IconButton
+                icon="lock-closed-outline"
+                size={40}
+                color={COLORS.subtle}
+                onPress={() =>
+                  Alert.alert(
+                    "Calls unlock in 7 days",
+                    `Voice calls unlock after you both chat here for 7 days in a row. ${callGate.currentRun} of ${callGate.requiredDays} mutual days so far${callGate.mutualToday ? " — today counts for both of you." : "."}`,
+                    [{ text: "Got it" }]
+                  )
+                }
+                accessibilityLabel="Calls are locked until you both chat here for 7 days"
+              />
+            ) : (
+              <IconButton
+                icon="call-outline"
+                size={40}
+                color={WEBRTC_AVAILABLE ? undefined : COLORS.subtle}
+                onPress={
+                  WEBRTC_AVAILABLE
+                    ? startVoiceCall
+                    : () =>
+                        showToast(
+                          "Calls are not available in Expo Go. Use a native development build to make a call.",
+                          { variant: "subtle" }
+                        )
+                }
+                accessibilityLabel={WEBRTC_AVAILABLE ? "Start a voice call" : "Calls not available in Expo Go"}
+              />
+            )
           ) : null}
 
           <IconButton
@@ -2479,9 +2614,7 @@ export default function ConversationScreen() {
                   : null
               }
               bubbleColors={
-                menuMessage.sender_id === userId
-                  ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string]))
-                  : undefined
+                menuMessage.sender_id === userId ? bubbleStyleOf(bubbleStyleId).colors : undefined
               }
               onClaim={() => {}}
               onOpenPhoto={() => {}}
@@ -2496,6 +2629,7 @@ export default function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
+        ownedStyles={ownedStyles}
         onClose={closeMessageMenu}
         onReact={(emoji) => {
           if (menuMessage) void toggleReaction(menuMessage.id, emoji);
@@ -2528,8 +2662,7 @@ export default function ConversationScreen() {
           if (target) togglePin(target);
         }}
         onBubbleStyle={(id) => {
-          setBubbleStyleId(id);
-          void AsyncStorage.setItem(BUBBLE_STYLE_KEY, id).catch(() => {});
+          void chooseBubbleStyle(id as BubbleStyleKey);
         }}
         onDeleteForMe={() => {
           setDeleteForMeTarget(menuMessage);
@@ -3034,10 +3167,9 @@ const TranscriptRow = memo(function TranscriptRow({
 
   const message = item.message;
   const mine = message.sender_id === userId;
-  const bubbleColors = mine
-    ? (BUBBLE_STYLES.find((entry) => entry.id === bubbleStyleId)?.colors ??
-      ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string]))
-    : undefined;
+  /* The purchased style colours only the SENDER's own bubbles - the other
+     person bought theirs, not this one. */
+  const bubbleColors = mine ? bubbleStyleOf(bubbleStyleId).colors : undefined;
 
   return (
     <DissolveRow dissolving={dissolving}>

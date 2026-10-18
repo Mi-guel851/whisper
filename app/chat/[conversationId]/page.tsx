@@ -7,6 +7,8 @@ import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
+import { useCallGate } from "@/lib/calls/callGate";
+import { useBubbleStyle } from "@/lib/bubbleStyle";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
@@ -51,6 +53,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   Send, X, CornerUpLeft, LockKeyhole, Coins, ImagePlus, Eye, Loader2, Trash2, Pin, PinOff,
   ArrowLeft, Search, ChevronDown, ChevronUp, Smile, Paperclip, Camera, Copy, Handshake, Check, Phone,
+  Lock,
   ShieldOff,
 } from "lucide-react";
 import { unblockUser } from "@/lib/blocks";
@@ -62,6 +65,8 @@ import Button from "@/components/Button";
    it can ring, and reads state. */
 import { useCallSession } from "@/lib/calls/useCallSession";
 import CallEntryRow from "@/components/chat/CallEntryRow";
+import CallGateBanner from "@/components/chat/CallGateBanner";
+import ConnectionCeremony from "@/components/chat/ConnectionCeremony";
 import type { CallEntryInfo } from "@/lib/calls/callFormat";
 
 interface SecureScreenPlugin {
@@ -671,6 +676,21 @@ export default function ChatPage() {
     });
   }, [call, conversationId, otherUserId, isFriendConversation, loading, myId, blockState.either]);
 
+  /* The 7-day call gate (202610180002). The rule is the server's; this is the
+     courtesy layer — the lock, the real progress, and the moment it lifts.
+     Disabled for non-friend conversations because the call buttons do not
+     exist there, so there is nothing to explain. */
+  const {
+    gate: callGate,
+    justUnlocked,
+    dismissCeremony: dismissUnlockCeremony,
+  } = useCallGate(conversationId, Boolean(isFriendConversation) && !loading);
+
+  /* The purchased bubble style (202610180004) — applied as one data attribute
+     on the timeline; see globals.css for what each style does to the outgoing
+     bubble. Realtime-backed, so a purchase on another device lands here. */
+  const { state: bubbleState } = useBubbleStyle(myId || null);
+
   /** The one place a call is placed from: the header button and the chat
       timeline's "Call back". Both go through the shared engine, so both get the
       server's busy/friendship checks before a microphone opens. */
@@ -678,6 +698,12 @@ export default function ChatPage() {
     if (!conversationId || !otherUserId) return;
     void call.startCall({ conversationId, peerId: otherUserId });
   }, [call, conversationId, otherUserId]);
+
+  /** A locked conversation's call button still explains itself — a lock that
+      says nothing is just a dead button. */
+  const explainCallLock = useCallback(() => {
+    showToast("Calls unlock after you both chat here for 7 days.");
+  }, [showToast]);
 
   /* The timeline of call outcomes. Fetch once the thread is open, then keep
      it exact via realtime; both write the same id-keyed map, so repeats are
@@ -2477,16 +2503,34 @@ export default function ChatPage() {
                   not while a block stands: start_call_log refuses a blocked
                   peer server-side, so offering the button would be offering
                   a failure. */}
+              {/* The call button is gated by the 7-day mutual streak
+                  (202610180002). While locked, the button shows the lock and
+                  explains itself — a lock that says nothing is just a dead
+                  button. A null gate (RPC missing / offline) shows the button
+                  unlocked: the server still refuses an illegal call, and a
+                  reachable truth must not mute a working feature. */}
               {!loading && isFriendConversation && !blockState.either && (
-                <button
-                  type="button"
-                  onClick={startVoiceCall}
-                  disabled={call.status !== "idle"}
-                  className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
-                  aria-label="Start voice call"
-                >
-                  <Phone size={19} />
-                </button>
+                callGate && !callGate.eligible ? (
+                  <button
+                    type="button"
+                    onClick={explainCallLock}
+                    className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                    aria-label="Calls are locked until you both chat here for 7 days"
+                    data-call-gate-button="locked"
+                  >
+                    <Lock size={17} style={{ color: "var(--text-3)" }} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startVoiceCall}
+                    disabled={call.status !== "idle"}
+                    className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+                    aria-label="Start voice call"
+                  >
+                    <Phone size={19} />
+                  </button>
+                )
               )}
               <button type="button" onClick={() => setSearchOpen(true)} className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full" aria-label="Search messages">
                 <Search size={19} />
@@ -2510,7 +2554,17 @@ export default function ChatPage() {
           </div>
         )}
 
-        <div ref={messagesContainerRef} className="frame-scroll relative flex-1">
+        {/* The 7-day gate, when it is still closed: the rule, the real
+            progress, and what is behind it. Renders nothing once unlocked. */}
+        {callGate && !callGate.eligible && (
+          <CallGateBanner gate={callGate} peerName={otherLabel || null} />
+        )}
+
+        <div
+          ref={messagesContainerRef}
+          className="frame-scroll relative flex-1"
+          data-bubble-style={bubbleState?.current ?? "aurora"}
+        >
           <div ref={messagesContentRef} className="relative min-h-full px-3 py-4 md:px-6">
             <ChatDoodleBackground />
             {/* The WhatsApp-style trust chip, worded for what Whisper actually
@@ -2949,6 +3003,15 @@ export default function ChatPage() {
         open={showEncryptionModal}
         onClose={() => setShowEncryptionModal(false)}
         recipientName={otherLabel || undefined}
+      />
+
+      {/* The seventh-day ceremony. Rendered only on the live false→true
+          flip (useCallGate), never on revisit: the unlock is permanent, the
+          celebration is once. */}
+      <ConnectionCeremony
+        show={justUnlocked && !blockState.either}
+        peerName={otherLabel || null}
+        onDismiss={dismissUnlockCeremony}
       />
 
       {/* The call surfaces are NOT rendered here. They live in

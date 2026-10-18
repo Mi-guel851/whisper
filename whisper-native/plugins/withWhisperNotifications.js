@@ -91,6 +91,23 @@ const BUILDER_FILE = path.join(
   "builders",
   "ExpoNotificationBuilder.kt"
 );
+/* The channel manager is where a channel's sound is resolved. Stock
+   expo-notifications can only name an APK raw resource there — everything
+   else silently becomes the system default — which is exactly why the
+   imported-sound feature needs one more patch. */
+const CHANNEL_MANAGER_FILE = path.join(
+  "android",
+  "src",
+  "main",
+  "java",
+  "expo",
+  "modules",
+  "notifications",
+  "notifications",
+  "channels",
+  "managers",
+  "AndroidXNotificationsChannelManager.java"
+);
 
 const MARKER = "WHISPER_LARGE_ICON_FROM_DATA";
 const CANCEL_MARKER = "WHISPER_DISMISS_CALL_BY_FCM_TAG";
@@ -171,6 +188,45 @@ const CONTENT_INTENT_ANCHOR = `    builder.setContentIntent(
         defaultAction
       )
     )`;
+
+/* ------------------------------------------------------------------------- *
+ * IMPORTED NOTIFICATION SOUNDS AS CHANNEL SOUNDS (the 20-coin unlock,
+ * migration 202610180004)
+ *
+ * Android fixes a channel's sound when the channel is created, and a channel
+ * can name anything a ContentResolver can reach — including a file in the
+ * app's private storage. expo-notifications never offers that: its
+ * SoundResolver maps the `sound` option to a raw resource by basename and
+ * falls back to the SYSTEM DEFAULT for anything else (verified against the
+ * SDK-57 source: a `file://` path contains dots, so it is treated as a
+ * resource basename, resolves to nothing, and the channel silently rings the
+ * default).
+ *
+ * So the imported file's channel — `<stem>_custom_v<N>`, one per import
+ * because a created channel can never change its sound — is only possible
+ * with this patch: a `file://` URI in the sound option is parsed directly.
+ * The URI is always one the app itself constructed from
+ * expo-file-system's Paths.document (lib/notificationSounds.ts), never a
+ * picker URI and never remote input, so the reach of the patch is the app's
+ * own private directory and nothing else.
+ * ------------------------------------------------------------------------- */
+const CHANNEL_SOUND_MARKER = "WHISPER_CHANNEL_SOUND_FROM_FILE";
+
+const CHANNEL_SOUND_ANCHOR = `    // Otherwise it should be a sound filename
+    return mSoundResolver.resolve(filename);
+  }`;
+
+const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — an imported notification sound (the 20-coin
+    // unlock) is a runtime file in this app's private storage, not an APK raw
+    // resource. Stock resolution would fall back to the system default for it,
+    // so a file:// URI the app itself built is parsed directly. Every other
+    // value keeps the stock resource resolution, unchanged.
+    if (filename.startsWith("file://")) {
+      return Uri.parse(filename);
+    }
+    // Otherwise it should be a sound filename
+    return mSoundResolver.resolve(filename);
+  }`;
 /* ------------------------------------------------------------------------- *
  * THE NOTIFICATION POLICY (preview privacy, signed-in gate, message grouping)
  *
@@ -598,6 +654,18 @@ function patchExpoNotificationBuilderSource(source) {
   return source.replace(CONTENT_INTENT_ANCHOR, CONTENT_INTENT_PATCHED);
 }
 
+/** Patch the channel manager so an imported file can be a channel's sound. */
+function patchChannelManagerSource(source) {
+  if (source.includes(CHANNEL_SOUND_MARKER)) return source;
+  if (!source.includes(CHANNEL_SOUND_ANCHOR)) {
+    throw new Error(
+      "withWhisperNotifications: expo-notifications changed — createSoundUriFromArguments is not where it was. " +
+        "Re-read notifications/channels/managers/AndroidXNotificationsChannelManager.java and update the file-sound patch."
+    );
+  }
+  return replaceOnce(source, CHANNEL_SOUND_ANCHOR, CHANNEL_SOUND_PATCHED);
+}
+
 /* Each policy patch is idempotent on its own marker and validates its anchor
    before returning. A replacer FUNCTION, not a string, is passed to `replace`:
    a string replacement would interpret any `$&`-style sequence in the Kotlin. */
@@ -664,14 +732,20 @@ function resolveBuilderFile(projectRoot) {
   return resolvePackageFile(projectRoot, BUILDER_FILE);
 }
 
+function resolveChannelManagerFile(projectRoot) {
+  return resolvePackageFile(projectRoot, CHANNEL_MANAGER_FILE);
+}
+
 /** Applies three small, audited patches on disk. Returns true when it wrote anything. */
 function applyPatch(projectRoot, fs = require("fs")) {
   const moduleFile = resolveModuleFile(projectRoot);
   const delegateFile = resolveDelegateFile(projectRoot);
   const builderFile = resolveBuilderFile(projectRoot);
+  const channelManagerFile = resolveChannelManagerFile(projectRoot);
   if (
-    !moduleFile || !delegateFile || !builderFile ||
-    !fs.existsSync(moduleFile) || !fs.existsSync(delegateFile) || !fs.existsSync(builderFile)
+    !moduleFile || !delegateFile || !builderFile || !channelManagerFile ||
+    !fs.existsSync(moduleFile) || !fs.existsSync(delegateFile) || !fs.existsSync(builderFile) ||
+    !fs.existsSync(channelManagerFile)
   ) {
     throw new Error(
       "withWhisperNotifications: the resolved expo-notifications package is missing a required Android source file. " +
@@ -695,14 +769,17 @@ function applyPatch(projectRoot, fs = require("fs")) {
   const moduleSource = fs.readFileSync(moduleFile, "utf8");
   const delegateSource = fs.readFileSync(delegateFile, "utf8");
   const builderSource = fs.readFileSync(builderFile, "utf8");
+  const channelManagerSource = fs.readFileSync(channelManagerFile, "utf8");
   /* Validate every anchor before writing any file, so prebuild cannot leave
      a half-applied native patch if Expo moves one of the entry points. */
   const patchedModule = patchRemoteContentPolicySource(patchSource(moduleSource));
   const patchedDelegate = patchSignedInGateSource(patchFirebaseMessagingDelegateSource(delegateSource));
   const patchedBuilder = patchBuilderPolicySource(patchExpoNotificationBuilderSource(builderSource));
+  const patchedChannelManager = patchChannelManagerSource(channelManagerSource);
   const moduleChanged = patchedModule !== moduleSource;
   const delegateChanged = patchedDelegate !== delegateSource;
   const builderChanged = patchedBuilder !== builderSource;
+  const channelManagerChanged = patchedChannelManager !== channelManagerSource;
   const existingPolicy = fs.existsSync(policyFile) ? fs.readFileSync(policyFile, "utf8") : null;
   const policyChanged = existingPolicy !== WHISPER_POLICY_KOTLIN;
   const existingConversations = fs.existsSync(conversationsFile)
@@ -712,6 +789,7 @@ function applyPatch(projectRoot, fs = require("fs")) {
   if (moduleChanged) fs.writeFileSync(moduleFile, patchedModule);
   if (delegateChanged) fs.writeFileSync(delegateFile, patchedDelegate);
   if (builderChanged) fs.writeFileSync(builderFile, patchedBuilder);
+  if (channelManagerChanged) fs.writeFileSync(channelManagerFile, patchedChannelManager);
   if (policyChanged) {
     fs.mkdirSync(path.dirname(policyFile), { recursive: true });
     fs.writeFileSync(policyFile, WHISPER_POLICY_KOTLIN);
@@ -721,7 +799,8 @@ function applyPatch(projectRoot, fs = require("fs")) {
     fs.writeFileSync(conversationsFile, WHISPER_CONVERSATIONS_KOTLIN);
   }
   return (
-    moduleChanged || delegateChanged || builderChanged || policyChanged || conversationsChanged
+    moduleChanged || delegateChanged || builderChanged || channelManagerChanged ||
+    policyChanged || conversationsChanged
   );
 }
 
@@ -747,6 +826,9 @@ module.exports = withWhisperNotifications;
 module.exports.patchSource = patchSource;
 module.exports.patchFirebaseMessagingDelegateSource = patchFirebaseMessagingDelegateSource;
 module.exports.patchExpoNotificationBuilderSource = patchExpoNotificationBuilderSource;
+module.exports.patchChannelManagerSource = patchChannelManagerSource;
+module.exports.CHANNEL_MANAGER_FILE = CHANNEL_MANAGER_FILE;
+module.exports.CHANNEL_SOUND_MARKER = CHANNEL_SOUND_MARKER;
 module.exports.applyPatch = applyPatch;
 module.exports.MODULE_FILE = MODULE_FILE;
 module.exports.DELEGATE_FILE = DELEGATE_FILE;

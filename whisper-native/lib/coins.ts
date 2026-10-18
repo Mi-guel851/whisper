@@ -29,6 +29,18 @@ export const SEND_VOICE_COST = 20;
 export const FEED_POST_COST = 5;
 export const FEED_REPLY_COST = 0;
 
+/**
+ * Personalization prices (202610180004). The server is the rule — these are
+ * the numbers the UI shows, and every purchase RPC also receives the number
+ * its screen displayed so the server can refuse a mismatch (WH201). Showing a
+ * different number than the server bills reads as theft; sending a different
+ * number than was shown is how a mismatch gets caught.
+ */
+/** One-time unlock for importing your own notification sound. */
+export const CUSTOM_SOUND_UNLOCK_COST = 20;
+/** First-time price of each additional chat bubble style (aurora is free). */
+export const BUBBLE_STYLE_COST = 5;
+
 /** 100 coins = ₦1,000 in the NGN region, or $1 elsewhere. */
 export const NGN_PER_100_COINS = 1000;
 export const USD_PER_100_COINS = 1;

@@ -9,19 +9,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { calculateMessageMenuLayout, PILL_HEIGHT, type MenuAnchor } from "@/lib/messageMenuLayout";
+import { BUBBLE_STYLE_COST } from "@/lib/coins";
+import { BUBBLE_STYLES as MARKET_BUBBLE_STYLES, type BubbleStyleKey } from "@/lib/bubbleStyle";
 
 export type { MenuAnchor } from "@/lib/messageMenuLayout";
 
 /** WhatsApp / TikTok-style reaction strip. Extra glyphs scroll off the right. */
 export const REACTION_EMOJIS = ["😂", "❤️", "😭", "👍", "😠", "🤔", "😮", "🙏", "😍", "🔥"];
 
-export const BUBBLE_STYLES: { id: string; label: string; colors: [string, string] }[] = [
-  { id: "default", label: "Theme", colors: ["#8B5CF6", "#EC4899"] },
-  { id: "violet", label: "Violet", colors: ["#8B5CF6", "#6D28D9"] },
-  { id: "ocean", label: "Ocean", colors: ["#22D3EE", "#2563EB"] },
-  { id: "rose", label: "Rose", colors: ["#EC4899", "#BE185D"] },
-  { id: "night", label: "Night", colors: ["#312E81", "#1E1B4B"] },
-];
+/* The bubble-style market (202610180004): the catalogue lives in
+   lib/bubbleStyle.ts with the server's own ids, so a purchase means the same
+   product on web and native. Re-exported for the conversation screen, which
+   renders the gradient and validates the stored id against the same list. */
+export const BUBBLE_STYLES = MARKET_BUBBLE_STYLES;
+export type { BubbleStyleKey };
 
 /* Where the picked palette lives between launches. It sits next to
    BUBBLE_STYLES because the two only make sense together: the stored value is
@@ -74,6 +75,7 @@ export function MessageActionMenu({
   canSaveSticker,
   myEmoji,
   bubbleStyleId,
+  ownedStyles,
   anchor,
   clone,
   onClose,
@@ -100,6 +102,10 @@ export function MessageActionMenu({
   onSaveSticker: () => void;
   myEmoji?: string | null;
   bubbleStyleId: string;
+  /** Which styles this account owns (the default always). Unowned styles are
+   * offered at the market price; owned ones are free restores. Null while the
+   * account state is loading — the price badge is simply not shown yet. */
+  ownedStyles?: Set<BubbleStyleKey> | null;
   /** Where the real bubble sits, in window coordinates. */
   anchor?: MenuAnchor | null;
   /** A static copy of the pressed bubble, rendered sharp above the scrim. */
@@ -266,20 +272,35 @@ export function MessageActionMenu({
             <Text style={styles.actionLabel}>Bubble style</Text>
           </Pressable>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.paletteRow} bounces={false}>
-            {BUBBLE_STYLES.map((entry) => (
-              <Pressable
-                key={entry.id}
-                onPress={() => {
-                  vibrate("tap");
-                  onBubbleStyle(entry.id);
-                }}
-                style={[styles.swatchWrap, bubbleStyleId === entry.id && styles.swatchOn]}
-                accessibilityLabel={entry.label}
-              >
-                <View style={[styles.swatch, { backgroundColor: entry.colors[0] }]} />
-                <Text style={styles.swatchLabel} numberOfLines={1}>{entry.label}</Text>
-              </Pressable>
-            ))}
+            {BUBBLE_STYLES.map((entry) => {
+              /* The market's truth per style: free default, owned restore, or
+                 the one-time price. A null owned-set (still loading) shows no
+                 badge rather than a wrong one. */
+              const owned = ownedStyles ? ownedStyles.has(entry.key) || entry.free : null;
+              return (
+                <Pressable
+                  key={entry.key}
+                  onPress={() => {
+                    vibrate("tap");
+                    onBubbleStyle(entry.key);
+                  }}
+                  style={[styles.swatchWrap, bubbleStyleId === entry.key && styles.swatchOn]}
+                  accessibilityLabel={
+                    entry.free || owned === true
+                      ? `${entry.label}${bubbleStyleId === entry.key ? ", current style" : ""}`
+                      : `${entry.label}, ${BUBBLE_STYLE_COST} coins`
+                  }
+                >
+                  <View style={[styles.swatch, { backgroundColor: entry.colors[0] }]} />
+                  <Text style={styles.swatchLabel} numberOfLines={1}>{entry.label}</Text>
+                  {owned === false ? (
+                    <Text style={styles.swatchPrice}>{BUBBLE_STYLE_COST}</Text>
+                  ) : owned === true && bubbleStyleId !== entry.key ? (
+                    <Ionicons name="checkmark" size={11} color={COLORS.success} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </ScrollView>
         </View>
       ) : (
@@ -415,4 +436,12 @@ const makeStyles = () =>
     swatchOn: { borderColor: COLORS.purple },
     swatch: { width: 32, height: 32, borderRadius: 16 },
     swatchLabel: { color: COLORS.muted, fontSize: 10, fontWeight: "600", textAlign: "center", marginTop: 2 },
+    /* The one-time price badge on an unowned style: a small coin-count chip,
+       amber like every other price in the app. */
+    swatchPrice: {
+      color: "#F59E0B",
+      fontSize: 9,
+      fontWeight: "800",
+      marginTop: 1,
+    },
   });
