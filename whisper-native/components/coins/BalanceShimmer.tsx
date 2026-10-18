@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -36,7 +36,17 @@ import { useReducedMotion } from "@/components/ui/useReducedMotion";
  * house precedent is `components/ui/EdgeGlow.tsx`, which stops travelling but
  * keeps the light.)
  */
-export function BalanceShimmer({ height = 76 }: { height?: number }) {
+export function BalanceShimmer({
+  height = 76,
+  style,
+}: {
+  /** How tall the band of light is. It travels the caller's box, not the screen. */
+  height?: number;
+  /** Where the caller wants the box — `StyleSheet.absoluteFill` over a figure,
+      or nothing at all to sit under it in flow. Merged after `clip`, so the
+      caller wins on position and the component keeps owning overflow. */
+  style?: StyleProp<ViewStyle>;
+}) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const progress = useSharedValue(0);
@@ -77,7 +87,7 @@ export function BalanceShimmer({ height = 76 }: { height?: number }) {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.clip, { height }]}
+      style={[styles.clip, { height }, style]}
     >
       <Animated.View style={[styles.band, animatedStyle, reduced ? { opacity: 0.55 } : null]}>
         <LinearGradient

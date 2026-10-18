@@ -71,6 +71,11 @@ import { fetchMyVerificationStatus, verificationAvailable, type VerificationStat
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
+/** The band of light is as tall as the row it travels: the figure's own line box,
+ *  plus a hair of air so the gradient fades inside the plate instead of being cut
+ *  off by it. */
+const SHIMMER_HEIGHT = 76;
+
 const FETCH_SIZE = 20;
 const HISTORY_PAGE_SIZE = 4;
 
@@ -446,7 +451,7 @@ export default function CoinsScreen() {
             <Text style={styles.balanceLabel}>Current balance</Text>
             <View style={styles.balanceStage}>
               <Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1}><AnimatedBalance value={balance} /></Text>
-              <BalanceShimmer style={StyleSheet.absoluteFill} />
+              <BalanceShimmer style={StyleSheet.absoluteFill} height={SHIMMER_HEIGHT} />
             </View>
             <Text style={styles.balanceUnit}>Whisper Coins</Text>
             {balanceDelta !== null ? (
@@ -726,6 +731,12 @@ function AnimatedBalance({ value }: { value: number }) {
 /** The coin mark a package card wears — Whisper's own coin glyph on the wallet
  *  ramp, sized down. The web store paints the same mark at 44px. */
 function CoinMark({ size = 44, glyph = 22 }: { size?: number; glyph?: number }) {
+  /* Its own `useStyles` call, like every other component in this file: `styles`
+     is made per component, so a module-scope reference here would be a
+     ReferenceError the moment a package card rendered — which is what a
+     `tsc --noEmit` says at 11pm and a "Cannot find name" is not allowed to
+     become a crash report at 8am. */
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.mark, { width: size, height: size, borderRadius: size / 2 }]}>
       <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} pointerEvents="none" />

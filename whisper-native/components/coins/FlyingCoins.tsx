@@ -7,6 +7,7 @@ import Animated, {
   useSharedValue,
   withDelay,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
@@ -91,7 +92,7 @@ function Coin({
   reduced,
 }: {
   arc: { dx: number; dy: number; delay: number; size: number };
-  progress: Animated.SharedValue<number>;
+  progress: SharedValue<number>;
   reduced: boolean;
 }) {
   const style = useAnimatedStyle(() => {
@@ -134,7 +135,19 @@ const styles = StyleSheet.create({
   coin: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
   /* The rim is the coin's own highlight rather than a shadow — the app retires
      shadows (`lib/theme.ts`), and a 1px inset ring reads as a milled edge. */
-  coinRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)" },
+  /* Four zeros rather than `StyleSheet.absoluteFillObject`: that key is not in
+     this React Native version's public types, and a style spread that stops
+     compiling is how an invisible rim becomes a missing one. */
+  coinRim: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.45)",
+  },
   coinCore: {
     width: "62%",
     height: "62%",

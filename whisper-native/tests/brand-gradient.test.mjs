@@ -134,7 +134,10 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(coins, /<RefreshControl[\s\S]*refreshing=\{refreshing\}/);
   assert.match(coins, /<CoinFilterTabs active=\{historyFilter\} onChange=\{setHistoryFilter\} \/>/);
   assert.match(coins, /<CoinActionRail\n/);
-  assert.match(coins, /<BalanceShimmer style=\{StyleSheet.absoluteFill\} \/>/);
+  /* The band is positioned by its caller and sized by a constant; what this file owns
+   * is the first half — it rides *over* the figure rather than being painted into a
+   * bitmap of it. Which props, exactly, is the component's business. */
+  assert.match(coins, /<BalanceShimmer[^>]*style=\{StyleSheet\.absoluteFill\}/);
   assert.match(coins, /<FlyingCoins active=\{coinsFlying\} onDone=\{\(\) => setCoinsFlying\(false\)\} \/>/);
   assert.match(coins, /NGN_PER_100_COINS/, "the pack's value line reads the shared rate constant");
   assert.doesNotMatch(coins, /GRADIENT_COLORS|BUY_GRADIENT/);

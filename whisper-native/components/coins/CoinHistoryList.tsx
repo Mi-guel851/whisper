@@ -276,5 +276,9 @@ const makeStyles = () =>
       backgroundColor: "rgba(41,181,213,0.12)",
     },
     emptyTitle: { color: walletInk(), fontSize: 14, fontWeight: "800" },
-    emptyBody: { color: walletMuted(), fontSize: 11.5, lineHeight: 17, textAlign: "center", maxWidth: "32ch" },
+    /* A readable measure for two sentences of explanation. `ch` is a web unit and
+     React Native has no font metrics to resolve it against, so the clamp is the
+     percentage it was standing in for: ~32 characters at this size is roughly
+     four fifths of the narrowest phone this screen has to work on. */
+    emptyBody: { color: walletMuted(), fontSize: 11.5, lineHeight: 17, textAlign: "center", maxWidth: "82%" },
   });
