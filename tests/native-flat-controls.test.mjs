@@ -413,32 +413,42 @@ console.log("SIGNED-IN GLOBAL NATIVE WHISPERS AI SCREEN LAYER AND PROFILE DEDUP 
 /* ------------------------------------------------------------------ */
 
 const blurLib = await read("whisper-native/lib/blur.ts");
-assert.match(blurLib, /export const BLUR_METHOD = "none" as const;/,
-  "native glass must stay on the no-sampling method to avoid window-wide washes");
-assert.match(blurLib, /export const SHEET_BLUR_METHOD = "none" as const;/);
-assert.match(blurLib, /export const POPUP_BLUR_METHOD = "none" as const;/);
-assert.match(blurLib, /export const MODAL_BLUR_METHOD = "none" as const;/);
+/* Real blur returned on 2026-10-06: the pop-up black screen was a material
+   bug (three full-card compositing passes), not blur itself — the native
+   popup-opacity suite now guarantees every pop-up paints an opaque surface
+   underneath, so the blur is a layer, never the shell. What must NOT return
+   is a dock sampling the Android backdrop on its own schedule (NAV_BLUR_METHOD)
+   or a surface picking a different method than the central policy. */
+assert.match(blurLib, /export const BLUR_METHOD: BlurMethod = "dimezisBlurView";/,
+  "the blur policy stays the one real method, centrally declared");
+assert.match(blurLib, /export const SHEET_BLUR_METHOD = BLUR_METHOD;/);
+assert.match(blurLib, /export const POPUP_BLUR_METHOD = BLUR_METHOD;/);
+assert.match(blurLib, /export const MODAL_BLUR_METHOD = BLUR_METHOD;/);
 assert.doesNotMatch(blurLib, /NAV_BLUR_METHOD/,
   "docks must not opt back into Android backdrop sampling");
 const tabLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
-/* THE DOCK WENT GLASS ON PURPOSE (2026-10 native perf pass, spec §3).
-   iOS mounts a real expo-blur layer — UIVisualEffectView samples its own
-   window and cannot produce the Android Dimezis wash this suite exists to
-   prevent. Android keeps the opaque theme chrome, and the sampling method
-   itself stays banned everywhere: `experimentalBlurMethod` must still not
-   appear, and `lib/blur.ts` (asserted above) is untouched policy. */
-assert.match(tabLayout, /const glassy = Platform\.OS === "ios";/,
-  "the dock's backdrop blur is iOS-only");
-assert.match(tabLayout, /<BlurView intensity=\{68\}[\s\S]*?pointerEvents="none"/,
-  "iOS mounts the blur layer behind the row of tabs");
-assert.match(tabLayout, /const barBackground = glassy\b[\s\S]*?: COLORS\.surfaceSolid;/,
-  "the dock paints the theme's opaque chrome ground wherever there is no blur");
+/* THE DOCK'S LIVE BACKDROP IS THE SHARED GLASS SURFACE (the 2026-10 perf
+   pass, then the liquid-glass pass). One shared chrome surface: native
+   Liquid Glass on supported iOS, targeted Dimezis blur on Android — its
+   sample restricted to the active scene so it never blurs itself or
+   another tab. What stays banned is the raw `experimentalBlurMethod`
+   backdrop sampling this suite exists to prevent. */
+assert.match(tabLayout, /const barBackground = GLASS\.tabBar\.bg;/,
+  "the dock paints the shared themed chrome ground");
+assert.match(tabLayout, /<GlassSurface\s+material="liquid"\s+blurTarget=\{activeScreenTarget\}/,
+  "the dock's backdrop is the shared glass surface, sampling the active scene only");
 assert.doesNotMatch(tabLayout, /experimentalBlurMethod/,
-  "the dock must not opt into Android backdrop sampling — Dimezis stays banned app-wide");
+  "the dock must not opt into Android backdrop sampling — raw Dimezis stays banned app-wide");
 const friendsSource = await read("whisper-native/app/friends.tsx");
 assert.match(friendsSource, /import \{ BLUR_METHOD \} from "@\/lib\/blur";/);
-assert.equal((friendsSource.match(/experimentalBlurMethod=\{BLUR_METHOD\}/g) ?? []).length, 9,
-  "all friends-screen glass surfaces, including its dock, use the no-sampling method");
+/* The prop was renamed when BlurView became the app wrapper
+   (experimentalBlurMethod → blurMethod); the invariant did not change: every
+   glass surface on the friends screen, including its dock, reads the one
+   shared policy, and the raw prop appears nowhere. */
+assert.equal((friendsSource.match(/blurMethod=\{BLUR_METHOD\}/g) ?? []).length, 9,
+  "all friends-screen glass surfaces, including its dock, use the shared policy");
+assert.equal((friendsSource.match(/<BlurView/g) ?? []).length, 9,
+  "every BlurView on the friends screen carries the policy — none opts out");
 
 // No call site smuggles a blur method back as an inline string or a dock-only
 // override: every BlurView reads the one shared policy in lib/blur.ts.

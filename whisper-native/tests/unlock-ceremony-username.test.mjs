@@ -76,6 +76,10 @@ test("the username editor saves to profiles under the same rules as the web", ()
   assert.match(settings, /"That username is already taken\."/);
   /* The editor previews the link people will actually visit. */
   assert.match(settings, /whisperLink\(usernameDraft \|\| "username"\)/);
+  /* The profile row is cached app-wide (the share card resolves the whisper
+     link through it), so a save must prime the cache — or a card shared right
+     after the edit still carries the old username. */
+  assert.match(settings, /await primeProfileCache\(userId, \{ \.\.\.profile, username: clean \}\);/);
 });
 
 /* ------------------------------------------------------------------ */

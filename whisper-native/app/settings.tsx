@@ -43,6 +43,7 @@ import {
   DEFAULT_PREFS,
   fetchNotificationPrefs,
   fetchProfile,
+  primeProfileCache,
   saveNotificationPref,
   whisperLink,
   type NotificationPrefs,
@@ -179,10 +180,19 @@ export default function Settings() {
     }
 
     setProfile((current) => (current ? { ...current, username: clean } : current));
+    /* The profile row is cached app-wide (`fetchProfile`), and the share card
+       resolves this account's whisper link through that cache — without this
+       prime, a card shared right after the edit would still carry the old
+       username until the cache aged out. This is the helper's documented
+       purpose: optimistic edit support. Skipped when the row never loaded,
+       so a half-empty Profile is never written into the cache. */
+    if (profile) {
+      await primeProfileCache(userId, { ...profile, username: clean });
+    }
     vibrate("success");
     showToast("Username updated", { variant: "success" });
     setUsernameOpen(false);
-  }, [canSaveUsername, showToast, userId, usernameDraft]);
+  }, [canSaveUsername, profile, showToast, userId, usernameDraft]);
 
   const rows: { key: keyof NotificationPrefs; label: string; detail: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     {
