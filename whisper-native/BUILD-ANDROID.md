@@ -210,14 +210,31 @@ dimensions are unchanged, which `tests/splash.test.mjs` asserts from the file
 headers, and `scripts/build-launch-assets.py` writes the same format if the art is
 ever regenerated. The square-padded native splash wordmark is a small PNG.
 
-**The launch artwork remains a PNG (`assets/boot-art.png`) for the React Native
-loader.** The platform-owned splash uses `assets/splash-logo.png` on the
-`#0B0917` background. Android 12 treats its configured image as a centered icon
-rather than a full-screen canvas, so the isolated wordmark is sized to read
-cleanly in that frame; the full portrait art stays in `components/BootSplash.tsx`.
-The JS loader keeps the OS wordmark visible until the full composition is
-decoded. The native splash uses a 220-point image width, and both launch assets
-are PNGs that Expo's prebuild image pipeline can decode without extra dependencies.
+**The launch scene is drawn; the comp is a reference.** `assets/boot-art.png` is
+still what `scripts/build-launch-assets.py` produces from the uploaded JPG, and
+`tests/splash.test.mjs` still checks its dimensions — but nothing may
+`require()` it, and one of this file's tests fails if something starts to. Loading
+an 878×1920 bitmap as the whole splash meant every letter in it was upscaled
+1.23× on a 1080 px phone and 1.64× on a 1440 px one, and the picture's own edges
+were what a wider panel had to letterbox around. `components/BootSplash.tsx`
+therefore composes the same measurement instead: the ink and the three blooms as an
+SVG field that *is* the panel (`preserveAspectRatio="slice"`, so light can bleed
+past an edge instead of stopping at one), the star positions as circles, and the
+two taglines and the footer as real `<Text>` — bounded by
+`maxFontSizeMultiplier={1.15}` and `numberOfLines={1}`, so a large system font
+setting widens the type without breaking the layout.
+
+The one bitmap the scene still loads is the wordmark, and it is the *same* file the
+platform frame shows: `assets/splash-logo.png` on `#0B0917` with a 220-point image
+width. Android 12 hands the pre-JS frame a colour plus one centred, masked image —
+no text view, no progress bar, no layout of any kind, which is why the taglines and
+the loader line have always lived on this side of the handoff. Because the scene
+draws the mark at 700 × (panelWidth / 878) of square field, its ink measures 475 of
+the comp's 878 px — about 222 dp on a 411 dp panel — so the lettering the OS frame
+was already showing arrives at the same place at the same size and only changes
+hands. Both launch PNGs stay in the shape Expo's prebuild image pipeline decodes
+without extra dependencies, and `expo-splash-screen` is hidden when that mark has
+decoded (or after the 4 s watchdog), not after a full-screen picture has.
 
 Remaining levers, in order of payoff:
 

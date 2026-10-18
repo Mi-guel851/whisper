@@ -158,7 +158,11 @@ test("the native launch frame shows the Whisper wordmark before handing off to t
   assert.ok(png.length > 10_000, "the native wordmark image must contain visible artwork");
 
   const overlay = readFileSync(new URL("components/BootSplash.tsx", root), "utf8");
-  assert.match(overlay, /require\("\.\.\/assets\/boot-art\.png"\)/);
+  /* The scene is drawn (see tests/splash.test.mjs), so the one bitmap it loads is
+     the same padded wordmark this frame shows — which is why the handoff does not
+     move the lettering. */
+  assert.match(overlay, /require\("\.\.\/assets\/splash-logo\.png"\)/);
+  assert.match(overlay, /resizeMode="contain"/, "the mark is a square field; contain keeps its padding");
   assert.match(overlay, /SplashScreen\.hideAsync\(\)/);
-  assert.match(overlay, /onLoad=\{announce\}/, "the OS splash stays up until the full-screen splash art is ready");
+  assert.match(overlay, /onLoad=\{announce\}/, "the OS splash stays up until the mark is ready");
 });

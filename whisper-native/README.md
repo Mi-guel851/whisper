@@ -105,8 +105,11 @@ image pixels — no alternate wording or font is substituted.
 The app itself never `require()`s the two original photographs (they are
 excluded from the EAS upload, so requiring them would break a cloud build).
 Where a screen needs the raw photo — only when the processed layer fails to
-decode — it uses the downscaled `assets/welcome-fallback.jpg` /
-`assets/boot-fallback.jpg`, which cost ~180 KB together instead of ~1.6 MB.
+decode — it uses the downscaled `assets/welcome-fallback.jpg`, which costs ~140 KB
+instead of ~1.6 MB. `assets/boot-art.png` and `assets/boot-fallback.jpg` are what is
+left of that arrangement on the launch side: the boot scene is composed from the
+comp's measurements now (see BUILD-ANDROID.md §launch), so the comp remains a
+design reference and a test input, and is never required at runtime.
 
 The four large layers ship as **WebP** (quality 90), not PNG: they are
 photographs, so PNG cost ~5 MB inside the APK while WebP is ~350 KB at 44–48 dB
