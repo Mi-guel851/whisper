@@ -1,58 +1,369 @@
-/* Wallet reference layout. Isolated from the shared glass/card overrides. */
-.coins-page { --wallet-bg: #100d20; --wallet-card: #211b34; --wallet-ink: #f7f4ff; --wallet-muted: #b6adc9; --wallet-accent: #b7a0ff; background: var(--wallet-bg); color: var(--wallet-ink); }
-:root[data-theme="light"] .coins-page { --wallet-bg: #f1edff; --wallet-card: #fff; --wallet-ink: #191427; --wallet-muted: #70677f; --wallet-accent: #7546cf; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-theme="light"]) .coins-page { --wallet-bg: #f1edff; --wallet-card: #fff; --wallet-ink: #191427; --wallet-muted: #70677f; --wallet-accent: #7546cf; } }
+/* ==========================================================================
+   WHISPER COINS — the wallet, as a fintech surface.
+   --------------------------------------------------------------------------
+   Layout reference: a modern crypto-wallet screen (hero balance card, an action
+   rail of icon-in-well pills, package cards with a gradient rim on the selected
+   one, ledger rows, a premium card). What is borrowed is the STRUCTURE and the
+   RHYTHM — big centered number, airy pills, one gradient per accent — not the
+   palette: every colour here is Whisper's, resolved from `app/globals.css`.
+
+   WHY THERE IS NO tailwind.config.js TO READ
+   This project is on Tailwind v4, which has no JS config: `@theme inline` in
+   app/globals.css maps the CSS custom properties into utilities, and the brand
+   itself lives as plain custom properties on `:root` (`--brand-cyan`,
+   `--brand-blue`, `--brand-purple`, `--brand-pink`, `--brand-gradient`) with the
+   theme set as `--theme-*` on `:root, [data-surface="dark"]` and re-declared for
+   `[data-theme="light"]`. So this file reads THOSE and nothing else:
+   `var(--brand-*)` for identity, `var(--theme-*)` for ink and surfaces, and the
+   `--wallet-*` block below for the handful of values that belong to the wallet
+   alone. A hex typed into a new rule here is a bug, not a shortcut — the one
+   exception is the hero and rim gradients, which `whisper-native/app/coins.tsx`
+   mirrors as literal constants and `tests/coins-reference-layout.test.mjs` +
+   `whisper-native/tests/brand-gradient.test.mjs` pin verbatim, because two
+   apps have to agree on the exact ink of a card. Those five literals are named
+   once, at the top, and everything else composes them.
+   ========================================================================== */
+
+/* ── 1. THE WALLET'S OWN TOKENS ───────────────────────────────────────────
+   Scoped to `.coins-page`, so the rest of the app is untouched by any of it,
+   and re-declared for light below. Nothing outside this file can see them. */
+.coins-page {
+  --wallet-bg: #100d20;
+  --wallet-card: #211b34;
+  --wallet-ink: #f7f4ff;
+  --wallet-muted: #b6adc9;
+  --wallet-accent: #b7a0ff;
+
+  /* The five pinned brand literals, named so the file never repeats them. */
+  --wallet-hero-base: linear-gradient(130deg,#240c46,#29134e 65%,#0b203e);
+  --wallet-hero-wash-a: radial-gradient(ellipse at 83% 24%, #6330a5 0%, transparent 48%);
+  --wallet-hero-wash-b: radial-gradient(ellipse at 12% 95%, #334d87 0%, transparent 38%);
+  --wallet-grad-action: linear-gradient(110deg,#21c6df,#a14ff4);
+  --wallet-grad-rim: linear-gradient(90deg,#24c9df,#aa59ef);
+  --wallet-grad-popular: linear-gradient(90deg,#2ec5df,#a353ef);
+
+  /* Derived from the brand tokens, never from a new hex. */
+  --wallet-brand-gradient: var(--brand-gradient);
+  --wallet-on-hero: #fff;
+  --wallet-hero-line: color-mix(in srgb, var(--wallet-on-hero) 19%, transparent);
+  --wallet-hero-fill: color-mix(in srgb, var(--wallet-on-hero) 8%, transparent);
+  --wallet-hero-fill-strong: color-mix(in srgb, var(--wallet-on-hero) 14%, transparent);
+  --wallet-hero-soft-ink: color-mix(in srgb, var(--wallet-on-hero) 78%, transparent);
+  --wallet-accent-wash: color-mix(in srgb, var(--wallet-accent) 12%, transparent);
+  --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 7%, transparent);
+  --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 29%, transparent);
+  --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 94%, var(--wallet-accent));
+  --wallet-glow: color-mix(in srgb, var(--brand-purple) 42%, transparent);
+  --wallet-radius-card: 26px;
+  --wallet-radius-hero: 32px;
+  --wallet-radius-pill: 99px;
+
+  background: var(--wallet-bg);
+  color: var(--wallet-ink);
+}
+
+/* Light theme. Both selectors, because the app can be themed by attribute or by
+   the OS when the user never chose — see the note in components/ThemeProvider. */
+:root[data-theme="light"] .coins-page {
+  --wallet-bg: #f1edff;
+  --wallet-card: #fff;
+  --wallet-ink: #191427;
+  --wallet-muted: #70677f;
+  --wallet-accent: #7546cf;
+  --wallet-on-hero: #fff;
+  --wallet-hero-line: color-mix(in srgb, var(--wallet-on-hero) 19%, transparent);
+  --wallet-hero-fill: color-mix(in srgb, var(--wallet-on-hero) 8%, transparent);
+  --wallet-hero-fill-strong: color-mix(in srgb, var(--wallet-on-hero) 14%, transparent);
+  --wallet-hero-soft-ink: color-mix(in srgb, var(--wallet-on-hero) 78%, transparent);
+  --wallet-accent-wash: color-mix(in srgb, var(--wallet-accent) 12%, transparent);
+  --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 9%, transparent);
+  --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 26%, transparent);
+  --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 92%, var(--wallet-accent));
+  --wallet-glow: color-mix(in srgb, var(--brand-purple) 22%, transparent);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="light"]) .coins-page {
+    --wallet-bg: #f1edff;
+    --wallet-card: #fff;
+    --wallet-ink: #191427;
+    --wallet-muted: #70677f;
+    --wallet-accent: #7546cf;
+    --wallet-accent-wash: color-mix(in srgb, var(--wallet-accent) 12%, transparent);
+    --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 9%, transparent);
+    --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 26%, transparent);
+    --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 92%, var(--wallet-accent));
+    --wallet-glow: color-mix(in srgb, var(--brand-purple) 22%, transparent);
+  }
+}
+
+/* Credit/debit ink for ledger amounts — the semantic pair from globals.css, not
+   a wallet-specific green and red. `--theme-success` and `--theme-accent-pink`
+   are the tokens the rest of the app already uses for exactly this. */
+.coins-credit { color: color-mix(in srgb, var(--theme-success) 82%, var(--wallet-ink)); }
+.coins-debit { color: color-mix(in srgb, var(--theme-accent-pink) 72%, var(--wallet-ink)); }
+
+/* ── 2. SHELL + HEADER ─────────────────────────────────────────────────── */
 .coins-shell { width: 100%; max-width: 460px; margin: auto; padding: 16px 16px 24px; }
 .coins-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; }
 .coins-header h1 { font-size: 20px; font-weight: 750; letter-spacing: -.3px; }
-.coins-icon-button { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 15px; background: color-mix(in srgb, var(--wallet-accent) 10%, transparent); color: var(--wallet-accent); }
+.coins-header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.coins-icon-button { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 15px; background: var(--wallet-accent-wash); color: var(--wallet-accent); }
 .coins-icon-button:first-child { border-radius: 50%; color: var(--wallet-muted); }
-.coins-hero { padding: 26px; border-radius: 32px; background: radial-gradient(ellipse at 83% 24%, #6330a5 0%, transparent 48%), radial-gradient(ellipse at 12% 95%, #334d87 0%, transparent 38%), linear-gradient(130deg,#240c46,#29134e 65%,#0b203e); color: #fff; box-shadow: 0 8px 22px #5724a42b; }
-.coins-eyebrow { display: inline-flex; align-items: center; gap: 5px; padding: 3px 12px; border: 1px solid #ffffff30; border-radius: 99px; background: #ffffff12; color: #e0d2ef; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+
+/* The header pill is deliberately NOT styled here: `CoinPill` lives in
+   app/globals.css, because it has to survive riding routes that never import
+   this stylesheet. This page just puts one in its header. */
+
+/* ── 3. HERO ────────────────────────────────────────────────────────────── */
+.coins-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 26px;
+  border-radius: var(--wallet-radius-hero);
+  /* The three layers are the reference hero — see the note at the top of the
+     file for why they are literals. Named above so the rim/action gradients and
+     the tests read the same three values. */
+  background:
+    var(--wallet-hero-wash-a),
+    var(--wallet-hero-wash-b),
+    var(--wallet-hero-base);
+  color: var(--wallet-on-hero);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--brand-purple) 17%, transparent);
+}
+/* One slow bloom behind the balance, so the card is lit rather than painted. */
+.coins-hero::after {
+  content: "";
+  position: absolute;
+  top: -38%;
+  right: -18%;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-cyan) 34%, transparent) 0%, transparent 68%);
+  pointer-events: none;
+}
+.coins-hero > * { position: relative; z-index: 1; }
+
+.coins-eyebrow-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.coins-eyebrow { display: inline-flex; align-items: center; gap: 5px; padding: 3px 12px; border: 1px solid var(--wallet-hero-line); border-radius: var(--wallet-radius-pill); background: var(--wallet-hero-fill); color: color-mix(in srgb, var(--wallet-on-hero) 88%, transparent); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+
+/* THE NUMBER. Centred, huge, tabular, and the only thing on the card with a
+   shimmer — a wallet's headline figure is the balance, and the reference
+   screens are unambiguous about that. */
+.coins-balance-figure { display: grid; justify-items: center; gap: 2px; margin: 20px 0 4px; text-align: center; }
+.coins-balance-label { font-size: 11px; color: var(--wallet-hero-soft-ink); text-transform: uppercase; letter-spacing: 1px; }
+.coins-balance {
+  position: relative;
+  font-size: clamp(38px, 13vw, 56px);
+  font-weight: 850;
+  line-height: 1.05;
+  letter-spacing: -1.8px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  /* Brand-gradient ink, exactly the way `.premium-gradient-text` does it
+     elsewhere in the app, so a themed headline is one treatment and not two —
+     and the stops are the three `--brand-*` colours, in the order
+     `--brand-gradient` already puts them, with a highlight travelling through
+     the middle. */
+  background-image: linear-gradient(
+    100deg,
+    var(--brand-cyan) 0%,
+    var(--brand-blue) 24%,
+    var(--brand-purple) 42%,
+    color-mix(in srgb, var(--wallet-on-hero) 92%, var(--brand-cyan)) 50%,
+    var(--brand-purple) 58%,
+    var(--brand-blue) 76%,
+    var(--brand-cyan) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 118% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: coins-balance-shimmer 6.2s var(--ease-soft) 1.2s infinite;
+}
+/* The shimmer travels through the digits rather than over them: an `::after`
+   sweep could not be clipped to the text (a pseudo-element's background-clip
+   clips to the pseudo's own glyphs, and it has none), and a sweep painted over
+   the card instead of inside the number is a different, worse effect. So the
+   gradient that IS the ink gets a brighter band in it, and the band moves. */
+@keyframes coins-balance-shimmer {
+  0%        { background-position: 118% 0; }
+  46%, 100% { background-position: -18% 0; }
+}
+.coins-balance-unit { color: var(--wallet-hero-soft-ink); font-size: 12px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; }
+
+/* "changed recently" — appears only when this session moved the balance, which
+   is the only honest percentage a wallet can show without a price history. */
+.coins-delta { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 3px 9px; border-radius: var(--wallet-radius-pill); background: color-mix(in srgb, var(--theme-success) 18%, transparent); border: 1px solid color-mix(in srgb, var(--theme-success) 34%, transparent); color: color-mix(in srgb, var(--theme-success) 88%, var(--wallet-on-hero)); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.coins-delta.is-out { background: color-mix(in srgb, var(--theme-accent-pink) 16%, transparent); border-color: color-mix(in srgb, var(--theme-accent-pink) 32%, transparent); color: color-mix(in srgb, var(--theme-accent-pink) 90%, var(--wallet-on-hero)); }
+.coins-delta svg { width: 12px; height: 12px; }
+
+/* THE ACTION RAIL — icon above label, in the card, exactly the reference's
+   Deposit/Withdraw/Transfer row. Four equal cells, no slabs on a wide screen. */
+.coins-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.coins-action {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px 4px 10px;
+  border: 1px solid var(--wallet-hero-line);
+  border-radius: 18px;
+  background: var(--wallet-hero-fill);
+  color: var(--wallet-on-hero);
+  font: inherit;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-spring), background-color var(--dur-base) var(--ease-soft), border-color var(--dur-base) var(--ease-soft);
+}
+.coins-action:hover:not(:disabled) { background: var(--wallet-hero-fill-strong); border-color: color-mix(in srgb, var(--wallet-on-hero) 32%, transparent); }
+.coins-action:active:not(:disabled) { transform: scale(.955); }
+.coins-action:disabled { opacity: .5; cursor: not-allowed; }
+/* The icon well: a small rounded square with the brand gradient behind a glyph,
+   which is the one detail that makes the row read as "fintech" rather than
+   "buttons". */
+.coins-action-well { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px; background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-purple) 30%, transparent); }
+.coins-action-well svg { width: 18px; height: 18px; }
+.coins-action--quiet .coins-action-well { background: var(--wallet-hero-fill-strong); box-shadow: none; }
+.coins-action-label { font-size: 11px; font-weight: 750; letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
 .coins-balance-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 22px; }
 .coins-balance-copy { min-width: 0; }
-.coins-balance-label { font-size: 11px; color: #cabada; text-transform: uppercase; letter-spacing: 1px; }
-.coins-balance { font-size: clamp(28px,8vw,42px); font-weight: 800; line-height: 1.2; letter-spacing: -1.2px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.coins-balance-unit { color: #c4b5d6; font-size: 13px; margin-top: 3px; }
-.coins-gold { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #fff3a1; background: linear-gradient(135deg,#ffde46,#efae00); border: 2px solid #f6d454; box-shadow: inset 0 0 0 3px #edb913; }
-.coins-gold-hero { width: 72px; height: 72px; flex-shrink: 0; box-shadow: 0 0 28px #ffbd2050; border: 0; }
-.coins-gold-hero svg { width: 38px; height: 38px; border: 1px solid #ffe889; border-radius: 50%; padding: 5px; }
-.coins-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.coins-actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 15px; font-size: 13px; font-weight: 700; }
-.coins-copy-action { border: 1px solid #ffffff30; background: #ffffff16; color: #eee8ff; }
-.coins-page .coins-gradient { background: linear-gradient(110deg,#21c6df,#a14ff4); color: #fff; box-shadow: 0 5px 12px #834ee536; }
+/* The coin mark. Whisper already owns a coin — components/WhisperCoinIcon.tsx,
+   the purple-rimmed ghost piece the profile chest and the tip sheet draw — so the
+   hero uses it instead of inventing a gold medallion, and this file gains no new
+   colour. Sizing only. */
+.coins-coin-mark { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; }
+.coins-coin-mark--hero { width: 58px; height: 58px; margin: 4px auto 0; filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--brand-purple) 40%, transparent)); }
+.coins-coin-mark svg { width: 100%; height: 100%; display: block; }
+.coins-copy-action { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 15px; font-size: 13px; font-weight: 700; border: 1px solid var(--wallet-hero-line); background: var(--wallet-hero-fill); color: color-mix(in srgb, var(--wallet-on-hero) 93%, transparent); }
+.coins-page .coins-gradient { background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: 0 5px 12px color-mix(in srgb, var(--brand-purple) 21%, transparent); }
 .coins-page button:disabled { opacity: .5; cursor: not-allowed; }
-.coins-page button:focus-visible, .coins-history-row:focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 3px; }
-.coins-address { display: flex; align-items: center; gap: 12px; background: var(--wallet-card); padding: 14px 16px; border-radius: 20px; margin-top: 16px; }
-.coins-link { display: grid; place-items: center; height: 44px; width: 44px; flex-shrink: 0; border: 1px solid #ac87e64a; background: color-mix(in srgb,var(--wallet-accent) 12%,transparent); color: var(--wallet-accent); border-radius: 14px; }
+.coins-page button:focus-visible, .coins-history-row:focus-visible, .coins-filter-tab:focus-visible, .coins-unlock-chip:focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 3px; }
+
+/* ── 4. WALLET ADDRESS ─────────────────────────────────────────────────── */
+.coins-address { display: flex; align-items: center; gap: 12px; background: var(--wallet-card); padding: 14px 16px; border-radius: 20px; margin-top: 16px; border: 1px solid color-mix(in srgb, var(--wallet-accent) 8%, transparent); }
+.coins-link { display: grid; place-items: center; height: 44px; width: 44px; flex-shrink: 0; border: 1px solid var(--wallet-accent-line); background: var(--wallet-accent-wash); color: var(--wallet-accent); border-radius: 14px; }
 .coins-address-copy { flex: 1; min-width: 0; }
 .coins-address-copy p { text-transform: uppercase; font-size: 10px; letter-spacing: 1px; color: var(--wallet-muted); }
-.coins-address-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.coins-address button { min-height: 44px; padding: 0 12px; border-radius: 12px; background: color-mix(in srgb,var(--wallet-accent) 9%,transparent); color: var(--wallet-accent); border: 1px solid #ac87e64a; font-size: 12px; font-weight: 700; }
+.coins-address-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; letter-spacing: .2px; }
+.coins-address button { min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--wallet-accent-wash-soft); color: var(--wallet-accent); border: 1px solid var(--wallet-accent-line); font-size: 12px; font-weight: 700; }
+
+/* ── 5. WHAT COINS UNLOCK ─────────────────────────────────────────────────
+   Every number in this grid is a `lib/coins.ts` export rendered by
+   app/premium/page.tsx; the CSS owns only the shape of a chip. A price that
+   lived here would be a fourth copy of a price, and this app has been burned
+   by three. */
+.coins-unlock { margin-top: 24px; }
+.coins-unlock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.coins-unlock-chip { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 18px; background: var(--wallet-card); border: 1px solid color-mix(in srgb, var(--wallet-accent) 8%, transparent); text-align: left; }
+.coins-unlock-chip.is-free { border-color: color-mix(in srgb, var(--theme-success) 26%, transparent); }
+.coins-unlock-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 12px; background: var(--wallet-accent-wash); color: var(--wallet-accent); }
+.coins-unlock-icon svg { width: 16px; height: 16px; }
+.coins-unlock-chip.is-free .coins-unlock-icon { background: color-mix(in srgb, var(--theme-success) 14%, transparent); color: color-mix(in srgb, var(--theme-success) 90%, var(--wallet-ink)); }
+.coins-unlock-copy { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.coins-unlock-label { font-size: 12px; font-weight: 700; color: var(--wallet-ink); }
+.coins-unlock-note { font-size: 10.5px; color: var(--wallet-muted); margin-top: 1px; }
+.coins-unlock-cost { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 4px 9px; border-radius: var(--wallet-radius-pill); background: var(--wallet-accent-wash-soft); border: 1px solid var(--wallet-accent-line); color: var(--wallet-accent); font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.coins-unlock-chip.is-free .coins-unlock-cost { background: color-mix(in srgb, var(--theme-success) 13%, transparent); border-color: color-mix(in srgb, var(--theme-success) 28%, transparent); color: color-mix(in srgb, var(--theme-success) 88%, var(--wallet-ink)); }
+.coins-unlock-footnote { margin: 10px 2px 0; font-size: 11px; line-height: 1.5; color: var(--wallet-muted); }
+
+/* ── 6. PACKAGES ────────────────────────────────────────────────────────── */
 .coins-buy { margin-top: 24px; }
 .coins-section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 8px; }
 .coins-section-heading h2 { display: flex; align-items: center; gap: 7px; font-size: 18px; font-weight: 700; }
-.coins-section-heading svg { color: #29b5d5; }
+.coins-section-heading svg { color: color-mix(in srgb, var(--brand-cyan) 82%, var(--wallet-ink)); }
 .coins-section-heading > span { font-size: 12px; color: var(--wallet-accent); font-weight: 600; }
+.coins-section-hint { margin: -6px 0 12px; font-size: 11.5px; color: var(--wallet-muted); }
 .coins-packages { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
-.coins-package { position: relative; overflow: hidden; padding: 22px 16px 18px; border-radius: 26px; text-align: center; background: var(--wallet-card); box-shadow: 0 4px 16px #5324950a; border: 1px solid #af8bde12; }
-.coins-package::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg,#24c9df,#aa59ef); }
-.coins-package.is-popular { background: linear-gradient(150deg,#ad73ee09,#40c4e50b),var(--wallet-card); border-color: #b899f044; }
-.coins-popular { position: absolute; top: 12px; right: 0; display: flex; align-items: center; gap: 3px; border-radius: 12px 0 0 12px; background: linear-gradient(90deg,#2ec5df,#a353ef); color: #fff; padding: 3px 7px; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
-.coins-package-amount { font-size: 30px; line-height: 1.1; font-weight: 800; margin-top: 10px; letter-spacing: -.7px; }
-.coins-package-unit { color: var(--wallet-muted); font-size: 11px; text-transform: uppercase; margin-top: 3px; }
+.coins-package { position: relative; overflow: hidden; padding: 22px 16px 18px; border-radius: var(--wallet-radius-card); text-align: center; background: var(--wallet-card); box-shadow: 0 4px 16px color-mix(in srgb, var(--brand-purple) 4%, transparent); border: 1px solid color-mix(in srgb, var(--wallet-accent) 7%, transparent); transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft); }
+.coins-package::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--wallet-grad-rim); }
+/* Selected = the rim thickens into a full ring and the card lifts. The reference
+   does this with a gradient border on the chosen card; a ring drawn from the
+   same gradient keeps the two states one system rather than two colours. */
+.coins-package.is-selected { border-color: transparent; box-shadow: 0 10px 26px var(--wallet-glow); transform: translateY(-2px); }
+.coins-package.is-selected::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; background: var(--wallet-grad-action); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; pointer-events: none; }
+.coins-package.is-popular { background: linear-gradient(150deg, color-mix(in srgb, var(--brand-purple) 4%, transparent), color-mix(in srgb, var(--brand-cyan) 4%, transparent)), var(--wallet-card); border-color: color-mix(in srgb, var(--wallet-accent) 27%, transparent); }
+.coins-popular { position: absolute; top: 12px; right: 0; display: flex; align-items: center; gap: 3px; border-radius: 12px 0 0 12px; background: var(--wallet-grad-popular); color: var(--wallet-on-hero); padding: 3px 7px; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
+/* The card's own coin mark, sized the way the reference sizes its hero glyph. */
+.coins-package-mark { display: grid; place-items: center; width: 44px; height: 44px; margin: 2px auto 0; border-radius: 50%; background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: 0 6px 16px color-mix(in srgb, var(--brand-purple) 28%, transparent); }
+.coins-package-mark svg { width: 22px; height: 22px; }
+.coins-package-name { font-size: 11px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase; color: var(--wallet-muted); margin-top: 10px; }
+.coins-package-amount { font-size: 30px; line-height: 1.1; font-weight: 800; margin-top: 4px; letter-spacing: -.7px; font-variant-numeric: tabular-nums; }
+.coins-package-unit { color: var(--wallet-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-top: 3px; }
+/* Value line. `lib/coins.ts` prices every package at the same NGN_PER_100_COINS,
+   so there is no bonus to advertise — this slot carries the rate instead, which
+   is a fact and not a claim. */
+.coins-package-bonus { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 3px 9px; border-radius: var(--wallet-radius-pill); background: var(--wallet-accent-wash-soft); color: var(--wallet-accent); font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .coins-price { color: var(--wallet-accent); font-size: 15px; font-weight: 750; margin-top: 8px; min-height: 22px; }
 .coins-buy-button { width: 100%; min-height: 44px; margin-top: 12px; border-radius: 13px; font-size: 14px; font-weight: 700; }
-.coins-charge-note { color: var(--wallet-muted); font-size: 11px; text-align: center; margin: 12px 4px 0; }
-.coins-history { margin-top: 20px; scroll-margin-top: 20px; }
-.coins-history-icon { color: #d7a559; }
-.coins-history-row { background: var(--wallet-card); min-height: 72px; color: var(--wallet-ink); }
-.coins-history-row:hover { background: color-mix(in srgb,var(--wallet-card) 95%,var(--wallet-accent)); }
-.coins-history-row .text-gray-500 { color: var(--wallet-muted); font-size: 11px; }
-.coins-credit { color: #159b6c; }
-.coins-debit { color: #e15063; }
+.coins-charge-note { color: var(--wallet-muted); font-size: 11px; text-align: center; margin: 12px 4px 0; line-height: 1.5; }
 
-/* ── Desktop elongation ─────────────────────────────────────────────────────
+/* ── 7. PREMIUM / VERIFICATION CARD ───────────────────────────────────────
+   The verified badge already in the app (`components/verification/`), wearing
+   the wallet's card: gradient ring, glow, expiry in words, one gradient pill. */
+.coins-premium { position: relative; overflow: hidden; margin-top: 24px; padding: 20px; border-radius: var(--wallet-radius-hero); background: var(--wallet-card); border: 1px solid color-mix(in srgb, var(--wallet-accent) 14%, transparent); }
+.coins-premium::before { content: ""; position: absolute; inset: -40% 45% auto -40%; height: 180%; background: radial-gradient(circle, color-mix(in srgb, var(--brand-purple) 26%, transparent), transparent 62%); pointer-events: none; }
+.coins-premium-top { position: relative; display: flex; align-items: center; gap: 12px; }
+.coins-premium-badge { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 15px; background: var(--wallet-brand-gradient); color: var(--wallet-on-hero); box-shadow: 0 8px 20px var(--wallet-glow); }
+.coins-premium-badge svg { width: 22px; height: 22px; }
+.coins-premium-copy { min-width: 0; flex: 1; }
+.coins-premium-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 850; }
+.coins-premium-sub { margin-top: 3px; font-size: 11.5px; line-height: 1.5; color: var(--wallet-muted); }
+.coins-premium-expiry { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 3px 9px; border-radius: var(--wallet-radius-pill); background: var(--wallet-accent-wash-soft); border: 1px solid var(--wallet-accent-line); font-size: 11px; font-weight: 750; color: var(--wallet-accent); font-variant-numeric: tabular-nums; }
+/* Benefits: icon + text rows, no cards inside a card. */
+.coins-premium-benefits { position: relative; display: grid; gap: 7px; margin-top: 14px; padding: 0; list-style: none; }
+.coins-premium-benefits li { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; color: color-mix(in srgb, var(--wallet-ink) 86%, transparent); }
+.coins-premium-benefits svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; color: var(--wallet-accent); }
+.coins-premium-cta { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 16px; border-radius: var(--wallet-radius-pill); background: var(--wallet-grad-action); color: var(--wallet-on-hero); font-size: 13px; font-weight: 800; box-shadow: 0 6px 16px color-mix(in srgb, var(--brand-purple) 26%, transparent); transition: transform var(--dur-fast) var(--ease-spring); }
+.coins-premium-cta:active { transform: scale(.975); }
+
+/* ── 8. THE OVERFLOW SHEET ───────────────────────────────────────────────
+   Rows, not a menu: three destinations do not earn a popup, and a sheet of
+   labelled rows is what the native side already uses everywhere else. */
+.coins-more { display: grid; gap: 8px; }
+.coins-more-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px; border: 1px solid color-mix(in srgb, var(--wallet-accent) 8%, transparent); border-radius: 18px; background: var(--wallet-card); color: var(--wallet-ink); text-align: left; cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), background-color var(--dur-base) var(--ease-soft); }
+.coins-more-row:hover { background: var(--wallet-card-hover); }
+.coins-more-row:active { transform: scale(.985); }
+.coins-more-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 12px; background: var(--wallet-grad-action); color: var(--wallet-on-hero); }
+.coins-more-copy { display: grid; gap: 2px; min-width: 0; }
+.coins-more-copy strong { font-size: 13px; font-weight: 800; }
+.coins-more-copy small { font-size: 11px; line-height: 1.45; color: var(--wallet-muted); }
+
+/* ── 8. HISTORY ─────────────────────────────────────────────────────────── */
+.coins-history { margin-top: 20px; scroll-margin-top: 20px; }
+.coins-history-icon { color: color-mix(in srgb, var(--brand-pink) 62%, var(--wallet-accent)); }
+.coins-history-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.coins-filter-tabs { display: flex; gap: 6px; padding: 4px; border-radius: var(--wallet-radius-pill); background: color-mix(in srgb, var(--wallet-card) 70%, transparent); border: 1px solid color-mix(in srgb, var(--wallet-accent) 8%, transparent); overflow-x: auto; scrollbar-width: none; }
+.coins-filter-tabs::-webkit-scrollbar { display: none; }
+.coins-filter-tab { flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: var(--wallet-radius-pill); background: transparent; color: var(--wallet-muted); font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft); }
+.coins-filter-tab:hover { color: var(--wallet-ink); }
+.coins-filter-tab.is-on { background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: 0 3px 10px color-mix(in srgb, var(--brand-purple) 24%, transparent); }
+.coins-refresh { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; min-height: 34px; padding: 0 11px; border-radius: var(--wallet-radius-pill); border: 1px solid var(--wallet-accent-line); background: var(--wallet-accent-wash-soft); color: var(--wallet-accent); font: inherit; font-size: 11.5px; font-weight: 750; cursor: pointer; }
+.coins-refresh:disabled { opacity: .55; cursor: progress; }
+
+.coins-history-row { display: flex; align-items: center; gap: 12px; background: var(--wallet-card); min-height: 72px; padding: 12px; border-radius: 20px; color: var(--wallet-ink); border: 1px solid color-mix(in srgb, var(--wallet-accent) 6%, transparent); }
+.coins-history-row:hover { background: var(--wallet-card-hover); }
+.coins-history-row .text-gray-500 { color: var(--wallet-muted); font-size: 11px; }
+/* Empty state: the existing chest, sized down, on a card. An illustration the
+   app already draws beats a new one it has to ship. */
+.coins-empty { display: grid; justify-items: center; gap: 10px; padding: 28px 20px; border-radius: var(--wallet-radius-card); background: var(--wallet-card); border: 1px dashed var(--wallet-accent-line); text-align: center; }
+.coins-empty-art { width: 96px; height: auto; opacity: .9; }
+.coins-empty-title { font-size: 14px; font-weight: 850; }
+.coins-empty-body { font-size: 11.5px; line-height: 1.55; color: var(--wallet-muted); max-width: 30ch; }
+
+/* ── 9. REDUCED MOTION ────────────────────────────────────────────────────
+   The house rule: a shimmer and a lift are decoration, and decoration is the
+   first thing to go. Transitions drop to instant, the sweep stops, shadows off. */
+@media (prefers-reduced-motion: reduce) {
+  .coins-balance::after { animation: none; opacity: 0; }
+  .coins-action, .coins-package, .coins-package.is-selected, .coin-pill, .coins-premium-cta { transition: none; }
+  .coins-package.is-selected { transform: none; }
+  .coins-page *, .coins-page *::before, .coins-page *::after { animation: none !important; }
+}
+
+/* ── 10. DESKTOP ELONGATION ────────────────────────────────────────────────
    The wallet used to be locked to a 460px phone column: on a laptop the page
    floated in the middle of a black void with two tiny package cards. From
    tablet width the shell opens, the four packages sit side by side, and — for
@@ -66,8 +377,13 @@
 @media (min-width: 48rem) {
   .coins-shell { max-width: 58rem; padding: 20px 28px 32px; }
   .coins-packages { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .coins-unlock-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .coins-top--with-grant { grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); align-items: stretch; }
   .coins-hero { padding: 30px 32px; }
+  /* The rail stops being four phone cells and becomes a row of pills that keeps
+     its own width, centred under the number the way the reference does it. */
+  .coins-actions { grid-template-columns: none; justify-content: center; gap: 12px; }
+  .coins-action { min-width: 108px; }
 }
 
 @media (min-width: 64rem) {
@@ -76,18 +392,15 @@
   .coins-header h1 { font-size: 24px; }
   .coins-top { gap: 20px; margin-bottom: 6px; }
   .coins-hero { padding: 34px 40px; border-radius: 36px; }
-  .coins-balance { font-size: clamp(34px, 2.6vw, 46px); }
-  .coins-gold-hero { width: 84px; height: 84px; }
-  .coins-gold-hero svg { width: 44px; height: 44px; }
-  /* The two wallet buttons stop growing into slabs on a wide hero: they keep
-     a readable pill width and sit left-aligned under the balance. */
-  .coins-actions { max-width: 30rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coins-balance { font-size: clamp(44px, 3.4vw, 62px); }
   .coins-address { border-radius: 24px; }
   .coins-buy { margin-top: 30px; }
   .coins-section-heading h2 { font-size: 20px; }
   .coins-package { padding: 26px 18px 22px; }
   .coins-package-amount { font-size: 34px; }
   .coins-packages { gap: 18px; }
+  .coins-premium { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: center; }
+  .coins-premium-cta { width: auto; justify-self: start; padding: 0 22px; margin-top: 0; }
   /* Grant card fills its grid cell so the right column matches the hero's
      height instead of floating as a stub beneath it. */
   .coins-grant { display: grid; }

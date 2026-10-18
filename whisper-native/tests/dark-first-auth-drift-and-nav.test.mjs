@@ -72,8 +72,12 @@ test("the profile header carries the wallet chip with tabular figures", () => {
   assert.match(profile, /walletChipBalance: \{[\s\S]*?fontVariant: \["tabular-nums"\]/);
   assert.match(profile, /router\.push\("\/coins"\);/);
   assert.match(profile, /\[styles\.walletChip, pressed && styles\.walletChipPressed\]/);
-  /* The chip is a live glass surface: a FrostPanel backdrop beneath a translucent fill. */
-  assert.match(profile, /<FrostPanel variant="regular" pointerEvents="none"[^>]*\/>\n\s*<View style=\{styles\.walletChipIcon\}>/);
+  /* The chip is a live glass surface — a FrostPanel backdrop — and the brand ramp
+     is painted between the frost and the contents, so the fill sits *over* the
+     blur rather than under it (the order that the reference pill uses, and the
+     only order that works with `overflow: hidden` on the row). */
+  assert.match(profile, /<FrostPanel variant="regular" pointerEvents="none"[^>]*\/>\n\s*<LinearGradient\n\s*colors=\{GRADIENT_COLORS\}/);
+  assert.match(profile, /pointerEvents="none"\n\s*\/>\n\s*<View style=\{styles\.walletChipIcon\}>/);
   assert.match(profile, /fetchWallet\(viewerId\)\.then\(setWallet\)\.catch\(\(\) => \{\}\);/);
   /* Small-screen safety: the chip wraps and every label clamps. */
   assert.match(profile, /walletChip: \{[\s\S]*?flexWrap: "wrap"/);

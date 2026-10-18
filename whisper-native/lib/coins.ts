@@ -285,6 +285,83 @@ export function validateTransferAmount(raw: string, balance: number): AmountVali
  * type list is rebuilt from production data and can hold values no client has
  * heard of.
  */
+/**
+ * The noun, mirrored from `app/../lib/coins.ts`.
+ *
+ * The two clients are separate packages with no shared build, so the constants
+ * are duplicated on purpose and pinned equal by
+ * `tests/native-coin-premium-fintech.test.mjs`. A header pill that says "Coins"
+ * here and "Credits" there is the kind of drift a component cannot fix.
+ */
+export const COIN_NAME = "Whisper Coins";
+export const COIN_UNIT = "Coins";
+
+/**
+ * Ledger filter buckets — the same four tabs the web store's history toolbar
+ * offers, and the same deliberately conservative mapping: an unknown
+ * `transaction_type` shows under `all` and under `out` (the debit side), never
+ * vanishes from both. `coin_transactions` rebuilds its type check from whatever
+ * values the live table already holds, so a type this file has never heard of is
+ * possible in production.
+ */
+export type HistoryFilter = "all" | "in" | "out" | "purchases";
+
+export const HISTORY_FILTERS: Array<{ id: HistoryFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "in", label: "Received" },
+  { id: "out", label: "Spent" },
+  { id: "purchases", label: "Purchases" },
+];
+
+const CREDIT_TYPES = ["purchase", "refund", "reward", "grant", "transfer_in"];
+
+export function transactionMatchesFilter(
+  tx: Pick<CoinTransaction, "transaction_type" | "amount">,
+  filter: HistoryFilter
+): boolean {
+  if (filter === "all") return true;
+  const type = (tx.transaction_type ?? "").toLowerCase();
+  if (filter === "purchases") return type === "purchase";
+  if (filter === "in") return CREDIT_TYPES.includes(type);
+  return !CREDIT_TYPES.includes(type);
+}
+
+/**
+ * What coins buy, as the store's value grid renders it.
+ *
+ * The costs are read from the constants above at call time rather than baked
+ * into a literal array, so this cannot drift when a migration moves a price; the
+ * icons are Ionicons names, decided by the screen that draws them.
+ */
+export type UnlockRow = {
+  id: string;
+  label: string;
+  note: string;
+  /** Null for the free tier — the row reads "Free" instead of a number. */
+  cost: number | null;
+};
+
+export function unlockRows(): UnlockRow[] {
+  return [
+    {
+      id: "free",
+      label: `${FREE_MESSAGE_COUNT.toLocaleString()} free messages`,
+      note: "per conversation, then it unlocks for good",
+      cost: null,
+    },
+    { id: "chat", label: "Unlock a chat", note: "permanent, unlimited length", cost: UNLOCK_CHAT_COST },
+    { id: "hint", label: "Reveal a hint", note: "who sent the whisper", cost: HINT_UNLOCK_COST },
+    { id: "image", label: "Send a photo", note: "in chat", cost: SEND_IMAGE_COST },
+    { id: "voice", label: "Send a voice note", note: "recorded in chat", cost: SEND_VOICE_COST },
+    {
+      id: "feed",
+      label: "Post photos to the feed",
+      note: `text posts are ${FEED_POST_COST === 0 ? "free" : `${FEED_POST_COST} ${COIN_UNIT}`}`,
+      cost: FEED_PHOTO_POST_COST,
+    },
+  ];
+}
+
 export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   purchase: "Coin Purchase",
   spend: "Coin Spend",

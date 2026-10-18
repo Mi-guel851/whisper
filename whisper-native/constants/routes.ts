@@ -7,6 +7,8 @@ export const ROUTES = {
   WHISPERS: '/(tabs)/notifications',
   PROFILE: '/(tabs)/profile',
   COINS: '/coins',
+  /** The full ledger — `app/coin-history.tsx`. */
+  COIN_HISTORY: '/coin-history',
   CHAT: '/conversation',
   FRIENDS: '/friends',
   /** The games hub — `app/games.tsx`. */

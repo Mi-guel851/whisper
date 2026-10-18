@@ -80,6 +80,19 @@ export function feedPostCost(imageCount: number, isReply = false): number {
 export const NGN_PER_100_COINS = 1000;
 export const USD_PER_100_COINS = 1;
 
+/**
+ * The noun, in one place.
+ *
+ * The unit a pill prints, the name an accessible label uses and the title a
+ * store page carries were each typed at their own call site, which is how a
+ * wallet ends up called "Whisper coins", "Coins" and "Credits" on three screens
+ * of one product. `whisper-native/lib/coins.ts` re-declares the same pair: the
+ * two clients are separate packages, so the constants are mirrored and pinned by
+ * `whisper-native/tests/native-coin-premium-fintech.test.mjs`, not imported.
+ */
+export const COIN_NAME = "Whisper Coins";
+export const COIN_UNIT = "Coins";
+
 export type CoinPackage = {
   coins: number;
   label: string;

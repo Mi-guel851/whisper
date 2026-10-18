@@ -12408,6 +12408,19 @@ main.inbox-page.theme-bg-gradient {
   text-shadow: 0 1px 3px rgba(30, 24, 89, 0.28);
 }
 
+/* The strip's right-hand cluster: the friend count and, when the host passes
+   one, a wallet pill. `min-width: 0` plus the count's own `flex: none` keep the
+   pill whole and let the count wrap out first. */
+.inbox-friends-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.inbox-friends-meta .coin-pill {
+  flex: none;
+}
+
 .inbox-friends-count {
   flex: none;
   min-height: 1.7rem;
@@ -13265,6 +13278,90 @@ main.inbox-page.theme-bg-gradient {
 .own-profile-page .own-profile-identity > p:first-of-type {
   margin-top: 5px;
   letter-spacing: 0.01em;
+}
+
+/* ── Coin pill: the wallet number in a header ─────────────────────────────
+   components/wallet/CoinPill.tsx — coin mark left, grouped number, `COINS`
+   right, on the brand gradient with a glow behind it, and it links to the
+   store. It lives HERE rather than in app/premium/coins.css on purpose: the point
+   is that it can ride any header in the app, and a stylesheet only one route
+   imports would not be on the page when it does. Every value is a token —
+   `--brand-gradient` for the fill, `--dur-fast`/`--ease-spring` for the tap,
+   `prefers-reduced-motion` for the calm mode — so it re-tints itself across the
+   four themes instead of being re-typed per surface. */
+.coin-pill {
+  --on-brand: #fff; /* ink on a brand-gradient fill — the same white every
+                       gradient CTA in this app already sits on */
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px 0 9px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--brand-gradient);
+  color: var(--on-brand);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    box-shadow var(--dur-base) var(--ease-soft);
+}
+/* The glow is a blurred copy of the pill sitting BEHIND it (z-index:-1) rather
+   than a box-shadow, because a shadow on a gradient-filled pill smears on a
+   light theme. */
+.coin-pill::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--brand-gradient);
+  filter: blur(11px);
+  opacity: 0.34;
+  transition: opacity var(--dur-base) var(--ease-soft);
+}
+.coin-pill:hover::before { opacity: 0.52; }
+.coin-pill:active { transform: scale(0.97); }
+.coin-pill:focus-visible { outline: 3px solid var(--theme-focus, var(--brand-cyan)); outline-offset: 3px; }
+.coin-pill-icon {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--on-brand) 22%, transparent);
+  color: var(--on-brand);
+}
+.coin-pill-icon svg { width: 13px; height: 13px; display: block; }
+.coin-pill-number {
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.coin-pill-unit {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+.coin-pill-loading .coin-pill-number { opacity: 0.6; }
+/* Tight headers: the pill drops its own label before it drops a digit — a
+   truncated balance is a lie, a missing word is not. */
+@media (max-width: 22.5rem) {
+  .coin-pill-unit { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin-pill,
+  .coin-pill::before { transition: none; }
+  .coin-pill:active { transform: none; }
 }
 
 .own-profile-page .own-profile-coins {

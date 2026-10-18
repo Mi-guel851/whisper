@@ -14,11 +14,11 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 5, n/a 38, covered 16, partial 10.
+Totals: gap 5, n/a 39, covered 16, partial 10.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 894 |
+| `/_layout` | gap | 0 | 0 | 3 | 897 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
@@ -43,7 +43,8 @@ Totals: gap 5, n/a 38, covered 16, partial 10.
 | `/call/[conversationId]` | n/a | 0 | 0 | 0 | 10 |
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |
-| `/coins` | gap | 0 | 0 | 16 | 793 |
+| `/coin-history` | n/a | 0 | 0 | 2 | 187 |
+| `/coins` | gap | 0 | 0 | 15 | 939 |
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 512 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
@@ -76,7 +77,7 @@ Totals: gap 5, n/a 38, covered 16, partial 10.
 | `/saved` | n/a | 0 | 0 | 2 | 377 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
-| `/settings` | covered | 0 | 3 | 2 | 600 |
+| `/settings` | covered | 0 | 3 | 2 | 602 |
 | `/setup` | n/a | 0 | 0 | 0 | 6 |
 | `/support` | partial | 0 | 3 | 4 | 220 |
 | `/terms` | n/a | 0 | 0 | 0 | 6 |

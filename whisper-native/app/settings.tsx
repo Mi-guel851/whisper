@@ -180,7 +180,9 @@ export default function Settings() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Section title="Wallet">
           <View style={styles.walletRow}>
-            <CoinBadge balance={balance} variant="prominent" />
+            {/* A balance in a settings list is a dead end unless it opens the
+                wallet. Same pill the headers wear, same destination. */}
+            <CoinBadge balance={balance} variant="prominent" onPress={() => router.push("/coins")} />
           </View>
 
           {address && (
