@@ -113,15 +113,22 @@ export const CHANNELS: Record<string, string> = {
 };
 
 /**
- * Notification sounds (migration 202610110001). Keep these lists in step with
- * `lib/notificationSoundsCore.ts` in the native app and with the RPC allow-list.
+ * Notification sounds (migration 202610110001; "custom" added by
+ * 202610180004). Keep these lists in step with `lib/notificationSoundsCore.ts`
+ * in the native app and with the RPC allow-list.
  *
  * A device with no stored choice keeps its legacy `*_chime_v1` channel, so the
  * default path is unchanged. A device with a choice gets the `*_<sound>_v2`
  * channel for that category. The app creates every combination at startup, so
  * the named channel exists before the push arrives.
+ *
+ * "custom" is the 20-coin imported sound (202610180004): the app keeps the
+ * imported file in its private storage and creates `<stem>_custom_v<N>`
+ * channels from it. The version is per device token, because the file lives
+ * on the device; a device with no imported file (version 0) falls back to the
+ * category's default channel rather than to a channel that would ring silent.
  */
-export const NOTIFICATION_SOUND_KEYS = ["whisper_chime", "ring_burst", "send_snap", "silent"] as const;
+export const NOTIFICATION_SOUND_KEYS = ["whisper_chime", "ring_burst", "send_snap", "silent", "custom"] as const;
 export type NotificationSoundKey = (typeof NOTIFICATION_SOUND_KEYS)[number];
 export const SOUND_CATEGORY_KEYS = ["message", "call", "friend_request", "feed"] as const;
 export type SoundCategoryKey = (typeof SOUND_CATEGORY_KEYS)[number];
@@ -149,6 +156,11 @@ const ROUTE_SOUND_CATEGORY: Record<string, SoundCategoryKey> = {
 
 export function isNotificationSoundKey(value: unknown): value is NotificationSoundKey {
   return typeof value === "string" && (NOTIFICATION_SOUND_KEYS as readonly string[]).includes(value);
+}
+
+/** True for the imported-sound choice. */
+export function isCustomSoundKey(value: unknown): boolean {
+  return value === "custom";
 }
 
 
@@ -184,10 +196,24 @@ export function soundForRoute(route: string, prefs: SoundPrefs): NotificationSou
  * The named channel for a route and a chosen sound, or null when the choice is
  * missing, unknown, or the route has no sound category. `null` means: keep the
  * default channel.
+ *
+ * The custom (imported) sound is versioned per device: `customSoundVersion`
+ * names which `<stem>_custom_v<N>` channel to deliver on. A device that has
+ * not imported a file (version 0) gets the category default — never a custom
+ * channel that does not exist on it, which would be a silent notification.
  */
-export function soundChannelFor(route: string, sound: unknown): string | null {
+export function soundChannelFor(
+  route: string,
+  sound: unknown,
+  customSoundVersion?: unknown
+): string | null {
   const stem = SOUND_CHANNEL_STEM[ROUTE_SOUND_CATEGORY[route] ?? route];
   if (!stem || !isNotificationSoundKey(sound)) return null;
+  if (isCustomSoundKey(sound)) {
+    const version = Number(customSoundVersion);
+    if (!Number.isInteger(version) || version < 1) return null;
+    return `${stem}_custom_v${Math.min(version, 999)}`;
+  }
   return `${stem}_${sound}_v2`;
 }
 
@@ -279,6 +305,14 @@ export type AndroidPushInput = {
    * the route's default channel is used.
    */
   sound?: unknown;
+  /**
+   * The device's imported-file channel version (`device_tokens.
+   * custom_sound_version`), when the sender reads it. Only consulted when
+   * `sound` is "custom": the channel is `<stem>_custom_v<N>`, and a missing or
+   * zero version means no imported file on that device, so the route's default
+   * channel is used — never a custom channel that would ring silent.
+   */
+  customSoundVersion?: unknown;
 };
 
 /**
@@ -294,6 +328,7 @@ export function androidPushData({
   actions,
   tag,
   sound,
+  customSoundVersion,
 }: AndroidPushInput): Record<string, string> {
   const category = categoryForRoute(route, extra);
   const data = toStringData({
@@ -305,7 +340,10 @@ export function androidPushData({
     title,
     body,
     message: body,
-    channelId: soundChannelFor(route, sound) ?? CHANNELS[route] ?? "general_chime_v1",
+    /* The ONE place a push's channel is decided. `sound` is the device's
+       choice KEY (never a channel id — a channel id is not a sound key, and
+       feeding one back in here silently falls to the default channel). */
+    channelId: soundChannelFor(route, sound, customSoundVersion) ?? CHANNELS[route] ?? "general_chime_v1",
     vibrate: "true",
     ...(category ? { categoryId: category, categoryIdentifier: category } : {}),
     ...(image ? { image, senderAvatar: image } : {}),

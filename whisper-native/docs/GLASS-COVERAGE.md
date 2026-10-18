@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 5, n/a 39, covered 16, partial 10.
+Totals: gap 5, n/a 39, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -29,7 +29,7 @@ Totals: gap 5, n/a 39, covered 16, partial 10.
 | `/(tabs)/discover` | covered | 5 | 0 | 28 | 1116 |
 | `/(tabs)/dms` | covered | 5 | 0 | 19 | 1521 |
 | `/(tabs)/feed` | gap | 0 | 0 | 9 | 543 |
-| `/(tabs)/notifications` | partial | 0 | 5 | 31 | 1549 |
+| `/(tabs)/notifications` | partial | 0 | 5 | 31 | 1548 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 11 |
 | `/active` | n/a | 0 | 0 | 0 | 7 |
 | `/activity-log` | covered | 6 | 0 | 1 | 81 |
@@ -48,7 +48,7 @@ Totals: gap 5, n/a 39, covered 16, partial 10.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 512 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 8 | 25 | 4017 |
+| `/conversation` | partial | 0 | 8 | 25 | 4154 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1287 |
 | `/creator` | covered | 4 | 2 | 5 | 458 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
@@ -64,7 +64,7 @@ Totals: gap 5, n/a 39, covered 16, partial 10.
 | `/inbox` | n/a | 0 | 0 | 0 | 6 |
 | `/index` | n/a | 0 | 0 | 0 | 114 |
 | `/legal` | partial | 0 | 2 | 3 | 147 |
-| `/notification-sounds` | covered | 14 | 0 | 6 | 439 |
+| `/notification-sounds` | covered | 14 | 0 | 6 | 543 |
 | `/official` | n/a | 0 | 0 | 0 | 7 |
 | `/picker-test` | n/a | 0 | 0 | 0 | 13 |
 | `/pinned-messages` | n/a | 0 | 0 | 0 | 6 |
@@ -77,7 +77,7 @@ Totals: gap 5, n/a 39, covered 16, partial 10.
 | `/saved` | n/a | 0 | 0 | 2 | 377 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
-| `/settings` | covered | 0 | 3 | 2 | 602 |
+| `/settings` | partial | 0 | 3 | 4 | 747 |
 | `/setup` | n/a | 0 | 0 | 0 | 6 |
 | `/support` | partial | 0 | 3 | 4 | 220 |
 | `/terms` | n/a | 0 | 0 | 0 | 6 |

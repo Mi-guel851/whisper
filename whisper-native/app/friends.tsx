@@ -631,7 +631,7 @@ export default function Friends() {
       setBusyId(friendId);
       try {
         const result = await removeFriend(userId, friendId);
-        if (result.error) showToast(safeErrorMessage(result.error), { variant: "error" });
+        if (result.error) showToast(safeErrorMessage(result.error), { variant: result.gone ? "subtle" : "error" });
         else showToast("Removed.", { variant: "subtle" });
         await refreshAll();
       } finally {

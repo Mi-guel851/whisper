@@ -41,11 +41,13 @@ import { Spinner } from "@/components/Spinner";
 
 /* THE CARD'S HEADER.
    The band across the top of every shared story is the invitation, and it is
-   the branded line rather than the old lowercase sentence: title case, exactly
-   this string, bold white on the brand ramp. A caller that passes its own
-   `prompt` (the daily question, a game) still replaces it — that is the web's
-   contract — but a bare share of a whisper now says who to whisper to. */
-const DEFAULT_PROMPT = "Send Me Anonymous Whispers";
+   the one line share cards are recognised by — the NGL-style invitation,
+   exactly this string, heavy and tight in the system font (no custom fonts
+   ship with the app, so "big and minimal" is weight + size, not a typeface).
+   A caller that passes its own `prompt` (the daily question, a game) still
+   replaces it — that is the web's contract — but a bare share of a whisper
+   now invites people to send one. */
+const DEFAULT_PROMPT = "Send me anonymous messages!";
 const DEFAULT_ACCENT = ["#38BDF8", "#6366F1", "#8B5CF6"] as const;
 const STORY_WIDTH = 1080;
 const STORY_HEIGHT = 1920;

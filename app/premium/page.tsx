@@ -35,6 +35,7 @@ import WalletReceiptModal from "@/components/wallet/WalletReceiptModal";
 import TransactionHistory, {
   HISTORY_PAGE_SIZE,
 } from "@/components/wallet/TransactionHistory";
+import BubbleStylePicker from "@/components/wallet/BubbleStylePicker";
 
 type PaystackSetupOptions = {
   key: string | undefined;
@@ -935,6 +936,15 @@ export default function PremiumPage() {
           </div>
           <p className="coins-charge-note">Charged securely via Paystack — your card network converts automatically.</p>
         </section>
+
+        {/* Where coins are spent, next to where they are bought. The picker's
+            prices are the server's; this page's balance is only the display. */}
+        <BubbleStylePicker
+          userId={userId || null}
+          balance={balance}
+          onBalanceChange={setBalance}
+          onToast={showToast}
+        />
         <div id="wallet-history" className="coins-history">
           <div className="coins-history-toolbar">
             <div className="coins-filter-tabs" role="tablist" aria-label="Transaction filters">

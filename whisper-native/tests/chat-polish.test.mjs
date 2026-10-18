@@ -84,8 +84,11 @@ test("a reaction pill hangs off the bottom edge of the bubble it answers", () =>
 /* ------------------------------------------------------------------ */
 
 test("every shared card is headed by the invitation, in bold", () => {
-  assert.match(share, /const DEFAULT_PROMPT = "Send Me Anonymous Whispers";/);
-  assert.doesNotMatch(share, /send me anonymous messages!/);
+  assert.match(share, /const DEFAULT_PROMPT = "Send me anonymous messages!";/);
+  /* The old title-case line and the lowercase sentence a caller used to
+     pass are both gone — the NGL-style invitation is the only default. */
+  assert.doesNotMatch(share, /Send Me Anonymous Whispers/);
+  assert.doesNotMatch(share, /someone whispered this to me/);
   /* The band is the brand ramp with the line over it, at weight 900. */
   assert.match(share, /promptText: \{ color: "#ffffff", lineHeight: 14, fontWeight: "900", textAlign: "center" \}/);
   assert.match(share, /styles\.promptBand/);

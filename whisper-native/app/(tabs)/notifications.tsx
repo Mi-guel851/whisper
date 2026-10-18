@@ -877,7 +877,6 @@ export default function Notifications() {
         <ShareMessageCard
           message={viewer.message ?? ""}
           imageUrl={viewer.image_url}
-          prompt="someone whispered this to me"
           onClose={() => setViewer(null)}
         />
       ) : null}

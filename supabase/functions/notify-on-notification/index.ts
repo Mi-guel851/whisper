@@ -142,6 +142,78 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "no record" }), { status: 200 });
     }
 
+    /* IDEMPOTENT DELIVERY (202610180001). This function can be invoked twice
+       for one notification row — a Dashboard webhook from 202609120001's era
+       plus the pg_net trigger 202609190004 re-attached, or a manual replay.
+       The dispatch claim makes the second invocation a no-op: the first to
+       claim owns the push. A claim that went stale (a crashed isolate) is
+       re-claimable, which is the retry path — never a duplicate send. */
+    const claimed = await supabase.rpc("claim_notification_push", {
+      p_notification_id: notification.id,
+    });
+    if (claimed.error) {
+      /* A database without the migration still delivers the old way: one
+         sender, one invocation. The claim is the dedup, and its absence must
+         not mute pushes on a project that has not applied it yet. */
+      console.warn("[notify-on-notification] dispatch claim unavailable:", claimed.error.message);
+    } else if (claimed.data !== true) {
+      return new Response(JSON.stringify({ skipped: "already dispatched" }), { status: 200 });
+    }
+
+    /** Records the outcome of THIS dispatch, so `notification_push_dispatch`
+        answers "why did this phone stay silent" with facts. Fails silently:
+        telemetry must never be able to fail a delivery. */
+    const complete = async (
+      status: "sent" | "failed",
+      sent: number,
+      failed: number,
+      pruned: number,
+      route: string,
+      note: string
+    ) => {
+      try {
+        await supabase.rpc("complete_notification_push", {
+          p_notification_id: notification.id,
+          p_status: status,
+          p_sent: sent,
+          p_failed: failed,
+          p_pruned: pruned,
+          p_route: route,
+          p_note: note,
+        });
+      } catch {
+        /* The push itself already happened or already failed; nothing more. */
+      }
+    };
+
+    /** A short, non-reversible handle on a device token: enough to correlate
+        deliveries across rows, never enough to send to the device. */
+    const tokenHint = async (token: string): Promise<string> => {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const bytes = new Uint8Array(digest).slice(0, 8);
+      return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    };
+
+    /** Per-device outcome, for the same table. Also never able to fail a send. */
+    const recordTarget = async (
+      token: string,
+      platform: string | null | undefined,
+      outcome: "accepted" | "rejected" | "pruned" | "skipped",
+      detail: string
+    ) => {
+      try {
+        await supabase.rpc("record_notification_push_target", {
+          p_notification_id: notification.id,
+          p_token_hint: await tokenHint(token),
+          p_platform: platform ?? null,
+          p_outcome: outcome,
+          p_detail: detail,
+        });
+      } catch {
+        /* Telemetry only. */
+      }
+    };
+
     const { data: profile } = await supabase
       .from("profiles")
       .select("push_notifications")
@@ -149,6 +221,7 @@ Deno.serve(async (req) => {
       .single();
 
     if (profile?.push_notifications === false) {
+      await complete("sent", 0, 0, 0, routeFor(notification), "recipient disabled notifications");
       return new Response(JSON.stringify({ skipped: "notifications disabled" }), { status: 200 });
     }
 
@@ -157,11 +230,12 @@ Deno.serve(async (req) => {
       platform?: string | null;
       client_kind?: string | null;
       notification_sounds?: unknown;
+      custom_sound_version?: number | null;
     };
     let tokens: TokenRow[] | null = null;
     const tokenResult = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform, client_kind, notification_sounds")
+      .select("fcm_token, platform, client_kind, notification_sounds, custom_sound_version")
       .eq("user_id", notification.user_id);
 
     if (tokenResult.error) {
@@ -188,12 +262,14 @@ Deno.serve(async (req) => {
 
     if (!tokens || tokens.length === 0) {
       console.log("[notify-on-notification] no tokens for user:", notification.user_id);
+      await complete("sent", 0, 0, 0, routeFor(notification), "no registered devices");
       return new Response(JSON.stringify({ skipped: "no tokens" }), { status: 200 });
     }
 
     const accessToken = await fcmAccessToken();
     if (!accessToken) {
       console.error("[notify-on-notification] FCM auth failed");
+      await complete("failed", 0, tokens.length, 0, routeFor(notification), "fcm auth failed");
       return new Response(JSON.stringify({ error: "fcm auth failed" }), { status: 500 });
     }
 
@@ -213,7 +289,10 @@ Deno.serve(async (req) => {
           .select("conversation_id").eq("user_id", notification.user_id)
           .eq("conversation_id", conversationId).gt("muted_until", new Date().toISOString()).maybeSingle();
         if (muteError) console.warn("[push] mute preference unavailable:", muteError.message);
-        if (muted) return new Response(JSON.stringify({ skipped: "chat muted" }), { status: 200 });
+        if (muted) {
+          await complete("sent", 0, 0, 0, "message", "conversation muted");
+          return new Response(JSON.stringify({ skipped: "chat muted" }), { status: 200 });
+        }
       }
     }
 
@@ -338,7 +417,13 @@ Deno.serve(async (req) => {
         : new Map<string, string>();
     const dataFor = (
       shown: { title: string; body: string; image: string | null },
+      /* The device's sound CHOICE KEY for this category (from
+         soundForRoute) — androidPushData resolves it to the channel itself,
+         together with the version below. */
       sound: unknown,
+      /* The custom-sound channel version for THIS device, when its choice is
+         the imported file. */
+      customSoundVersion: unknown,
       /* True when the alert for this device named nobody. The data bundle is a
          second copy of the same facts, and it feeds the ring overlay, so a mode
          that withholds a name must withhold it here too. */
@@ -372,9 +457,11 @@ Deno.serve(async (req) => {
         extra,
         actions,
         /* The device's own sound choice for this category, read from its token
-           row. Without it every push used the category's default channel and the
-           per-sound channels the app creates were never reached. */
+           row, plus its imported-file version when the choice is "custom".
+           androidPushData turns the pair into the channel id — the sound stays
+           a KEY here, because a channel id fed back as a key is not a key. */
         sound,
+        customSoundVersion,
       });
     };
 
@@ -401,9 +488,11 @@ Deno.serve(async (req) => {
         const anonymous =
           (route === "message" || isMissedCall) &&
           (previewModes.get(t.fcm_token) ?? "sender") === "hidden";
+        const soundChoice = soundForRoute(route, parseSoundPrefs(t.notification_sounds));
         const messageData = dataFor(
           shown,
-          soundForRoute(route, parseSoundPrefs(t.notification_sounds)),
+          soundChoice,
+          t.custom_sound_version,
           anonymous,
         );
         const category = categoryForRoute(route);
@@ -445,6 +534,28 @@ Deno.serve(async (req) => {
     const sent = results.filter((outcome) => outcome.ok).length;
     const failed = results.length - sent;
     const pruned = await pruneTokens(supabase, tokens, results);
+
+    /* Per-device outcomes for the delivery telemetry (hashed tokens only; a
+       message body never reaches this table). */
+    await Promise.all(
+      tokens.map(async (t: TokenRow, index: number) => {
+        const outcome = results[index];
+        await recordTarget(
+          t.fcm_token,
+          t.platform,
+          outcome?.stale ? "pruned" : outcome?.ok ? "accepted" : "rejected",
+          outcome?.ok ? "ok" : String(outcome?.error ?? "unknown").slice(0, 180)
+        );
+      })
+    );
+    await complete(
+      failed > 0 && sent === 0 ? "failed" : "sent",
+      sent,
+      failed,
+      pruned,
+      route,
+      `devices:${tokens.length} actions:${actions ? actions.length : 0}`
+    );
 
     console.log(`[notify-on-notification] sent:${sent} failed:${failed} route:${route} actions:${actions ? actions.length : 0}`);
     return new Response(

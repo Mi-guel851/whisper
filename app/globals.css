@@ -2097,6 +2097,41 @@ html.viewport-locked body {
   border-color: var(--chat-bubble-out-bd);
 }
 
+/* Chat bubble styles — the 5-coin personalization (202610180004).
+   ────────────────────────────────────────────────────────────────────────
+   The purchased style is one data attribute on the timeline container
+   (data-bubble-style="violet" | "midnight" | "ember" | "mint" | "glass");
+   aurora, the default, sets nothing. Custom properties inherit, so one
+   attribute restyles every outgoing bubble in the thread — including GIF
+   frames, replies and quotes — without touching a single bubble's markup.
+   INCOMING bubbles are never themed: the other person bought THEIR style,
+   not yours, and a chat where one side repaints the other reads as a bug.
+
+   The colours here must stay in step with lib/bubbleStyle.ts, which renders
+   the same palette in the picker so what you buy is what you get. Glass is
+   the one style with translucency, so it also softens the shadow. */
+[data-bubble-style="midnight"] { --chat-bubble-out: #16233f; --chat-bubble-out-bd: rgba(56, 130, 246, 0.28); }
+[data-bubble-style="violet"]   { --chat-bubble-out: #311c5e; --chat-bubble-out-bd: rgba(34, 211, 238, 0.25); }
+[data-bubble-style="ember"]    { --chat-bubble-out: #3d2413; --chat-bubble-out-bd: rgba(251, 146, 60, 0.28); }
+[data-bubble-style="mint"]     { --chat-bubble-out: #0f332c; --chat-bubble-out-bd: rgba(52, 211, 153, 0.26); }
+[data-bubble-style="glass"] {
+  --chat-bubble-out: rgba(255, 255, 255, 0.10);
+  --chat-bubble-out-bd: rgba(255, 255, 255, 0.22);
+  --chat-bubble-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+}
+
+/* The light theme carries its own palette per style: a dark-theme navy is
+   illegible on a white background, and vice versa. Same rule, same names. */
+:root[data-theme="light"] [data-bubble-style="midnight"] { --chat-bubble-out: #dbe7fb; --chat-bubble-out-bd: rgba(37, 99, 235, 0.16); }
+:root[data-theme="light"] [data-bubble-style="violet"]   { --chat-bubble-out: #e6d9ff; --chat-bubble-out-bd: rgba(124, 58, 237, 0.18); }
+:root[data-theme="light"] [data-bubble-style="ember"]    { --chat-bubble-out: #fbe8d3; --chat-bubble-out-bd: rgba(234, 122, 22, 0.18); }
+:root[data-theme="light"] [data-bubble-style="mint"]     { --chat-bubble-out: #d8f3e8; --chat-bubble-out-bd: rgba(16, 185, 129, 0.16); }
+:root[data-theme="light"] [data-bubble-style="glass"] {
+  --chat-bubble-out: rgba(255, 255, 255, 0.55);
+  --chat-bubble-out-bd: rgba(15, 23, 42, 0.10);
+  --chat-bubble-shadow: 0 1px 2px rgba(38, 43, 90, 0.10);
+}
+
 /* Message text inside a bubble — WhatsApp wrapping.
    ────────────────────────────────────────────────────────────────────────
    `overflow-wrap: break-word` with `word-break: normal` is the pair that

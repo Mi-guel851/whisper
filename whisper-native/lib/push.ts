@@ -8,6 +8,12 @@ import { activeConversationId } from "./activeConversation";
 import { MISSING_FUNCTION_CODES } from "./coins";
 import { getMessagePreviewMode } from "./notificationPolicy";
 import { allSoundChannels } from "./notificationSoundsCore";
+/* Cycle note: notificationSounds.ts imports `readStoredPushToken` from here,
+   and this import points back. Both modules only CALL each other inside
+   functions (never during evaluation), which is the pattern Metro resolves
+   safely — and the alternative, duplicating the sound-store state read here,
+   is how the two would drift. */
+import { restoreCustomChannelsOnLaunch } from "./notificationSounds";
 import type { PreviewMode } from "./notificationPolicyCore";
 import { authRequest, supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
@@ -389,10 +395,12 @@ export async function registerForPushNotifications(
             ...channelShape(importance, "whisper_chime.wav", id.startsWith(DND_EXEMPT_PREFIX)),
           })
         ),
-        /* The per-sound channels (category × sound). A channel's sound is fixed at
-           creation, so each combination is its own channel; creating an existing
-           one again is a no-op for its sound. Importance matches the category's
-           legacy channel so a sound choice never changes how loud a push is. */
+        /* The per-sound channels (category × built-in sound). A channel's sound
+           is fixed at creation, so each combination is its own channel; creating
+           an existing one again is a no-op for its sound. Importance matches the
+           category's legacy channel so a sound choice never changes how loud a
+           push is. The imported file's versioned `<stem>_custom_v<N>` channels
+           are re-asserted right after (they name a file only this device has). */
         ...allSoundChannels().map(({ id, category, name, resource }) =>
           Notifications.setNotificationChannelAsync(id, {
             name,
@@ -401,6 +409,7 @@ export async function registerForPushNotifications(
           })
         ),
       ]);
+      await restoreCustomChannelsOnLaunch();
     }
 
     const existing = await Notifications.getPermissionsAsync();
