@@ -65,10 +65,11 @@ declare global {
    see lib/admin/emails.ts. The server side is the boundary; this is the door
    that matches it. */
 
-/** The store's ledger tabs. The ids are the buckets; `TransactionHistory` owns
-    the mapping from `transaction_type` to bucket, because that is the component
-    that already knows every type the table can hold. */
-export type HistoryFilter = "all" | "in" | "out" | "purchases";
+/* The store's ledger vocabulary is `lib/wallet.ts`'s — imported at the top of this
+   file, not restated here. A second declaration of a type two files must agree on
+   is how a tab ends up filtering rows the other file's arrow paints the wrong
+   colour, and it is also the one class of bug the deploy type-check exists to
+   catch. */
 
 const TX_COLUMNS = "id,amount,description,transaction_type,created_at,reference";
 /* Rows fetched per round trip. Larger than the 4 shown initially so the first
