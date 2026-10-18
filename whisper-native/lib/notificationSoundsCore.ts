@@ -20,10 +20,14 @@
  *     channel can name them. These work for background, killed and locked
  *     delivery, subject to the phone's own sound, volume and Do Not Disturb.
  *   - Silent: a channel with no sound.
- *   - Imported files: an Android channel can only name a sound that is part of
- *     the APK, and an imported file exists only at runtime. So imported sounds
- *     are stored, previewed, renamed and removed on the phone, and they are NOT
- *     offered as background notification sounds. The Settings screen says so.
+ *   - Imported files (the 20-coin unlock, 202610180004): an Android channel CAN
+ *     name a runtime file — the config plugin patches expo-notifications'
+ *     channel manager to parse a `file://` URI (stock code falls back to the
+ *     system default for it), and the app creates one `<stem>_custom_v<N>`
+ *     channel per import, because a channel's sound is fixed at creation. The
+ *     file lives in the app's private storage; a device that has not imported
+ *     one (version 0) never receives a custom channel id, so it falls back to
+ *     the category default instead of a channel that would ring silent.
  */
 
 /** Routable categories. Keys match the server's `SoundCategoryKey`. */
@@ -36,9 +40,20 @@ export const SOUND_CATEGORIES = [
 
 export type SoundCategory = (typeof SOUND_CATEGORIES)[number]["key"];
 
-/** Built-in sound keys. Keep in step with `NOTIFICATION_SOUND_KEYS` on the server. */
-export const NOTIFICATION_SOUND_KEYS = ["whisper_chime", "ring_burst", "send_snap", "silent"] as const;
+/**
+ * CHOICE keys — the values a category's preference may hold. Keep in step with
+ * `NOTIFICATION_SOUND_KEYS` on the server. "custom" (202610180004) is the
+ * 20-coin imported file: it is a CHOICE but not a BUILT-IN — it has no bundled
+ * resource, its channel is versioned per device (`<stem>_custom_v<N>`, a new
+ * channel per import because a channel's sound is fixed at creation), and a
+ * device with no imported file must never be routed to a custom channel.
+ */
+export const NOTIFICATION_SOUND_KEYS = ["whisper_chime", "ring_burst", "send_snap", "silent", "custom"] as const;
 export type NotificationSoundKey = (typeof NOTIFICATION_SOUND_KEYS)[number];
+
+/** The keys that name a bundled sound. `custom` is resolved separately. */
+export const BUILT_IN_SOUND_KEYS = ["whisper_chime", "ring_burst", "send_snap", "silent"] as const;
+export type BuiltInSoundKey = (typeof BUILT_IN_SOUND_KEYS)[number];
 
 export const DEFAULT_SOUND: NotificationSoundKey = "whisper_chime";
 
@@ -47,7 +62,7 @@ export const DEFAULT_SOUND: NotificationSoundKey = "whisper_chime";
  * must be lowercase letters, digits and underscores (the `.wav` extension is
  * allowed). Hyphenated source files are copied to underscore names for this reason.
  */
-export const BUILT_IN_SOUNDS: Record<NotificationSoundKey, { label: string; description: string; resource: string | null }> = {
+export const BUILT_IN_SOUNDS: Record<BuiltInSoundKey, { label: string; description: string; resource: string | null }> = {
   whisper_chime: {
     label: "Whisper chime",
     description: "The signature tone. Clear and warm, the default.",
@@ -74,14 +89,47 @@ export function isNotificationSoundKey(value: unknown): value is NotificationSou
   return typeof value === "string" && (NOTIFICATION_SOUND_KEYS as readonly string[]).includes(value);
 }
 
-/** The v2 channel id for a category and sound. Must equal `soundChannelFor` on the server. */
+/** True for the imported-file choice. */
+export function isCustomSoundKey(value: unknown): value is "custom" {
+  return value === "custom";
+}
+
+/** The v2 channel id for a category and a BUILT-IN sound. Must equal `soundChannelFor` on the server. */
 export function channelIdFor(category: SoundCategory, sound: NotificationSoundKey): string {
   const entry = SOUND_CATEGORIES.find((c) => c.key === category);
   if (!entry) throw new Error(`unknown notification category: ${category}`);
+  if (isCustomSoundKey(sound)) {
+    throw new Error(`the custom sound has no single channel - it is versioned per device (customChannelIdFor)`);
+  }
   return `${entry.stem}_${sound}_v2`;
 }
 
-/** Every channel the app creates for the sound feature: categories × sounds. */
+/**
+ * The channel version cap. Mirrors the server's `custom_sound_version`
+ * CHECK (0..999): versions are per device, one per import, and the cap keeps a
+ * channel id forever short enough to be stable.
+ */
+export const CUSTOM_SOUND_MAX_VERSION = 999;
+
+/**
+ * The channel id for the imported file on THIS device: `<stem>_custom_v<N>`.
+ * Must equal `soundChannelFor(route, "custom", version)` on the server. Version
+ * 0 means "no imported file" and has no channel — the caller falls back to the
+ * category default, never to a channel that would ring silent.
+ */
+export function customChannelIdFor(category: SoundCategory, version: number): string | null {
+  const entry = SOUND_CATEGORIES.find((c) => c.key === category);
+  if (!entry) throw new Error(`unknown notification category: ${category}`);
+  if (!Number.isInteger(version) || version < 1) return null;
+  return `${entry.stem}_custom_v${Math.min(version, CUSTOM_SOUND_MAX_VERSION)}`;
+}
+
+/**
+ * Every channel the app creates for the BUILT-IN sounds: categories × sounds.
+ * The custom channels are not here — they are created per device, per import
+ * version, from the imported file (see `ensureCustomSoundChannels` in
+ * lib/notificationSounds.ts).
+ */
 export function allSoundChannels(): Array<{
   id: string;
   category: SoundCategory;
@@ -91,7 +139,7 @@ export function allSoundChannels(): Array<{
 }> {
   const out: ReturnType<typeof allSoundChannels> = [];
   for (const category of SOUND_CATEGORIES) {
-    for (const sound of NOTIFICATION_SOUND_KEYS) {
+    for (const sound of BUILT_IN_SOUND_KEYS) {
       out.push({
         id: channelIdFor(category.key, sound),
         category: category.key,
@@ -139,12 +187,16 @@ export function prefsForServer(prefs: unknown): SoundPrefs {
  */
 export const IMPORT_EXTENSIONS = ["mp3", "m4a", "wav", "ogg"] as const;
 export const IMPORT_MAX_BYTES = 1024 * 1024; // 1 MB
-export const IMPORT_MAX_DURATION_MS = 5000; // notification sounds are short
+/* The same bounds the server's register_custom_notification_sound enforces
+   (202610180004). A file that passes here but not there is a bug in this pair. */
+export const IMPORT_MIN_DURATION_MS = 300;
+export const IMPORT_MAX_DURATION_MS = 10000;
 
 export type ImportRejection =
   | "unsupported-format"
   | "too-large"
   | "too-long"
+  | "too-short"
   | "empty"
   | "unreadable";
 
@@ -161,6 +213,7 @@ export function validateImportCandidate(input: {
   if (input.sizeBytes > IMPORT_MAX_BYTES) return { ok: false, reason: "too-large" };
   if (input.durationMs !== null) {
     if (!Number.isFinite(input.durationMs) || input.durationMs <= 0) return { ok: false, reason: "unreadable" };
+    if (input.durationMs < IMPORT_MIN_DURATION_MS) return { ok: false, reason: "too-short" };
     if (input.durationMs > IMPORT_MAX_DURATION_MS) return { ok: false, reason: "too-long" };
   }
   return { ok: true };
@@ -170,6 +223,18 @@ export function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
+
+/**
+ * The MIME type the private `custom-sounds` bucket accepts for each extension
+ * (the server's allow-list, 202610180004). An extension with no entry here is
+ * not uploadable and was already refused by `validateImportCandidate`.
+ */
+export const IMPORT_MIME_TYPES: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+};
 
 /** A short, printable display name. Strips control characters and path separators. */
 export function sanitizeSoundName(raw: string): string {

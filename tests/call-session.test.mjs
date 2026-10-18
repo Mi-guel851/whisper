@@ -107,6 +107,11 @@ ok("the chat page places calls through the shared engine", /call\.startCall\(\{ 
 ok("the ring has no route exception — it is enforced everywhere", !/usePathname/.test(provider) && /call\.status === "incoming" \|\| !call\.minimized/.test(provider));
 ok("one call page from the first frame: the sheet renders the ring, there is no separate incoming overlay", !/IncomingCallOverlay/.test(provider) && /status === "incoming"/.test(sheet) && /onAccept/.test(sheet) && /onDecline/.test(sheet) && /Exclude<CallStatus, "idle">/.test(sheet));
 ok("answering does not swap the page — the sheet stays up, only status and controls change", /Answering keeps the SAME full-screen call page up/.test(engine) && /this\.state\.minimized = false;\s*\/\* ANSWERED/.test(engine));
+/* VOICE ONLY, GLOBALLY (user directive 2026-10-18): no video calls on web or
+   native. The sheet must not grow video or camera controls, the provider must
+   not wire them, and the engine must never send a media type on start_call_log.
+   The engine's internal camera plumbing stays (it predates this guard and is
+   unreachable from any surface), but a surface that exposes it fails here. */
 ok("the call page is voice-only: no video or camera controls", !/Video|cameraOn|videoSupported|localStream|remoteStream/.test(sheet) && !/Video|cameraOn|videoSupported/.test(pill) && !/toggleVideo|cameraOn|videoSupported/.test(provider));
 ok("there is no More button on the call page", !/MoreHorizontal|label="More"|aria-label="More"/.test(sheet));
 ok("every ring path converges on the engine", ["postgres_changes", "INCOMING_CALL_EVENT", "PENDING_CALL_KEY", "beginIncomingRing"].every((needle) => provider.includes(needle)));

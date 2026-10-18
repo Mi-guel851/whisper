@@ -39,9 +39,15 @@ const POPUPS = {
   "../app/(tabs)/dms.tsx": "the inbox long-press menu",
 };
 
-/** The one file allowed to skip the rule: a call is not a pop-up. Its overlay
- *  is the full-screen in-call shell (a dark island by design). */
-const CALL_OVERLAY = "../components/calls/CallSessionProvider.tsx";
+/** Files allowed to skip the rule: a call is not a pop-up. Its overlay
+ *  is the full-screen in-call shell (a dark island by design). The unlock
+ *  ceremony is the same kind of moment — a full-screen, one-shot scrim that
+ *  is the twin of the web's rgba(3,6,12,0.82) ceremony backdrop, not a card
+ *  that could read as a pass-through window. */
+const FULL_SCREEN_OVERLAYS = [
+  "../components/calls/CallSessionProvider.tsx",
+  "../components/ConnectionCeremony.tsx",
+];
 
 const TRANSLUCENT = /GLASS_LEVELS\.strong\.background|GLASS\.card\.bg|GLASS\.sheet\.bg|rgba\(28,28,38,0\.94\)|rgba\(255,255,255,0\.92\)|rgba\(16,16,24,0\.86\)/;
 const OPAQUE = /COLORS\.surfaceSolid|"#1a1025"|"#ffffff"|"#000000"|"#000"/;
@@ -80,15 +86,16 @@ test("every Modal in the app is one of those audited pop-ups", () => {
   walk("..");
   walk("../app");
 
+  const overlays = FULL_SCREEN_OVERLAYS.map((path) => path.replace(/^\.\.\//, ""));
   const audited = new Set([
     ...Object.keys(POPUPS).map((path) => path.replace(/^\.\.\//, "")),
-    CALL_OVERLAY.replace(/^\.\.\//, ""),
+    ...overlays,
   ]);
   for (const file of files) {
     const relative = file.replace(/^\.\.\//, "");
     assert.ok(audited.has(relative), `${relative} mounts a Modal — add it to POPUPS in this suite`);
     const source = read(file);
-    if (relative === "components/calls/CallSessionProvider.tsx") continue;
+    if (overlays.includes(relative)) continue;
     assert.doesNotMatch(modalSurface(relative, source), TRANSLUCENT, `${relative} mounts a Modal with a translucent surface`);
   }
 });

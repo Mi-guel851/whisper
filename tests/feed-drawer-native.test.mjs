@@ -269,8 +269,17 @@ ok("the table holds the drawer's glyphs", glyphNames.length >= 20);
 for (const name of glyphNames) {
   const file = path.join(lucideDir, `${ALIASES[name] ?? name}.mjs`);
   const source = fs.readFileSync(file, "utf8");
+  // lucide-react 1.x ships `const __iconData = { name, size, node: [...],
+  // aliases: [...] };` where 0.x shipped `const __iconNode = [...];`. The
+  // node array always closes on its own `  ]` line (inner elements indent
+  // deeper), which is what keeps the capture out of `aliases`. Accept both
+  // formats so the geometry comparison tracks the format, not the version.
+  const nodeSource =
+    source.match(/node: (\[[\s\S]*?\n  \]),?\n/)?.[1] ??
+    source.match(/const __iconNode = (\[[\s\S]*?\]);\n/)?.[1];
+  if (!nodeSource) throw new Error(`${name}: no icon node found in ${file}`);
   // A plain array literal of [element, attributes] pairs; `key` is React's, not geometry.
-  const upstream = new Function(`return ${source.match(/const __iconNode = (\[[\s\S]*?\]);\n/)[1]}`)().map(
+  const upstream = new Function(`return ${nodeSource}`)().map(
     ([tag, { key, ...attrs }]) => [tag, attrs],
   );
   const start = table.search(new RegExp(`^  "?${name}"?: \\[`, "m"));
