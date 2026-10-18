@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     // Get tokens
     let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform, notification_sounds")
+      .select("fcm_token, platform, notification_sounds, custom_sound_version")
       .eq("user_id", receiverId);
     if (tokenError) {
       /* A database without the notification_sounds column must not stop pushes:
@@ -87,7 +87,13 @@ Deno.serve(async (req) => {
     const accessToken = await fcmAccessToken();
 
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string; platform?: string | null; notification_sounds?: unknown }) =>
+      tokens.map((t: {
+        fcm_token: string;
+        platform?: string | null;
+        notification_sounds?: unknown;
+        /* The imported-file channel version (202610180004). */
+        custom_sound_version?: number | null;
+      }) =>
         sendFcm(accessToken, {
                 token: t.fcm_token,
                 /* Data-only on Android so the row carries the face of the
@@ -97,6 +103,7 @@ Deno.serve(async (req) => {
                 data: androidPushData({
                   route: "friend_request",
                   sound: soundForRoute("friend_request", parseSoundPrefs(t.notification_sounds)),
+                  customSoundVersion: t.custom_sound_version,
                   title,
                   body,
                   image: actorId ? generatedAvatarUrl(actorId) : null,

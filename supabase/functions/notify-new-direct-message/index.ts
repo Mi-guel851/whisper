@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     // 3. Get FCM tokens
     let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token, platform, notification_sounds")
+      .select("fcm_token, platform, notification_sounds, custom_sound_version")
       .eq("user_id", receiverId);
     if (tokenError) {
       /* A database without the notification_sounds column must not stop pushes:
@@ -111,7 +111,14 @@ Deno.serve(async (req) => {
     const senderAvatar = senderId ? generatedAvatarUrl(String(senderId)) : "";
     // 5. Send FCM push to all devices
     const results = await Promise.all(
-      tokens.map((t: { fcm_token: string; platform?: string | null; notification_sounds?: unknown }) => {
+      tokens.map((t: {
+      fcm_token: string;
+      platform?: string | null;
+      notification_sounds?: unknown;
+      /* The imported-file channel version (202610180004): a "custom" choice
+         routes to <stem>_custom_v<N> only when this device holds a file. */
+      custom_sound_version?: number | null;
+    }) => {
         const alert = messageAlertFor(previewModes.get(t.fcm_token), {
           senderName,
           messageText: body,
@@ -133,6 +140,7 @@ Deno.serve(async (req) => {
                       data: androidPushData({
                         route: "message",
                         sound: soundForRoute("message", parseSoundPrefs(t.notification_sounds)),
+                        customSoundVersion: t.custom_sound_version,
                         title: alert.title,
                         body: alert.body,
                         image: alert.image,
@@ -152,6 +160,7 @@ Deno.serve(async (req) => {
                       data: androidPushData({
                         route: "message",
                         sound: soundForRoute("message", parseSoundPrefs(t.notification_sounds)),
+                        customSoundVersion: t.custom_sound_version,
                         title: alert.title,
                         body: alert.body,
                         image: alert.image,

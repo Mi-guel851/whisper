@@ -305,6 +305,14 @@ export type AndroidPushInput = {
    * the route's default channel is used.
    */
   sound?: unknown;
+  /**
+   * The device's imported-file channel version (`device_tokens.
+   * custom_sound_version`), when the sender reads it. Only consulted when
+   * `sound` is "custom": the channel is `<stem>_custom_v<N>`, and a missing or
+   * zero version means no imported file on that device, so the route's default
+   * channel is used — never a custom channel that would ring silent.
+   */
+  customSoundVersion?: unknown;
 };
 
 /**
@@ -320,6 +328,7 @@ export function androidPushData({
   actions,
   tag,
   sound,
+  customSoundVersion,
 }: AndroidPushInput): Record<string, string> {
   const category = categoryForRoute(route, extra);
   const data = toStringData({
@@ -331,7 +340,10 @@ export function androidPushData({
     title,
     body,
     message: body,
-    channelId: soundChannelFor(route, sound) ?? CHANNELS[route] ?? "general_chime_v1",
+    /* The ONE place a push's channel is decided. `sound` is the device's
+       choice KEY (never a channel id — a channel id is not a sound key, and
+       feeding one back in here silently falls to the default channel). */
+    channelId: soundChannelFor(route, sound, customSoundVersion) ?? CHANNELS[route] ?? "general_chime_v1",
     vibrate: "true",
     ...(category ? { categoryId: category, categoryIdentifier: category } : {}),
     ...(image ? { image, senderAvatar: image } : {}),

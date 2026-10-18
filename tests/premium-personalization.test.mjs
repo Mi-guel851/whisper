@@ -146,6 +146,56 @@ test("voice only, globally: one call button, one call entry point", () => {
   assert.doesNotMatch(row, /Video/i);
 });
 
+test("androidPushData resolves the channel from the sound KEY plus the device version", async () => {
+  const { androidPushData } = await import("../supabase/functions/_shared/pushPayload.ts");
+  /* Built-in: the key alone picks the v2 channel. */
+  assert.equal(androidPushData({ route: "message", title: "t", body: "b", sound: "ring_burst" }).channelId, "messages_ring_burst_v2");
+  /* Custom WITH a version: the versioned channel. */
+  assert.equal(
+    androidPushData({ route: "message", title: "t", body: "b", sound: "custom", customSoundVersion: 3 }).channelId,
+    "messages_custom_v3"
+  );
+  /* Custom WITHOUT a version (no imported file on that device): the default
+     channel, never a guessed custom channel. */
+  assert.equal(androidPushData({ route: "message", title: "t", body: "b", sound: "custom" }).channelId, "messages_chime_v1");
+  /* THE REGRESSION THIS GUARD EXISTS FOR: a channel id fed back in as a
+     sound key is NOT a sound key. It must fall to the default channel rather
+     than silently win — which is exactly what a call site that resolves the
+     channel itself and passes it as `sound` would have produced for every
+     built-in choice. */
+  assert.equal(
+    androidPushData({ route: "message", title: "t", body: "b", sound: "messages_ring_burst_v2" }).channelId,
+    "messages_chime_v1"
+  );
+});
+
+test("every sender that reads sound choices also reads the custom version and passes both through", () => {
+  for (const sender of [
+    "../supabase/functions/notify-on-notification/index.ts",
+    "../supabase/functions/notify-new-direct-message/index.ts",
+    "../supabase/functions/notify-friend-request/index.ts",
+  ]) {
+    const source = read(sender);
+    /* The token read must include the version, or a custom choice from that
+       sender could only ever degrade to the default channel. */
+    assert.match(source, /custom_sound_version/, `${sender} must select custom_sound_version`);
+    /* And the version must reach androidPushData as its own argument — the
+       sound stays a KEY, the version rides separately. (notify-on-notification
+       routes it through its dataFor helper; the direct senders inline it.) */
+    assert.match(source, /customSoundVersion/, `${sender} must pass the version through`);
+    assert.match(
+      source,
+      /sound: soundForRoute\(|soundChoice,/,
+      `${sender} passes the sound KEY, not a resolved channel`
+    );
+    assert.doesNotMatch(
+      source,
+      /sound: soundChannelFor\(/,
+      `${sender} must not resolve the channel itself - androidPushData owns that`
+    );
+  }
+});
+
 test("the media-type migration is gone: voice is the only call kind", () => {
   const files = readdirSync(new URL("../supabase/migrations", import.meta.url)).filter((f) =>
     f.startsWith("20261018")

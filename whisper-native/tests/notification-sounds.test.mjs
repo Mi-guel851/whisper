@@ -288,11 +288,16 @@ test("the Settings entry point and the screen are wired to real actions", () => 
 
 test("the direct-message and friend-request senders read and apply the device's sound choice", () => {
   const dm = read("../../supabase/functions/notify-new-direct-message/index.ts");
-  assert.match(dm, /select\("fcm_token, platform, notification_sounds"\)/);
+  /* custom_sound_version (202610180004) rides along: a "custom" choice only
+     routes to the device's imported-file channel when the sender knows the
+     version. */
+  assert.match(dm, /select\("fcm_token, platform, notification_sounds, custom_sound_version"\)/);
   assert.match(dm, /soundForRoute\("message", parseSoundPrefs\(t\.notification_sounds\)\)/);
+  assert.match(dm, /customSoundVersion: t\.custom_sound_version/);
   const fr = read("../../supabase/functions/notify-friend-request/index.ts");
-  assert.match(fr, /select\("fcm_token, platform, notification_sounds"\)/);
+  assert.match(fr, /select\("fcm_token, platform, notification_sounds, custom_sound_version"\)/);
   assert.match(fr, /soundForRoute\("friend_request", parseSoundPrefs\(t\.notification_sounds\)\)/);
+  assert.match(fr, /customSoundVersion: t\.custom_sound_version/);
 });
 
 test("the sound pref helpers are exercised end to end on the server", () => {

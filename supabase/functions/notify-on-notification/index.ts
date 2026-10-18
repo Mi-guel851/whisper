@@ -16,7 +16,6 @@ import {
   previewModesByToken,
 } from "../_shared/messagePreview.ts";
 import { fcmAccessToken, pruneTokens, sendFcm } from "../_shared/fcm.ts";
-import { soundChannelFor } from "../_shared/pushPayload.ts";
 import { isServiceRoleRequest, unauthorizedResponse } from "../_shared/serviceRole.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
@@ -418,6 +417,9 @@ Deno.serve(async (req) => {
         : new Map<string, string>();
     const dataFor = (
       shown: { title: string; body: string; image: string | null },
+      /* The device's sound CHOICE KEY for this category (from
+         soundForRoute) — androidPushData resolves it to the channel itself,
+         together with the version below. */
       sound: unknown,
       /* The custom-sound channel version for THIS device, when its choice is
          the imported file. */
@@ -455,12 +457,11 @@ Deno.serve(async (req) => {
         extra,
         actions,
         /* The device's own sound choice for this category, read from its token
-           row. Without it every push used the category's default channel and the
-           per-sound channels the app creates were never reached. A device whose
-           choice is the imported file is delivered on its versioned custom
-           channel, built from the token row's custom_sound_version; a device
-           with no imported file keeps the category default. */
-        sound: soundChannelFor(route, sound, customSoundVersion) ?? sound,
+           row, plus its imported-file version when the choice is "custom".
+           androidPushData turns the pair into the channel id — the sound stays
+           a KEY here, because a channel id fed back as a key is not a key. */
+        sound,
+        customSoundVersion,
       });
     };
 
