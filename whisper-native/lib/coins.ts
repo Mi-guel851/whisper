@@ -5,10 +5,10 @@ import type { CoinTransaction, Wallet } from "./types";
 /**
  * Coins: the wallet, the prices, and the transfer rules.
  *
- * Most prices mirror the web app, but voice notes deliberately follow the
- * deployed native `send_voice_note` RPC's 20-coin charge rather than the web
- * client's legacy display value. These are not purely display values: showing
- * a different number than the server bills reads as theft. The purchase
+ * Most prices mirror the web app, and both clients now read the deployed
+ * `send_voice_note` RPC's 20-coin charge (the web one carried a legacy 5 until
+ * 2026-10-18). These are not purely display values: showing a different number
+ * than the server bills reads as theft. The purchase
  * packages matter for a different reason: `/api/paystack/verify` derives the
  * expected amount from the same table and refuses a charge whose amount does
  * not match the package it claims to be, so these numbers are part of a
@@ -21,9 +21,10 @@ export const UNLOCK_CHAT_COST = 40;
 export const FREE_MESSAGE_COUNT = 100;
 export const SEND_IMAGE_COST = 10;
 /**
- * The native client follows the deployed `send_voice_note` RPC, which charges
- * 20 coins. The web client currently advertises a legacy 5-coin value, but
- * showing 5 here would promise a charge the native server path does not make.
+ * The price `send_voice_note` charges, which is the only price that exists:
+ * the function raises 'You need 20 coins to send a voice note.' below it, and
+ * it is not configurable from a client. lib/coins.ts (web) reads 20 for the
+ * same reason.
  */
 export const SEND_VOICE_COST = 20;
 export const FEED_POST_COST = 5;

@@ -122,7 +122,7 @@ const TOPICS: Record<string, Topic> = {
 
   coins: {
     keywords: ["coin", "coins", "buy", "purchase", "price", "cost", "balance", "store", "paystack", "payment", "top up", "package"],
-    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (5), creating a root Public Feed post (5; replies are free). Buying coins requires being signed in with an email.`,
+    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (20), creating a root Public Feed post (5; replies are free). Buying coins requires being signed in with an email.`,
   },
 
   wallet: {
@@ -136,7 +136,7 @@ Transaction history sits below Buy Coins on the same screen — purchases, spend
   chat: {
     keywords: ["chat", "chats", "conversation", "dm", "direct message", "unlock chat", "voice", "voice note", "view once", "typing", "ticks", "pin", "inbox"],
     text: `Chats: the Inbox tab lists private conversations. Everyone appears under an anonymous name, so a chat doesn't expose identities. Rows show the last message, a timestamp, unread count, a green dot when the other person is online, "typing…" while they type, and delivery/read ticks on your own messages. There's a search box, and a strip of friends across the top to start a new chat.
-Inside a chat: your first 100 messages in each conversation are free; after that the chat is paywalled and unlocking it costs 40 coins, once — the unlock is permanent and lets you send unlimited messages, photos and voice notes. Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.`,
+Inside a chat: your first 100 messages in each conversation are free in any shape — text up to 500 characters, a photo, or a voice note. From message 101 the chat is paywalled, and unlocking it costs 40 coins, once; the unlock is permanent and lifts the 500-character cap and the message count. A photo costs 10 coins and a voice note 20 whichever tier you are on, and both send view-once (opened once, then gone). Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.`,
   },
 
   friends: {

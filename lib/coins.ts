@@ -1,16 +1,32 @@
 export const HINT_UNLOCK_COST = 40;
 export const UNLOCK_CHAT_COST = 40;
-/** Free tier: text messages up to this length are free; the per-conversation
-    unlock (UNLOCK_CHAT_COST) removes the cap and enables media/voice. The
-    database enforces the same number in the direct_messages insert policy
-    (202609170001_chat_free_tier). */
+/** Free tier: the length ceiling on a free message. The per-conversation
+    unlock (UNLOCK_CHAT_COST) lifts it. Attachments are NOT gated by this — a
+    photo or a voice note is free of the unlock inside the allowance and pays
+    its own SEND_IMAGE_COST / SEND_VOICE_COST instead, which is what
+    202610180001 made the policy say (it used to demand the unlock for any row
+    with media_url set, while both clients attach through image_path/audio_path
+    and leave media_url null). The database enforces the number in the
+    direct_messages insert policy (202609170001 + 202610180001). */
 export const FREE_MESSAGE_LIMIT = 500;
 /** Free tier: a user may send this many messages per conversation for free.
     From the next one on, the database refuses the insert until they unlock
     the chat permanently for UNLOCK_CHAT_COST (202609190005). */
 export const FREE_MESSAGE_COUNT = 100;
 export const SEND_IMAGE_COST = 10;
-export const SEND_VOICE_COST = 5;
+/**
+ * The price the server actually charges. `public.send_voice_note`
+ * (202608070001) hard-codes `voice_cost := 20` and refuses the send below it,
+ * so this constant is not a price we set — it is a copy of the price the
+ * database sets, and it has to agree. While it read 5, a user with 5–19 coins
+ * was told "5", passed the client's own balance check, and then met
+ * "You need 20 coins to send a voice note." from the RPC. whisper-native has
+ * carried 20 throughout for exactly that reason (see its lib/coins.ts).
+ *
+ * If 5 is the price you want, change it in the function — the RPC is the gate,
+ * and a client-only discount is a mismatch, not a deal.
+ */
+export const SEND_VOICE_COST = 20;
 
 /**
  * Public Feed pricing.

@@ -157,6 +157,39 @@ check("consent step documented", knowledge.includes("Privacy Policy and Terms"))
 check("pending-thread flow documented", knowledge.includes("Accept the request to reply"));
 check("Find a Match documented, incl. no-geolocation boundary", knowledge.includes("Find a Match") && knowledge.includes("never uses device geolocation"));
 check("voice calls documented, incl. no-recording promise", knowledge.includes("Voice calls") && knowledge.includes("never records or stores call audio"));
+check(
+  "voice-note price told to users equals the price send_voice_note charges",
+  (() => {
+    const rpc = read("supabase/migrations/202608070001_voice_notes_and_pins.sql");
+    const charged = Number((rpc.match(/voice_cost constant integer := (\d+)/) ?? [])[1]);
+    const web = Number((read("lib/coins.ts").match(/SEND_VOICE_COST = (\d+)/) ?? [])[1]);
+    const native = Number((read("whisper-native/lib/coins.ts").match(/SEND_VOICE_COST = (\d+)/) ?? [])[1]);
+    if (!(charged > 0 && web === charged && native === charged)) return false;
+    /* Both assistants answer from their own copy of the knowledge base, so both
+       have to carry the number the RPC bills. */
+    return [knowledge, read("supabase/functions/whispers-ai/knowledge.ts")].every((k) =>
+      k.includes(`sending a voice note (${charged})`) &&
+      k.includes(`a voice note ${charged} whichever tier you are on`) &&
+      !new RegExp(`voice note \(\d+\)(?!\s*coins)`).test(k.replace(String(charged), ""))
+    );
+  })()
+);
+check(
+  "free tier told correctly: the unlock is message #101, not a media paywall",
+  (() => {
+    const nativeKnowledge = read("supabase/functions/whispers-ai/knowledge.ts");
+    const both = [knowledge, nativeKnowledge];
+    return both.every((k) => k.includes("free in any shape") && k.includes("first 100 messages")) &&
+      read("supabase/migrations/202610180001_free_tier_is_one_hundred_messages.sql").includes("media_url is not null");
+  })()
+);
+check(
+  "Public Feed post price in the knowledge base equals FEED_POST_COST",
+  (() => {
+    const cost = Number((read("lib/coins.ts").match(/FEED_POST_COST = (\d+)/) ?? [])[1]);
+    return knowledge.includes(`Public Feed post (${cost};`) && !knowledge.includes("Public Feed (2)");
+  })()
+);
 
 console.log(failures === 0 ? "\nALL GUARDS PASSED" : `\n${failures} GUARD(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
