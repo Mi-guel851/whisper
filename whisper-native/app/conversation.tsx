@@ -46,6 +46,7 @@ import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
+import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
@@ -1030,16 +1031,14 @@ export default function ConversationScreen() {
 
   /* The seventh mutual day, celebrated once: this fires only on the LIVE
      false-to-true flip (never on revisit - the unlock is permanent, the
-     celebration is once per visit to the thread). */
+     celebration is once per visit to the thread). The ceremony itself is the
+     native twin of the web's ConnectionCeremony — seven day-marks filling in
+     sequence, the emblem the seventh one ignites, and the same 4.2s
+     auto-dismiss. The haptic rides along with the first frame. */
   useEffect(() => {
     if (!justUnlocked) return;
     vibrate("success");
-    Alert.alert(
-      "Seven days, together!",
-      "Your streak is complete — voice calls are unlocked in this conversation.",
-      [{ text: "Say it out loud", onPress: dismissCeremony }]
-    );
-  }, [justUnlocked, dismissCeremony]);
+  }, [justUnlocked]);
 
   const startVoiceCall = useCallback(() => {
     if (!conversationId || !otherId) return;
@@ -2692,6 +2691,12 @@ export default function ConversationScreen() {
           menuMessage?.media_url ? stickerFavorites.includes(menuMessage.media_url) : false
         }
       />
+
+      {/* The seventh mutual day, as itself: seven day-marks filling in
+          sequence, the emblem the seventh one ignites, the same 4.2s ceiling
+          as the web — see components/ConnectionCeremony.tsx. It renders only
+          on the live false→true flip out of useCallGate. */}
+      <ConnectionCeremony show={justUnlocked} peerName={otherId ? name : null} onDismiss={dismissCeremony} />
 
       <PhotoSendPreview
         photo={pendingPhoto}

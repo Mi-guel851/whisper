@@ -270,6 +270,41 @@ export async function acceptRequest(
   myId: string,
   requestId: string
 ): Promise<{ ok: boolean; error?: string; gone?: boolean }> {
+  /* The SECURITY DEFINER RPC (202609160001) — the same call the web page
+     makes: recipient-only, pending-only, and the status change plus BOTH
+     friendship rows in one atomic step.
+
+     The direct writes this replaces were why "accepted" requests vanished on
+     native: `public.friends` carries only an owner-scoped SELECT policy
+     (202607100001) — no INSERT policy at all — so the friendship insert was
+     rejected by RLS after the request had already flipped to 'accepted'.
+     Result: no friend on either side, the request gone from both Incoming and
+     "You asked" (they only list pending), and the sender's acceptance push
+     pointing at a friendship that never existed. */
+  const { data, error } = await supabase.rpc("accept_friend_request", {
+    request_id: requestId,
+  });
+
+  if (!error) {
+    const outcome = (data ?? {}) as { success?: boolean; error?: string };
+    if (outcome.success) return { ok: true };
+    if (outcome.error === "not_found" || outcome.error === "not_pending") {
+      return { ok: false, gone: true, error: "This request is no longer available." };
+    }
+    if (outcome.error === "forbidden") {
+      return { ok: false, error: "Only the recipient can accept this request." };
+    }
+    return { ok: false, error: "Could not accept request." };
+  }
+
+  /* Migration not applied on this database — degrade to the legacy direct
+     path, exactly like the web page's fallback. */
+  const missing =
+    error.code === "42883" ||
+    error.code === "PGRST202" ||
+    /does not exist|could not find the function/i.test(error.message ?? "");
+  if (!missing) return { ok: false, error: safeErrorMessage(error, "Could not accept request.") };
+
   const { data: requestRow, error: fetchError } = await supabase
     .from("friend_requests")
     .select("id,sender_id,receiver_id,status")
@@ -330,14 +365,57 @@ export async function cancelRequest(myId: string, requestId: string): Promise<{ 
 }
 
 /** Unfriends — both rows, or the friendship would survive in one direction. */
-export async function removeFriend(myId: string, friendId: string): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase
+export async function removeFriend(
+  myId: string,
+  friendId: string
+): Promise<{ ok: boolean; error?: string; gone?: boolean }> {
+  /* The SECURITY DEFINER RPC (202609180001) — both directions of the
+     friendship plus any pending request between the pair, atomically, with
+     the actor taken from the JWT. The direct delete this replaces removed
+     nothing: `public.friends` has no DELETE policy either, so RLS quietly
+     swallowed the whole statement and the friend stayed on both rosters. */
+  const { data, error } = await supabase.rpc("remove_friend", { friend_id: friendId });
+
+  if (!error) {
+    const outcome = (data ?? {}) as { success?: boolean; error?: string };
+    if (outcome.success) return { ok: true };
+    if (outcome.error === "not_friends") {
+      /* Not an error worth alarming anyone about — the roster is already in
+         the state the caller asked for. Distinct so the screen can say that
+         instead of claiming a removal that removed nothing. */
+      return { ok: false, gone: true, error: "They're no longer in your friends list." };
+    }
+    if (outcome.error === "unauthorized") return { ok: false, error: "Please sign in again." };
+    return { ok: false, error: "Couldn't remove this friend. Please try again." };
+  }
+
+  /* Migration not applied yet — attempt the legacy pair delete and then
+     VERIFY it, because a delete that affects nothing under RLS is silent;
+     the only trustworthy signal is whether the row is gone. */
+  const missing =
+    error.code === "42883" ||
+    error.code === "PGRST202" ||
+    /function .* does not exist|could not find the function/i.test(error.message ?? "");
+  if (!missing) return { ok: false, error: safeErrorMessage(error, "Could not remove friend.") };
+
+  const { error: deleteError } = await supabase
     .from("friends")
     .delete()
     .or(
       `and(user_id.eq.${myId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${myId})`
     );
-  return error ? { ok: false, error: safeErrorMessage(error, "Could not remove friend.") } : { ok: true };
+  if (deleteError) return { ok: false, error: safeErrorMessage(deleteError, "Could not remove friend.") };
+
+  const { data: survivor } = await supabase
+    .from("friends")
+    .select("user_id")
+    .or(
+      `and(user_id.eq.${myId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${myId})`
+    )
+    .maybeSingle();
+  return survivor
+    ? { ok: false, error: "Couldn't remove this friend. Please try again." }
+    : { ok: true };
 }
 
 /**
