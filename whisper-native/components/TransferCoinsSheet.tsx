@@ -6,11 +6,14 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, Vi
 
 import { Sheet } from "@/components/Sheet";
 import { CoinsGlyph } from "@/components/CoinsGlyph";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { SPRINGS } from "@/lib/theme";
 import {
   TRANSFER_FEE,
   WALLET_ADDRESS_EXAMPLE,
   normalizeAddress,
   validateTransferAmount,
+  walletAddressGroups,
 } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
@@ -70,6 +73,11 @@ export function TransferCoinsSheet({
   onSubmit: (input: { address: string; amount: number; idempotencyKey: string }) => Promise<void>;
 }) {
   const styles = useStyles(makeStyles);
+  /* The confirm is the one press in this sheet that spends money, so it gets the
+     app's own press curve (`SPRINGS.snappy`, what `GradientButton` and the FAB
+     use) rather than an opacity change. */
+  const submitScale = useSharedValue(1);
+  const submitSpring = useAnimatedStyle(() => ({ transform: [{ scale: submitScale.value }] }));
 
   const [address, setAddress] = useState("");
   const [amount, setAmount] = useState("");
@@ -155,11 +163,23 @@ export function TransferCoinsSheet({
         {/* Available balance — the number every other field is judged
             against, so it sits above them rather than as a hint underneath. */}
         <View style={styles.balanceCard}>
-          <Text style={styles.fieldLabel}>Available balance</Text>
-          <View style={styles.balanceValue}>
-            <CoinsGlyph size={15} color={COIN_YELLOW} />
-            <Text style={styles.balanceNumber}>{balance.toLocaleString()}</Text>
+          <LinearGradient
+            colors={[...GRADIENT_COLORS]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <View style={styles.balanceLeft}>
+            <Text style={styles.fieldLabel}>Available balance</Text>
+            <View style={styles.balanceValue}>
+              <CoinsGlyph size={15} color={COIN_YELLOW} />
+              <Text style={styles.balanceNumber}>{balance.toLocaleString()}</Text>
+            </View>
           </View>
+          {/* The label the pill carries everywhere else, so the number in this
+              sheet is never a bare figure. */}
+          <Text style={styles.balanceUnit}>COINS</Text>
         </View>
 
         {/* Recipient ------------------------------------------------------ */}
@@ -198,9 +218,18 @@ export function TransferCoinsSheet({
               <Text style={[styles.msgError]}>{addressError}</Text>
             </View>
           ) : normalized && !isSelf ? (
-            <View style={styles.msgRow}>
-              <Ionicons name="wallet-outline" size={13} color={SUCCESS_GREEN} />
-              <Text style={styles.msgOk}>{normalized}</Text>
+            /* Grouped, not streamed: `WHISPERS · A1B2 · C3D4 · E5F6 · G7H8` is
+               readable and scannable at a glance, which is what an address you
+               are about to send money to has to be. Same grouping the wallet
+               card and the web modal use, from the same helper. */
+            <View style={styles.recipientChip}>
+              <View style={styles.msgRow}>
+                <Ionicons name="wallet-outline" size={13} color={SUCCESS_GREEN} />
+                <Text style={styles.msgOk} numberOfLines={1}>
+                  {walletAddressGroups(normalized).join("  ·  ")}
+                </Text>
+              </View>
+              <Text style={styles.recipientHint}>Recipient</Text>
             </View>
           ) : null}
         </View>
@@ -252,10 +281,17 @@ export function TransferCoinsSheet({
         {TRANSFER_FEE === 0 ? <Text style={styles.feeNote}>No transfer fee — the recipient gets the full amount.</Text> : null}
 
         {/* premium-button-primary: gradient pill, white ink. */}
+        <Animated.View style={[styles.submitWrap, submitSpring]}>
         <Pressable
           onPress={() => {
             vibrate("tap");
             void handleSubmit();
+          }}
+          onPressIn={() => {
+            submitScale.value = withSpring(0.965, SPRINGS.snappy);
+          }}
+          onPressOut={() => {
+            submitScale.value = withSpring(1, SPRINGS.snappy);
           }}
           disabled={!ready || submitting}
           style={({ pressed }) => [styles.submit, pressed && styles.pastePressed, (!ready || submitting) && styles.disabled]}
@@ -280,6 +316,7 @@ export function TransferCoinsSheet({
             </>
           )}
         </Pressable>
+        </Animated.View>
 
         <Text style={styles.legalNote}>
           Transfers are instant and final. Double-check the address — coins sent to the wrong wallet can&apos;t be
@@ -300,16 +337,20 @@ const makeStyles = () =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      borderRadius: 16, // rounded-2xl
+      gap: 12,
+      borderRadius: 20,
+      overflow: "hidden",
       paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingVertical: 13,
       backgroundColor: FILLS[1], // var(--fill-2)
       borderWidth: 1,
       borderColor: GLASS.border,
     },
+    balanceLeft: { flex: 1, minWidth: 0, gap: 4 },
+    balanceUnit: { color: "#fff", opacity: 0.8, fontSize: 9.5, fontWeight: "900", letterSpacing: 1 },
     fieldLabel: { color: COLORS.textSoft, fontSize: 13, fontWeight: "600" }, // text-[0.8125rem] text-secondary
     balanceValue: { flexDirection: "row", alignItems: "center", gap: 6 },
-    balanceNumber: { color: COIN_YELLOW, fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    balanceNumber: { color: "#fff", fontSize: 19, fontWeight: "900", letterSpacing: -0.4, fontVariant: ["tabular-nums"] },
     recipientLabel: { marginTop: 20 }, // mt-5
     inputWrap: { marginTop: 8, justifyContent: "center" },
     input: {
@@ -340,7 +381,9 @@ const makeStyles = () =>
     messageSlot: { minHeight: 22, paddingTop: 8 },
     msgRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     msgError: { color: ERROR_RED, fontSize: 12, fontWeight: "500", flexShrink: 1 },
-    msgOk: { color: SUCCESS_GREEN, fontSize: 12, fontFamily: MONO, flexShrink: 1 },
+    msgOk: { color: SUCCESS_GREEN, fontSize: 12.5, fontFamily: MONO, flexShrink: 1, fontWeight: "700" },
+    recipientChip: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 2, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: GLASS.border, backgroundColor: FILLS[0] },
+    recipientHint: { color: COLORS.subtle, fontSize: 9.5, fontWeight: "800", letterSpacing: 0.9, textTransform: "uppercase" },
     amountHead: { marginTop: 16, flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }, // web: mt-4
     sendMax: {
       borderRadius: 999,
@@ -352,10 +395,10 @@ const makeStyles = () =>
     amountLead: { position: "absolute", left: 14, top: "50%", marginTop: -9, zIndex: 1 },
     amountInput: { paddingLeft: 44, fontSize: 18, fontWeight: "900", fontVariant: ["tabular-nums"] }, // .premium-input-lead
     feeNote: { color: COLORS.subtle, fontSize: 12, marginTop: 4 },
+    submitWrap: { marginTop: 20 }, // mt-5
     submit: {
-      marginTop: 20, // mt-5
       overflow: "hidden",
-      borderRadius: 16,
+      borderRadius: 999, // the reference wallets send from a full-round pill
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",

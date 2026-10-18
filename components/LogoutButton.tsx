@@ -17,7 +17,13 @@ export default function LogoutButton() {
 
   async function logout() {
     await supabase.auth.signOut();
+    /* Out of the app, and all the way out. `replace` alone leaves the RSC cache
+       holding the signed-in tree, so the dashboard shell can repaint over the
+       landing page for a frame or two — which is the "logout kept me inside the
+       app" complaint. `refresh` re-renders the layout against the now-empty
+       session, which is what makes the start page the start page. */
     router.replace("/");
+    router.refresh();
   }
 
   return (

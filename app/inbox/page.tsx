@@ -8,6 +8,7 @@ import BackButton from "@/components/BackButton";
 import BottomNavigation from "@/components/BottomNavigation";
 import GlassPanel from "@/components/GlassPanel";
 import FriendsHeader from "@/components/FriendsHeader";
+import CoinPill, { useCoinBalance } from "@/components/wallet/CoinPill";
 import ChatRow from "@/components/inbox/ChatRow";
 import InboxPreviewPane from "@/components/inbox/InboxPreviewPane";
 import InboxSkeleton from "@/components/inbox/InboxSkeleton";
@@ -170,6 +171,10 @@ export default function InboxPage() {
   const [reloadToken, setReloadToken] = useState(0);
   const { showToast } = useToast();
   const { pinned, forcedUnread, togglePinned, markUnread, clearUnread } = useChatListState(myId);
+  /* The header pill's only query. `useCoinBalance` is shared with the coin store
+     and the profile chest's pattern, including the realtime channel, so this
+     screen's number moves on the same event as the store's. */
+  const coinBalance = useCoinBalance(myId || null);
   /* A live ref to the loaded rows so the memoized open/mark-read callbacks can
      tell which participant the caller is (and therefore which read column to
      stamp) without taking `conversations` as a dependency. */
@@ -991,6 +996,10 @@ export default function InboxPage() {
           friendIds={friendIds}
           onlineUserIds={onlineUserIds}
           onSelect={openFriend}
+          /* The wallet pill rides the one sticky bar this screen has, so the
+             balance is a tap away while reading chats — the coin spend that
+             happens most often is the one inside a conversation. */
+          accessory={<CoinPill balance={coinBalance} loading={coinBalance === null} />}
         />
             </div>
 

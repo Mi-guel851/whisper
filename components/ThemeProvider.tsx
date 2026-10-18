@@ -33,13 +33,26 @@ function resolveTheme(themeId: ThemeId): ResolvedThemeId {
  * was applied at paint and then thrown away a moment later.
  */
 function readStoredTheme(): ThemeId {
+  const stored = readStoredThemeOrNull();
+  return stored ?? "dark";
+}
+
+/**
+ * Whether THIS DEVICE has ever been told what it wants.
+ *
+ * The distinction the whole policy turns on: `readStoredTheme()` answers "what
+ * should I paint" (defaulting to dark), and this answers "does the person have a
+ * preference of their own, or is dark just the absence of one". The account copy
+ * is only consulted in the second case — see the note in initTheme.
+ */
+function readStoredThemeOrNull(): ThemeId | null {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored && stored in themes) return stored as ThemeId;
   } catch {
-    /* Storage can throw outright in private mode. Fall through to the default. */
+    /* Storage can throw outright in private mode. Fall through to "unknown". */
   }
-  return "dark";
+  return null;
 }
 
 /** Matches --dur-base in globals.css, plus a little slack for the last frame. */
@@ -82,7 +95,8 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     async function initTheme() {
       /* Start from what the pre-paint script already applied, so the common
          case is a no-op rather than a visible correction. */
-      let selected: ThemeId = readStoredTheme();
+      const deviceTheme = readStoredThemeOrNull();
+      let selected: ThemeId = deviceTheme ?? "dark";
 
       try {
         const {
@@ -97,22 +111,40 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
             .single();
 
           const profile = data as { theme_preference?: string } | null;
-          const profileTheme = profile?.theme_preference;
+          const profileTheme = error ? null : profile?.theme_preference;
+          const accountTheme =
+            typeof profileTheme === "string" && themes[profileTheme as ThemeId]
+              ? (profileTheme as ThemeId)
+              : null;
 
-          /* The account's preference wins when it has one — following the user
-             across devices is the reason it's stored server-side at all. Mirror
-             it back into storage so the *next* first paint is right without
-             waiting on the network. */
-          if (!error && typeof profileTheme === "string" && themes[profileTheme as ThemeId]) {
-            selected = profileTheme as ThemeId;
+          /* THE POLICY, AS OF 2026-10-18: the device is the authority and the
+             account is the replica.
+
+             A browser that has never been asked keeps the account's answer — that
+             is the whole reason the column exists, and it is what follows a person
+             onto a new device. A browser that HAS been asked does not get
+             overwritten by the account: `profiles.theme_preference` is
+             `not null default 'dark'` (202608050001), so for every account whose
+             row was never written the "preference" being pulled in is a column
+             default nobody chose. Pulling it discarded a light pick on the next
+             reload; that is the bug this replaces, and it is the same bug the
+             native app reported ("it overrides my theme and takes me back to
+             black"). So when the two disagree, the device writes across instead. */
+          if (!deviceTheme && accountTheme) {
+            selected = accountTheme;
             try { localStorage.setItem(STORAGE_KEY, selected); } catch { /* private mode */ }
+          } else if (deviceTheme && accountTheme !== deviceTheme) {
+            void supabase
+              .from("profiles")
+              .update({ theme_preference: deviceTheme })
+              .eq("id", session.user.id)
+              .then(() => {});
           }
-        } else {
-          /* Signed out: always dark (§2). A stored preference survives in
-             storage — it belongs to the account — but it does not paint the
-             auth surface, and neither does the system scheme. */
-          selected = "dark";
         }
+        /* Signed out: the stored choice stands. "Always dark when nobody is
+           signed in" used to be the rule, and it made the sign-in screen, the
+           landing page and the logout that follows a preference override that
+           preference. Dark is still what a device that never chose gets. */
       } catch {
         /* Offline, or auth is unreachable. The stored preference stands — it is
            a better answer than forcing dark on someone who chose light. */
@@ -146,26 +178,39 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
             .eq("id", nextSession.user.id)
             .single();
           const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-          if (typeof pref === "string" && themes[pref as ThemeId]) {
-            setThemeIdState(pref as ThemeId);
-            setResolvedTheme(resolveTheme(pref as ThemeId));
-            applyTheme(pref as ThemeId);
-            try { localStorage.setItem(STORAGE_KEY, pref); } catch { /* private mode */ }
-          } else {
-            /* A brand-new account follows the choice the person already made
-               locally — they just picked it five seconds ago on the sign-in
-               screen, in the same browser. */
-            const stored = readStoredTheme();
-            setThemeIdState(stored);
-            setResolvedTheme(resolveTheme(stored));
-            applyTheme(stored);
+          const accountTheme = typeof pref === "string" && themes[pref as ThemeId] ? (pref as ThemeId) : null;
+          const deviceTheme = readStoredThemeOrNull();
+          /* Same rule as initTheme, in the same order: a device with a choice of
+             its own keeps it and repairs the account row; only a device without
+             one learns from the account. The old shape adopted the account value
+             unconditionally, which threw away the pick the person had just made
+             on the sign-in screen five seconds earlier. */
+          const chosen = deviceTheme ?? accountTheme;
+          if (chosen) {
+            setThemeIdState(chosen);
+            setResolvedTheme(resolveTheme(chosen));
+            applyTheme(chosen);
+            try { localStorage.setItem(STORAGE_KEY, chosen); } catch { /* private mode */ }
+          }
+          if (deviceTheme && accountTheme !== deviceTheme) {
+            void supabase
+              .from("profiles")
+              .update({ theme_preference: deviceTheme })
+              .eq("id", nextSession.user.id)
+              .then(() => {});
           }
         } catch { /* keep the applied theme */ }
       }
       if (event === "SIGNED_OUT") {
-        setThemeIdState("dark");
-        setResolvedTheme("dark");
-        applyTheme("dark");
+        /* Signing out ends a session; it is not a theme choice. The stored
+           preference is re-applied — which is also what makes the pick survive
+           the sign-out a user did NOT ask for (the 6h inactivity sign-out in
+           SessionKeepAlive), where forcing dark read as the app overriding them. */
+        const stored = readStoredThemeOrNull();
+        if (!stored) return;
+        setThemeIdState(stored);
+        setResolvedTheme(resolveTheme(stored));
+        applyTheme(stored, { animate: false });
       }
     });
     return () => sub.subscription.unsubscribe();

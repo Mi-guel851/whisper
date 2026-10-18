@@ -80,12 +80,12 @@ What Whisper actually does:
 - Send anonymously: open someone's Whisper link, type a message, optionally attach one image, send. The recipient never learns who you are.
 - Receive: anonymous whispers land on the Whispers tab. Unread ones are bright with a red dot; opened ones dim.
 - Sender hints: 40 coins to reveal a whisper's metadata (approximate location, time, device, browser). Never a name.
-- Whisper Coins: buy in the Coin Store (Coins tab). Spent on hints, chat unlocks, photos, voice notes and public-feed posts.
+- Whisper Coins: buy in the Coin Store (Coins tab). Spent on hints, chat unlocks, photos, voice notes and picture posts on the Public Feed — a text post is free.
 - Wallet + transfers: each account has a Whispers wallet address. Coins can be transferred wallet-to-wallet, free, with a receipt.
 - Transaction history: every purchase, spend and transfer, on the Coin Store screen.
 - Chats: private conversations in the Inbox, under anonymous names. Unlock a chat once with coins to send in it. View-once photos and voice notes cost coins. Voice calls work between accepted friends (free, no recording).
 - Friends: Discover People, Active users, Requests and Friends tabs.
-- Public Feed: short posts to the whole Whisper community that clear after 24 hours. Posting costs coins; replying is free.
+- Public Feed: short posts to the whole Whisper community that clear after 24 hours. A text-only post is free; a post that carries pictures costs 20 coins. Replying is always free.
 - Profile: display name, username, bio, avatar.
 - Appearance: System, Light or Dark theme.
 - Settings, Analytics, Activity Log, Help Center, Contact Support, Feedback, Community Guidelines, Privacy Policy, Terms.
@@ -259,7 +259,7 @@ const TOPICS: Record<string, Topic> = {
 
   coins: {
     keywords: ["coin", "coins", "buy", "purchase", "price", "cost", "balance", "store", "paystack", "payment", "top up", "package"],
-    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (5), posting on the Public Feed (2). Buying coins requires being signed in with an email.`,
+    text: `Whisper Coins: the Coins tab is the Coin Store. Your balance is at the top. Four packages: 100 (Starter Pack), 300 (Whisper Bundle — most popular), 500 (Whisper Vault), 1000 (Whisper Fortune). Pricing is 100 coins for ₦1,000 across Africa and India, or the equivalent of $1 per 100 coins elsewhere, shown converted into the local currency at live rates. Payment goes through Paystack, charged in Naira — international cards work and the card network handles conversion. Coins are spent on: sender hints (40), unlocking a chat (40), sending a photo in chat (10), sending a voice note (20), and Public Feed posts (free for text, 20 with pictures; replies free). Posting text to the Public Feed costs nothing at all, in every country. Buying coins requires being signed in with an email.`,
   },
 
   wallet: {
@@ -273,7 +273,7 @@ Transaction history sits below Buy Coins on the same screen — purchases, spend
   chat: {
     keywords: ["chat", "chats", "conversation", "dm", "direct message", "unlock chat", "voice", "voice note", "view once", "typing", "ticks", "pin", "inbox"],
     text: `Chats: the Inbox tab lists private conversations. Everyone appears under an anonymous name, so a chat doesn't expose identities. Rows show the last message, a timestamp, unread count, a green dot when the other person is online, "typing…" while they type, and delivery/read ticks on your own messages. There's a search box, and a strip of friends across the top to start a new chat.
-Inside a chat: your first 100 messages in each conversation are free; after that the chat is paywalled and unlocking it costs 40 coins, once — the unlock is permanent and lets you send unlimited messages, photos and voice notes. If the other person has a friend request pending to you, you must accept it before you can reply at all: the thread shows a "Someone wants to be your friend" banner with Accept and Decline, and the composer says "Accept the request to reply". Sending a photo costs 10 coins and it sends view-once (opened once, then gone). Voice notes cost 5 coins and are also view-once. You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.
+Inside a chat: your first 100 messages in each conversation are free in any shape — text up to 500 characters, a photo, or a voice note. From message 101 the chat is paywalled, and unlocking it costs 40 coins, once; the unlock is permanent and lifts the 500-character cap and the message count. A photo costs 10 coins and a voice note 20 whichever tier you are on, and both send view-once (opened once, then gone). If the other person has a friend request pending to you, you must accept it before you can reply at all: the thread shows a "Someone wants to be your friend" banner with Accept and Decline, and the composer says "Accept the request to reply". You can swipe to reply to a message, and pin a message in the conversation for a chosen duration.
 Voice calls: in a chat with an accepted friend, the phone icon in the header starts a voice call. An incoming call takes over the screen with Accept and Decline (and rings with vibration). While in a call you see the time, and can mute, toggle the speaker (where the device supports it) and end. Calls are free — no coins — and the audio goes straight between the two devices: Whisper never records or stores call audio, and only calls between accepted friends exist. A call that goes unanswered shows up for the other person as a "Missed Voice Call" notification. Calls need a connection, and on first use the device asks for microphone permission — allow it, or calls won't work.`,
   },
 
@@ -286,7 +286,7 @@ Find a Match: below the Friends tabs, tap the Find a Match panel and Scan. A sho
 
   feed: {
     keywords: ["feed", "public feed", "post", "posting", "like", "community", "24 hours", "expire"],
-    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — posting costs 5 coins, and your Whisper link is attached automatically so readers can send you anonymous whispers. Posts clear after 24 hours. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
+    text: `Public Feed: Discover → Public Feed. Write up to 500 characters and post — text is free, and a post that carries pictures costs 20 coins (charged before the pictures go out, and refunded if the upload fails), and your Whisper link is attached automatically so readers can send you anonymous whispers. Posts clear after 24 hours. The "AI Write" button generates a fresh post idea each time you tap it from a topic-balanced bank of more than 100 public-feed ideas. You can like posts, reply for free, share a post, and delete your own. New posts, likes and replies appear live, and the Discover tile shows a badge for unread feed activity.`,
   },
 
   profile: {

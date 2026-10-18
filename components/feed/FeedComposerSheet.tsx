@@ -44,6 +44,8 @@ type FeedComposerSheetProps = {
   authorId: string;
   ownLink: string;
   postCost: number;
+  /** Passed straight to the composer, which prices the draft it is showing. */
+  photoCost?: number;
   prefillNonce: number;
   prefillBody: string;
   prefillTopic: ComposerDraft["topic"];
@@ -64,6 +66,7 @@ export default function FeedComposerSheet({
   authorId,
   ownLink,
   postCost,
+  photoCost,
   prefillNonce,
   prefillBody,
   prefillTopic,
@@ -98,6 +101,7 @@ export default function FeedComposerSheet({
           authorId={authorId}
           ownLink={ownLink}
           postCost={postCost}
+          photoCost={photoCost}
           fieldRef={fieldRef}
           prefillNonce={prefillNonce}
           prefillBody={prefillBody}

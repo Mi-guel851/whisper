@@ -12,8 +12,11 @@ import { supabase } from "@/lib/supabase/client";
 export default function AppearancePage() {
   const router = useRouter();
   const { themeId, setThemeId } = useTheme();
-  /* The picker only exists for an account: signed out, there is no preference
-     to save and the auth surface is dark by policy (§2). */
+  /* Whether an account exists changes what the pick is REPLICATED to, not whether
+     it may be made: a theme belongs to the device (see components/ThemeProvider).
+     The gate used to hide the picker while signed out, because "signed out means
+     dark" was the policy — which is why a chosen theme vanished the moment a
+     person signed out. */
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -50,16 +53,17 @@ export default function AppearancePage() {
         {signedIn === false ? (
           <GlassPanel className="rounded-2xl p-5">
             <p className="text-sm font-semibold text-white">
-              Whisper stays dark while you&apos;re signed out.
+              Your theme lives on this device, so it stays put signed out.
             </p>
             <p className="mt-1 text-xs text-gray-400">
-              Sign in to pick Dark, Light, or System — your choice is saved to
-              your account and follows you between devices.
+              Sign in and Whisper copies the pick to your account, so a new device
+              opens the way you left this one — and dark is only what a device that
+              was never asked shows.
             </p>
           </GlassPanel>
         ) : null}
 
-        <div className={`space-y-3 ${signedIn === false ? "hidden" : ""}`}>
+        <div className="space-y-3">
           {themeList.map((t) => {
             const active = t.id === themeId;
             return (

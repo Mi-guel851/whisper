@@ -1,6 +1,7 @@
 import type { Session, User } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
+import { router } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
@@ -302,6 +303,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
        account this device was told to leave. */
     await clearMirroredSession();
     setSession(null);
+
+    /* THEN LEAVE. Setting the session to null is not a navigation: the user was
+       left standing inside Settings, the Profile tab or a conversation, looking
+       at a shell that no longer has an owner — which is what "logout kept me in
+       the app" reports. `dismissTo` pops the whole stack back to the start
+       surface rather than pushing another screen onto it, so there is nothing to
+       step back into, and the cached rows behind it go with it. A cold
+       6-hour-inactivity sign-out takes the same path, which is the point: that
+       one is not a user choice and must still not strand them in a dead shell. */
+    try {
+      router.dismissTo("/" as never);
+    } catch {
+      router.replace("/" as never);
+    }
   }, [userId]);
 
   const refreshPush = useCallback(async () => {

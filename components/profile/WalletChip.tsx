@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Gem } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 import { useEffect, useState } from "react";
 
 import { supabase } from "@/lib/supabase/client";
@@ -38,8 +39,10 @@ export default function WalletChip({ userId }: { userId: string }) {
   return (
     <div className="own-profile-coins">
       <div className="own-profile-coins-copy">
+        {/* The same coin the header pill and the package cards draw, on the same
+            gradient well — one mark for one currency, across three surfaces. */}
         <span className="own-profile-coins-gem" aria-hidden="true">
-          <Gem size={18} strokeWidth={1.8} />
+          <WhisperCoinIcon size={20} />
         </span>
         <div className="own-profile-coins-detail">
           <div className="own-profile-coins-balance">

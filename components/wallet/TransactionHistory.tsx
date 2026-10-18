@@ -17,7 +17,13 @@ import {
   Globe,
 } from "lucide-react";
 import { staggerItem, tween } from "@/lib/motion";
-import type { CoinTransaction } from "@/lib/wallet";
+import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
+import {
+  HISTORY_FILTERS,
+  transactionMatchesFilter,
+  type CoinTransaction,
+  type HistoryFilter,
+} from "@/lib/wallet";
 
 type TransactionHistoryProps = {
   transactions: CoinTransaction[];
@@ -40,6 +46,19 @@ type TransactionHistoryProps = {
   onOpenReceipt: (tx: CoinTransaction) => void;
   /** Id of the row whose receipt is currently being fetched, if any. */
   receiptLoadingId?: string | null;
+  /**
+   * The active ledger tab. The parent owns it and renders the tabs (see
+   * `HISTORY_FILTERS` in `lib/wallet.ts`), because the coin store puts the
+   * segmented control in its own toolbar row, above the card — and a future
+   * `/history` route should filter the same way without copying the rules.
+   */
+  filter?: HistoryFilter;
+  /** Lets the empty-filter state offer "Show everything" without the parent
+   *  having to care whether it can. */
+  onFilterChange?: (filter: HistoryFilter) => void;
+  /** The coin chest, on the empty ledger. An illustration the app already draws
+   *  for the profile card beats a new one this bundle has to ship. */
+  emptyArt?: boolean;
 };
 
 export const HISTORY_PAGE_SIZE = 4;
@@ -77,15 +96,25 @@ export default function TransactionHistory({
   onShowLess,
   onOpenReceipt,
   receiptLoadingId = null,
+  filter = "all",
+  onFilterChange,
+  emptyArt = false,
 }: TransactionHistoryProps) {
-  const visible = transactions.slice(0, visibleCount);
+  /* Filtering happens on the rows the parent already holds — never in the query.
+     A `where transaction_type in (...)` would be one less round trip, but the
+     page's `visibleCount`/`hasMore` pair is a single cursor over the whole
+     ledger, and a second filtered cursor over the same table is exactly how a
+     "Show more" ends up repeating a row. */
+  const rows = transactions.filter((tx) => transactionMatchesFilter(tx, filter));
+  const visible = rows.slice(0, visibleCount);
   const expanded = visibleCount > HISTORY_PAGE_SIZE;
 
   /* The button only appears when there is somewhere to go: either the server
      has more rows, we're holding rows back locally, or we're expanded and can
      collapse. A user with four or fewer transactions never sees it. */
-  const canExpand = hasMore || transactions.length > visibleCount;
+  const canExpand = hasMore || rows.length > visibleCount;
   const showButton = canExpand || expanded;
+  const filterLabel = HISTORY_FILTERS.find((entry) => entry.id === filter)?.label ?? "All";
 
   return (
     <section className="wallet-history-list">
@@ -98,16 +127,34 @@ export default function TransactionHistory({
             className="text-[0.75rem] font-semibold tabular-nums"
             style={{ color: "var(--theme-text-muted)" }}
           >
-            {visible.length} of {transactions.length}
-            {hasMore ? "+" : ""}
+            {filter === "all"
+              ? `${visible.length} of ${transactions.length}${hasMore ? "+" : ""}`
+              : `${visible.length} of ${rows.length} ${filterLabel.toLowerCase()}`}
           </span>
         )}
       </div>
 
-      {transactions.length === 0 ? (
-        <p className="py-6 text-center text-sm text-gray-400">
-          No transactions yet.
-        </p>
+      {rows.length === 0 ? (
+        <div className="coins-empty">
+          {emptyArt ? (
+            <span className="coins-empty-art">
+              <CoinChestIllustration className="block h-auto w-full" />
+            </span>
+          ) : null}
+          <p className="coins-empty-title">
+            {transactions.length === 0 ? "No transactions yet" : `Nothing ${filterLabel.toLowerCase()} yet`}
+          </p>
+          <p className="coins-empty-body">
+            {transactions.length === 0
+              ? "Top up, send or receive — every one of those writes a row here, and every row opens a receipt."
+              : "The other tabs still have it; this one is only empty of this kind."}
+          </p>
+          {transactions.length > 0 && onFilterChange && filter !== "all" ? (
+            <button type="button" className="coins-refresh" onClick={() => onFilterChange("all")}>
+              Show everything
+            </button>
+          ) : null}
+        </div>
       ) : (
         <>
           {/* `layout` on the list plus `popLayout` keeps the rows below a newly

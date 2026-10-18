@@ -2,9 +2,10 @@ import React, { useEffect } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 
 import { COLORS, FILLS, MOTION, RADIUS, useStyles } from "@/lib/theme";
+import { useReducedMotion } from "./ui/useReducedMotion";
 
 /**
  * Whisper's shared app canvas.
@@ -94,15 +95,50 @@ export function FadeIn({
   distance?: number;
   duration?: number;
 }) {
-  const progress = useSharedValue(0);
+  const reduced = useReducedMotion();
+  /* Starts at 1 for a person who asked the OS for no motion, and at 0 only for
+     everyone else. Both halves matter: the 0 is what an entrance needs, and it is
+     also the one number in this file that can hide a whole screen — see the
+     rescue pass below. */
+  const progress = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
-    progress.value = withTiming(1, {
-      duration,
-      easing: Easing.out(Easing.cubic),
-    });
+    if (reduced) {
+      progress.value = 1;
+      return;
+    }
+    /* `delay` was accepted as a prop and silently ignored — every staggered
+       caller (GrowthBook, the paywall sheets) thought it was arriving late. */
+    progress.value = withDelay(
+      delay,
+      withTiming(1, {
+        duration,
+        easing: Easing.out(Easing.cubic),
+      })
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reduced, delay]);
+
+  /* THE RESCUE PASS — the fix for "selecting a route renders me a completely
+     blank screen". An animation only exists once the UI thread takes the update,
+     so a screen mounted while the app is backgrounded, or in the one frame where
+     a cold tab starves the JS thread, never had its `withTiming` committed.
+     `useSharedValue(0)` then means the tree mounted, laid out and is animating to
+     nothing, forever: the ground, the dock and the FAB paint and the content does
+     not, because content is the only layer gated on this value
+     (components/Screen.tsx). Re-targeting costs nothing when the first pass landed
+     (1 → 1 animates nothing) and is the only thing that can save it when it did
+     not. Screens that are visible again after a background sojourn used to rely
+     on a `visibilitychange` handler that no longer existed here; this covers that
+     case too, without a listener. */
+  useEffect(() => {
+    if (reduced) return;
+    const timer = setTimeout(() => {
+      progress.value = withTiming(1, { duration, easing: Easing.out(Easing.cubic) });
+    }, delay + duration + 240);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduced, delay, duration]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: progress.value,

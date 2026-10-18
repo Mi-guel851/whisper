@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import { FEED_POST_COST, FEED_REPLY_COST } from "@/lib/coins";
+import { feedPostCost } from "@/lib/coins";
 import { CLOUDINARY_FOLDERS, cloudinaryPublicId } from "@/lib/cloudinary";
 import { cloudinaryImageExists, destroyCloudinaryUrl } from "@/lib/cloudinary.server";
 import { errorTextFor } from "@/lib/errorTextFor";
@@ -12,16 +12,19 @@ import { MODERATION_BLOCK_MESSAGE, moderateText } from "@/lib/moderation/engine"
 /**
  * Creating something on the Public Feed.
  *
- * Supersedes `/api/coins/reply`, which charged for replies and let root posts
- * through free. That is now inverted: **a root post costs 5 coins, a reply is
- * free.** Posting is the act with reach — it goes to everyone and carries the
- * author's Whisper link — so it is the one worth pricing.
+ * Pricing as of 2026-10-18: **text is free, photos cost 20 coins a post.** A
+ * root post used to cost 5 and a reply nothing, which charged new accounts (0
+ * coins — nothing in the schema provisions a wallet at signup) for typing at all
+ * and made the feed look locked rather than priced. The shape here is the honest
+ * version of the same intent: the words are the conversation and carry no price,
+ * and the attachment is the heavy, reusable, somebody-else's-face asset and pays
+ * once per post at any photo count.
  *
  * THE PIPELINE (order matters):
  *
  *   session check → sanitize → rate-limit cooldown → ban check → moderation
  *   → length (280 standard / 600 verified, server-enforced) → attachments →
- *   coin debit → insert → refund-on-failure.
+ *   coin debit (photos only) → insert → refund-on-failure.
  *
  * Moderation and the cooldown run BEFORE anything is charged, so a blocked or
  * cooling-down post never touches the wallet. Moderation is server-side only:
@@ -444,7 +447,20 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const cost = isReply ? FEED_REPLY_COST : FEED_POST_COST;
+    /* ------------------------------------------------------------------
+       The price: the picture, not the words.
+
+       Text is free on this feed — root post or reply — and the only thing that
+       costs is publishing with photos attached. `cost` is therefore derived from
+       `imagePaths`, not from `isReply`, and everything below (the debit, the
+       refund, the 402 wording) reads this one number, so the ledger, the refusal
+       and the composer's label cannot drift apart. Both clients come through
+       here: `app/chat`-shaped direct inserts do not exist for the feed, and
+       whisper-native posts through this same route.
+       ------------------------------------------------------------------ */
+    const hasPhotos = imagePaths.length > 0;
+    const cost = feedPostCost(imagePaths.length, isReply);
+    const ledgerDescription = hasPhotos ? "Public feed photos" : "Public feed post";
     let balanceAfter = 0;
 
     const asUser = createClient(supabaseUrl, anonKey, {
@@ -455,14 +471,16 @@ export async function POST(req: NextRequest) {
     if (cost > 0) {
       const { data: debited, error: debitError } = await asUser.rpc("debit_whisper_coins", {
         p_amount: cost,
-        p_description: "Public feed post",
+        p_description: ledgerDescription,
       });
 
       if (debitError) {
         if (/insufficient/i.test(debitError.message)) {
           return NextResponse.json(
             {
-              error: `Posting costs ${cost} coins and that's more than you have. Top up in the Coin Store.`,
+              error: `Photos cost ${cost} coins a post and that's more than you have. Top up in the Coin Store — or publish the text on its own, which is free.`,
+              needs: cost,
+              freeWithoutPhotos: true,
             },
             { status: 402 }
           );
@@ -489,7 +507,7 @@ export async function POST(req: NextRequest) {
       const { error: refundError } = await supabaseAdmin.rpc("refund_whisper_coins_for", {
         p_user_id: user!.id,
         p_amount: cost,
-        p_description: "Refund: public feed post failed",
+        p_description: `Refund: ${ledgerDescription.toLowerCase()} failed`,
       });
       if (refundError) {
         console.error("[coins/feed-post] refund RPC failed:", refundError.message);

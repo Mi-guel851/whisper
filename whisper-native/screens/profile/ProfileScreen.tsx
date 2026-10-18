@@ -34,6 +34,7 @@ import {
 } from "@/components/profile/ProfileTabBar";
 import { Avatar } from "@/components/Avatar";
 import { GhostMark } from "@/components/Logo";
+import { CoinsGlyph } from "@/components/CoinsGlyph";
 import { Field } from "@/components/Input";
 import { IconButton, GradientButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
@@ -1065,8 +1066,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         ) : null}
 
         {/* COINS CHIP — the dock's sixth slot, moved here when the navbar
-            became the five reference tabs. One accent, one hairline, tabular
-            numerals, and it wraps before anything overlaps on a 320dp screen. */}
+            became the five reference tabs. It is now the wallet pill: the brand
+            ramp under the whole row, white ink, the coin mark in a translucent
+            well, tabular numerals, and `flexWrap` so it wraps before anything
+            overlaps on a 320dp screen. Same object `app/coins.tsx` and
+            `app/coin-history.tsx` mount, so one balance design runs through the
+            app instead of three. */}
         {mode === "own" && wallet ? (
           <Pressable
             accessibilityRole="button"
@@ -1078,8 +1083,15 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             style={({ pressed }) => [styles.walletChip, pressed && styles.walletChipPressed]}
           >
             <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={GRADIENT_COLORS}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
             <View style={styles.walletChipIcon}>
-              <Ionicons name="diamond" size={13} color={COLORS.violet} />
+              <CoinsGlyph size={13} color="#fff" strokeWidth={2.2} />
             </View>
             <Text style={styles.walletChipBalance} numberOfLines={1} maxFontSizeMultiplier={1.1}>
               {wallet.balance.toLocaleString()}
@@ -1906,10 +1918,14 @@ const makeProfileStyles = () => StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 12,
     paddingVertical: 9,
-    borderRadius: 14,
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.border,
+    borderColor: "rgba(255,255,255,0.22)",
     backgroundColor: "transparent",
+    /* The gradient is a child, so the pill's rounded shell has to clip it — and
+       `overflow: hidden` is what keeps the frost layer under the ramp from
+       bleeding past the ends on a wrapped row. */
+    overflow: "hidden",
   },
   walletChipPressed: { opacity: 0.85 },
   walletChipIcon: {
@@ -1918,16 +1934,17 @@ const makeProfileStyles = () => StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(139,92,246,0.14)",
+    backgroundColor: "rgba(255,255,255,0.22)",
   },
   walletChipBalance: {
-    color: COLORS.text,
+    color: "#fff",
     fontSize: 15,
     fontWeight: "900",
     fontVariant: ["tabular-nums"],
   },
   walletChipLabel: {
-    color: COLORS.muted,
+    color: "#fff",
+    opacity: 0.8,
     fontSize: 10,
     fontWeight: "800",
     textTransform: "uppercase",
@@ -1938,9 +1955,9 @@ const makeProfileStyles = () => StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(139,92,246,0.16)",
+    backgroundColor: "rgba(255,255,255,0.22)",
   },
-  walletChipActionText: { color: COLORS.violet, fontSize: 11, fontWeight: "900" },
+  walletChipActionText: { color: "#fff", fontSize: 11, fontWeight: "900" },
   bioText: {
     color: COLORS.muted,
     fontSize: 13,

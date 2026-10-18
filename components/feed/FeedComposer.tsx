@@ -59,6 +59,12 @@ type FeedComposerProps = {
   authorId: string;
   ownLink: string;
   postCost: number;
+  /** What attaching photos costs, once, whatever their number. The submit
+   *  button reads this the moment a photo is in the tray and falls back to
+   *  `postCost` (free, since 2026-10-18) the moment the tray is empty — the
+   *  label has to move with the draft, because that is exactly when the server
+   *  starts charging. */
+  photoCost?: number;
   prefillNonce: number;
   prefillBody: string;
   prefillTopic: FeedTopic | null;
@@ -77,6 +83,7 @@ export default function FeedComposer({
   authorId,
   ownLink,
   postCost,
+  photoCost = 0,
   prefillNonce,
   prefillBody,
   prefillTopic,
@@ -109,6 +116,11 @@ export default function FeedComposer({
   const [pollOptions, setPollOptions] = useState<string[] | null>(null);
   const [images, setImages] = useState<PreparedFeedImage[]>([]);
   const image = images[0] ?? null;
+
+  /* The price of THIS draft: photos are the only thing the feed charges for, so
+     the button quotes what the debit will be rather than a constant that stops
+     being true the moment a photo is picked. */
+  const effectiveCost = images.length > 0 ? photoCost : postCost;
   /**
    * ORDINARY BY DEFAULT.
    *
@@ -718,8 +730,12 @@ export default function FeedComposer({
             className="premium-button premium-button-primary flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-black disabled:opacity-50"
           >
             {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-            {submitting ? "Posting" : `Post · ${postCost}`}
-            {!submitting && <WhisperCoinIcon size={14} />}
+            {submitting
+              ? "Posting"
+              : effectiveCost > 0
+                ? `Post · ${effectiveCost}`
+                : "Post · Free"}
+            {!submitting && effectiveCost > 0 && <WhisperCoinIcon size={14} />}
           </button>
         </div>
 

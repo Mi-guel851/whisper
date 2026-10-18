@@ -157,6 +157,96 @@ check("consent step documented", knowledge.includes("Privacy Policy and Terms"))
 check("pending-thread flow documented", knowledge.includes("Accept the request to reply"));
 check("Find a Match documented, incl. no-geolocation boundary", knowledge.includes("Find a Match") && knowledge.includes("never uses device geolocation"));
 check("voice calls documented, incl. no-recording promise", knowledge.includes("Voice calls") && knowledge.includes("never records or stores call audio"));
+check(
+  "voice-note price told to users equals the price send_voice_note charges",
+  (() => {
+    const rpc = read("supabase/migrations/202608070001_voice_notes_and_pins.sql");
+    const charged = Number((rpc.match(/voice_cost constant integer := (\d+)/) ?? [])[1]);
+    const web = Number((read("lib/coins.ts").match(/SEND_VOICE_COST = (\d+)/) ?? [])[1]);
+    const native = Number((read("whisper-native/lib/coins.ts").match(/SEND_VOICE_COST = (\d+)/) ?? [])[1]);
+    if (!(charged > 0 && web === charged && native === charged)) return false;
+    /* Both assistants answer from their own copy of the knowledge base, so both
+       have to carry the number the RPC bills. */
+    return [knowledge, read("supabase/functions/whispers-ai/knowledge.ts")].every((k) =>
+      k.includes(`sending a voice note (${charged})`) &&
+      k.includes(`a voice note ${charged} whichever tier you are on`) &&
+      !new RegExp(`voice note \(\d+\)(?!\s*coins)`).test(k.replace(String(charged), ""))
+    );
+  })()
+);
+check(
+  "free tier told correctly: the unlock is message #101, not a media paywall",
+  (() => {
+    const nativeKnowledge = read("supabase/functions/whispers-ai/knowledge.ts");
+    const both = [knowledge, nativeKnowledge];
+    return both.every((k) => k.includes("free in any shape") && k.includes("first 100 messages")) &&
+      read("supabase/migrations/202610180001_free_tier_is_one_hundred_messages.sql").includes("media_url is not null");
+  })()
+);
+check(
+  "no leftover sentence in either assistant contradicting a price it just stated",
+  (() => {
+    const knowledgeBases = [knowledge, read("supabase/functions/whispers-ai/knowledge.ts")];
+    return knowledgeBases.every((k) => {
+      /* The 2026-10 pricing pass rewrote these sentences and left the originals
+         in place, so one answer carried "a voice note 20" AND "Voice notes cost
+         5". A knowledge base that argues with itself is worse than an old one,
+         because the assistant picks at random. Prices appear once each. */
+      if (/Voice notes cost 5/.test(k)) return false;
+      if ((k.match(/Sending a photo costs 10 coins and it sends view-once/g) || []).length > 0) return false;
+      if (!/a voice note 20 whichever tier you are on/.test(k)) return false;
+      return true;
+    });
+  })()
+);
+
+check(
+  "Public Feed pricing: text free, pictures FEED_PHOTO_POST_COST — one number in code and in both assistants",
+  (() => {
+    const web = read("lib/coins.ts");
+    const native = read("whisper-native/lib/coins.ts");
+    const num = (src, name) => Number((src.match(new RegExp(`${name} = (\\d+)`)) ?? [])[1]);
+    const post = num(web, "FEED_POST_COST");
+    const photo = num(web, "FEED_PHOTO_POST_COST");
+    const reply = num(web, "FEED_REPLY_COST");
+    /* The 2026-10-18 pricing rule, as a test: a text post is free everywhere, a
+       picture post costs the same on both clients, a reply is never billed, and
+       nobody gets to re-declare the number. `feedPostCost()` is the single place
+       the picture/text branch is decided, so the API route must call it rather
+       than keep a literal of its own — the failure mode this guards is a price
+       that moved in one file and stayed in another, which is how "free feed
+       posting" ended up meaning three different things at once. */
+    if (!(post === 0 && reply === 0 && photo > 0)) return false;
+    if (num(native, "FEED_POST_COST") !== post) return false;
+    if (num(native, "FEED_PHOTO_POST_COST") !== photo) return false;
+    if (num(native, "FEED_REPLY_COST") !== reply) return false;
+
+    const route = read("app/api/coins/feed-post/route.ts");
+    if (!/const cost = feedPostCost\(imagePaths\.length, isReply\)/.test(route)) return false;
+    if (/const cost = (?:FEED_POST_COST|FEED_REPLY_COST|\d+)/.test(route)) return false;
+    /* Debit and refund must name the SAME expression (`p_amount: cost` twice), or
+       a failed upload gives back a number that was never taken. */
+    if ((route.match(/p_amount: cost/g) || []).length < 2) return false;
+
+    /* The legacy reply route is the reason this check reads the whole surface
+       rather than the one route the apps call: it carried a private `COST = 2`
+       for a reply every screen insisted was free. Any endpoint that can debit the
+       feed wallet must ask the helper, and only the helper. */
+    const replyRoute = read("app/api/coins/reply/route.ts");
+    if (!replyRoute.includes("feedPostCost(0, true)")) return false;
+    if (/const COST = (?!feedPostCost)\d+/.test(replyRoute)) return false;
+
+    const copy = `Public Feed posts (free for text, ${photo} with pictures; replies free)`;
+    const knowledgeBases = [knowledge, read("supabase/functions/whispers-ai/knowledge.ts")];
+    if (!knowledgeBases.every((k) => k.includes(copy))) return false;
+    if (knowledge.includes("Public Feed (2)") || knowledge.includes("posting costs 5 coins")) return false;
+    if (knowledgeBases.some((k) => /Replies cost coins/.test(k))) return false;
+
+    return read("components/feed/FeedComposer.tsx").includes("photoCost") &&
+      read("app/public-feed/page.tsx").includes("FEED_PHOTO_POST_COST") &&
+      read("whisper-native/app/create-whisper.tsx").includes("feedPostCost");
+  })()
+);
 
 console.log(failures === 0 ? "\nALL GUARDS PASSED" : `\n${failures} GUARD(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

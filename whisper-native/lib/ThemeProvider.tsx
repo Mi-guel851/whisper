@@ -13,14 +13,20 @@ import { applyPalette, DARK, LIGHT, type Palette } from "@/lib/theme";
  *  - Dark is the default on every fresh launch, on logged-out and auth
  *    screens, and whenever no saved preference exists. The system theme is
  *    NOT followed unless the user explicitly chose "Follow the device".
- *  - A saved preference — local first, then the account's
- *    `profiles.theme_preference` — is always honoured once known, and is
- *    mirrored into both stores on change so the next cold start needs no
- *    network.
- *  - Signed-out users are ALWAYS dark, even with an old "light" in storage:
- *    the stored value survives for the next sign-in, it simply does not
- *    apply to the auth surface. (Logged in, the picker lives in
- *    Settings → Appearance; logged out, there is nothing to pick.)
+ *  - The choice belongs to the DEVICE. Whatever this phone last painted is
+ *    what it paints on the next cold start, signed in or out, and signing out
+ *    no longer resets it. (It used to: "signed-out means dark" plus an account
+ *    read that could only ever pull, never push — so a pick made here was
+ *    overwritten by `profiles.theme_preference` on the next launch, which for
+ *    every account that never had its row updated is the COLUMN DEFAULT,
+ *    'dark', from 202608050001. That is the whole of "it overrides my theme and
+ *    takes me back to black", and it is why the same complaint arrives after a
+ *    logout: both were the same rule.)
+ *  - The account copy is a REPLICATION, not an authority: it is read only when
+ *    this device has no choice of its own (a fresh install, cleared storage),
+ *    and when the two disagree the device's value is written across, so a
+ *    preference set here follows the person to the next phone instead of being
+ *    contradicted by the last one.
  *  - The choice applies instantly: the palette swaps under the existing
  *    `useStyles` subscription — no reload, no remount, no flash.
  *  - The handoff gate: BootSplash will not reveal until `ready` is true (see
@@ -125,18 +131,47 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       markHydrated();
     };
 
-    /** The account's preference, bounded: a profile row is a nicety, never a
-     *  reason to keep the user on the launch surface. Adopts and mirrors it. */
-    const adoptAccountTheme = async (userId: string) => {
+    /**
+     * Reconciliation with the account, in the direction that respects the user.
+     *
+     * Two cases and they are not symmetric:
+     *
+     *   • this device has never chosen → the account is the only witness, so
+     *     adopt from it and mirror into storage;
+     *   • this device HAS chosen → the device wins, and a `profiles` row that
+     *     disagrees is corrected. Overwriting a fresh local pick with the account
+     *     value is what produced the reported bug, because that column defaults to
+     *     'dark' for every account whose row was never updated — a default is not
+     *     a preference anybody expressed.
+     *
+     * Bounded both ways: a profile read or write is a nicety, never a reason to
+     * keep the user behind the launch surface.
+     */
+    const reconcileAccountTheme = async (userId: string, devicePreference: ThemePreference | null) => {
       try {
         const query = supabase.from("profiles").select("theme_preference").eq("id", userId).single();
         const result = await bounded(query, ACCOUNT_THEME_BUDGET_MS, null);
         if (!active || !result) return;
         const { data, error } = result;
-        const profileTheme = (data as { theme_preference?: string } | null)?.theme_preference;
-        if (error || !isPreference(profileTheme)) return;
-        setThemeIdState(profileTheme);
-        void AsyncStorage.setItem(STORAGE_KEY, profileTheme).catch(() => {});
+        const accountTheme = error
+          ? null
+          : ((data as { theme_preference?: string } | null)?.theme_preference ?? null);
+
+        if (!devicePreference) {
+          if (!isPreference(accountTheme)) return;
+          setThemeIdState(accountTheme);
+          void AsyncStorage.setItem(STORAGE_KEY, accountTheme).catch(() => {});
+          return;
+        }
+
+        if (accountTheme === devicePreference) return;
+        await bounded(
+          withAuthTimeout("mirror theme", () =>
+            supabase.from("profiles").update({ theme_preference: devicePreference }).eq("id", userId)
+          ),
+          ACCOUNT_THEME_BUDGET_MS,
+          null
+        );
       } catch {}
     };
 
@@ -161,6 +196,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         );
       });
 
+    /* THE FALLBACKS MUST NOT OVERRIDE EITHER. Both fail-open paths below paint
+       "dark", which is the exact thing this file stopped doing on purpose — so on
+       a device slow enough that the bounded reads miss their budget, a chosen
+       theme could still be erased at launch. A second, unbounded read of the same
+       key feeds only those fallbacks (the gated path is untouched), and a device
+       that really never chose still gets dark. */
+    let devicePreference: ThemePreference | null = null;
+    void AsyncStorage.getItem(STORAGE_KEY)
+      .then((value) => {
+        if (isPreference(value)) devicePreference = value;
+      })
+      .catch(() => {});
+    const fallbackTheme = (): ThemePreference => devicePreference ?? "dark";
+
     async function initTheme() {
       // Clean up the dead flag from the light-first build; harmless when absent.
       void AsyncStorage.removeItem(LEGACY_EXPLICIT_KEY).catch(() => {});
@@ -184,15 +233,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
       if (!active) return;
 
-      /* Dark-first, in the two rules the guard test pins:
-         a saved preference is honoured with no "explicit" gate in front of it,
-         and a signed-out surface is always dark — storage is not consulted for
-         it. The stored value is left in place: it belongs to the account and
-         returns on the next sign-in. */
-      const signedIn = Boolean(sessionResult?.session);
-      let selected: ThemePreference = "dark";
-      if (isPreference(stored)) selected = stored;
-      if (!signedIn) selected = "dark";
+      /* The stored choice IS the theme, for this device, whoever is signed in.
+         "dark" only ever means "this device has never been told otherwise",
+         which is the same fresh-launch default the web app paints with. */
+      const storedPreference: ThemePreference | null = isPreference(stored) ? stored : null;
+      const selected: ThemePreference = storedPreference ?? "dark";
 
       // 2. The first frame paints now.
       settle(selected);
@@ -200,17 +245,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       // 3. Reconcile with the account, after the gate is already open.
       const userId = (sessionResult?.session as { user?: { id?: string } } | undefined)?.user?.id;
       if (userId) {
-        void adoptAccountTheme(userId);
+        void reconcileAccountTheme(userId, storedPreference);
       } else {
         /* The session read hit its budget (a token refresh on a slow network).
-           Ask again off the critical path: if it turns out to be a signed-in
-           user, their account preference still follows them. */
+           Ask again off the critical path: a signed-in account still gets its
+           row brought in line, and a device with no preference of its own still
+           picks the account's up. */
         void (async () => {
           try {
             const { data, error } = await withAuthTimeout("getSession", () => supabase.auth.getSession());
             if (error) throw error;
             const lateUserId = data.session?.user?.id;
-            if (active && lateUserId) await adoptAccountTheme(lateUserId);
+            if (active && lateUserId) await reconcileAccountTheme(lateUserId, storedPreference);
           } catch {}
         })();
       }
@@ -218,13 +264,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     void initTheme().catch((error) => {
       console.warn("[theme] initialization failed open:", error);
-      settle("dark");
+      settle(fallbackTheme());
     });
     /* The gate can never outlive this: whatever the reads above do, the app is
-       open in dark (the correct default for every fresh launch) after the
-       budget. This is the second half of the fix for "a launch that never
+       open after the budget — in the device's own theme if it has one, in dark
+       if it does not. This is the second half of the fix for "a launch that never
        finished left the app behind a black layer". */
-    const failOpen = setTimeout(() => settle("dark"), THEME_FAIL_OPEN_MS);
+    const failOpen = setTimeout(() => settle(fallbackTheme()), THEME_FAIL_OPEN_MS);
 
     return () => {
       active = false;
@@ -235,7 +281,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const subscription = subscribeToAuthChanges((event, session) => {
       if (event === "SIGNED_IN" && session) {
-        // Pick up (or adopt) the account's preference the moment the user is in.
+        // The moment a user is in, this device's choice is replicated to the
+        // account — and only borrowed from it when the device has none.
         return (async () => {
           try {
             const { data, error } = await withAuthTimeout("load account theme", () =>
@@ -247,7 +294,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             );
             if (error) throw error;
             const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-            if (isPreference(pref)) {
+            const stored = await AsyncStorage.getItem(STORAGE_KEY).catch(() => null);
+            if (isPreference(stored)) {
+              /* The device already knows what it wants; sign-in replicates that
+                 to the account rather than replacing it. */
+              if (pref !== stored) {
+                void supabase.from("profiles").update({ theme_preference: stored }).eq("id", session.user.id);
+              }
+              setThemeIdState(stored);
+            } else if (isPreference(pref)) {
               setThemeIdState(pref);
               await AsyncStorage.setItem(STORAGE_KEY, pref);
             }
@@ -257,8 +312,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         })();
       }
       if (event === "SIGNED_OUT") {
-        // Back to the default surface: dark.
-        setThemeIdState("dark");
+        /* Logging out ends a session; it does not undo a preference. The old
+           rule here was "back to the default surface: dark", which is how a
+           deliberate light choice died the moment anybody signed out. Re-read
+           the device value — including one the account mirrored in while it was
+           live — and paint that. Only a device that never chose goes to dark. */
+        void AsyncStorage.getItem(STORAGE_KEY)
+          .then((value) => setThemeIdState(isPreference(value) ? value : "dark"))
+          .catch(() => setThemeIdState("dark"));
       }
     });
     return () => subscription.unsubscribe();

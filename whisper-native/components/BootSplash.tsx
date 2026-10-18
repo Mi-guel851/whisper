@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import Animated, {
@@ -10,36 +10,61 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import * as SplashScreen from "expo-splash-screen";
 
-import { containArtwork, imageRegion, SPLASH_ART, SPLASH_DASH, SPLASH_MAX_PROGRESS_MS } from "@/lib/splashLayout";
+import {
+  containArtwork,
+  imageRegion,
+  SPLASH_ART,
+  SPLASH_COPY,
+  SPLASH_DASH,
+  SPLASH_FOOTER,
+  SPLASH_INK,
+  SPLASH_MARK_FIELD,
+  SPLASH_MAX_PROGRESS_MS,
+  SPLASH_MUTED,
+  SPLASH_RAMP,
+  SPLASH_STARS,
+  SPLASH_TAGLINE,
+  SPLASH_TYPE,
+} from "@/lib/splashLayout";
 import { MAX_SPLASH_MS, MIN_SPLASH_MS, launchStartedAt, splashCanFinish } from "@/lib/startup";
 import { isThemeHydrated, subscribeThemeHydrated } from "@/lib/ThemeProvider";
-
-const DASH_GRADIENT = ["#51A9EF", "#7168F0", "#924CE9", "#A440D5"] as const;
 
 /**
  * THE LAUNCH SPLASH.
  *
- * FULL ARTWORK, ON EVERY SCREEN
+ * DRAWN, NOT PICTURED
  *
- * The user-approved splash is the full portrait composition: stars, Whisper
- * wordmark, loading line and the bottom tagline block. Cropping any of that is
- * a regression, so the artwork is laid out with `contain`, while the ambient
- * bloom fills whatever side gutters a wider device leaves behind.
+ * This used to load `assets/boot-art.png`: one flat 878×1920 comp holding the
+ * blooms, the wordmark, the loader line and both taglines. A picture of a splash
+ * has a resolution, so on a 1440 px phone every letter in it was upscaled 1.64×
+ * and went soft; it has edges, so a wider panel meant bars at the sides; and its
+ * copy existed only as pigment, unread to a screen reader, unsearchable, and
+ * frozen at whatever size the designer typed.
  *
- * The progress line is not guessed in screen space; it is derived from the
- * artwork's own measured frame (`SPLASH_DASH` inside the 878×1920 source), so
- * it always lands exactly where the screenshot says it should.
+ * Now the same composition is built from the same measurements: ink and three
+ * blooms as one SVG field that *is* the panel, the star positions as circles, the
+ * wordmark as the very asset the OS frame already paints, and the two taglines and
+ * the footer as real text. `containArtwork` still governs the layout — the 878×1920
+ * comp is the design canvas the elements are placed inside — so the relationships
+ * between mark, line and taglines are the artwork's, while nothing depends on how
+ * many pixels the device happens to have. Cropping stopped being a thing that
+ * could happen: there is no rectangle that has to fit.
  *
- * Everything is drawn under the status bar and above the navigation bar, so the
- * splash owns the whole panel — including display cutouts, because the ambient
- * layer is painted edge to edge underneath the system bars.
+ * THE HANDOFF.
+ *
+ * Android 12 owns the frame before this one exists and can only show a colour plus
+ * one centre-masked image, which is why `app.json` points `expo-splash-screen` at
+ * the same padded wordmark on `#0B0917`. On a 411 dp panel the mark drawn here is
+ * 700 × (411 / 878) ≈ 327 dp of *field*, whose ink is 222 dp wide — the OS frame's
+ * `imageWidth: 220`. One lettering, one size, one position: the brand mark does not
+ * jump when the platform hands the screen over, it just stops being an image.
  *
  * THE CHOREOGRAPHY (≈5s, entirely on the UI thread)
  *
- *   0.0s  ambient bloom fades up, artwork settles into place
+ *   0.0s  ambient bloom fades up, the scene settles into place
  *   0.6s  the dash begins to fill, easing out
  *   5.0s  the base ramp completes; the dash reaches 100% only when a real route
  *         is mounted, then the root hands off to that destination
@@ -66,8 +91,12 @@ type BootSplashProps = {
   silent?: boolean;
 };
 
-/** The ambient light behind the artwork — fills the side gutters on wide screens. */
-function MarginAmbience() {
+/** The whole sky: the ink the OS frame wears, then the three blooms the comp was
+ *  lit by. It is the background rather than a picture of one, so it needs no
+ *  gutter to hide in — `preserveAspectRatio="slice"` lets the field bleed past the
+ *  panel edge instead of letterboxing, and on a tablet the blooms simply sit
+ *  further apart, which is what a light source does. */
+function LaunchSky() {
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" accessible={false}>
       <Defs>
@@ -92,9 +121,52 @@ function MarginAmbience() {
   );
 }
 
+/** Seven points of light, measured out of the comp. Each is a core and a halo,
+ *  because that is what a small bright dot is on a screen: the halo carries most
+ *  of the visible area and almost none of the brightness. */
+function LaunchStars({ art }: { art: ReturnType<typeof containArtwork> }) {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" accessible={false} pointerEvents="none">
+      {SPLASH_STARS.map((star, index) => {
+        const cx = art.x + star.x * art.scale;
+        const cy = art.y + star.y * art.scale;
+        const r = Math.max(0.5, star.r * art.scale);
+        return (
+          <React.Fragment key={index}>
+            <Circle cx={cx} cy={cy} r={r * 2.8} fill={SPLASH_INK} opacity={star.o * 0.22} />
+            <Circle cx={cx} cy={cy} r={r} fill={SPLASH_INK} opacity={star.o} />
+          </React.Fragment>
+        );
+      })}
+    </Svg>
+  );
+}
+
+/** One text block, centred in a measured band. The band is positioned by its
+ *  centre — never by the width a particular font happens to produce — so the
+ *  copy stays where the artwork put it even as the typeface changes. */
+function LaunchWords({
+  art,
+  band,
+  children,
+}: {
+  art: ReturnType<typeof containArtwork>;
+  band: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  children: React.ReactNode;
+}) {
+  const region = imageRegion(art, band);
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.words, { left: region.left, top: region.top, width: region.width, height: region.height }]}
+    >
+      {children}
+    </View>
+  );
+}
+
 export function BootSplash({ onComplete, onVisible, readyToReveal = true, progressLimit = 1, silent = false }: BootSplashProps) {
   const { width, height } = useWindowDimensions();
-  const [artFailed, setArtFailed] = useState(false);
   const [landed, setLanded] = useState(false);
   const announced = useRef(false);
   const nativeSplashHidden = useRef(false);
@@ -120,12 +192,13 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
     };
   }, [themeSettled]);
 
-  /* The user-approved splash art is a full portrait composition, not a logo on
-     a plain field. Keep the entire 878×1920 artwork visible on every screen and
-     derive the loader line from that contained frame, so the wordmark, line and
-     bottom taglines always stay in the exact same relationship. */
+  /* The comp's 878×1920 is the design canvas: every element — mark, stars,
+     both taglines, the footer and the loader line — is placed inside the same
+     contained frame, so they keep the exact relationships the artwork had on
+     phones, tablets and split view alike. */
   const art = containArtwork(width, height, SPLASH_ART.width, SPLASH_ART.height);
   const dash = imageRegion(art, SPLASH_DASH);
+  const mark = imageRegion(art, SPLASH_MARK_FIELD);
 
   const hideNativeSplash = () => {
     if (nativeSplashHidden.current) return;
@@ -134,11 +207,11 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
   };
 
   const announce = () => {
-    /* Keep the platform splash covering the first JS frame until the full-size
-       launch artwork (or its fallback) has decoded behind it. Android 12 can
-       only show a centered image natively, so the OS frame uses the isolated,
-       square-padded Whisper wordmark; this handoff carries that branded frame
-       directly into the full-screen loading splash without a blank flash. */
+    /* Keep the platform splash covering the first JS frame until the scene's one
+       bitmap — the wordmark, the same asset the OS frame is showing — has decoded
+       behind it, so the handoff moves nothing. Android 12 can only show a centered
+       image natively, which is exactly what it is showing; this view continues it
+       into the full-screen loading splash without a blank flash. */
     hideNativeSplash();
     if (announced.current) return;
     announced.current = true;
@@ -171,10 +244,10 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
 
   /* The handoff waits for the five-second floor and a mounted destination.
      A slow session or route gets the rest of the nine-second safety window, so
-     the launch art never gives way to an empty root. All delays are computed
+     the launch scene never gives way to an empty root. All delays are computed
      from the original process timestamp; navigation work runs concurrently. */
   useEffect(() => {
-    if (!landed && !artFailed) return;
+    if (!landed) return;
     if (!themeSettled) return;
 
     let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -203,11 +276,12 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
       clearTimeout(timer);
       if (watchdog) clearTimeout(watchdog);
     };
-  }, [artFailed, landed, onComplete, readyToReveal, themeSettled]);
+  }, [landed, onComplete, readyToReveal, themeSettled]);
 
-  /* A watchdog in case the artwork never fires onLoad *or* onError on some
-     decoder (a known Android failure mode with unusual WebP colour profiles).
-     Four seconds in, treat it as landed and let the app through. */
+  /* A watchdog in case the mark never fires `onLoad` *or* `onError` on some
+     decoder (a known Android failure mode with unusual PNG colour profiles).
+     Four seconds in, treat the scene as landed and let the app through: the sky,
+     the type and the line are all drawn, so there is nothing left to wait for. */
   useEffect(() => {
     const timer = setTimeout(() => {
       announce();
@@ -229,29 +303,57 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
     <View style={styles.root} accessible accessibilityLabel="Whisper is opening" accessibilityState={{ busy: true }}>
       <StatusBar style="light" />
       <Animated.View style={[StyleSheet.absoluteFill, bloomStyle]} pointerEvents="none">
-        <MarginAmbience />
+        <LaunchSky />
       </Animated.View>
 
-      <Animated.View
-        style={[
-          styles.artFrame,
-          { left: art.x, top: art.y, width: art.width, height: art.height },
-          artStyle,
-        ]}
-        pointerEvents="none"
-      >
+      <Animated.View style={[StyleSheet.absoluteFill, artStyle]} pointerEvents="none">
+        <LaunchStars art={art} />
         <Image
-          source={artFailed ? require("../assets/boot-fallback.jpg") : require("../assets/boot-art.png")}
-          resizeMode="cover"
+          source={require("../assets/splash-logo.png")}
+          resizeMode="contain"
           fadeDuration={0}
-          style={styles.artImage}
+          accessibilityLabel="Whisper"
+          style={[styles.mark, { left: mark.left, top: mark.top, width: mark.width, height: mark.height }]}
           onLoad={announce}
-          onError={() => {
-            if (artFailed) announce();
-            else setArtFailed(true);
-          }}
-          accessible={false}
+          onError={announce}
         />
+        <LaunchWords art={art} band={SPLASH_TAGLINE}>
+          {SPLASH_COPY.lines.map(([lead, accent], index) => (
+            <Text
+              key={index}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.15}
+              style={[
+                styles.tagline,
+                {
+                  fontSize: SPLASH_TYPE.tagline * art.scale,
+                  lineHeight: SPLASH_TYPE.taglineLineHeight * art.scale,
+                },
+              ]}
+            >
+              {lead}
+              {/* Line one borrows the bar's leading blue, line two its violet —
+                  measured, then reduced to stops that already exist here. */}
+              <Text style={{ color: index === 0 ? SPLASH_RAMP[0] : SPLASH_RAMP[2] }}>{accent}</Text>
+            </Text>
+          ))}
+        </LaunchWords>
+        <LaunchWords art={art} band={SPLASH_FOOTER}>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.15}
+            style={{
+              color: SPLASH_MUTED,
+              fontWeight: "500",
+              textAlign: "center",
+              letterSpacing: SPLASH_TYPE.footerTracking * art.scale,
+              fontSize: SPLASH_TYPE.footer * art.scale,
+              lineHeight: SPLASH_TYPE.footer * 1.35 * art.scale,
+            }}
+          >
+            {SPLASH_COPY.footer}
+          </Text>
+        </LaunchWords>
       </Animated.View>
 
       <View
@@ -269,7 +371,7 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
         <View style={styles.track}>
           <Animated.View style={[styles.fill, fillStyle]}>
             <LinearGradient
-              colors={DASH_GRADIENT}
+              colors={SPLASH_RAMP}
               locations={[0, 0.35, 0.72, 1]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
@@ -289,8 +391,11 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
 
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: "hidden", backgroundColor: SPLASH_BACKGROUND },
-  artFrame: { position: "absolute" },
-  artImage: { width: "100%", height: "100%" },
+  /* The mark is a square field with the lettering centred in it, so `contain`
+     is the honest fit: the image is exactly as wide as its own frame. */
+  mark: { position: "absolute" },
+  words: { position: "absolute", alignItems: "center", justifyContent: "center" },
+  tagline: { color: SPLASH_INK, fontWeight: "700", textAlign: "center" },
   hideGuard: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
   dashSlot: { position: "absolute" },
   track: { width: "100%", height: "100%", backgroundColor: "rgba(118,112,128,0.52)", borderRadius: 100, overflow: "hidden" },

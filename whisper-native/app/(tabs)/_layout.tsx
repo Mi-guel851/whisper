@@ -14,7 +14,11 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 
 import { useBadges } from "@/lib/badges";
 import { noteStage } from "@/lib/crashGuard";
-import { ROUTES, isAppRoute } from "@/constants/routes";
+/* `isAppRoute` is the only thing the dock needs from the route table: a press on a
+   root-stack destination must not push an unregistered path. The route constants
+   themselves used to be re-scanned on every tap, which bought nothing — see the
+   note in the TabButton press handler. */
+import { isAppRoute } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
 import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
@@ -87,6 +91,24 @@ const styles = StyleSheet.create({
  *
  * A tab that has been visited stays mounted by the Expo Router tab navigator,
  * so this is a launch-time saving, not a "reload every time" one. */
+/* THE DOCK'S COMPONENT IDENTITY IS DECLARED ONCE, AT MODULE SCOPE.
+ *
+ * It used to be `tabBar={(props) => <GlassTabBar {...props} />}` — an arrow
+ * created inside the render of `TabsLayout`. React compares the `tabBar` element
+ * type by identity, so a new function is a different component type: the dock was
+ * unmounted and rebuilt on every render of this layout, and this layout re-renders
+ * whenever a badge arrives, the theme changes, a blur target registers, or a tab
+ * finishes its first lazy mount. Rebuilding the dock means throwing away the live
+ * `GlassSurface` backdrop (its snapshot and its blur target), replaying its
+ * entrance, and — because a fresh scene's `registerTarget` fires another state
+ * update in that same window — remounting again. Under a finger that is the
+ * "switching pages glitches and lags" report; on a slow Android device it is also
+ * how a tab ends up painted with nothing in it. A hoisted const gives React
+ * something stable to reconcile against. */
+function GLASS_TAB_BAR(props: BottomTabBarProps) {
+  return <GlassTabBar {...props} />;
+}
+
 export default function TabsLayout() {
   const [targets, setTargets] = React.useState<Record<string, BlurTargetRef>>({});
 
@@ -118,13 +140,31 @@ export default function TabsLayout() {
     noteStage("app");
   }, []);
 
+  /* The provider value is memoised because `GlassTabBar` is its consumer: a fresh
+     object per render meant every unrelated re-render of this layout repainted the
+     dock. The options object is memoised for the same reason: a fresh literal per
+     render is a fresh prop, and every screen of the navigator reconciles against
+     it. */
+  const registryValue = React.useMemo(() => ({ targets, registerTarget }), [targets, registerTarget]);
+  const screenOptions = React.useMemo(
+    () => ({
+      /* `animation: "none"` is deliberate, not a shortcut: the tab bar plus the
+         per-scene blur target already cost more per switch than a native slide is
+         worth on the phones this app is tested on. */
+      headerShown: false,
+      animation: "none" as const,
+      lazy: true,
+    }),
+    []
+  );
+
   return (
-    <TabBlurTargetRegistryContext.Provider value={{ targets, registerTarget }}>
+    <TabBlurTargetRegistryContext.Provider value={registryValue}>
       <Tabs
         initialRouteName="feed"
-        screenOptions={{ headerShown: false, animation: "none", lazy: true }}
+        screenOptions={screenOptions}
         screenLayout={screenLayout}
-        tabBar={(props) => <GlassTabBar {...props} />}
+        tabBar={GLASS_TAB_BAR}
       >
         <Tabs.Screen name="feed" />
         <Tabs.Screen name="discover" />
@@ -218,7 +258,12 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                   if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
                   return;
                 }
-                if (!route || focused || !Object.values(ROUTES).includes(`/(tabs)/${route.name}` as never)) return;
+                /* The old third condition asked whether `/(tabs)/<name>` was one of
+                   the ROUTES constants — for the five items declared in this very
+                   file, by construction, always true. It allocated an array and
+                   scanned it on the press, i.e. on the one frame a tab switch can
+                   least afford it, in exchange for nothing. */
+                if (!route || focused) return;
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
                   navigation.navigate(route.name);

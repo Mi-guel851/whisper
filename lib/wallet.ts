@@ -178,6 +178,43 @@ export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   transfer_out: "Coin Transfer",
 };
 
+/**
+ * The ledger's filter buckets, shared by the store and the history component.
+ *
+ * Four tabs, and the mapping is deliberately conservative: an unknown
+ * `transaction_type` falls into `all` only. `coin_transactions` gets its type
+ * check rebuilt from whatever values the live table already holds, so a type
+ * this file has never heard of is possible in production — and a row silently
+ * vanishing from "Received" and "Spent" alike would read as the ledger losing
+ * money. That is why `otherForFilters` is not a bucket of its own.
+ */
+export type HistoryFilter = "all" | "in" | "out" | "purchases";
+
+export const HISTORY_FILTERS: Array<{ id: HistoryFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "in", label: "Received" },
+  { id: "out", label: "Spent" },
+  { id: "purchases", label: "Purchases" },
+];
+
+const CREDIT_TYPES = ["purchase", "refund", "reward", "grant", "transfer_in"];
+
+/** True when the row belongs under the tab. Credits are purchases, refunds,
+ *  rewards, grants and transfers in; debits are everything else that moves
+ *  money out — spends, feed/message costs, transfers out. A row with no type at
+ *  all is judged by its sign, which is the same judgement the arrow on the row
+ *  makes, so the ledger and the filter can never disagree. */
+export function transactionMatchesFilter(
+  tx: Pick<CoinTransaction, "transaction_type" | "amount">,
+  filter: HistoryFilter
+): boolean {
+  if (filter === "all") return true;
+  const type = (tx.transaction_type ?? "").toLowerCase();
+  if (filter === "purchases") return type === "purchase";
+  if (filter === "in") return CREDIT_TYPES.includes(type);
+  return !CREDIT_TYPES.includes(type);
+}
+
 export function transactionTypeLabel(type: string): string {
   return (
     TRANSACTION_TYPE_LABELS[type] ??

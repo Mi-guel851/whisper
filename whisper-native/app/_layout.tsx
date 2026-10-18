@@ -430,6 +430,9 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
       <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
       <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+      {/* The dedicated ledger, pushed from inside the wallet modal — a
+          full-height list, so it slides in from the side rather than up. */}
+      <Stack.Screen name="coin-history" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="topic/[topic]" options={{ animation: "slide_from_right", animationDuration: 200 }} />

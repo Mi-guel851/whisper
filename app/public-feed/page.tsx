@@ -76,7 +76,7 @@ import {
   subscribeFeedLocal,
 } from "@/lib/feedLocal";
 import { tempId } from "@/lib/tempId";
-import { FEED_POST_COST, FEED_REPLY_COST } from "@/lib/coins";
+import { FEED_PHOTO_POST_COST, FEED_POST_COST, FEED_REPLY_COST, feedPostCost } from "@/lib/coins";
 import { requireOnline, isOnline } from "@/lib/offline";
 import { useAnonNames } from "@/lib/anonNames";
 import { tween } from "@/lib/motion";
@@ -1435,6 +1435,28 @@ export default function PublicFeedPage() {
         return false;
       }
 
+      /* Same reasoning as the preview check above, one step earlier: a photo post
+         costs coins, and uploading bytes the server then refuses for want of a
+         balance leaves an object in Cloudinary that only the route's rollback can
+         clean. Best-effort by design — a wallet read that fails must not stop a
+         post, because `debit_whisper_coins` is the authority and it still runs.
+         Text is free (feedPostCost → 0), so this branch never runs for a plain
+         whisper and a broke account can still publish. */
+      if (feedPostCost(draftImages.length) > 0) {
+        const { data: walletRow, error: walletError } = await supabase
+          .from("coins")
+          .select("balance")
+          .eq("user_id", myId)
+          .maybeSingle();
+        if (!walletError && walletRow && Number(walletRow.balance ?? 0) < FEED_PHOTO_POST_COST) {
+          showToast(
+            `Photos cost ${FEED_PHOTO_POST_COST} coins a post. Remove them to post the text free, or top up in the Coin Store.`,
+            { variant: "warning" }
+          );
+          return false;
+        }
+      }
+
       /* Refused rather than queued. Posting spends coins, so a write that lands
          later — against a balance that has since changed, into a feed window that
          has since rolled over — is worse than one that plainly didn't happen. */
@@ -2388,6 +2410,9 @@ export default function PublicFeedPage() {
         authorId={myId}
         ownLink={ownLink}
         postCost={FEED_POST_COST}
+        /* Text is free and photos cost 20 once, so the sheet's own button has to
+           know both numbers to quote the draft it is holding. */
+        photoCost={FEED_PHOTO_POST_COST}
         prefillNonce={prefillNonce}
         prefillBody={prefillBody}
         prefillTopic={prefillTopic}

@@ -1,67 +1,50 @@
-import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, Text } from "react-native";
+import React from "react";
 
-import { formatCoins } from "@/lib/format";
-import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { CoinPill } from "@/components/coins/CoinPill";
 
 /**
- * The coin balance.
+ * The coin balance, in a pill.
  *
- * `prominent` is the profile/settings variant — the gradient pill the brief asks
- * for, with the balance in the display size. `compact` is the one that rides in
- * the coin store's header and on the wallet card: same colours, less height.
+ * KEPT AS A NAME, CHANGED UNDERNEATH.
+ * `CoinBadge` is what `app/settings.tsx`, the profile header and the tip sheet
+ * already import, so the redesign lives in `components/coins/CoinPill.tsx` —
+ * the same primitive the coin store's header and `app/coin-history.tsx` mount —
+ * and this stays the app's alias for it. Two coin marks in one app is how you
+ * end up with a wallet that looks like three apps.
  *
- * Both are tappable when given an `onPress`, and both open the coin store, which
- * is where a balance is meant to lead. A balance you cannot act on is a number.
+ * `variant` maps straight onto the pill's sizes: `prominent` is the settings /
+ * profile statement (a tappable balance, not a caption), `compact` is the row
+ * inside a sheet header. A `label` used to be printed next to the number on the
+ * prominent variant; the pill says `COINS` itself now, so the prop is accepted
+ * and ignored rather than duplicated — callers keep compiling, and there is one
+ * string for the unit instead of two.
  */
 export function CoinBadge({
   balance,
   onPress,
   variant = "compact",
   loading = false,
+  label: _label,
 }: {
   balance: number | null;
   onPress?: () => void;
   variant?: "compact" | "prominent";
   loading?: boolean;
+  /** @deprecated The pill carries its own `COINS` unit. Accepted for callers. */
+  label?: string;
 }) {
-  const styles = useStyles(makeStyles);
-  const prominent = variant === "prominent";
-  const label = loading ? "—" : formatCoins(balance ?? 0);
-
   return (
-    <Pressable
+    <CoinPill
+      balance={balance}
+      loading={loading}
+      variant={variant}
       onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? "button" : "text"}
-      accessibilityLabel={`${label} Whisper Coins${onPress ? ", open the coin store" : ""}`}
-    >
-      <LinearGradient
-        colors={GRADIENT_COLORS}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={[styles.gradient, prominent ? styles.prominent : styles.compact]}
-      >
-        <Ionicons name="logo-bitcoin" size={prominent ? 22 : 15} color={COLORS.contrast} />
-        <Text style={[styles.amount, prominent && styles.amountProminent]}>{label}</Text>
-        <Text style={[styles.unit, prominent && styles.unitProminent]}>COINS</Text>
-      </LinearGradient>
-    </Pressable>
+      /* Inside another frosted card (settings' wallet row, the tip sheet's
+         header) a second BlurView would sample the same window region twice for
+         no visible gain. */
+      frost={false}
+    />
   );
 }
 
-const makeStyles = () => StyleSheet.create({
-  gradient: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: RADIUS.pill,
-  },
-  compact: { paddingHorizontal: 12, paddingVertical: 7 },
-  prominent: { paddingHorizontal: 20, paddingVertical: 12, alignSelf: "flex-start" },
-  amount: { color: COLORS.contrast, fontSize: 15, fontWeight: "900" },
-  amountProminent: { fontSize: 26 },
-  unit: { color: "rgba(10,8,20,0.75)", fontSize: 9.5, fontWeight: "900", letterSpacing: 0.8 },
-  unitProminent: { fontSize: 11 },
-});
+export default CoinBadge;

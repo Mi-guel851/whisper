@@ -5,10 +5,10 @@ import type { CoinTransaction, Wallet } from "./types";
 /**
  * Coins: the wallet, the prices, and the transfer rules.
  *
- * Most prices mirror the web app, but voice notes deliberately follow the
- * deployed native `send_voice_note` RPC's 20-coin charge rather than the web
- * client's legacy display value. These are not purely display values: showing
- * a different number than the server bills reads as theft. The purchase
+ * Most prices mirror the web app, and both clients now read the deployed
+ * `send_voice_note` RPC's 20-coin charge (the web one carried a legacy 5 until
+ * 2026-10-18). These are not purely display values: showing a different number
+ * than the server bills reads as theft. The purchase
  * packages matter for a different reason: `/api/paystack/verify` derives the
  * expected amount from the same table and refuses a charge whose amount does
  * not match the package it claims to be, so these numbers are part of a
@@ -21,13 +21,24 @@ export const UNLOCK_CHAT_COST = 40;
 export const FREE_MESSAGE_COUNT = 100;
 export const SEND_IMAGE_COST = 10;
 /**
- * The native client follows the deployed `send_voice_note` RPC, which charges
- * 20 coins. The web client currently advertises a legacy 5-coin value, but
- * showing 5 here would promise a charge the native server path does not make.
+ * The price `send_voice_note` charges, which is the only price that exists:
+ * the function raises 'You need 20 coins to send a voice note.' below it, and
+ * it is not configurable from a client. lib/coins.ts (web) reads 20 for the
+ * same reason.
  */
 export const SEND_VOICE_COST = 20;
-export const FEED_POST_COST = 5;
+/** Text is free on the Public Feed; photos are the priced act — 20 coins once
+ *  per post, at any number of photos. Mirrors lib/coins.ts (web) and the server
+ *  that both clients post through (`/api/coins/feed-post` derives the debit from
+ *  the same three numbers), so this label and that charge cannot disagree. */
+export const FEED_POST_COST = 0;
+export const FEED_PHOTO_POST_COST = 20;
 export const FEED_REPLY_COST = 0;
+
+/** The composer's price, derived the same way the server derives the debit. */
+export function feedPostCost(imageCount: number, isReply = false): number {
+  return imageCount > 0 ? FEED_PHOTO_POST_COST : isReply ? FEED_REPLY_COST : FEED_POST_COST;
+}
 
 /**
  * Personalization prices (202610180004). The server is the rule — these are
@@ -286,6 +297,83 @@ export function validateTransferAmount(raw: string, balance: number): AmountVali
  * type list is rebuilt from production data and can hold values no client has
  * heard of.
  */
+/**
+ * The noun, mirrored from `app/../lib/coins.ts`.
+ *
+ * The two clients are separate packages with no shared build, so the constants
+ * are duplicated on purpose and pinned equal by
+ * `tests/native-coin-premium-fintech.test.mjs`. A header pill that says "Coins"
+ * here and "Credits" there is the kind of drift a component cannot fix.
+ */
+export const COIN_NAME = "Whisper Coins";
+export const COIN_UNIT = "Coins";
+
+/**
+ * Ledger filter buckets — the same four tabs the web store's history toolbar
+ * offers, and the same deliberately conservative mapping: an unknown
+ * `transaction_type` shows under `all` and under `out` (the debit side), never
+ * vanishes from both. `coin_transactions` rebuilds its type check from whatever
+ * values the live table already holds, so a type this file has never heard of is
+ * possible in production.
+ */
+export type HistoryFilter = "all" | "in" | "out" | "purchases";
+
+export const HISTORY_FILTERS: Array<{ id: HistoryFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "in", label: "Received" },
+  { id: "out", label: "Spent" },
+  { id: "purchases", label: "Purchases" },
+];
+
+const CREDIT_TYPES = ["purchase", "refund", "reward", "grant", "transfer_in"];
+
+export function transactionMatchesFilter(
+  tx: Pick<CoinTransaction, "transaction_type" | "amount">,
+  filter: HistoryFilter
+): boolean {
+  if (filter === "all") return true;
+  const type = (tx.transaction_type ?? "").toLowerCase();
+  if (filter === "purchases") return type === "purchase";
+  if (filter === "in") return CREDIT_TYPES.includes(type);
+  return !CREDIT_TYPES.includes(type);
+}
+
+/**
+ * What coins buy, as the store's value grid renders it.
+ *
+ * The costs are read from the constants above at call time rather than baked
+ * into a literal array, so this cannot drift when a migration moves a price; the
+ * icons are Ionicons names, decided by the screen that draws them.
+ */
+export type UnlockRow = {
+  id: string;
+  label: string;
+  note: string;
+  /** Null for the free tier — the row reads "Free" instead of a number. */
+  cost: number | null;
+};
+
+export function unlockRows(): UnlockRow[] {
+  return [
+    {
+      id: "free",
+      label: `${FREE_MESSAGE_COUNT.toLocaleString()} free messages`,
+      note: "per conversation, then it unlocks for good",
+      cost: null,
+    },
+    { id: "chat", label: "Unlock a chat", note: "permanent, unlimited length", cost: UNLOCK_CHAT_COST },
+    { id: "hint", label: "Reveal a hint", note: "who sent the whisper", cost: HINT_UNLOCK_COST },
+    { id: "image", label: "Send a photo", note: "in chat", cost: SEND_IMAGE_COST },
+    { id: "voice", label: "Send a voice note", note: "recorded in chat", cost: SEND_VOICE_COST },
+    {
+      id: "feed",
+      label: "Post photos to the feed",
+      note: `text posts are ${FEED_POST_COST === 0 ? "free" : `${FEED_POST_COST} ${COIN_UNIT}`}`,
+      cost: FEED_PHOTO_POST_COST,
+    },
+  ];
+}
+
 export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   purchase: "Coin Purchase",
   spend: "Coin Spend",
