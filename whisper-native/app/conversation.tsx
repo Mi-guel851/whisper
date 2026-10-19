@@ -1322,10 +1322,21 @@ export default function ConversationScreen() {
           setDraft(body);
         }
         if (/row-level security|violates/i.test(result.error) && !unlockedRef.current) {
-          setSentCount(FREE_MESSAGE_COUNT);
-          setLocked(true);
-          showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
-          return;
+          /* Same discipline as the web client: an RLS refusal is not by itself
+             the paywall. The server's own counter separates "message #101"
+             from a refused relationship arm, a block, or a sender id that
+             disagrees with the session token — so the toast never claims a
+             cap the thread has not actually reached. */
+          const { data: remaining } = await supabase.rpc("free_messages_remaining", {
+            target_conversation_id: conversationId,
+            target_sender_id: userId,
+          });
+          if (remaining === 0) {
+            setSentCount(FREE_MESSAGE_COUNT);
+            setLocked(true);
+            showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once to keep chatting.`, { variant: "warning" });
+            return;
+          }
         }
         showToast(safeErrorMessage(result.error), { variant: "error" });
         return;

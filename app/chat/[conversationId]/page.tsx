@@ -13,7 +13,7 @@ import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
 import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_COUNT } from "@/lib/coins";
-import { requireOnline } from "@/lib/offline";
+import { isOnline, requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
@@ -1932,8 +1932,34 @@ export default function ChatPage() {
          appears now instead of a bare "failed" row. */
       const text = (error.message ?? "").toLowerCase();
       if (!chatUnlocked && (text.includes("row-level security") || text.includes("violates"))) {
-        setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
-        showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once for ${UNLOCK_CHAT_COST} coins to keep chatting.`);
+        /* An RLS refusal has several possible reasons — the 100-message cap,
+           the relationship arm (no accepted friendship and no pending request
+           you sent), a block, or a sender id that disagrees with the session
+           token — and PostgREST's text names none of them. Asking the server's
+           own counter is what separates the paywall case from the rest:
+           claiming "you've used all 100 free messages" on a three-message
+           thread is a lie that sends everyone hunting the wrong bug. */
+        const { data: remaining } = await supabase.rpc("free_messages_remaining", {
+          target_conversation_id: conversationId,
+          target_sender_id: pending.sender_id,
+        });
+        if (remaining === 0) {
+          /* The insert policy (202609190005) refuses message FREE_MESSAGE_COUNT+1
+             from a sender who hasn't unlocked the chat. If the local counter
+             was behind (another device, a race), snap it to the cap so the
+             paywall appears now instead of a bare "failed" row. */
+          setSentCount((n) => Math.max(n, FREE_MESSAGE_COUNT));
+          showToast(`You've used all ${FREE_MESSAGE_COUNT} free messages. Unlock this chat once for ${UNLOCK_CHAT_COST} coins to keep chatting.`);
+        } else {
+          /* Not the cap: surface the server's own words so the failure is
+             diagnosable from the screen instead of from a guess. */
+          showToast(safeErrorMessage(error, "Couldn't send that message."));
+        }
+      } else if (isOnline()) {
+        /* A refusal that is not RLS (a ban guard, a missing column, a duplicate
+           client id, a dead connection that still reports online) used to leave
+           only a red bubble behind. The server's words are the diagnosis. */
+        showToast(safeErrorMessage(error, "Couldn't send that message."));
       }
       return;
     }
