@@ -1,16 +1,17 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
-import { COIN_UNIT, unlockRows, type UnlockRow } from "@/lib/coins";
+import { COIN_UNIT, NGN_PER_100_COINS, unlockRows, type UnlockRow } from "@/lib/coins";
 import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { GLASS, useStyles } from "@/lib/theme";
+import { useStyles } from "@/lib/theme";
 import {
   WALLET_CARD,
   accentLine,
   accentWash,
   amountInk,
+  sectionAccent,
   walletInk,
   walletMuted,
 } from "@/lib/walletTheme";
@@ -45,6 +46,7 @@ export function CoinUnlockGrid({ title, onOpenSupport }: { title: string; onOpen
     <View style={styles.section}>
       <View style={styles.head}>
         <Text style={styles.title}>{title}</Text>
+        <Text style={styles.rate}>{NGN_PER_100_COINS.toLocaleString()} ₦ / 100</Text>
       </View>
       <View style={styles.grid}>
         {rows.map((row) => (
@@ -57,17 +59,19 @@ export function CoinUnlockGrid({ title, onOpenSupport }: { title: string; onOpen
 
 function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) {
   const styles = useStyles(makeStyles);
+  const { width } = useWindowDimensions();
+  const small = width <= 360;
   const free = row.cost === null || row.cost === 0;
   const body = (
-    <View style={[styles.chip, free && styles.chipFree]}>
+    <View style={[styles.chip, small && { padding: 10 }, free && styles.chipFree]}>
       <View style={[styles.well, free && styles.wellFree]}>
-        <Ionicons name={ICONS[row.id] ?? "help-circle-outline"} size={15} color={free ? amountInk(true) : walletMuted()} />
+        <Ionicons name={ICONS[row.id] ?? "help-circle-outline"} size={15} color={free ? amountInk(true) : sectionAccent()} />
       </View>
       <View style={styles.copy}>
-        <Text style={styles.label} numberOfLines={2} maxFontSizeMultiplier={1.05}>
+        <Text style={[styles.label, small && { fontSize: 14 }]} numberOfLines={2} maxFontSizeMultiplier={1.05}>
           {row.label}
         </Text>
-        <Text style={styles.note} numberOfLines={2}>
+        <Text style={[styles.note, small && { fontSize: 12 }]} numberOfLines={2}>
           {row.note}
         </Text>
       </View>
@@ -81,7 +85,7 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
 
   if (!onPress) {
     return (
-      <View accessible accessibilityRole="text" accessibilityLabel={`${row.label}. ${row.cost === null ? "Free" : `${row.cost} ${COIN_UNIT}`}. ${row.note}`}>
+      <View style={styles.cell} accessible accessibilityRole="text" accessibilityLabel={`${row.label}. ${row.cost === null ? "Free" : `${row.cost} ${COIN_UNIT}`}. ${row.note}`}>
         {body}
       </View>
     );
@@ -94,7 +98,7 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
         onPress();
       }}
       accessibilityRole="button"
-      style={({ pressed }) => [pressed && styles.pressed]}
+      style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
     >
       {body}
     </Pressable>
@@ -104,20 +108,22 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
 const makeStyles = () =>
   StyleSheet.create({
     section: { marginTop: 24 },
-    head: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
-    title: { color: walletInk(), fontSize: 18, fontWeight: "700", letterSpacing: -0.2 },
-    /* Web: `grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px`, which
-       in RN is a wrap row at 48.5% each. Same arithmetic as the package grid so
-       the two grids line up on the same vertical rhythm. */
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 },
+    title: { color: walletMuted(), fontSize: 13, fontWeight: "600", textTransform: "uppercase", letterSpacing: .5 },
+    /* Size the DIRECT grid children, not their nested cards. Each pair shares
+       the remaining width after the 8px gap; copy and cost never share a row. */
+    grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "stretch" },
+    cell: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
+    rate: { color: walletMuted(), fontSize: 11 },
     chip: {
-      width: "48.5%",
-      flexGrow: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      padding: 11,
-      borderRadius: 18,
+      width: "100%",
+      minHeight: 181,
+      flex: 1,
+      flexDirection: "column",
+      alignItems: "stretch",
+      gap: 8,
+      padding: 12,
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: accentLine(),
       /* The web chip is the wallet card colour with the accent at 8% — on a light
@@ -127,18 +133,18 @@ const makeStyles = () =>
     chipFree: { borderColor: "rgba(34,197,94,0.26)" },
     pressed: { opacity: 0.85 },
     well: {
-      width: 34,
-      height: 34,
-      borderRadius: 12,
+      width: 32,
+      height: 32,
+      borderRadius: 10,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: accentWash(),
       flexShrink: 0,
     },
     wellFree: { backgroundColor: "rgba(34,197,94,0.13)" },
-    copy: { flex: 1, minWidth: 0, gap: 1 },
-    label: { color: walletInk(), fontSize: 12, fontWeight: "700" },
-    note: { color: walletMuted(), fontSize: 10.5, lineHeight: 14 },
+    copy: { flex: 1, minWidth: 0, gap: 4 },
+    label: { color: walletInk(), fontSize: 15, lineHeight: 19, fontWeight: "600" },
+    note: { color: walletMuted(), fontSize: 13, lineHeight: 17 },
     cost: {
       paddingHorizontal: 8,
       paddingVertical: 4,
@@ -147,7 +153,8 @@ const makeStyles = () =>
       borderColor: accentLine(),
       backgroundColor: accentWash(true),
       flexShrink: 0,
+      alignSelf: "flex-end",
     },
     costFree: { borderColor: "rgba(34,197,94,0.28)", backgroundColor: "rgba(34,197,94,0.13)" },
-    costText: { color: walletInk(), fontSize: 11, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    costText: { color: sectionAccent(), fontSize: 11, fontWeight: "900", fontVariant: ["tabular-nums"] },
   });

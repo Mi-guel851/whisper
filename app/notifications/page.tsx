@@ -1,5 +1,7 @@
 "use client";
 
+import "./notifications.css";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
@@ -534,12 +536,12 @@ export default function NotificationsPage() {
   }
 
   return (
-    <main className="min-h-screen theme-bg-gradient pb-28" style={{ color: "var(--theme-text)" }}>
+    <main className="notifications-page min-h-screen theme-bg-gradient pb-28" style={{ color: "var(--theme-text)" }}>
       {/* A readable centred column instead of rows stretched wall-to-wall:
           an activity list at monitor width is a scanning problem, not a
           space-filling one. The shell still spans the viewport (background,
           ambient, dock); the content takes the width it can be read at. */}
-      <div className="mx-auto w-full max-w-3xl p-6 lg:max-w-5xl">
+      <div className="notifications-shell mx-auto w-full max-w-3xl">
         <BackButton />
 
         {selectionMode ? (
@@ -603,7 +605,7 @@ export default function NotificationsPage() {
                 <Ghost size={20} strokeWidth={2.1} />
               </span>
               <div className="min-w-0">
-                <h1 className="page-title mb-0.5">Activity</h1>
+                <h1 className="text-xl font-bold mb-0.5">Activity</h1>
                 {notifications.length > 0 && tab === "whispers" ? (
                   <p className="text-xs" style={{ color: "var(--theme-text-muted)" }}>
                     Press and hold a whisper to select several, then delete them together.
@@ -721,7 +723,7 @@ export default function NotificationsPage() {
                   /* Row states are token classes now (`.whisper-row-*` in
                      globals.css): the literal white/black utilities they
                      replace only ever resolved on the dark canvas. */
-                  className={`whisper-row premium-card-list-item select-none rounded-2xl p-4 ${
+                  className={`whisper-row premium-card-list-item select-none rounded-2xl p-3 ${
                     selected
                       ? "whisper-row-selected"
                       : unread
@@ -729,7 +731,7 @@ export default function NotificationsPage() {
                         : "whisper-row-read"
                   }`}
                 >
-                  <div className="flex w-full items-center gap-4">
+                  <div className="notification-whisper-main">
                     {selectionMode && (
                       <span
                         aria-hidden
@@ -747,49 +749,46 @@ export default function NotificationsPage() {
                       onClick={() => handleRowTap(item)}
                       aria-pressed={selectionMode ? selected : undefined}
                       aria-label={selectionMode ? `Select whisper from ${new Date(item.created_at).toLocaleDateString()}` : undefined}
-                      className="flex min-w-0 flex-1 items-center gap-4 text-left"
+                      className="notification-row-main min-w-0 flex-1 text-left"
                     >
                       {/* `on-dark` keeps the medallion an always-dark island:
                           the white heart sits on a saturated pink-red gradient
                           in both themes, and without the island the bridge
                           would flip the heart to dark ink in light mode. */}
-                      <div className={`on-dark relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${unread ? "bg-gradient-to-br from-pink-500 to-red-500" : "bg-gradient-to-br from-pink-500/45 to-red-500/45"}`}>
+                      <div className={`notification-row-icon on-dark relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${unread ? "bg-gradient-to-br from-pink-500 to-red-500" : "bg-gradient-to-br from-pink-500/45 to-red-500/45"}`}>
                         <Heart size={20} className={`fill-white text-white ${unread ? "" : "opacity-60"}`} />
                         {unread && (
                           <span
-                            className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 bg-rose-500"
+                            className="notification-unread-dot"
                             style={{ borderColor: "var(--theme-card)", boxShadow: "0 2px 8px color-mix(in srgb, var(--theme-error) 45%, transparent)" }}
                           />
                         )}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className={`font-semibold ${unread ? "text-white" : "text-gray-300"}`}>
+                      <div className="notification-row-copy">
+                        <p className={`notification-row-title ${unread ? "text-white" : "text-gray-300"}`}>
                           New Message!
                         </p>
                         {item.message && (
-                          <p className={`truncate text-sm ${unread ? "text-gray-100" : "text-gray-500"}`}>{item.message}</p>
+                          <p className={`notification-row-body ${unread ? "text-gray-100" : "text-gray-500"}`}>{item.message}</p>
                         )}
                         {!item.message && item.image_url && (
-                          <p className={`flex items-center gap-1.5 truncate text-sm ${unread ? "text-gray-100" : "text-gray-500"}`}>
-                            <ImageIcon size={13} aria-hidden /> Photo
+                          <p className={`notification-row-body flex items-center gap-2 ${unread ? "text-gray-100" : "text-gray-500"}`}>
+                            <span className="notification-small-icon"><ImageIcon size={13} aria-hidden /></span> Photo
                           </p>
                         )}
+                        <span className="notification-row-date">{new Date(item.created_at).toLocaleDateString()}</span>
                       </div>
                     </button>
-
-                    <span className={`shrink-0 text-xs ${unread ? "text-gray-300" : "text-gray-500 opacity-80"}`}>
-                      {new Date(item.created_at).toLocaleDateString()}
-                    </span>
 
                     {!selectionMode && (
                       <button
                         data-no-longpress
                         onClick={() => setPendingDelete([item])}
                         disabled={deleting}
-                        className="whisper-row-delete shrink-0 flex h-9 w-9 items-center justify-center rounded-full transition disabled:opacity-50"
+                        className="notification-row-dismiss whisper-row-delete disabled:opacity-50"
                         aria-label="Delete message"
                       >
-                        <Trash2 size={16} />
+                        <X size={14} />
                       </button>
                     )}
                   </div>
@@ -812,9 +811,9 @@ export default function NotificationsPage() {
                         /* `on-dark`: the chip sits on a photograph, so it stays
                            a dark scrim with white text in both themes — the
                            bridge would otherwise flip the label to ink. */
-                        className="on-dark absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-md px-3 py-2 text-xs font-semibold text-white hover:bg-black/90 transition disabled:opacity-60"
+                        className="on-dark mt-2 flex items-center gap-2 rounded-full bg-black/70 backdrop-blur-md px-3 py-2 text-xs font-semibold text-white hover:bg-black/90 transition disabled:opacity-60"
                       >
-                        <Download size={14} />
+                        <span className="notification-small-icon"><Download size={14} /></span>
                         {downloading === item.id ? "Saving..." : "Save"}
                       </button>
                     </div>
@@ -828,13 +827,13 @@ export default function NotificationsPage() {
                       style={{ color: "var(--theme-accent-purple)" }}
                       aria-expanded={expandedHintId === item.id}
                     >
-                      <Lightbulb size={14} style={{ color: "var(--theme-warning)" }} aria-hidden />
+                      <span className="notification-small-icon"><Lightbulb size={14} style={{ color: "var(--theme-warning)" }} aria-hidden /></span>
                       Hint
-                      <ChevronDown
+                      <span className="notification-small-icon"><ChevronDown
                         size={14}
                         className={`transition-transform duration-300 ${expandedHintId === item.id ? "rotate-180" : ""}`}
                         aria-hidden
-                      />
+                      /></span>
                     </button>
 
                     <div
@@ -871,7 +870,7 @@ export default function NotificationsPage() {
                                   boxShadow: "0 4px 16px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
                                 }}
                               >
-                                {unlockingHintId === item.id ? <Loader2 size={16} className="animate-spin" /> : <LockKeyhole size={16} />}
+                                <span className="notification-small-icon">{unlockingHintId === item.id ? <Loader2 size={16} className="animate-spin" /> : <LockKeyhole size={16} />}</span>
                                 {unlockingHintId === item.id
                                   ? "Loading..."
                                   : hintUnlocked(item.id)

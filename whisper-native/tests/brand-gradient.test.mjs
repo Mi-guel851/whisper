@@ -110,9 +110,9 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
     const copies = wallet.split(hex).length - 1;
     assert.equal(copies, 1, `${hex} is written once`);
   }
-  assert.match(coins, /page: \{ paddingHorizontal: 16, paddingTop: 16, width: "100%", maxWidth: 460/);
-  assert.match(coins, /heroCard: \{[^}]*padding: 26/);
-  assert.match(coins, /paddingVertical: 14, paddingHorizontal: 16/);
+  assert.match(coins, /page: \{ paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 760/);
+  assert.match(coins, /heroCard: \{[^}]*padding: 12/);
+  assert.match(coins, /addressCard: \{[^\n]*padding: 8, marginTop: 8/);
   /* The fintech hierarchy, in the order the reference wallets put it — and the
      same order `tests/coins-reference-layout.test.mjs` pins on the web page, so
      the two clients read top to bottom the same way. */
@@ -134,10 +134,8 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(coins, /<RefreshControl[\s\S]*refreshing=\{refreshing\}/);
   assert.match(coins, /<CoinFilterTabs active=\{historyFilter\} onChange=\{setHistoryFilter\} \/>/);
   assert.match(coins, /<CoinActionRail\n/);
-  /* The band is positioned by its caller and sized by a constant; what this file owns
-   * is the first half — it rides *over* the figure rather than being painted into a
-   * bitmap of it. Which props, exactly, is the component's business. */
-  assert.match(coins, /<BalanceShimmer[^>]*style=\{StyleSheet\.absoluteFill\}/);
+  // The web stopped the decorative balance shimmer; native does too.
+  assert.doesNotMatch(coins, /<BalanceShimmer/);
   assert.match(coins, /<FlyingCoins active=\{coinsFlying\} onDone=\{\(\) => setCoinsFlying\(false\)\} \/>/);
   assert.match(coins, /NGN_PER_100_COINS/, "the pack's value line reads the shared rate constant");
   assert.doesNotMatch(coins, /GRADIENT_COLORS|BUY_GRADIENT/);

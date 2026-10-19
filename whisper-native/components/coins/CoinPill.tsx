@@ -3,7 +3,7 @@ import { CoinsGlyph } from "@/components/CoinsGlyph";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { type ComponentProps } from "react";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
@@ -44,6 +44,7 @@ export function CoinPill({
    *  store; the store itself re-points it at the packs, because a pill on the
    *  store cannot sensibly navigate to the store. */
   hint,
+  walletHeader = false,
 }: {
   balance: number | null | undefined;
   loading?: boolean;
@@ -60,10 +61,12 @@ export function CoinPill({
    *  two BlurViews never sample the same window region. */
   frost?: boolean;
   hint?: string;
+  walletHeader?: boolean;
 }) {
   const styles = useStyles(makeStyles);
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const { width } = useWindowDimensions();
   const prominent = variant === "prominent";
   const amount = Number(balance) || 0;
   const label = loading ? "—" : formatCoins(amount);
@@ -71,7 +74,7 @@ export function CoinPill({
 
   return (
     <View style={[styles.shell, style]}>
-      <CoinGlow size={prominent ? 150 : 96} />
+      {!walletHeader && <CoinGlow size={prominent ? 150 : 96} />}
       <Animated.View style={[styles.inner, animatedStyle]}>
         <Pressable
           onPress={onPress}
@@ -91,7 +94,7 @@ export function CoinPill({
                 }`
           }
           hitSlop={6}
-          style={[styles.pill, prominent && styles.pillProminent]}
+          style={[styles.pill, prominent && styles.pillProminent, walletHeader && styles.walletPill, walletHeader && width <= 360 && styles.walletSmallPill]}
         >
           {frost ? <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
           <LinearGradient
@@ -101,13 +104,13 @@ export function CoinPill({
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
-          <View style={[styles.well, prominent && styles.wellProminent]}>
+          <View style={[styles.well, prominent && styles.wellProminent, walletHeader && styles.walletWell]}>
             <CoinsGlyph size={prominent ? 15 : 12} color={WALLET_ON_GRADIENT} strokeWidth={2.2} />
           </View>
-          <Text style={[styles.amount, prominent && styles.amountProminent]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+          <Text style={[styles.amount, prominent && styles.amountProminent, walletHeader && styles.walletAmount, walletHeader && width <= 360 && { fontSize: 10 }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
             {label}
           </Text>
-          <Text style={[styles.unit, prominent && styles.unitProminent]}>COINS</Text>
+          <Text style={[styles.unit, prominent && styles.unitProminent, walletHeader && styles.walletUnit, walletHeader && width <= 360 && { fontSize: 7.5 }]}>COINS</Text>
         </Pressable>
       </Animated.View>
     </View>
@@ -181,6 +184,11 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       overflow: "hidden",
     },
+    walletPill: { minHeight: 32, paddingLeft: 8, paddingRight: 8, gap: 4, maxWidth: 145 },
+    walletSmallPill: { paddingLeft: 6, paddingRight: 6, gap: 3, maxWidth: 124 },
+    walletWell: { width: 18, height: 18, flexShrink: 0 },
+    walletAmount: { fontSize: 11, flexShrink: 1, minWidth: 0 },
+    walletUnit: { fontSize: 8, letterSpacing: .2, flexShrink: 0 },
     pillProminent: { minHeight: 54, paddingLeft: 14, paddingRight: 22, gap: 10 },
     well: {
       width: 21,

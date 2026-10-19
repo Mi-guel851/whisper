@@ -7,7 +7,7 @@ import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Landmark, Gem, Sparkles, Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Receipt, Copy, Send, Link2, Flame, ArrowDownLeft, ArrowUpRight, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, ArrowDownLeft, ArrowUpRight, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_NAME, COIN_PACKAGES, COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, type CoinPackage } from "@/lib/coins";
 import { VERIFICATION_COST, VERIFICATION_DAYS, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
@@ -758,7 +758,7 @@ export default function PremiumPage() {
               the store and the header can never show two different balances. */}
           <span className="coins-header-actions">
             <CoinPill balance={balance} />
-            <button className="coins-icon-button" aria-label="View wallet history" onClick={() => scrollToAnchor("wallet-history")}><Receipt size={20} /></button>
+
           </span>
         </header>
         {/* Desktop: hero + address form the left column of `.coins-top` and the
@@ -768,7 +768,7 @@ export default function PremiumPage() {
         <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
         <div className="coins-top-main">
         <section className="coins-hero" aria-label="Premium wallet">
-          <p className="coins-eyebrow"><Sparkles size={12} /> Premium Wallet</p>
+          <p className="coins-eyebrow">Premium Wallet</p>
 
           {/* THE NUMBER, centred, with the shimmer travelling through the digits.
               Above it: what the number is. Below it: the unit, and — only for a
@@ -777,14 +777,15 @@ export default function PremiumPage() {
           <div className="coins-balance-figure" aria-live="polite">
             <p className="coins-balance-label">Current balance</p>
             <div className="coins-balance"><AnimatedBalance value={balance} /></div>
-            <p className="coins-balance-unit">Whisper Coins</p>
+            <div className="coins-balance-meta"><p className="coins-balance-unit">Whisper Coins</p>
             {balanceDelta !== null ? (
               <p className={`coins-delta${balanceDelta < 0 ? " is-out" : ""}`}>
-                {balanceDelta < 0 ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}
+                <span className="coins-inline-icon">{balanceDelta < 0 ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}</span>
                 {balanceDelta > 0 ? "+" : "\u2212"}
                 {Math.abs(balanceDelta).toLocaleString()}
               </p>
             ) : null}
+            </div>
           </div>
 
           {/* THE ACTION RAIL — four equal pills, icon in a small gradient well,
@@ -813,8 +814,8 @@ export default function PremiumPage() {
         <section className="coins-address" aria-label="Wallet address">
           <span className="coins-link"><Link2 size={23} /></span>
           <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
-          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy wallet address" aria-live="polite"><Copy size={14} />{copied ? "Copied" : "Copy Address"}</button>
-          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)}><Send size={14} />Transfer</button>
+          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy Address" aria-live="polite"><span className="coins-inline-icon"><Copy size={14} /></span><span>{copied ? "Copied" : "Copy"}</span></button>
+          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)}><span className="coins-inline-icon"><Send size={14} /></span><span>Transfer</span></button>
         </section>
         </div>
 
@@ -834,13 +835,13 @@ export default function PremiumPage() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-black text-white">
                     Grant Coins
-                    <ShieldCheck size={14} className="text-amber-300" />
+                    <span className="coins-inline-icon"><ShieldCheck size={14} className="text-amber-300" /></span>
                   </p>
                   <p className="mt-0.5 text-xs text-gray-400">
                     Admin only — credit Whisper Coins to any user by username.
                   </p>
                 </div>
-                <ChevronRight size={20} className="shrink-0 text-gray-500" />
+                <span className="coins-inline-icon"><ChevronRight size={18} className="text-gray-500" /></span>
               </GlassPanel>
             </Link>
           </motion.section>
@@ -852,7 +853,7 @@ export default function PremiumPage() {
             balance. Six chips, every one of them a constant out of lib/coins.ts —
             including the free tier, which is a number people ask about first. */}
         <section className="coins-unlock" aria-label="What coins unlock">
-          <div className="coins-section-heading"><h2><Sparkles size={16} /> What coins unlock</h2><span>{NGN_PER_100_COINS.toLocaleString()} ₦ / 100</span></div>
+          <div className="coins-section-heading"><h2>What coins unlock</h2><span>{NGN_PER_100_COINS.toLocaleString()} ₦ / 100</span></div>
           <div className="coins-unlock-grid">
             {unlockRows.map((row) => (
               <div key={row.id} className={`coins-unlock-chip${row.cost === 0 ? " is-free" : ""}`}>
@@ -894,15 +895,15 @@ export default function PremiumPage() {
               </p>
               {verifiedNow && verification?.latest?.expires_at ? (
                 <p className="coins-premium-expiry">
-                  <History size={12} /> Verified until {formatVerifiedUntil(verification.latest.expires_at)}
+                  <span className="coins-inline-icon"><History size={12} /></span> Verified until {formatVerifiedUntil(verification.latest.expires_at)}
                 </p>
               ) : null}
             </div>
           </div>
           <ul className="coins-premium-benefits">
-            <li><Check size={14} /> A checkmark on your profile, posts and replies</li>
-            <li><Check size={14} /> {VERIFICATION_DAYS} days per approval, renewable from here</li>
-            <li><Check size={14} /> Auto-renew only if you switch it on in the review sheet</li>
+            <li><span className="coins-inline-icon"><Check size={14} /></span> A checkmark on your profile, posts and replies</li>
+            <li><span className="coins-inline-icon"><Check size={14} /></span> {VERIFICATION_DAYS} days per approval, renewable from here</li>
+            <li><span className="coins-inline-icon"><Check size={14} /></span> Auto-renew only if you switch it on in the review sheet</li>
           </ul>
           <button type="button" className="coins-premium-cta" onClick={() => setVerificationOpen(true)}>
             {verifiedNow ? "Renew badge" : "Apply for verification"}
@@ -910,7 +911,7 @@ export default function PremiumPage() {
         </section>
 
         <section id="coin-packages" className="coins-buy" aria-label="Buy coins">
-          <div className="coins-section-heading"><h2><ShoppingBag size={18} /> Buy Coins</h2><span>Via Paystack</span></div>
+          <div className="coins-section-heading"><h2>Buy Coins</h2><span>Via Paystack</span></div>
           <div className="coins-packages">
             {COIN_PACKAGES.map((pkg) => (
               <div
@@ -918,7 +919,7 @@ export default function PremiumPage() {
                 className={`coins-package ${pkg.popular ? "is-popular" : ""} ${selectedCoins === pkg.coins ? "is-selected" : ""}`}
                 onClick={() => setSelectedCoins((current) => (current === pkg.coins ? null : pkg.coins))}
               >
-                {pkg.popular && <span className="coins-popular"><Flame size={11} /> Popular</span>}
+                <span className="coins-package-status">{pkg.popular && <span className="coins-popular">Popular</span>}</span>
                 {/* Whisper's own coin, not a stock medallion: the same SVG the
                     profile chip and the tip sheet draw, at card scale. */}
                 <span className="coins-package-name">{pkg.label}</span>
@@ -962,7 +963,7 @@ export default function PremiumPage() {
               ))}
             </div>
             <button type="button" className="coins-refresh" onClick={() => void handleRefresh()} disabled={refreshing}>
-              <RefreshCw size={13} className={refreshing ? "animate-spin" : undefined} /> Refresh
+              <span className="coins-inline-icon"><RefreshCw size={13} className={refreshing ? "animate-spin" : undefined} /></span><span>Refresh</span>
             </button>
           </div>
           <TransactionHistory

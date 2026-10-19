@@ -191,7 +191,7 @@ export function CoinFilterTabs({
                 pointerEvents="none"
               />
             ) : null}
-            <Text style={[styles.tabText, on && styles.tabTextOn]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.05} style={[styles.tabText, on && styles.tabTextOn]}>
               {filter.label}
               {count === undefined ? "" : ` ${count}`}
             </Text>
@@ -235,32 +235,33 @@ const makeStyles = () =>
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      padding: 14,
-      minHeight: 72,
-      borderRadius: 20,
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      minHeight: 56,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: accentLine(),
       backgroundColor: WALLET_CARD,
     },
     rowPressed: { backgroundColor: cardHover() },
-    iconWell: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    iconWell: { width: 32, height: 32, borderRadius: 12, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     copy: { flex: 1, minWidth: 0 },
-    title: { color: walletInk(), fontSize: 15, lineHeight: 23, fontWeight: "700" },
+    title: { color: walletInk(), fontSize: 13, lineHeight: 18, fontWeight: "600" },
     date: { color: walletMuted(), fontSize: 11, lineHeight: 16 },
-    amount: { flexShrink: 0, fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    amount: { flexShrink: 0, fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
     chevronSlot: { width: 14, height: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 
     tabs: {
       flexDirection: "row",
-      gap: 6,
-      padding: 4,
+      gap: 4,
+      padding: 3,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: accentLine(),
       backgroundColor: cardHover(),
     },
-    tab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, overflow: "hidden" },
+    tab: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4, paddingVertical: 6, borderRadius: 999, overflow: "hidden" },
     tabOnShell: { backgroundColor: "transparent" },
     tabPressed: { opacity: 0.85 },
     tabText: { color: walletMuted(), fontSize: 12, fontWeight: "700" },
