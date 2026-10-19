@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Loader2, Palette, Sparkles } from "lucide-react";
+import { Check, Loader2, Sparkles } from "lucide-react";
 
 import {
   BUBBLE_STYLES,
@@ -74,12 +74,12 @@ export default function BubbleStylePicker({
     <section className="coins-buy" data-bubble-style-picker>
       <div className="coins-section-heading">
         <h2>
-          <Palette size={20} /> Chat Bubble Styles
+          Chat Bubble Styles
         </h2>
         <span>{BUBBLE_STYLE_PRICE} coins per style · yours forever</span>
       </div>
 
-      <div className="coins-packages">
+      <div className="coins-bubble-grid">
         {BUBBLE_STYLES.map((style) => {
           const owned = state ? state.owned.has(style.key) : style.key === "aurora";
           const active = current === style.key || (current === null && style.key === "aurora");
@@ -92,7 +92,7 @@ export default function BubbleStylePicker({
               onClick={() => void choose(style)}
               disabled={isBusy || active || (!owned && !affordable)}
               whileTap={reduced || active ? undefined : { scale: 0.96 }}
-              className={`coins-package ${active ? "is-popular" : ""}`}
+              className={`coins-bubble-card ${active ? "is-popular" : ""}`}
               style={{ textAlign: "left", cursor: active ? "default" : "pointer" }}
               aria-label={
                 active
@@ -106,7 +106,7 @@ export default function BubbleStylePicker({
                   preview; a palette chip that doesn't look like a bubble sells
                   a colour, not a chat. */}
               <span
-                className="mb-2 block max-w-[150px] rounded-2xl px-3 py-2 text-left"
+                className="coins-bubble-preview"
                 style={{
                   background: style.dark.bg,
                   border: `1px solid ${style.dark.border}`,
@@ -114,19 +114,19 @@ export default function BubbleStylePicker({
                 }}
                 aria-hidden
               >
-                <span className="block text-[13px] font-semibold text-[#f1f1f6]">
+                <span className="coins-bubble-preview-text">
                   Hey, look at this 👀
                 </span>
               </span>
 
-              <p className="coins-package-amount flex items-center justify-center gap-1.5">
+              <p className="coins-bubble-name">
                 {style.label}
                 {active ? (
                   <span
                     className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black"
                     style={{ background: "rgba(37, 211, 102, 0.16)", color: "#25D366" }}
                   >
-                    <Check size={10} /> Active
+                    <span className="coins-bubble-badge-icon"><Check size={10} /></span> Active
                   </span>
                 ) : owned ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-black text-white/70">
@@ -134,14 +134,14 @@ export default function BubbleStylePicker({
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
-                    <Sparkles size={10} /> {BUBBLE_STYLE_PRICE} coins
+                    <span className="coins-bubble-badge-icon"><Sparkles size={10} /></span> {BUBBLE_STYLE_PRICE} coins
                   </span>
                 )}
               </p>
-              <p className="coins-package-unit" style={{ fontSize: 11, lineHeight: 1.35 }}>
+              <p className="coins-bubble-description">
                 {style.blurb}
               </p>
-              <p className="coins-price" style={{ minHeight: 24 }}>
+              <p className="coins-bubble-link">
                 {isBusy ? (
                   <Loader2 size={16} className="mx-auto animate-spin" />
                 ) : active ? (

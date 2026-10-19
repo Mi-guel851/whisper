@@ -40,7 +40,7 @@ test('both platforms keep two columns and theme-specific surfaces', () => {
   assert.match(css, /grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /data-theme="light"/);
   assert.match(css, /prefers-color-scheme: light/);
-  assert.match(native, /packageCell: \{ width: "48.3%"/);
+  assert.match(native, /packageCell: \{ flexBasis: "48%", flexGrow: 1, minWidth: 0/);
   assert.match(native, /canvas:.*GLASS.tint === "light"/);
   assert.match(native, /@expo\/vector-icons\/Ionicons/);
 });

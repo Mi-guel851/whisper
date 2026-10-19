@@ -118,9 +118,9 @@ export default function TransactionHistory({
 
   return (
     <section className="wallet-history-list">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="coins-ledger-heading mb-4 flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-bold">
-          <Receipt className="coins-history-icon" size={20} /> Wallet History
+          Wallet History
         </h2>
         {transactions.length > 0 && (
           <span
@@ -159,7 +159,7 @@ export default function TransactionHistory({
         <>
           {/* `layout` on the list plus `popLayout` keeps the rows below a newly
               revealed batch from jumping — they slide down instead. */}
-          <motion.div layout className="space-y-3">
+          <motion.div layout className="space-y-2">
             <AnimatePresence initial={false} mode="popLayout">
               {visible.map((tx) => {
                 const Icon = iconFor(tx);
@@ -195,7 +195,7 @@ export default function TransactionHistory({
                     className="coins-history-row flex cursor-pointer items-center gap-3 rounded-2xl p-3 transition-colors"
                   >
                     <span
-                      className="grid h-9 w-9 flex-none place-items-center rounded-xl"
+                      className="coins-ledger-icon grid h-8 w-8 flex-none place-items-center rounded-xl"
                       style={{
                         background: credit
                           ? "color-mix(in srgb, var(--theme-success) 14%, transparent)"
@@ -209,8 +209,8 @@ export default function TransactionHistory({
                     </span>
 
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold">{tx.description}</p>
-                      <p className="text-xs text-gray-500">
+                      <p className="truncate text-[13px] font-semibold">{tx.description}</p>
+                      <p className="truncate text-[11px] text-gray-500">
                         {new Date(tx.created_at).toLocaleString()}
                       </p>
                     </div>

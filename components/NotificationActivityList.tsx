@@ -154,27 +154,28 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
           <h2 className="text-xs font-bold uppercase tracking-wider theme-text-subtle">Recent alerts</h2>
         </div>
       )}
-      <ul className="space-y-1.5">
+      <ul className="space-y-2">
         {rows.map((row) => {
           const Icon = ICONS[row.type] ?? Sparkles;
           const route = safeRoute(row.metadata);
           const inner = (
-            <span className="flex items-start gap-3 px-3 py-2.5">
+            <span className="notification-row-main">
               <span
-                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                className={`notification-row-icon ${
                   row.is_read ? "bg-white/5 theme-text-subtle" : "bg-purple-500/15 text-purple-300"
                 }`}
               >
-                <Icon size={15} />
+                <Icon size={18} />
+                {!row.is_read && <span className="notification-unread-dot" aria-hidden />}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className={`block truncate text-[13px] ${row.is_read ? "theme-text-subtle" : "font-semibold text-white"}`}>
+              <span className="notification-row-copy">
+                <span className={`notification-row-title ${row.is_read ? "theme-text-subtle" : "font-semibold text-white"}`}>
                   {row.title}
                 </span>
                 {row.body ? (
-                  <span className="block truncate text-[12px] theme-text-subtle">{row.body}</span>
+                  <span className="notification-row-body theme-text-subtle">{row.body}</span>
                 ) : null}
-                <span className="block text-[10px] theme-text-subtle">{formatWhen(row.created_at)}</span>
+                <span className="notification-row-date theme-text-subtle">{formatWhen(row.created_at)}</span>
               </span>
             </span>
           );
@@ -182,7 +183,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
           return (
             <li
               key={row.id}
-              className="flex items-center gap-1 overflow-hidden rounded-2xl border border-white/[0.06]"
+              className="notification-row"
               style={{ background: "var(--theme-surface-solid)" }}
             >
               {route ? (
@@ -203,7 +204,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
                 /* Token colour + an opacity step: `text-white/50` compiles to
                    a variant class the theme bridge never rewrites, so it
                    stayed literal white and vanished on the light canvas. */
-                className="no-press mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full opacity-55 transition hover:opacity-100"
+                className="notification-row-dismiss no-press"
                 style={{ color: "var(--theme-text-muted)" }}
               >
                 <X size={13} />
