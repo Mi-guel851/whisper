@@ -1,6 +1,6 @@
 import "@/lib/textDefaults";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { StatusBar } from "expo-status-bar";
+import { SystemBars } from "@/components/SystemBars";
 import { openTab } from "@/lib/navigationActions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments } from "expo-router";
@@ -38,6 +38,7 @@ import { FeedDrawer } from "@/components/feed/FeedDrawer";
 import { beginHide, finish, markLaunch, useSplashPhase } from "@/lib/startup";
 import { isSplashDestination, splashProgressLimit } from "@/lib/splashLayout";
 import { startNetworkMonitor } from "@/lib/net";
+import { loadHapticsPreference } from "@/lib/haptics";
 import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
 import "@/lib/feedIntents";
 import { startCacheSweep } from "@/lib/cacheSweep";
@@ -177,11 +178,6 @@ const crashStyles = StyleSheet.create({
   },
 });
 
-function ThemedStatusBar() {
-  const { resolvedTheme, ready } = useTheme();
-  return <StatusBar style={ready && resolvedTheme === "light" ? "dark" : "light"} />;
-}
-
 /**
  * HARDWARE BACK HANDLER — Spec §39 + user bug: "back button exits app instead of previous screen"
  * 
@@ -298,7 +294,7 @@ export default function RootLayout() {
               </BlurTargetView>
               <BlurTargetContext.Provider value={appBlurTarget}>
                 <View style={styles.root}>
-                  <ThemedStatusBar />
+                  <SystemBars />
                   <SessionProvider>
                     <ToastProvider>
                       <KeyboardShift>
@@ -529,6 +525,9 @@ function RootShell() {
     /* The global intent queue: taps recorded offline are sent on reconnect and
        foreground, from here, whichever screen the user is on. */
     void loadIntents();
+    /* The Haptics switch is a device preference; hydrate it before a screen can
+       render the switch in its default (on) state. */
+    void loadHapticsPreference();
     const stopIntentQueue = startIntentQueue();
     return () => {
       stopNetworkMonitor();

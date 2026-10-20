@@ -48,6 +48,7 @@
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "~57.0.12",
     "expo-media-library": "~57.0.5",
+    "expo-navigation-bar": "~57.0.3",
     "expo-notifications": "~57.0.22",
     "expo-router": "~57.0.25",
     "expo-screen-capture": "~57.0.4",

@@ -30,6 +30,7 @@ const CALLS_UNAVAILABLE_MESSAGE =
   "Calls are not available in this environment. Use a native development build to make a call.";
 
 import { callSignaling, type CallSignal, type CallSignalPayload } from "./signaling";
+import { ensureCallBluetoothPermission } from "./callPermissions";
 import { getIceServers, type NativeIceServer } from "./iceServers";
 import { startRingTone, stopRingTone } from "./ringTone";
 import { dismissIncomingCallNotification } from "./incomingCallChannel";
@@ -857,6 +858,13 @@ class CallSession {
       this.notice(CALLS_UNAVAILABLE_MESSAGE);
       return null;
     }
+
+    /* Ask for "Nearby devices" before audio routing starts: InCallManager only
+       *checks* BLUETOOTH_CONNECT for its headset branch and silently skips
+       Bluetooth when it is missing (lib/calls/callPermissions.ts). The result
+       does not gate the call — microphone capture and the built-in route are
+       unaffected by a refusal. */
+    await ensureCallBluetoothPermission();
 
     try {
       /* The native module honours the standard audio constraints even though

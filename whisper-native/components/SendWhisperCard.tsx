@@ -229,11 +229,8 @@ export function SendWhisperCard({
       showToast("Photo removed", { variant: "subtle" });
       return;
     }
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showToast("Photo access is off. Turn it on in your settings.", { variant: "warning" });
-      return;
-    }
+    /* Android's system Photo Picker returns the chosen asset without any
+       media-library grant, so this screen does not ask for one. */
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,

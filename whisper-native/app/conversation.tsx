@@ -3,6 +3,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
 import { enterConversation } from "@/lib/activeConversation";
+import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
@@ -364,6 +365,47 @@ export default function ConversationScreen() {
      call site (and the optimistic-send test that greps for `setDraft("")`) reads
      exactly as before. */
   const setDraft = draftStore.set;
+
+  /* DRAFT PERSISTENCE — see lib/chatDraftCore.ts for the contract and keys.
+   *
+   * Loading is guarded on "the composer is still empty", so a draft that
+   * finishes reading from disk can never overwrite something the person has
+   * already started typing. Saving is debounced: the subscription fires on
+   * every keystroke, and AsyncStorage is not in that path. A send calls
+   * `setDraft("")`, which removes the stored row through the same writer. */
+  useEffect(() => {
+    if (!userId || !conversationId) return undefined;
+    let cancelled = false;
+    void loadChatDraft(userId, conversationId).then((stored) => {
+      if (cancelled || !stored) return;
+      if (draftStore.get()) return;
+      setDraft(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, draftStore, setDraft, userId]);
+
+  useEffect(() => {
+    if (!userId || !conversationId) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = draftStore.subscribe(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void saveChatDraft(userId, conversationId, draftStore.get());
+      }, 400);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+      /* Flush immediately on leaving the screen (Back, a call, tab switch):
+         the debounce must not be the reason a draft is lost. The key still
+         belongs to this conversation because the cleanup captures it. */
+      void saveChatDraft(userId, conversationId, draftStore.get());
+    };
+  }, [conversationId, draftStore, userId]);
+
   const [locked, setLocked] = useState(false);
   const [sentCount, setSentCount] = useState(0);
   /* A ref mirror of "this conversation has been bought".
@@ -1624,14 +1666,15 @@ export default function ConversationScreen() {
 
     photoPickerOpenRef.current = true;
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        showToast("Photo access is off. Turn it on in your settings to send a photo.", {
-          variant: "warning",
-        });
-        return;
-      }
-
+      /* NO MEDIA-LIBRARY PERMISSION PRE-REQUEST.
+       *
+       * expo-image-picker's Android library contract launches the system Photo
+       * Picker (PickVisualMedia) and never checks READ_MEDIA_IMAGES; the picker
+       * itself grants access to the one asset the user chooses. Asking for the
+       * broad permission first — as this screen used to — turned a zero-prompt
+       * system picker into a "Allow Whisper to access photos and videos" dialog,
+       * and a denial blocked a pick that would have worked. Camera capture is
+       * different and still asks (see MyStickersPanel). */
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
@@ -2213,7 +2256,12 @@ export default function ConversationScreen() {
     const url = menuMessage?.media_url;
     if (!url) return;
     try {
-      const permission = await requestPermissionsAsync();
+      /* WRITE-ONLY, like the two other save paths. Saving through MediaStore
+         needs no read grant on Android 10+, and expo-media-library resolves a
+         write-only request to "granted" on 13+ (nothing to ask for). The
+         default request would instead ask to READ the whole photo library just
+         to add one sticker to it. */
+      const permission = await requestPermissionsAsync(true);
       if (!permission.granted) {
         showToast("Photo access is off. Turn it on in your settings to save stickers.", {
           variant: "warning",

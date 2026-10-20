@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
 /**
@@ -10,6 +11,20 @@ import { Platform } from "react-native";
  * expressed through `Haptics.performAndroidHapticsAsync`, which is the only
  * expo-haptics API that can produce more than a single tick; on iOS the same
  * intent maps to the Taptic Engine's impact/notification styles.
+ *
+ * THE SWITCH IS A DEVICE PREFERENCE, NOT A SESSION FLAG.
+ *
+ * Settings has offered "Haptics" for a while, but `setHapticsEnabled` only
+ * changed a module variable: every cold start turned feedback back on. A user
+ * who turned it off because their phone's vibration is disruptive had to turn
+ * it off again every launch. It is now persisted (`whisper:haptics-enabled`)
+ * and hydrated once at startup. A stored value is applied only if the user has
+ * not already flipped the switch in this process, so a slow storage read can
+ * never undo a deliberate choice.
+ *
+ * expo-haptics itself still respects the device: a phone with vibration off,
+ * a device without a vibrator, or Android's own system haptics setting can all
+ * suppress the effect. This module never tries to override that.
  */
 
 export const HAPTIC = {
@@ -23,11 +38,35 @@ export const HAPTIC = {
   warning: [26, 44, 26],
 } as const;
 
-/** A user setting can turn these off; see `lib/settings.ts`. */
+const HAPTICS_KEY = "whisper:haptics-enabled";
+
+/** A user setting can turn these off; persisted in `lib/haptics.ts`. */
 let enabled = true;
+/** Set the moment the user flips the switch, so hydration cannot overwrite it. */
+let chosenThisProcess = false;
+
+/**
+ * Reads the saved preference once per launch. Failure leaves the default on:
+ * haptics are an enhancement, and storage being unavailable is not a reason to
+ * make every press feel dead.
+ */
+export async function loadHapticsPreference(): Promise<void> {
+  try {
+    const stored = await AsyncStorage.getItem(HAPTICS_KEY);
+    if (chosenThisProcess) return;
+    if (stored === "false") enabled = false;
+    else if (stored === "true") enabled = true;
+  } catch {
+    /* Keep the default; the next launch tries again. */
+  }
+}
 
 export function setHapticsEnabled(value: boolean) {
+  chosenThisProcess = true;
   enabled = value;
+  void AsyncStorage.setItem(HAPTICS_KEY, value ? "true" : "false").catch(() => {
+    /* Not persisted this time; the process still honours the choice. */
+  });
 }
 
 export function hapticsEnabled() {
