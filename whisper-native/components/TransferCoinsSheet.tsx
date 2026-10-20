@@ -163,23 +163,15 @@ export function TransferCoinsSheet({
         {/* Available balance — the number every other field is judged
             against, so it sits above them rather than as a hint underneath. */}
         <View style={styles.balanceCard}>
-          <LinearGradient
-            colors={[...GRADIENT_COLORS]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-          <View style={styles.balanceLeft}>
-            <Text style={styles.fieldLabel}>Available balance</Text>
-            <View style={styles.balanceValue}>
-              <CoinsGlyph size={15} color={COIN_YELLOW} />
-              <Text style={styles.balanceNumber}>{balance.toLocaleString()}</Text>
-            </View>
+          {/* `var(--fill-2)` with a glass hairline, label left, yellow figure
+              right. NOT the brand gradient: on web this row is a neutral well,
+              and the only gradient in the modal is the Send pill — a gradient
+              balance bar here would be a second primary action. */}
+          <Text style={styles.fieldLabel}>Available balance</Text>
+          <View style={styles.balanceValue}>
+            <CoinsGlyph size={15} color={COIN_YELLOW} />
+            <Text style={styles.balanceNumber}>{balance.toLocaleString()}</Text>
           </View>
-          {/* The label the pill carries everywhere else, so the number in this
-              sheet is never a bare figure. */}
-          <Text style={styles.balanceUnit}>COINS</Text>
         </View>
 
         {/* Recipient ------------------------------------------------------ */}
@@ -218,18 +210,14 @@ export function TransferCoinsSheet({
               <Text style={[styles.msgError]}>{addressError}</Text>
             </View>
           ) : normalized && !isSelf ? (
-            /* Grouped, not streamed: `WHISPERS · A1B2 · C3D4 · E5F6 · G7H8` is
-               readable and scannable at a glance, which is what an address you
-               are about to send money to has to be. Same grouping the wallet
-               card and the web modal use, from the same helper. */
-            <View style={styles.recipientChip}>
-              <View style={styles.msgRow}>
-                <Ionicons name="wallet-outline" size={13} color={SUCCESS_GREEN} />
-                <Text style={styles.msgOk} numberOfLines={1}>
-                  {walletAddressGroups(normalized).join("  ·  ")}
-                </Text>
-              </View>
-              <Text style={styles.recipientHint}>Recipient</Text>
+            /* The web echoes the normalized address itself, mono and green, in
+               the field's message slot — nothing more. Same grouping the wallet
+               card uses, from the same helper: `WHISPERS · A1B2 · C3D4 …`. */
+            <View style={styles.msgRow}>
+              <Ionicons name="wallet-outline" size={13} color={SUCCESS_GREEN} />
+              <Text style={styles.msgOk} numberOfLines={1}>
+                {walletAddressGroups(normalized).join("  ·  ")}
+              </Text>
             </View>
           ) : null}
         </View>
@@ -319,7 +307,7 @@ export function TransferCoinsSheet({
         </Animated.View>
 
         <Text style={styles.legalNote}>
-          Transfers are instant and final. Double-check the address — coins sent to the wrong wallet can&apos;t be
+          Transfers are instant and final. Double-check the address — coins sent to the wrong wallet can't be
           recalled.
         </Text>
       </View>
@@ -346,11 +334,11 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: GLASS.border,
     },
-    balanceLeft: { flex: 1, minWidth: 0, gap: 4 },
-    balanceUnit: { color: "#fff", opacity: 0.8, fontSize: 9.5, fontWeight: "900", letterSpacing: 1 },
     fieldLabel: { color: COLORS.textSoft, fontSize: 13, fontWeight: "600" }, // text-[0.8125rem] text-secondary
     balanceValue: { flexDirection: "row", alignItems: "center", gap: 6 },
-    balanceNumber: { color: "#fff", fontSize: 19, fontWeight: "900", letterSpacing: -0.4, fontVariant: ["tabular-nums"] },
+    /* `text-yellow-200` + `font-black` — the coin colour is the currency, and
+       the figure is the number every other field in the sheet is judged by. */
+    balanceNumber: { color: "#FDE68A", fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
     recipientLabel: { marginTop: 20 }, // mt-5
     inputWrap: { marginTop: 8, justifyContent: "center" },
     input: {
@@ -382,8 +370,6 @@ const makeStyles = () =>
     msgRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     msgError: { color: ERROR_RED, fontSize: 12, fontWeight: "500", flexShrink: 1 },
     msgOk: { color: SUCCESS_GREEN, fontSize: 12.5, fontFamily: MONO, flexShrink: 1, fontWeight: "700" },
-    recipientChip: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 2, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: GLASS.border, backgroundColor: FILLS[0] },
-    recipientHint: { color: COLORS.subtle, fontSize: 9.5, fontWeight: "800", letterSpacing: 0.9, textTransform: "uppercase" },
     amountHead: { marginTop: 16, flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }, // web: mt-4
     sendMax: {
       borderRadius: 999,

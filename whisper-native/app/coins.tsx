@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeInDown,
@@ -15,7 +15,13 @@ import Animated, {
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
 import { BubbleStyleShelf } from "@/components/coins/BubbleStyleShelf";
 import { CoinActionRail } from "@/components/coins/CoinActionRail";
-import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
+import {
+  CoinFilterTabs,
+  CoinHistoryEmpty,
+  CoinHistoryHeading,
+  CoinHistoryRow,
+  filterTransactions,
+} from "@/components/coins/CoinHistoryList";
 import { CoinPremiumCard } from "@/components/coins/CoinPremiumCard";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { CoinUnlockGrid } from "@/components/coins/CoinUnlockGrid";
@@ -46,6 +52,7 @@ import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
 import {
   WALLET_ACTION_GRADIENT,
+  WALLET_CARD,
   WALLET_CYAN,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
@@ -53,7 +60,7 @@ import {
   WALLET_POPULAR_GRADIENT,
   accentLine,
   accentWash,
-  heroDimInk,
+  cardLine,
   heroFill,
   heroInk,
   heroLine,
@@ -351,17 +358,6 @@ export default function CoinsScreen() {
         ref={scrollRef}
         contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          /* Pull-to-refresh on the ledger, on the whole screen — the reference
-             apps refresh the account, not a section. Same `load` as realtime. */
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-            tintColor={WALLET_CYAN}
-            colors={[WALLET_CYAN]}
-            progressViewOffset={40}
-          />
-        }
       >
         {/* TWO THINGS, EDGES ONLY: back, and the balance. The centred title is
             gone — the page's subject is legible from the pill without a label
@@ -488,6 +484,10 @@ export default function CoinsScreen() {
                 pkg={pkg}
                 price={pricing.ready ? pricing.priceFor(pkg) : null}
                 busy={buying && selected?.coins === pkg.coins}
+                /* `disabled={busy !== null || ratesLoading}` on web: a second
+                   purchase cannot start while the first Paystack sheet is open,
+                   so every Buy goes inert, not just the one clicked. */
+                anyBusy={buying}
                 chosen={chosenCoins === pkg.coins}
                 onChoose={() => setChosenCoins((current) => (current === pkg.coins ? null : pkg.coins))}
                 onBuy={() => {
@@ -540,16 +540,33 @@ export default function CoinsScreen() {
                 accessibilityState={{ disabled: refreshing, busy: refreshing }}
               >
                 {refreshing ? (
-                  <ActivityIndicator size="small" color={walletMuted()} />
+                  <ActivityIndicator size="small" color={sectionAccent()} />
                 ) : (
-                  <Ionicons name="refresh-outline" size={13} color={walletMuted()} />
+                  <Ionicons name="refresh-outline" size={13} color={sectionAccent()} />
                 )}
                 <Text style={styles.historyRefreshText}>Refresh</Text>
               </Pressable>
             </View>
 
+            {/* The web renders this heading inside its ledger, so every surface
+                with a ledger has it — including this one. The count describes
+                the window, not the wallet: `4 of 12` is the answer to "is there
+                more below", and the `+` says the server holds rows this screen
+                has not fetched yet. */}
+            <CoinHistoryHeading
+              visible={visible.length}
+              total={historyFilter === "all" ? transactions.length : rows.length}
+              filtered={historyFilter !== "all"}
+              filterLabel={filterLabel}
+              hasMore={historyFilter === "all" ? hasMore : false}
+            />
+
             {rows.length === 0 ? (
-              <CoinHistoryEmpty filtered={transactions.length > 0} filterLabel={filterLabel} />
+              <CoinHistoryEmpty
+                filtered={transactions.length > 0}
+                filterLabel={filterLabel}
+                onShowAll={historyFilter !== "all" ? () => setHistoryFilter("all") : undefined}
+              />
             ) : (
               <>
                 <View style={styles.historyRows}>
@@ -683,6 +700,7 @@ function PackageCard({
   pkg,
   price,
   busy,
+  anyBusy,
   chosen,
   onChoose,
   onBuy,
@@ -692,6 +710,8 @@ function PackageCard({
   /** Null while live FX is still loading — the web shows its spinner then. */
   price: string | null;
   busy: boolean;
+  /** Any package mid-purchase — locks the whole grid, as the web does. */
+  anyBusy: boolean;
   /** The selected card: gradient ring + lift, the reference's chosen state. */
   chosen: boolean;
   onChoose: () => void;
@@ -729,17 +749,17 @@ function PackageCard({
             pointerEvents="none"
           />
         ) : null}
-        <View style={[styles.packageCard, width <= 360 && { padding: 10 }, pkg.popular && styles.popularCard]}>
+        <View style={[styles.packageCard, width <= 360 && { padding: 12 }]}>
           <Text style={styles.packageName} numberOfLines={2}>{pkg.label}</Text>
           <View style={styles.packageStatus}>
             {pkg.popular ? (
               <View style={styles.popularBadge}>
                 <LinearGradient colors={WALLET_POPULAR_GRADIENT} start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />
-                <Text style={styles.popularText}>POPULAR</Text>
+                <Text style={styles.popularText}>Popular</Text>
               </View>
             ) : null}
           </View>
-          <Text style={styles.packageAmount}>{formatCoins(pkg.coins)}</Text>
+          <Text style={[styles.packageAmount, width <= 360 && { fontSize: 27 }]}>{formatCoins(pkg.coins)}</Text>
           <Text style={styles.packageUnit}>COINS</Text>
           {/* No bonus line: `COIN_PACKAGES` prices every pack at the same rate
               (NGN_PER_100_COINS per 100 coins, USD_PER_100_COINS per 100), so
@@ -761,13 +781,14 @@ function PackageCard({
                 scale.value = withSpring(1, SPRINGS.snappy);
               }}
               onPress={onBuy}
-              disabled={busy || price === null}
-              style={({ pressed }) => [styles.buyButton, pressed && styles.pressed, (busy || price === null) && styles.buyDisabled]}
+              disabled={anyBusy || price === null}
+              style={({ pressed }) => [styles.buyButton, pressed && styles.pressed, (anyBusy || price === null) && styles.buyDisabled]}
               accessibilityRole="button"
               accessibilityLabel={`Buy ${pkg.coins} Whisper Coins`}
             >
               <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} />
-              <Text style={styles.buyText}>{busy ? "Processing..." : "Buy"}</Text>
+              {/* `Processing…` — the web's glyph, not three dots. */}
+              <Text style={styles.buyText}>{busy ? "Processing…" : "Buy"}</Text>
             </Pressable>
           </Animated.View>
         </View>
@@ -779,9 +800,13 @@ function PackageCard({
 const makeStyles = () =>
   StyleSheet.create({
     canvas: { backgroundColor: GLASS.tint === "light" ? "#f1edff" : "#100d20" },
-    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
-    headerButton: { width: 32, height: 32, flexShrink: 0, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: accentWash() },
-    headerBackButton: { borderRadius: 20 },
+    /* `.coins-header { min-height: 44px; margin-bottom: 8px }` */
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, minHeight: 44 },
+    /* `.coins-icon-button { width: 36px; height: 36px }`, and the first child
+       (the back control) wears `hero-fill` + muted ink rather than the accent
+       wash: leaving the page is not the page's accent action. */
+    headerButton: { width: 36, height: 36, flexShrink: 0, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: heroFill() },
+    headerBackButton: { borderRadius: 18 },
     /* The header's title text is gone (2026-10-20); this is the flexible gap
        that keeps the back button left and the pill right. */
     headerSpacer: { flex: 1, minWidth: 0 },
@@ -791,25 +816,44 @@ const makeStyles = () =>
     /* --- HERO ---
        No plate and no figure: the rail is the hero. The balance is in the
        header pill, so there is nothing here to light with a bloom. */
-    heroCard: { borderRadius: 20, overflow: "hidden", padding: 12, backgroundColor: "transparent" },
+    /* `.coins-hero { padding: 6px 4px 4px }` */
+    heroCard: { paddingTop: 6, paddingBottom: 4, paddingHorizontal: 4, backgroundColor: "transparent" },
 
     /* --- WALLET ADDRESS ---
        A compact line, not a card: a muted mark, the truncated address, and two
        round icon buttons. 30 + 38 + 38 with 8px gaps leaves the identifier
        plenty of room at 360dp and keeps the row at one line height. */
-    addressCard: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, padding: 8, marginTop: 8, borderRadius: 14 },
+    /* `.coins-address { gap: 8px; margin-top: 10px; padding: 6px 4px 6px 8px }` */
+    addressCard: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 50, paddingTop: 6, paddingBottom: 6, paddingLeft: 8, paddingRight: 4, marginTop: 10, borderRadius: 14 },
     linkWell: { width: 30, height: 30, flexShrink: 0, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: heroFill(), borderWidth: 1, borderColor: heroLine() },
     addressValue: { color: walletMuted(), fontSize: 12, lineHeight: 18, fontWeight: "600" },
     smallCopy: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
+    /* `.coins-address button.coins-gradient` — size and gradient only. Its
+       `box-shadow` is not reproduced: view shadows on controls are banned app
+       wide (`native-flat-controls`), and a 38dp pill does not need one. */
     miniTransfer: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-    /* The web's `.coins-history-toolbar`: tabs left, refresh right, one row.
-       `space-between` with a wrapping tab strip would push Refresh off-screen on
-       a narrow phone with a long filter label, so the tabs get the flexible
-       space and the button keeps its intrinsic width. */
-    historyToolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-    historyTabs: { flexShrink: 1, minWidth: 0 },
-    historyRefresh: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: accentWash() },
-    historyRefreshText: { color: walletMuted(), fontSize: 11.5, fontWeight: "800" },
+    /* `.coins-history-toolbar { display: flex; flex-wrap: wrap; gap: 8px;
+       margin-bottom: 10px }` with `.coins-filter-tabs { flex: 1 0 100% }`:
+       the four tabs always own a full row, and Refresh wraps under them, pushed
+       right by `margin-left: auto`. That is the web's actual layout at every
+       width — squeezing four tabs and a pill onto one line is the version that
+       clips a label on a 320dp phone. */
+    historyToolbar: { flexDirection: "column", alignItems: "stretch", gap: 8, marginBottom: 10 },
+    historyTabs: { alignSelf: "stretch" },
+    historyRefresh: {
+      alignSelf: "flex-end",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      minHeight: 30,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: accentLine(),
+      backgroundColor: accentWash(true),
+    },
+    /* `.coins-refresh { color: var(--wallet-accent); font-weight: 700 }` */
+    historyRefreshText: { color: sectionAccent(), fontSize: 11.5, fontWeight: "700" },
     pressed: { opacity: 0.85 },
     disabled: { opacity: 0.5 },
 
@@ -826,29 +870,42 @@ const makeStyles = () =>
     /* The ring: a gradient plate with the card inset 1px on top of it. When the
        card is unselected the plate is the hairline colour, so there is one
        mechanism for both states instead of a second border style. */
-    packageShell: { flex: 1, borderRadius: 16, overflow: "hidden", padding: 1, backgroundColor: accentLine() },
+    /* `.coins-package { border: 1px solid var(--wallet-card-line) }` — a hairline,
+       not `accentLine()`. A grid where all four cards wear a 29% accent rim makes
+       the chosen one indistinguishable. */
+    packageShell: { flex: 1, borderRadius: 16, overflow: "hidden", padding: 1.5, backgroundColor: cardLine() },
+    /* `.coins-package.is-selected { border-color: transparent; box-shadow: 0 8px
+       26px var(--wallet-glow) }`. The RING is the reproduced half; the glow is
+       not, because this app bans view shadows on controls
+       (`tests/native-flat-controls.test.mjs`, and `scrubGlow` in lib/theme) — an
+       iOS view shadow can silhouette its own contents. Selection is still
+       unmistakable: it is the only card with a gradient rim. */
     packageShellChosen: { borderRadius: 16 },
     packageShellPressed: { opacity: 0.94 },
     /* `.coins-package.is-popular` on web lifts the border to the accent — the
        same `accentLine()` the chips use, so "popular" is one accent, not a
        second palette. */
-    popularShell: { backgroundColor: accentLine() },
+    popularShell: { backgroundColor: accentLine() }, /* color-mix(accent 26%) */
     /* Flat card, single ink, one accent: a small label, a bold figure, a price,
        then a full-width gradient CTA. `flex: 1` plus the equal-height row in
        `packageList` keeps every card in the grid the same height. */
-    packageCard: { borderRadius: 15, overflow: "hidden", backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", padding: 14, gap: 6, alignItems: "center", flex: 1 },
-    packageStatus: { minHeight: 16, justifyContent: "center" },
+    packageCard: { borderRadius: 14.5, overflow: "hidden", backgroundColor: WALLET_CARD, padding: 14, gap: 6, alignItems: "center", flex: 1 },
+    packageStatus: { minHeight: 18, justifyContent: "center" },
     popularBadge: { alignSelf: "center", overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
-    popularCard: { backgroundColor: GLASS.tint === "light" ? "#f8f5ff" : "#25213b" },
-    popularText: { color: heroInk(), fontSize: 8, lineHeight: 12, fontWeight: "800", letterSpacing: .6 },
+    popularText: { color: heroInk(), fontSize: 8, lineHeight: 12, fontWeight: "800", letterSpacing: .6, textTransform: "uppercase" },
     packageName: { color: walletMuted(), fontSize: 10.5, lineHeight: 14, minHeight: 28, fontWeight: "700", textAlign: "center", textTransform: "uppercase", letterSpacing: .7 },
     packageAmount: { color: walletInk(), fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -.9, fontVariant: ["tabular-nums"] },
     packageUnit: { color: walletMuted(), fontSize: 9.5, lineHeight: 13, letterSpacing: .8, textTransform: "uppercase" },
-    packageBonus: { color: walletMuted(), fontSize: 10, lineHeight: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
-    packagePrice: { color: sectionAccent(), fontSize: 14, lineHeight: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
+    packageBonus: { color: walletMuted(), fontSize: 10, lineHeight: 14, marginTop: 2, fontWeight: "600", fontVariant: ["tabular-nums"] },
+    /* `.coins-price { color: var(--wallet-ink) }` — the price is body ink, not
+       the accent. The accent belongs to the Buy button directly under it. */
+    packagePrice: { color: walletInk(), fontSize: 14, lineHeight: 20, marginTop: 2, minHeight: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
     packagePriceLoader: { height: 20 },
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
     buyButtonWrap: { alignSelf: "stretch", marginTop: 6 },
+    /* `.coins-buy-button { min-height: 40px; height: 40px; border-radius: 12px }`;
+       the web's `0 5px 14px` glow is not reproduced — native controls are flat
+       by policy, see `native-flat-controls`. */
     buyButton: { borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 40 },
     buyText: { color: heroInk(), fontSize: 13, fontWeight: "700" },
     chargeNote: { color: walletMuted(), fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 14 },
