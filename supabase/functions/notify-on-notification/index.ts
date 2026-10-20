@@ -6,6 +6,7 @@ import {
   anonymousName,
   categoryForRoute,
   generatedAvatarUrl,
+  iosAlertNode,
   isAndroid,
   parseSoundPrefs,
   soundForRoute,
@@ -16,6 +17,7 @@ import {
   previewModesByToken,
 } from "../_shared/messagePreview.ts";
 import { fcmAccessToken, pruneTokens, sendFcm } from "../_shared/fcm.ts";
+import { incomingLogLine } from "../_shared/logSafety.ts";
 import { isServiceRoleRequest, unauthorizedResponse } from "../_shared/serviceRole.ts";
 
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID")!;
@@ -25,6 +27,10 @@ const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+function logIncoming(payload: unknown): void {
+  console.log(incomingLogLine("[notify-on-notification]", payload));
+}
 
 function routeFor(notification: {
   type?: string;
@@ -131,7 +137,15 @@ Deno.serve(async (req) => {
     if (!(await isServiceRoleRequest(req))) return unauthorizedResponse();
 
     const payload = await req.json();
-    console.log("[notify-on-notification] received payload:", JSON.stringify(payload).slice(0, 200));
+    /* LOG THE IDENTITY OF THE EVENT, NEVER ITS CONTENT.
+       This line used to print the first 200 characters of the whole payload,
+       which for a direct message is the message body — private text, sitting in
+       the function logs of a "privacy-first" app. The route, the row id and the
+       table are everything an operator needs to trace a delivery; the title,
+       body and metadata are everything a user did not agree to publish.
+       `describeIncoming` is what enforces that, and it is also where the reason
+       lives. */
+    logIncoming(payload);
 
     if (payload?.action === "cancel") {
       return await cancelIncomingCall(payload as Record<string, unknown>);
@@ -495,7 +509,12 @@ Deno.serve(async (req) => {
           t.custom_sound_version,
           anonymous,
         );
-        const category = categoryForRoute(route);
+        /* The metadata, because a friend request only has a category when the
+           request's requester is known (`categoryForRoute` refuses to attach
+           Accept/Decline to a request from nobody). Passing the route alone gave
+           iOS an alert with no buttons at all; Android was right all along
+           because `androidPushData` passes the same extra. */
+        const category = categoryForRoute(route, enrichedMeta);
         const collapse = isCall && enrichedMeta.call_id
           ? `call-${enrichedMeta.call_id}`
           : `${route}-${enrichedMeta.postId ?? enrichedMeta.conversation_id ?? notification.id}`;
@@ -515,16 +534,21 @@ Deno.serve(async (req) => {
             : { notification: { title: alertTitle, body: alertBody } }),
           data: messageData,
           ...(android ? { android } : {}),
-          apns: {
-            headers: { "apns-priority": "10" },
-            payload: {
-              aps: {
-                alert: { title: alertTitle, body: alertBody },
-                sound: "whisper_chime.wav",
-                ...(category ? { category } : {}),
-              },
-            },
-          },
+          /* iOS: same device, same choices. A chat is one thread; a call is
+             time-sensitive and replaces the previous row for that call; a
+             device that chose Silence gets no sound key at all. */
+          apns: iosAlertNode({
+            title: alertTitle,
+            body: alertBody,
+            category,
+            sound: soundChoice,
+            threadId:
+              (route === "message" || isMissedCall) && enrichedMeta.conversation_id
+                ? String(enrichedMeta.conversation_id)
+                : null,
+            interruptionLevel: isCall || isMissedCall ? "time-sensitive" : undefined,
+            collapseId: isCall ? collapse : null,
+          }),
         };
 
         return sendFcm(accessToken, message);

@@ -354,6 +354,88 @@ export function androidPushData({
 }
 
 /**
+ * THE iOS SIDE, WHICH IS NOT A MIRROR OF ANDROID.
+ *
+ * iOS draws the alert itself (Android cannot, because buttons and the sender's
+ * face delete the `notification` block — see above), so the payload is where
+ * iOS behaviour is decided, and three things there were missing:
+ *
+ *   thread-id          Without it every message from one chat is its own
+ *                      notification. iOS stacks by thread, and a chat is the
+ *                      thread. The conversation id is the same value Android
+ *                      uses as the notification tag.
+ *   interruption-level A call is time-sensitive by definition: it must break
+ *                      through Focus modes that a chat message may not. Only
+ *                      calls carry the key; everything else keeps iOS's default.
+ *   sound              The device's choice, not a constant. A device on Silent
+ *                      must not ring, and one that chose another built-in must
+ *                      hear it. An imported file is Android-only (it lives in
+ *                      the APK's private storage), so `custom` falls back to the
+ *                      default chime rather than to silence.
+ */
+export const IOS_SOUND_FILES: Record<string, string> = {
+  whisper_chime: "whisper_chime.wav",
+  ring_burst: "ring_burst.wav",
+  send_snap: "send_snap.wav",
+};
+
+export const IOS_DEFAULT_SOUND = "whisper_chime.wav";
+
+/**
+ * The `aps.sound` value for a device's choice.
+ *
+ * `null` means "no sound key at all" — the notification is delivered silently.
+ * That is a choice, so it is returned only for `silent`. Anything unknown (an
+ * older client's value, a future key, a channel id pasted in by mistake) falls
+ * back to the default chime: a push that makes no noise because of a typo is a
+ * missed call nobody notices.
+ */
+export function iosSoundFor(sound: unknown): string | null {
+  const key = typeof sound === "string" ? sound.trim().toLowerCase() : "";
+  if (key === "silent") return null;
+  if (key === "custom") return IOS_DEFAULT_SOUND;
+  return IOS_SOUND_FILES[key] ?? IOS_DEFAULT_SOUND;
+}
+
+export type IosAlertInput = {
+  title: string;
+  body: string;
+  /** The registered category, which is what attaches Reply / Answer / Accept. */
+  category?: string | null;
+  /** The device's sound choice, from `soundForRoute()`. */
+  sound?: unknown;
+  /** A conversation id, so one chat is one stack. */
+  threadId?: string | null;
+  /** `time-sensitive` for a ringing or missed call; omitted otherwise. */
+  interruptionLevel?: "time-sensitive" | "active" | "passive";
+  /** Replaces rather than stacks — a call id, so a second update is the same row. */
+  collapseId?: string | null;
+};
+
+/**
+ * The whole `apns` block for one device. One function, so every sender agrees on
+ * the headers as well as the payload: `apns-priority` 10 for all of them (a
+ * visible alert is expected to arrive now, and the call cases would be wrong at
+ * 5), and `apns-collapse-id` only when the caller names an identity that should
+ * replace itself.
+ */
+export function iosAlertNode(input: IosAlertInput): Record<string, unknown> {
+  const aps: Record<string, unknown> = {
+    alert: { title: input.title, body: input.body },
+  };
+  const sound = iosSoundFor(input.sound);
+  if (sound) aps.sound = sound;
+  if (input.category) aps.category = input.category;
+  if (input.threadId) aps["thread-id"] = input.threadId;
+  if (input.interruptionLevel) aps["interruption-level"] = input.interruptionLevel;
+
+  const headers: Record<string, string> = { "apns-priority": "10" };
+  if (input.collapseId) headers["apns-collapse-id"] = input.collapseId;
+
+  return { headers, payload: { aps } };
+}
+
+/**
  * The Android node of an FCM message that the app renders itself: high
  * priority (a normal-priority data message is held back in Doze, which is the
  * only moment a DM needs to arrive) and NO `notification` block — not even for
