@@ -256,11 +256,11 @@ export default function ProfilePage() {
           style={{
             borderRadius: 15,
             background: "var(--own-profile-brand-gradient)",
-            color: "#ffffff",
+            color: "var(--own-profile-brand-ink, #ffffff)",
             fontSize: 13.5,
             textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
             boxShadow:
-              "0 5px 18px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent), inset 0 1px 0 rgba(255,255,255,0.24)",
+              "0 5px 18px color-mix(in srgb, var(--brand-blue) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.26)",
           }}
         >
           <BarChart3 size={15} aria-hidden />

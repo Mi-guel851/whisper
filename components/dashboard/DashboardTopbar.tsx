@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState, useSyncExternalStore } from "react";
+import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
 import { MessageCircle, Moon, Search, Sun } from "lucide-react";
 
 import Logo from "@/components/Logo";
@@ -46,6 +46,19 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
     getNavBadgesServerSnapshot
   );
 
+  /* The bar is opaque whether or not the page has moved — but once it has, it
+     says so. `data-scrolled` is what turns the hairline into a lifted edge; the
+     background itself never changes, so the hero can slide underneath without
+     ever reading *through* the header (the report that started this: a scrolled
+     dashboard showed the hero's eyebrow and streak chip through the bar). */
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 4);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = query.trim();
@@ -53,7 +66,7 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
   }
 
   return (
-    <header className="dashboard-topbar">
+    <header className="dashboard-topbar" data-scrolled={scrolled ? "true" : "false"}>
       <Link href="/dashboard" className="dashboard-brand" aria-label="Whisper home">
         {/* The real Whisper asset stays consistent with the desktop sidebar;
             this slot no longer substitutes an inline SVG for the brand. */}

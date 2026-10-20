@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { GLASS, COLORS, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, useStyles, withAlpha } from "@/lib/theme";
 
 /**
  * The profile stats strip.
@@ -95,9 +95,13 @@ const makeStyles = () =>
       justifyContent: "center",
       paddingHorizontal: 2,
     },
+    /* The web's stat strip separates its columns with a brand-blue hairline
+       (`var(--brand-blue)` at 16%), not a neutral one — the strip is the one
+       place the numbers are framed, so it carries the accent. Derived from the
+       ramp, since RN has no `color-mix()`. */
     divider: {
       width: 1,
-      backgroundColor: GLASS.card.border,
+      backgroundColor: withAlpha(COLORS.cyan, 0.16),
       marginVertical: 2,
     },
     value: {

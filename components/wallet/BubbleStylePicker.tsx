@@ -122,18 +122,15 @@ export default function BubbleStylePicker({
               <p className="coins-bubble-name">
                 {style.label}
                 {active ? (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black"
-                    style={{ background: "rgba(37, 211, 102, 0.16)", color: "#25D366" }}
-                  >
+                  <span className="coins-bubble-active inline-flex items-center gap-1 rounded-full">
                     <span className="coins-bubble-badge-icon"><Check size={10} /></span> Active
                   </span>
                 ) : owned ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-black text-white/70">
+                  <span className="coins-bubble-owned inline-flex items-center gap-1 rounded-full">
                     Owned
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                  <span className="coins-bubble-price inline-flex items-center gap-1 rounded-full">
                     <span className="coins-bubble-badge-icon"><Sparkles size={10} /></span> {BUBBLE_STYLE_PRICE} coins
                   </span>
                 )}

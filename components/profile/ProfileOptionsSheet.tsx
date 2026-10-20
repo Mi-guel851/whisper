@@ -388,10 +388,10 @@ export default function ProfileOptionsSheet({
             className="mt-4 w-full font-semibold disabled:opacity-50"
             style={{
               height: 44,
-              color: "var(--theme-accent-contrast)",
+              color: "var(--profile-brand-ink)",
               borderRadius: 12,
               background:
-                "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                "var(--profile-brand-gradient)",
               fontSize: 14,
             }}
           >
@@ -431,8 +431,8 @@ function SheetRow({ icon: Icon, label, detail, danger = false, onClick }: SheetR
         style={{
           background: danger
             ? "color-mix(in srgb, var(--theme-error) 12%, transparent)"
-            : "color-mix(in srgb, var(--theme-accent-purple) 14%, transparent)",
-          color: danger ? "var(--theme-error)" : "var(--theme-accent-purple)",
+            : "color-mix(in srgb, var(--brand-blue) 14%, transparent)",
+          color: danger ? "var(--theme-error)" : "var(--profile-brand-blue-ink)",
         }}
       >
         <Icon size={17} />

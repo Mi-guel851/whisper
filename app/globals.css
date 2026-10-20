@@ -71,6 +71,26 @@
   /* The brand gradient — the welcome Start-button combo, cyan → blue → purple.
      Constant across themes; only the white ink varies. */
   --brand-gradient: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
+
+  /* THE PROFILE SURFACES. /profile and /u/[username] are the one place the
+     FULL ramp is the primary accent — avatar ring, verified badge, primary
+     CTA, active tab and the cover all take cyan → blue → purple — so the two
+     values those surfaces cannot derive for themselves are resolved once here
+     instead of being hand-mixed in three components: the ramp itself, the ink
+     that sits on it, and the label ink.
+
+     The label ink is a `color-mix` of the ramp's blue and `--theme-text`, not
+     the stop itself: #3b82f6 as 13px type is a fill on a ramp, never a label
+     (cyan on white is worse). Folding the theme's text in keeps it at AA in
+     both palettes while the hue stays the brand's.
+
+     Washes, hairlines and glows are NOT tokenised here — they are one-off
+     `color-mix`es of a `--brand-*` stop at their call site, because each has
+     its own weight (8% wash, 32% line, 42% glow) and a token per weight would
+     be a second palette to keep in sync. */
+  --profile-brand-gradient: var(--brand-gradient);
+  --profile-brand-ink: #ffffff;
+  --profile-brand-blue-ink: color-mix(in srgb, var(--brand-blue) 80%, var(--theme-text));
 }
 
 
@@ -1148,324 +1168,216 @@ main[data-surface="dark"]::before {
     box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
-/* --- Premium bottom navigation dock --------------------------------------- */
-/* On phones the primary nav is a separate, softly elevated dock rather than a
-   full-bleed slab. Its safe-area spacing lives in the mobile wrapper below, so
-   the glass panel itself stays compact and its touch row remains predictable. */
+/* --- The dock, ported from the phone app --------------------------------- */
+/* `whisper-native/app/(tabs)/_layout.tsx`'s GlassTabBar, in CSS: one opaque,
+   full-bleed surface with a hairline top edge, five equal segments, a 22px
+   glyph over a 9px/700 label, a ramp-filled focused glyph and a 16 × 2.5 ramp
+   indicator beneath it. The bar samples nothing behind it — the old floating
+   translucent dock let the page slide visibly past its rounded ends on a
+   phone, which is the "transparent under the app" report.
+
+   Dock-local tokens only: nothing here recolours another surface. */
 .app-tabbar {
   position: relative;
   width: 100%;
-  /* Dock-local tokens: never recolor other application surfaces. */
-  --nav-accent: #ae80ff;
-  --nav-active-fill: 18%;
-  --nav-neutral: #a4adbd;
-  --nav-face-top: #bbc3d0;
-  --nav-face-low: #8a95a8;
-  --nav-depth: #647086;
-  --nav-ink: #30394b;
-  --nav-surface: #131727;
-  --nav-border: rgba(196, 204, 224, 0.14);
-  --nav-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 65%), var(--nav-surface);
+  /* The focused label's ink — `COLORS.purple` in the native palette. */
+  --nav-accent: #8b5cf6;
+  /* The resting glyph ink, and the resting label ink one step brighter —
+     `idleColor` and `COLORS.muted` in the native dock. */
+  --nav-neutral: rgba(255, 255, 255, 0.5);
+  --nav-muted: rgba(255, 255, 255, 0.6);
+  /* The dock's material: opaque in both themes, per `GLASS.tabBar`. */
+  --nav-surface: #111114;
+  --nav-border: rgba(255, 255, 255, 0.08);
+  background: var(--nav-surface);
   border-top: 1px solid var(--nav-border);
-  box-shadow: var(--nav-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.045);
-  /* The solid base blocks content bleed; no backdrop sampling is needed. */
+  /* No sampling, no blur: the surface is solid, so a filter would only cost. */
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  box-shadow: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   transition:
     background-color var(--dur-base) var(--ease-soft),
-    border-color var(--dur-base) var(--ease-soft),
-    box-shadow var(--dur-base) var(--ease-out-quint);
-  padding: 0.25rem 0 calc(14px + env(safe-area-inset-bottom, 0px));
+    border-color var(--dur-base) var(--ease-soft);
 }
 
 :root[data-theme="light"] .app-tabbar {
-  --nav-accent: #7c3aed;
-  --nav-active-fill: 12%;
-  --nav-neutral: #667085;
-  --nav-face-top: #929cad;
-  --nav-face-low: #677389;
-  --nav-depth: #515e73;
-  --nav-ink: #354155;
+  --nav-accent: #2563eb;
+  --nav-neutral: rgba(22, 23, 44, 0.45);
+  --nav-muted: rgba(22, 23, 44, 0.55);
   --nav-surface: #ffffff;
-  --nav-border: rgba(94, 105, 127, 0.14);
-  --nav-shadow: 0 4px 18px rgba(34, 40, 62, 0.07);
+  --nav-border: rgba(22, 23, 44, 0.08);
 }
 
-.app-tabbar-row {
-  padding-inline: 0.35rem;
-  gap: 0.1rem;
-}
-
-/* Each destination keeps a reliable, full-width tap target. */
-.app-tabbar-item {
-  min-height: 56px;
-  margin-inline: 0;
-  padding: 0.25rem 0.12rem 0.18rem;
-  gap: 0.12rem;
-  border: 1px solid transparent;
-  border-radius: 1rem;
-  color: var(--nav-neutral);
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  transition:
-    color var(--dur-fast) var(--ease-out-quint),
-    background-color var(--dur-fast) var(--ease-out-quint),
-    border-color var(--dur-fast) var(--ease-out-quint),
-    box-shadow var(--dur-fast) var(--ease-out-quint);
-}
-
-.app-tabbar-item.is-active {
-  color: var(--nav-accent);
-  background: color-mix(in srgb, var(--nav-accent) var(--nav-active-fill), var(--nav-surface));
-  border-color: color-mix(in srgb, var(--nav-accent) 26%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--nav-accent) 22%, transparent),
-    0 0 10px -3px color-mix(in srgb, var(--nav-accent) 24%, transparent);
-}
-
-.app-tabbar-pill {
-  width: 18px;
-  height: 2px;
-  flex: none;
-  border-radius: var(--radius-full);
-  background: var(--nav-accent);
-  box-shadow: 0 0 5px color-mix(in srgb, var(--nav-accent) 32%, transparent);
-  opacity: 0;
-  transform: scaleX(0.72);
-  transition:
-    opacity var(--dur-fast) var(--ease-out-quint),
-    transform var(--dur-fast) var(--ease-out-quint);
-}
-
-.app-tabbar-item.is-active .app-tabbar-pill {
-  opacity: 1;
-  transform: scaleX(1);
-}
-
-/* Always lit on Whispers: a dot, not a count. */
-.app-tabbar-dot {
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--theme-nav-solid);
-  border-radius: 50%;
-  background: var(--theme-error);
-  box-shadow:
-    0 0 0 1px var(--theme-nav-solid),
-    0 1px 5px color-mix(in srgb, var(--theme-error) 58%, transparent);
-  pointer-events: none;
-}
-
-/* Counted badges retain the existing unread values and store; only the chip's
-   material treatment is tuned to the new glass dock. */
-.app-tabbar-count {
-  position: absolute;
-  top: -0.24rem;
-  right: -0.38rem;
-  display: grid;
-  min-width: 1rem;
-  height: 1rem;
-  place-items: center;
-  border: 1.5px solid var(--theme-nav-solid);
-  border-radius: 999px;
-  padding: 0 0.16rem;
-  color: #fff;
-  background: linear-gradient(145deg, color-mix(in srgb, white 16%, var(--theme-accent-pink)), var(--theme-accent-pink) 58%, color-mix(in srgb, var(--theme-accent-pink) 72%, #7b1c67));
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--theme-accent-pink) 42%, transparent);
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  pointer-events: none;
-}
-
-/* The content rail is generous on wide displays without changing the dock's
-   existing full-width desktop footprint. */
 .app-tabbar-row {
   max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+/* One equal segment per destination: a 64px row of bar, glyph over label.
+   Nothing sits behind the focused segment — the native dock has no pill. */
+.app-tabbar-item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 0;
+  padding: 0 0.15rem;
+  color: var(--nav-neutral);
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: opacity var(--dur-fast) var(--ease-out-quint);
+}
+
+/* Press is the native 0.85 opacity on the whole segment — no jump, no scale. */
+.app-tabbar-item:active {
+  opacity: 0.85;
 }
 
 .app-tabbar-icon {
-  /* Every idle glyph shares this slate material, regardless of destination. */
-  --nav-icon-top: var(--nav-face-top);
-  --nav-icon-mid: var(--nav-neutral);
-  --nav-icon-low: var(--nav-face-low);
-  --nav-icon-depth-top: var(--nav-face-low);
-  --nav-icon-depth: var(--nav-depth);
-  --nav-icon-detail-top: var(--nav-face-top);
-  --nav-icon-detail: var(--nav-depth);
-  --nav-icon-ink: var(--nav-ink);
-  --nav-icon-rim: rgba(255, 255, 255, 0.36);
-  --nav-icon-rim-low: rgba(255, 255, 255, 0.12);
-  --nav-icon-shine: rgba(255, 255, 255, 0.48);
-  --nav-icon-shine-low: rgba(255, 255, 255, 0.08);
   position: relative;
-  isolation: isolate;
+  display: grid;
+  width: 22px;
+  height: 22px;
   flex: none;
+  place-items: center;
   color: var(--nav-neutral);
-  transform-origin: center 58%;
-  transition: transform var(--dur-fast) var(--ease-out-quint);
+}
+
+.app-tabbar-icon > svg,
+.native-tab-glyph {
+  display: block;
+  width: 22px;
+  height: 22px;
+  overflow: visible;
 }
 
 .app-tabbar-item.is-active .app-tabbar-icon {
-  /* Selection alone supplies the same violet material to any of the five icons. */
-  --nav-icon-top: color-mix(in srgb, var(--nav-accent) 72%, white);
-  --nav-icon-mid: var(--nav-accent);
-  --nav-icon-low: color-mix(in srgb, var(--nav-accent) 86%, #39245e);
-  --nav-icon-depth-top: var(--nav-icon-low);
-  --nav-icon-depth: color-mix(in srgb, var(--nav-accent) 65%, #39245e);
-  --nav-icon-detail-top: var(--nav-icon-top);
-  --nav-icon-detail: var(--nav-icon-depth);
-  --nav-icon-ink: #36234f;
   color: var(--nav-accent);
 }
 
-.app-tabbar-icon > svg {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 28px;
-  height: 28px;
-  overflow: visible;
-  filter: drop-shadow(0 1px 1px rgba(12, 18, 40, 0.12));
-}
-
-.app-tabbar-icon > span { z-index: 2; }
-
 .app-tabbar-label {
   max-width: 100%;
-  color: var(--nav-neutral);
-  font-size: 0.6875rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
-  transition: color var(--dur-fast) var(--ease-out-quint), font-weight var(--dur-fast) linear;
+  color: var(--nav-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.25;
+  transition: color var(--dur-fast) var(--ease-out-quint);
 }
 
 .app-tabbar-item.is-active .app-tabbar-label {
   color: var(--nav-accent);
-  font-weight: 650;
 }
 
-/* Press response stays local to the icon; the dock and page never jump. */
-.app-tabbar-item:active {
-  background: var(--fill-2);
-}
-.app-tabbar-item:active .app-tabbar-icon {
-  transform: scale(0.94);
-}
-
-.app-tabbar-item:focus-visible {
-  outline: 2px solid var(--nav-accent);
-  outline-offset: -3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .app-tabbar-item:hover {
-    background: var(--fill-1);
-  }
-  .app-tabbar-item.is-active:hover {
-    background: color-mix(in srgb, var(--nav-accent) calc(var(--nav-active-fill) + 3%), var(--nav-surface));
-  }
+/* The native indicator: 16 × 2.5 of the brand ramp, pinned near the bar's
+   bottom edge (the native `bottom: -8` on the tab's inner stack) rather than
+   stacked under the label — so the label stays optically centred in the bar. */
+.app-tabbar-pill {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 1.5px;
+  background: var(--brand-gradient);
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 200ms var(--ease-soft);
 }
 
-@media (max-width: 63.999rem) {
-  .app-tabbar-wrap {
-    display: flex;
-    justify-content: center;
-    padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
-    padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
-  }
-
-  .app-tabbar {
-    width: min(100%, 42rem);
-    flex: none;
-    margin-inline: auto;
-    border: 1px solid var(--nav-border);
-    border-radius: 1.4rem;
-    padding: 0.25rem 0.18rem 0.25rem;
-    box-shadow: var(--nav-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  }
-
-  .app-tabbar-row {
-    padding-inline: 0.12rem;
-    gap: 0.06rem;
-  }
-
-  .app-tabbar-item {
-    min-height: 56px;
-    padding: 0.2rem 0.05rem 0.12rem;
-    gap: 0.1rem;
-    border-radius: 0.95rem;
-  }
+.app-tabbar-item.is-active .app-tabbar-pill {
+  opacity: 1;
 }
 
+/* Always lit on Whispers: a 6px dot, not a count. */
+.app-tabbar-dot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--nav-surface);
+  border-radius: 50%;
+  background: #ef4444;
+  pointer-events: none;
+}
+
+/* A friend online, on Discover: the same dot, green. */
+.app-tabbar-presence {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--nav-surface);
+  border-radius: 50%;
+  background: #22c55e;
+  pointer-events: none;
+}
+
+/* The native count chip: 16px tall, solid pink, white 8px/900 digits. */
+.app-tabbar-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  place-items: center;
+  border: 1.5px solid var(--nav-surface);
+  border-radius: 8px;
+  padding: 0 3px;
+  color: #ffffff;
+  background: #ec4899;
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+}
+
+:root[data-theme="light"] .app-tabbar-count {
+  background: #d33d92;
+}
+
+/* Wide displays keep the dock full-bleed with the rail centred inside it. */
 @media (min-width: 64rem) {
-  .app-tabbar {
-    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  }
-
   .app-tabbar-item {
-    min-height: 56px;
-    padding-inline: 0.5rem;
+    min-height: 64px;
+  }
+  .app-tabbar-row {
+    max-width: 80rem;
   }
 }
 
-/* Tighten only the type and side gutters on the narrowest phones; icons and
-   vertical tap targets keep their full size. */
+/* Narrow phones: the safe area is the only extra padding — the bar never
+   floats, so nothing can slide past its edge. */
 @media (max-width: 23rem) {
-  .app-tabbar-wrap {
-    padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
-    padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
-  }
-
-  .app-tabbar {
-    padding-inline: 0.1rem;
-    border-radius: 1.25rem;
-  }
-
-  .app-tabbar-row {
-    padding-inline: 0.06rem;
-    gap: 0;
-  }
-
   .app-tabbar-item {
     padding-inline: 0;
   }
-
   .app-tabbar-label {
-    font-size: 0.625rem;
-    letter-spacing: -0.025em;
-  }
-}
-
-@media (max-width: 19rem) {
-  .app-tabbar-wrap {
-    padding-right: max(0.15rem, env(safe-area-inset-right, 0px));
-    padding-left: max(0.15rem, env(safe-area-inset-left, 0px));
-  }
-
-  .app-tabbar {
-    padding-inline: 0;
-  }
-
-  .app-tabbar-row {
-    padding-inline: 0;
+    font-size: 8.5px;
+    letter-spacing: -0.01em;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .app-tabbar-item,
-  .app-tabbar-pill,
-  .app-tabbar-icon,
-  .app-tabbar-icon > svg,
-  .app-tabbar-label {
+  .app-tabbar-label,
+  .app-tabbar-pill {
     transition: none !important;
   }
-
+  .app-tabbar-item:active {
+    opacity: 1;
+  }
   .app-tabbar-item:active .app-tabbar-icon {
     transform: none;
   }
@@ -8639,7 +8551,23 @@ html.is-native-app [data-download-app] {
   gap: 0.75rem;
   padding: 0 0.9rem;
   border-bottom: 1px solid var(--theme-border);
+  /* OPAQUE, always. Two declarations on purpose: the shorthand paints the bar
+     and `background-color` re-states it, so a later `background` shorthand
+     somewhere in the cascade cannot leave this bar see-through. This is the one
+     surface in the app that is *always* under scrolling content — nothing may
+     read through it, at rest or in motion. */
   background: var(--theme-bg);
+  background-color: var(--theme-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  isolation: isolate;
+  transition: box-shadow var(--dur-base) var(--ease-out-quint);
+}
+
+/* Scrolled: the bar keeps its exact colour and gains a lifted edge, so it
+   reads as chrome sitting above the page rather than a seam in it. */
+.dashboard-topbar[data-scrolled="true"] {
+  box-shadow: 0 12px 22px -20px color-mix(in srgb, var(--theme-text) 70%, transparent);
 }
 .dashboard-brand {
   display: inline-flex;
@@ -13228,44 +13156,80 @@ main.inbox-page.theme-bg-gradient {
    Owner profile refresh — local to /profile; navigation and other profile
    surfaces keep their existing presentation and behavior.
    ====================================================================== */
-.own-profile-page {
-  --own-profile-brand-gradient: linear-gradient(118deg, #7046e5 0%, #7850e9 52%, #8d5cf1 100%);
-  --own-profile-cover-bg:
-    radial-gradient(ellipse at 50% 112%, rgba(126, 82, 235, 0.34), transparent 49%),
-    radial-gradient(ellipse at 88% 4%, rgba(73, 105, 211, 0.16), transparent 34%),
-    linear-gradient(118deg, #080a18 0%, #100e2c 55%, #0a0d1c 100%);
-  --own-profile-cover-glow: rgba(139, 92, 246, 0.28);
-  --own-profile-cover-glow-secondary: rgba(93, 116, 228, 0.18);
-  --own-profile-cover-control-bg: rgba(11, 12, 29, 0.38);
-  --own-profile-cover-control-border: rgba(255, 255, 255, 0.2);
-  --own-profile-cover-control-ink: rgba(255, 255, 255, 0.94);
+/* Cover + gradient tokens for BOTH profile surfaces. `/profile` and
+   `/u/[username]` share one cover treatment — the brand ramp at night
+   lightness — so a shared profile link opens the same-coloured banner the
+   owner sees, and the shared components below never need a per-page variant. */
+.own-profile-page,
+.profile-page {
+  /* The page's one gradient, and it is the brand's: cyan → blue → purple.
+     Every filled surface below (avatar ring, verified badge, primary CTA,
+     active tab) points at this variable, so there is no second ramp to drift. */
+  --own-profile-brand-gradient: var(--profile-brand-gradient);
+  --own-profile-brand-ink: var(--profile-brand-ink);
+  /* The cover is brand ink at night-lightness: the same three stops as
+     `--brand-gradient`, mixed into the deep base so white chrome still reads
+     on top of it. Blue leads the left edge, purple the middle, cyan the
+     right — the direction of the ramp, not three unrelated washes. */
+  --profile-cover-bg:
+    radial-gradient(ellipse at 50% 112%, color-mix(in srgb, var(--brand-purple) 36%, transparent), transparent 49%),
+    radial-gradient(ellipse at 88% 4%, color-mix(in srgb, var(--brand-cyan) 26%, transparent), transparent 36%),
+    radial-gradient(ellipse at 10% 6%, color-mix(in srgb, var(--brand-blue) 24%, transparent), transparent 42%),
+    linear-gradient(118deg,
+      color-mix(in srgb, var(--brand-blue) 12%, #080a18) 0%,
+      color-mix(in srgb, var(--brand-purple) 18%, #100e2c) 55%,
+      color-mix(in srgb, var(--brand-cyan) 9%, #0a0d1c) 100%);
+  --profile-cover-glow: color-mix(in srgb, var(--brand-blue) 42%, transparent);
+  --profile-cover-glow-secondary: color-mix(in srgb, var(--brand-cyan) 34%, transparent);
+  --profile-cover-control-bg: rgba(11, 12, 29, 0.38);
+  --profile-cover-control-border: rgba(255, 255, 255, 0.2);
+  --profile-cover-control-ink: rgba(255, 255, 255, 0.94);
+  /* Legacy aliases — the own-profile block below still reads these names. */
+  --own-profile-cover-bg: var(--profile-cover-bg);
+  --own-profile-cover-glow: var(--profile-cover-glow);
+  --own-profile-cover-glow-secondary: var(--profile-cover-glow-secondary);
+  --own-profile-cover-control-bg: var(--profile-cover-control-bg);
+  --own-profile-cover-control-border: var(--profile-cover-control-border);
+  --own-profile-cover-control-ink: var(--profile-cover-control-ink);
+}
+
+:root[data-theme="light"] .own-profile-page,
+:root[data-theme="light"] .profile-page {
+  /* The light cover is the dashboard hero card's material: white through
+     lavender, the brand glow gathered in the corners, and the same indigo
+     hairline the app's cards wear. */
+  --profile-cover-bg:
+    radial-gradient(ellipse at 50% 112%, color-mix(in srgb, var(--brand-purple) 20%, transparent), transparent 52%),
+    radial-gradient(ellipse at 88% 4%, color-mix(in srgb, var(--brand-cyan) 20%, transparent), transparent 38%),
+    radial-gradient(ellipse at 10% 6%, color-mix(in srgb, var(--brand-blue) 18%, transparent), transparent 46%),
+    linear-gradient(118deg,
+      color-mix(in srgb, var(--brand-cyan) 7%, #ffffff) 0%,
+      color-mix(in srgb, var(--brand-blue) 10%, #f7f5ff) 54%,
+      color-mix(in srgb, var(--brand-purple) 9%, #f2f1ff) 100%);
+  --profile-cover-glow: color-mix(in srgb, var(--brand-blue) 28%, transparent);
+  --profile-cover-glow-secondary: color-mix(in srgb, var(--brand-cyan) 26%, transparent);
+  --profile-cover-control-bg: rgba(255, 255, 255, 0.76);
+  --profile-cover-control-border: rgba(76, 53, 151, 0.16);
+  --profile-cover-control-ink: #39266f;
+}
+
+/* Both profile pages sit on the application's own canvas — `body::before`,
+   the same layer every other screen reads through. They used to paint a
+   bespoke wash of their own over `--theme-bg`, which made the profile a paler,
+   cooler page than the dashboard beside it. The identity belongs to the
+   cover, the ring and the buttons; the ground belongs to the app. */
+.own-profile-page,
+.profile-page {
   position: relative;
   min-height: 100dvh;
   overflow-x: clip;
-  background:
-    radial-gradient(70rem 34rem at 50% -12rem, color-mix(in srgb, var(--theme-accent-purple) 15%, transparent), transparent 68%),
-    radial-gradient(44rem 30rem at 100% 42%, rgba(61, 76, 178, 0.055), transparent 72%),
-    var(--theme-bg);
+  background: transparent;
 }
 
-:root[data-theme="light"] .own-profile-page {
-  --own-profile-cover-bg:
-    radial-gradient(ellipse at 50% 112%, rgba(137, 105, 236, 0.18), transparent 50%),
-    radial-gradient(ellipse at 88% 4%, rgba(85, 123, 224, 0.12), transparent 35%),
-    linear-gradient(118deg, #f8f8ff 0%, #eeebff 54%, #f5f7ff 100%);
-  --own-profile-cover-glow: rgba(133, 98, 226, 0.17);
-  --own-profile-cover-glow-secondary: rgba(76, 126, 218, 0.12);
-  --own-profile-cover-control-bg: rgba(255, 255, 255, 0.76);
-  --own-profile-cover-control-border: rgba(76, 53, 151, 0.16);
-  --own-profile-cover-control-ink: #39266f;
-  background:
-    radial-gradient(68rem 34rem at 50% -12rem, rgba(133, 105, 226, 0.12), transparent 70%),
-    radial-gradient(40rem 28rem at 100% 40%, rgba(96, 131, 219, 0.065), transparent 72%),
-    var(--theme-bg);
-}
-
+/* The cover's rim, its avatar halo and every focus ring on these pages use the
+   same three stops in the same order. */
 .own-profile-page .own-profile-cover {
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--theme-accent-purple) 13%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--brand-blue) 26%, transparent);
 }
 
 .own-profile-page .own-profile-cover-edit,
@@ -13280,9 +13244,12 @@ main.inbox-page.theme-bg-gradient {
 
 .own-profile-page .own-profile-avatar {
   --profile-avatar-accent: var(--own-profile-brand-gradient);
-  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--theme-accent-purple) 22%, transparent));
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--brand-blue) 26%, transparent));
 }
 
+/* The halo behind the avatar runs the ramp itself — cyan at the top-left,
+   blue through the middle, purple at the bottom-right — so the ring, the halo
+   and the cover's rim are one light source rather than three violets. */
 .own-profile-page .own-profile-avatar::before {
   position: absolute;
   z-index: -1;
@@ -13290,20 +13257,20 @@ main.inbox-page.theme-bg-gradient {
   border-radius: 50%;
   background: conic-gradient(
     from 210deg,
-    color-mix(in srgb, var(--theme-accent-purple) 74%, transparent),
-    color-mix(in srgb, #9c8bff 28%, transparent),
-    color-mix(in srgb, var(--theme-accent-purple) 72%, transparent)
+    color-mix(in srgb, var(--brand-cyan) 70%, transparent),
+    color-mix(in srgb, var(--brand-blue) 64%, transparent),
+    color-mix(in srgb, var(--brand-purple) 72%, transparent)
   );
   content: "";
   filter: blur(8px);
-  opacity: 0.62;
+  opacity: 0.7;
   pointer-events: none;
 }
 
 .own-profile-page .own-profile-avatar .profile-avatar-ring {
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--theme-accent-purple) 46%, var(--theme-glass-border)),
-    0 0 20px color-mix(in srgb, var(--theme-accent-purple) 22%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--brand-blue) 52%, var(--theme-glass-border)),
+    0 0 20px color-mix(in srgb, var(--brand-cyan) 22%, transparent);
 }
 
 .own-profile-page .own-profile-identity {
@@ -13411,10 +13378,11 @@ main.inbox-page.theme-bg-gradient {
   margin-top: 18px;
   overflow: hidden;
   padding: 13px 12px 13px 14px;
-  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 22%, var(--theme-glass-border));
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 28%, var(--theme-glass-border));
   border-radius: 20px;
   background:
-    radial-gradient(ellipse at 87% 53%, color-mix(in srgb, var(--theme-accent-purple) 14%, transparent), transparent 43%),
+    radial-gradient(ellipse at 87% 53%, color-mix(in srgb, var(--brand-cyan) 12%, transparent), transparent 43%),
+    radial-gradient(ellipse at 4% 0%, color-mix(in srgb, var(--brand-purple) 10%, transparent), transparent 46%),
     var(--theme-glass-strong);
   box-shadow:
     var(--elev-2),
@@ -13428,9 +13396,9 @@ main.inbox-page.theme-bg-gradient {
   right: -32px;
   width: 148px;
   height: 148px;
-  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-cyan) 16%, transparent);
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--theme-accent-purple) 11%, transparent), transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-purple) 12%, transparent), transparent 68%);
   content: "";
   pointer-events: none;
 }
@@ -13449,10 +13417,12 @@ main.inbox-page.theme-bg-gradient {
   width: 42px;
   height: 42px;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 22%, var(--theme-glass-border));
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 30%, var(--theme-glass-border));
   border-radius: 50%;
-  background: color-mix(in srgb, var(--theme-accent-purple) 14%, var(--theme-glass-film));
-  color: var(--theme-accent-purple);
+  /* The coin mark sits on the brand ramp itself, like the header pill and the
+     wallet's package buttons: one currency, one fill. */
+  background: var(--profile-brand-gradient);
+  color: var(--profile-brand-ink);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 45%, transparent);
 }
 
@@ -13489,25 +13459,22 @@ main.inbox-page.theme-bg-gradient {
   justify-content: center;
   gap: 6px;
   margin-top: 9px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent);
+  padding: 0 13px;
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 40%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-glass-film));
-  color: var(--theme-accent-purple);
+  background: var(--profile-brand-gradient);
+  color: var(--profile-brand-ink);
   font-size: 0.73rem;
   font-weight: 700;
   line-height: 1;
   text-decoration: none;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-blue) 26%, transparent);
   transition:
-    background var(--dur-fast) var(--ease-out-quint),
-    border-color var(--dur-fast) var(--ease-out-quint),
+    filter var(--dur-fast) var(--ease-out-quint),
     transform var(--dur-fast) var(--ease-out-quint);
 }
 
-.own-profile-coins-cta:hover {
-  border-color: color-mix(in srgb, var(--theme-accent-purple) 48%, transparent);
-  background: color-mix(in srgb, var(--theme-accent-purple) 23%, var(--theme-glass-film));
-}
+.own-profile-coins-cta:hover { filter: brightness(1.07); }
 
 .own-profile-coins-cta:active { transform: scale(0.97); }
 
@@ -13519,7 +13486,7 @@ main.inbox-page.theme-bg-gradient {
   min-width: 78px;
   height: 82px;
   overflow: visible;
-  filter: drop-shadow(0 7px 10px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent));
+  filter: drop-shadow(0 7px 10px color-mix(in srgb, var(--brand-blue) 22%, transparent));
 }
 
 .own-profile-page .own-profile-stats a:focus-visible,
@@ -13530,7 +13497,7 @@ main.inbox-page.theme-bg-gradient {
 .own-profile-page .own-profile-cover-edit:focus-visible,
 .own-profile-page .own-profile-link-row button:focus-visible,
 .own-profile-page .own-profile-tabs button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--theme-accent-purple) 74%, white);
+  outline: 2px solid color-mix(in srgb, var(--brand-cyan) 78%, white);
   outline-offset: 2px;
 }
 
@@ -13538,7 +13505,7 @@ main.inbox-page.theme-bg-gradient {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--theme-accent-purple) 24%, transparent);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--brand-blue) 28%, transparent);
 }
 
 .own-profile-page .own-profile-verified .profile-verified-title {
@@ -13578,7 +13545,7 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .own-profile-page .own-profile-icon-action:hover {
-  border-color: color-mix(in srgb, var(--theme-accent-purple) 34%, var(--theme-glass-border)) !important;
+  border-color: color-mix(in srgb, var(--brand-cyan) 40%, var(--theme-glass-border)) !important;
 }
 
 .own-profile-page .own-profile-link-row {
@@ -13600,7 +13567,7 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .own-profile-page .own-profile-tabs button:not([aria-selected="true"]):hover {
-  background: color-mix(in srgb, var(--theme-accent-purple) 7%, transparent) !important;
+  background: color-mix(in srgb, var(--brand-cyan) 8%, transparent) !important;
 }
 
 .own-profile-page .own-profile-empty-state {
@@ -13614,7 +13581,7 @@ main.inbox-page.theme-bg-gradient {
   width: 138px;
   height: 96px;
   margin: -4px 0 4px;
-  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent));
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--brand-blue) 22%, transparent));
 }
 
 @media (max-width: 359px) {

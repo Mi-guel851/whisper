@@ -11,13 +11,12 @@ import { SPRINGS, useStyles } from "@/lib/theme";
 import { VERIFICATION_COST, VERIFICATION_DAYS, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import {
   WALLET_ACTION_GRADIENT,
-  WALLET_CARD,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
   WALLET_ON_GRADIENT,
   accentLine,
   accentWash,
-  amountInk,
+  sectionAccent,
   walletInk,
   walletMuted,
 } from "@/lib/walletTheme";
@@ -73,9 +72,9 @@ export function CoinPremiumCard({
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <GlassCard level="medium" radius={18} padded={false} style={styles.card}>
+      <GlassCard level="strong" radius={16} padded={false} intensity={70} style={styles.card}>
         <View style={styles.top}>
-          <View style={[styles.badge, { backgroundColor: live ? amountInk(true) : WALLET_ACTION_GRADIENT[0] }]}>
+          <View style={[styles.badge, { backgroundColor: WALLET_ACTION_GRADIENT[0] }]}>
             <LinearGradient
               colors={WALLET_ACTION_GRADIENT}
               start={WALLET_DIAGONAL_START}
@@ -140,7 +139,7 @@ function Benefit({ text }: { text: string }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.benefit}>
-      <View style={styles.inlineIcon}><Ionicons name="checkmark" size={14} color={amountInk(true)} /></View>
+      <View style={styles.inlineIcon}><Ionicons name="checkmark" size={14} color={sectionAccent()} /></View>
       <Text style={styles.benefitText}>{text}</Text>
     </View>
   );
@@ -151,26 +150,29 @@ const makeStyles = () =>
     /* The gradient border, RN-style: a 1.5px gradient plate under a card inset
        by the same amount — the same trick `mask-composite: exclude` is doing on
        web, without needing a mask. */
-    shell: { marginTop: 24, borderRadius: 18, overflow: "hidden", padding: 1, backgroundColor: accentLine() },
-    card: { padding: 12, borderRadius: 18, backgroundColor: WALLET_CARD },
+    shell: { marginTop: 24, borderRadius: 16, overflow: "hidden", padding: 1, backgroundColor: accentLine() },
+    /* No solid fill: the frost needs something behind it. The shell's gradient
+       plate shows through `GlassSurface` at intensity 70, so the card is tinted
+       glass inside a gradient rim rather than an opaque tile with a border. */
+    card: { padding: 16, borderRadius: 16 },
     top: { flexDirection: "row", gap: 12 },
-    badge: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 },
+    badge: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 },
     copy: { flex: 1, minWidth: 0, gap: 3 },
-    title: { color: walletInk(), fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
-    sub: { color: walletMuted(), fontSize: 13, lineHeight: 19 },
-    expiry: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
+    title: { color: walletInk(), fontSize: 15, lineHeight: 20, fontWeight: "700", letterSpacing: -0.2 },
+    sub: { color: walletMuted(), fontSize: 11.5, lineHeight: 17 },
+    expiry: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
     expiryText: { color: walletInk(), fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
     benefits: { gap: 8, marginTop: 12 },
     benefit: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
     inlineIcon: { width: 18, height: 18, flexShrink: 0, alignItems: "center", justifyContent: "center" },
     benefitText: { flex: 1, color: walletInk(), fontSize: 12, lineHeight: 17 },
-    ctaWrap: { marginTop: 12 },
+    ctaWrap: { marginTop: 16 },
     cta: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 6,
-      minHeight: 36,
+      minHeight: 40,
       borderRadius: 999,
       overflow: "hidden",
       paddingHorizontal: 22,

@@ -448,11 +448,11 @@ export default function PublicProfile() {
             style={{
               borderRadius: 14,
               background:
-                "linear-gradient(100deg, var(--theme-accent-purple) 0%, var(--theme-accent-to) 45%, var(--theme-accent-from) 100%)",
+                "var(--profile-brand-gradient)",
               color: "#ffffff",
               textShadow: "0 1px 10px rgba(5, 5, 20, 0.28)",
               boxShadow:
-                "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
+                "0 4px 20px color-mix(in srgb, var(--brand-blue) 34%, transparent), inset 0 1px 0 rgba(255,255,255,0.24)",
             }}
           >
             {friendBusy ? (
@@ -528,11 +528,11 @@ export default function PublicProfile() {
             className={base}
             style={{
               ...glassStyle,
-              color: "var(--theme-accent-purple)",
+              color: "var(--profile-brand-blue-ink)",
               background:
-                "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-elevated))",
+                "color-mix(in srgb, var(--brand-cyan) 12%, var(--theme-elevated))",
               borderColor:
-                "color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                "color-mix(in srgb, var(--brand-blue) 32%, transparent)",
             }}
           >
             <UserCheck size={16} aria-hidden />
@@ -547,7 +547,9 @@ export default function PublicProfile() {
 
   return (
     <main
-      className={`relative min-h-dvh overflow-x-clip ${myId ? "pb-28" : "pb-10"}`}
+      /* `.profile-page` carries the shared cover/ambient brand tokens, so this
+         page and /profile are the same surface in two modes. */
+      className={`profile-page relative min-h-dvh overflow-x-clip ${myId ? "pb-28" : "pb-10"}`}
       style={{ color: "var(--theme-text)" }}
     >
       {/* Behind everything, as before: the drifting emoji and the word wall. */}
@@ -643,9 +645,9 @@ export default function PublicProfile() {
                   fontSize: 13.5,
                   fontWeight: 700,
                   background:
-                    "linear-gradient(100deg, var(--theme-accent-purple) 0%, var(--theme-accent-to) 45%, var(--theme-accent-from) 100%)",
+                    "var(--profile-brand-gradient)",
                   boxShadow:
-                    "0 4px 20px color-mix(in srgb, var(--theme-accent-purple) 32%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
+                    "0 4px 20px color-mix(in srgb, var(--brand-blue) 34%, transparent), inset 0 1px 0 rgba(255,255,255,0.24)",
                 }}
               >
                 <Send size={14} aria-hidden /> Send anonymous whisper

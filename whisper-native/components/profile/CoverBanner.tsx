@@ -3,31 +3,49 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, useStyles } from "@/lib/theme";
+import { BRAND_GRADIENT, COLORS, useStyles, withAlpha } from "@/lib/theme";
 
 export { VerifiedBadge } from "../VerifiedBadge";
 
 /**
  * The profile's cover banner.
  *
- * A 120px branded strip pinned to the very top of the profile, under the
- * status bar. The base is a fixed three-stop night gradient; the life comes
- * from two radial glow blobs that breathe on a slow 6s scale loop
- * (1.0 → 1.12 → 1.0), phase-offset so they never pulse in lockstep —
- * two blobs in unison read as a bug, two blobs breathing apart read as light.
+ * A 140px branded strip pinned to the very top of the profile, under the
+ * status bar. The plate is the app's night canvas with the shared cyan → blue →
+ * purple ramp brushed across it, so the cover belongs to the same colour story
+ * as the avatar ring, the wallet pill and the primary CTAs beneath it.
  *
  * The top-right matte "Edit profile" pill opens the profile editor. The banner
  * body itself is tappable: cover photos are on the roadmap, and a placeholder
  * that says so beats a surface that looks broken because it does nothing.
  *
- * `EdgeGlow` is exported for the auth screens' header treatment: a two-pixel
- * cyan→purple seam with a soft bloom under it, the signature this is the same
- * product the sign-in screen promised.
+ * `EdgeGlow` keeps its export and its prop for the auth screens' header
+ * treatment; the bloom it used to paint is retired with the rest of the glow
+ * surface, so it renders nothing and the slot stays in the tree.
  */
 
-const BANNER_STOPS = ["#0f0a2e", "#1a0a3e", "#0a1428"] as [string, string, string];
+/**
+ * The cover plate is the brand ramp, not a second violet surface.
+ *
+ * The strip used to carry its own three-stop violet night (#0f0a2e → #1a0a3e →
+ * #0a1428), which is why the profile read as a different product from the rest
+ * of the app. It is Whisper's night canvas now (the same `#0a0814` the banner
+ * has always been, so the always-white back arrow still has its contrast) with
+ * the shared cyan → blue → purple ramp brushed across it at cover-level alpha:
+ * cyan at the top-left, blue through the middle, purple at the bottom-right.
+ *
+ * The stops are `BRAND_GRADIENT` with alpha applied at module load — never a
+ * hand-mixed copy — so the cover cannot drift from the buttons and the avatar
+ * ring it sits above.
+ */
+const BANNER_NIGHT = "#0a0814";
+const COVER_SHEEN = BRAND_GRADIENT.map((stop) => withAlpha(stop, 0.3)) as [
+  string,
+  string,
+  ...string[],
+];
+const COVER_BASE = [BANNER_NIGHT, BANNER_NIGHT] as [string, string];
 
-/** One pulse: 3s out, 3s back — a 6-second loop, per the profile spec. */
 export function CoverBanner({
   height = 140,
   onPress,
@@ -52,13 +70,23 @@ export function CoverBanner({
 
   return (
     <View style={[styles.banner, { height }]}>
-      {/* Base: the fixed night gradient. The breathing glow blobs are retired
-         app-wide with the rest of the glow surface. */}
+      {/* Base: the fixed night plate — always dark, in both themes, because the
+         back arrow that sits on it is always white. */}
       <LinearGradient
-        colors={BANNER_STOPS}
+        colors={COVER_BASE}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
+      />
+      {/* Accent: the shared brand ramp, brushed corner to corner. One pass,
+         one accent — the cover is tinted by the ramp, never painted with it,
+         so the banner still reads as night rather than as a bright plate. */}
+      <LinearGradient
+        colors={COVER_SHEEN}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
       />
 
       {/* The cover-photo tap target sits under the pills. */}
@@ -114,7 +142,7 @@ export function EdgeGlow({ radius: _radius = 0 }: { radius?: number }) {
 const makeStyles = () =>
   StyleSheet.create({
     banner: {
-      backgroundColor: "#0a0814",
+      backgroundColor: BANNER_NIGHT,
       overflow: "hidden",
     },
     overlayRow: {

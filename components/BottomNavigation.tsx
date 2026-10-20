@@ -8,35 +8,38 @@ import {
   getNavBadges,
   getNavBadgesServerSnapshot,
 } from "@/lib/nav/navBadges";
-import BottomNavIcon, { type BottomNavIconName } from "@/components/navigation/BottomNavIcon";
+import NativeTabGlyph, { type NativeTabName } from "@/components/navigation/NativeTabGlyph";
 
 /**
- * The bottom tab bar — a polished floating glass dock on mobile.
+ * The primary dock — the phone app's tab bar, ported to the web.
  *
- * The five destinations, route matching, realtime badges and persistent
- * Whispers dot are unchanged. Only the presentation is owned here: shared
- * dimensional glyphs, their active treatment, and the dock's touch targets.
+ * This is `whisper-native/app/(tabs)/_layout.tsx`'s `GlassTabBar`: one opaque,
+ * full-bleed surface with a hairline top edge and five equal segments; a 22px
+ * glyph over a 9px/700 label; the focused glyph filled with the brand ramp, its
+ * label in the dock accent, and a 16×2.5 ramp indicator under it; the Whispers
+ * tab resting on the app's ghost mark with its persistent activity dot; the
+ * counted tabs carrying the solid pink chip.
  *
- * Thirteen pages each render their own copy of this rather than sharing one
- * from a layout, so it unmounts and remounts on every tab switch. It therefore
- * holds no state of its own: the badge counts, the realtime subscriptions and
- * the presence handshake all live in `lib/nav/navBadges`, which outlives any
- * single mount. Remounting this component costs a render and nothing else — no
- * queries, no channel joins, and no badges blanking to zero on the way in.
+ * Three things are deliberately web-side, because the browser is not the phone:
  *
- * Mobile uses an inset floating dock with safe-area clearance. The desktop
- * bottom navigation keeps its full-width footprint.
+ *   - the segments are real `<Link>`s, so they prefetch, right-click and open in
+ *     a new tab, and each carries `aria-current="page"`;
+ *   - the focused segment swallows its own tap, which is what the native bar
+ *     does (`if (!route || focused) return;`) — a tab never re-navigates onto
+ *     itself;
+ *   - the row is centred in an 80rem rail on wide displays; on a phone it is
+ *     edge to edge, exactly like the device.
+ *
+ * The dock holds no state: thirteen pages each render their own copy, so the
+ * badge counts, realtime subscriptions and presence handshake live in
+ * `lib/nav/navBadges`, which outlives any single mount.
  */
 
-/* Static shape, hoisted out of render. Only the badge numbers change.
-   Whispers is deliberately not a counted badge any more: its tab wears a
-   persistent dot, so the store's whispers count is read elsewhere (sidebar,
-   topbar) and not here. */
 type BadgeKey = "feed" | "chats";
 
 type NavItem = {
   href: string;
-  icon: BottomNavIconName;
+  icon: NativeTabName;
   label: string;
   presenceDot: boolean;
   badge: BadgeKey | null;
@@ -69,7 +72,7 @@ export default function BottomNavigation() {
   return (
     <div className="app-tabbar-wrap pointer-events-none fixed inset-x-0 bottom-0 z-50">
       <nav aria-label="Primary navigation" className="app-tabbar pointer-events-auto">
-        <div className="app-tabbar-row mx-auto grid w-full max-w-3xl grid-cols-5 items-stretch">
+        <div className="app-tabbar-row mx-auto grid w-full grid-cols-5 items-stretch">
           {ITEMS.map((item) => {
             const badge = item.badge ? counts[item.badge] : 0;
             const active =
@@ -84,26 +87,24 @@ export default function BottomNavigation() {
                 prefetch
                 aria-current={active ? "page" : undefined}
                 aria-label={badge > 0 ? `${item.label}, ${badge} unread` : item.label}
-                className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[9px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]${
+                onClick={(event) => {
+                  /* The focused tab is inert, like the native one. */
+                  if (active) event.preventDefault();
+                }}
+                className={`app-tabbar-item group relative flex min-w-0 flex-col items-center justify-center${
                   active ? " is-active" : ""
                 }`}
               >
-                <span
-                  className="app-tabbar-icon relative flex h-7 w-7 items-center justify-center"
-                  data-nav-icon={item.icon}
-                >
-                  <BottomNavIcon name={item.icon} />
+                <span className="app-tabbar-icon">
+                  <NativeTabGlyph name={item.icon} active={active} size={22} />
 
                   {item.presenceDot && badges.friendOnline && (
-                    <span
-                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 bg-green-400"
-                      style={{ borderColor: "var(--theme-bg)" }}
-                    />
+                    <span className="app-tabbar-presence" aria-hidden="true" />
                   )}
 
                   {/* Always-on dot, not a count: the Whispers tab is where the
                       app's activity lands, and the spec keeps it lit. */}
-                  {item.dot && <span className="app-tabbar-dot" aria-hidden />}
+                  {item.dot && <span className="app-tabbar-dot" aria-hidden="true" />}
 
                   {!item.dot && badge > 0 && (
                     <span className="app-tabbar-count" aria-hidden="true">
@@ -112,13 +113,9 @@ export default function BottomNavigation() {
                   )}
                 </span>
 
-                <span className="app-tabbar-label truncate">
-                  {item.label}
-                </span>
+                <span className="app-tabbar-label truncate">{item.label}</span>
 
-                {/* The active marker remains decorative; active-state styling
-                    is also carried by the dimensional icon housing. */}
-                <span className="app-tabbar-pill" aria-hidden />
+                <span className="app-tabbar-pill" aria-hidden="true" />
               </Link>
             );
           })}

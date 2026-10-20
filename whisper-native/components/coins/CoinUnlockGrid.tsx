@@ -10,7 +10,6 @@ import {
   WALLET_CARD,
   accentLine,
   accentWash,
-  amountInk,
   sectionAccent,
   walletInk,
   walletMuted,
@@ -64,8 +63,8 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
   const free = row.cost === null || row.cost === 0;
   const body = (
     <View style={[styles.chip, small && { padding: 10 }, free && styles.chipFree]}>
-      <View style={[styles.well, free && styles.wellFree]}>
-        <Ionicons name={ICONS[row.id] ?? "help-circle-outline"} size={15} color={free ? amountInk(true) : sectionAccent()} />
+      <View style={styles.well}>
+        <Ionicons name={ICONS[row.id] ?? "help-circle-outline"} size={16} color={sectionAccent()} />
       </View>
       <View style={styles.copy}>
         <Text style={[styles.label, small && { fontSize: 14 }]} numberOfLines={2} maxFontSizeMultiplier={1.05}>
@@ -76,7 +75,7 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
         </Text>
       </View>
       <View style={[styles.cost, free && styles.costFree]}>
-        <Text style={[styles.costText, free && { color: amountInk(true) }]}>
+        <Text style={[styles.costText, free && { color: walletMuted() }]}>
           {free ? "Free" : `${formatCoins(row.cost as number)} ${COIN_UNIT.toLowerCase()}`}
         </Text>
       </View>
@@ -108,46 +107,49 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
 const makeStyles = () =>
   StyleSheet.create({
     section: { marginTop: 24 },
-    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 },
-    title: { color: walletMuted(), fontSize: 13, fontWeight: "600", textTransform: "uppercase", letterSpacing: .5 },
+    head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 12 },
+    title: { color: walletMuted(), fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: .9 },
     /* Size the DIRECT grid children, not their nested cards. Each pair shares
        the remaining width after the 8px gap; copy and cost never share a row. */
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "stretch" },
+    grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "stretch" },
     cell: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
     rate: { color: walletMuted(), fontSize: 11 },
+    /* A flat card with one accent, stacked: icon well, copy, price. The minimum
+       height is the same on every chip, which is what keeps a two-column grid
+       from looking ragged when one note wraps to a second line. */
     chip: {
       width: "100%",
-      minHeight: 181,
+      minHeight: 152,
       flex: 1,
       flexDirection: "column",
       alignItems: "stretch",
-      gap: 8,
-      padding: 12,
-      borderRadius: 14,
+      gap: 9,
+      padding: 14,
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: accentLine(),
-      /* The web chip is the wallet card colour with the accent at 8% — on a light
+      /* The web chip is the wallet card colour with the accent at 9% — on a light
          theme that reads as white on lilac, on dark as a lift off the canvas. */
       backgroundColor: WALLET_CARD,
     },
-    chipFree: { borderColor: "rgba(34,197,94,0.26)" },
+    /* The free tier is a state, not a second accent — same glass, quieter ink. */
+    chipFree: { borderColor: accentLine() },
     pressed: { opacity: 0.85 },
     well: {
       width: 32,
       height: 32,
-      borderRadius: 10,
+      borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: accentWash(),
       flexShrink: 0,
     },
-    wellFree: { backgroundColor: "rgba(34,197,94,0.13)" },
-    copy: { flex: 1, minWidth: 0, gap: 4 },
-    label: { color: walletInk(), fontSize: 15, lineHeight: 19, fontWeight: "600" },
-    note: { color: walletMuted(), fontSize: 13, lineHeight: 17 },
+    copy: { flex: 1, minWidth: 0, gap: 3 },
+    label: { color: walletInk(), fontSize: 13, lineHeight: 17, fontWeight: "600" },
+    note: { color: walletMuted(), fontSize: 11, lineHeight: 15 },
     cost: {
-      paddingHorizontal: 8,
-      paddingVertical: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: accentLine(),
@@ -155,6 +157,6 @@ const makeStyles = () =>
       flexShrink: 0,
       alignSelf: "flex-end",
     },
-    costFree: { borderColor: "rgba(34,197,94,0.28)", backgroundColor: "rgba(34,197,94,0.13)" },
-    costText: { color: sectionAccent(), fontSize: 11, fontWeight: "900", fontVariant: ["tabular-nums"] },
+    costFree: { borderColor: accentLine(), backgroundColor: accentWash(true) },
+    costText: { color: sectionAccent(), fontSize: 11, lineHeight: 16, fontWeight: "800", fontVariant: ["tabular-nums"] },
   });

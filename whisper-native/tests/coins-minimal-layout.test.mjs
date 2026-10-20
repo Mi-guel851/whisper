@@ -25,13 +25,17 @@ const unlock = styles('components/coins/CoinUnlockGrid.tsx');
 const ledger = styles('components/coins/CoinHistoryList.tsx');
 
 for (const width of [360, 390, 430]) {
-  test(`${width}dp: four actions fit inside a 160dp hero without measured-list reflow`, () => {
+  test(`${width}dp: four actions fit inside the hero without measured-list reflow`, () => {
     const inner = Math.min(width, screen.page.maxWidth) - screen.page.paddingHorizontal * 2;
     const cell = (inner - screen.heroCard.padding * 2 - rail.railWrap.gap * 3) / 4;
     assert.ok(cell - rail.cellButton.paddingHorizontal * 2 - 2 >= rail.well.width);
     const figureHeight = screen.balanceLabel.lineHeight + screen.balanceValue.lineHeight + screen.balanceMeta.minHeight + screen.balanceFigure.gap * 2;
     const actionHeight = rail.well.height + rail.label.lineHeight + rail.cellButton.gap + rail.cellButton.paddingVertical * 2 + rail.cellButton.borderWidth * 2;
-    assert.equal(figureHeight + actionHeight + rail.railWrap.marginTop + screen.heroCard.padding * 2, 160);
+    /* The premium hero is taller than the old compact one by decision: a 40/44
+       figure, a 22dp metadata row that reserves the delta, and 52dp action
+       circles. Pinning the sum still catches a rail that grows without the
+       figure shrinking around it. */
+    assert.equal(figureHeight + actionHeight + rail.railWrap.marginTop + screen.heroCard.padding * 2, 224);
     assert.equal(rail.cell.flex, 1);
     assert.equal(rail.cell.minWidth, 0);
     assert.equal(rail.railWrap.flexDirection, 'row');
@@ -45,7 +49,7 @@ for (const width of [360, 390, 430]) {
       assert.ok(3 * basis + 2 * grid.gap > inner);
       assert.equal(cell.flexGrow, 1);
       assert.equal(cell.minWidth, 0);
-      assert.equal(grid.gap, 8);
+      assert.equal(grid.gap, 10);
     }
     assert.match(read('components/coins/CoinUnlockGrid.tsx'), /<View style=\{styles.cell\} accessible/);
     assert.equal(unlock.chip.width, '100%');

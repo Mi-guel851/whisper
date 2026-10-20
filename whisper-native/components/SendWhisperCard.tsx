@@ -33,7 +33,7 @@ import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
-import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles, withAlpha } from "@/lib/theme";
 import { fetchProfileVerified } from "@/lib/profile";
 import { useAnonName } from "@/lib/identity";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
@@ -405,7 +405,7 @@ export function SendWhisperCard({
                     ],
                   }}
                 >
-                  <Ionicons name="dice" size={17} color={COLORS.violet} />
+                  <Ionicons name="dice" size={17} color={COLORS.cyan} />
                 </Animated.View>
               </Pressable>
             </View>
@@ -665,14 +665,14 @@ const makeStyles = () =>
     avatarRing: {
       borderRadius: 30,
       borderWidth: 2,
-      /* The web ring is the accent purple at 55%, no glow. */
-      borderColor: "rgba(139,92,246,0.55)",
+      /* The web ring is the brand accent at 55%, no glow. */
+      borderColor: withAlpha(COLORS.cyan, 0.55),
       overflow: "hidden",
     },
     identityText: { flex: 1, gap: 2, minWidth: 0 },
     identityNameRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
     identityName: { color: COLORS.text, fontSize: 21, fontWeight: "700", letterSpacing: -0.2, flexShrink: 1 },
-    identityHandle: { color: COLORS.violet, fontSize: 13.5, fontWeight: "500" },
+    identityHandle: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "500" },
     close: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 15 },
 
     bio: { color: COLORS.text, fontSize: 14.5, lineHeight: 21 },
@@ -704,7 +704,7 @@ const makeStyles = () =>
       top: 16,
       left: 16,
       right: 56,
-      color: COLORS.violet,
+      color: COLORS.cyan,
       opacity: 0.45,
       fontSize: 13,
       fontStyle: "italic",
@@ -722,9 +722,9 @@ const makeStyles = () =>
       borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(139,92,246,0.16)" : "rgba(109,63,224,0.12)",
+      backgroundColor: withAlpha(COLORS.cyan, GLASS.tint === "dark" ? 0.16 : 0.12),
       borderWidth: 1,
-      borderColor: "rgba(139,92,246,0.32)",
+      borderColor: withAlpha(COLORS.cyan, 0.32),
     },
     diceButtonPressed: { opacity: 0.85 },
 

@@ -767,13 +767,17 @@ export default function PremiumPage() {
             phones — the grid only opens at ≥48rem in coins.css. */}
         <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
         <div className="coins-top-main">
-        <section className="coins-hero" aria-label="Premium wallet">
-          <p className="coins-eyebrow">Premium Wallet</p>
+        {/* THE HERO FLOATS. No card, no border, no shadow — just the figure on
+            the page with a soft brand bloom behind it, the way the reference
+            lets "$742.45" own the screen. `Premium Wallet` is the section's
+            accessible name rather than a visible chip: the only label the eye
+            gets here is the one above the number. */}
+        <section className="coins-hero" aria-label="Premium Wallet">
 
-          {/* THE NUMBER, centred, with the shimmer travelling through the digits.
-              Above it: what the number is. Below it: the unit, and — only for a
-              few seconds, only when it actually moved in this session — the
-              delta. No percentage: see `balanceDelta` above for why. */}
+          {/* THE NUMBER. Above it: what the number is. Below it: the unit, and —
+              only for a few seconds, only when it actually moved in this
+              session — the delta. No percentage: see `balanceDelta` above for
+              why. This is the page's one "shout"; everything below speaks. */}
           <div className="coins-balance-figure" aria-live="polite">
             <p className="coins-balance-label">Current balance</p>
             <div className="coins-balance"><AnimatedBalance value={balance} /></div>
@@ -811,11 +815,15 @@ export default function PremiumPage() {
             </button>
           </nav>
         </section>
-        <section className="coins-address" aria-label="Wallet address">
-          <span className="coins-link"><Link2 size={23} /></span>
+        {/* ONE LINE, NO CARD — the reference's "0x…3567 ⧉" row. The link mark,
+            the truncated address, then the two icon buttons that act on it.
+            Copy swaps its glyph rather than growing a "Copied" word, so the row
+            can never reflow from the confirmation. */}
+        <section className="coins-address" aria-label="Wallet Address">
+          <span className="coins-link" aria-hidden="true"><Link2 size={15} /></span>
           <div className="coins-address-copy"><p>Wallet Address</p><strong title={walletAddress ?? undefined}>{walletAddress?.replaceAll("-", " · ") ?? "Loading address…"}</strong></div>
-          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy Address" aria-live="polite"><span className="coins-inline-icon"><Copy size={14} /></span><span>{copied ? "Copied" : "Copy"}</span></button>
-          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)}><span className="coins-inline-icon"><Send size={14} /></span><span>Transfer</span></button>
+          <button disabled={!walletAddress} onClick={() => void copyAddress()} aria-label="Copy Address" aria-live="polite" title={copied ? "Copied" : "Copy Address"}><span className="coins-inline-icon">{copied ? <Check size={17} /> : <Copy size={17} />}</span></button>
+          <button className="coins-gradient" disabled={!walletAddress} onClick={() => setTransferOpen(true)} aria-label="Transfer" title="Transfer"><span className="coins-inline-icon"><Send size={17} /></span></button>
         </section>
         </div>
 
@@ -829,19 +837,19 @@ export default function PremiumPage() {
           >
             <Link href="/admin/grant-coins" className="block">
               <GlassPanel strong interactive className="flex items-center gap-4 overflow-hidden rounded-3xl p-5">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-black shadow-lg shadow-amber-500/20">
+                <div className="coins-gradient flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
                   <Gift size={22} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-black text-white">
                     Grant Coins
-                    <span className="coins-inline-icon"><ShieldCheck size={14} className="text-amber-300" /></span>
+                    <span className="coins-inline-icon"><ShieldCheck size={14} /></span>
                   </p>
-                  <p className="mt-0.5 text-xs text-gray-400">
+                  <p className="mt-0.5 text-xs text-[var(--wallet-muted)]">
                     Admin only — credit Whisper Coins to any user by username.
                   </p>
                 </div>
-                <span className="coins-inline-icon"><ChevronRight size={18} className="text-gray-500" /></span>
+                <span className="coins-inline-icon"><ChevronRight size={18} className="text-[var(--wallet-muted)]" /></span>
               </GlassPanel>
             </Link>
           </motion.section>

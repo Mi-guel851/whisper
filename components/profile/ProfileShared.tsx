@@ -87,9 +87,11 @@ export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverPro
         ownAppearance ? " own-profile-cover" : ""
       }`}
       style={{
-        background: ownAppearance
-          ? "var(--own-profile-cover-bg)"
-          : "linear-gradient(120deg, #0f0a2e 0%, #1a0a3e 55%, #0a1428 100%)",
+        /* Both appearances wear the brand ramp. `/u/[username]` used to keep a
+           fixed violet night plate of its own; a shared profile link now opens
+           the same cover the owner sees, and neither page carries a second
+           gradient. */
+        background: "var(--profile-cover-bg)",
       }}
     >
       {/* Blob 1 — violet, centred, 220px. */}
@@ -97,9 +99,7 @@ export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverPro
         <motion.div
           className="h-[220px] w-[220px] rounded-full"
           style={{
-            background: ownAppearance
-              ? "var(--own-profile-cover-glow)"
-              : "rgba(139,92,246,0.35)",
+            background: "var(--profile-cover-glow)",
             filter: "blur(42px)",
           }}
           animate={reduced ? undefined : { scale: [1, 1.12, 1] }}
@@ -113,9 +113,7 @@ export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverPro
         <motion.div
           className="h-[160px] w-[160px] rounded-full"
           style={{
-            background: ownAppearance
-              ? "var(--own-profile-cover-glow-secondary)"
-              : "rgba(34,211,238,0.2)",
+            background: "var(--profile-cover-glow-secondary)",
             filter: "blur(36px)",
           }}
           animate={reduced ? undefined : { scale: [1, 1.12, 1] }}
@@ -137,18 +135,12 @@ export function ProfileCover({ onEdit, appearance = "default" }: ProfileCoverPro
             ownAppearance ? " own-profile-cover-edit" : ""
           }`}
           style={{
-            background: ownAppearance
-              ? "var(--own-profile-cover-control-bg)"
-              : "rgba(10, 10, 18, 0.45)",
-            border: ownAppearance
-              ? "1px solid var(--own-profile-cover-control-border)"
-              : "1px solid rgba(255,255,255,0.18)",
+            background: "var(--profile-cover-control-bg)",
+            border: "1px solid var(--profile-cover-control-border)",
             borderRadius: 20,
             padding: ownAppearance ? "8px 15px" : "6px 14px",
             fontSize: 12,
-            color: ownAppearance
-              ? "var(--own-profile-cover-control-ink)"
-              : "rgba(255,255,255,0.9)",
+            color: "var(--profile-cover-control-ink)",
             fontWeight: 600,
             backdropFilter: "blur(8px)",
             WebkitBackdropFilter: "blur(8px)",
@@ -177,15 +169,18 @@ export const COVER_EDGE_CSS = `
   inset: 0;
   --edge-angle: 0deg;
   animation: edgeSpin 13s linear infinite;
+  /* The rim is the brand ramp travelling round the banner: cyan at the start,
+     white at the highlight, purple where it leaves. Both cover variants use
+     it, so the two profile pages share one seam. */
   background: conic-gradient(
     from var(--edge-angle) at 50% 50%,
     transparent 0deg,
-    rgba(34, 211, 238, 0.5) 48deg,
-    rgba(255, 255, 255, 0.65) 76deg,
-    rgba(168, 85, 247, 0.6) 118deg,
+    color-mix(in srgb, var(--brand-cyan) 55%, transparent) 48deg,
+    color-mix(in srgb, var(--theme-text) 62%, transparent) 76deg,
+    color-mix(in srgb, var(--brand-purple) 62%, transparent) 118deg,
     transparent 190deg,
     transparent 300deg,
-    rgba(139, 92, 246, 0.35) 330deg,
+    color-mix(in srgb, var(--brand-blue) 38%, transparent) 330deg,
     transparent 360deg);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -201,12 +196,12 @@ export const COVER_EDGE_CSS = `
   background: conic-gradient(
     from var(--edge-angle) at 50% 50%,
     transparent 0deg,
-    color-mix(in srgb, var(--theme-accent-purple) 58%, transparent) 50deg,
-    color-mix(in srgb, var(--theme-text) 42%, transparent) 82deg,
-    color-mix(in srgb, var(--theme-accent-purple) 52%, transparent) 126deg,
+    color-mix(in srgb, var(--brand-cyan) 62%, transparent) 50deg,
+    color-mix(in srgb, var(--theme-text) 46%, transparent) 82deg,
+    color-mix(in srgb, var(--brand-purple) 60%, transparent) 126deg,
     transparent 190deg,
     transparent 300deg,
-    color-mix(in srgb, var(--theme-accent-purple) 32%, transparent) 330deg,
+    color-mix(in srgb, var(--brand-blue) 40%, transparent) 330deg,
     transparent 360deg);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -335,7 +330,7 @@ export function ProfileAvatar({
         className="profile-avatar-ring h-full w-full rounded-full p-[3px]"
         style={{
           background:
-            "var(--profile-avatar-accent, linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple)))",
+            "var(--profile-avatar-accent, var(--profile-brand-gradient))",
         }}
         whileHover={reduced || !showCamera ? undefined : { scale: 1.02 }}
         transition={spring.snappy}
@@ -345,7 +340,7 @@ export function ProfileAvatar({
           style={{
             border: "3px solid var(--theme-bg)",
             background:
-              "linear-gradient(135deg, color-mix(in srgb, var(--theme-accent-from) 30%, transparent), color-mix(in srgb, var(--theme-accent-purple) 40%, transparent))",
+              "linear-gradient(135deg, color-mix(in srgb, var(--brand-cyan) 26%, transparent), color-mix(in srgb, var(--brand-purple) 34%, transparent))",
           }}
         >
           {effectiveUrl ? (
@@ -384,12 +379,12 @@ export function ProfileAvatar({
             className="absolute bottom-0 right-0 grid h-8 w-8 cursor-pointer place-items-center rounded-full transition-transform hover:scale-110 active:scale-95"
             style={{
               background:
-                "var(--profile-avatar-accent, linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple)))",
+                "var(--profile-avatar-accent, var(--profile-brand-gradient))",
               border: "2px solid var(--theme-bg)",
               boxShadow: "var(--elev-2)",
             }}
           >
-            <Camera size={14} style={{ color: "var(--theme-accent-contrast)" }} />
+            <Camera size={14} style={{ color: "var(--profile-brand-ink)" }} />
           </label>
           <input
             id="profile-avatar-camera"
@@ -463,23 +458,26 @@ export function VerifiedRow({
   const expiringSoon =
     state === "verified" && expiresAt !== null && msUntil(expiresAt) < RENEW_SOON_MS;
 
+  /* Verified is the brand's state on the profile: a cyan → blue wash, a blue
+     hairline, and the badge itself in the ramp. The amber renew-soon variant is
+     the one exception — a deadline is not a brand moment. */
   const background =
     state === "verified"
       ? expiringSoon
         ? "color-mix(in srgb, var(--theme-warning) 9%, transparent)"
-        : "color-mix(in srgb, var(--theme-accent-purple) 9%, transparent)"
+        : "linear-gradient(120deg, color-mix(in srgb, var(--brand-cyan) 8%, transparent), color-mix(in srgb, var(--brand-blue) 10%, transparent))"
       : "var(--fill-1)";
   const border =
     state === "verified"
       ? expiringSoon
         ? "1px solid color-mix(in srgb, var(--theme-warning) 40%, transparent)"
-        : "1px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent)"
+        : "1px solid color-mix(in srgb, var(--brand-blue) 32%, transparent)"
       : "1px solid var(--hairline)";
   const iconColor =
     state === "verified"
       ? expiringSoon
         ? "var(--theme-warning)"
-        : "var(--theme-accent-purple)"
+        : "var(--profile-brand-blue-ink)"
       : "var(--theme-text-secondary)";
 
   const content = (
@@ -490,17 +488,9 @@ export function VerifiedRow({
         }`}
         style={{
           background:
-            state === "verified"
-              ? ownAppearance
-                ? "linear-gradient(135deg, var(--theme-accent-purple), var(--theme-hover-purple))"
-                : "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))"
-              : "var(--fill-2)",
+            state === "verified" ? "var(--profile-brand-gradient)" : "var(--fill-2)",
           color:
-            state === "verified"
-              ? ownAppearance
-                ? "#ffffff"
-                : "var(--theme-accent-contrast)"
-              : iconColor,
+            state === "verified" ? "var(--profile-brand-ink)" : iconColor,
         }}
       >
         <BadgeCheck size={16} aria-hidden />
@@ -546,10 +536,10 @@ export function VerifiedRow({
     background: ownAppearance
       ? expiringSoon
         ? "linear-gradient(125deg, color-mix(in srgb, var(--theme-warning) 7%, var(--theme-glass-film)), var(--theme-glass-film))"
-        : "linear-gradient(125deg, color-mix(in srgb, var(--theme-accent-purple) 9%, var(--theme-glass-film)), var(--theme-glass-film))"
+        : "linear-gradient(125deg, color-mix(in srgb, var(--brand-cyan) 8%, var(--theme-glass-film)), color-mix(in srgb, var(--brand-blue) 10%, var(--theme-glass-film)))"
       : background,
     border: ownAppearance
-      ? `1px solid color-mix(in srgb, ${expiringSoon ? "var(--theme-warning)" : "var(--theme-accent-purple)"} 25%, var(--theme-glass-border))`
+      ? `1px solid color-mix(in srgb, ${expiringSoon ? "var(--theme-warning)" : "var(--brand-blue)"} 30%, var(--theme-glass-border))`
       : border,
     borderRadius: ownAppearance ? 17 : 12,
     padding: ownAppearance ? "12px 14px" : "10px 14px",
@@ -671,10 +661,10 @@ export function WhisperLinkRow({ username, appearance = "default" }: WhisperLink
       <span
         className="grid h-9 w-9 flex-none place-items-center rounded-[10px]"
         style={{
-          background: ownAppearance
-            ? "color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-glass-film))"
-            : "color-mix(in srgb, var(--theme-accent-purple) 14%, transparent)",
-          color: "var(--theme-accent-purple)",
+          /* The link tile is the ramp, the way the share sheet's header and the
+             wallet's primary controls are: one filled brand object per row. */
+          background: "var(--profile-brand-gradient)",
+          color: "var(--profile-brand-ink)",
         }}
         aria-hidden
       >
@@ -685,7 +675,7 @@ export function WhisperLinkRow({ username, appearance = "default" }: WhisperLink
         style={{
           fontSize: 13.5,
           fontWeight: ownAppearance ? 600 : 500,
-          color: "var(--theme-accent-purple)",
+          color: "var(--profile-brand-blue-ink)",
         }}
       >
         whisper.app/u/{username}
@@ -893,7 +883,7 @@ export function ProfileStatsRow({ stats, friendsHref, appearance = "default" }: 
           borderLeft:
             index > 0
               ? ownAppearance
-                ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 12%, var(--hairline))"
+                ? "1px solid color-mix(in srgb, var(--brand-blue) 16%, var(--hairline))"
                 : "1px solid var(--hairline)"
               : "none",
         } as const;
@@ -967,7 +957,7 @@ export function BioBlock({ bio, fallback, appearance = "default" }: BioBlockProp
           type="button"
           onClick={() => setExpanded((value) => !value)}
           className="mt-1"
-          style={{ fontSize: 12, fontWeight: 600, color: "var(--theme-accent-purple)" }}
+          style={{ fontSize: 12, fontWeight: 600, color: "var(--profile-brand-blue-ink)" }}
         >
           {expanded ? "less" : "...more"}
         </button>
@@ -1021,22 +1011,21 @@ export function IdentityBlock({
               style={{
                 width: 18,
                 height: 18,
-                background:
-                  "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                background: "var(--profile-brand-gradient)",
               }}
               aria-hidden
             >
               <Check
                 size={11}
                 strokeWidth={3.5}
-                style={{ color: "var(--theme-accent-contrast)" }}
+                style={{ color: "var(--profile-brand-ink)" }}
               />
             </span>
             <span
               style={{
                 fontSize: 13,
                 fontWeight: 600,
-                color: "var(--theme-accent-purple)",
+                color: "var(--profile-brand-blue-ink)",
               }}
             >
               Verified
@@ -1050,7 +1039,7 @@ export function IdentityBlock({
         style={{
           fontSize: 14,
           fontWeight: 500,
-          color: "var(--theme-accent-purple)",
+          color: "var(--profile-brand-blue-ink)",
           textAlign: "center",
         }}
       >
