@@ -106,31 +106,31 @@ export function configureGoogleSignIn(): void {
 }
 
 /**
- * Whether new-account creation is open — the web app's `lib/signupGate.ts`.
+ * Signups — OPEN ON NATIVE, CLOSED ON WEB. 2026-10-20.
  *
- * ONE SOURCE OF TRUTH, TWO SPELLINGS. The web reads
- * `NEXT_PUBLIC_SIGNUPS_OPEN === "true"`; the native `.env.example` also
- * documented an inverse `EXPO_PUBLIC_SIGNUPS_CLOSED`, and the signup screen
- * read *that* one directly — so a build could be open on one screen and closed
- * on the next. Both spellings are accepted here, the open flag wins, and every
- * screen now imports `SIGNUPS_CLOSED` from this module.
- */
-const SIGNUPS_OPEN_FLAG = process.env.EXPO_PUBLIC_SIGNUPS_OPEN === "true";
-const SIGNUPS_FORCE_CLOSED =
-  process.env.EXPO_PUBLIC_SIGNUPS_CLOSED === "1" || process.env.EXPO_PUBLIC_SIGNUPS_CLOSED === "true";
-
-export const SIGNUPS_OPEN = SIGNUPS_OPEN_FLAG && !SIGNUPS_FORCE_CLOSED;
-/** Closed is the interesting state, so most call sites read better as this. */
-export const SIGNUPS_CLOSED = !SIGNUPS_OPEN;
-
-/**
- * What the gate says, verbatim from the web's `lib/signupGate.ts`.
+ * The web app keeps its gate (`lib/signupGate.ts`, read at
+ * /complete-profile); the phone does not. That asymmetry is a product decision,
+ * not an oversight, and it is expressed here rather than in a screen so no
+ * future screen can quietly re-close it:
  *
- * Kept beside the flag rather than in the screen, for the same reason the web
- * keeps it beside its own: every surface that turns a new user away has to say
- * the same thing, and a second copy of the sentence is how the two clients
- * start disagreeing about whether the product is open.
+ *   `SIGNUPS_OPEN` is a constant `true`. There is no env flag that turns it
+ *   off, because the failure mode of a flag is exactly what happened before —
+ *   a build shipped without the variable, and every new account on the phone
+ *   was refused by a screen that looked like a normal signup form.
+ *
+ * The old `EXPO_PUBLIC_SIGNUPS_OPEN` / `EXPO_PUBLIC_SIGNUPS_CLOSED` pair is
+ * gone. It also disagreed with itself: the two spellings inverted each other,
+ * so a build could be open on one screen and closed on the next. `.env.example`
+ * no longer lists them; an old `.env` still setting them changes nothing.
+ *
+ * `SIGNUPS_CLOSED` stays exported and `false` so the few call sites that
+ * reference it compile, and stays a constant so none of them can gate anything.
+ * `SIGNUP_GATE_COPY` is kept for the historical record — no surface renders it.
  */
+export const SIGNUPS_OPEN = true;
+export const SIGNUPS_CLOSED = false;
+
+/** The copy the web gate still uses. Nothing on native renders it. */
 export const SIGNUP_GATE_COPY = {
   title: "Coming Soon",
   body: "Whisper is in private testing right now, so new accounts aren't open just yet. Leave your name at the door — we're opening to everyone soon.",

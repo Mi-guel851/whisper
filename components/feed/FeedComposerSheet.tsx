@@ -53,6 +53,8 @@ type FeedComposerSheetProps = {
   /** Verification-derived limits, passed through from the feed page. */
   maxChars?: number;
   canFeature?: boolean;
+  /** Whether the author holds a live badge — decides the gallery, pass-through. */
+  verified?: boolean;
   cooldownSeconds?: number;
   /** The post being quoted, when opened as a quote. Pass-through only. */
   quote?: { id: string; authorId: string; body: string } | null;
@@ -73,6 +75,7 @@ export default function FeedComposerSheet({
   prefillPoll,
   maxChars,
   canFeature,
+  verified,
   cooldownSeconds,
   quote = null,
   onRemoveQuote,
@@ -109,6 +112,7 @@ export default function FeedComposerSheet({
           prefillPoll={prefillPoll}
           maxChars={maxChars}
           canFeature={canFeature}
+          verified={verified}
           cooldownSeconds={cooldownSeconds}
           quote={quote}
           onRemoveQuote={onRemoveQuote}

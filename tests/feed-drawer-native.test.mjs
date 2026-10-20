@@ -218,8 +218,22 @@ function nativeRows(name) {
   const body = nativeDrawer.slice(nativeDrawer.indexOf(`const ${name}`), nativeDrawer.indexOf("];", nativeDrawer.indexOf(`const ${name}`)));
   return [...body.matchAll(/\{ label: "([^"]+)", icon: "([^"]+)", route: "([^"]+)" \}/g)].map((m) => ({ label: m[1], icon: m[2], href: m[3] }));
 }
-/** The app's canonical route for a web path (`/saved-posts` redirects to `/saved` in the app). */
-const nativeRoute = (href) => (href === "/saved-posts" ? "/saved" : href);
+/**
+ * The app's canonical route for a web path.
+ *
+ * Two kinds of difference, both deliberate:
+ *   • a renamed route — `/saved-posts` is `/saved` in the app;
+ *   • a tab route — the native app keeps Profile and Discover inside the
+ *     `(tabs)` group, which is the same destination expressed with the group
+ *     segment the navigator needs. Comparing the raw strings marked two
+ *     correct rows as broken, on every checkout, for a reason that has nothing
+ *     to do with the drawer.
+ */
+const nativeRoute = (href) => {
+  if (href === "/saved-posts") return "/saved";
+  if (href === "/profile" || href === "/discover") return `/(tabs)${href}`;
+  return href;
+};
 for (const name of ["PRIMARY_ROWS", "FOOTER_ROWS"]) {
   const web = webRows(name);
   const port = nativeRows(name);

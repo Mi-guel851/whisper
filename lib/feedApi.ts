@@ -3,6 +3,13 @@
 import { supabase } from "@/lib/supabase/client";
 import { isOnline } from "@/lib/offline";
 import type { FeedLike, FeedPost, FeedSort } from "@/lib/feed";
+import {
+  filterRowsLocally,
+  hasActiveFilters,
+  parseSearchQuery,
+  searchRpcArgs,
+  stripSearchFilters,
+} from "@/lib/feedSearchFilters";
 
 /**
  * Feed data access.
@@ -157,6 +164,7 @@ const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 /** Search is excluded on purpose — see the note on `fetchFeedPage`. */
 function snapshotKey(query: FeedQuery): string | null {
   if (query.search.trim()) return null;
+  /* `search` is the whole filter grammar, so this one line covers tokens too. */
   return `${SNAPSHOT_PREFIX}${query.sort}:${query.topic ?? "all"}`;
 }
 
@@ -407,8 +415,58 @@ export function isFeedRpcAvailable() {
   return rpcAvailable;
 }
 
+/**
+ * Whether search filters are applied by the database.
+ *
+ * `null` means "not known yet" and reads as true: the first search asks the
+ * server. `false` means the migration is missing and the UI can explain that a
+ * filtered search is limited to the loaded page — a narrower answer than the
+ * person asked for, and one worth admitting rather than hiding.
+ */
+export function isSearchFilteringServerSide() {
+  return searchRpcAvailable !== false;
+}
+
+/* The answer changes once per session — after the first search — and the filter
+   row that has to explain it is already mounted. A subscription is what lets
+   the row update itself instead of waiting for the next keystroke. */
+const searchModeListeners = new Set<() => void>();
+
+export function subscribeSearchFiltering(listener: () => void): () => void {
+  searchModeListeners.add(listener);
+  return () => {
+    searchModeListeners.delete(listener);
+  };
+}
+
+function setSearchRpcAvailable(next: boolean) {
+  if (searchRpcAvailable === next) return;
+  searchRpcAvailable = next;
+  for (const listener of searchModeListeners) listener();
+}
+
+/**
+ * The arguments for one page.
+ *
+ * Two readers exist: `public_feed_search` (202610210002) understands the search
+ * grammar, and `public_feed_page` — which every older build of the app calls —
+ * understands only free text. `searchRpcAvailable` tracks which one this
+ * session may use so a database that has not had the migration applied still
+ * answers, with the filters applied client-side over the loaded window.
+ */
 function rpcArgs(query: FeedQuery, limit: number, offset: number) {
-  const search = query.search.trim();
+  const filters = parseSearchQuery(query.search);
+  return {
+    p_sort: query.sort,
+    p_topic: query.topic,
+    p_limit: limit,
+    p_offset: offset,
+    ...searchRpcArgs(filters),
+  };
+}
+
+function legacyRpcArgs(query: FeedQuery, limit: number, offset: number) {
+  const search = stripSearchFilters(query.search);
   return {
     p_sort: query.sort,
     p_topic: query.topic,
@@ -417,6 +475,9 @@ function rpcArgs(query: FeedQuery, limit: number, offset: number) {
     p_offset: offset,
   };
 }
+
+/** Whether this database has `public_feed_search`. Independent of `rpcAvailable`. */
+let searchRpcAvailable: boolean | null = null;
 
 /* Cap for the fallback (no-RPC) path. The client keeps this window in memory
    and pages it with local slices, so the only cost of a bigger number is a
@@ -498,29 +559,63 @@ export async function fetchFeedPage(
   limit = FEED_PAGE_SIZE
 ): Promise<FeedPageResponse> {
   if (rpcAvailable !== false) {
-    const { data, error } = await supabase.rpc("public_feed_page", rpcArgs(query, limit, offset));
+    const filters = parseSearchQuery(query.search);
 
-    if (!error) {
-      rpcAvailable = true;
-      const rows = await withFeedAuthorIdentity((data || []) as FeedPost[]);
-      cacheFirstPage(query, offset, rows);
-      /* A short page is the end of the feed. Asking for a count as well would
-         double the query cost to learn something the page length already says. */
-      return { mode: "rpc", rows, hasMore: rows.length === limit };
+    if (searchRpcAvailable !== false) {
+      const { data, error } = await supabase.rpc("public_feed_search", rpcArgs(query, limit, offset));
+
+      if (!error) {
+        setSearchRpcAvailable(true);
+        rpcAvailable = true;
+        const rows = await withFeedAuthorIdentity((data || []) as FeedPost[]);
+        cacheFirstPage(query, offset, rows);
+        /* A short page is the end of the feed. Asking for a count as well would
+           double the query cost to learn something the page length already says. */
+        return { mode: "rpc", rows, hasMore: rows.length === limit };
+      }
+
+      if (isMissingSchema(error)) {
+        /* The migration has not been applied. Say so once — the search still
+           works, narrowed on the client over the page — and never ask again. */
+        console.warn(
+          "public_feed_search is missing; search filters run over the loaded page. " +
+            "Apply supabase/migrations/202610210002_feed_search_filters.sql for server-side filtering."
+        );
+        setSearchRpcAvailable(false);
+      } else {
+        console.warn("public_feed_search failed, retrying via public_feed_page:", error.message);
+      }
     }
 
-    if (isMissingSchema(error)) {
-      console.warn("public_feed_page unavailable, using the direct table read:", error.message);
+    const legacy = await supabase.rpc("public_feed_page", legacyRpcArgs(query, limit, offset));
+
+    if (!legacy.error) {
+      rpcAvailable = true;
+      const rows = await withFeedAuthorIdentity((legacy.data || []) as FeedPost[]);
+      /* The legacy reader matched the free text; the filter tokens are the part
+         it does not know about. Applied here over the page rather than dropped,
+         because dropping them would answer a photo-only search with text posts
+         and no explanation. */
+      const narrowed = hasActiveFilters(filters) ? filterRowsLocally(rows, filters) : rows;
+      cacheFirstPage(query, offset, narrowed);
+      return { mode: "rpc", rows: narrowed, hasMore: rows.length === limit };
+    }
+
+    if (isMissingSchema(legacy.error)) {
+      console.warn("public_feed_page unavailable, using the direct table read:", legacy.error.message);
       rpcAvailable = false;
     } else {
       /* Transient. Fall through to the table read for this request only, so a
          blip degrades one page instead of the session. */
-      console.warn("public_feed_page failed, retrying via the table:", error.message);
+      console.warn("public_feed_page failed, retrying via the table:", legacy.error.message);
     }
   }
 
   const windowResult = await fetchWholeWindow();
-  const rows = await withFeedAuthorIdentity(windowResult.rows);
+  const allRows = await withFeedAuthorIdentity(windowResult.rows);
+  const rows = hasActiveFilters(parseSearchQuery(query.search))
+    ? filterRowsLocally(allRows, parseSearchQuery(query.search))
+    : allRows;
   const threaded = windowResult.threaded;
 
   /* Nothing came back and there is no connection to explain it — so this is the
@@ -534,6 +629,81 @@ export async function fetchFeedPage(
 
   cacheFirstPage(query, offset, rows);
   return { mode: "fallback", rows, threaded };
+}
+
+/**
+ * Posts that arrived after `sinceIso` — the refresh path.
+ *
+ * WHY THIS CANNOT JUST BE `fetchFeedPage(query, 0)`
+ *
+ * Page 0 is the top of the *ranking*, and the ranking is a sort over the whole
+ * live window. A whisper posted thirty seconds ago has no likes, no replies and
+ * no views yet, so on `trending`, `discussed` and `for_you` it ranks near the
+ * bottom and page 0 is byte-for-byte identical to the page the reader is
+ * already looking at. Pull-to-refresh then does nothing visible, which reads as
+ * "refresh is broken" — and on `new`, page 0 is right until the reader has
+ * scrolled and a page of ten new posts pushes the earlier ones off.
+ *
+ * So the refresh asks a different question: everything created after the newest
+ * instant already on screen, newest first, regardless of the sort in force.
+ * That is what "new" means to a person pulling the list down, and it is a
+ * `p_since` cursor rather than the "last seen" marker because the marker is
+ * per-device memory and this has to be true on a device that has never opened
+ * the feed before.
+ *
+ * Returns [] rather than throwing: a refresh that cannot reach the server
+ * leaves the list exactly as it was.
+ */
+export async function fetchNewerPosts(
+  query: FeedQuery,
+  sinceIso: string | null,
+  limit = 50
+): Promise<FeedPost[]> {
+  /* No cursor and no rows: the caller's own first page is the answer. */
+  if (!sinceIso) return [];
+
+  const filters = parseSearchQuery(query.search);
+
+  if (rpcAvailable !== false && searchRpcAvailable !== false) {
+    const { data, error } = await supabase.rpc("public_feed_search", {
+      p_sort: "new",
+      p_topic: query.topic,
+      p_limit: limit,
+      p_offset: 0,
+      ...searchRpcArgs({ ...filters, since: sinceIso }),
+    });
+    if (!error) {
+      setSearchRpcAvailable(true);
+      return withFeedAuthorIdentity((data || []) as FeedPost[]);
+    }
+    if (isMissingSchema(error)) setSearchRpcAvailable(false);
+    else console.warn("Refresh query failed, falling back:", error.message);
+  }
+
+  if (rpcAvailable !== false) {
+    /* The legacy reader has no cursor, so it is asked for the newest page in
+       the same topic/search and filtered here. Still correct, just narrower. */
+    const { data, error } = await supabase.rpc("public_feed_page", {
+      ...legacyRpcArgs(query, limit, 0),
+      p_sort: "new",
+    });
+    if (!error) {
+      const cutoff = Date.parse(sinceIso);
+      const rows = ((data || []) as FeedPost[]).filter(
+        (row) => Number.isFinite(Date.parse(row.created_at)) && Date.parse(row.created_at) > cutoff
+      );
+      return withFeedAuthorIdentity(hasActiveFilters(filters) ? filterRowsLocally(rows, filters) : rows);
+    }
+    if (isMissingSchema(error)) rpcAvailable = false;
+  }
+
+  const windowResult = await fetchWholeWindow();
+  const cutoff = Date.parse(sinceIso);
+  const rows = windowResult.rows.filter(
+    (row) => Number.isFinite(Date.parse(row.created_at)) && Date.parse(row.created_at) > cutoff
+  );
+  const filtered = hasActiveFilters(filters) ? filterRowsLocally(rows, filters) : rows;
+  return withFeedAuthorIdentity(filtered.slice(0, limit));
 }
 
 /** Every reply under one root post, whole subtree. Null when unavailable. */

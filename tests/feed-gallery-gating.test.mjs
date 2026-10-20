@@ -19,13 +19,16 @@
  *      table is granted to `authenticated` only — probing as `anon` on mount
  *      answered "no" forever and silently disabled the gallery. (2026-10-20)
  *   2. the web composer's multi-select and four-photo limit ride on
- *      `canGallery` — which is now the CAPABILITY alone. Multiple photos are
- *      not a verification perk (2026-10-20); the badge still gates the longer
- *      body and featured placement;
+ *      `canGallery`, which is the CAPABILITY **and the badge** (2026-10-20,
+ *      revised): multiple photos per post is bought with verification. The
+ *      earlier revision made it capability-only and that was reverted — the
+ *      product decision is a badge feature, and the server enforces it;
  *   3. the native composer's picker limit and its "attach up to four"
  *      label ride on the same conjunction;
  *   4. the server route keeps its refund-intact 503 as the safety net for a
- *      client that sends a gallery anyway.
+ *      client that sends a gallery anyway, and refuses more than one photo
+ *      from an author without a live badge (403), because a client-side gate
+ *      is a courtesy and not a rule.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -92,16 +95,21 @@ assert.match(nativeProbe, /from\("public_feed_post_photos"\)/);
 assert.match(nativeProbe, /gallerySupport = !error/);
 assert.match(nativeProbe, /gallerySupport = false/);
 
-/* 4. Web composer: the gallery rides on the capability alone. The picker must
-      not offer four photos a server cannot store — and must not withdraw them
-      from an author without a badge either. */
-assert.match(webComposer, /const canGallery = galleriesOffered;/);
-assert.doesNotMatch(webComposer, /canGallery = canFeature/);
+/* 4. Web composer: the gallery needs BOTH the deployment's capability and the
+      author's live badge. The picker must not offer four photos a server cannot
+      store, and must not offer them to an author who did not buy the badge. */
+assert.match(webComposer, /const canGallery = galleriesOffered && verified;/);
+assert.match(webComposer, /verified\?: boolean/);
 assert.match(webComposer, /multiple=\{canGallery\}/);
 assert.match(webComposer, /const limit = canGallery \? 4 : 1/);
 assert.match(webComposer, /feedGalleriesSupported\(\)\.then/);
+assert.match(webComposer, /Multiple photos come with the verified badge\./);
 /* Verification still owns the body limit and the featured flag. */
 assert.match(webComposer, /featured: canFeature \? featured : false/);
+/* The feed page passes the badge down; nothing infers it locally. */
+const feedPage = read("app/public-feed/page.tsx");
+assert.match(feedPage, /verified=\{myVerified\}/);
+assert.match(feedPage, /setMyVerified\(Boolean\(status\?\.verified\)\)/);
 
 /* 5. Native composer: same conjunction gates the picker and its label. */
 assert.match(nativeComposer, /const limit = verified && galleriesOffered && !isReply \? 4 : 1/);
@@ -112,10 +120,12 @@ assert.match(nativeComposer, /galleriesSupported\(\)\.then/);
       client that sends a gallery to an unmigrated deployment anyway. */
 assert.match(feedPostRoute, /Multi-photo posts aren't available on this server yet\. You have not been charged\./);
 
-/* 7. The route no longer demands a verified badge for multiple photos — the
-      capability is the same for every author on web. The shape rules stay:
-      root posts only, never a view-once whisper. */
-assert.doesNotMatch(feedPostRoute, /A verified badge is required to post multiple photos/);
+/* 7. The route enforces the entitlement itself, against the LIVE badge — never
+      against anything the request body says. The shape rules stay: root posts
+      only, never a view-once whisper. */
+assert.match(feedPostRoute, /const authorVerified = Boolean\(/);
+assert.match(feedPostRoute, /if \(imagePaths\.length > 1 && !authorVerified\)/);
+assert.match(feedPostRoute, /Multiple photos come with the verified badge\./);
 assert.match(feedPostRoute, /Multiple photos are available on normal posts only\./);
 
 /* 8. The read side already supports 1-4 and is author-agnostic: the timeline
@@ -129,5 +139,21 @@ assert.match(feedPostRoute, /const MAX_FEED_PHOTOS = 4;/);
 assert.match(feedCard, /photoCount=\{1 \+ \(node\.additional_image_previews\?\.length \?\? 0\)\}/);
 assert.match(photoRoute, /\.from\("public_feed_post_photos"\)/);
 assert.match(photoRoute, /\.eq\("image_index", photoIndex\)/);
+
+/* 9. THE GUEST GAP (202610210003). The gallery's preview columns were granted
+      to `authenticated` only, while the feed itself is readable by `anon`. A
+      signed-out visitor therefore saw a four-photo post as a single photo, with
+      no error — the author's paid post silently shrank for the audience most
+      shared links arrive from. The migration must grant `anon` the same three
+      columns and add a policy scoped to live posts, and it must NOT grant
+      `image_path`, which stays server-only. */
+const guestMigration = read("supabase/migrations/202610210003_feed_gallery_guest_reads.sql");
+assert.match(guestMigration, /grant select \(post_id, image_index, image_preview\)[\s\S]*to anon/);
+assert.match(guestMigration, /create policy "Guests can view extra feed photo previews"/);
+assert.match(guestMigration, /p\.expires_at > now\(\)/);
+const guestSql = guestMigration
+  .replace(/--[^\n]*/g, "")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
+assert.doesNotMatch(guestSql, /grant[^;]*image_path/i, "the Cloudinary key is still never granted to a client");
 
 console.log("feed-gallery-gating: ok");

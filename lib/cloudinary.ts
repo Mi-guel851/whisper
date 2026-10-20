@@ -202,6 +202,76 @@ export async function uploadToCloudinary(
 }
 
 /**
+ * Several photos, without losing the whole post to one dropped request.
+ *
+ * A gallery post is up to four files, and the first version of this shipped
+ * them as `Promise.allSettled(files.map(uploadToCloudinary))` — four parallel
+ * multi-megabyte bodies over one mobile connection. When any one of them is cut
+ * off, `fetch` rejects and the uploader reports "Couldn't reach the image
+ * server"; the author sees a network error on a four-photo post and a working
+ * one-photo post, which is exactly the report this exists to fix.
+ *
+ * Two changes, both about the shape of the traffic rather than its size:
+ *
+ *   1. at most two uploads in flight, so a phone's uplink is not split four
+ *      ways and one stalled socket does not starve the rest;
+ *   2. a single retry, 700ms apart, only for transport failures — the failure
+ *      that is worth retrying. A rejected file (too large, wrong type, bad
+ *      preset) is a decision and is never retried.
+ *
+ * Fails as a whole: a gallery post must not publish three of four photos,
+ * because the missing one cannot be added afterwards. The caller is given the
+ * index that failed so it can say which photo to try again.
+ */
+export const UPLOAD_CONCURRENCY = 2;
+
+export async function uploadManyToCloudinary(
+  files: Array<{ file: File | Blob; filename: string }>,
+  folder: string,
+  options: { concurrency?: number; retryDelayMs?: number } = {}
+): Promise<CloudinaryUpload[]> {
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? UPLOAD_CONCURRENCY, 4));
+  const retryDelayMs = options.retryDelayMs ?? 700;
+  const results: CloudinaryUpload[] = new Array(files.length);
+  let next = 0;
+  let failed: { index: number; error: unknown } | null = null;
+
+  const attempt = async (index: number, entry: { file: File | Blob; filename: string }) => {
+    try {
+      return await uploadToCloudinary(entry.file, folder, entry.filename);
+    } catch (error) {
+      /* Only a transport failure is worth a second attempt. */
+      if (error instanceof CloudinaryUploadError && /reach the image server/i.test(error.message)) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+        return await uploadToCloudinary(entry.file, folder, entry.filename);
+      }
+      throw error;
+    }
+  };
+
+  const worker = async () => {
+    while (!failed) {
+      const index = next++;
+      if (index >= files.length) return;
+      try {
+        results[index] = await attempt(index, files[index]);
+      } catch (error) {
+        failed = failed ?? { index, error };
+        return;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, worker));
+
+  /* Fresh binding: TypeScript does not track assignments made in the worker
+     closure and narrows `failed` to `null` at this point. */
+  const failure = failed as { index: number; error: unknown } | null;
+  if (failure) throw failure.error;
+  return results;
+}
+
+/**
  * Re-hosts a remote image (in practice: a GIF picked from the GIF provider)
  * into our cloud.
  *

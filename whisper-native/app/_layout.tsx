@@ -24,6 +24,7 @@ import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import TypingSparks from "@/components/TypingSparks";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { SessionProvider, useSession } from "@/lib/session";
+import { cachedProfileComplete, isProfileComplete } from "@/lib/profile";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
@@ -477,6 +478,15 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
   );
 });
 
+/**
+ * Routes that exist BEFORE an account is finished.
+ *
+ * Everything else under the signed-in tree is "the app", and the gate below
+ * treats it as such — including screens added later, which is the point: a new
+ * route cannot be accidentally left ungated by omission.
+ */
+const PRE_APP_SEGMENTS = new Set(["(auth)", "complete-profile", "onboarding", "legal", "banned"]);
+
 function RootShell() {
   const styles = useStyles(makeStyles);
   const { userId, loading, user } = useSession();
@@ -588,6 +598,55 @@ function RootShell() {
 
     router.replace("/(auth)/login");
   }, [segments, userId]);
+
+  /* ---------------------------------------------------------------------
+     THE APP IS NOT REACHABLE UNTIL SIGNUP IS FINISHED — 2026-10-20.
+     ---------------------------------------------------------------------
+
+     The fork on `/index` used to be the only place this was enforced, and a
+     single redirect at a single route is not a gate: it can be skipped by a
+     deep link, by back navigation, by a cold start that resumes on another
+     route, or — the reported case — by the one frame before `/index` had an
+     answer. This puts the rule where the routes are: nothing inside the signed-
+     in app renders for an account whose profile is unfinished, whatever route
+     was asked for.
+
+     ORDER OF EVIDENCE, deliberately the same as `/index`:
+       1. the local answer, which is written by BOTH completion paths and by
+          this screen's own verification, so it exists offline too;
+       2. the server, only when there is no local answer;
+       3. `null` (unreachable) is not a yes. It leaves the reader where they
+          are rather than ejecting them mid-scroll on a train — the `/index`
+          fork has already refused to start an unverified account here.
+
+     Exempt: the auth flow, the setup screen itself, legal pages and the ban
+     screen. `complete-profile` must stay reachable or the redirect cannot
+     resolve, and an account that is banned is not a signup problem. */
+  const firstSegment = String(segments[0] ?? "");
+  const insideApp = Boolean(userId) && firstSegment !== "" && !PRE_APP_SEGMENTS.has(firstSegment);
+
+  useEffect(() => {
+    if (!userId || !insideApp) return;
+    let alive = true;
+    void (async () => {
+      const local = await cachedProfileComplete(userId);
+      if (!alive) return;
+      if (local === false) {
+        router.replace("/complete-profile");
+        return;
+      }
+      if (local === true) return;
+
+      const fresh = await isProfileComplete(userId);
+      if (!alive) return;
+      if (fresh === false) router.replace("/complete-profile");
+    })();
+    return () => {
+      alive = false;
+    };
+    /* `routeKey` is in the deps so entering the app by any other door re-checks;
+       the cached answer makes that free. */
+  }, [insideApp, routeKey, userId]);
 
   // Premium hardware back handling — fixes exit bug for every user
   useHardwareBackHandler();

@@ -377,6 +377,58 @@ export async function uploadImage(
   throw last instanceof Error ? last : new UploadError("Image upload failed. Please try again.");
 }
 
+/**
+ * A gallery, uploaded without losing the post to one dropped socket.
+ *
+ * Four photos used to go out as four `Promise.allSettled(uploadImage(...))`
+ * calls at once. Each one retries on its own, so a marginal mobile uplink saw
+ * up to twelve concurrent bodies, and the first one to give up surfaced
+ * "Couldn't reach the image server" — on gallery posts, never on single ones.
+ * That asymmetry is the signature of bandwidth contention, not configuration:
+ * the same cloud, folder and preset serve both.
+ *
+ * Two at a time, in order, so the first photo (the one the timeline shows) is
+ * on its way before the rest are competing with it. Still all-or-nothing: a
+ * gallery post cannot be given a fourth photo later, so publishing three is
+ * worse than publishing none, and the caller is told which index failed.
+ */
+export const GALLERY_UPLOAD_CONCURRENCY = 2;
+
+export async function uploadManyImages(
+  images: LocalImage[],
+  folder: string,
+  accessToken: string,
+  options: { concurrency?: number; onProgress?: (done: number, total: number) => void } = {}
+): Promise<UploadedAsset[]> {
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? GALLERY_UPLOAD_CONCURRENCY, 4));
+  const results: UploadedAsset[] = new Array(images.length);
+  let next = 0;
+  let failed: { index: number; error: unknown } | null = null;
+  let completed = 0;
+
+  const worker = async () => {
+    while (!failed) {
+      const index = next++;
+      if (index >= images.length) return;
+      try {
+        results[index] = await uploadImage(images[index], folder, accessToken);
+        completed += 1;
+        options.onProgress?.(completed, images.length);
+      } catch (error) {
+        failed = failed ?? { index, error };
+        return;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, images.length) }, worker));
+  /* Read through a fresh binding: TypeScript does not track assignments made
+     inside the worker closure, and narrows `failed` to `null` here. */
+  const failure = failed as { index: number; error: unknown } | null;
+  if (failure) throw failure.error;
+  return results;
+}
+
 /* ------------------------------------------------------------------ */
 /* MediaUploadService — single reusable pipeline for every feature     */
 /* select → validate → preview → compress → upload → verify → save  */

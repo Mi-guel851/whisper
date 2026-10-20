@@ -13,6 +13,7 @@ import FeedTopBar from "@/components/feed/FeedTopBar";
 import FeedDrawer from "@/components/feed/FeedDrawer";
 import FeedFab from "@/components/feed/FeedFab";
 import FeedSearchBar from "@/components/feed/FeedSearchBar";
+import FeedSearchFilters from "@/components/feed/FeedSearchFilters";
 import FeedComposerSheet from "@/components/feed/FeedComposerSheet";
 import { type ComposerDraft } from "@/components/feed/FeedComposer";
 import { useCreatorAccess } from "@/lib/useCreatorAccess";
@@ -31,7 +32,7 @@ import {
   CLOUDINARY_FOLDERS,
   CloudinaryUploadError,
   discardCloudinaryUpload,
-  uploadToCloudinary,
+  uploadManyToCloudinary,
 } from "@/lib/cloudinary";
 import {
   buildPostTree,
@@ -52,6 +53,7 @@ import {
   blockAuthor,
   fetchFeedPage,
   fetchLikes,
+  fetchNewerPosts,
   fetchPostById,
   fetchRandomPost,
   fetchSpotlight,
@@ -1353,20 +1355,27 @@ export default function PublicFeedPage() {
 
         if (draftImages.length) {
           /* Every asset is kept under the caller's Cloudinary folder; the API
-             verifies each URL against this owner before charging or inserting. */
-          const uploads = await Promise.allSettled(draftImages.map((image) =>
-            uploadToCloudinary(
-              image.upload,
-              `${CLOUDINARY_FOLDERS.feedPhotos}/${myId}`,
-              `photo.${image.extension}`
-            )
-          ));
-          imageUrls = uploads.flatMap((result) => result.status === "fulfilled" ? [result.value.url] : []);
-          const failedUpload = uploads.find((result) => result.status === "rejected");
-          if (failedUpload) {
+             verifies each URL against this owner before charging or inserting.
+             `uploadManyToCloudinary` caps how many run at once and retries a
+             dropped socket — four parallel multi-megabyte bodies over one phone
+             connection is what produced "couldn't reach the image server" on
+             gallery posts while single photos uploaded fine. */
+          try {
+            const uploads = await uploadManyToCloudinary(
+              draftImages.map((image) => ({
+                file: image.upload,
+                filename: `photo.${image.extension}`,
+              })),
+              `${CLOUDINARY_FOLDERS.feedPhotos}/${myId}`
+            );
+            imageUrls = uploads.map((upload) => upload.url);
+          } catch (error) {
             await discardUploaded();
-            const error = failedUpload.reason;
-            fail(error instanceof CloudinaryUploadError ? error.message : "Couldn't upload those photos.");
+            fail(
+              error instanceof CloudinaryUploadError
+                ? error.message
+                : "Couldn't upload those photos. Check your connection and try again."
+            );
             return;
           }
         }
@@ -2388,14 +2397,57 @@ export default function PublicFeedPage() {
   const openMenu = useCallback((post: FeedPost) => setMenuPost(post), []);
   const openShare = useCallback((post: FeedPost) => setSharePost(post), []);
 
+  /**
+   * Pull to refresh.
+   *
+   * THE CURSOR IS THE WHOLE FIX. Reloading page 0 replaces the list with the
+   * top of the ranking, and on every sort except `new` a whisper posted since
+   * the reader last looked has not earned a rank yet — it is below the fold of
+   * a page it is not on. Refresh therefore also asks for everything created
+   * after the newest instant already on screen, sorted by time, and puts those
+   * rows on top. The reload still happens: it refreshes counts and the ranking
+   * beneath them, which is what the reader is also asking for.
+   *
+   * `pendingNew` is folded in by the same query — the ids it holds arrived over
+   * the socket and are all newer than the cursor — so nothing announced is
+   * lost by clearing it.
+   */
   const refreshFeed = useCallback(async () => {
     vibrate(HAPTIC.tap);
     setPendingNew([]);
+
+    /* Compared as instants, not strings: the driver's timestamptz spelling is
+       stable today and this should not depend on that. */
+    const cursor = postsRef.current.reduce<string | null>((newest, post) => {
+      const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
+      if (!Number.isFinite(stamp)) return newest;
+      const best = newest ? Date.parse(newest) : NaN;
+      return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
+    }, null);
+
     setLoading(true);
-    await loadPage(0, true);
+    const [newer] = await Promise.all([
+      cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
+      loadPage(0, true),
+    ]);
+
+    if (newer.length) {
+      const clean = newer.map(sanitize);
+      const known = new Set(postsRef.current.map((post) => post.id));
+      const fresh = clean.filter((post) => !known.has(post.id));
+      if (fresh.length) {
+        setPosts((current) => mergeRows(current, fresh));
+        setRootOrder((current) => [...fresh.map((post) => post.id).filter((id) => !current.includes(id)), ...current]);
+        seedLikes(fresh);
+        void seedRepostsAndQuotes(fresh);
+        recordOpenedPosts(fresh);
+        showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`);
+      }
+    }
+
     setLoading(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [loadPage]);
+  }, [loadPage, query, recordOpenedPosts, seedLikes, seedRepostsAndQuotes, showToast]);
 
   /* ---------------------------------------------------------------------
      The controller
@@ -2513,6 +2565,7 @@ export default function PublicFeedPage() {
               transition={reducedMotion ? { duration: 0 } : tween.base}
             >
               <FeedSearchBar value={search} onSearch={setSearch} />
+              <FeedSearchFilters value={search} onChange={setSearch} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -2631,6 +2684,7 @@ export default function PublicFeedPage() {
         prefillPoll={prefillPoll}
         maxChars={myVerified ? VERIFIED_BODY_LIMIT : STANDARD_BODY_LIMIT}
         canFeature={myVerified}
+        verified={myVerified}
         cooldownSeconds={cooldownSeconds}
         quote={quoteTarget}
         onRemoveQuote={() => setQuoteTarget(null)}

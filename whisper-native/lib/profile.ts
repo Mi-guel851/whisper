@@ -188,7 +188,30 @@ export async function completeProfile(userId: string, username: string, displayN
      every offline launch after it — knows this account is complete without
      asking the server. Without this the /index fork has no local answer and has
      to wait for a round trip it may never get. */
-  await writeCache(`profile-complete:${userId}`, true);
+  await rememberProfileComplete(userId, true);
+}
+
+/**
+ * Records the onboarding answer locally.
+ *
+ * Two writers need this and they used to disagree: `completeProfile` above
+ * cached `true`, while `app/complete-profile.tsx` — the screen a *native*
+ * Google or email signup actually finishes on — wrote the database flag and no
+ * cache at all. The result was an account that was genuinely finished but had
+ * no local evidence of it, so the next cold launch depended entirely on one
+ * round trip inside a launch timer. That is the glitch this fixes: the cache is
+ * written by both paths now, and `false` is written too, which is what stops a
+ * half-finished signup from being routed home on the next launch.
+ *
+ * Deliberately does not throw: this is a local convenience, and a device with
+ * no storage still has the network answer.
+ */
+export async function rememberProfileComplete(userId: string, complete: boolean): Promise<void> {
+  try {
+    await writeCache(`profile-complete:${userId}`, complete);
+  } catch {
+    /* Storage denied or full — the server answer remains authoritative. */
+  }
 }
 
 /**

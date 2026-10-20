@@ -32,11 +32,20 @@ import { launchStartedAt, MIN_SPLASH_MS } from "@/lib/startup";
  *      offline launch land on the right screen with no round trip at all.
  *   2. The network answer is awaited, but only up to the launch choreography's
  *      length. A slow server does not hold the front door.
- *   3. `null` (nobody could tell us) is NOT incomplete. It routes to the app,
- *      which is the recoverable direction: the app itself re-checks and pushes
- *      to /complete-profile if the server later says the profile really is
- *      incomplete. Landing in onboarding by mistake is not recoverable without
- *      the user signing out.
+ *   3. NOTHING IS ROUTED UNTIL THE ANSWER HAS SETTLED. This was the actual
+ *      defect behind "reopened the app and landed on the dashboard without
+ *      finishing signup": `profileCheck` starts as `checking`, and the fork
+ *      below treated anything that was not `incomplete` as home — so the frame
+ *      that rendered while the check was still in flight already pointed at
+ *      `/(tabs)/feed`. Force-closing on the country picker and reopening was
+ *      simply the easiest way to see it: session restore resolved fast, the
+ *      query did not, and the app left without waiting.
+ *   4. `null` (nobody could tell us) is not treated as finished. It routes to
+ *      /complete-profile, and that screen is the recoverable half of this: it
+ *      verifies on mount and hands a genuinely completed account straight back
+ *      to the app. The reverse mistake — showing the app to an unfinished
+ *      account — is the one the product cannot tolerate, so the tie goes to
+ *      the setup screen.
  *
  * There is no splash component here any more. The launch surface belongs to
  * `app/_layout.tsx` alone — rendering a second one on this route is what made
@@ -100,11 +109,16 @@ export default function Index() {
   }
 
   if (session) {
-    if (profileCheck === "incomplete") {
+    /* Rule 3: hold the route until the answer exists. The root layout's launch
+       surface is still covering this frame, so nothing is visibly blank. */
+    if (profileCheck === "checking") return null;
+
+    if (profileCheck !== "complete") {
+      /* `incomplete` — and `unknown`, which is not evidence of completion. */
       return <Redirect href="/complete-profile" />;
     }
-    /* `complete` and `unknown` both go home. See rule 3 above.
-       Straight to the dock, not through `/app`: that alias is another
+
+    /* Straight to the dock, not through `/app`: that alias is another
        redirect, and two hops mean two navigator commits before the feed is
        mounted — a visible blank frame on a slow phone and an extra entry in
        the back stack. `/app` stays resolvable for old links. */

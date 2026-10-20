@@ -81,6 +81,7 @@ import {
   blockAuthor,
   createFeedPost,
   fetchFeedPage,
+  fetchNewerPosts,
   fetchPost,
   fetchQuoteRefs,
   fetchSpotlight,
@@ -794,6 +795,47 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     }
   }, [applyRows, feedCacheKey, markSaved, offset, query, showToast]);
 
+  /**
+   * PULL TO REFRESH — and why it asks a second question.
+   *
+   * `load({reset:true})` replaces the list with the top of the ranking. On
+   * `trending`, `discussed` and `for_you` a whisper posted since the last look
+   * has no likes, replies or views yet, so it ranks below a page it is not on
+   * and the screen after pulling down is identical to the one before. That is
+   * the refresh bug: it looked like the app was ignoring new posts, and it was
+   * really answering a different question.
+   *
+   * So the pull also asks for everything created after the newest instant
+   * already on screen — newest first, regardless of the sort in force — and
+   * puts those rows on top. The reload still runs: it refreshes counts and the
+   * ranking underneath, which is the other half of what the gesture means.
+   */
+  const refreshFeed = useCallback(async () => {
+    const cursor = postsRef.current.reduce<string | null>((newest, post) => {
+      const stamp = post.created_at ? Date.parse(post.created_at) : NaN;
+      if (!Number.isFinite(stamp)) return newest;
+      const best = newest ? Date.parse(newest) : NaN;
+      return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
+    }, null);
+
+    setRefreshing(true);
+    setHasMore(true);
+
+    const [newer] = await Promise.all([
+      cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
+      load({ reset: true }),
+    ]);
+
+    const known = new Set(postsRef.current.map((post) => post.id));
+    const fresh = newer.filter((row) => !row.parent_post_id && !known.has(row.id));
+    if (fresh.length) {
+      applyRows(fresh, false, true);
+      showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`, { variant: "subtle" });
+    }
+
+    void fetchSpotlight().then((post) => setSpotlight(post));
+  }, [applyRows, load, query, showToast]);
+
   /* Silent reconcile when the connection comes back: the same list, the same
      scroll position, newer rows. No spinner — this is a background sync. */
   useReconnect(useCallback(() => { void load({ reset: true }); }, [load]));
@@ -967,11 +1009,34 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     seed(replies, userId ?? "");
   }, [replyTo, seed, threads, userId]);
 
+  /**
+   * OPENING THE REPLY FIELD MUST ALSO SHOW IT.
+   *
+   * The field lives at the bottom of the post's row, so on a long whisper — or
+   * one with a photo — it opens below the fold. Focusing it raises the keyboard,
+   * Android resizes the window (`app.json`: softwareKeyboardLayoutMode
+   * "resize"), and the caret ends up off-screen: the person is typing into a
+   * field they cannot see, which is exactly the report. Scrolling the row to
+   * the bottom of the viewport puts the composer directly above the keyboard.
+   */
   useEffect(() => {
     if (!replyTo) return;
-    const timer = setTimeout(() => replyInputRef.current?.focus(), 160);
-    return () => clearTimeout(timer);
-  }, [replyTo]);
+    const focusTimer = setTimeout(() => replyInputRef.current?.focus(), 160);
+    const scrollTimer = setTimeout(() => {
+      const index = visiblePosts.findIndex((post) => post.id === replyTo);
+      if (index < 0) return;
+      try {
+        listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true });
+      } catch {
+        /* Older RN throws when the row has not been measured yet; the
+           `onScrollToIndexFailed` handler on the list covers that case. */
+      }
+    }, 320);
+    return () => {
+      clearTimeout(focusTimer);
+      clearTimeout(scrollTimer);
+    };
+  }, [replyTo, visiblePosts]);
 
   /**
    * REPLIES SHOOT IN FAST, like the posts above them.
@@ -1276,12 +1341,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           <RefreshControl
             refreshing={refreshing}
             tintColor={COLORS.purple}
-            onRefresh={() => {
-              setRefreshing(true);
-              setHasMore(true);
-              void load({ reset: true });
-              void fetchSpotlight().then((post) => setSpotlight(post));
-            }}
+            onRefresh={() => void refreshFeed()}
           />
         }
         renderItem={({ item, index }) => (
@@ -1869,8 +1929,17 @@ const makeStyles = () => StyleSheet.create({
   },
   replyIdentityToggle: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 4, marginBottom: 3, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg },
   replyIdentityText: { color: COLORS.text, fontSize: 10, fontWeight: "700" },
+  /* `flex: 1` used to be here, and it is the reason the reply text could not
+     be seen. In a column whose height is not fixed — the wrapper inside the
+     composer is sized by its children — a flex child's base size is 0, and on
+     Android a multiline TextInput with no basis is laid out at zero height. The
+     field still focused and still accepted characters; there was simply no box
+     to draw them in. A content-sized basis keeps the box, and `minHeight` keeps
+     it even before the first character. */
   replyInput: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
     minHeight: 40,
     maxHeight: 100,
     color: COLORS.text,
@@ -1878,6 +1947,7 @@ const makeStyles = () => StyleSheet.create({
     lineHeight: 20,
     paddingHorizontal: 8,
     paddingVertical: 8,
+    textAlignVertical: "top",
   },
   replySend: {
     width: 38,

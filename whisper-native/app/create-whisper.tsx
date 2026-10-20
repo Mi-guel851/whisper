@@ -45,7 +45,7 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
-import { discardUpload, pickImagesFromLibrary, uploadImage, UploadError } from "@/lib/uploads";
+import { discardUpload, pickImagesFromLibrary, uploadManyImages, UploadError } from "@/lib/uploads";
 import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from "@/lib/composerDraft";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
@@ -369,16 +369,23 @@ export default function CreateWhisper() {
     if (imageUrl && additionalImageUrls.length === locals.length - 1) return [imageUrl, ...additionalImageUrls];
 
     setUploading(true);
-    const results = await Promise.allSettled(locals.map((asset) =>
-      uploadImage(asset, `whisper/feed-photos/${userId}`, session.access_token!)
-    ));
-    const urls = results.flatMap((result) => result.status === "fulfilled" ? [result.value.url] : []);
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure) {
+    /* TWO AT A TIME, not four. The all-at-once version put four multi-megabyte
+       bodies on one phone uplink and each of them retried independently; the
+       first to give up produced "Couldn't reach the image server". See
+       `uploadManyImages`. */
+    let urls: string[] = [];
+    try {
+      const uploaded = await uploadManyImages(locals, `whisper/feed-photos/${userId}`, session.access_token!);
+      urls = uploaded.map((asset) => asset.url);
+    } catch (error) {
       await Promise.all(urls.map((url) => discardUpload(url, session.access_token!)));
-      const error = failure.reason;
-      const msg = error instanceof UploadError ? error.message : error instanceof Error ? error.message : "Couldn't upload those photos. Check your connection.";
-      showToast(msg, { variant: "error" });
+      /* Through the gate, not around it: `safeErrorMessage` passes user copy
+         and the network sentence, and replaces anything else (a stack, a
+         status code, a provider's wording) with the fallback. An `UploadError`
+         is where that copy comes from, so it is the object handed over. */
+      showToast(safeErrorMessage(error, "Couldn't upload those photos. Check your connection and try again."), {
+        variant: "error",
+      });
       setUploading(false);
       return null;
     }

@@ -159,7 +159,16 @@ try {
         CALLER_ID,
         Date.parse(ended.ended_at) + 1000
       );
-      ok("the timeline calls it a voice call", /^Voice call/.test(rendered.label));
+      /* The label carries the DIRECTION ("Outgoing voice call") — that is the
+         Phase C contract (`whisper-native/docs/CALL-LOGS.md`: "Outgoing · the
+         connected duration") — so anchoring on "Voice call" at the start of the
+         string asserted a label the product does not render and failed on a
+         clean checkout for a reason unrelated to calling. What must hold is
+         that it is named a voice call and not a video one. */
+      ok(
+        "the timeline calls it a voice call",
+        /voice call/i.test(rendered.label) && !/video/i.test(rendered.label)
+      );
       ok("and shows a duration", typeof rendered.duration === "string");
     }
   );

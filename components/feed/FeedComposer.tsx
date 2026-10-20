@@ -73,6 +73,13 @@ type FeedComposerProps = {
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   maxChars?: number;
   canFeature?: boolean;
+  /**
+   * The author's live verification. Multi-photo posts are a badge feature:
+   * four photos per post is bought with verification, and the server enforces
+   * the same rule (`/api/coins/feed-post`), so this only decides what the
+   * picker offers.
+   */
+  verified?: boolean;
   cooldownSeconds?: number;
   quote?: { id: string; authorId: string; body: string } | null;
   onRemoveQuote?: () => void;
@@ -92,6 +99,7 @@ export default function FeedComposer({
   fieldRef,
   maxChars = STANDARD_BODY_LIMIT,
   canFeature = false,
+  verified = false,
   cooldownSeconds = 0,
   quote = null,
   onRemoveQuote,
@@ -292,12 +300,19 @@ export default function FeedComposer({
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  /* The gallery is offered whenever this deployment can store one. It is not
-     a verification perk any more (20261020) — verification still gates the
-     longer body and featured placement, which is what `canFeature` carries.
-     The capability check stays: the picker must not offer four photos a
-     server would refuse after the upload. */
-  const canGallery = galleriesOffered;
+  /* The gallery needs BOTH things, and they answer different questions.
+   *
+   *   `verified`          — may this author post four photos at all? Paid with
+   *                         the badge, checked again by the route, because a
+   *                         client-side gate is a courtesy and not a rule.
+   *   `galleriesOffered`  — can this deployment store them? The migration is
+   *                         applied by hand, so a database without it would
+   *                         accept the upload and drop three photos.
+   *
+   * Offering four photos to an unverified author, or on a server that cannot
+   * hold them, is the two ways this feature has already failed: silently, after
+   * the bytes were spent. */
+  const canGallery = galleriesOffered && verified;
 
   async function pickImages(files: File[]) {
     if (!files.length) return;
@@ -306,7 +321,9 @@ export default function FeedComposer({
       showToast(
         canGallery
           ? "Choose up to four photos."
-          : "Multiple photos aren't available on this server yet."
+          : verified
+              ? "Multiple photos aren't available on this server yet."
+              : "Multiple photos come with the verified badge."
       );
     setPreparingImage(true);
     try {

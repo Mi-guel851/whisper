@@ -489,9 +489,18 @@ export default function WhisperDetail() {
         />
       </View>
 
+      {/* ANDROID HAS ALREADY RESIZED THE WINDOW.
+          `app.json` sets `softwareKeyboardLayoutMode: "resize"`, so the OS
+          shrinks this screen when the keyboard opens. `behavior="height"` then
+          shrinks the same content a second time by the same amount, which took
+          the composer — the last child, and the only thing on screen that needs
+          the space — down to nothing. `overflow: "hidden"` on the composer frame
+          finished the job: the field and its caret were clipped out while still
+          focused and still receiving characters. That is the "I can type but
+          can't see it" report. iOS keeps `padding`, where nothing resizes. */}
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <FlatList
           data={replies}
@@ -736,14 +745,23 @@ const makeStyles = () => StyleSheet.create({
   },
   replyIdentityToggle: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 4, borderRadius: 999, backgroundColor: GLASS.buttonSecondary.bg },
   replyIdentityText: { color: COLORS.text, fontSize: 10, fontWeight: "700" },
+  /* No `flex: 1`. In a column sized by its content, that basis is 0 and a
+     multiline TextInput on Android lays out at zero height — focusable, typeable
+     and invisible. `flexBasis: "auto"` measures the text instead, and the
+     minimum keeps the field's box stable from the first frame. */
   input: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    minHeight: 40,
     color: COLORS.text,
     fontSize: 15.5,
+    lineHeight: 21,
     maxHeight: 110,
     paddingHorizontal: 6,
     paddingTop: 10,
     paddingBottom: 10,
+    textAlignVertical: "top",
   },
   sendButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   disabled: { opacity: 0.45 },

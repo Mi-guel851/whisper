@@ -28,8 +28,28 @@ export const WALLET_CARD = GLASS.tint === "light" ? "#ffffff" : "#211b34";
 export const WALLET_ACTION_GRADIENT = ["#21c6df", "#a14ff4"] as const;
 export const WALLET_RIM_GRADIENT = ["#24c9df", "#aa59ef"] as const;
 export const WALLET_POPULAR_GRADIENT = ["#2ec5df", "#a353ef"] as const;
+
+/**
+ * THE RETIRED HERO PLATE (2026-10-20) — declared, deliberately not painted.
+ *
+ * The wallet used to open on a plated card: a violet-indigo base with two
+ * radial washes behind the balance figure. Both clients removed that plate in
+ * the same pass — the balance moved into the header pill and the hero became
+ * the four-action rail (`.coins-hero { background: none }` on web). Nobody
+ * paints these three values any more.
+ *
+ * They stay because the web stylesheet still declares them as `--wallet-*`
+ * tokens, and `tests/brand-gradient.test.mjs` compares the two files: deleting
+ * the native half while the web half remains would leave the mirror looking
+ * complete on one side only. The test asserts the *absence of the plate* on
+ * both clients instead, so re-introducing one is caught rather than blessed.
+ *
+ * @deprecated retired with the hero plate; do not use in new layout.
+ */
 export const WALLET_HERO_BASE_GRADIENT = ["#240c46", "#29134e", "#0b203e"] as const;
+/** @deprecated retired with the hero plate. */
 export const WALLET_HERO_WASH_VIOLET = "#6330a5";
+/** @deprecated retired with the hero plate. */
 export const WALLET_HERO_WASH_SLATE = "#334d87";
 
 export const WALLET_DIAGONAL_START = { x: 0, y: 1 };

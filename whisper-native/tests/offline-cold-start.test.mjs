@@ -39,10 +39,29 @@ test("the router never bounces an offline user to the start page", () => {
   assert.match(index, /cachedProfileComplete\(userId\)/);
   assert.match(index, /MIN_SPLASH_MS/);
   assert.match(index, /setProfileCheck\("unknown"\)/);
-  /* And "unknown" goes HOME, not to onboarding: only a missing session may
-     reach the welcome screen. */
-  assert.match(index, /both go home/);
-  assert.match(index, /if \(session\) \{[\s\S]*?Redirect href="\/\(tabs\)\/feed"/);
+  /* AND "UNKNOWN" IS NOT A YES — 2026-10-20.
+   *
+   * It used to go home, on the argument that landing in onboarding by mistake
+   * is unrecoverable while landing home is not. The product found the flaw in
+   * that: it is exactly how a half-finished signup reached the dashboard after
+   * a force-close, because "unknown" is also what an account with NO completed
+   * profile looks like when the query has not answered yet.
+   *
+   * The tie now goes the other way, and the recoverability is preserved where
+   * it belongs: `/complete-profile` verifies on mount and hands a genuinely
+   * completed account straight back to the app (`row.profile_completed ===
+   * true` → replace to the feed). So an offline finished user still does not
+   * reach the welcome screen — the property this test has always been about. */
+  assert.match(index, /if \(profileCheck === "checking"\) return null;/, "nothing is routed before the answer exists");
+  assert.match(index, /if \(profileCheck !== "complete"\)/, "incomplete and unknown both go to setup");
+  assert.match(index, /Redirect href="\/complete-profile"/);
+  /* The welcome screen is reachable only with no session at all. */
+  assert.match(index, /return <Redirect href="\/\(auth\)\/onboarding" \/>/);
+  assert.match(
+    read("../app/complete-profile.tsx"),
+    /if \(row\.profile_completed === true\) \{[\s\S]{0,200}router\.replace\("\/\(tabs\)\/feed"\)/,
+    "a finished account that reaches setup is handed back, not held there"
+  );
 });
 
 test("queries and auth exchanges are bounded so loading becomes cache + retry", () => {

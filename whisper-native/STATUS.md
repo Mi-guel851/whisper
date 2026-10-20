@@ -5,11 +5,37 @@ same Supabase project and the same `/api/*` routes as the site; it creates no
 tables, no policies, and no Edge Functions of its own.
 
 ```
-branch   arena/01a0c4b5-whisper
 router   expo-router (file-based), app/ is the route tree
-build    npx tsc --noEmit clean · `npx expo export --platform android` clean
-         (1914 modules; all route aliases included in the Android bundle)
+build    ./node_modules/.bin/tsc --noEmit clean · `npm test` 650/650 ·
+         `npm run glass:coverage` current (71 routes)
 ```
+
+> The `npx tsc` lines below are historical. `npx tsc` resolves the unrelated
+> `tsc@2.0.4` package from the registry; the local binary in
+> `./node_modules/.bin/tsc` is the one that type-checks this app. Every gate
+> quoted in this file is re-run with the local binary.
+
+## Verified in this pass (phase D — feed, wallet and onboarding)
+
+Nine defects, one pass, both clients. Details and root causes:
+`docs/engineering-summary-phase-d.md` in the repository root.
+
+| Requirement | Result |
+| --- | --- |
+| Feed search filters | `filter:` / `from:` / `since:` / `until:` / `min_likes:` / `verified:` parsed by `lib/feedSearchFilters.ts` and its native twin, mirrored as chips under the field (`components/feed/FeedSearchFilters.tsx`), applied server-side by migration `202610210002` (`public_feed_search`). The native search screen debounces 350 ms, guards stale responses by sequence, and says when it is showing a filtered *window* rather than a server answer |
+| Search honesty | When `public_feed_search` is missing, the filters still run over the loaded page — and the filter row says so (`isSearchFilteringServerSide` + a subscription, so the mounted row updates itself) rather than letting a window pass for a full answer |
+| Search refresh | The feed's pull-to-refresh and the search screen's refresh now re-send the current query instead of resetting to the unfiltered first page; a filter toggle re-runs the search rather than re-filtering a stale window |
+| Feed thumbnails | Timeline photos are 1:1 (`aspect-ratio: 1 / 1`, `object-fit: cover`) instead of sizing each tile by the file's height; `FeedPhotoViewer` renders the same URL without the thumbnail class, so the full-size view keeps the real ratio |
+| Feed photo gallery | Multiple photos per post is a verified-badge entitlement again, enforced in `app/api/coins/feed-post/route.ts` (403, `"Multiple photos come with the verified badge."`) and mirrored in the composer (`canGallery = galleriesOffered && verified`). Guests may read extra-photo *previews* through migration `202610210003` — `image_path` is never granted |
+| Comment input | The feed reply box and the whisper-detail composer no longer grow to swallow the thread: `flexBasis: "auto"`, `minHeight: 40`, no `flex: 1`, themed ink |
+| Upload batching | `uploadManyToCloudinary` (web) and `uploadManyImages` (native) cap concurrency (4 / 2); a failed batch discards what was already uploaded instead of stranding it |
+| Country picker | `components/ui/CountryPickerSheet.tsx` — searchable, opaque, the same 200-country list the profile form uses |
+| Onboarding fork | `app/index.tsx` routes nothing while the profile check is `checking`, and treats `unknown` as *not complete*; `/complete-profile` verifies on mount and hands a genuinely finished account back. `rememberProfileComplete` is written by both completion paths |
+| Signup | Native signups are open unconditionally (`SIGNUPS_OPEN = true` in `lib/googleAuth.ts`); the two `EXPO_PUBLIC_SIGNUPS_*` variables are gone and `.env.example` says so. The web keeps its own gate |
+| Wallet parity | `components/coins/BubbleStyleShelf.tsx` puts chat-bubble styles on the coins screen, server-authoritative; the ledger head is the web's toolbar (tabs + Refresh); `More` is a sheet (copy address / refresh / verified badge); the charge note is the web's sentence |
+| Type-check | `./node_modules/.bin/tsc --noEmit` — zero errors |
+| Tests | `npm test` — 650 passing, 0 failing (17 suites' worth of new Phase D assertions included) |
+| Glass coverage | `npm run glass:coverage` regenerated; `docs/GLASS-COVERAGE.md` is current for all 71 routes |
 
 ## Verified in this pass (phase 2 — feature parity)
 
@@ -26,7 +52,7 @@ build    npx tsc --noEmit clean · `npx expo export --platform android` clean
 | Discover | `discover.tsx`: the web's feature cards + utility list, all routing natively |
 | Games + daily | `games.tsx` + `lib/games.ts`: the web's 8 games, share/copy with the user's link; the Daily Whisper pool (42 prompts, categories, seeded rotation ported line for line) and the feed's question of the day |
 | Feed spotlight | `(tabs)/feed.tsx`: Daily Whisper card — `dailyQuestionFor` question, `public_feed_spotlight` post, refreshed on pull-to-refresh |
-| Type-check | `npx tsc --noEmit` — zero errors |
+| Type-check | `./node_modules/.bin/tsc --noEmit` — zero errors (was `npx`, which is a different package) |
 | Bundle | `npx expo export --platform android` — 1914 modules, route aliases and admin handoff paths compiled into the hbc |
 | Placeholders | no accidental TODO/no-op controls; Favorites, Pinned Messages and Blocked Keywords retain the web's explicit Coming Soon state |
 
@@ -93,7 +119,7 @@ browser tab. Everything below is new in `components/ui/`, one import away:
 | Login | the site's order: email, password (reveal inside the field now), "Forgot password?" right-aligned in gradient, the gradient Login CTA, "or", Google, "Don't have an account? Sign Up". `signInWithPassword` + the 14s timeout race + `friendlyAuthError` unchanged |
 | Forgot password | same shell, back button top-left, four `GlowInput`s (username, phrase, new password, confirm), gradient CTA. Still posts to `/api/reset-with-phrase`. There is no OTP screen in the product on either client — the phrase is the second factor — so there was nothing to port |
 | Complete profile | kept the app's own theme (the user is signed in here) but took the kit's material: rim-lit glass card per step, `GlowInput` for every field, a `PickerField` for the country that matches those fields, `AuthButton` CTAs. All writes, the consent tick and the two-step order unchanged |
-| Type-check | `npx tsc --noEmit` — zero errors |
+| Type-check | `./node_modules/.bin/tsc --noEmit` — zero errors (was `npx`, which is a different package) |
 | Bundle | Metro built the Android bundle clean (HTTP 200, ~13.4 MB dev, every new module and the `signup-email` route in it). `npx expo export` fails at the serializer with "Chunk containing module not found" — it fails identically on the untouched tree, so it is the environment, not this pass |
 | Dependencies | nothing to install: `expo-blur`, `expo-linear-gradient`, `expo-haptics`, `@react-native-masked-view/masked-view` and `react-native-svg` were all already in `package.json` |
 

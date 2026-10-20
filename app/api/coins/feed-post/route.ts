@@ -377,11 +377,20 @@ export async function POST(req: NextRequest) {
     );
 
     const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
-    /* Multi-photo galleries are a web capability, not a verification perk
-       (20261020). The shape rule is enforced above — root posts only, never a
-       view-once whisper — and the count above that. The badge still buys the
-       longer body and featured placement; it no longer decides whether the
-       photo button opens one file or four. */
+    /* MULTI-PHOTO IS A BADGE FEATURE — 2026-10-20.
+       Four photos per post is bought with verification. The shape rules are
+       enforced above (root posts only, never a view-once whisper, never four
+       in a reply); this is the entitlement, and it is checked against the live
+       badge rather than anything the client says. The composer hides the
+       gallery from an unverified author, so a request that gets here with more
+       than one photo and no badge is either an old build or a hand-made call —
+       and both get the same answer. */
+    if (imagePaths.length > 1 && !authorVerified) {
+      return NextResponse.json(
+        { error: "Multiple photos come with the verified badge." },
+        { status: 403 }
+      );
+    }
     if (text.length > limit) {
       return NextResponse.json(
         {

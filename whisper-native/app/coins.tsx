@@ -13,13 +13,14 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { CoinReceiptSheet } from "@/components/CoinReceiptSheet";
+import { BubbleStyleShelf } from "@/components/coins/BubbleStyleShelf";
 import { CoinActionRail } from "@/components/coins/CoinActionRail";
 import { CoinFilterTabs, CoinHistoryEmpty, CoinHistoryRow, filterTransactions } from "@/components/coins/CoinHistoryList";
 import { CoinPremiumCard } from "@/components/coins/CoinPremiumCard";
 import { CoinPill } from "@/components/coins/CoinPill";
 import { CoinUnlockGrid } from "@/components/coins/CoinUnlockGrid";
 import { FlyingCoins } from "@/components/coins/FlyingCoins";
-import { ConfirmSheet } from "@/components/Sheet";
+import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { Screen } from "@/components/Screen";
 import { TransferCoinsSheet } from "@/components/TransferCoinsSheet";
@@ -60,7 +61,14 @@ import {
   walletInk,
   walletMuted,
 } from "@/lib/walletTheme";
-import { fetchMyVerificationStatus, verificationAvailable, type VerificationStatus } from "@/lib/verification";
+import {
+  VERIFICATION_COST,
+  VERIFICATION_DAYS,
+  fetchMyVerificationStatus,
+  isLiveExpiry,
+  verificationAvailable,
+  type VerificationStatus,
+} from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
@@ -104,6 +112,10 @@ export default function CoinsScreen() {
   const [copied, setCopied] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [refreshing, setRefreshing] = useState(false);
+  /* The rail's fourth slot is a small sheet on web — three wallet destinations,
+     not a second page. This matches it, and `/coin-history` stays reachable as
+     a deep link for the full ledger. */
+  const [moreOpen, setMoreOpen] = useState(false);
   const [coinsFlying, setCoinsFlying] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
   /* Where the buy section starts, so the rail's first tile can scroll to it
@@ -327,6 +339,10 @@ export default function CoinsScreen() {
 
   const address = wallet?.wallet_address ?? null;
   const balance = wallet?.balance ?? 0;
+  /* The same two-part test the web page and the card use: the badge has to be
+     granted AND still inside its expiry. An expired sweep must never leave a
+     live-looking "Active" in the More sheet. */
+  const verifiedNow = Boolean(verification?.verified && isLiveExpiry(verification.latest?.expires_at));
   const filterLabel = HISTORY_FILTERS.find((entry) => entry.id === historyFilter)?.label ?? "All";
 
   return (
@@ -424,7 +440,7 @@ export default function CoinsScreen() {
                 quiet: true,
                 onPress: () => {
                   vibrate("tap");
-                  router.push("/coin-history");
+                  setMoreOpen(true);
                 },
               },
             ]}
@@ -482,32 +498,54 @@ export default function CoinsScreen() {
               />
             ))}
           </View>
+          {/* The web's sentence, word for word. A wallet page that explains the
+              same charge in two different ways is two products. */}
           <Text style={styles.chargeNote}>
-            Paystack checkout shows the payment methods available for this transaction, such as card, bank, bank transfer, USSD or QR. Availability depends on your account and transaction.
+            Charged securely via Paystack — your card network converts automatically.
           </Text>
         </View>
+
+        {/* --- CHAT BUBBLE STYLES ------------------------------------------
+            Same slot as `app/premium/page.tsx`: after the packs, before the
+            ledger. Coins are bought here and spent here. */}
+        <BubbleStyleShelf
+          userId={userId ?? null}
+          balance={balance}
+          onBalanceChange={(next) => setWallet((current) => (current ? { ...current, balance: next } : current))}
+          onToast={showToast}
+        />
 
         {/* --- WALLET HISTORY ---------------------------------------------- */}
         <View style={styles.historySection} onLayout={(event) => { historyY.current = event.nativeEvent.layout.y; }}>
           <View style={styles.historyCard}>
-            <CoinFilterTabs active={historyFilter} onChange={setHistoryFilter} />
-            <View style={styles.historyHead}>
-              <View style={styles.historyTitleRow}>
-                <Text style={styles.historyTitle}>Wallet History</Text>
+            {/* THE WEB'S TOOLBAR, row for row: the filter tabs on the left and
+                one Refresh on the right. It replaces a title, a count and a
+                "View all" that navigated to a second screen — the web has no
+                such screen on this page, and a wallet that answers the same
+                question in two different shapes is two products.
+
+                Refresh is not decoration: notifications and the realtime
+                subscription are the normal path, and this is the control for
+                when someone does not want to wait for one. */}
+            <View style={styles.historyToolbar}>
+              <View style={styles.historyTabs}>
+                <CoinFilterTabs active={historyFilter} onChange={setHistoryFilter} />
               </View>
-              <View style={styles.historyHeadActions}>
-                {transactions.length > 0 ? (
-                  <Text style={styles.historyCount}>
-                    {historyFilter === "all"
-                      ? `${visible.length} of ${transactions.length}${hasMore ? "+" : ""}`
-                      : `${visible.length} of ${rows.length} ${filterLabel.toLowerCase()}`}
-                  </Text>
-                ) : null}
-                <Pressable onPress={() => router.push("/coin-history")} style={styles.viewAll} accessibilityRole="button" accessibilityLabel="Open the full transaction history">
-                  <Text style={styles.viewAllText}>View all</Text>
-                  <Ionicons name="chevron-forward" size={13} color={heroDimInk()} />
-                </Pressable>
-              </View>
+              <Pressable
+                onPress={() => void refresh()}
+                disabled={refreshing}
+                style={({ pressed }) => [styles.historyRefresh, pressed && styles.pressed, refreshing && styles.disabled]}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh wallet history"
+                accessibilityState={{ disabled: refreshing, busy: refreshing }}
+              >
+                {refreshing ? (
+                  <ActivityIndicator size="small" color={walletMuted()} />
+                ) : (
+                  <Ionicons name="refresh-outline" size={13} color={walletMuted()} />
+                )}
+                <Text style={styles.historyRefreshText}>Refresh</Text>
+              </Pressable>
             </View>
 
             {rows.length === 0 ? (
@@ -581,6 +619,48 @@ export default function CoinsScreen() {
           scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true });
         }}
       />
+      {/* THE RAIL'S FOURTH SLOT — the web's `coins-more` modal, same three
+          rows and the same copy. It is a sheet of destinations, not a page:
+          two of the three are actions on the wallet you are already looking at,
+          and sending someone to a separate history screen to reach "refresh"
+          was the one place the two clients disagreed about what "More" means. */}
+      <Sheet visible={moreOpen} onClose={() => setMoreOpen(false)} title="Wallet" variant="center">
+        <SheetRow
+          icon="wallet-outline"
+          label="Copy my address"
+          detail={address ? maskWalletAddress(address) : "Loading address…"}
+          onPress={() => {
+            setMoreOpen(false);
+            void copyAddress();
+          }}
+          showChevron={false}
+        />
+        <SheetRow
+          icon="refresh-outline"
+          label="Refresh balance"
+          detail="Live updates arrive on their own; this one is for when you are impatient."
+          onPress={() => {
+            setMoreOpen(false);
+            void refresh();
+          }}
+          showChevron={false}
+        />
+        <SheetRow
+          icon="shield-checkmark-outline"
+          label="Verified badge"
+          detail={
+            verifiedNow
+              ? "Active — renew before it lapses."
+              : `${VERIFICATION_COST.toLocaleString()} ${COIN_UNIT} · ${VERIFICATION_DAYS} days · human review`
+          }
+          onPress={() => {
+            setMoreOpen(false);
+            setVerificationOpen(true);
+          }}
+          showChevron={false}
+        />
+      </Sheet>
+
       <ConfirmSheet visible={cancelNotice} title="Cancelled" onConfirm={() => setCancelNotice(false)} onCancel={() => setCancelNotice(false)} />
       {/* `onRetry` can only ever surface on a failed *transfer*: the sheet
           renders it behind `!success`, and a ledger-built receipt is always
@@ -722,6 +802,14 @@ const makeStyles = () =>
     addressValue: { color: walletMuted(), fontSize: 12, lineHeight: 18, fontWeight: "600" },
     smallCopy: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
     miniTransfer: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    /* The web's `.coins-history-toolbar`: tabs left, refresh right, one row.
+       `space-between` with a wrapping tab strip would push Refresh off-screen on
+       a narrow phone with a long filter label, so the tabs get the flexible
+       space and the button keeps its intrinsic width. */
+    historyToolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    historyTabs: { flexShrink: 1, minWidth: 0 },
+    historyRefresh: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: accentWash() },
+    historyRefreshText: { color: walletMuted(), fontSize: 11.5, fontWeight: "800" },
     pressed: { opacity: 0.85 },
     disabled: { opacity: 0.5 },
 
@@ -768,13 +856,6 @@ const makeStyles = () =>
     /* --- WALLET HISTORY --- */
     historySection: { marginTop: 24 },
     historyCard: { padding: 0 },
-    historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 14, marginBottom: 10, flexWrap: "wrap" },
-    historyTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    historyTitle: { color: walletMuted(), fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: .9 },
-    historyHeadActions: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
-    historyCount: { color: walletMuted(), fontSize: 11, fontVariant: ["tabular-nums"] },
-    viewAll: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
-    viewAllText: { color: walletInk(), fontSize: 11.5, fontWeight: "700" },
     historyRows: { gap: 8 },
     moreButton: {
       marginTop: 16,
@@ -790,3 +871,15 @@ const makeStyles = () =>
     },
     moreText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
   });
+
+/**
+ * `0x…3567` — the same short form the web modal prints under "Copy my
+ * address". Derived rather than stored: the address is a wallet identifier and
+ * the only thing this string is for is recognising it at a glance.
+ */
+function maskWalletAddress(address: string): string {
+  const parts = address.split("-");
+  if (parts.length > 2) return `${parts[0]}…${parts[parts.length - 1]}`;
+  if (address.length <= 10) return address;
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
