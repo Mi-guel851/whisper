@@ -11,6 +11,7 @@ import {
   previewReactionToggle,
   removeReaction,
   restoreReaction,
+  summarizeReactionChips,
   upsertReaction,
 } from "../lib/reactions.ts";
 
@@ -22,6 +23,8 @@ import {
  * realtime delivery) became two hearts, and "two users, one heart" was only
  * correct by luck. These tests exercise the keyed model the screen now uses.
  */
+
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
 const row = (message_id, user_id, emoji, created_at = "2026-10-20T00:00:00.000Z") => ({
   message_id,
@@ -154,8 +157,11 @@ test("the transcript subscribes to reactions and derives counts from rows, not e
   assert.match(handler, /reactionSequence\.current\.get\(persistedId\) !== sequence/);
   assert.match(handler, /onConflict: "message_id,user_id"/);
 
-  /* The chip key is the emoji, so two chips for one emoji are impossible. */
-  assert.match(conversation, /reactionChips\.map\(\(chip\) => \(/);
+  /* The chip key is the emoji, so two chips for one emoji are impossible.
+     The row now draws the compacted summary (at most three pills plus a "+N"),
+     but each pill is still keyed by emoji and still reads its count from the
+     grouped rows. */
+  assert.match(conversation, /reactionSummary\.visible\.map\(\(chip\) => \(/);
   assert.match(conversation, /key=\{chip\.emoji\}/);
   assert.doesNotMatch(conversation, /Object\.entries\(reactions\)/);
 });
@@ -171,4 +177,69 @@ test("the database already enforces one reaction per person per message", () => 
   assert.match(migration, /for insert with check \([\s\S]{0,200}user_id = auth\.uid\(\)/);
   assert.match(migration, /for delete using \(user_id = auth\.uid\(\)\)/);
   assert.match(migration, /alter publication supabase_realtime add table public\.message_reactions/);
+});
+
+/* ------------------------------------------------------------------------- *
+ * COMPACTION — a busy message must not grow a pill per emoji.
+ * ------------------------------------------------------------------------- */
+
+test("a message with more reactions than the budget folds the rest into one count", () => {
+  const chips = [
+    { emoji: "❤️", count: 3, mine: false },
+    { emoji: "😂", count: 2, mine: false },
+    { emoji: "🔥", count: 2, mine: false },
+    { emoji: "👍", count: 1, mine: false },
+    { emoji: "😮", count: 4, mine: false },
+  ];
+  const summary = summarizeReactionChips(chips, 3);
+  assert.deepEqual(summary.visible.map((chip) => chip.emoji), ["❤️", "😂", "🔥"]);
+  assert.equal(summary.hiddenCount, 5, "the pill counts people, not distinct emoji");
+  assert.equal(summary.total, 12);
+  assert.equal(summary.visible.length, 3);
+});
+
+test("the viewer's own reaction is promoted into view, displacing the last chip", () => {
+  const chips = [
+    { emoji: "❤️", count: 1, mine: false },
+    { emoji: "😂", count: 1, mine: false },
+    { emoji: "🔥", count: 1, mine: false },
+    { emoji: "😮", count: 1, mine: true },
+  ];
+  const summary = summarizeReactionChips(chips, 3);
+  assert.ok(summary.visible.some((chip) => chip.mine), "my reaction is never hidden from me");
+  assert.equal(summary.visible.length, 3);
+  assert.equal(summary.hidden.length, 1);
+  assert.equal(summary.hiddenCount, 1);
+  assert.equal(summary.total, 4);
+});
+
+test("a summary within budget has no overflow and keeps order", () => {
+  const chips = [
+    { emoji: "❤️", count: 2, mine: true },
+    { emoji: "😂", count: 1, mine: false },
+  ];
+  const summary = summarizeReactionChips(chips, 3);
+  assert.deepEqual(summary.visible, chips);
+  assert.deepEqual(summary.hidden, []);
+  assert.equal(summary.hiddenCount, 0);
+  assert.equal(summary.total, 3);
+});
+
+test("an empty row and a budget of zero are handled without throwing", () => {
+  assert.deepEqual(summarizeReactionChips([], 3), { visible: [], hidden: [], hiddenCount: 0, total: 0 });
+  const chips = [
+    { emoji: "❤️", count: 1, mine: false },
+    { emoji: "😂", count: 1, mine: false },
+  ];
+  const summary = summarizeReactionChips(chips, 0);
+  assert.equal(summary.visible.length, 1, "the budget never collapses to nothing");
+});
+
+test("the transcript renders the compact summary, not one chip per emoji", () => {
+  const screen = read("../app/conversation.tsx");
+  assert.match(screen, /const REACTION_CHIPS_VISIBLE = 3;/);
+  assert.match(screen, /summarizeReactionChips\(reactionChips, REACTION_CHIPS_VISIBLE\)/);
+  assert.match(screen, /reactionSummary\.hiddenCount > 0/);
+  assert.match(screen, /reactionSummary\.hidden\.map\(/);
+  assert.doesNotMatch(screen, /reactionChips\.map\(\(chip\) => \(/, "the unbounded chip row is gone");
 });

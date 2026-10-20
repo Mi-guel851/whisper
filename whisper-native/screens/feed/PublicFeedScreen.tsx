@@ -224,6 +224,9 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  /* The ref, not just the state: onEndReached can fire twice before React
+     commits `loadingMore`, and two calls would fetch the same offset twice. */
+  const loadingMoreRef = useRef(false);
   const [offset, setOffset] = useState(0);
 
   const {
@@ -1519,13 +1522,23 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           )
         }
         ListFooterComponent={
-          !loading && posts.length > 0 ? (
-            <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>You're all caught up.</Text>
-          ) : loadingMore ? (
+          /* Pagination first. The old order made the spinner unreachable: while
+             the next page was loading, `!loading` was already true, so the
+             footer said "You're all caught up." over a request in flight. */
+          loadingMore ? (
             <View style={[styles.body, styles.moreLoader]}><Spinner color={COLORS.cyan} size="small" /></View>
+          ) : !loading && !hasMore && posts.length > 0 ? (
+            <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>You're all caught up.</Text>
           ) : null
         }
-        onEndReached={() => { if (!loadingMore && hasMore && !loading && posts.length > 0) { setLoadingMore(true); void load({ reset: false }); } }}
+        onEndReached={() => {
+          if (loadingMoreRef.current || !hasMore || loading || posts.length === 0) return;
+          loadingMoreRef.current = true;
+          setLoadingMore(true);
+          void load({ reset: false }).finally(() => {
+            loadingMoreRef.current = false;
+          });
+        }}
       />
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>

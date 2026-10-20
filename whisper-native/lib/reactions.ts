@@ -220,3 +220,64 @@ export function restoreReaction<T extends ReactionRow>(rows: readonly T[], previ
     : [...rows];
   return previous ? [...withoutMine, previous] : withoutMine;
 }
+
+/**
+ * WHATSAPP-STYLE COMPACTION.
+ *
+ * One chip per emoji is right for a single reaction and wrong for a busy one: a
+ * message with six different reactions used to grow six pills across the width
+ * of the bubble, over the wallpaper, until it collided with the timestamp. The
+ * chat surface is narrow and the chips sit *on* the bubble's edge, so the row
+ * has a hard budget rather than a scroll.
+ *
+ * This keeps at most `maxVisible` distinct emoji and folds the rest into one
+ * "+N" count (N = the number of people behind the hidden emoji, not the number
+ * of hidden emoji — the pill is a person count, like WhatsApp's).
+ *
+ * If the signed-in user's reaction would fall outside the budget it is moved
+ * into view, replacing the last visible chip. Without that, someone who reacted
+ * with the sixth emoji would see no acknowledgement of their own tap — the one
+ * chip that must never be hidden.
+ */
+export type ReactionSummary = {
+  /** The chips to draw, at most `maxVisible`, in first-appearance order. */
+  visible: ReactionChip[];
+  /** The chips folded into the "+N" pill. */
+  hidden: ReactionChip[];
+  /** People counted by the hidden chips — the number the pill shows. */
+  hiddenCount: number;
+  /** Everyone who reacted, all emoji included. */
+  total: number;
+};
+
+export function summarizeReactionChips(
+  chips: readonly ReactionChip[],
+  maxVisible = 3
+): ReactionSummary {
+  const limit = Math.max(1, Math.floor(maxVisible));
+  const all = chips.filter((chip) => chip && chip.emoji && chip.count > 0);
+  const total = all.reduce((sum, chip) => sum + chip.count, 0);
+
+  if (all.length <= limit) {
+    return { visible: [...all], hidden: [], hiddenCount: 0, total };
+  }
+
+  const visible = all.slice(0, limit);
+  const hidden = all.slice(limit);
+
+  const hiddenMine = hidden.findIndex((chip) => chip.mine);
+  if (hiddenMine >= 0) {
+    const promoted = hidden[hiddenMine];
+    const displaced = visible[visible.length - 1];
+    visible[visible.length - 1] = promoted;
+    hidden.splice(hiddenMine, 1);
+    hidden.push(displaced);
+  }
+
+  return {
+    visible,
+    hidden,
+    hiddenCount: hidden.reduce((sum, chip) => sum + chip.count, 0),
+    total,
+  };
+}
