@@ -4,6 +4,7 @@ import {
   androidPushData,
   anonymousName,
   generatedAvatarUrl,
+  iosAlertNode,
   isAndroid,
   MESSAGE_CATEGORY_ID,
   parseSoundPrefs,
@@ -47,6 +48,35 @@ Deno.serve(async (req) => {
     }
 
     const receiverId = convo.user_a === senderId ? convo.user_b : convo.user_a;
+
+    /* ONE DELIVERY PATH, ENFORCED AT RUNTIME (not just in a migration note).
+     *
+     * Since 202608190003 the DM alert is a `public.notifications` row written by
+     * `notify_new_direct_message` and pushed by `deliver_notification_push` ->
+     * `notify-on-notification`, which is idempotent per row. This function is the
+     * older sender, kept deployed because a Dashboard "Database Webhook" on
+     * `direct_messages` is configured outside the repo and cannot be deleted by a
+     * migration. If such a webhook is still alive, BOTH paths fire and the phone
+     * buzzes twice for one message.
+     *
+     * The database row is the arbiter: if the unified path already recorded an
+     * alert for this message id, this invocation is a duplicate and must not
+     * send. A lookup that fails does NOT skip — a project mid-migration keeps the
+     * old behaviour rather than going silent. */
+    const owned = await supabase
+      .from("notifications")
+      .select("id")
+      .eq("user_id", receiverId)
+      .eq("type", "message")
+      .eq("source_id", message.id)
+      .limit(1)
+      .maybeSingle();
+    if (owned.data) {
+      return new Response(
+        JSON.stringify({ skipped: "already delivered by notify-on-notification" }),
+        { status: 200 }
+      );
+    }
 
     // 2. Check push notification preference
     const { data: profile } = await supabase
@@ -172,16 +202,15 @@ Deno.serve(async (req) => {
                         },
                       }),
                     }),
-                apns: {
-                  headers: { "apns-priority": "10" },
-                  payload: {
-                    aps: {
-                      alert: { title: alert.title, body: alert.body },
-                      sound: "whisper_chime.wav",
-                      category: MESSAGE_CATEGORY_ID,
-                    },
-                  },
-                },
+                /* iOS parity with the unified sender: the device's own sound
+                   (Silence stays silent), and the chat is one thread. */
+                apns: iosAlertNode({
+                  title: alert.title,
+                  body: alert.body,
+                  category: MESSAGE_CATEGORY_ID,
+                  sound: soundForRoute("message", parseSoundPrefs(t.notification_sounds)),
+                  threadId: conversationId ? String(conversationId) : null,
+                }),
               },
         });
       })

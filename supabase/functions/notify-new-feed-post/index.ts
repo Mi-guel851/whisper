@@ -3,8 +3,12 @@ import {
   androidDataOnlyNode,
   androidPushData,
   generatedAvatarUrl,
+  iosAlertNode,
   isAndroid,
+  parseSoundPrefs,
+  soundForRoute,
 } from "../_shared/pushPayload.ts";
+import { incomingLogLine } from "../_shared/logSafety.ts";
 import { fcmAccessToken, pruneTokens, sendFcm } from "../_shared/fcm.ts";
 import { isServiceRoleRequest, unauthorizedResponse } from "../_shared/serviceRole.ts";
 
@@ -23,7 +27,9 @@ Deno.serve(async (request) => {
     if (!(await isServiceRoleRequest(request))) return unauthorizedResponse();
 
     const payload = await request.json();
-    console.log("[notify-new-feed-post] payload:", JSON.stringify(payload).slice(0, 200));
+    /* Identity only: `preview` is the post's own words, and a feed post is as
+       private as anything else until its author chose to publish it. */
+    console.log(incomingLogLine("[notify-new-feed-post]", payload));
 
     const postId = String(payload?.post_id ?? payload?.record?.id ?? "");
     /* The author's generated face — the same one the feed row uses. */
@@ -45,10 +51,19 @@ Deno.serve(async (request) => {
       return new Response(JSON.stringify({ skipped: "no explicit recipients" }), { status: 200 });
     }
 
-    const { data: tokens, error: tokenError } = await supabase
+    let { data: tokens, error: tokenError } = await supabase
       .from("device_tokens")
-      .select("fcm_token,user_id,platform")
+      .select("fcm_token,user_id,platform,notification_sounds,custom_sound_version")
       .in("user_id", recipients);
+    if (tokenError) {
+      /* A database without the sound columns must not stop a feed push: retry on
+         what has always existed, and every device uses its default channel. */
+      console.warn("[push] sound choices unavailable; using the default channel");
+      ({ data: tokens, error: tokenError } = await supabase
+        .from("device_tokens")
+        .select("fcm_token,user_id,platform")
+        .in("user_id", recipients));
+    }
 
     if (tokenError) {
       console.error("[notify-new-feed-post] device_tokens read failed:", tokenError.message);
@@ -68,8 +83,17 @@ Deno.serve(async (request) => {
     const outcomes: Array<{ ok: boolean; stale: boolean; status: number; error: string }> = [];
 
     await Promise.all(
-      tokens.map(async (row: { fcm_token: string; user_id: string; platform?: string | null }) => {
+      tokens.map(async (row: {
+        fcm_token: string;
+        user_id: string;
+        platform?: string | null;
+        notification_sounds?: unknown;
+        custom_sound_version?: unknown;
+      }) => {
         const title = "A friend posted 📣";
+        /* The device's own choice for public activity, exactly as a message push
+           honours it — Silence must be silent here too. */
+        const sound = soundForRoute("feed", parseSoundPrefs(row.notification_sounds));
         const outcome = await sendFcm(fcmToken, {
           token: row.fcm_token,
           /* Data-only on Android: the author's face replaces the launcher mark
@@ -77,6 +101,8 @@ Deno.serve(async (request) => {
           ...(isAndroid(row.platform) ? {} : { notification: { title, body: preview } }),
           data: androidPushData({
             route: "feed",
+            sound,
+            customSoundVersion: row.custom_sound_version,
             title,
             body: preview,
             image: authorId ? generatedAvatarUrl(authorId) : null,
@@ -90,10 +116,7 @@ Deno.serve(async (request) => {
           ...(isAndroid(row.platform)
             ? { android: androidDataOnlyNode({ collapseKey: `feed-post-${postId}` }) }
             : {}),
-          apns: {
-            headers: { "apns-priority": "10" },
-            payload: { aps: { alert: { title, body: preview }, sound: "whisper_chime.wav" } },
-          },
+          apns: iosAlertNode({ title, body: preview, sound }),
         });
         outcomes.push(outcome);
       })

@@ -3,6 +3,7 @@ import {
   androidDataOnlyNode,
   androidPushData,
   generatedAvatarUrl,
+  iosAlertNode,
   isAndroid,
   parseSoundPrefs,
   soundForRoute,
@@ -49,6 +50,28 @@ Deno.serve(async (req) => {
       body = "You are now friends with an anonymous user.";
     } else {
       return new Response(JSON.stringify({ skipped: "not a relevant event" }), { status: 200 });
+    }
+
+    /* ONE DELIVERY PATH, ENFORCED AT RUNTIME — same reasoning as the direct
+     * message sender. `notify_friend_request_events` writes the
+     * `notifications` row for a request (and for its acceptance), and
+     * `notify-on-notification` pushes it idempotently. This older sender only
+     * runs now if a legacy Dashboard webhook on `friend_requests` is still
+     * configured; when the row already exists, sending again would be a second
+     * alert for the same request. A failed lookup keeps the old behaviour. */
+    const owned = await supabase
+      .from("notifications")
+      .select("id")
+      .eq("user_id", receiverId)
+      .eq("type", "friend_request")
+      .eq("source_id", event.id)
+      .limit(1)
+      .maybeSingle();
+    if (owned.data) {
+      return new Response(
+        JSON.stringify({ skipped: "already delivered by notify-on-notification" }),
+        { status: 200 }
+      );
     }
 
     // Check profile for notification preference
@@ -116,10 +139,13 @@ Deno.serve(async (req) => {
                 ...(isAndroid(t.platform)
                   ? { android: androidDataOnlyNode({ collapseKey: `friend_request-${event.id ?? ""}` }) }
                   : {}),
-                apns: {
-                  headers: { "apns-priority": "10" },
-                  payload: { aps: { alert: { title, body }, sound: "whisper_chime.wav" } },
-                },
+                /* The device's own sound, including Silence. A request is not
+                   time-sensitive, so it keeps iOS's default interruption level. */
+                apns: iosAlertNode({
+                  title,
+                  body,
+                  sound: soundForRoute("friend_request", parseSoundPrefs(t.notification_sounds)),
+                }),
         })
       )
     );

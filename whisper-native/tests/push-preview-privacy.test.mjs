@@ -251,7 +251,10 @@ test("the direct-message sender never puts the raw text in a title, alert or dat
   assert.doesNotMatch(dm, /title: senderName, body,/);
   assert.doesNotMatch(dm, /alert: \{ title: senderName, body \}/);
   assert.doesNotMatch(dm, /notification: \{ title: senderName, body \}/);
-  assert.match(dm, /alert: \{ title: alert\.title, body: alert\.body \}/);
+  /* iOS gets its alert from the same per-device `alert` object the Android
+     payload uses — never from the sender's name and the raw text. */
+  assert.match(dm, /apns: iosAlertNode\(\{\s*title: alert\.title,\s*body: alert\.body,/);
+  assert.doesNotMatch(dm, /apns: iosAlertNode\(\{[^}]*title: senderName/);
 });
 
 test("the notification sender narrows a payload per device, not per route", () => {
