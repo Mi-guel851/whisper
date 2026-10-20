@@ -1,0 +1,99 @@
+/**
+ * GUARDS FOR OVER-THE-AIR UPDATES (expo-updates).
+ *
+ * Before 1.0.2 the native app compiled its JavaScript into the APK and that was
+ * the end of it: every fix needed a new binary, which is why the coins header
+ * and the feed fixes could not reach an installed phone. `expo-updates` changes
+ * that — but only while four values agree, and every one of them fails silently
+ * when it does not:
+ *
+ *   1. **`expo-updates` in the binary.** A dependency in `package.json` and a
+ *      real autolinked native module; without it a published bundle has nowhere
+ *      to arrive.
+ *   2. **`updates.url` = `https://u.expo.dev/<extra.eas.projectId>`.** A stale
+ *      project id publishes to a project nobody runs.
+ *   3. **A runtime version.** With `{"policy": "appVersion"}` it is
+ *      `expo.version`; an update only reaches binaries reporting the same value,
+ *      so bumping `version` silently strands every installed build.
+ *   4. **One channel.** Local builds subscribe through
+ *      `updates.requestHeaders["expo-channel-name"]`; EAS builds through
+ *      `eas.json → build.<profile>.channel`. They must agree, because publishing
+ *      to a channel no binary subscribes to reaches nobody.
+ *
+ * This file asserts all four against the real config, and runs the project's own
+ * pre-publish audit (`whisper-native/scripts/check-ota.mjs`) so the script cannot
+ * drift away from the files it is supposed to protect.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { inspectOta } from "../whisper-native/scripts/check-ota.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+const readJson = (rel) => JSON.parse(read(rel));
+
+const pkg = readJson("whisper-native/package.json");
+const app = readJson("whisper-native/app.json").expo;
+const eas = readJson("whisper-native/eas.json");
+const lock = readJson("whisper-native/package-lock.json");
+const docs = read("whisper-native/BUILD-ANDROID.md");
+
+/* 1. The client is a real dependency, pinned to the SDK 57 line, and the
+      lockfile agrees so `npm ci` in a clean checkout still installs it. */
+assert.ok(pkg.dependencies["expo-updates"], "expo-updates is a runtime dependency");
+assert.match(pkg.dependencies["expo-updates"], /^~57\./, "pinned to the SDK 57 line (expo 57.0.27)");
+assert.ok(
+  app.plugins.some((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === "expo-updates"),
+  "the config plugin is applied by prebuild"
+);
+assert.equal(lock.packages[""].dependencies["expo-updates"], pkg.dependencies["expo-updates"]);
+assert.ok(lock.packages["node_modules/expo-updates"], "the lockfile pins expo-updates");
+assert.match(lock.packages["node_modules/expo-updates"].version, /^57\./);
+
+/* 2/3/4. URL, runtime version, channel — asserted through the shipped audit so
+      the script and the config cannot disagree. */
+const ota = inspectOta(path.join(root, "whisper-native"));
+assert.deepEqual(ota.problems, [], `check-ota reports: ${ota.problems.join(" | ")}`);
+
+assert.equal(app.updates.enabled, true);
+assert.equal(
+  app.updates.url,
+  `https://u.expo.dev/${app.extra.eas.projectId}`,
+  "the update URL names this project"
+);
+assert.deepEqual(app.runtimeVersion, { policy: "appVersion" });
+assert.equal(app.updates.requestHeaders["expo-channel-name"], "production");
+/* Non-blocking startup: download on this launch, run on the next. */
+assert.equal(app.updates.fallbackToCacheTimeout, 0);
+assert.equal(app.updates.checkAutomatically, "ON_LOAD");
+
+/* Every release profile publishes to the same channel the app subscribes to. */
+const releaseProfiles = Object.entries(eas.build).filter(([, profile]) => !profile.developmentClient);
+assert.ok(releaseProfiles.length >= 3, "preview, production and play are all covered");
+for (const [name, profile] of releaseProfiles) {
+  assert.equal(profile.channel, "production", `eas.json build.${name}.channel`);
+}
+
+/* A new OTA-capable binary is a new build: version and versionCode moved. */
+assert.match(app.version, /^\d+\.\d+\.\d+$/, "the runtime version is derived from a semantic app version");
+assert.ok(app.android.versionCode >= 5, "versionCode was bumped for the build that carries expo-updates");
+
+/* 5. Publishing is one command, and there is a rollback and an audit. */
+assert.equal(pkg.scripts.ota, "eas update --channel production");
+assert.ok(pkg.scripts["ota:list"], "there is a way to see what is live");
+assert.equal(pkg.scripts["ota:rollback"], "eas update:rollback --channel production");
+assert.equal(pkg.scripts["check:ota"], "node scripts/check-ota.mjs");
+
+/* 6. The documentation no longer claims updates are impossible — that sentence
+      was true before 1.0.2 and would now be actively misleading. */
+assert.doesNotMatch(docs, /`expo-updates` is not installed/);
+assert.match(docs, /## 6d\. Over-the-air updates \(OTA\)/);
+assert.match(docs, /npm run ota/);
+assert.match(docs, /npm run check:ota/);
+assert.match(docs, /runtime version must match/i);
+assert.match(docs, /Two launches/i);
+
+console.log("native-ota-updates: ok");

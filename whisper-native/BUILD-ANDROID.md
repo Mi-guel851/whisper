@@ -295,8 +295,9 @@ the *same* `app.json` and the same config plugin, and every one of them runs
 What differs is only what has to:
 
 * the **bundle** — Metro's dev server versus the Hermes bytecode embedded in the
-  APK. `expo-updates` is not installed, so a release build can never silently
-  download a different JS bundle: what is in the APK is what runs;
+  APK. Since 1.0.2 the APK also carries `expo-updates`, so a release build *can*
+  replace its JS bundle at launch — but only with a bundle published for the same
+  runtime version and channel (§6d). The native code in the APK never changes;
 * the **`.env`** — `EXPO_PUBLIC_*` values are inlined when the bundle is built, so
   the APK carries the values that were present at build time. Building without a
   `.env` produces the localhost fallback; `expo prebuild` warns loudly, and
@@ -516,6 +517,49 @@ other, so remove the old app first:
 adb uninstall com.whisper.app
 ```
 
+## 6d. Over-the-air updates (OTA)
+
+Since **1.0.2** the app ships `expo-updates`: JavaScript changes go out as a
+bundle download instead of a new APK. That is what lets a UI change (the coins
+header, a feed fix, a copy edit) reach phones without Play review or a reinstall.
+
+```bash
+cd whisper-native
+npm run check:ota                            # config must agree before publishing
+npx eas-cli login                            # the account that owns the project (mike851)
+npm run ota -- --message "Coins: header only"    # eas update --channel production
+npm run ota:list                             # what is live on the channel
+npm run ota:rollback                         # back to the previous bundle
+```
+
+**The rules that make it work, and the ways it silently does not:**
+
+* **A binary must already contain `expo-updates`.** No installed build from
+  before 1.0.2 can be updated this way — OTA changes JS only, never the native
+  shell. One new build is the price of entry.
+* **The runtime version must match.** `app.json → runtimeVersion: { policy:
+  "appVersion" }` means the runtime is `expo.version` — today **1.0.2**. An
+  update is served only to binaries that report the same value. Bumping
+  `version` therefore starts a *new* runtime and strands every installed build
+  until they install the new one: bump it for a native change, not for a copy
+  edit.
+* **The channel must match.** A build subscribes to the channel written in its
+  `expo-channel-name` request header — `app.json` for a local `npm run apk`,
+  `eas.json → build.<profile>.channel` for an EAS build. Both are `production`,
+  and `npm run check:ota` fails if they ever disagree.
+* **Two launches.** `fallbackToCacheTimeout` is `0`, so the app never blocks on
+  the network at startup: the first launch after publishing *downloads* the
+  bundle, the next one *runs* it. Force-quit and reopen to see a change
+  immediately. Raise it to a few thousand milliseconds if you would rather the
+  first launch wait for the update.
+* **JS only.** A new native module, a permission, a config plugin change, an
+  icon, or anything in `app.json` that prebuild consumes needs a real build
+  (`npm run apk`, or `eas build`) — and usually a `version` bump.
+* **`android/` stays generated.** OTA does not touch it, and a published bundle
+  must come from the same `app.json` the binary was built with; publishing from
+  a dirty tree is how an update ends up referencing a native module the binary
+  does not have.
+
 ## 7. Commands
 
 ```bash
@@ -543,6 +587,12 @@ npx eas-cli build --platform android --profile play          # .aab for Google P
 # Emulator (x86_64) — ARM-only APKs will not install there
 WHISPER_ABIS=arm64-v8a,armeabi-v7a,x86_64 npm run android:clean
 npm run android
+
+# Over-the-air: ship JS changes to installed 1.0.2+ builds (see §6d)
+npm run check:ota                                  # refuses to publish on a config mismatch
+npm run ota -- --message "what changed"            # eas update --channel production
+npm run ota:list                                   # bundles live on the channel
+npm run ota:rollback                               # undo the last publish
 
 # Guards
 npm test            # includes tests/android-build.test.mjs
