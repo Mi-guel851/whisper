@@ -67,7 +67,7 @@ import { useCallSession } from "@/lib/calls/useCallSession";
 import CallEntryRow from "@/components/chat/CallEntryRow";
 import CallGateBanner from "@/components/chat/CallGateBanner";
 import ConnectionCeremony from "@/components/chat/ConnectionCeremony";
-import type { CallEntryInfo } from "@/lib/calls/callFormat";
+import { callBackRestriction, type CallEntryInfo } from "@/lib/calls/callFormat";
 
 interface SecureScreenPlugin {
   enable(): Promise<void>;
@@ -696,14 +696,23 @@ export default function ChatPage() {
       server's busy/friendship checks before a microphone opens. */
   const startVoiceCall = useCallback(() => {
     if (!conversationId || !otherUserId) return;
+    /* The seven-day rule is the server's (start_call_log raises WH100), but a
+       card must not dial into a refusal it already knows about: this repeats
+       the same sentence the lock shows, with the real progress. A null gate
+       (RPC missing, offline, still loading) dials and lets the server answer,
+       because an unreachable truth must not mute a working feature. */
+    if (callGate && !callGate.eligible) {
+      showToast(callBackRestriction(callGate) ?? "Calls unlock after you both chat here for 7 days.");
+      return;
+    }
     void call.startCall({ conversationId, peerId: otherUserId });
-  }, [call, conversationId, otherUserId]);
+  }, [call, callGate, conversationId, otherUserId, showToast]);
 
   /** A locked conversation's call button still explains itself — a lock that
       says nothing is just a dead button. */
   const explainCallLock = useCallback(() => {
-    showToast("Calls unlock after you both chat here for 7 days.");
-  }, [showToast]);
+    showToast(callBackRestriction(callGate) ?? "Calls unlock after you both chat here for 7 days.");
+  }, [callGate, showToast]);
 
   /* The timeline of call outcomes. Fetch once the thread is open, then keep
      it exact via realtime; both write the same id-keyed map, so repeats are
@@ -715,9 +724,13 @@ export default function ChatPage() {
     async function loadCallLogs() {
       const { data } = await supabase
         .from("call_logs")
-        .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status")
+        .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
         .eq("conversation_id", conversationId)
-        .order("started_at", { ascending: true })
+        /* Newest 120, not oldest 120 — ascending + limit would silently drop
+           every call after the 120th, so the calls a user most needs to see
+           (the recent ones) would be the first to disappear. The timeline
+           re-sorts everything it holds; this only bounds the window. */
+        .order("started_at", { ascending: false })
         .limit(120);
       if (!active || !data) return;
       const next: Record<string, CallEntryInfo> = {};
@@ -2683,6 +2696,8 @@ export default function ChatPage() {
                       entry={msg.call_entry}
                       viewerId={myId}
                       isFriend={Boolean(isFriendConversation)}
+                      gate={callGate}
+                      onLockedCallBack={showToast}
                       onCallBack={isFriendConversation && !blockState.either ? startVoiceCall : undefined}
                     />
                   );

@@ -270,6 +270,9 @@ class CallSession {
   /** Our own ICE, kept so a late peer can be handed the whole set on answer. */
   private sentCandidates: RTCIceCandidateInit[] = [];
   private callLogId: string | null = null;
+  /** Call ids whose row is already marked as a video call (202610210001). One
+      write per call, no matter how often the camera is toggled. */
+  private videoMarked = new Set<string>();
   /** For the CALLEE: the call_id carried by the live offer. */
   private incomingCallId: string | null = null;
   private finalized = false;
@@ -2118,6 +2121,47 @@ class CallSession {
   };
 
   /**
+   * Records that this call had a camera on it — `public.call_logs.call_type`
+   * goes from 'audio' to 'video' (202610210001).
+   *
+   * The timeline has to be able to say "Video call", and the only honest
+   * source for that is the server. It is written once per call, by a
+   * participant, through a definer RPC that refuses finished calls: a client
+   * cannot relabel history, and a late packet from a hung tab cannot rewrite a
+   * call that already ended. A deployment without the migration simply keeps
+   * the 'audio' default rather than failing the call.
+   */
+  private markVideoCall = (callId: string | null | undefined, attempt = 0) => {
+    if (!callId || this.videoMarked.has(callId)) return;
+    this.videoMarked.add(callId);
+    void (async () => {
+      try {
+        const { error } = await supabase.rpc("set_call_video", { p_call_id: callId });
+        if (!error) return;
+        const missing =
+          error.code === "PGRST202" ||
+          error.code === "42883" ||
+          /does not exist|Could not find the function/i.test(error.message ?? "");
+        if (missing) {
+          this.debug("call_type is not migration-ready; the row stays audio");
+          return;
+        }
+        if (attempt < 2) {
+          this.videoMarked.delete(callId);
+          setTimeout(() => this.markVideoCall(callId, attempt + 1), 1200);
+          return;
+        }
+        /* Not fatal: the call itself is unaffected, and the log keeps the
+           truthful default rather than inventing the type locally. */
+        this.debug("video call type was not recorded:", error.message);
+      } catch {
+        /* Offline or the RPC is unavailable: same outcome as above. The call
+           is already a call; only its label is missing. */
+      }
+    })();
+  };
+
+  /**
    * Toggle the local camera. First enable acquires the camera, adds the video
    * track to the peer connection (triggers a renegotiation), and marks camera
    * on. Disable stops all camera tracks and removes them. Audio call still
@@ -2170,6 +2214,9 @@ class CallSession {
     }
     this.state.cameraOn = true;
     this.state.videoEnabled = true;
+    /* The camera is live: this call is a video call from here on, and the
+       timeline must say so after the thread is closed and reopened. */
+    this.markVideoCall(this.incomingCallId ?? this.state.callId);
     this.publish();
     vibrate(HAPTIC.tap);
   };

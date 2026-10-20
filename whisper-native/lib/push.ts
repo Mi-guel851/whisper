@@ -205,6 +205,13 @@ export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
 export const MISSED_CALL_ACTIONS = {
   callback: "whisper-missed-call-back",
   read: "whisper-missed-call-read",
+  /* "View" is not the same job as Call back (which dials) nor as Mark as read
+     (which clears without opening anything). It opens the conversation the
+     call belongs to — the same destination as tapping the alert, offered
+     explicitly because a shade full of mixed alerts is not a place to expect
+     people to know that. Three buttons is Android's limit, and all three do
+     something different. */
+  view: "whisper-missed-call-view",
 } as const;
 
 try {
@@ -215,6 +222,11 @@ try {
       options: { opensAppToForeground: true },
     },
     {
+      identifier: MISSED_CALL_ACTIONS.view,
+      buttonTitle: "View",
+      options: { opensAppToForeground: true },
+    },
+    {
       identifier: MISSED_CALL_ACTIONS.read,
       buttonTitle: "Mark as read",
       options: { opensAppToForeground: true },
@@ -222,6 +234,18 @@ try {
   ]).catch((error) => console.warn("[push] missed call category unavailable:", error));
 } catch (error) {
   console.warn("[push] missed call category unavailable:", error);
+}
+
+/**
+ * "View" on a missed call: open the thread the call happened in.
+ *
+ * It is a NAVIGATION action, not a write, so it resolves to the same generic
+ * path a tap takes (see `handleNotificationResponse`), which validates the
+ * conversation id before it becomes a route parameter. Answering a call is a
+ * write; looking at one is not.
+ */
+export function missedCallViewFromResponse(response: Notifications.NotificationResponse): boolean {
+  return response.actionIdentifier === MISSED_CALL_ACTIONS.view;
 }
 
 export type PushRouteHint = {
@@ -309,7 +333,12 @@ const NOTIFICATION_CHANNELS = [
     id: "calls_chime_v1",
     name: "Calls",
     importance: Notifications.AndroidImportance.MAX,
-    description: "Incoming and missed calls. A call can ring when Whisper is closed.",
+    /* A RINGING call does not use this channel — it is delivered on
+       `whisper_incoming_calls_v1`, whose sound is the phone's own default
+       ringtone (lib/calls/incomingCallChannel.ts). This channel carries what
+       is left: missed and cancelled calls, where the user's chosen sound is
+       the right one. */
+    description: "Missed and cancelled calls. A ringing call uses your phone's ringtone.",
   },
   {
     id: "friend_requests_chime_v1",
@@ -675,12 +704,14 @@ export function handleNotificationResponse(
 ): () => void {
   const deliver = (response: Notifications.NotificationResponse) => {
     const missedCall = missedCallActionFromResponse(response);
+    const missedCallView = missedCallViewFromResponse(response);
     if (
       response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
       !callActionFromResponse(response) &&
       !messageActionFromResponse(response) &&
       !friendActionFromResponse(response) &&
-      !missedCall
+      !missedCall &&
+      !missedCallView
     ) {
       return;
     }
@@ -727,7 +758,26 @@ export async function clearBadge(): Promise<void> {
  * off and back on, otherwise the next push tap would land nowhere.
  */
 export function detachNotifications(): void {
-  void clearBadge();
+  /* Turning chat pushes off, or leaving the account, is a request to stop being
+     interrupted. Clearing the badge alone left every already-presented alert
+     sitting in the shade — for a signed-out device, that is the previous
+     person's messages still readable on the lock screen. Removing them here is
+     the same job `releaseDeviceSession` does at sign-out, made safe to call
+     when the user simply stops wanting notifications. Nothing is marked read
+     and nothing on the server changes: the rows are still in the inbox. */
+  void (async () => {
+    try {
+      await Notifications.dismissAllNotificationsAsync();
+    } catch {
+      /* No tray, or nothing presented. */
+    }
+    try {
+      await Notifications.clearLastNotificationResponseAsync();
+    } catch {
+      /* No stored tap to clear. */
+    }
+    await clearBadge();
+  })();
 }
 
 /** The app's version, for the Settings screen's About row. */

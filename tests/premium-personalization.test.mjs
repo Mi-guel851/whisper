@@ -136,14 +136,22 @@ test("voice only, globally: placing a call never sends a media type or opens a c
   assert.doesNotMatch(startBody, /video/i, "startCall is voice only");
 });
 
-test("voice only, globally: one call button, one call entry point", () => {
+test("voice only at the entry point: one call button, no camera at call start", () => {
   const callButtons = chat.match(/aria-label="Start voice call"/g) ?? [];
   assert.equal(callButtons.length, 1, "exactly one call button");
   assert.doesNotMatch(chat, /startVideoCall|Start video call/i);
   const callFormat = read("../lib/calls/callFormat.ts");
-  assert.doesNotMatch(callFormat, /media_type|Video/i);
+  assert.doesNotMatch(callFormat, /media_type|startVideoCall/);
   const row = read("../components/chat/CallEntryRow.tsx");
-  assert.doesNotMatch(row, /Video/i);
+  assert.doesNotMatch(row, /startVideoCall|Start video call/i);
+
+  /* THE LOG IS ALLOWED TO SAY "VIDEO CALL" (202610210001). A voice call whose
+     camera is switched on is a video call, `set_call_video` records it, and a
+     card that called that "Voice call" would be wrong about what happened.
+     There is still no way to START a video call: this is a record of the fact,
+     not a second calling feature. */
+  assert.match(callFormat, /"Video call"/);
+  assert.match(row, /Video/);
 });
 
 test("androidPushData resolves the channel from the sound KEY plus the device version", async () => {

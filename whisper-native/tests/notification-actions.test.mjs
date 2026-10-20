@@ -117,6 +117,35 @@ test("the call category keeps its Answer / Decline pair", () => {
   assert.match(category, /buttonTitle: "Decline"/);
 });
 
+test("a missed call offers Call back, View and Mark as read — three different jobs", () => {
+  const category = push.slice(
+    push.indexOf("setNotificationCategoryAsync(MISSED_CALL_CATEGORY_ID"),
+    push.indexOf("export type PushRouteHint")
+  );
+  assert.match(category, /identifier: MISSED_CALL_ACTIONS\.callback[\s\S]*?buttonTitle: "Call back"/);
+  assert.match(category, /identifier: MISSED_CALL_ACTIONS\.view[\s\S]*?buttonTitle: "View"/);
+  assert.match(category, /identifier: MISSED_CALL_ACTIONS\.read[\s\S]*?buttonTitle: "Mark as read"/);
+
+  /* View is navigation, not a write: it must not be mistaken for a callback
+     (which would dial) nor for a read (which would clear the thread). */
+  assert.match(push, /missedCallViewFromResponse/);
+  assert.match(push, /response\.actionIdentifier === MISSED_CALL_ACTIONS\.view/);
+  assert.doesNotMatch(push, /missedCallActionFromResponse[\s\S]{0,200}MISSED_CALL_ACTIONS\.view/);
+  /* And the tap handler has to let it through, or the button would be ignored. */
+  const deliver = push.slice(push.indexOf("const deliver = (response"), push.indexOf("handler(", push.indexOf("const deliver = (response")));
+  assert.match(deliver, /!missedCallView/, "the filter admits the View action");
+  assert.match(deliver, /if \(missedCall\) hint\.missedCallAction = missedCall;/, "only Call back becomes an action");
+});
+
+test("turning notifications off clears what is already on the lock screen", () => {
+  const detach = push.slice(push.indexOf("export function detachNotifications"));
+  assert.match(detach, /dismissAllNotificationsAsync/, "presented alerts are removed, not just the badge");
+  assert.match(detach, /clearLastNotificationResponseAsync/, "a stored tap cannot replay after the toggle");
+  assert.match(detach, /clearBadge/);
+  assert.doesNotMatch(detach, /mark(Owned)?NotificationRead|update\(/, "nothing on the server is marked read");
+  assert.doesNotMatch(detach, /console\.(log|warn)\(.*(token|body|text)/i, "no payload content is logged");
+});
+
 test("the avatar patch lands in the large-icon slot, and only once", () => {
   const source = read(
     "../node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/" +

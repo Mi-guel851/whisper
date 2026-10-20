@@ -275,9 +275,11 @@ ok("the peer's hang-up sentence says which kind of ending it was",
 ok("a picked-up call that never got an offer ends as failed, not canceled",
   /this\.settleCall\(this\.connected \? "completed" : "failed"\);/.test(engine));
 ok("the timeline refuses to print a duration for a failed call",
-  /if \(entry\.status === "failed"\) \{\s*return \{ label: "Couldn't connect", direction, tone: "danger", duration: null/.test(format));
+  /entry\.status === "completed" \|\| entry\.status === "answered"\s*\? connectedIntervalMs\(entry\)\s*: null/.test(format)
+    && /if \(entry\.status === "failed"\) \{[\s\S]{0,220}duration: null/.test(format));
 ok("talk time is measured from the pick-up, not from the ring",
-  /const pickedUp = entry\.answered_at \? Date\.parse\(entry\.answered_at\) : started;/.test(format));
+  /if \(!entry\.answered_at \|\| !entry\.ended_at\) return null;/.test(format)
+    && /const from = Date\.parse\(entry\.answered_at\);/.test(format));
 ok("a failed call offers a call back",
   /"missed", "expired", "canceled", "declined", "failed"/.test(format));
 ok("the server has somewhere to put the new outcome",

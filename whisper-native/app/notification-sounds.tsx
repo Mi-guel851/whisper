@@ -36,6 +36,7 @@ import {
   syncNotificationSoundsToServer,
 } from "@/lib/notificationSounds";
 import { CUSTOM_SOUND_UNLOCK_COST } from "@/lib/coins";
+import { canUseFullScreenIntent, openFullScreenIntentSettings } from "@/lib/calls/callForeground";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
@@ -73,6 +74,9 @@ export default function NotificationSounds() {
   const { showToast } = useToast();
   const [state, setState] = useState<NotificationSoundState>({ prefs: {}, custom: [], customVersion: 0 });
   const [permission, setPermission] = useState<string>("unknown");
+  /** Android 14+: whether the OS will let a call take over the screen. `null`
+   *  means the question does not apply (iOS, Expo Go) — shown as nothing. */
+  const [fullScreenCalls, setFullScreenCalls] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -84,6 +88,9 @@ export default function NotificationSounds() {
     void Notifications.getPermissionsAsync()
       .then((p) => alive && setPermission(p.status))
       .catch(() => alive && setPermission("unknown"));
+    void canUseFullScreenIntent().then((allowed) => {
+      if (alive) setFullScreenCalls(allowed);
+    });
     return () => {
       alive = false;
       stopSoundPreview();
@@ -276,6 +283,43 @@ export default function NotificationSounds() {
               doesn't override them. {Platform.OS !== "android" ? "Custom per-category sounds are an Android feature; on iOS the system sound is used." : ""}
             </Text>
           </View>
+        </FrostPanel>
+
+        <FrostPanel variant="subtle" style={styles.card}>
+          <View style={styles.row}>
+            <Ionicons name="call-outline" size={20} color={COLORS.cyan} />
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>Incoming calls always ring with your phone's ringtone</Text>
+              <Text style={styles.rowSub}>
+                Whisper uses the ringtone you chose in Android settings, at your ringtone volume. Silent mode and Do
+                Not Disturb still apply. The sounds below are for messages, missed calls and other alerts — they never
+                replace it.
+              </Text>
+            </View>
+          </View>
+          {fullScreenCalls === false ? (
+            <>
+              <View style={styles.row}>
+                <Ionicons name="warning-outline" size={20} color={COLORS.warning} />
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle}>Full-screen calls are off</Text>
+                  <Text style={styles.rowSub}>
+                    Android will show the incoming call as a notification with Answer and Decline. Allow full-screen
+                    notifications to see the call over your lock screen.
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => {
+                  if (!openFullScreenIntentSettings()) void Linking.openSettings();
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryText}>Open full-screen call settings</Text>
+              </Pressable>
+            </>
+          ) : null}
         </FrostPanel>
 
         <Text style={styles.sectionTitle}>Sound for each notification</Text>

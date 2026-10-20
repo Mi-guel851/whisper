@@ -211,12 +211,13 @@ const CONTENT_INTENT_ANCHOR = `    builder.setContentIntent(
  * own private directory and nothing else.
  * ------------------------------------------------------------------------- */
 const CHANNEL_SOUND_MARKER = "WHISPER_CHANNEL_SOUND_FROM_FILE";
+const RINGTONE_SENTINEL_MARKER = "WHISPER_CHANNEL_SOUND_SYSTEM_RINGTONE";
 
 const CHANNEL_SOUND_ANCHOR = `    // Otherwise it should be a sound filename
     return mSoundResolver.resolve(filename);
   }`;
 
-const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — an imported notification sound (the 20-coin
+const CHANNEL_SOUND_PATCHED_V1 = `    // ${CHANNEL_SOUND_MARKER} — an imported notification sound (the 20-coin
     // unlock) is a runtime file in this app's private storage, not an APK raw
     // resource. Stock resolution would fall back to the system default for it,
     // so a file:// URI the app itself built is parsed directly. Every other
@@ -227,6 +228,47 @@ const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — an imported no
     // Otherwise it should be a sound filename
     return mSoundResolver.resolve(filename);
   }`;
+
+/* THE PHONE'S OWN RINGTONE AS A CHANNEL SOUND.
+ *
+ * `default_ringtone` is the sentinel lib/calls/incomingCallChannelCore.ts sends
+ * for the incoming-call channel. There is no APK resource with that name and
+ * there must not be one: the requirement is the device's ACTUAL default phone
+ * ringtone, which is a `content://settings/system/ringtone` URI that differs
+ * per phone and can be changed at any time. Reading it here — at the moment the
+ * channel is created or updated — is what keeps the ring the user chose.
+ *
+ * Stock expo-notifications resolves every non-null `sound` as a raw resource by
+ * basename and silently falls back to the system notification sound for
+ * anything else, which would make an incoming call sound like a text message.
+ */
+const CHANNEL_SOUND_PATCHED = `    // ${CHANNEL_SOUND_MARKER} — an imported notification sound (the 20-coin
+    // unlock) is a runtime file in this app's private storage, not an APK raw
+    // resource. Stock resolution would fall back to the system default for it,
+    // so a file:// URI the app itself built is parsed directly. Every other
+    // value keeps the stock resource resolution, unchanged.
+    if (filename.startsWith("file://")) {
+      return Uri.parse(filename);
+    }
+    // ${RINGTONE_SENTINEL_MARKER} — the incoming-call channel asks for the
+    // device's live default ringtone, never a bundled notification sound.
+    if (filename.equals("default_ringtone")) {
+      return Settings.System.DEFAULT_RINGTONE_URI;
+    }
+    // Otherwise it should be a sound filename
+    return mSoundResolver.resolve(filename);
+  }`;
+
+/* The channel module logs "sound not found in native app" for any value the raw
+   resolver cannot find. The sentinel is intentional, so it must not warn. */
+const CUSTOM_SOUND_EXISTS_ANCHOR = `    return mSoundResolver.resourceExists(filename);`;
+
+const CUSTOM_SOUND_EXISTS_PATCHED = `    // ${RINGTONE_SENTINEL_MARKER} — a system ringtone is not an APK resource,
+    // so its absence from the resource table is expected, not a mistake.
+    if (filename.equals("default_ringtone")) {
+      return true;
+    }
+    return mSoundResolver.resourceExists(filename);`;
 /* ------------------------------------------------------------------------- *
  * THE NOTIFICATION POLICY (preview privacy, signed-in gate, message grouping)
  *
@@ -591,7 +633,7 @@ object WhisperConversations {
 }
 `;
 
-const CONTENT_INTENT_PATCHED = `    // ${FULL_SCREEN_CALL_MARKER} — incoming call pushes use the same response
+const CONTENT_INTENT_PATCHED_V1 = `    // ${FULL_SCREEN_CALL_MARKER} — incoming call pushes use the same response
     // intent for the normal banner and the Android call-screen interruption.
     val defaultResponseIntent = createNotificationResponseIntent(context, notification, defaultAction)
     builder.setContentIntent(defaultResponseIntent)
@@ -599,6 +641,54 @@ const CONTENT_INTENT_PATCHED = `    // ${FULL_SCREEN_CALL_MARKER} — incoming c
       builder.setCategory(NotificationCompat.CATEGORY_CALL)
       builder.setFullScreenIntent(defaultResponseIntent, true)
     }`;
+
+const RING_STATE_MARKER = "WHISPER_INCOMING_CALL_RING_STATE";
+const INSISTENT_MARKER = "WHISPER_INCOMING_CALL_INSISTENT";
+
+/* A RINGING CALL IS A STATE, NOT AN ALERT.
+ *
+ * `setFullScreenIntent` alone answers "where does the tap go when the phone is
+ * locked". The rest of the call behaviour is here:
+ *
+ *   - ongoing and not auto-cancel: swiping the row away is not answering, and
+ *     the ring must survive a stray swipe;
+ *   - `setTimeoutAfter` bounds it: after the server's own 60s ring window the
+ *     row (and the ringtone the channel owns) removes itself even if the app
+ *     never runs again;
+ *   - PRIORITY_MAX is the pre-channel fallback for the same interrupt;
+ *   - FLAG_INSISTENT (below, at build time) is what makes the channel's
+ *     ringtone REPEAT until the notification is dismissed — the difference
+ *     between "a notification made a noise" and "a phone is ringing".
+ */
+const CONTENT_INTENT_PATCHED = `    // ${FULL_SCREEN_CALL_MARKER} — incoming call pushes use the same response
+    // intent for the normal banner and the Android call-screen interruption.
+    val defaultResponseIntent = createNotificationResponseIntent(context, notification, defaultAction)
+    builder.setContentIntent(defaultResponseIntent)
+    if (notificationContent.categoryId == "whisper-call") {
+      // ${RING_STATE_MARKER} — a ringing call is ongoing, bounded and loud.
+      // The ringtone itself belongs to the incoming-call channel
+      // (whisper_incoming_calls_v1), never to a user-chosen sound.
+      builder.setCategory(NotificationCompat.CATEGORY_CALL)
+      builder.setFullScreenIntent(defaultResponseIntent, true)
+      builder.setOngoing(true)
+      builder.setAutoCancel(false)
+      builder.setTimeoutAfter(expo.modules.notifications.whisper.WhisperIncomingCall.RING_WINDOW_MS)
+      builder.setPriority(NotificationCompat.PRIORITY_MAX)
+    }`;
+
+const BUILD_RETURN_ANCHOR = `    return builder.build()
+  }`;
+
+const BUILD_RETURN_PATCHED = `    val built = builder.build()
+    // ${INSISTENT_MARKER} — a ringing call repeats its ringtone until it is
+    // answered, declined, cancelled or expires. Android ends the channel's
+    // sound when the notification goes away, so dismissing the row IS stopping
+    // the ring; there is no second player to stop.
+    if (notificationContent.categoryId == "whisper-call") {
+      built.flags = built.flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR
+    }
+    return built
+  }`;
 
 /** The Kotlin file with the fallback in place. Pure, so it can be tested. */
 function patchSource(source) {
@@ -642,28 +732,64 @@ function patchFirebaseMessagingDelegateSource(source) {
   return source.replace(MESSAGE_RECEIVED_ANCHOR, MESSAGE_RECEIVED_PATCHED);
 }
 
-/** Patch call-category notifications to use Android's full-screen call intent. */
+/**
+ * Patch call-category notifications to use Android's full-screen call intent,
+ * and to behave like a ringing phone while they are up.
+ *
+ * Idempotent through two markers, and it upgrades a v1 install (full-screen
+ * intent only) in place instead of inserting the block twice.
+ */
 function patchExpoNotificationBuilderSource(source) {
-  if (source.includes(FULL_SCREEN_CALL_MARKER)) return source;
-  if (!source.includes(CONTENT_INTENT_ANCHOR)) {
-    throw new Error(
-      "withWhisperNotifications: expo-notifications changed — ExpoNotificationBuilder content intent is not where it was. " +
-        "Re-read notifications/presentation/builders/ExpoNotificationBuilder.kt and update the patch."
-    );
+  let out = source;
+  if (!out.includes(RING_STATE_MARKER)) {
+    if (out.includes(CONTENT_INTENT_PATCHED_V1)) {
+      out = out.replace(CONTENT_INTENT_PATCHED_V1, CONTENT_INTENT_PATCHED);
+    } else if (out.includes(CONTENT_INTENT_ANCHOR)) {
+      out = out.replace(CONTENT_INTENT_ANCHOR, CONTENT_INTENT_PATCHED);
+    } else {
+      throw new Error(
+        "withWhisperNotifications: expo-notifications changed — ExpoNotificationBuilder content intent is not where it was. " +
+          "Re-read notifications/presentation/builders/ExpoNotificationBuilder.kt and update the patch."
+      );
+    }
   }
-  return source.replace(CONTENT_INTENT_ANCHOR, CONTENT_INTENT_PATCHED);
+  if (!out.includes(INSISTENT_MARKER)) {
+    if (!out.includes(BUILD_RETURN_ANCHOR)) {
+      throw new Error(
+        "withWhisperNotifications: expo-notifications changed — ExpoNotificationBuilder.build() no longer ends in `return builder.build()`. " +
+          "Re-read notifications/presentation/builders/ExpoNotificationBuilder.kt and update the patch."
+      );
+    }
+    out = out.replace(BUILD_RETURN_ANCHOR, BUILD_RETURN_PATCHED);
+  }
+  return out;
 }
 
-/** Patch the channel manager so an imported file can be a channel's sound. */
+/**
+ * Patch the channel manager so an imported file, or the phone's own ringtone,
+ * can be a channel's sound. Upgrades a v1 (file-only) install in place.
+ */
 function patchChannelManagerSource(source) {
-  if (source.includes(CHANNEL_SOUND_MARKER)) return source;
-  if (!source.includes(CHANNEL_SOUND_ANCHOR)) {
-    throw new Error(
-      "withWhisperNotifications: expo-notifications changed — createSoundUriFromArguments is not where it was. " +
-        "Re-read notifications/channels/managers/AndroidXNotificationsChannelManager.java and update the file-sound patch."
-    );
+  let out = source;
+  if (!out.includes(RINGTONE_SENTINEL_MARKER)) {
+    if (out.includes(CHANNEL_SOUND_PATCHED_V1)) {
+      out = out.replace(CHANNEL_SOUND_PATCHED_V1, CHANNEL_SOUND_PATCHED);
+    } else if (out.includes(CHANNEL_SOUND_ANCHOR)) {
+      out = out.replace(CHANNEL_SOUND_ANCHOR, CHANNEL_SOUND_PATCHED);
+    } else {
+      throw new Error(
+        "withWhisperNotifications: expo-notifications changed — the channel manager's sound resolution is not where it was. " +
+          "Re-read notifications/channels/managers/AndroidXNotificationsChannelManager.java and update the patch."
+      );
+    }
+    /* Passing the sentinel to a build without customSoundExists still works;
+       the only consequence is a debug log line. Correctness never depends on
+       this patch, so a missing anchor is not a prebuild failure. */
+    if (!out.includes(CUSTOM_SOUND_EXISTS_PATCHED) && out.includes(CUSTOM_SOUND_EXISTS_ANCHOR)) {
+      out = out.replace(CUSTOM_SOUND_EXISTS_ANCHOR, CUSTOM_SOUND_EXISTS_PATCHED);
+    }
   }
-  return replaceOnce(source, CHANNEL_SOUND_ANCHOR, CHANNEL_SOUND_PATCHED);
+  return out;
 }
 
 /* Each policy patch is idempotent on its own marker and validates its anchor

@@ -120,6 +120,7 @@ import { isCloudinaryUrl } from "@/lib/uploads";
 import { saveReceivedSticker } from "@/lib/userStickers";
 import { WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
 import {
+  callBackRestriction,
   canCallBack,
   describeCallEntry,
   type CallEntryInfo,
@@ -960,7 +961,7 @@ export default function ConversationScreen() {
        exact by its own realtime channel below. */
     const { data: logs } = await supabase
       .from("call_logs")
-      .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status")
+      .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
       .eq("conversation_id", conversationId)
       .order("started_at", { ascending: false })
       .limit(CALL_LOG_LIMIT);
@@ -1000,7 +1001,7 @@ export default function ConversationScreen() {
         () => {
           void supabase
             .from("call_logs")
-            .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status")
+            .select("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type")
             .eq("conversation_id", conversationId)
             .order("started_at", { ascending: false })
             .limit(CALL_LOG_LIMIT)
@@ -1106,8 +1107,21 @@ export default function ConversationScreen() {
 
   const startVoiceCall = useCallback(() => {
     if (!conversationId || !otherId) return;
+    /* The seven-day rule is the server's (start_call_log raises WH100), but a
+       card must not dial into a refusal the thread already knows about: this
+       repeats the same sentence the lock shows, with the real progress. A null
+       gate (RPC missing, offline, still loading) dials and lets the server
+       answer, because an unreachable truth must not mute a working feature. */
+    if (callGate && !callGate.eligible) {
+      Alert.alert(
+        "Calls unlock in 7 days",
+        callBackRestriction(callGate) ?? "Voice calls unlock after you both chat here for 7 days in a row.",
+        [{ text: "Got it" }]
+      );
+      return;
+    }
     void callSession.startCall({ conversationId, peerId: otherId });
-  }, [conversationId, otherId]);
+  }, [callGate, conversationId, otherId]);
 
   useEffect(() => {
     void load();
@@ -2337,6 +2351,7 @@ export default function ConversationScreen() {
         userId={userId}
         isFriend={isFriend}
         startVoiceCall={startVoiceCall}
+        callBackRestriction={callBackRestriction(callGate)}
         dissolving={item.kind === "message" ? dissolvingIds.has(item.message.id) : false}
         claimedPhotoUri={item.kind === "message" ? claimedPhotos[item.message.id] : undefined}
         claimedAudioUri={item.kind === "message" ? claimedAudio[item.message.id] : undefined}
@@ -2377,6 +2392,7 @@ export default function ConversationScreen() {
       reactionsByMessage,
       replyToMessage,
       claimPhotoFor,
+      callGate,
       startVoiceCall,
       userId,
     ]
@@ -3241,6 +3257,7 @@ const TranscriptRow = memo(function TranscriptRow({
   userId,
   isFriend,
   startVoiceCall,
+  callBackRestriction,
   dissolving,
   claimedPhotoUri,
   claimedAudioUri,
@@ -3260,6 +3277,8 @@ const TranscriptRow = memo(function TranscriptRow({
   userId: string | null;
   isFriend: boolean;
   startVoiceCall: () => void;
+  /** The seven-day rule's sentence while calls are locked, or null when open. */
+  callBackRestriction: string | null;
   dissolving: boolean;
   claimedPhotoUri?: string;
   claimedAudioUri?: string;
@@ -3306,8 +3325,10 @@ const TranscriptRow = memo(function TranscriptRow({
     return (
       <CallLogRow
         view={view}
+        entry={item.call}
         time={clockTime(item.call.started_at)}
         showCallBack={canCallBack(item.call, userId ?? "", isFriend)}
+        callBackRestriction={callBackRestriction}
         onCallBack={startVoiceCall}
       />
     );
@@ -3757,73 +3778,145 @@ function FadingPhoto({ uri }: { uri: string }) {
 }
 
 /**
- * A call-log entry in the timeline — the web chat's call row, colours and all:
- * accent green for a connected call, the theme's danger for a missed or
- * failed one, neutral for busy/cancelled. The icon tilts for outgoing calls,
- * the way every phone draws them. "Call back" appears only where the web's
- * `canCallBack` says it can: an unanswered call from the other person, inside
- * an accepted friendship.
+ * A call-log entry in the timeline — the web chat's call card, word for word
+ * and colour for colour.
+ *
+ * The card states four facts and invents none of them:
+ *
+ *   title     "Voice call" / "Video call", from the server's `call_type`.
+ *   status    one word for how it ended (Missed, Declined, Cancelled…).
+ *   duration  the CONNECTED interval only, as a sentence. A call that never
+ *             connected has no number here, because it had no conversation.
+ *   time      when it started, in the reader's own clock format.
+ *
+ * The body is pressable: it expands to the exact server timestamps (started,
+ * answered, ended), so the compact line never has to be taken on trust. A
+ * callback is offered only where the web's `canCallBack` says it can be, and
+ * while the seven-day rule is closed the button carries the lock and the real
+ * progress instead of dialling into a refusal.
  */
 function CallLogRow({
   view,
+  entry,
   time,
   showCallBack,
+  callBackRestriction,
   onCallBack,
 }: {
   view: ReturnType<typeof describeCallEntry>;
+  entry: CallEntryInfo;
   time: string;
   showCallBack: boolean;
+  /** The seven-day rule's sentence while calls are locked, or null when open. */
+  callBackRestriction: string | null;
   onCallBack: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const [open, setOpen] = useState(false);
   const toneColor =
     view.tone === "danger" ? COLORS.danger : view.tone === "accent" ? COLORS.success : COLORS.subtle;
   const outgoing = view.direction === "outgoing";
-  /* WhatsApp's call card: sits on the side of whoever placed the call, a
-     phone glyph, the outcome, a direction arrow coloured by outcome, and
-     the time. */
-  const arrow = outgoing ? "arrow-up" : "arrow-down";
+  /* WhatsApp's card shape: the side of whoever placed the call, a glyph for
+     the kind of call, the outcome, and the time. */
+  const iconName: keyof typeof Ionicons.glyphMap =
+    view.kind === "video" ? "videocam" : view.tone === "danger" && !outgoing ? "call" : "call-outline";
+  const meta = [view.status, view.duration, time].filter(Boolean).join(" · ");
 
   return (
     <View style={[styles.callRow, outgoing ? styles.callRowOut : styles.callRowIn]}>
       <View style={styles.callCard}>
-        <View style={[styles.callIconWrap, { backgroundColor: `${toneColor}1f` }]}>
-          <Ionicons name={view.tone === "danger" && !outgoing ? "call" : "call-outline"} size={16} color={toneColor} />
-        </View>
-        <View style={styles.callText}>
-          <Text style={styles.callLabel} numberOfLines={1}>
-            {view.label}
-          </Text>
-          <View style={styles.callMetaRow}>
-            <Ionicons
-              name={arrow}
-              size={12}
-              color={toneColor}
-              style={outgoing ? styles.callArrowOut : styles.callArrowIn}
-            />
-            <Text style={styles.callMeta} numberOfLines={1}>
-              {[view.duration, time].filter(Boolean).join(" · ")}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${view.label}, ${meta}. ${open ? "Hide" : "Show"} call details`}
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            vibrate("tap");
+            setOpen((value) => !value);
+          }}
+          style={styles.callMain}
+        >
+          <View style={[styles.callIconWrap, { backgroundColor: `${toneColor}1f` }]}>
+            <Ionicons name={iconName} size={16} color={toneColor} />
+            <View style={[styles.callDirection, { backgroundColor: CHAT.chrome }]}>
+              <Ionicons
+                name={outgoing ? "arrow-up" : "arrow-down"}
+                size={8}
+                color={toneColor}
+                style={styles.callArrow}
+              />
+            </View>
+          </View>
+          <View style={styles.callText}>
+            <Text style={styles.callLabel} numberOfLines={1}>
+              {view.title}
+            </Text>
+            <Text style={[styles.callMeta, view.tone === "danger" ? { color: toneColor } : null]} numberOfLines={1}>
+              {meta}
             </Text>
           </View>
-        </View>
+        </Pressable>
+
         {showCallBack ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Call back"
+            accessibilityLabel={
+              callBackRestriction ? `Call back is locked. ${callBackRestriction}` : "Call back"
+            }
             onPress={() => {
               vibrate("tap");
               onCallBack();
             }}
             hitSlop={6}
-            style={styles.callBackButton}
+            style={[styles.callBackButton, callBackRestriction ? styles.callBackLocked : null]}
           >
-            <Ionicons name="call" size={14} color={COLORS.cyan} />
-            <Text style={styles.callBack}>Call back</Text>
+            <Ionicons
+              name={callBackRestriction ? "lock-closed" : "call"}
+              size={13}
+              color={callBackRestriction ? COLORS.subtle : COLORS.cyan}
+            />
+            <Text style={[styles.callBack, callBackRestriction ? { color: COLORS.subtle } : null]}>
+              Call back
+            </Text>
           </Pressable>
         ) : null}
       </View>
+
+      {open ? (
+        <View style={styles.callDetails}>
+          <CallDetailRow label="Direction" value={outgoing ? "Outgoing" : "Incoming"} />
+          <CallDetailRow label="Type" value={view.title} />
+          <CallDetailRow label="Outcome" value={view.status} />
+          <CallDetailRow label="Started" value={longStamp(entry.started_at)} />
+          {entry.answered_at ? <CallDetailRow label="Answered" value={longStamp(entry.answered_at)} /> : null}
+          {entry.ended_at ? <CallDetailRow label="Ended" value={longStamp(entry.ended_at)} /> : null}
+          <CallDetailRow
+            label="Duration"
+            value={view.duration ?? (view.connected ? "—" : "Not connected")}
+          />
+        </View>
+      ) : null}
     </View>
   );
+}
+
+function CallDetailRow({ label, value }: { label: string; value: string }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.callDetailRow}>
+      <Text style={styles.callDetailLabel}>{label}</Text>
+      <Text style={styles.callDetailValue} numberOfLines={2}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** The full server timestamp, for the details panel. */
+function longStamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "—";
+  return at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function UnreadDivider({ count }: { count: number }) {
@@ -3938,14 +4031,16 @@ const makeStyles = () => StyleSheet.create({
   callCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 11,
+    gap: 8,
+    paddingVertical: 8,
+    paddingLeft: 9,
+    paddingRight: 10,
     borderRadius: RADIUS.lg,
     backgroundColor: CHAT.chrome,
     borderWidth: 1,
     borderColor: CHAT.chromeBorder,
   },
+  callMain: { flexDirection: "row", alignItems: "center", gap: 9, flexShrink: 1 },
   callIconWrap: {
     width: 34,
     height: 34,
@@ -3953,23 +4048,47 @@ const makeStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  callText: { flexShrink: 1, gap: 2 },
+  /* The direction is a badge on the glyph, not a second row: a card that has
+     to explain itself twice is not compact. */
+  callDirection: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  callArrow: { transform: [{ rotate: "45deg" }] },
+  callText: { flexShrink: 1, gap: 1 },
   callLabel: { color: CHAT.bubbleText, fontSize: 13.5, fontWeight: "800" },
-  callMetaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  callArrowOut: { transform: [{ rotate: "45deg" }] },
-  callArrowIn: { transform: [{ rotate: "45deg" }] },
   callMeta: { color: CHAT.meta, fontSize: 11.5, fontWeight: "600" },
   callBackButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    marginLeft: 4,
+    marginLeft: 2,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: "rgba(34,211,238,0.12)",
   },
+  callBackLocked: { backgroundColor: "rgba(148,163,184,0.14)" },
   callBack: { color: COLORS.cyan, fontSize: 12.5, fontWeight: "800" },
+  callDetails: {
+    marginTop: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.md,
+    backgroundColor: CHAT.chrome,
+    borderWidth: 1,
+    borderColor: CHAT.chromeBorder,
+    gap: 3,
+  },
+  callDetailRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  callDetailLabel: { color: CHAT.meta, fontSize: 11.5, fontWeight: "700", width: 68 },
+  callDetailValue: { color: CHAT.bubbleText, fontSize: 11.5, fontWeight: "600", flex: 1 },
 
   pinBar: {
     flexDirection: "row",

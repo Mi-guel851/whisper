@@ -327,6 +327,13 @@ class WhisperCallActionReceiver : BroadcastReceiver() {
 
   const module = `package ${packageName}.calls
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -374,6 +381,51 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
   @ReactMethod
   fun stop() {
     WhisperCallService.stop(context)
+  }
+
+  /**
+   * ANDROID 14+ FULL-SCREEN CALLS.
+   *
+   * Since Android 14 the USE_FULL_SCREEN_INTENT permission is granted
+   * automatically only to calling and alarm apps; every other app needs the
+   * user to allow it. The incoming-call notification still appears (heads-up,
+   * with Answer / Decline) without it, but Android will not take over the
+   * screen. The app asks this before telling anyone a full-screen call is
+   * available, and never claims one it cannot show.
+   */
+  @ReactMethod
+  fun canUseFullScreenIntent(promise: Promise) {
+    try {
+      if (Build.VERSION.SDK_INT < 34) {
+        promise.resolve(true)
+        return
+      }
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      promise.resolve(manager.canUseFullScreenIntent())
+    } catch (error: Exception) {
+      promise.reject("whisper_full_screen_unknown", error)
+    }
+  }
+
+  /** Opens the system switch where the user can allow full-screen calls. */
+  @ReactMethod
+  fun openFullScreenIntentSettings() {
+    if (Build.VERSION.SDK_INT < 34) return
+    try {
+      val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+        .setData(Uri.parse("package:" + context.packageName))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    } catch (_: Exception) {
+      /* Some OEM builds hide that screen; the app's own notification settings
+         page is the closest honest fallback. */
+      try {
+        context.startActivity(
+          Intent(Settings.ACTION_NOTIFICATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+      } catch (_: Exception) {
+      }
+    }
   }
 
   // NativeEventEmitter requires both methods to exist on the source module.

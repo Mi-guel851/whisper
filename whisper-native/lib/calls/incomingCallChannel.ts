@@ -1,0 +1,105 @@
+/**
+ * THE INCOMING-CALL CHANNEL — the side-effect half.
+ *
+ * `incomingCallChannelCore.ts` holds the values; this file talks to Android.
+ * Everything here is guarded: on iOS, in Expo Go, and on a build that predates
+ * the config plugin, the calls are no-ops and the rest of the app is unaffected.
+ *
+ * THE RINGTONE IS THE PHONE'S, NOT OURS
+ *
+ * An incoming Whisper call rings with the device's default phone ringtone,
+ * volume and silent-mode behaviour. There is no bundled ringtone in this path
+ * and no code that plays one: the sound belongs to the channel
+ * (`whisper_incoming_calls_v1`), which the patched channel manager creates with
+ * `Settings.System.DEFAULT_RINGTONE_URI`. Android plays it, Android stops it
+ * when the notification is dismissed, and Android decides whether it is heard
+ * at all (silent, vibrate, Do Not Disturb, notification permission).
+ *
+ * RE-ASSERTING ON LAUNCH, WITHOUT STEALING THE USER'S CHOICE
+ *
+ * A channel's sound is fixed when it is created, and the phone's default
+ * ringtone can change afterwards. `ensureIncomingCallChannel()` is called on
+ * launch and on resume: it creates the channel if it is missing and otherwise
+ * asks for its sound to be the CURRENT default ringtone. Android ignores that
+ * update for a channel the user has changed by hand, which is the correct
+ * behaviour — the phone's owner wins. The channel is never deleted and
+ * recreated: doing that would reset a user's importance, vibration and
+ * lock-screen choices on every launch.
+ */
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+
+import {
+  DEFAULT_RINGTONE_SENTINEL,
+  RINGING_CHANNEL_ID,
+  ringingChannelInput,
+  ringingNotificationIdentifier,
+} from "./incomingCallChannelCore";
+
+export {
+  RINGING_CHANNEL_ID,
+  isRingingCallPush,
+  ringingNotificationIdentifier,
+} from "./incomingCallChannelCore";
+
+/** True when this build can create a channel at all (Android 8+). */
+export function incomingCallChannelSupported(): boolean {
+  return Platform.OS === "android";
+}
+
+/**
+ * Creates or refreshes the ringing channel. Returns false when the platform
+ * cannot (or refused) — which is not an error: the push still arrives on the
+ * fallback channel, just without the ringtone.
+ */
+export async function ensureIncomingCallChannel(): Promise<boolean> {
+  if (!incomingCallChannelSupported()) return false;
+  try {
+    const input = ringingChannelInput();
+    await Notifications.setNotificationChannelAsync(RINGING_CHANNEL_ID, {
+      name: input.name,
+      description: input.description,
+      importance: Notifications.AndroidImportance.MAX,
+      /* The sentinel, resolved by the patched channel manager into the phone's
+         live default ringtone. A literal filename here would be a bundled
+         sound — the thing this whole path exists to avoid. */
+      sound: input.sound === DEFAULT_RINGTONE_SENTINEL ? DEFAULT_RINGTONE_SENTINEL : null,
+      vibrationPattern: input.vibrationPattern,
+      enableVibrate: input.enableVibrate,
+      enableLights: input.enableLights,
+      showBadge: input.showBadge,
+      /* The caller's permitted display name is shown; message content never
+         appears on this channel because nothing writes it there. */
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      audioAttributes: {
+        usage: Notifications.AndroidAudioUsage.NOTIFICATION_RINGTONE,
+        contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+      },
+      bypassDnd: input.bypassDnd,
+    });
+    return true;
+  } catch (error) {
+    console.warn("[calls] incoming-call channel could not be created", error);
+    return false;
+  }
+}
+
+/**
+ * Removes the ringing notification, which is also what stops the ringtone:
+ * Android ends a notification channel's sound when the notification goes away.
+ *
+ * Called on EVERY terminal path — answered, declined, caller cancelled, ring
+ * window expired, call failed — so a ring can never outlive the call it
+ * describes. Idempotent: dismissing something already gone is a no-op.
+ */
+export async function dismissIncomingCallNotification(
+  callId: string | null | undefined
+): Promise<void> {
+  const identifier = ringingNotificationIdentifier(callId);
+  if (!identifier || !incomingCallChannelSupported()) return;
+  try {
+    await Notifications.dismissNotificationAsync(identifier);
+  } catch {
+    /* Already gone, or a platform without a tray. */
+  }
+}

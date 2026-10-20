@@ -1,3 +1,4 @@
+import { callBackRestriction } from "./calls/callFormat";
 import { callSession } from "./calls/callSession";
 import { isOnline, isTransportError } from "./net";
 import { dismissDeviceNotification } from "./push";
@@ -28,6 +29,13 @@ import {
  *   - the session's identity is awaited briefly, because a tap that launches the
  *     app cold can arrive before the call engine has been told who is signed in.
  *     Silence there is the one outcome a notification action must never have.
+ *
+ * THE SEVEN-DAY RULE IS ASKED FIRST. It is enforced by start_call_log (WH100)
+ * no matter what this file does, but a shade button that dials into a refusal
+ * and then shows a toast is a worse answer than one that says, immediately and
+ * specifically, how many mutual days are still missing. A gate that cannot be
+ * read (RPC missing, offline) is not a refusal: the call is attempted and the
+ * server still decides.
  */
 
 /** How long a cold-start tap waits for the call engine to learn who is signed in. */
@@ -76,6 +84,14 @@ export async function handleMissedCallAction(input: {
     const peerId = await ownedConversationPeer(conversationId, userId);
     if (!peerId) return { status: "failed", message: GONE_CONVERSATION_MESSAGE };
 
+    const gate = await fetchCallGate(conversationId);
+    const locked = callBackRestriction(gate);
+    if (locked) {
+      /* The alert stays in the shade: nothing happened, and the user may still
+         want to open the thread from it. */
+      return { status: "failed", message: locked };
+    }
+
     const snapshot = callSession.getSnapshot();
     if (snapshot.status !== "idle") {
       return {
@@ -111,6 +127,37 @@ export async function handleMissedCallAction(input: {
     }
     return { status: "failed", message: "Couldn't place that call. Try again from the chat." };
   }
+}
+
+/**
+ * The conversation's call eligibility — the same `conversation_call_eligibility`
+ * the in-thread lock reads. Null when the answer is not knowable, which is
+ * treated as "try the call": the server refuses illegal calls anyway, and an
+ * unreachable truth must not silence a button.
+ */
+async function fetchCallGate(conversationId: string): Promise<{
+  eligible: boolean;
+  currentRun: number;
+  requiredDays: number;
+  mutualToday: boolean;
+} | null> {
+  const { data, error } = await supabase.rpc("conversation_call_eligibility", {
+    p_conversation_id: conversationId,
+  });
+  if (error || !data) return null;
+  const row = data as {
+    eligible?: boolean;
+    current_run?: number;
+    required_days?: number;
+    mutual_today?: boolean;
+  };
+  if (typeof row.eligible !== "boolean") return null;
+  return {
+    eligible: row.eligible,
+    currentRun: Math.max(0, Number(row.current_run ?? 0)),
+    requiredDays: Math.max(1, Number(row.required_days ?? 7)),
+    mutualToday: Boolean(row.mutual_today),
+  };
 }
 
 /** True once the call engine knows the signed-in user (it needs that to dial). */

@@ -1,10 +1,14 @@
 /**
- * Call formatting — a verbatim port of the web app's `lib/calls/callFormat.ts`.
+ * Call formatting — the native twin of the web app's `lib/calls/callFormat.ts`.
  *
- * Pure on purpose: the in-call sheet re-renders every second, and "3:07" must
- * be the same string on every render and on every device — a formatter that
- * drifts between renders reads as a broken timer, which is how the user learns
- * not to trust the rest of the call UI.
+ * The two files must agree word for word: the same call is read by both people,
+ * often on both platforms, and a card that says "Missed" on the phone and
+ * "No answer" on the web is the sort of disagreement that makes the whole log
+ * feel invented. Keep them in step.
+ *
+ * Pure on purpose (no imports): the in-call sheet re-renders every second, and
+ * the timeline imports this from a test runner that strips types and nothing
+ * else.
  */
 
 export function formatCallDuration(ms: number): string {
@@ -22,13 +26,49 @@ export function formatCallDuration(ms: number): string {
 }
 
 /**
- * Call-log entry rendering for the chat timeline.
+ * The duration as a sentence, for a card that is not a ticking clock.
  *
- * The statuses are the SERVER's words — the client never derives "missed"
- * from presence or a local timer; it reads the row that start_call_log /
- * end_call_log / the expiry sweep wrote.
+ * "12 min 34 sec" is what the call log has to say: it is read once, at a
+ * glance, next to a time of day — a `12:34` there is a second clock and reads
+ * as a timestamp. Sub-minute calls keep the seconds because "0 min" would
+ * erase a real conversation.
  */
+export function formatConnectedDuration(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const totalSeconds = Math.floor(ms / 1000);
+  if (totalSeconds < 1) return "under a second";
 
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return [hours > 0 ? `${hours} hr` : null, minutes > 0 ? `${minutes} min` : null]
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (minutes > 0) {
+    return [minutes > 0 ? `${minutes} min` : null, seconds > 0 ? `${seconds} sec` : null]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return `${seconds} sec`;
+}
+
+/**
+ * Call-log entry rendering for the chat timeline (202610100006, extended by
+ * 202610210001).
+ *
+ * The statuses are the SERVER's words — the client never derives "missed" from
+ * presence or a local timer; it reads the row that start_call_log /
+ * end_call_log / the expiry sweep wrote. Direction is relative to the viewer.
+ *
+ * THE TYPE IS ALSO THE SERVER'S (`call_type`). A camera that was on for any
+ * part of the call makes it a video call, recorded by `set_call_video`. This
+ * app places voice calls only — but it must still REPORT a video call that
+ * happened, because the log is a record of the call, not of this client's
+ * capabilities.
+ */
 export type CallEntryStatus =
   | "ringing"
   | "answered"
@@ -41,6 +81,8 @@ export type CallEntryStatus =
   /** Picked up, never connected. A connection failure, not a conversation. */
   | "failed";
 
+export type CallEntryKind = "audio" | "video";
+
 export type CallEntryInfo = {
   id: string;
   caller_id: string;
@@ -50,15 +92,25 @@ export type CallEntryInfo = {
   answered_at?: string | null;
   ended_at: string | null;
   status: CallEntryStatus;
+  /** "audio" | "video"; absent on databases that predate 202610210001. */
+  call_type?: string | null;
 };
 
 export type CallEntryView = {
+  /** The card's heading: "Voice call" or "Video call". */
+  title: string;
+  /** The one word that says how it ended: Missed, Declined, Cancelled… */
+  status: string;
+  /** The full accessible sentence (the card's accessibility label). */
   label: string;
-  /** Whether to draw the phone icon tilted (outgoing) or straight (incoming). */
   direction: "incoming" | "outgoing";
+  kind: CallEntryKind;
   tone: "danger" | "neutral" | "accent";
-  /** Duration text, when the call actually connected. */
+  /** Talk time, from the connected interval only. Null when never connected. */
   duration: string | null;
+  durationMs: number | null;
+  /** True only when the server recorded a connection (answered_at + end). */
+  connected: boolean;
   /** A stale `ringing` row (its window has passed) reads as expired, not as
       an eternal "Calling…" — the sweep will agree shortly. */
   stale: boolean;
@@ -66,77 +118,173 @@ export type CallEntryView = {
 
 const RING_WINDOW_MS = 60_000;
 
+/** The type as the database records it, with the conservative default. */
+export function callEntryKind(entry: Pick<CallEntryInfo, "call_type">): CallEntryKind {
+  return entry.call_type === "video" ? "video" : "audio";
+}
+
+/**
+ * The connected interval, or null.
+ *
+ * `answered_at` is the pick-up; `ended_at` is the hang-up. Anything measured
+ * from `started_at` would count the ring as conversation — the exact lie this
+ * function exists to prevent. Rows written before `answered_at` existed cannot
+ * prove a duration, so they get none: an absent number is honest, an invented
+ * one is not.
+ */
+export function connectedIntervalMs(entry: CallEntryInfo): number | null {
+  if (!entry.answered_at || !entry.ended_at) return null;
+  const from = Date.parse(entry.answered_at);
+  const to = Date.parse(entry.ended_at);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
+  return to - from;
+}
+
 export function describeCallEntry(
   entry: CallEntryInfo,
   viewerId: string,
   now: number = Date.now()
 ): CallEntryView {
   const direction = entry.caller_id === viewerId ? "outgoing" : "incoming";
+  const kind = callEntryKind(entry);
+  const kindWord = kind === "video" ? "video" : "voice";
+  const title = kind === "video" ? "Video call" : "Voice call";
   const started = Date.parse(entry.started_at);
   const stale =
     (entry.status === "ringing" || entry.status === "answered") &&
     Number.isFinite(started) &&
     now - started > RING_WINDOW_MS + 15_000;
 
-  /* Talk time starts at the pick-up, not at the ring. Rows written before
-     answered_at existed fall back to started_at, which over-counts by the
-     length of the ring but is the best those rows can offer. */
-  let duration: string | null = null;
-  if (entry.ended_at && (entry.status === "completed" || entry.status === "answered")) {
-    const pickedUp = entry.answered_at ? Date.parse(entry.answered_at) : started;
-    const ms = Date.parse(entry.ended_at) - (Number.isFinite(pickedUp) ? pickedUp : started);
-    if (Number.isFinite(ms) && ms >= 0) duration = formatCallDuration(ms);
-  }
+  /* A duration exists only for a call the server says connected AND finished.
+     A `failed` call (picked up, never connected) has no answered_at, so it gets
+     no number even if a stale row carried an end time. */
+  const connectedMs =
+    entry.status === "completed" || entry.status === "answered" ? connectedIntervalMs(entry) : null;
+  const duration = connectedMs === null ? null : formatConnectedDuration(connectedMs);
+  const connected = connectedMs !== null;
 
   if (entry.status === "ringing") {
-    return stale
-      ? { label: direction === "outgoing" ? "No answer" : "Missed voice call", direction, tone: "danger", duration: null, stale }
-      : { label: direction === "outgoing" ? "Calling…" : "Incoming call…", direction, tone: "neutral", duration: null, stale };
-  }
-  if (entry.status === "answered" || entry.status === "completed") {
+    if (stale) {
+      return {
+        title,
+        status: direction === "outgoing" ? "No answer" : "Missed",
+        label: direction === "outgoing" ? "No answer" : `Missed ${kindWord} call`,
+        direction,
+        kind,
+        tone: "danger",
+        duration: null,
+        durationMs: null,
+        connected: false,
+        stale,
+      };
+    }
     return {
-      /* WhatsApp's wording: which way the call went; the duration is shown
-         beside the time in the row's meta line. */
-      label: direction === "outgoing" ? "Outgoing voice call" : "Incoming voice call",
+      title,
+      status: direction === "outgoing" ? "Calling…" : "Ringing…",
+      label: direction === "outgoing" ? `Calling ${title.toLowerCase()}` : `Incoming ${title.toLowerCase()}`,
       direction,
-      tone: "accent",
-      duration,
+      kind,
+      tone: "neutral",
+      duration: null,
+      durationMs: null,
+      connected: false,
       stale,
     };
   }
+
+  if (entry.status === "answered" || entry.status === "completed") {
+    const word = direction === "outgoing" ? "Outgoing" : "Incoming";
+    return {
+      title,
+      status: word,
+      label: `${word} ${title.toLowerCase()}`,
+      direction,
+      kind,
+      tone: "accent",
+      duration,
+      durationMs: connectedMs,
+      connected,
+      stale,
+    };
+  }
+
   if (entry.status === "missed" || entry.status === "expired") {
     return {
-      label: direction === "outgoing" ? "No answer" : "Missed voice call",
+      title,
+      status: direction === "outgoing" ? "No answer" : "Missed",
+      label: direction === "outgoing" ? "No answer" : `Missed ${kindWord} call`,
       direction,
+      kind,
       tone: "danger",
       duration: null,
+      durationMs: null,
+      connected: false,
       stale: false,
     };
   }
+
   /* Picked up and never connected: say that, and show no duration. Printing
-     "Voice call · 0:25" here is the lie this status exists to remove. */
+     "Voice call · 25 sec" here is the lie this status exists to remove. */
   if (entry.status === "failed") {
-    return { label: "Couldn't connect", direction, tone: "danger", duration: null, stale: false };
-  }
-  if (entry.status === "declined") {
     return {
-      label: direction === "outgoing" ? "Call declined" : "Declined voice call",
+      title,
+      status: "Couldn't connect",
+      label: "Couldn't connect",
       direction,
+      kind,
       tone: "danger",
       duration: null,
+      durationMs: null,
+      connected: false,
+      stale: false,
+    };
+  }
+
+  if (entry.status === "declined") {
+    return {
+      title,
+      status: direction === "outgoing" ? "Declined" : "You declined",
+      label: direction === "outgoing" ? "Call declined" : "You declined this call",
+      direction,
+      kind,
+      tone: direction === "outgoing" ? "danger" : "neutral",
+      duration: null,
+      durationMs: null,
+      connected: false,
       stale,
     };
   }
+
   if (entry.status === "busy") {
-    return direction === "outgoing"
-      ? { label: "Busy — on another call", direction, tone: "neutral", duration: null, stale }
-      : { label: "Call attempted while you were busy", direction, tone: "neutral", duration: null, stale };
+    return {
+      title,
+      status: direction === "outgoing" ? "Busy" : "You were busy",
+      label: direction === "outgoing" ? "Busy — on another call" : "Call while you were busy",
+      direction,
+      kind,
+      tone: "neutral",
+      duration: null,
+      durationMs: null,
+      connected: false,
+      stale,
+    };
   }
-  /* Cancelled before pick-up: the caller cancelled it; for the person it
-     rang, that is a missed call — exactly how WhatsApp logs it. */
-  return direction === "outgoing"
-    ? { label: "Cancelled call", direction, tone: "neutral", duration: null, stale }
-    : { label: "Missed voice call", direction, tone: "danger", duration: null, stale };
+
+  /* Cancelled before pick-up. Not a decline (nobody refused) and not a miss
+     (the ring never ran out) — the caller ended it, and both sides are told
+     that plainly instead of being handed the wrong story. */
+  return {
+    title,
+    status: "Cancelled",
+    label: "Cancelled call",
+    direction,
+    kind,
+    tone: "neutral",
+    duration: null,
+    durationMs: null,
+    connected: false,
+    stale,
+  };
 }
 
 /** Whether the viewer may tap "Call back" on this row. */
@@ -147,4 +295,22 @@ export function canCallBack(entry: CallEntryInfo, viewerId: string, isFriend: bo
   if (!isFriend) return false;
   if (entry.caller_id === viewerId) return false;
   return ["missed", "expired", "canceled", "declined", "failed"].includes(entry.status);
+}
+
+/**
+ * What the seven-day rule would say about a call back, or null when it is open.
+ * Structural (not `CallGate`) so this module stays import-free.
+ */
+export type CallBackGate = {
+  eligible: boolean;
+  currentRun: number;
+  requiredDays: number;
+  mutualToday?: boolean;
+} | null;
+
+export function callBackRestriction(gate: CallBackGate): string | null {
+  if (!gate || gate.eligible) return null;
+  const run = Math.max(0, Math.min(gate.currentRun, gate.requiredDays));
+  const today = gate.mutualToday ? " Today already counts for both of you." : "";
+  return `Calls unlock after you both chat here for ${gate.requiredDays} days — ${run} of ${gate.requiredDays} mutual days so far.${today}`;
 }

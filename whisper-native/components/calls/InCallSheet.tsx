@@ -337,7 +337,9 @@ export default function InCallSheet({
 
             <View style={styles.actionColumn}>
               <AcceptButton onAccept={onAccept} />
-              <Text style={styles.actionLabel}>Accept</Text>
+              {/* The same word Android's notification uses, so the two
+                  surfaces for one ring never read as different decisions. */}
+              <Text style={styles.actionLabel}>Answer</Text>
             </View>
           </View>
         ) : (
@@ -419,7 +421,7 @@ function AcceptButton({ onAccept }: { onAccept?: () => void }) {
     <Animated.View style={breathStyle}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Accept call"
+        accessibilityLabel="Answer call"
         disabled={!onAccept}
         onPress={() => {
           vibrate("tap");

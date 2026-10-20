@@ -33,7 +33,12 @@
 /** Routable categories. Keys match the server's `SoundCategoryKey`. */
 export const SOUND_CATEGORIES = [
   { key: "message", label: "Direct messages", stem: "messages", description: "New chat messages from your conversations." },
-  { key: "call", label: "Calls", stem: "calls", description: "Incoming and missed calls." },
+  {
+    key: "call",
+    label: "Missed calls",
+    stem: "calls",
+    description: "Missed and cancelled calls. A ringing call always uses your phone's ringtone.",
+  },
   { key: "friend_request", label: "Friend requests", stem: "friend_requests", description: "New friend requests." },
   { key: "feed", label: "Public activity", stem: "feed", description: "Replies, reactions and reposts on your posts." },
 ] as const;
