@@ -8,7 +8,13 @@ const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'
 // colours are stubs; all dimensions, flex tracks and spacing are production values.
 function styles(file, tint = 'dark') {
   const source = read(file);
-  const factory = source.slice(source.lastIndexOf('const makeStyles ='));
+  /* ONLY THE FACTORY. The screen keeps ITS helpers below `makeStyles` (address
+     masking, label formatting), and those carry TypeScript annotations that a
+     plain `vm` cannot parse — the file has to be cut at the factory's closing
+     `});`, not read to EOF. */
+  const start = source.lastIndexOf('const makeStyles =');
+  const end = source.indexOf('\n  });', start) + '\n  });'.length;
+  const factory = source.slice(start, end);
   return vm.runInNewContext(`${factory}; makeStyles()`, {
     StyleSheet: { create: value => value }, GLASS: { tint, border: 'border' },
     COLORS: { textSoft: 'ink' }, FILLS: ['fill', 'fill'], RADIUS: { pill: 99 },
@@ -24,18 +30,41 @@ const rail = styles('components/coins/CoinActionRail.tsx');
 const unlock = styles('components/coins/CoinUnlockGrid.tsx');
 const ledger = styles('components/coins/CoinHistoryList.tsx');
 
+/* THE HERO IS THE RAIL — 2026-10-20.
+ *
+ * This suite used to assert a 224dp plate holding a headline figure, a metadata
+ * row and the rail. That plate and that figure were removed by decision on both
+ * clients: the balance lives in the header pill, once, and the hero is the four
+ * actions. Asserting the old sum would have meant keeping a layout the product
+ * no longer ships (and the test could only pass by asserting numbers nobody
+ * could see), so it is rebased on what the screen actually guarantees:
+ *
+ *   1. four actions fit across the narrowest phone without a measured list;
+ *   2. the hero keeps the cheap, fixed parts it had, and nothing in it can
+ *      change height when the balance does;
+ *   3. the figure is gone everywhere it used to be duplicated.
+ */
 for (const width of [360, 390, 430]) {
-  test(`${width}dp: four actions fit inside the hero without measured-list reflow`, () => {
+  test(`${width}dp: four actions fit inside the rail that is the hero`, () => {
     const inner = Math.min(width, screen.page.maxWidth) - screen.page.paddingHorizontal * 2;
     const cell = (inner - screen.heroCard.padding * 2 - rail.railWrap.gap * 3) / 4;
     assert.ok(cell - rail.cellButton.paddingHorizontal * 2 - 2 >= rail.well.width);
-    const figureHeight = screen.balanceLabel.lineHeight + screen.balanceValue.lineHeight + screen.balanceMeta.minHeight + screen.balanceFigure.gap * 2;
-    const actionHeight = rail.well.height + rail.label.lineHeight + rail.cellButton.gap + rail.cellButton.paddingVertical * 2 + rail.cellButton.borderWidth * 2;
-    /* The premium hero is taller than the old compact one by decision: a 40/44
-       figure, a 22dp metadata row that reserves the delta, and 52dp action
-       circles. Pinning the sum still catches a rail that grows without the
-       figure shrinking around it. */
-    assert.equal(figureHeight + actionHeight + rail.railWrap.marginTop + screen.heroCard.padding * 2, 224);
+    const actionHeight =
+      rail.well.height +
+      rail.label.lineHeight +
+      rail.cellButton.gap +
+      rail.cellButton.paddingVertical * 2 +
+      rail.cellButton.borderWidth * 2;
+    /* The hero is exactly the rail plus its padding: there is no second band
+       above it reserving room for a figure that no longer exists. */
+    assert.equal(actionHeight + rail.railWrap.marginTop + screen.heroCard.padding * 2, 130);
+    assert.equal(screen.heroCard.backgroundColor, 'transparent', 'no plate behind the rail');
+    assert.equal(screen.heroCard.height, undefined, 'the hero is intrinsic, not a reserved band');
+    /* The balance is not rendered here at all — the header pill is the only
+       place it appears. A leftover style would be a figure one edit away. */
+    for (const retired of ['balanceLabel', 'balanceValue', 'balanceMeta', 'balanceFigure', 'delta', 'inlineIcon']) {
+      assert.equal(screen[retired], undefined, `${retired} was retired with the headline figure`);
+    }
     assert.equal(rail.cell.flex, 1);
     assert.equal(rail.cell.minWidth, 0);
     assert.equal(rail.railWrap.flexDirection, 'row');
@@ -60,12 +89,22 @@ for (const width of [360, 390, 430]) {
   });
 }
 
-test('balance updates reserve space and selected package rims do not move the grid', () => {
-  const deltaHeight = screen.inlineIcon.height + screen.delta.paddingVertical * 2 + screen.delta.borderWidth * 2;
-  assert.ok(deltaHeight <= screen.balanceMeta.minHeight);
+test('a balance change cannot resize the header, and a chosen package cannot move the grid', () => {
+  /* The pill reserves its height, and the amount is the only flexible part of
+     it: a balance that gains a digit truncates the number instead of growing
+     the row. That is what the retired `delta`/`balanceMeta` pair used to buy,
+     at the cost of a permanent 22dp band on a screen where the figure is no
+     longer the point. */
+  const pill = styles('components/coins/CoinPill.tsx');
+  assert.equal(pill.walletAmount.flexShrink, 1, 'the figure yields, the pill does not grow');
+  assert.ok(pill.walletAmount.maxWidth === undefined || typeof pill.walletAmount.maxWidth === 'number');
+  assert.equal(pill.walletPill.minHeight, 32);
+  /* Selection changes ink, never geometry. */
   assert.equal(screen.packageShellChosen.transform, undefined);
   assert.equal(screen.packageStatus.minHeight, 16);
   assert.ok(screen.buyButton.minHeight <= 40);
+  assert.equal(screen.packageCell.flexGrow, 1);
+  assert.equal(screen.packageCell.minWidth, 0);
 });
 test('ledger uses separate 32dp icon, flexible copy and compact one-line metadata', () => {
   assert.equal(ledger.iconWell.width, 32);

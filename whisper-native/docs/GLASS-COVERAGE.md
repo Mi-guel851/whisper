@@ -18,12 +18,12 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 920 |
+| `/_layout` | gap | 0 | 0 | 3 | 979 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
 | `/(auth)/onboarding` | n/a | 0 | 0 | 1 | 135 |
-| `/(auth)/signup` | covered | 3 | 0 | 1 | 158 |
+| `/(auth)/signup` | covered | 3 | 0 | 0 | 145 |
 | `/(auth)/signup-email` | covered | 4 | 0 | 0 | 298 |
 | `/(tabs)/_layout` | covered | 4 | 0 | 3 | 484 |
 | `/(tabs)/discover` | covered | 5 | 0 | 28 | 1135 |
@@ -45,17 +45,17 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |
 | `/coin-history` | n/a | 0 | 0 | 2 | 187 |
-| `/coins` | gap | 0 | 0 | 14 | 793 |
+| `/coins` | gap | 0 | 0 | 14 | 886 |
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
-| `/complete-profile` | covered | 4 | 0 | 4 | 512 |
+| `/complete-profile` | covered | 4 | 0 | 4 | 526 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
 | `/conversation` | partial | 0 | 8 | 27 | 4427 |
-| `/create-whisper` | gap | 0 | 0 | 19 | 1287 |
+| `/create-whisper` | gap | 0 | 0 | 19 | 1294 |
 | `/creator` | covered | 4 | 2 | 5 | 458 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
 | `/discover` | n/a | 0 | 0 | 0 | 13 |
 | `/favorites` | partial | 0 | 2 | 3 | 92 |
-| `/feed-search` | covered | 4 | 0 | 12 | 654 |
+| `/feed-search` | covered | 4 | 0 | 13 | 782 |
 | `/feedback` | partial | 0 | 3 | 3 | 185 |
 | `/forgot-password` | covered | 3 | 0 | 1 | 283 |
 | `/friends` | partial | 0 | 14 | 49 | 2374 |
@@ -63,7 +63,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/help` | partial | 0 | 3 | 4 | 168 |
 | `/help-center` | n/a | 0 | 0 | 0 | 6 |
 | `/inbox` | n/a | 0 | 0 | 0 | 6 |
-| `/index` | n/a | 0 | 0 | 0 | 118 |
+| `/index` | n/a | 0 | 0 | 0 | 132 |
 | `/legal` | partial | 0 | 2 | 3 | 147 |
 | `/notification-sounds` | covered | 16 | 0 | 6 | 587 |
 | `/official` | n/a | 0 | 0 | 0 | 7 |
@@ -88,7 +88,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/u/[username]/followers` | n/a | 0 | 0 | 0 | 8 |
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/whisper` | n/a | 0 | 0 | 0 | 21 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 752 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 770 |
 
 ## Open gaps and device limits
 

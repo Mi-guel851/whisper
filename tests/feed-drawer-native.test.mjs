@@ -221,10 +221,13 @@ function nativeRows(name) {
 /**
  * The app's canonical route for a web path.
  *
- * `/saved-posts` is the profile's `/saved` screen, and `/profile` and
- * `/discover` are tab routes in the app: `app/profile.tsx` and
- * `app/discover.tsx` are redirects into `(tabs)`, so both spellings land on the
- * same destination and the dock stays put.
+ * Two kinds of difference, both deliberate:
+ *   • a renamed route — `/saved-posts` is the profile's `/saved` screen;
+ *   • a tab route — `/profile` and `/discover` live inside `(tabs)` in the
+ *     app (`app/profile.tsx` and `app/discover.tsx` are redirects into it), which
+ *     is the same destination expressed with the segment the navigator needs.
+ * Comparing the raw strings marked correct rows as broken, on every checkout,
+ * for a reason that has nothing to do with the drawer.
  */
 const TAB_PATHS = { "/profile": "/(tabs)/profile", "/discover": "/(tabs)/discover" };
 const nativeRoute = (href) =>

@@ -159,10 +159,13 @@ try {
         CALLER_ID,
         Date.parse(ended.ended_at) + 1000
       );
-      /* The formatter separates the kind (`title`) from the direction-aware
-         row label ("Outgoing voice call"), so the call is a voice call in
-         either spelling. */
-      ok("the timeline calls it a voice call", /voice call$/i.test(rendered.label) && rendered.title === "Voice call");
+      /* The label carries the DIRECTION ("Outgoing voice call") while the
+         card's heading carries the kind ("Voice call") — that split is the
+         Phase C contract (`whisper-native/docs/CALL-LOGS.md`: "Outgoing · the
+         connected duration"). So: the heading is exactly the kind, and the row
+         label *ends* with the kind and is never the video one. */
+      ok("the timeline calls it a voice call", /voice call$/i.test(rendered.label) && !/video/i.test(rendered.label));
+      ok("and the heading names the kind, not the direction", rendered.title === "Voice call");
       ok("and shows a duration", typeof rendered.duration === "string");
     }
   );

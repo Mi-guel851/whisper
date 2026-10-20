@@ -92,8 +92,15 @@ test("stored recent searches are validated, so corrupt storage yields an empty l
 
 test("the RPC argument is escaped, and the fallback applies the same filter", () => {
   const feed = read("../lib/feed.ts");
+  /* Still escaped, now in both readers: `public_feed_search` (the filter-aware
+     one) and the five-argument `public_feed_page` every older build calls. The
+     escape lives next to each call so neither can silently drop it. */
+  assert.match(feed, /p_search: text\.length \? escapeLikePattern\(text\) : null/);
   assert.match(feed, /p_search: search\.length \? escapeLikePattern\(search\) : null/);
-  assert.match(feed, /const filtered = filterFallbackRows\(await withAuthorIdentity\(rawRows\), query\);/);
+  /* The table read applies the text filter first, then the operator tokens —
+     with the same predicates as the SQL, over the loaded window. */
+  assert.match(feed, /const textMatches = filterFallbackRows\(await withAuthorIdentity\(rawRows\), query\);/);
+  assert.match(feed, /hasActiveFilters\(filters\) \? filterRowsLocally\(textMatches, filters\) : textMatches/);
 });
 
 test("the feed header search opens the search screen, and the route is registered", () => {

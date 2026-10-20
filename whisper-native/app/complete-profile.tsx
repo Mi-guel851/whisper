@@ -1,17 +1,17 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { GhostMark } from "@/components/Logo";
-import { Sheet } from "@/components/Sheet";
+import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
 import { Toggle } from "@/components/Toggle";
 import { Screen } from "@/components/Screen";
 import { AuthButton, AuthGlass, EdgeGlow, GlassCard, GlowInput, PickerField } from "@/components/ui";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
 import { apiBase } from "@/lib/feed";
-import { validateUsername, USERNAME_MIN } from "@/lib/profile";
+import { rememberProfileComplete, validateUsername, USERNAME_MIN } from "@/lib/profile";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -86,11 +86,39 @@ export default function CompleteProfile() {
       if (!userId) return;
       const { data } = await supabase
         .from("profiles")
-        .select("username,display_name,country_code")
+        .select("username,display_name,country_code,profile_completed")
         .eq("id", userId)
         .maybeSingle();
-      if (!alive || !data) return;
-      const row = data as { username: string | null; display_name: string | null; country_code: string | null };
+      if (!alive) return;
+      if (!data) {
+        /* The read failed or the row is not visible yet. Do not claim anything
+           about this account; the form is still the right screen for a signed-in
+           session that has not been shown to be complete. */
+        setChecking(false);
+        return;
+      }
+      const row = data as {
+        username: string | null;
+        display_name: string | null;
+        country_code: string | null;
+        profile_completed?: boolean | null;
+      };
+
+      /* ALREADY FINISHED. This screen is also where `/index` sends an account
+         whose completion it could not verify in time, so it has to be able to
+         hand one back: a completed profile belongs in the app, not in a setup
+         form. Two writers now keep the local answer in step — see
+         `rememberProfileComplete`. */
+      if (row.profile_completed === true) {
+        void rememberProfileComplete(userId, true);
+        router.replace("/(tabs)/feed");
+        return;
+      }
+
+      /* Confirmed incomplete. Recorded, so the next launch — including an
+         offline one, and including the launch after a force-close — cannot
+         route this account to the app before the setup is finished. */
+      void rememberProfileComplete(userId, false);
       const suggested =
         row.username ||
         (row.display_name || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20) ||
@@ -203,6 +231,10 @@ export default function CompleteProfile() {
         return;
       }
 
+      /* The local answer is written BEFORE the navigation, so the redirect
+         cannot race a cold relaunch into "unknown" and out to the feed. This is
+         the write that was missing. */
+      await rememberProfileComplete(userId, true);
       showToast("You're all set", { variant: "success" });
       router.replace("/(tabs)/feed");
     } finally {
@@ -275,7 +307,13 @@ export default function CompleteProfile() {
                       label="Country"
                       leading={countryCode ? flagFromCode(countryCode) : "🌍"}
                       value={country ? country.name : "Select your country"}
-                      onPress={() => setCountrySheet(true)}
+                      onPress={() => {
+                        /* The username field may still have the keyboard up.
+                           Dropping it first means the picker is not competing
+                           with a window resize on its first frame. */
+                        Keyboard.dismiss();
+                        setCountrySheet(true);
+                      }}
                     />
 
                     <GlowInput
@@ -378,49 +416,25 @@ export default function CompleteProfile() {
           </ScrollView>
         </KeyboardAvoidingView>
 
-        {/* THE COUNTRY PICKER.
-            It used to render a black rectangle. The cause was not this screen: the
-            shared `Sheet` stacked a Dimezis window-wide blur, a 92% wash and an
-            opaque "depth" view behind the dialog, and when the content had not
-            painted yet all three composited to solid black. That stack is gone
-            from `components/Sheet.tsx`, and this sheet additionally:
-              • opts into the sheet's own scroller (`scroll`), so the list scrolls
-                the card rather than a ScrollView nested inside a fixed-height
-                parent — the nesting that clipped the last rows and squashed the
-                card on short phones;
-              • keeps taps working while a keyboard is open (`always`), because a
-                country list you cannot tap with the phone keyboard up reads as a
-                frozen screen. */}
-        <Sheet
+        {/* THE COUNTRY PICKER — its own component, not the shared Sheet.
+            See `components/ui/CountryPickerSheet.tsx` for the four distinct
+            reasons the old 198-row scroller could paint a blank screen; the
+            short version is that it sized and animated a large list inside a
+            transparent modal, and every failure mode rendered zero pixels
+            instead of an error. This one has an explicit pixel height, a
+            virtualised list, a native fade and a search box. */}
+        <CountryPickerSheet
           visible={countrySheet}
-          onClose={() => setCountrySheet(false)}
+          selectedCode={countryCode}
           title="Pick your country"
-          subtitle={`${COUNTRIES.length} countries`}
-          scroll
-        >
-          {COUNTRIES.map((c) => (
-            <Pressable
-              key={c.code}
-              style={({ pressed }) => [styles.countryRow, pressed && styles.countryRowPressed]}
-              onPress={() => {
-                // Selection closes the sheet immediately — the country is already
-                // applied to the form by the time the fade starts.
-                setCountryCode(c.code);
-                setCountrySheet(false);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: c.code === countryCode }}
-              accessibilityLabel={`${c.name}, ${c.dialCode}`}
-            >
-              <Text style={styles.countryFlag}>{flagFromCode(c.code)}</Text>
-              <Text style={styles.countryName} numberOfLines={1}>{c.name}</Text>
-              <Text style={styles.countryDial}>{c.dialCode}</Text>
-              {c.code === countryCode ? (
-                <Ionicons name="checkmark" size={16} color={COLORS.cyan} />
-              ) : null}
-            </Pressable>
-          ))}
-        </Sheet>
+          onClose={() => setCountrySheet(false)}
+          onSelect={(picked) => {
+            /* Selection closes the picker immediately — the country is
+               already applied to the form by the time the fade starts. */
+            setCountryCode(picked.code);
+            setCountrySheet(false);
+          }}
+        />
       </Screen>
     </AuthGlass>
   );

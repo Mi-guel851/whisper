@@ -98,13 +98,22 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   assert.match(webCoinsCss, /linear-gradient\(90deg,#24c9df,#aa59ef\)/);
   assert.match(webCoinsCss, /linear-gradient\(90deg,#2ec5df,#a353ef\)/);
 
-  assert.match(coins, /<WalletHeroBackground \/>/);
+  /* THE HERO PLATE IS RETIRED ON BOTH CLIENTS (2026-10-20). The wallet opens
+     on the four-action rail; the balance lives in the header pill. So the
+     assertion is now that neither client paints the plate — a gradient behind
+     a rail that has no figure to sit under was decoration, and the two clients
+     agreeing to remove it matters more than either one carrying it. */
+  assert.match(webCoinsCss, /\.coins-hero \{[^}]*background: none;/);
+  assert.doesNotMatch(coins, /WALLET_HERO_BASE_GRADIENT|<WalletHeroBackground/);
+  assert.match(coins, /<CoinActionRail\s/);
   assert.match(wallet, /WALLET_ACTION_GRADIENT = \["#21c6df", "#a14ff4"\] as const/);
   assert.match(wallet, /WALLET_RIM_GRADIENT = \["#24c9df", "#aa59ef"\] as const/);
   assert.match(wallet, /WALLET_POPULAR_GRADIENT = \["#2ec5df", "#a353ef"\] as const/);
-  assert.match(coins, /WALLET_HERO_BASE_GRADIENT/);
+  /* The three retired values are still declared (the web keeps the tokens),
+     and are marked as such rather than left looking live. */
   assert.match(wallet, /#240c46[\s\S]*#29134e[\s\S]*#0b203e/);
   assert.match(wallet, /#6330a5[\s\S]*#334d87/);
+  assert.match(wallet, /@deprecated retired with the hero plate/);
   /* Exactly one copy of each literal, across both files: a second is drift. */
   for (const hex of ["#21c6df", "#a14ff4", "#6330a5", "#334d87"]) {
     const copies = wallet.split(hex).length - 1;
@@ -116,11 +125,16 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   /* The fintech hierarchy, in the order the reference wallets put it — and the
      same order `tests/coins-reference-layout.test.mjs` pins on the web page, so
      the two clients read top to bottom the same way. */
-  for (const label of ["Whisper Coins", "Premium Wallet", "Current balance", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack", "Wallet History"]) {
+  /* THE VISIBLE LABELS, as the screen reads today. `Current balance` and
+     `Wallet History` are gone with the headline figure and the old ledger head:
+     the balance is the header pill, and the ledger is a toolbar plus rows. */
+  for (const label of ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack"]) {
     assert.ok(coins.includes(label), `${label} is on the native store`);
   }
+  assert.doesNotMatch(coins, />Wallet History</, "the ledger title is retired in favour of the toolbar");
+  assert.doesNotMatch(coins, />Current balance</, "the figure lives in the header pill, not the hero");
   {
-    const order = ["Premium Wallet", "Current balance", "Whisper Coins", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack", "Wallet History"];
+    const order = ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack"];
     let previous = -1;
     for (const label of order) {
       const next = coins.indexOf(label, previous + 1);

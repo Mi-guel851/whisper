@@ -576,7 +576,9 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 90,
-    /* z-order only — the layer paints no shadow */
+    /* z-order only — the layer paints no shadow. Android stacks by
+       `elevation`, so it mirrors the `zIndex` above; same convention as
+       `OverlayHost`. */
     elevation: 90, // mirrors zIndex
   },
 });

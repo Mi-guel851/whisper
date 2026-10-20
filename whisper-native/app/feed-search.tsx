@@ -12,7 +12,13 @@ import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { ROUTES } from "@/constants/routes";
-import { FEED_TOPICS, fetchFeedPage, type FeedQuery } from "@/lib/feed";
+import {
+  FEED_TOPICS,
+  fetchFeedPage,
+  isSearchFilteringServerSide,
+  subscribeSearchFiltering,
+  type FeedQuery,
+} from "@/lib/feed";
 import {
   SEARCH_MAX_CHARS,
   normalizeSearchQuery,
@@ -20,6 +26,13 @@ import {
   pushRecentSearch,
   removeRecentSearch,
 } from "@/lib/feedSearchCore";
+import {
+  activeFilterChips,
+  calendarDate,
+  clearFilterToken,
+  parseSearchQuery,
+  toggleFilterToken,
+} from "@/lib/feedSearchFilters";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { Avatar } from "@/components/Avatar";
 import { useAnonNames } from "@/lib/identity";
@@ -251,6 +264,49 @@ export default function FeedSearchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, sort, topic]);
 
+  /* ------------------------------------------------------------- Filters
+   *
+   * The same token grammar the web field uses, because the two clients share
+   * `lib/feedSearchFilters`: `filter:photos`, `from:someone`, `min_likes:50`,
+   * `since:2026-10-01`. Tapping a chip rewrites the query string, so the field
+   * above stays the single source of truth and a searched link is portable
+   * between the two apps.
+   *
+   * Only the post tab filters: People and Topics are local matches over a small
+   * pool, where a like floor or a media flag would silently empty the list.
+   */
+  const parsed = useMemo(() => parseSearchQuery(input), [input]);
+  const filters = activeFilterChips(parsed);
+
+  /* Whether the DATABASE is applying these filters. Optimistic until the first
+     search answers: warning on mount about a server that has not been asked
+     yet would be wrong most of the time. When it turns false, the row says so
+     rather than letting a filtered window pass for a full answer. */
+  const [serverFiltering, setServerFiltering] = useState(isSearchFilteringServerSide);
+  useEffect(() => subscribeSearchFiltering(() => setServerFiltering(isSearchFilteringServerSide())), []);
+
+  const QUICK_FILTERS = useMemo(
+    () => [
+      { token: "filter:photos", label: "Photos", icon: "image-outline" as const },
+      { token: "filter:polls", label: "Polls", icon: "stats-chart-outline" as const },
+      { token: "filter:links", label: "Links", icon: "link-outline" as const },
+      { token: "filter:verified", label: "Verified", icon: "checkmark-circle-outline" as const },
+      { token: "min_likes:50", label: "50+ likes", icon: "heart-outline" as const },
+      { token: `since:${calendarDate(0)}`, label: "Today", icon: "calendar-outline" as const },
+      { token: `since:${calendarDate(6)}`, label: "This week", icon: "calendar-outline" as const },
+    ],
+    []
+  );
+
+  const toggleFilter = useCallback((token: string) => {
+    /* The two date presets are exclusive: two since-dates cannot both apply. */
+    const base = token.startsWith("since:") ? clearFilterToken(input, "since") : input;
+    const next = token.startsWith("since:") && !filters.some((chip) => chip.token === token)
+      ? [base, token].filter(Boolean).join(" ")
+      : toggleFilterToken(base, token);
+    setInput(next);
+  }, [filters, input]);
+
   const openPost = useCallback((post: FeedPost) => {
     router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
   }, []);
@@ -383,6 +439,55 @@ export default function FeedSearchScreen() {
           );
         })}
       </View>
+
+      {tab === "top" ? (
+      <View style={styles.filterBlock}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {QUICK_FILTERS.map((item) => {
+            const on = filters.some((chip) => chip.token === item.token);
+            return (
+              <Pressable
+                key={item.token}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.label} filter`}
+                accessibilityState={{ selected: on }}
+                onPress={() => toggleFilter(item.token)}
+                style={[styles.chip, on && styles.chipOn]}
+              >
+                <Ionicons name={item.icon} size={13} color={on ? COLORS.text : COLORS.subtle} />
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {filters.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {filters.map((chip) => (
+              <Pressable
+                key={chip.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${chip.label} filter`}
+                onPress={() => setInput(clearFilterToken(input, chip.key))}
+                style={styles.activeFilter}
+              >
+                <Text style={styles.activeFilterText}>{chip.label}</Text>
+                <Ionicons name="close" size={12} color={COLORS.purple} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+        {parsed.invalid.length > 0 ? (
+          <Text style={styles.filterError}>
+            {parsed.invalid.join(", ")} isn’t a filter we can read — use a date like 2026-10-01 or a whole number of likes.
+          </Text>
+        ) : null}
+        {filters.length > 0 && !serverFiltering ? (
+          <Text style={styles.filterWindow}>
+            Filters cover the posts loaded so far — this server hasn’t had the search update applied.
+          </Text>
+        ) : null}
+      </View>
+      ) : null}
 
       {tab === "top" ? (
       <View style={styles.controls}>
@@ -609,6 +714,9 @@ function makeStyles() {
     segmentTextOn: { color: COLORS.contrast },
     topicRow: { gap: 8, paddingRight: 16 },
     chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 999,
@@ -616,6 +724,26 @@ function makeStyles() {
       borderColor: GLASS.card.border,
       backgroundColor: GLASS.buttonSecondary.bg,
     },
+    /* The filter block sits between the tabs and the sort row. It scrolls
+       horizontally rather than wrapping: seven chips wrapped to three lines
+       would push the first result below the fold on a small phone. */
+    filterBlock: { paddingTop: 8, gap: 8 },
+    filterRow: { gap: 8, paddingHorizontal: 16 },
+    activeFilter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      backgroundColor: "rgba(183,160,255,0.14)",
+    },
+    activeFilterText: { color: COLORS.purple, fontSize: 11.5, fontWeight: "800" },
+    filterError: { color: COLORS.warning, fontSize: 11.5, paddingHorizontal: 16 },
+    /* Muted, not a warning: the search works, it is simply narrower than the
+       person asked for. Same measure as `filterError` so the row's height does
+       not jump between the two messages. */
+    filterWindow: { color: COLORS.subtle, fontSize: 11, lineHeight: 16, fontWeight: "600" },
     chipOn: { borderColor: COLORS.violet, backgroundColor: COLORS.violet },
     chipText: { color: COLORS.textSoft, fontSize: 12, fontWeight: "700" },
     chipTextOn: { color: COLORS.contrast },

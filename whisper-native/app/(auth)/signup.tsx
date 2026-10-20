@@ -15,7 +15,7 @@ import {
   GlassCard,
 } from "@/components/ui";
 import { vibrate } from "@/lib/haptics";
-import { SIGNUPS_CLOSED, destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
+import { destinationAfterAuth, signInWithGoogle } from "@/lib/googleAuth";
 import { useToast } from "@/lib/toast";
 import { COLORS, useStyles } from "@/lib/theme";
 
@@ -31,7 +31,7 @@ export default function Signup() {
   const [busy, setBusy] = useState(false);
 
   const signupWithGoogle = useCallback(async () => {
-    if (busy || SIGNUPS_CLOSED) return;
+    if (busy) return;
     setBusy(true);
     vibrate("tap");
     try {
@@ -84,23 +84,19 @@ export default function Signup() {
                 align="center"
               />
 
-              {SIGNUPS_CLOSED ? (
-                <View style={styles.closed}>
-                  <Text style={styles.closedTitle}>Signups are paused</Text>
-                  <Text style={styles.closedBody}>
-                    New accounts are closed for now. If you already have one, log in below.
-                  </Text>
-                </View>
-              ) : (
-                <AuthButton
-                  variant="google"
-                  label="Continue with Google"
-                  loading={busy}
-                  disabled={busy}
-                  onPress={() => void signupWithGoogle()}
-                  style={styles.cta}
-                />
-              )}
+              {/* NO GATE ON THE PHONE — the web keeps its own, see
+                  `lib/googleAuth.ts`. Rendering the button unconditionally is
+                  the point: a signup screen that refuses every account is a
+                  screen that looks broken, and it was reading an env var that
+                  a release build never had. */}
+              <AuthButton
+                variant="google"
+                label="Continue with Google"
+                loading={busy}
+                disabled={busy}
+                onPress={() => void signupWithGoogle()}
+                style={styles.cta}
+              />
 
               <Text style={styles.terms}>
                 By continuing you agree to Whisper's{" "}
@@ -133,15 +129,6 @@ const makeStyles = () =>
     cardWrap: { width: "100%", maxWidth: 440, alignSelf: "center" },
     brand: { marginBottom: 18 },
     cta: { marginTop: 22 },
-    closed: {
-      marginTop: 18,
-      padding: 14,
-      borderRadius: 14,
-      backgroundColor: "rgba(255,255,255,0.04)",
-      gap: 6,
-    },
-    closedTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800", textAlign: "center" },
-    closedBody: { color: COLORS.muted, fontSize: 13, lineHeight: 18, textAlign: "center" },
     terms: {
       marginTop: 16,
       color: COLORS.muted,
