@@ -42,7 +42,7 @@ test("the router never bounces an offline user to the start page", () => {
   /* And "unknown" goes HOME, not to onboarding: only a missing session may
      reach the welcome screen. */
   assert.match(index, /both go home/);
-  assert.match(index, /if \(session\) \{[\s\S]*?Redirect href="\/app"/);
+  assert.match(index, /if \(session\) \{[\s\S]*?Redirect href="\/\(tabs\)\/feed"/);
 });
 
 test("queries and auth exchanges are bounded so loading becomes cache + retry", () => {

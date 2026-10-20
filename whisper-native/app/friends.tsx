@@ -5,7 +5,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { BLUR_METHOD } from "@/lib/blur";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, Share as RNShare, StyleSheet, Text, View, ScrollView } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 
@@ -57,6 +57,7 @@ import { NetworkChip } from "@/components/NetworkChip";
 import { asIdArray, asIdSet } from "@/lib/cacheIds";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { isTransportError, useReconnect } from "@/lib/net";
+import { shouldRevalidate } from "@/lib/freshness";
 
 const PAGE_SIZE = 5;
 const MATCH_PAGE_SIZE = 20;
@@ -516,10 +517,15 @@ export default function Friends() {
     }, [refreshAll])
   );
 
+  const friendsLoadedAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
-      void refreshAll();
+      /* Presence is cheap and always reconnects; the roster read is throttled. */
+      if (shouldRevalidate(friendsLoadedAt.current, 20_000)) {
+        friendsLoadedAt.current = Date.now();
+        void refreshAll();
+      }
       /* Presence: subscribe before the handshake, like the web friends page. */
       const unsubscribePresence = presenceManager.subscribe((users) => {
         setOnlineIds(new Set(users.map((user) => user.id)));

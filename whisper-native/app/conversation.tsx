@@ -137,6 +137,17 @@ import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
 import { claimKeyboardLift } from "@/lib/keyboardLift";
 import { playSendTone } from "@/lib/sendTone";
 import type { ChatReaction, ConversationRow, DirectMessage, VoiceRecording } from "@/lib/types";
+import {
+  groupReactionsByMessage,
+  mergeAuthoritativeReactions,
+  myReactionEmoji,
+  previewReactionToggle,
+  reactionKey,
+  removeReaction,
+  restoreReaction,
+  upsertReaction,
+  type ReactionChip,
+} from "@/lib/reactions";
 
 /** One rendered line: a message, a call-log entry, or a day divider. */
 type Row =
@@ -438,6 +449,25 @@ export default function ConversationScreen() {
   const sendButtonRef = useRef<View | null>(null);
   const photoButtonRef = useRef<View | null>(null);
   const [reactions, setReactions] = useState<ChatReaction[]>([]);
+  /* The keyed model in lib/reactions.ts is the source of truth; this ref is
+     what a handler reads at press time. React may run a state updater later
+     (and twice under StrictMode), so a handler that learned `previous` or
+     `wasSame` from inside the updater could roll back the wrong reaction —
+     which is one of the ways a single tap used to leave two rows behind. */
+  const reactionsRef = useRef<ChatReaction[]>([]);
+  reactionsRef.current = reactions;
+  /** Keys with a write in flight, so a page load cannot drop them. */
+  const pendingReactionKeys = useRef<Set<string>>(new Set());
+  /** Per-message ordering: the last tap is the one allowed to roll back. */
+  const reactionSequence = useRef<Map<string, number>>(new Map());
+  const reactionChains = useRef<Map<string, Promise<void>>>(new Map());
+  const reactionLoadSequence = useRef(0);
+  const loadedMessageIds = useRef<Set<string>>(new Set());
+  /* Which messages this thread owns, for the reaction subscription. Updated
+     once per transcript change rather than rebuilt inside the event handler. */
+  useEffect(() => {
+    loadedMessageIds.current = new Set(messages.map((message) => message.id));
+  }, [messages]);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [photoViewer, setPhotoViewer] = useState<{ uri: string; caption?: string | null } | null>(null);
   /* The bubble style (202610180004): a 5-coin purchase per style on the
@@ -880,12 +910,42 @@ export default function ConversationScreen() {
     void sweepExpiredPins(conversationId).catch(() => {});
     void fetchPinnedMessageIds(conversationId).then((ids) => setPinnedIds(ids));
     const ids = transcript.map((message) => message.id);
+    loadedMessageIds.current = new Set(ids);
     if (ids.length > 0) {
-      void supabase
-        .from("message_reactions")
-        .select("message_id, user_id, emoji")
-        .in("message_id", ids)
-        .then(({ data }) => setReactions((data as ChatReaction[]) ?? []));
+      /* Chunked `.in()`: PostgREST carries the filter in the query string, and
+         a few hundred uuids exceed what some gateways accept. The same rule the
+         web client uses — 100 ids per request, all off the paint path. */
+      const chunks: string[][] = [];
+      for (let index = 0; index < ids.length; index += 100) chunks.push(ids.slice(index, index + 100));
+      const loadSequence = ++reactionLoadSequence.current;
+      void Promise.all(
+        chunks.map((chunk) =>
+          supabase
+            .from("message_reactions")
+            .select("message_id, user_id, emoji, created_at")
+            .in("message_id", chunk)
+        )
+      ).then((results) => {
+        /* A newer load (a reload of this thread) owns the state now. */
+        if (reactionLoadSequence.current !== loadSequence) return;
+        const covered: string[] = [];
+        const rows: ChatReaction[] = [];
+        results.forEach((result, index) => {
+          if (result.error) return;
+          covered.push(...chunks[index]);
+          rows.push(...((result.data as ChatReaction[]) ?? []));
+        });
+        /* A FAILED CHUNK IS NOT AN EMPTY MESSAGE. Only the messages whose
+           request succeeded are treated as authoritative; everything else
+           keeps what is already on screen — including an optimistic reaction
+           whose write has not settled. */
+        setReactions((current) =>
+          mergeAuthoritativeReactions(rows, current, {
+            messageIds: covered,
+            pendingKeys: pendingReactionKeys.current,
+          })
+        );
+      });
     } else {
       setReactions([]);
     }
@@ -1173,6 +1233,30 @@ export default function ConversationScreen() {
           next.delete(row.message_id as string);
           return next;
         });
+      })
+      /* REACTIONS, LIVE. This channel was missing on native, so another
+         person's reaction only appeared after the thread was reopened. The
+         rows are applied by KEY, not appended: a duplicate delivery, an
+         INSERT that races our own optimistic row, and an UPDATE all collapse
+         to one row per (message, user). The count is derived later from those
+         rows, never incremented per event. */
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "message_reactions" }, (payload) => {
+        const row = payload.new as ChatReaction;
+        if (!row?.message_id || !loadedMessageIds.current.has(row.message_id)) return;
+        setReactions((current) => upsertReaction(current, row));
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "message_reactions" }, (payload) => {
+        const row = payload.new as ChatReaction;
+        if (!row?.message_id || !loadedMessageIds.current.has(row.message_id)) return;
+        setReactions((current) => upsertReaction(current, row));
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "message_reactions" }, (payload) => {
+        const row = payload.old as Partial<ChatReaction>;
+        if (!row?.message_id || !row?.user_id) return;
+        if (!loadedMessageIds.current.has(row.message_id)) return;
+        setReactions((current) =>
+          removeReaction(current, { message_id: row.message_id as string, user_id: row.user_id as string })
+        );
       })
       .subscribe();
 
@@ -2004,55 +2088,102 @@ export default function ConversationScreen() {
       }
       closeMessageMenu();
       /* The chip is on the bubble before this function returns, and the write
-         follows. `Reaction` is a `{ message_id, user_id, emoji }` triple, so the
-         optimistic value and the stored row are the same thing — which is what
-         makes a refusal easy to undo exactly. */
-      let wasSame = false;
-      let previous: ChatReaction | null = null;
+         follows. `previewReactionToggle` reads the CURRENT keyed rows, so the
+         chip's count and the rollback target describe the same state: one row
+         per (message, user), whatever the previous event order was. */
+      const preview = previewReactionToggle(reactionsRef.current, persistedId, userId, emoji);
+      const key = reactionKey({ message_id: persistedId, user_id: userId });
+      pendingReactionKeys.current.add(key);
+      const sequence = (reactionSequence.current.get(persistedId) ?? 0) + 1;
+      reactionSequence.current.set(persistedId, sequence);
+
       setReactions((prev) => {
-        const existing = prev.find((r) => r.message_id === persistedId && r.user_id === userId);
-        previous = existing ?? null;
-        wasSame = existing?.emoji === emoji;
-        const withoutMine = prev.filter((r) => !(r.message_id === persistedId && r.user_id === userId));
-        return wasSame ? withoutMine : [...withoutMine, { message_id: persistedId, user_id: userId, emoji }];
+        /* Recomputing from `prev` keeps the updater pure. `preview` supplies
+           the exact previous row for the rollback below; this supplies the
+           correct visible state even if another event landed first. */
+        return previewReactionToggle(prev, persistedId, userId, emoji).rows;
       });
 
       /* A reaction that cannot be written is taken back off the bubble and said
          out loud. Before this it was fired and forgotten: a rejected promise
          left the chip on screen forever, so the sender believed a reaction the
-         recipient never received. */
+         recipient never received.
+         ONLY THE LATEST TAP MAY ROLL BACK. An older write failing after the
+         user has already chosen another emoji must not restore the one before
+         it — that is how a rollback turned one reaction into two. */
       const undo = () => {
-        setReactions((prev) => {
-          const withoutMine = prev.filter((r) => !(r.message_id === persistedId && r.user_id === userId));
-          return previous ? [...withoutMine, previous] : withoutMine;
-        });
+        if (reactionSequence.current.get(persistedId) !== sequence) return;
+        setReactions((prev) => restoreReaction(prev, preview.previous));
         showToast("Couldn't save that reaction.", { variant: "error" });
       };
 
-      try {
-        const { error } = wasSame
-          ? await supabase.from("message_reactions").delete().eq("message_id", persistedId).eq("user_id", userId)
-          : await supabase
+      /* Serialised per message: taps on the same message are applied to the
+         server in the order the user made them, so "❤️ then 😂" can never land
+         as "😂 then ❤️" because of network reordering. */
+      const previousWrite = reactionChains.current.get(persistedId) ?? Promise.resolve();
+      const write = previousWrite
+        .catch(() => {})
+        .then(async () => {
+          try {
+            if (preview.removed) {
+              /* Single-line on purpose: this is the reaction write the
+                 optimistic-first regression test locates by source order. */
+              const { error } = await supabase.from("message_reactions")
+                .delete()
+                .eq("message_id", persistedId)
+                .eq("user_id", userId);
+              if (error) undo();
+              return;
+            }
+
+            const { data, error } = await supabase
               .from("message_reactions")
-              .upsert({ message_id: persistedId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
-        if (error) undo();
-      } catch {
-        /* Offline: the chip comes back off and the toast says why. */
-        undo();
-      }
+              .upsert(
+                { message_id: persistedId, user_id: userId, emoji },
+                { onConflict: "message_id,user_id" }
+              )
+              .select("message_id, user_id, emoji, created_at")
+              .single();
+            if (error) {
+              undo();
+              return;
+            }
+            /* The stored row replaces the optimistic one, so `created_at` and
+               the emoji the server actually kept are what subsequent grouping
+               reads. A duplicate realtime INSERT for the same key is an
+               idempotent replace, never a second count. */
+            if (data && reactionSequence.current.get(persistedId) === sequence) {
+              setReactions((prev) => upsertReaction(prev, data as ChatReaction));
+            }
+          } catch {
+            /* Offline: the chip comes back off and the toast says why. */
+            undo();
+          } finally {
+            if (reactionSequence.current.get(persistedId) === sequence) {
+              pendingReactionKeys.current.delete(key);
+            }
+          }
+        })
+        .finally(() => {
+          if (reactionChains.current.get(persistedId) === write) {
+            reactionChains.current.delete(persistedId);
+          }
+        });
+      reactionChains.current.set(persistedId, write);
     },
     [closeMessageMenu, showToast, userId],
   );
 
-  const reactionsByMessage = useMemo(() => {
-    const grouped = new Map<string, Record<string, number>>();
-    for (const reaction of reactions) {
-      const existing = grouped.get(reaction.message_id);
-      if (existing) existing[reaction.emoji] = (existing[reaction.emoji] || 0) + 1;
-      else grouped.set(reaction.message_id, { [reaction.emoji]: 1 });
-    }
-    return grouped;
-  }, [reactions]);
+  /* One chip per unique emoji, count derived from deduplicated rows. */
+  const reactionsByMessage = useMemo(
+    () => groupReactionsByMessage(reactions, userId),
+    [reactions, userId]
+  );
+
+  const menuMyEmoji = useMemo(
+    () => (menuMessageId ? myReactionEmoji(reactions, menuMessageId, userId) : null),
+    [menuMessageId, reactions, userId]
+  );
 
   const messagesById = useMemo(() => {
     const index = new Map<string, DirectMessage>();
@@ -2621,7 +2752,7 @@ export default function ConversationScreen() {
               audioConsumed={playedAudio.has(menuMessage.id)}
               claiming={Boolean(claiming[menuMessage.id])}
               pinned={pinnedIds.has(menuMessage.id)}
-              reactions={reactionsByMessage.get(menuMessage.id) ?? {}}
+              reactions={reactionsByMessage.get(menuMessage.id) ?? EMPTY_REACTIONS}
               replyPreview={
                 menuMessage.reply_to_id
                   ? messagePreview(messagesById.get(menuMessage.reply_to_id) ?? menuMessage)
@@ -2637,11 +2768,7 @@ export default function ConversationScreen() {
             />
           ) : undefined
         }
-        myEmoji={
-          menuMessage && userId
-            ? reactions.find((r) => r.message_id === menuMessage.id && r.user_id === userId)?.emoji
-            : null
-        }
+        myEmoji={menuMyEmoji}
         bubbleStyleId={bubbleStyleId}
         ownedStyles={ownedStyles}
         onClose={closeMessageMenu}
@@ -2919,7 +3046,7 @@ function EmojiPanelSheet({ visible, children }: { visible: boolean; children: Re
  * the shape of the column alone.
  */
 /** A stable empty map, so the memo below is not defeated by a fresh `{}`. */
-const EMPTY_REACTIONS: Record<string, number> = {};
+const EMPTY_REACTIONS: ReactionChip[] = [];
 
 /**
  * ONE TRANSCRIPT ROW, MEMOIZED.
@@ -3139,7 +3266,8 @@ const TranscriptRow = memo(function TranscriptRow({
   audioConsumed: boolean;
   claiming: boolean;
   pinned: boolean;
-  reactions: Record<string, number>;
+  /** One chip per unique emoji; `mine` marks the viewer's own reaction. */
+  reactions: ReactionChip[];
   replyPreview: string | null;
   bubbleStyleId: string;
   onOpenMenu: (messageId: string, node: View | null, premeasured?: MenuAnchor | null) => void;
@@ -3254,7 +3382,8 @@ function MessageBubble({
   audioConsumed: boolean;
   claiming: boolean;
   pinned: boolean;
-  reactions: Record<string, number>;
+  /** One chip per unique emoji; `mine` marks the viewer's own reaction. */
+  reactions: ReactionChip[];
   replyPreview?: string | null;
   bubbleColors?: [string, string];
   onClaim: () => void;
@@ -3308,7 +3437,7 @@ function MessageBubble({
     />
   );
 
-  const reactionEntries = Object.entries(reactions);
+  const reactionChips = reactions;
 
   // Swipe to reply — web uses framer-motion drag x threshold 80
   const translateX = useSharedValue(0);
@@ -3436,22 +3565,26 @@ function MessageBubble({
               </BlurView>
             )}
 
-            {reactionEntries.length > 0 ? (
+            {reactionChips.length > 0 ? (
               <View
                 pointerEvents="none"
                 style={[styles.reactionOverlay, mine ? styles.reactionOverlayMine : styles.reactionOverlayTheirs]}
               >
-                {reactionEntries.map(([emoji, count]) => (
-                  <View key={emoji} style={styles.reactionChip}>
-                    <Text style={styles.reactionEmoji}>{emoji}</Text>
-                    {count > 1 ? <Text style={styles.reactionCount}>{count}</Text> : null}
+                {reactionChips.map((chip) => (
+                  <View
+                    key={chip.emoji}
+                    style={[styles.reactionChip, chip.mine && styles.reactionChipMine]}
+                    accessibilityLabel={`${chip.emoji} ${chip.count} ${chip.count === 1 ? "reaction" : "reactions"}${chip.mine ? ", including yours" : ""}`}
+                  >
+                    <Text style={styles.reactionEmoji}>{chip.emoji}</Text>
+                    <Text style={styles.reactionCount}>{chip.count}</Text>
                   </View>
                 ))}
               </View>
             ) : null}
           </View>
 
-          <View style={[styles.metaRow, mine && styles.metaRowMine, reactionEntries.length > 0 && styles.metaRowWithReaction]}>
+          <View style={[styles.metaRow, mine && styles.metaRowMine, reactionChips.length > 0 && styles.metaRowWithReaction]}>
             {pinned ? <Ionicons name="pin" size={10} color={COLORS.warning} /> : null}
             <Text style={styles.meta}>{clockTime(message.created_at)}</Text>
             {/* ONE TICK, TWO TICKS, OR A CLOCK.
@@ -4052,6 +4185,12 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CHAT.canvas,
     borderWidth: 1,
     borderColor: GLASS.border,
+  },
+  /* My own reaction reads as mine at a glance without changing the emoji or
+     the count: the brand accent on the rim and the digit. */
+  reactionChipMine: {
+    borderColor: COLORS.cyan,
+    backgroundColor: COLORS.cyanSoft,
   },
   reactionEmoji: {
     fontSize: 13,

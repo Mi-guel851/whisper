@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, BackHandler, Modal, StyleSheet, View } from "react-native";
+import { AppState, BackHandler, Modal, Platform, StyleSheet, View } from "react-native";
 
 import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
@@ -13,6 +13,12 @@ import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { RTCView, WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
+import {
+  stopCallForeground,
+  subscribeCallNotificationActions,
+  syncCallForeground,
+} from "@/lib/calls/callForeground";
+import { callStatusCopy } from "@/lib/calls/callStatusCopy";
 
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
@@ -371,6 +377,64 @@ export default function CallSessionProvider() {
   /* Surfaces                                                          */
   /* ---------------------------------------------------------------- */
 
+  /* ---------------------------------------------------------------- */
+  /* Android background continuity                                     */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * The ongoing notification and the foreground service that keeps the
+   * WebRTC connection, the audio session and the JS runtime alive when the
+   * user leaves Whisper. Started only for an ACTIVE call (ringing out,
+   * connecting, reconnecting, in call) — an incoming ring is already carried
+   * by the server's push notification, and a service with no call behind it
+   * is exactly the stale notification this must never leak.
+   *
+   * `subtitle` is deliberately the state, not a ticking clock: the native
+   * notification uses `setUsesChronometer`, so the duration advances without
+   * waking JS every second in the background.
+   */
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const active =
+      call.status === "outgoing" ||
+      call.status === "connecting" ||
+      call.status === "reconnecting" ||
+      call.status === "in_call";
+    if (!active) {
+      stopCallForeground();
+      return;
+    }
+    syncCallForeground({
+      name,
+      subtitle: callStatusCopy(call.status, call.startedAt),
+      startedAt: call.startedAt ?? 0,
+      muted: call.muted,
+      conversationId: call.conversationId,
+    });
+  }, [call.conversationId, call.muted, call.startedAt, call.status, name]);
+
+  /* The notification's buttons. "end" runs the engine's own hang-up path
+     (settle the call log, broadcast end, release media); "mute" is the same
+     toggle as the pill's; a body tap needs nothing — it brought the app to
+     the foreground, where this provider is already rendering the live call. */
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    return subscribeCallNotificationActions((action) => {
+      if (action === "end") hangUp();
+      else if (action === "mute") toggleMute();
+      else if (action === "open") expand();
+    });
+  }, [expand, hangUp, toggleMute]);
+
+  /* The provider outlives every route, but not the app: if it is torn down
+     (a full JS reload, a sign-out that drops the tree) the service must not
+     keep counting over a call nobody owns. */
+  useEffect(() => {
+    return () => {
+      if (Platform.OS === "android") stopCallForeground();
+    };
+  }, []);
+
   const sheetStatus = call.status === "idle" ? null : call.status;
   const pillStatus =
     call.status === "outgoing" ||
@@ -390,50 +454,68 @@ export default function CallSessionProvider() {
       <CallAudioBridge streamUrl={call.remoteStreamUrl} />
 
       {/*
-       * A React Native Modal is intentional here. Root-level zIndex is enough
-       * for routes and in-tree drawers, but a screen's native Modal owns a
-       * separate window on iOS/Android. Keeping the call surface in its own
-       * transparent modal means a ring that starts while a sheet is open still
-       * wins the native presentation layer, and the user never loses the call
-       * while navigating. The route `app/call.tsx` is only a compatibility
-       * deep-link; this provider remains the one visual owner.
+       * THE MINIMIZED CALL IS NOT A MODAL.
+       *
+       * This is the difference between "the pill is visible" and "the app is
+       * usable". A React Native Modal owns a full-screen native window: even
+       * transparent, it swallows every touch underneath it and intercepts
+       * Android's back gesture. Keeping the pill inside one is why leaving a
+       * minimized call for the inbox, a profile or Settings felt impossible —
+       * the controls were visible but the app behind them was not reachable,
+       * and Back re-opened the call instead of navigating.
+       *
+       * The pill is now a sibling of the navigator, in a box-none layer: it
+       * draws above every route, receives taps only inside its own bounds, and
+       * lets everything else through. The call session is untouched by the
+       * navigation — the engine is a singleton, and the pill is rendered from
+       * its snapshot.
        */}
-      <Modal
-        transparent
-        visible={Boolean(sheetStatus)}
-        /* A fade, not "none": on several Android launchers a hardware-
-           accelerated, animation-less transparent dialog first appears as a
-           small dark frame pinned to the top-left before it is measured —
-           the "black corner" report. Fade forces the window through the
-           normal full-screen layout pass, and dropping `hardwareAccelerated`
-           keeps the dialog on the default render path. */
-        animationType="fade"
-        presentationStyle="overFullScreen"
-        statusBarTranslucent
-        navigationBarTranslucent
-        onRequestClose={() => {
-          if (call.status === "incoming") decline();
-          else minimize();
-        }}
-      >
-        <View style={styles.overlayRoot} pointerEvents="box-none">
-          {showPill ? (
-            <InCallPill
-              name={name}
-              avatarUrl={avatarUrl}
-              status={pillStatus!}
-              startedAt={call.startedAt}
-              muted={call.muted}
-              onExpand={expand}
-              onToggleMute={toggleMute}
-              onHangUp={hangUp}
-            />
-          ) : null}
+      {showPill ? (
+        <View style={styles.pillLayer} pointerEvents="box-none">
+          <InCallPill
+            name={name}
+            avatarUrl={avatarUrl}
+            status={pillStatus!}
+            startedAt={call.startedAt}
+            muted={call.muted}
+            onExpand={expand}
+            onToggleMute={toggleMute}
+            onHangUp={hangUp}
+          />
+        </View>
+      ) : null}
 
-          {/* One web-parity shell owns the ring and every live state. Accepting
-              a call changes the status and action band; it does not switch to a
-              second overlay with a different layout. */}
-          {showSheet ? (
+      {/*
+       * The full call surface and the incoming ring stay modal on purpose: a
+       * ring that starts while a sheet is open must win the native
+       * presentation layer, and a call the user is looking at is allowed to
+       * own the screen. `showSheet` is false the moment the call is
+       * minimized, so there is no hidden window left over the app.
+       *
+       * A fade, not "none": on several Android launchers a hardware-
+       * accelerated, animation-less transparent dialog first appears as a
+       * small dark frame pinned to the top-left before it is measured — the
+       * "black corner" report. Fade forces the window through the normal
+       * full-screen layout pass, and dropping `hardwareAccelerated` keeps the
+       * dialog on the default render path.
+       */}
+      {showSheet ? (
+        <Modal
+          transparent
+          visible
+          animationType="fade"
+          presentationStyle="overFullScreen"
+          statusBarTranslucent
+          navigationBarTranslucent
+          onRequestClose={() => {
+            if (call.status === "incoming") decline();
+            else minimize();
+          }}
+        >
+          <View style={styles.overlayRoot} pointerEvents="box-none">
+            {/* One web-parity shell owns the ring and every live state.
+                Accepting a call changes the status and action band; it does
+                not switch to a second overlay with a different layout. */}
             <InCallSheet
               name={name}
               avatarUrl={avatarUrl}
@@ -450,9 +532,9 @@ export default function CallSessionProvider() {
               onDecline={decline}
               onMinimize={minimize}
             />
-          ) : null}
-        </View>
-      </Modal>
+          </View>
+        </Modal>
+      ) : null}
     </>
   );
 }
@@ -461,4 +543,15 @@ const styles = StyleSheet.create({
   /* Explicit 100% on both axes, not just flex: the dialog window must measure
      the overlay to the full screen on the first pass, on every launcher. */
   overlayRoot: { flex: 1, width: "100%", height: "100%" },
+  /* Above every route and the feed drawer, but transparent to touches outside
+     the pill itself. */
+  pillLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 90,
+    elevation: 90,
+  },
 });

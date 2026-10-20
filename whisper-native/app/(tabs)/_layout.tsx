@@ -1,10 +1,10 @@
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "@/lib/safeBlur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
@@ -19,6 +19,8 @@ import { noteStage } from "@/lib/crashGuard";
    themselves used to be re-scanned on every tap, which bought nothing — see the
    note in the TabButton press handler. */
 import { isAppRoute } from "@/constants/routes";
+import { activeTabFor, type TabName } from "@/lib/navigation";
+import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { vibrate } from "@/lib/haptics";
 import { GhostMark } from "@/components/Logo";
 import { COLORS, GRADIENT_COLORS, useStyles, GLASS } from "@/lib/theme";
@@ -59,7 +61,10 @@ function RegisteredTabScreen({
 
   return (
     <BlurTargetView ref={target} style={styles.screenTarget} collapsable={false}>
-      {children}
+      {/* A tab that throws must not leave the dock pointing at an empty
+          scene. The boundary keeps the crash inside this tab and offers a
+          retry; see components/RouteErrorBoundary.tsx. */}
+      <RouteErrorBoundary label={`tab:${routeKey}`}>{children}</RouteErrorBoundary>
     </BlurTargetView>
   );
 }
@@ -208,6 +213,29 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const targetRegistry = React.useContext(TabBlurTargetRegistryContext);
   const activeRouteKey = state.routes[state.index]?.key;
   const activeScreenTarget = activeRouteKey ? targetRegistry?.targets[activeRouteKey] : undefined;
+
+  /* ONE SOURCE OF TRUTH FOR THE HIGHLIGHT.
+   *
+   * The dock used to derive `focused` from `state.index` alone. That is the
+   * tab navigator's index, not the route the app is actually showing: a
+   * nested push, a legacy alias (`/app`, `/inbox`, `/profile`) or a redirect
+   * can leave the navigator's remembered index describing the tab you came
+   * from. The result was the report this fixes — two items looking active,
+   * or an indicator that disagreed with the screen underneath it.
+   *
+   * `activeTabFor` maps the live URL (and, only as a first-frame fallback,
+   * the navigator's route name) to exactly one of the five destinations.
+   * Every button's state below is that single value, so the set can never
+   * contain two active entries. See lib/navigation.ts. */
+  const pathname = usePathname();
+  const activeTab: TabName | null = activeTabFor({
+    pathname,
+    navigatorTab: state.routes[state.index]?.name,
+  });
+  /* A ref, not state: rapid taps must not each wait for a render to learn that
+     a navigation is already in flight. The value is only used to coalesce the
+     same destination tapped twice inside one transition. */
+  const lastPressRef = React.useRef<{ tab: TabName | null; at: number }>({ tab: null, at: 0 });
   /* ONE shared chrome surface: native Liquid Glass on supported iOS, the
    * existing targeted Dimezis blur on Android, and a tinted View elsewhere.
    * The material, opacity and blur budget come from the shared theme/policy;
@@ -244,7 +272,10 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
           /* Coins is intentionally a visual dock item: its real destination
              lives in the root stack as a modal, not inside the tab group. */
           if (!route && !item.rootDestination) return null;
-          const focused = route ? state.index === index : false;
+          /* Not `state.index === index`: see `activeTab` above. A missing
+             mapping means no item is highlighted, which is the honest state
+             while a non-tab route owns the screen. */
+          const focused = activeTab === item.name;
           return (
             <TabButton
               key={item.name}
@@ -258,12 +289,21 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                   if (isAppRoute(item.rootDestination)) router.push(item.rootDestination as never);
                   return;
                 }
-                /* The old third condition asked whether `/(tabs)/<name>` was one of
-                   the ROUTES constants — for the five items declared in this very
-                   file, by construction, always true. It allocated an array and
-                   scanned it on the press, i.e. on the one frame a tab switch can
-                   least afford it, in exchange for nothing. */
+                /* A press on the destination already on screen is a no-op. It
+                   must not re-key the scene or re-run its focus effects —
+                   that was both the flicker and one of the "screen resets
+                   when I tap the tab again" reports. */
                 if (!route || focused) return;
+
+                /* RAPID TAPS. Two presses on the same destination inside the
+                   transition window are one navigation; two presses on
+                   different destinations both go through (the later one wins)
+                   rather than one being swallowed by a stale `focused`. */
+                const now = Date.now();
+                const last = lastPressRef.current;
+                if (last.tab === (item.name as TabName) && now - last.at < 320) return;
+                lastPressRef.current = { tab: item.name as TabName, at: now };
+
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
                   navigation.navigate(route.name);
@@ -291,14 +331,27 @@ function TabButton({
   onPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  /* The animation is driven by one shared value per button rather than by a
+     `withTiming` call inside `useAnimatedStyle`.
+     *
+     * A timing call inside the style worklet restarts every time the worklet
+     * is re-evaluated, and two buttons whose worklets were evaluated a frame
+     * apart can sit at intermediate opacities together — which is exactly
+     * what "both the old and new tab look selected" looks like when the
+     * indicator is the thing being animated. Setting the target from an
+     * effect makes the transition a single, owned value: it can only be
+     * heading towards the route that is actually active. */
+  const focus = useSharedValue(focused ? 1 : 0);
+  useEffect(() => {
+    focus.value = withTiming(focused ? 1 : 0, { duration: focused ? 120 : 80 });
+  }, [focus, focused]);
+
   const iconStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(focused ? 1 : 0.85, { duration: 80 }),
+    opacity: 0.85 + focus.value * 0.15,
   }));
 
-
   const indicatorStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(focused ? 1 : 0, { duration: 200 }),
-
+    opacity: focus.value,
   }));
 
   return (

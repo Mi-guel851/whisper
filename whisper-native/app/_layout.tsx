@@ -12,6 +12,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
+import { resetAccount } from "@/lib/account";
+import { resetCreatorCache } from "@/lib/creator";
 import { handleNotificationResponse } from "@/lib/push";
 import CallSessionProvider from "@/components/calls/CallSessionProvider";
 import BackgroundPresencePrompt from "@/components/BackgroundPresencePrompt";
@@ -43,6 +45,7 @@ import { routeNotificationAction } from "@/lib/notificationActionRouter";
 import { isRouteId } from "@/lib/notificationActionCore";
 import { syncNativeNotificationPolicy } from "@/lib/notificationPolicy";
 import { OverlayLayer } from "@/components/OverlayHost";
+import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { configureGoogleSignIn } from "@/lib/googleAuth";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
@@ -379,8 +382,23 @@ function FeedDrawerOverlay() {
   );
 }
 
-function screenWithAssistant({ children }: { children: React.ReactElement }) {
-  return <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>;
+function screenWithAssistant({
+  children,
+  route,
+}: {
+  children: React.ReactElement;
+  route?: { key?: string };
+}) {
+  /* One boundary per pushed scene. The root boundary already catches a fatal
+     error, but by then it has replaced the whole app; here the crash stays in
+     the screen that caused it, the tab bar and the call surface keep working,
+     and the user gets a retry instead of an empty frame. `key` is the route's
+     own key, so a retry on one screen cannot reset another's recovery state. */
+  return (
+    <RouteErrorBoundary key={route?.key} label={route?.key}>
+      <GlobalWhispersAiScreen>{children}</GlobalWhispersAiScreen>
+    </RouteErrorBoundary>
+  );
 }
 
 /** How long the shell may wait for the session and theme before mounting the
@@ -577,6 +595,11 @@ function RootShell() {
   useEffect(() => {
     if (!userId) {
       resetBadges();
+      /* The account store and the creator cache belong to a session. Clearing
+         them here is what stops the next account on this phone from painting
+         the previous one's handle, badge or balance for a frame. */
+      resetAccount();
+      resetCreatorCache();
       return;
     }
     return watchBadges(userId);

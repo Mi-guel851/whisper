@@ -317,7 +317,7 @@ test("a reaction or a press cannot rebuild the transcript's rows", () => {
   );
   /* Rows without reactions share one frozen-ish object, so their props are
      identical across renders and `memo` skips them entirely. */
-  assert.match(conversation, /const EMPTY_REACTIONS: Record<string, number> = \{\};/);
+  assert.match(conversation, /const EMPTY_REACTIONS: ReactionChip\[\] = \[\];/);
   assert.equal((renderItem.match(/reactionsByMessage\.get\(item\.message\.id\) \?\? EMPTY_REACTIONS/g) ?? []).length, 1);
   /* Handlers are passed by reference — an inline arrow would be a new function
      on every render and defeat the row's memo. */

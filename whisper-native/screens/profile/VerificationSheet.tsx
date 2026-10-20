@@ -10,6 +10,7 @@ import { Toggle } from "@/components/Toggle";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
+import { setAccountVerification } from "@/lib/account";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -109,11 +110,12 @@ export function VerificationSheet({
     async (options?: { keepPhase?: boolean }) => {
       const fresh = await fetchMyVerificationStatus();
       setStatus(fresh);
+      if (fresh && userId) setAccountVerification(userId, fresh.verified);
       if (!options?.keepPhase) setPhase(phaseFromStatus(fresh));
       onStatusChange?.(fresh);
       return fresh;
     },
-    [onStatusChange]
+    [onStatusChange, userId]
   );
 
   useEffect(() => {

@@ -56,6 +56,9 @@
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.USE_FULL_SCREEN_INTENT",
         "android.permission.VIBRATE",
@@ -146,6 +149,7 @@
         }
       ],
       "./plugins/withWhisperAndroid",
+      "./plugins/withWhisperCallService",
       "./plugins/withWhisperNotifications",
       "expo-asset",
       "expo-image",

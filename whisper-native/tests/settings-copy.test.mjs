@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+/**
+ * THE SETTINGS SCREEN SAYS WHAT IT DOES, AND NOT MUCH ELSE.
+ *
+ * The reported problem was explanatory subtitles and helper sentences repeating
+ * the heading. The rule this suite protects: a heading states the section, a
+ * label states the control, and a description exists only when it adds a real
+ * fact — a privacy choice, a platform behavior, a consequence.
+ *
+ * Necessary information is pinned too, so a future copy cleanup cannot remove
+ * the Android lock-screen fact, the privacy footer or the validation hint.
+ */
+
+const settings = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
+
+test("sections are headings only — no subtitle repeats the title", () => {
+  assert.doesNotMatch(settings, /subtitle="What reaches your phone"/);
+  assert.doesNotMatch(settings, /subtitle="What a message notification shows on your lock screen"/);
+  assert.doesNotMatch(settings, /subtitle="Conversations space and chat bubbles"/);
+  assert.doesNotMatch(settings, /subtitle="Android controls full-screen and battery access"/);
+  assert.doesNotMatch(settings, /<Section title="[^"]+" subtitle=/);
+});
+
+test("the sections and controls are unchanged", () => {
+  for (const title of [
+    "Wallet",
+    "Notifications",
+    "Message previews",
+    "Conversation notifications",
+    "Background & call alerts",
+    "Discoverability",
+    "Feel",
+    "Account",
+    "About",
+  ]) {
+    assert.ok(settings.includes(`<Section title="${title}"`), `${title} remains`);
+  }
+  for (const label of [
+    "Push notifications",
+    "New feed posts",
+    "Replies",
+    "Friend requests",
+    "Coin transfers",
+    "Calls",
+    "Notification sounds",
+    "Open Android notification settings",
+    "Appear in Find a Match",
+    "Haptics",
+    "Analytics",
+    "Activity log",
+    "Blocked accounts",
+    "Username",
+    "Your whisper link",
+    "Resync notifications",
+    "Public Feed",
+    "Privacy policy",
+    "Terms of service",
+    "Community guidelines",
+    "Sign out of this device",
+    "Discover Whisper",
+    "Open the website",
+  ]) {
+    assert.ok(
+      settings.includes(`label="${label}"`) || settings.includes(`label: "${label}"`),
+      `${label} remains`
+    );
+  }
+  /* Behaviour is untouched: the same persistence calls. */
+  assert.match(settings, /saveNotificationPref\(userId, key, value\)/);
+  assert.match(settings, /syncDeviceMessagePreview\(mode\)/);
+  assert.match(settings, /setBubblesEnabled\(value\)/);
+  assert.match(settings, /\.update\(\{ username: clean \}\)\s*\.eq\("id", userId\)/);
+  assert.match(settings, /signOut\(\)/);
+});
+
+test("descriptions that only repeated a label are gone", () => {
+  for (const gone of [
+    "A small tap when something happens",
+    "The master switch — off means nothing is delivered",
+    "When somebody posts to the public feed",
+    "When somebody asks to be friends",
+    "When coins arrive in your wallet",
+    "Incoming and missed calls",
+    "Activity and engagement overview",
+    "Recent sign-ins on this device",
+    "The rules of the road",
+    "What keeps Whisper kind",
+    "Games, friends and more",
+    "Whispers from across Whisper",
+    "Re-register this device for push",
+    "Choose a sound for messages, calls, friend requests and public activity",
+  ]) {
+    assert.ok(!settings.includes(gone), `${JSON.stringify(gone)} was removed`);
+  }
+});
+
+test("material facts and warnings survive the cleanup", () => {
+  /* Tests elsewhere also depend on this exact Android fact. */
+  assert.match(settings, /Android decides how notifications look and whether they appear on the lock screen\./);
+  assert.match(settings, /Full preview is the only mode that shows message text there\./);
+  assert.match(settings, /Choose Unrestricted for fewer delayed alerts\./);
+  assert.match(settings, /Some phone makers pause background delivery unless you allow Whisper to run unrestricted\./);
+  assert.match(settings, /By country only — never your location/);
+  assert.match(settings, /Whisper keeps no history of who sent what\./);
+  assert.match(settings, /Bubbles also need to be allowed for Whisper/);
+  /* The username editor keeps its validation hint, which is not obvious. */
+  assert.match(settings, /3–24 characters: letters, numbers, dots and underscores/);
+});
+
+test("removed descriptions did not remove accessibility or feedback", () => {
+  assert.match(settings, /accessibilityLabel="Go back"/);
+  assert.match(settings, /accessibilityLabel="Copy your wallet address"/);
+  assert.match(settings, /accessibilityLabel="Save username"/);
+  assert.match(settings, /accessibilityState=\{\{ disabled: !canSaveUsername, busy: usernameSaving \}\}/);
+  assert.match(settings, /showToast\([\s\S]{0,80}"That username is already taken\."/);
+  assert.match(settings, /Couldn't save that setting\. Try again\./);
+  /* The optional description is rendered only when it exists, and the row's
+     accessible text remains the label. */
+  assert.match(settings, /\{detail \? <Text style=\{styles\.settingDetail\}>\{detail\}<\/Text> : null\}/);
+});
