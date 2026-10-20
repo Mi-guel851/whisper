@@ -545,7 +545,11 @@ function withCallManifest(config) {
 /** Adds the package to MainApplication's getPackages(). Loud if the anchor moves. */
 function withCallPackageRegistration(config) {
   return withMainApplication(config, (cfg) => {
-    if (cfg.modResults.language !== "kotlin") {
+    /* Expo's Android base mod reports the extension as `kt` (Paths.getLanguage),
+       not `kotlin`. Comparing to the long name made every prebuild fail even
+       though the SDK 57 template's MainApplication.kt is Kotlin. Accept both so
+       this cannot regress if the helper's vocabulary changes back. */
+    if (cfg.modResults.language !== "kt" && cfg.modResults.language !== "kotlin") {
       throw new Error("withWhisperCallService: MainApplication is not Kotlin");
     }
     let contents = cfg.modResults.contents;

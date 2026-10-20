@@ -147,7 +147,11 @@ test("the settings screen offers the three previews, saves through the policy, a
   assert.match(settings, /PREVIEW_MODES\.map\(\(mode\) => \(/);
   assert.match(settings, /void setMessagePreviewMode\(mode\)/);
   assert.match(settings, /Android decides how notifications look/);
-  assert.match(settings, /Linking\.openSettings\(\)/);
+  /* The row now deep-links to Whisper's own notification page (and the call
+     channel's page) instead of the generic app page. `openNotificationSettings`
+     is the helper that carries EXTRA_APP_PACKAGE. */
+  assert.match(settings, /openNotificationSettings\(/);
+  assert.match(settings, /RINGING_CHANNEL_ID/);
 });
 
 test("the policy is written to the private files directory the native side reads", () => {

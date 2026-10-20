@@ -218,5 +218,11 @@ async function muteConversation(conversationId: string, userId: string): Promise
     { onConflict: "user_id,conversation_id" }
   );
   if (error) return { status: "failed", message: "Couldn't mute this chat. Update the app or try again." };
+  /* Muting the chat also retires its alert. Leaving the row up was the one
+     button in the set that reported success while the thing it acted on was
+     still on the lock screen — and a muted chat must not keep announcing
+     itself. The write succeeded, so this cannot turn a failure into a success:
+     dismissal is best-effort exactly like every other device-local step. */
+  await dismissDeviceNotification(conversationId);
   return { status: "done", message: "Chat muted for 8 hours." };
 }

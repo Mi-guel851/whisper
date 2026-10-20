@@ -253,18 +253,30 @@ function resolveNotificationsRoot(projectRoot) {
   }
 }
 
+function companionPatchesPresent(notificationsRoot) {
+  try {
+    const read = (relative) => fs.readFileSync(path.join(notificationsRoot, relative), "utf8");
+    return (
+      read(BUILDER_FILE).includes(RING_STATE_MARKER) &&
+      read(CHANNEL_MANAGER_FILE).includes(RINGTONE_SENTINEL_MARKER)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function assertCompanionPatches(notificationsRoot) {
   const read = (relative) => fs.readFileSync(path.join(notificationsRoot, relative), "utf8");
   const builder = read(BUILDER_FILE);
   if (!builder.includes(RING_STATE_MARKER)) {
     throw new Error(
-      "withWhisperIncomingCall: plugins/withWhisperNotifications must run first (the ringing-call notification state is missing)."
+      "withWhisperIncomingCall: the ring-state patch did not apply (the ringing-call notification state is missing)."
     );
   }
   const channelManager = read(CHANNEL_MANAGER_FILE);
   if (!channelManager.includes(RINGTONE_SENTINEL_MARKER)) {
     throw new Error(
-      "withWhisperIncomingCall: plugins/withWhisperNotifications must run first (the system-ringtone channel sound is missing)."
+      "withWhisperIncomingCall: the channel patch did not apply (the system-ringtone channel sound is missing)."
     );
   }
 }
@@ -285,6 +297,19 @@ function applyIncomingCallPatch(projectRoot) {
   const whisperDir = path.join(notificationsRoot, WHISPER_DIR);
   fs.mkdirSync(whisperDir, { recursive: true });
   fs.writeFileSync(path.join(whisperDir, "WhisperIncomingCall.kt"), WHISPER_INCOMING_CALL_KOTLIN);
+
+  /* MOD ORDER IN EXPO IS NOT THE ORDER IN app.json.
+   *
+   * Config plugins wrap one another, so the plugin registered LAST runs its
+   * dangerous mod FIRST — the opposite of what reading app.json suggests. This
+   * plugin was therefore asserting against a tree the notifications plugin had
+   * not patched yet, and every `expo prebuild` failed. Rather than depend on
+   * the reader rewriting the plugin list correctly forever, apply the (purely
+   * additive, idempotent) companion patches here when they are absent. */
+  if (!companionPatchesPresent(notificationsRoot)) {
+    const notificationsPlugin = require("./withWhisperNotifications");
+    notificationsPlugin.applyPatch(projectRoot);
+  }
 
   assertCompanionPatches(notificationsRoot);
 

@@ -374,6 +374,66 @@ const NOTIFICATION_CHANNELS = [
 
 const PERMISSION_ASKED_KEY = "whisper:push-permission-asked";
 
+/* WHICH CHANNELS THIS INSTALL HAS ALREADY DECLARED.
+ *
+ * Registering a device used to re-assert every channel on every launch: seven
+ * category channels plus one per (category × built-in sound), all through the
+ * bridge before the first screen could settle. An Android channel is immutable
+ * once created, so those calls cannot change anything a previous launch did —
+ * they are only needed when a channel might not exist yet (first run of an
+ * install, or a new app version that added one).
+ *
+ * The stamp includes the app version so an update re-asserts the set, and a
+ * schema number that must be bumped when a channel's OWN definition changes in
+ * a JS-only OTA (the version stays the same in that case). The imported-sound
+ * channels are still restored on every launch because their version and file
+ * live on this device, not in the app version.
+ */
+const CHANNELS_READY_KEY = "whisper:notification-channels-ready";
+const CHANNEL_SCHEMA = 2;
+
+async function ensureAndroidNotificationChannels(): Promise<void> {
+  const stamp = `${CHANNEL_SCHEMA}:${appVersion()}`;
+  try {
+    if ((await AsyncStorage.getItem(CHANNELS_READY_KEY)) === stamp) {
+      await restoreCustomChannelsOnLaunch();
+      return;
+    }
+  } catch {
+    /* No storage: fall through and assert the channels, which is harmless. */
+  }
+
+  await Promise.all([
+    ...NOTIFICATION_CHANNELS.map(({ id, name, importance, description }) =>
+      Notifications.setNotificationChannelAsync(id, {
+        name,
+        description,
+        ...channelShape(importance, "whisper_chime.wav", id.startsWith(DND_EXEMPT_PREFIX)),
+      })
+    ),
+    /* The per-sound channels (category × built-in sound). A channel's sound
+       is fixed at creation, so each combination is its own channel; creating
+       an existing one again is a no-op for its sound. Importance matches the
+       category's legacy channel so a sound choice never changes how loud a
+       push is. The imported file's versioned `<stem>_custom_v<N>` channels
+       are re-asserted right after (they name a file only this device has). */
+    ...allSoundChannels().map(({ id, category, name, resource }) =>
+      Notifications.setNotificationChannelAsync(id, {
+        name,
+        description: `Notification sound for ${name}.`,
+        ...channelShape(importanceForSoundCategory(category), resource, category === "call"),
+      })
+    ),
+  ]);
+
+  try {
+    await AsyncStorage.setItem(CHANNELS_READY_KEY, stamp);
+  } catch {
+    /* The next launch re-asserts; channel creation is idempotent. */
+  }
+  await restoreCustomChannelsOnLaunch();
+}
+
 /**
  * Registers this device for push, if the user has not turned pushes off.
  *
@@ -411,34 +471,11 @@ export async function registerForPushNotifications(
     }
 
     if (Platform.OS === "android") {
-      /* FCM names the channel in its payload. Android will not reliably show a
-         notification whose channel has never been created, so keep every
-         server-side channel alive here rather than only creating `default`.
-         Channel ids intentionally mirror the web/API and edge-function senders:
-         a user can then mute feeds without muting calls or messages. */
-      await Promise.all([
-        ...NOTIFICATION_CHANNELS.map(({ id, name, importance, description }) =>
-          Notifications.setNotificationChannelAsync(id, {
-            name,
-            description,
-            ...channelShape(importance, "whisper_chime.wav", id.startsWith(DND_EXEMPT_PREFIX)),
-          })
-        ),
-        /* The per-sound channels (category × built-in sound). A channel's sound
-           is fixed at creation, so each combination is its own channel; creating
-           an existing one again is a no-op for its sound. Importance matches the
-           category's legacy channel so a sound choice never changes how loud a
-           push is. The imported file's versioned `<stem>_custom_v<N>` channels
-           are re-asserted right after (they name a file only this device has). */
-        ...allSoundChannels().map(({ id, category, name, resource }) =>
-          Notifications.setNotificationChannelAsync(id, {
-            name,
-            description: `Notification sound for ${name}.`,
-            ...channelShape(importanceForSoundCategory(category), resource, category === "call"),
-          })
-        ),
-      ]);
-      await restoreCustomChannelsOnLaunch();
+      /* FCM names the channel in its payload. Android will not reliably show
+         a notification whose channel has never been created, so every
+         server-side channel is asserted here — once per install/version, not
+         once per launch (see ensureAndroidNotificationChannels). */
+      await ensureAndroidNotificationChannels();
     }
 
     const existing = await Notifications.getPermissionsAsync();

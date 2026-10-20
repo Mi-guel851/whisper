@@ -25,6 +25,8 @@ import { maskAddress, fetchWallet } from "@/lib/coins";
 import { patchAccountProfile, useAccount } from "@/lib/account";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
+import { openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
+import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { supabase } from "@/lib/supabase";
 import {
   getBubblesEnabled,
@@ -316,9 +318,13 @@ export default function Settings() {
             icon="options-outline"
             label="Open Android notification settings"
             onPress={() => {
-              void Linking.openSettings().catch(() =>
-                showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
-              );
+              /* Carries the package extra, so this lands on Whisper's own
+                 notification page rather than the list of every app. */
+              void openNotificationSettings().then((opened) => {
+                if (!opened) {
+                  showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" });
+                }
+              });
             }}
           />
         </Section>
@@ -349,9 +355,14 @@ export default function Settings() {
               icon="call-outline"
               label="Review call alert permissions"
               onPress={() => {
-                void Linking.openSettings().catch(() =>
-                  showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
-                );
+                /* Opens the incoming-call channel itself: its sound, vibration
+                   and "overrides Do Not Disturb" switches are the ones that
+                   decide whether a locked phone can ring. */
+                void openNotificationSettings(RINGING_CHANNEL_ID).then((opened) => {
+                  if (!opened) {
+                    showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" });
+                  }
+                });
               }}
             />
             <SheetRow
@@ -359,9 +370,9 @@ export default function Settings() {
               label="Review app battery settings"
               detail="Choose Unrestricted for fewer delayed alerts."
               onPress={() => {
-                void Linking.openSettings().catch(() =>
-                  showToast("Couldn't open Android settings. Open Whisper's App info and review Battery and Notifications.", { variant: "error" })
-                );
+                /* App details first, then the exemption list — the same order
+                   as the one-time background prompt. */
+                void openBatteryOptimizationSettings();
               }}
             />
             <Text style={styles.settingDetail}>

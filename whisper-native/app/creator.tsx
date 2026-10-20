@@ -105,11 +105,8 @@ export default function CreatorConsole() {
 
   const pickImage = useCallback(async () => {
     if (preparing || publishing) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showToast("Photo permission is needed to attach a picture.", { variant: "subtle" });
-      return;
-    }
+    /* The Android Photo Picker needs no media-library permission: it returns
+       exactly the asset the user tapped. See the same note in conversation.tsx. */
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,

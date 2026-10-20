@@ -368,16 +368,15 @@ function StickerMaker({
   const canvasRef = useRef<View>(null);
 
   async function pickPhoto(fromCamera: boolean) {
-    const permission = await (fromCamera
-      ? ImagePicker.requestCameraPermissionsAsync()
-      : ImagePicker.requestMediaLibraryPermissionsAsync());
-    if (!permission.granted) {
-      showToast(
-        fromCamera
-          ? "Camera access is off. Turn it on in your settings to take a sticker photo."
-          : "Photo access is off. Turn it on in your settings to make a sticker."
-      );
-      return;
+    /* Camera capture is the only branch that needs a runtime grant. The
+       gallery branch is Android's system Photo Picker, which needs none — see
+       the note in lib/uploads.ts#pickImagesFromLibrary. */
+    if (fromCamera) {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        showToast("Camera access is off. Turn it on in your settings to take a sticker photo.");
+        return;
+      }
     }
     /* The cutout keeps the whole subject, so no square crop here — the capture
        step fits the result inside the 512 square. exif:false (and a fresh

@@ -68,14 +68,21 @@ const path = require("path");
  *  always-on story the app asks for on first launch:
  *
  *    USE_FULL_SCREEN_INTENT            incoming-call sheet over the lock screen
- *    REQUEST_IGNORE_BATTERY_OPTIMIZATIONS  the one-tap exemption dialog
  *    RECEIVE_BOOT_COMPLETED + WAKE_LOCK    re-arm presence after reboot/sleep
  *    FOREGROUND_SERVICE(+MIC/DATA_SYNC)    the live-call foreground service
  *    POST_NOTIFICATIONS                Android 13+ message/call notifications
+ *
+ * `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` used to be declared here. It is
+ * deliberately NOT any more: Whisper never presents the one-tap exemption
+ * dialog, only the system battery screen
+ * (`android.settings.APPLICATION_DETAILS_SETTINGS`, then
+ * `IGNORE_BATTERY_OPTIMIZATIONS_SETTINGS`) — and opening a settings page does
+ * not require the permission. Keeping it would make the Play listing ask for a
+ * restricted permission the app does not use, which is exactly the kind of
+ * over-request Google rejects a messaging app for.
  */
 const PRESENCE_PERMISSIONS = [
   "android.permission.USE_FULL_SCREEN_INTENT",
-  "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
   "android.permission.RECEIVE_BOOT_COMPLETED",
   "android.permission.WAKE_LOCK",
   "android.permission.FOREGROUND_SERVICE",
@@ -83,6 +90,28 @@ const PRESENCE_PERMISSIONS = [
   "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
   "android.permission.POST_NOTIFICATIONS",
 ];
+
+/**
+ * Permissions that must not reach the built manifest.
+ *
+ * The Expo bare template ships `SYSTEM_ALERT_WINDOW` in its start manifest and
+ * expo-media-library's plugin adds the whole granular media-read set. Whisper
+ * draws no overlays and never reads the user's library (images come from the
+ * system Photo Picker; media-library is used only to SAVE), so every one of
+ * these is a permission the app would ask for and not use — the definition of
+ * an over-request at Play review, and a scarier install sheet for the user.
+ *
+ * The removal is here rather than only in `app.json` because the template and
+ * library plugins add them at prebuild time, after `android.permissions` is
+ * applied.
+ */
+const DROPPED_PERMISSIONS = new Set([
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.READ_MEDIA_IMAGES",
+  "android.permission.READ_MEDIA_VIDEO",
+  "android.permission.READ_MEDIA_AUDIO",
+  "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+]);
 
 function withPresenceManifest(config) {
   return withAndroidManifest(config, (cfg) => {
@@ -95,6 +124,52 @@ function withPresenceManifest(config) {
         (entry) => entry?.$?.["android:name"] === name
       );
       if (!present) uses.push({ $: { "android:name": name } });
+    }
+
+    /* `tools:node="remove"` is what actually strips a permission a LIBRARY's
+       own AndroidManifest declares (expo-media-library declares
+       READ_MEDIA_VISUAL_USER_SELECTED and the photo-picker stack declares the
+       legacy storage grants). Deleting the node from this manifest alone would
+       only remove OUR copy; the merger would bring the library's back. */
+    main["uses-permission"] = uses.filter(
+      (entry) => !DROPPED_PERMISSIONS.has(entry?.$?.["android:name"])
+    );
+    if (!main.$) main.$ = {};
+    main.$["xmlns:tools"] = main.$["xmlns:tools"] || "http://schemas.android.com/tools";
+    for (const name of DROPPED_PERMISSIONS) {
+      main["uses-permission"].push({
+        $: { "android:name": name, "tools:node": "remove" },
+      });
+    }
+
+    /* Saving one photo through MediaStore needs these only on Android 9 and
+       below; capping them at API 32 matches what expo-media-library ships in
+       its own manifest and keeps Android 13+ from listing a storage grant the
+       save path cannot use. */
+    for (const name of [
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+    ]) {
+      const entry = main["uses-permission"].find(
+        (item) => item?.$?.["android:name"] === name
+      );
+      if (entry?.$) {
+        entry.$["android:maxSdkVersion"] = entry.$["android:maxSdkVersion"] || "32";
+      }
+    }
+
+    /* BLUETOOTH is the pre-Android-12 spelling. The runtime permission that
+       actually matters on 12+ is BLUETOOTH_CONNECT (declared in app.json and
+       requested by lib/calls/callPermissions.ts when a call starts). Capping
+       the legacy one at API 30 keeps the install-time list honest on modern
+       devices without dropping support for an older headset on an older
+       phone. */
+    const legacyBluetooth = uses.find(
+      (entry) => entry?.$?.["android:name"] === "android.permission.BLUETOOTH"
+    );
+    if (legacyBluetooth?.$) {
+      legacyBluetooth.$["android:maxSdkVersion"] =
+        legacyBluetooth.$["android:maxSdkVersion"] || "30";
     }
     return cfg;
   });

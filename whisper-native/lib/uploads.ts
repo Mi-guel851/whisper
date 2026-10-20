@@ -441,9 +441,10 @@ export type MediaPickResult = {
 
 export async function pickImagesFromLibrary(selectionLimit = 1): Promise<MediaPickResult[]> {
   const ImagePicker = await import("expo-image-picker");
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) throw new UploadError("Photo access is off. Enable it in Settings.", "PERMISSION");
-
+  /* No runtime media permission: launchImageLibraryAsync uses the Android
+     Photo Picker (or ACTION_GET_CONTENT on a device without it), which grants
+     this app access to only the selected assets. Requesting READ_MEDIA_IMAGES
+     here would be a broader grant than the job needs. */
   const limit = Math.max(1, Math.min(4, Math.floor(selectionLimit)));
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ImagePicker.MediaTypeOptions.Images,
