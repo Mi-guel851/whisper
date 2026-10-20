@@ -23,6 +23,7 @@ function styles(file, tint = 'dark') {
     sectionAccent: () => 'accent', heroInk: () => 'white', heroSoftInk: () => 'soft',
     heroDimInk: () => 'dim', heroLine: () => 'line', heroFill: () => 'fill',
     accentLine: () => 'line', accentWash: () => 'wash', cardHover: () => 'hover',
+    cardLine: () => 'line',
   });
 }
 const screen = styles('app/coins.tsx');
@@ -47,7 +48,7 @@ const ledger = styles('components/coins/CoinHistoryList.tsx');
 for (const width of [360, 390, 430]) {
   test(`${width}dp: four actions fit inside the rail that is the hero`, () => {
     const inner = Math.min(width, screen.page.maxWidth) - screen.page.paddingHorizontal * 2;
-    const cell = (inner - screen.heroCard.padding * 2 - rail.railWrap.gap * 3) / 4;
+    const cell = (inner - screen.heroCard.paddingHorizontal * 2 - rail.railWrap.gap * 3) / 4;
     assert.ok(cell - rail.cellButton.paddingHorizontal * 2 - 2 >= rail.well.width);
     const actionHeight =
       rail.well.height +
@@ -56,8 +57,13 @@ for (const width of [360, 390, 430]) {
       rail.cellButton.paddingVertical * 2 +
       rail.cellButton.borderWidth * 2;
     /* The hero is exactly the rail plus its padding: there is no second band
-       above it reserving room for a figure that no longer exists. */
-    assert.equal(actionHeight + rail.railWrap.marginTop + screen.heroCard.padding * 2, 130);
+       above it reserving room for a figure that no longer exists.
+       The number is the web's, not a native invention — `.coins-action`
+       (52px well + 8px gap + 14px label + 4px/2px padding = 82) + `.coins-actions`
+       22px margin + `.coins-hero` 6px/4px padding = 114. If either client
+       changes its hero, this is the assertion that notices. */
+    assert.equal(actionHeight, 82, 'the action cell is the web .coins-action box');
+    assert.equal(actionHeight + rail.railWrap.marginTop + screen.heroCard.paddingTop + screen.heroCard.paddingBottom, 114);
     assert.equal(screen.heroCard.backgroundColor, 'transparent', 'no plate behind the rail');
     assert.equal(screen.heroCard.height, undefined, 'the hero is intrinsic, not a reserved band');
     /* The balance is not rendered here at all — the header pill is the only
@@ -98,10 +104,18 @@ test('a balance change cannot resize the header, and a chosen package cannot mov
   const pill = styles('components/coins/CoinPill.tsx');
   assert.equal(pill.walletAmount.flexShrink, 1, 'the figure yields, the pill does not grow');
   assert.ok(pill.walletAmount.maxWidth === undefined || typeof pill.walletAmount.maxWidth === 'number');
-  assert.equal(pill.walletPill.minHeight, 32);
+  /* `.coins-header .coin-pill { height: 34px; gap: 5px; padding: 0 9px;
+     max-width: 148px }` — the store's compact pill, not the profile's. */
+  assert.equal(pill.walletPill.minHeight, 34);
+  assert.equal(pill.walletPill.paddingLeft, 9);
+  assert.equal(pill.walletPill.paddingRight, 9);
+  assert.equal(pill.walletPill.gap, 5);
+  assert.equal(pill.walletPill.maxWidth, 148);
   /* Selection changes ink, never geometry. */
   assert.equal(screen.packageShellChosen.transform, undefined);
-  assert.equal(screen.packageStatus.minHeight, 16);
+  /* `.coins-package-status { min-height: 18px }` keeps the Popular ribbon from
+     growing the cards that have one. */
+  assert.equal(screen.packageStatus.minHeight, 18);
   assert.ok(screen.buyButton.minHeight <= 40);
   assert.equal(screen.packageCell.flexGrow, 1);
   assert.equal(screen.packageCell.minWidth, 0);
@@ -119,7 +133,7 @@ test('ledger uses separate 32dp icon, flexible copy and compact one-line metadat
 });
 test('wallet header opts into compact pill without changing profile/settings pills', () => {
   const pill = styles('components/coins/CoinPill.tsx');
-  assert.equal(pill.walletPill.minHeight, 32);
+  assert.equal(pill.walletPill.minHeight, 34);
   assert.equal(pill.walletWell.flexShrink, 0);
   assert.equal(pill.walletAmount.flexShrink, 1);
   assert.match(read('app/coins.tsx'), /<CoinPill\s+walletHeader\s+frost=\{false\}/);

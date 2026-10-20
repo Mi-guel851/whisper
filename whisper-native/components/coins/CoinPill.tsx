@@ -184,7 +184,10 @@ const makeStyles = () =>
       borderRadius: RADIUS.pill,
       overflow: "hidden",
     },
-    walletPill: { minHeight: 32, paddingLeft: 8, paddingRight: 8, gap: 4, maxWidth: 145 },
+    /* `.coins-header .coin-pill` on web: 34dp tall, 9dp of side padding, 5dp
+       between mark and number, capped at 148 so a six-figure balance truncates
+       instead of pushing the back control off the row. */
+    walletPill: { minHeight: 34, paddingLeft: 9, paddingRight: 9, gap: 5, maxWidth: 148 },
     walletSmallPill: { paddingLeft: 6, paddingRight: 6, gap: 3, maxWidth: 124 },
     walletWell: { width: 18, height: 18, flexShrink: 0 },
     walletAmount: { fontSize: 11, flexShrink: 1, minWidth: 0 },

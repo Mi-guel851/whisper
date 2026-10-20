@@ -108,6 +108,13 @@ export function accentWash(soft = false): string {
 export function accentLine(): string {
   return GLASS.tint === "light" ? "rgba(117,70,207,0.26)" : "rgba(183,160,255,0.29)";
 }
+/** `--wallet-card-line` — the accent at 9%, the hairline every wallet card
+ *  wears on web. A card that used the 29% `accentLine()` instead read as a
+ *  focused input rather than a surface, which is not what the store looks like. */
+export function cardLine(): string {
+  return GLASS.tint === "light" ? "rgba(117,70,207,0.10)" : "rgba(183,160,255,0.09)";
+}
+
 export function cardHover(): string {
   return GLASS.tint === "light" ? "rgba(22,23,44,0.05)" : "rgba(255,255,255,0.06)";
 }

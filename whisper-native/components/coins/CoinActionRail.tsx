@@ -69,7 +69,10 @@ function RailCell({ action }: { action: CoinAction }) {
             for the quiet one. It is its own container so the glyph never sits
             against the label: 8dp of air, then the 11dp caption. Solid gradient,
             not blurred, so it reads as a tap target on a glass page. */}
-        <View style={[styles.well, action.quiet && styles.quietWell]}>
+        {/* `@media (max-width: 360px) { .coins-action-well { width: 48px;
+            height: 48px } }` — the one place the reference lets the circle
+            shrink; the grid tracks are what scale everywhere else. */}
+        <View style={[styles.well, width <= 360 && styles.wellSmall, action.quiet && styles.quietWell]}>
           {action.quiet ? null : (
             <LinearGradient
               colors={WALLET_ACTION_GRADIENT}
@@ -79,7 +82,7 @@ function RailCell({ action }: { action: CoinAction }) {
               pointerEvents="none"
             />
           )}
-          <Ionicons name={action.icon} size={20} color={action.quiet ? walletInk() : WALLET_ON_GRADIENT} />
+          <Ionicons name={action.icon} size={width <= 360 ? 18 : 20} color={action.quiet ? walletInk() : WALLET_ON_GRADIENT} />
         </View>
         <Text style={[styles.label, width <= 360 && { fontSize: 10.5 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>
           {action.label}
@@ -94,7 +97,9 @@ const makeStyles = () =>
     /* The web rule is `grid-template-columns: repeat(4,minmax(0,1fr))`, so the
        cell is a quarter of the row minus the gaps — not a fixed 88px that would
        either strand whitespace or overflow on a 320dp phone. */
-    railWrap: { flexDirection: "row", gap: 12, marginTop: 20 },
+    /* `.coins-actions { gap: 10px; margin-top: 22px }` — the web rail's own
+       numbers, so the four wells sit 10dp apart and 22 below the header. */
+    railWrap: { flexDirection: "row", gap: 10, marginTop: 22 },
     cell: { flex: 1, minWidth: 0 },
     /* No card around the control: the circle IS the container, and the label is
        the caption under it. The whole cell is still the hit target. */
@@ -102,8 +107,9 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "flex-start",
       gap: 8,
-      paddingVertical: 6,
-      paddingHorizontal: 2,
+      /* `.coins-action { padding: 4px 0 2px }` */
+      paddingVertical: 4,
+      paddingHorizontal: 0,
       borderRadius: 14,
       borderWidth: 0,
       backgroundColor: "transparent",
@@ -118,7 +124,15 @@ const makeStyles = () =>
       justifyContent: "center",
       overflow: "hidden",
       flexShrink: 0,
+      /* `.coins-action-well { box-shadow: 0 6px 18px brand 32% }` is the one
+         web declaration this file does not reproduce: view shadows on controls
+         are banned here (`native-flat-controls`, `scrubGlow`), because an iOS
+         view shadow can silhouette the glyph inside it. The gradient circle
+         still separates itself from the page by ink. */
     },
+    wellSmall: { width: 48, height: 48, borderRadius: 24 },
+    /* `.coins-action--quiet .coins-action-well { background: hero-fill-strong;
+       border: 1px solid hero-line; box-shadow: none }` */
     quietWell: { backgroundColor: heroFill(true), borderWidth: 1, borderColor: heroLine() },
     label: { color: walletMuted(), fontSize: 11, lineHeight: 14, fontWeight: "600", textAlign: "center", alignSelf: "stretch", includeFontPadding: false },
   });

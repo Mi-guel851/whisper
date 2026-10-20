@@ -119,9 +119,15 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
     const copies = wallet.split(hex).length - 1;
     assert.equal(copies, 1, `${hex} is written once`);
   }
+  /* THE SHELL, measured off `app/premium/coins.css` §1/§3/§5 rather than
+     invented here: `.coins-shell { padding: 16px 16px 32px }`, `.coins-hero
+     { padding: 6px 4px 4px }`, `.coins-address { padding: 6px 4px 6px 8px;
+     margin-top: 10px }`. The native page keeps its 760dp reading cap; that is
+     the one number with no web counterpart because the web caps at 460 and then
+     opens a desktop grid at 48rem. */
   assert.match(coins, /page: \{ paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 760/);
-  assert.match(coins, /heroCard: \{[^}]*padding: 12/);
-  assert.match(coins, /addressCard: \{[^\n]*padding: 8, marginTop: 8/);
+  assert.match(coins, /heroCard: \{[^}]*paddingTop: 6, paddingBottom: 4, paddingHorizontal: 4/);
+  assert.match(coins, /addressCard: \{[^\n]*paddingTop: 6, paddingBottom: 6, paddingLeft: 8, paddingRight: 4, marginTop: 10/);
   /* The fintech hierarchy, in the order the reference wallets put it — and the
      same order `tests/coins-reference-layout.test.mjs` pins on the web page, so
      the two clients read top to bottom the same way. */
@@ -131,7 +137,11 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   for (const label of ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack"]) {
     assert.ok(coins.includes(label), `${label} is on the native store`);
   }
-  assert.doesNotMatch(coins, />Wallet History</, "the ledger title is retired in favour of the toolbar");
+  /* The ledger's `Wallet History` heading came BACK with the port: the web
+     renders it inside `components/wallet/TransactionHistory.tsx`, so the store
+     and the history route both show it. It lives in `CoinHistoryHeading`. */
+  assert.match(coins, /<CoinHistoryHeading/);
+  assert.match(await source("components/coins/CoinHistoryList.tsx"), />Wallet History</, "the ledger heading is the web's");
   assert.doesNotMatch(coins, />Current balance</, "the figure lives in the header pill, not the hero");
   {
     const order = ["Premium Wallet", "Buy Coins", "Send Coins", "History", "More", "Wallet Address", "Copy Address", "Transfer", "What coins unlock", "Via Paystack"];
@@ -145,8 +155,15 @@ test("the native coin wallet mirrors the web store gradient instead of the brigh
   /* The header pill, the pull-to-refresh and the filter tabs are the three things
      that made the reference read as a wallet rather than a settings page. */
   assert.match(coins, /<CoinPill[\s\S]*\/>/);
-  assert.match(coins, /<RefreshControl[\s\S]*refreshing=\{refreshing\}/);
+  /* The web toolbar is the tabs plus ONE Refresh button, and the button is not
+     decoration: the realtime subscription is the normal path and this is the
+     control for when someone will not wait for it. The store's pull-to-refresh
+     was removed in favour of it — a page that answers the same question with a
+     gesture the web page does not have is two products. */
+  assert.doesNotMatch(coins, /<RefreshControl/, "the web has a Refresh button, not a pull gesture");
   assert.match(coins, /<CoinFilterTabs active=\{historyFilter\} onChange=\{setHistoryFilter\} \/>/);
+  assert.match(coins, /accessibilityLabel="Refresh wallet history"/);
+  assert.match(coins, />Refresh</);
   assert.match(coins, /<CoinActionRail\n/);
   // The web stopped the decorative balance shimmer; native does too.
   assert.doesNotMatch(coins, /<BalanceShimmer/);

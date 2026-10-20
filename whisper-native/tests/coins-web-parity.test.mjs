@@ -1,0 +1,271 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+/**
+ * THE COIN PAGE, PORTED FROM THE WEB — AND PINNED THERE.
+ *
+ * `app/premium/page.tsx` is the source of truth for the wallet. The native
+ * store (`app/coins.tsx` plus `components/coins/*`) is a port of it, section by
+ * section, and this suite is what keeps the two from drifting: the copy, the
+ * order of the sections, and the measured numbers out of `coins.css` are
+ * asserted against BOTH clients in the same test, so a change on one side fails
+ * here instead of being discovered by a user with a phone.
+ *
+ * What is deliberately NOT asserted: layout primitives (a CSS grid and a flex
+ * wrap are not the same object), CSS-only affordances (hover, focus rings,
+ * transitions), and the four exceptions in
+ * `docs/engineering-summary-coin-page-port.md`. Those are decisions, and the
+ * last test in this file checks that the document still says so.
+ */
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "../..");
+const read = (relative) => readFile(path.join(repo, relative), "utf8");
+
+async function sources() {
+  const [webPage, webLedger, webTransfer, webReceipt, nativeStore, nativeLedger, nativeTransfer, nativeReceipt, nativePremium] =
+    await Promise.all([
+      read("app/premium/page.tsx"),
+      read("components/wallet/TransactionHistory.tsx"),
+      read("components/wallet/TransferCoinsModal.tsx"),
+      read("components/wallet/WalletReceiptModal.tsx"),
+      read("whisper-native/app/coins.tsx"),
+      read("whisper-native/components/coins/CoinHistoryList.tsx"),
+      read("whisper-native/components/TransferCoinsSheet.tsx"),
+      read("whisper-native/components/CoinReceiptSheet.tsx"),
+      read("whisper-native/components/coins/CoinPremiumCard.tsx"),
+    ]);
+  return {
+    web: [webPage, webLedger, webTransfer, webReceipt].join("\n"),
+    webPage,
+    webLedger,
+    native: [nativeStore, nativeLedger, nativeTransfer, nativeReceipt, nativePremium].join("\n"),
+    nativeStore,
+    nativeLedger,
+  };
+}
+
+test("the store speaks the web page's copy, word for word", async () => {
+  const { web, native } = await sources();
+
+  /* Every entry is a user-visible sentence, not an identifier. If a port has to
+     paraphrase a sentence it does not belong in this list — the list is the
+     contract, and the reason it is this long is that the two clients are the
+     same product. */
+  const shared = [
+    // Hero rail, address row, section headings.
+    "Buy Coins",
+    "Send Coins",
+    "History",
+    "More",
+    "Copy Address",
+    "Transfer",
+    "What coins unlock",
+    "Via Paystack",
+    // Buy grid.
+    "Processing…",
+    /* The rate line is a template on both clients — assert the expression, not
+       an interpolated string that only exists at runtime. */
+    "1 ${COIN_UNIT.toLowerCase()} = ₦",
+    "Charged securely via Paystack — your card network converts automatically.",
+    // More sheet.
+    "Copy my address",
+    "Refresh balance",
+    "Verified badge",
+    "Live updates arrive on their own; this one is for when you are impatient.",
+    // Ledger.
+    "Wallet History",
+    "No transactions yet",
+    "The other tabs still have it; this one is only empty of this kind.",
+    "Top up, send or receive — every one of those writes a row here, and every row opens a receipt.",
+    "Show everything",
+    "Show more",
+    "Show less",
+    // Transfer sheet.
+    "Transfer Whisper Coins",
+    "Send coins straight to another Whispers wallet.",
+    "Available balance",
+    "Recipient wallet address",
+    "Amount",
+    "Send max",
+    "No transfer fee — the recipient gets the full amount.",
+    "Transfers are instant and final.",
+    // Receipt.
+    "Successful",
+    "Failed",
+    "Transaction type",
+    "Details",
+    "New balance",
+    "Try again",
+    "Done",
+    // Premium card.
+    "Verified badge is live",
+    "Review in progress",
+    "Get the verified badge",
+    "A checkmark on your profile, posts and replies",
+    "Auto-renew only if you switch it on in the review sheet",
+    "Renew badge",
+    "Apply for verification",
+  ];
+
+  const missing = shared.filter((copy) => !web.includes(copy) || !native.includes(copy));
+  assert.deepEqual(
+    missing,
+    [],
+    `copy that drifted between the web store and the native port: ${missing.join(", ")}`
+  );
+});
+
+test("the sections render in the web page's order", async () => {
+  const { webPage, nativeStore } = await sources();
+
+  /* Markers, in the order the page reads top to bottom, with the search anchored
+     at the render root so an import or a comment above it cannot satisfy the
+     match. On the web the anchors are section class names and modal state;
+     natively they are the component boundaries. */
+  const webBeats = [
+    'aria-label="Premium Wallet"',
+    'className="coins-actions"',
+    'className="coins-address"',
+    'className="coins-unlock"',
+    'className="coins-premium"',
+    'id="coin-packages"',
+    "<BubbleStylePicker",
+    'className="coins-history-toolbar"',
+  ];
+  const nativeBeats = [
+    'accessibilityLabel="Premium Wallet"',
+    "<CoinActionRail",
+    "styles.addressCard",
+    "<CoinUnlockGrid",
+    "<CoinPremiumCard",
+    "styles.buySection",
+    "<BubbleStyleShelf",
+    "styles.historyToolbar",
+  ];
+
+  const ordered = (haystack, beats, root) => {
+    let cursor = haystack.indexOf(root);
+    assert.ok(cursor >= 0, `${root} is missing`);
+    return beats.map((beat) => {
+      const index = haystack.indexOf(beat, cursor);
+      assert.ok(index >= 0, `${beat} is missing after the previous section`);
+      cursor = index + beat.length;
+      return beat;
+    });
+  };
+
+  assert.deepEqual(
+    ordered(webPage, webBeats, '<div className="coins-shell">'),
+    webBeats,
+    "the web page's sections are out of order"
+  );
+  assert.deepEqual(
+    ordered(nativeStore, nativeBeats, "<Screen padded"),
+    nativeBeats,
+    "the native store's sections are out of order"
+  );
+
+  /* One beat per beat: a section silently dropped from the port would otherwise
+     just shorten a list that still reads in order. */
+  assert.equal(nativeBeats.length, webBeats.length, "same number of sections on both clients");
+
+  /* The overlays are not part of the scroll: their mount order has no visual
+     meaning, so they are checked for presence, not sequence. */
+  for (const overlay of ["<Modal open={moreOpen}", "<VerificationModal", "<TransferCoinsModal", "<WalletReceiptModal"]) {
+    assert.ok(webPage.includes(overlay), `${overlay} is on the web page`);
+  }
+  for (const overlay of ["<Sheet visible={moreOpen}", "<VerificationSheet", "<TransferCoinsSheet", "<CoinReceiptSheet"]) {
+    assert.ok(nativeStore.includes(overlay), `${overlay} is on the native store`);
+  }
+});
+
+test("the measured numbers are the stylesheet's, not a native invention", async () => {
+  const css = await read("app/premium/coins.css");
+  const { nativeStore, nativeLedger } = await sources();
+  const unlock = await read("whisper-native/components/coins/CoinUnlockGrid.tsx");
+  const rail = await read("whisper-native/components/coins/CoinActionRail.tsx");
+  const premium = await read("whisper-native/components/coins/CoinPremiumCard.tsx");
+  const pill = await read("whisper-native/components/coins/CoinPill.tsx");
+
+  /* Each pair is: the web rule that defines the number, then the native line
+     that must carry the same number. Kept adjacent so a CSS edit shows up as a
+     single failing pair rather than a mystery number in a far-away file. */
+  assert.match(css, /\.coins-package\.is-selected::after \{[^}]*padding: 1\.5px/);
+  assert.match(nativeStore, /packageShell: \{[^}]*padding: 1\.5/);
+  assert.match(nativeStore, /packageCard: \{[^}]*backgroundColor: WALLET_CARD/);
+
+  assert.match(css, /\.coins-package \{[\s\S]*?border: 1px solid var\(--wallet-card-line\)/);
+  assert.match(nativeStore, /packageShell: \{[^}]*backgroundColor: cardLine\(\)/);
+  /* …and the one card allowed a brighter rim is the popular one. */
+  assert.match(css, /\.coins-package\.is-popular \{ border-color: color-mix\(in srgb, var\(--wallet-accent\) 26%/);
+  assert.match(nativeStore, /popularShell: \{ backgroundColor: accentLine\(\) \}/);
+
+  assert.match(css, /\.coins-header \.coin-pill \{ height: 34px; min-height: 34px; max-width: 148px; gap: 5px; padding: 0 9px/);
+  assert.match(pill, /walletPill: \{ minHeight: 34, paddingLeft: 9, paddingRight: 9, gap: 5, maxWidth: 148 \}/);
+
+  assert.match(css, /\.coins-actions \{ display: grid; grid-template-columns: repeat\(4,minmax\(0,1fr\)\); gap: 10px; margin-top: 22px; \}/);
+  assert.match(rail, /railWrap: \{ flexDirection: "row", gap: 10, marginTop: 22 \}/);
+  assert.match(css, /\.coins-action-well \{[\s\S]*?width: 52px;\s*height: 52px/);
+  assert.match(rail, /well: \{[^}]*width: 52,[^}]*height: 52/);
+  assert.match(css, /\.coins-action-well svg \{ width: 20px; height: 20px; \}/);
+  assert.match(rail, /size=\{width <= 360 \? 18 : 20\}/);
+
+  assert.match(css, /\.coins-unlock-chip \{[^}]*min-height: 152px; padding: 14px/);
+  assert.match(unlock, /chip: \{[^}]*minHeight: 152,[^}]*padding: 14/);
+  assert.match(css, /\.coins-unlock-icon \{ width: 32px; height: 32px/);
+  assert.match(unlock, /well: \{[^}]*width: 32,[^}]*height: 32/);
+  assert.match(css, /\.coins-unlock-chip\.is-free \.coins-unlock-cost \{[^}]*background: var\(--wallet-hero-fill\); border-color: var\(--wallet-card-line\)/);
+  assert.match(unlock, /costFree: \{ borderColor: cardLine\(\), backgroundColor: heroFill\(\) \}/);
+
+  assert.match(css, /\.coins-history-row \{[^}]*min-height: 58px; padding: 10px 12px/);
+  assert.match(nativeLedger, /row: \{[\s\S]*?paddingHorizontal: 12,[\s\S]*?paddingVertical: 10,[\s\S]*?minHeight: 58/);
+  assert.match(css, /\.coins-ledger-heading > span \{ font-size: 11px/);
+  assert.match(nativeLedger, /headingCount: \{[^}]*fontSize: 11/);
+  assert.match(css, /\.coins-filter-tabs \{[^}]*background: var\(--wallet-card\)/);
+  assert.match(nativeLedger, /tabs: \{[\s\S]*?backgroundColor: WALLET_CARD/);
+
+  assert.match(css, /\.coins-empty \{[^}]*padding: 28px 20px/);
+  assert.match(nativeLedger, /empty: \{[^}]*paddingVertical: 28, paddingHorizontal: 20/);
+
+  /* The premium card is a plain card washed by one radial bloom — not a
+     gradient rim, and not a glass panel. */
+  assert.match(css, /\.coins-premium \{[^}]*background: var\(--wallet-card\); border: 1px solid var\(--wallet-card-line\)/);
+  assert.match(premium, /WALLET_CARD/);
+  assert.match(premium, /RadialGradient/);
+  assert.doesNotMatch(premium, /<GlassCard/, "the premium card is not a glass panel");
+});
+
+test("the four platform exceptions are documented, and no others are smuggled in", async () => {
+  const { nativeStore } = await sources();
+  const doc = await read("docs/engineering-summary-coin-page-port.md");
+
+  /* Each heading in the exception section has to survive; the doc is the only
+     place where "the web has it, native does not" is allowed to be true. */
+  for (const heading of [
+    "BottomNavigation",
+    "Grant Coins",
+    "Bubble styles",
+    "FlyingCoins",
+  ]) {
+    assert.ok(doc.includes(heading), `the port doc explains the ${heading} exception`);
+  }
+
+  /* The dock is a tab layout in this app, not a page component: a root-stack
+     route cannot host it without a second navigation system. */
+  assert.doesNotMatch(nativeStore, /<BottomNavigation/);
+
+  /* There is no admin surface in the client at all — no `app/admin`, and no
+     role helper — so a client-side "Grant Coins" card would either be dead or,
+     worse, a client-only gate pretending to be a permission. */
+  assert.doesNotMatch(nativeStore, /isAdminEmail/);
+  await assert.rejects(read("whisper-native/app/admin/page.tsx"));
+
+  /* One gesture the web page does not have. It is decoration on a successful
+     purchase, not a state: the balance still comes from the server and the
+     toast still fires, so it cannot make the two clients disagree. */
+  assert.match(nativeStore, /<FlyingCoins/);
+});

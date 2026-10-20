@@ -146,7 +146,15 @@ export default function CoinHistoryScreen() {
             loading ? (
               <View style={styles.loading}><Text style={styles.loadingText}>Loading your ledger…</Text></View>
             ) : (
-              <CoinHistoryEmpty filtered={rows.length > 0} filterLabel={filterLabel} />
+              /* `onShowAll` matters more here than on the store: this screen is
+                 reached by a deep link, so a filter left over from a previous
+                 visit can greet someone with an empty page and no visible way
+                 back to the rows that do exist. */
+              <CoinHistoryEmpty
+                filtered={rows.length > 0}
+                filterLabel={filterLabel}
+                onShowAll={filter !== "all" ? () => setFilter("all") : undefined}
+              />
             )
           }
           ListFooterComponent={

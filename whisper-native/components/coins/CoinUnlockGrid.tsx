@@ -10,6 +10,8 @@ import {
   WALLET_CARD,
   accentLine,
   accentWash,
+  cardLine,
+  heroFill,
   sectionAccent,
   walletInk,
   walletMuted,
@@ -62,15 +64,15 @@ function UnlockChip({ row, onPress }: { row: UnlockRow; onPress?: () => void }) 
   const small = width <= 360;
   const free = row.cost === null || row.cost === 0;
   const body = (
-    <View style={[styles.chip, small && { padding: 10 }, free && styles.chipFree]}>
+    <View style={[styles.chip, small && { padding: 12 }, free && styles.chipFree]}>
       <View style={styles.well}>
         <Ionicons name={ICONS[row.id] ?? "help-circle-outline"} size={16} color={sectionAccent()} />
       </View>
       <View style={styles.copy}>
-        <Text style={[styles.label, small && { fontSize: 14 }]} numberOfLines={2} maxFontSizeMultiplier={1.05}>
+        <Text style={[styles.label, small && { fontSize: 12.5 }]} numberOfLines={2} maxFontSizeMultiplier={1.05}>
           {row.label}
         </Text>
-        <Text style={[styles.note, small && { fontSize: 12 }]} numberOfLines={2}>
+        <Text style={[styles.note, small && { fontSize: 10.5 }]} numberOfLines={2}>
           {row.note}
         </Text>
       </View>
@@ -108,12 +110,15 @@ const makeStyles = () =>
   StyleSheet.create({
     section: { marginTop: 24 },
     head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 12 },
+    /* `.coins-section-heading h2` */
     title: { color: walletMuted(), fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: .9 },
     /* Size the DIRECT grid children, not their nested cards. Each pair shares
        the remaining width after the 8px gap; copy and cost never share a row. */
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "stretch" },
     cell: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
-    rate: { color: walletMuted(), fontSize: 11 },
+    /* `.coins-section-heading > span { max-width: 45%; text-align: right;
+       font-weight: 600 }` — a rate that wraps is worse than one that clips. */
+    rate: { color: walletMuted(), fontSize: 11, fontWeight: "600", maxWidth: "45%", textAlign: "right" },
     /* A flat card with one accent, stacked: icon well, copy, price. The minimum
        height is the same on every chip, which is what keeps a two-column grid
        from looking ragged when one note wraps to a second line. */
@@ -123,17 +128,19 @@ const makeStyles = () =>
       flex: 1,
       flexDirection: "column",
       alignItems: "stretch",
-      gap: 9,
+      gap: 8,
       padding: 14,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: accentLine(),
-      /* The web chip is the wallet card colour with the accent at 9% — on a light
-         theme that reads as white on lilac, on dark as a lift off the canvas. */
+      /* `.coins-unlock-chip { border: 1px solid var(--wallet-card-line) }` — the
+         accent at 9%, not the 29% `accentLine()`. A grid of chips wearing an
+         input's focus ring is not what the store looks like. */
+      borderColor: cardLine(),
       backgroundColor: WALLET_CARD,
     },
-    /* The free tier is a state, not a second accent — same glass, quieter ink. */
-    chipFree: { borderColor: accentLine() },
+    /* The free tier is a state, not a second accent: the chip keeps the same
+       card and the cost pill goes quiet (see `costFree`). */
+    chipFree: {},
     pressed: { opacity: 0.85 },
     well: {
       width: 32,
@@ -157,6 +164,8 @@ const makeStyles = () =>
       flexShrink: 0,
       alignSelf: "flex-end",
     },
-    costFree: { borderColor: accentLine(), backgroundColor: accentWash(true) },
+    /* `.coins-unlock-chip.is-free .coins-unlock-cost` — the same glass pill at a
+       lighter weight of the same ink, not a second accent. */
+    costFree: { borderColor: cardLine(), backgroundColor: heroFill() },
     costText: { color: sectionAccent(), fontSize: 11, lineHeight: 16, fontWeight: "800", fontVariant: ["tabular-nums"] },
   });

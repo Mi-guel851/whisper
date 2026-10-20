@@ -5,6 +5,7 @@ import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { CoinChestIllustration } from "@/components/coins/CoinChestIllustration";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { HISTORY_FILTERS, transactionMatchesFilter, type HistoryFilter } from "@/lib/coins";
 import { formatCoins } from "@/lib/format";
@@ -13,13 +14,15 @@ import type { CoinTransaction } from "@/lib/types";
 import {
   WALLET_ACTION_GRADIENT,
   WALLET_CARD,
-  WALLET_CYAN,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
   WALLET_ON_GRADIENT,
   accentLine,
+  accentWash,
   amountInk,
   cardHover,
+  cardLine,
+  sectionAccent,
   creditWell,
   debitWell,
   walletInk,
@@ -202,15 +205,68 @@ export function CoinFilterTabs({
   );
 }
 
-/** The empty ledger. The chest the profile card already draws, minus the chrome
- *  — an illustration the app owns beats a new asset this bundle has to ship. */
-export function CoinHistoryEmpty({ filtered, filterLabel }: { filtered: boolean; filterLabel?: string }) {
+/**
+ * `Wallet History` and the count beside it — the web's ledger heading, which
+ * lives inside `components/wallet/TransactionHistory.tsx` and therefore appears
+ * on every surface that renders a ledger.
+ *
+ * The count answers "how much of this am I looking at": `4 of 37` under All,
+ * `0 of 3 purchases` under a filter, and a `+` when the server has more rows
+ * than this session has fetched. Without it the Show more button is the only
+ * hint that the list is a window.
+ */
+export function CoinHistoryHeading({
+  visible,
+  total,
+  filtered,
+  filterLabel,
+  hasMore,
+}: {
+  /** Rows currently rendered. */
+  visible: number;
+  /** Rows held in memory for the active filter. */
+  total: number;
+  /** Whether a filter narrower than All is active. */
+  filtered: boolean;
+  filterLabel: string;
+  hasMore: boolean;
+}) {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.heading}>
+      <Text style={styles.headingTitle}>Wallet History</Text>
+      {total > 0 ? (
+        <Text style={styles.headingCount} numberOfLines={1}>
+          {filtered
+            ? `${visible} of ${total} ${filterLabel.toLowerCase()}`
+            : `${visible} of ${total}${hasMore ? "+" : ""}`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The empty ledger: the chest the profile card already draws, sized down, on the
+ * card — exactly the web's `.coins-empty`.
+ *
+ * `onShowAll` is what makes a filtered empty state recoverable: "Nothing
+ * purchases yet" on a ledger that has rows under another tab is a dead end
+ * unless the tab that has them is one tap away.
+ */
+export function CoinHistoryEmpty({
+  filtered,
+  filterLabel,
+  onShowAll,
+}: {
+  filtered: boolean;
+  filterLabel?: string;
+  onShowAll?: () => void;
+}) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.empty}>
-      <View style={styles.emptyMark}>
-        <Ionicons name="wallet-outline" size={22} color={WALLET_CYAN} />
-      </View>
+      <CoinChestIllustration width={88} />
       <Text style={styles.emptyTitle}>
         {filtered ? `Nothing ${filterLabel?.toLowerCase() ?? "here"} yet` : "No transactions yet"}
       </Text>
@@ -219,6 +275,11 @@ export function CoinHistoryEmpty({ filtered, filterLabel }: { filtered: boolean;
           ? "The other tabs still have it; this one is only empty of this kind."
           : "Top up, send or receive — every one of those writes a row here, and every row opens a receipt."}
       </Text>
+      {filtered && onShowAll ? (
+        <Pressable onPress={onShowAll} style={({ pressed }) => [styles.emptyCta, pressed && styles.rowPressed]} accessibilityRole="button">
+          <Text style={styles.emptyCtaText}>Show everything</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -241,7 +302,8 @@ const makeStyles = () =>
       minHeight: 58,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: accentLine(),
+      /* `.coins-history-row { border: 1px solid var(--wallet-card-line) }` */
+      borderColor: cardLine(),
       backgroundColor: WALLET_CARD,
     },
     rowPressed: { backgroundColor: cardHover() },
@@ -258,8 +320,9 @@ const makeStyles = () =>
       padding: 3,
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: accentLine(),
-      backgroundColor: cardHover(),
+      borderColor: cardLine(),
+      /* `.coins-filter-tabs { background: var(--wallet-card) }` */
+      backgroundColor: WALLET_CARD,
     },
     tab: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999, overflow: "hidden" },
     tabOnShell: { backgroundColor: "transparent" },
@@ -267,19 +330,21 @@ const makeStyles = () =>
     tabText: { color: walletMuted(), fontSize: 12, fontWeight: "700" },
     tabTextOn: { color: WALLET_ON_GRADIENT, fontWeight: "800" },
 
-    empty: { alignItems: "center", gap: 10, padding: 28, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: accentLine(), backgroundColor: WALLET_CARD },
-    emptyMark: {
-      width: 46,
-      height: 46,
-      borderRadius: 23,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(41,181,213,0.12)",
-    },
+    /* `.coins-ledger-heading` — the h2 the web ledger renders above its rows. */
+    /* `.coins-ledger-heading { margin-bottom: 10px }` — the toolbar above it
+       already carries its own 10px, so there is no top margin here. */
+    heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 },
+    headingTitle: { color: walletMuted(), fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: .9 },
+    headingCount: { color: walletMuted(), fontSize: 11, fontWeight: "600", fontVariant: ["tabular-nums"], flexShrink: 0 },
+    empty: { alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 20, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: accentLine(), backgroundColor: WALLET_CARD },
     emptyTitle: { color: walletInk(), fontSize: 14, fontWeight: "800" },
+    /* `.coins-empty .coins-refresh` — the same pill the toolbar uses, reused as
+       the one way out of a filtered dead end. */
+    emptyCta: { marginTop: 4, paddingHorizontal: 12, minHeight: 30, justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
+    emptyCtaText: { color: sectionAccent(), fontSize: 11.5, fontWeight: "700" },
     /* A readable measure for two sentences of explanation. `ch` is a web unit and
      React Native has no font metrics to resolve it against, so the clamp is the
      percentage it was standing in for: ~32 characters at this size is roughly
      four fifths of the narrowest phone this screen has to work on. */
-    emptyBody: { color: walletMuted(), fontSize: 11.5, lineHeight: 17, textAlign: "center", maxWidth: "82%" },
+    emptyBody: { color: walletMuted(), fontSize: 11.5, lineHeight: 18, textAlign: "center", maxWidth: "82%" },
   });
