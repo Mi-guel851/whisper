@@ -231,21 +231,21 @@ export function filterTransactions(rows: CoinTransaction[], filter: HistoryFilte
 
 const makeStyles = () =>
   StyleSheet.create({
-    rowShell: { borderRadius: 20 },
+    rowShell: { borderRadius: 14 },
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: 10,
       paddingHorizontal: 12,
-      paddingVertical: 8,
-      minHeight: 56,
-      borderRadius: 12,
+      paddingVertical: 10,
+      minHeight: 58,
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: accentLine(),
       backgroundColor: WALLET_CARD,
     },
     rowPressed: { backgroundColor: cardHover() },
-    iconWell: { width: 32, height: 32, borderRadius: 12, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    iconWell: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     copy: { flex: 1, minWidth: 0 },
     title: { color: walletInk(), fontSize: 13, lineHeight: 18, fontWeight: "600" },
     date: { color: walletMuted(), fontSize: 11, lineHeight: 16 },
@@ -261,13 +261,13 @@ const makeStyles = () =>
       borderColor: accentLine(),
       backgroundColor: cardHover(),
     },
-    tab: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4, paddingVertical: 6, borderRadius: 999, overflow: "hidden" },
+    tab: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999, overflow: "hidden" },
     tabOnShell: { backgroundColor: "transparent" },
     tabPressed: { opacity: 0.85 },
     tabText: { color: walletMuted(), fontSize: 12, fontWeight: "700" },
     tabTextOn: { color: WALLET_ON_GRADIENT, fontWeight: "800" },
 
-    empty: { alignItems: "center", gap: 8, padding: 24, borderRadius: 26, borderWidth: 1, borderStyle: "dashed", borderColor: accentLine(), backgroundColor: WALLET_CARD },
+    empty: { alignItems: "center", gap: 10, padding: 28, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: accentLine(), backgroundColor: WALLET_CARD },
     emptyMark: {
       width: 46,
       height: 46,

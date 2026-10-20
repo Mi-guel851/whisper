@@ -10,7 +10,7 @@ import { vibrate } from "@/lib/haptics";
 import { detachNotifications } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/ThemeProvider";
-import { COLORS, FILLS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, useStyles, withAlpha } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 
 /* The verification state this sheet is told about is the lib's own type —
@@ -54,13 +54,10 @@ const ACCOUNT_ROWS: AccountRow[] = [
   { icon: "document-text-outline", title: "Terms of Service", subtitle: "Read the app terms", route: "/terms" },
 ];
 
-/** `color-mix(in srgb, var(--theme-accent-purple) *, transparent)` on the web. */
-function accentPurple(): string {
-  return GLASS.tint === "light" ? "#6D3FE0" : "#8B5CF6";
-}
-
+/** The sheet's rows wear the profile's accent — the brand ramp's cyan, mixed
+ *  to a well — now that the accent purple is gone from the profile. */
 function accentWell(): string {
-  return GLASS.tint === "light" ? "rgba(109,63,224,0.14)" : "rgba(139,92,246,0.14)";
+  return withAlpha(COLORS.cyan, 0.14);
 }
 
 /** `var(--hairline)` — the line under every row and above the logout pill. */
@@ -168,7 +165,7 @@ export function AccountOptionsSheet({
             <Ionicons
               name={verified ? "sparkles" : pending ? "time-outline" : "shield-checkmark-outline"}
               size={17}
-              color={verified ? COLORS.success : pending ? COLORS.warning : accentPurple()}
+              color={verified ? COLORS.success : pending ? COLORS.warning : COLORS.cyan}
             />
           </View>
           <View style={styles.rowText}>
@@ -202,7 +199,7 @@ export function AccountOptionsSheet({
               accessibilityLabel={row.title}
             >
               <View style={styles.rowIcon}>
-                <Ionicons name={row.icon} size={17} color={accentPurple()} />
+                <Ionicons name={row.icon} size={17} color={COLORS.cyan} />
               </View>
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle} numberOfLines={1}>

@@ -221,30 +221,34 @@ export default function ProfileContent({ profileId, myId, isOwn }: ProfileConten
                 borderRadius: isOwn ? 14 : 11,
                 fontSize: 13,
                 fontWeight: isOwn ? 650 : 600,
+                /* The selected tab is the page's accent in its packed form:
+                   own profile fills it with the brand ramp and white type;
+                   a public profile uses the same ramp as a wash so the tab
+                   reads as chosen without shouting over the owner's name. */
                 color: isOwn
                   ? active
-                    ? "#ffffff"
+                    ? "var(--profile-brand-ink)"
                     : "var(--theme-text-secondary)"
                   : active
-                    ? "var(--theme-accent-purple)"
+                    ? "var(--profile-brand-blue-ink)"
                     : "var(--theme-text-muted)",
                 background: isOwn
                   ? active
                     ? "var(--own-profile-brand-gradient)"
                     : "transparent"
                   : active
-                    ? "linear-gradient(135deg, color-mix(in srgb, var(--theme-accent-from) 12%, var(--theme-card)), color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-card)))"
+                    ? "linear-gradient(135deg, color-mix(in srgb, var(--brand-cyan) 12%, var(--theme-card)), color-mix(in srgb, var(--brand-purple) 15%, var(--theme-card)))"
                     : "transparent",
                 border: isOwn
                   ? active
-                    ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 55%, transparent)"
+                    ? "1px solid color-mix(in srgb, var(--brand-blue) 55%, transparent)"
                     : "1px solid transparent"
                   : active
-                    ? "1px solid color-mix(in srgb, var(--theme-accent-purple) 38%, transparent)"
+                    ? "1px solid color-mix(in srgb, var(--brand-blue) 34%, transparent)"
                     : "1px solid transparent",
                 boxShadow:
                   isOwn && active
-                    ? "0 3px 12px color-mix(in srgb, var(--theme-accent-purple) 28%, transparent), inset 0 1px 0 rgba(255,255,255,0.2)"
+                    ? "0 3px 12px color-mix(in srgb, var(--brand-blue) 30%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)"
                     : undefined,
               }}
             >

@@ -6,14 +6,16 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { formatCount } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, useStyles, SPRINGS } from "@/lib/theme";
+import { COLORS, useStyles, SPRINGS } from "@/lib/theme";
 
 /**
  * The profile content chrome: the tab bar and the compact card the tabs render.
  *
  * THE TAB BAR — a single pill with four segments (Whispers / Replies / Saved /
- * Media). Each segment has flat blue/purple ink; switching is a press, not a
- * navigation, so content swaps in place under the same scroll position root.
+ * Media). Switching is a press, not a navigation, so content swaps in place
+ * under the same scroll position root. The active segment is a brand-cyan
+ * wash with a brand-cyan hairline and the theme's own ink — the same
+ * wash-plus-accent treatment the public profile's tabs wear on the web.
  *
  * THE GRID CARD — the profile's compact rendering of a whisper: the body at
  * four lines maximum, a footer of the two counts that matter (reactions and
@@ -138,7 +140,7 @@ export function ProfileGridCard({
         ) : null}
         {header ? (
           <View style={styles.replyHeaderRow}>
-            {headerIcon ? <Ionicons name={headerIcon} size={12} color={COLORS.violet} /> : null}
+            {headerIcon ? <Ionicons name={headerIcon} size={12} color={COLORS.cyan} /> : null}
             <Text style={styles.replyHeader} numberOfLines={1}>{header}</Text>
           </View>
         ) : null}
@@ -218,7 +220,7 @@ const makeStyles = () =>
     },
     tabActive: {
       backgroundColor: COLORS.cyanSoft,
-      borderColor: GLASS.borderStrong,
+      borderColor: COLORS.cyan,
     },
     tabText: {
       color: COLORS.subtle,
@@ -253,7 +255,7 @@ const makeStyles = () =>
     replyHeaderRow: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
     replyHeader: {
       flex: 1,
-      color: COLORS.violet,
+      color: COLORS.cyan,
       opacity: 0.75,
       fontSize: 10.5,
       fontWeight: "600",

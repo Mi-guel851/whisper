@@ -77,6 +77,34 @@ export const BRAND_GRADIENT: BrandGradient = ["#22D3EE", "#3B82F6", "#A855F7"];
 /** Light theme keeps the same Start-button ramp for a consistent identity. */
 export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;
 
+/**
+ * One ramp stop at a chosen alpha, as an `rgba()` string.
+ *
+ * RN has no `color-mix()`, so the surfaces that need a *tint* of the brand
+ * (the profile cover's sheen, the profile stat dividers) would otherwise carry
+ * a second hand-mixed copy of the palette. They derive it from the ramp
+ * instead: one palette, one source of truth, and a theme switch repaints them
+ * because `COLORS` is read at render time.
+ *
+ * Anything that is not a hex literal (`rgba(...)`, a gradient url) is returned
+ * untouched — callers can pass any palette token without checking its shape.
+ */
+export function withAlpha(color: string, alpha: number): string {
+  const hex = color.trim();
+  if (!hex.startsWith("#")) return hex;
+  const digits = hex.slice(1);
+  const full =
+    digits.length === 3 || digits.length === 4
+      ? digits.split("").map((c) => c + c).join("")
+      : digits;
+  if (full.length !== 6 && full.length !== 8) return hex;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const clamped = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r},${g},${b},${Number(clamped.toFixed(3))})`;
+}
+
 /** Gradient text uses the same app ramp. */
 export const BRAND_INK_GRADIENT = BRAND_GRADIENT;
 /**

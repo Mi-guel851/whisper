@@ -1,10 +1,11 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaskedView from "@react-native-masked-view/masked-view";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeInDown,
@@ -43,7 +44,7 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
+import { BRAND_GRADIENT, COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
 import {
   WALLET_ACTION_GRADIENT,
   WALLET_CYAN,
@@ -52,12 +53,14 @@ import {
   WALLET_HERO_BASE_GRADIENT,
   WALLET_HERO_WASH_SLATE,
   WALLET_HERO_WASH_VIOLET,
+  WALLET_ON_GRADIENT,
   WALLET_POPULAR_GRADIENT,
-  WALLET_RIM_GRADIENT,
   accentLine,
   accentWash,
   heroDimInk,
+  heroFill,
   heroInk,
+  heroLine,
   sectionAccent,
   walletInk,
   walletMuted,
@@ -69,23 +72,14 @@ import type { CoinTransaction, Wallet } from "@/lib/types";
 const FETCH_SIZE = 20;
 const HISTORY_PAGE_SIZE = 4;
 
-/* The wallet's own ink lives in `lib/walletTheme.ts`, because the history route,
-   the rail, the pill and this screen all wear it and a literal in a second file
-   is a value that can disagree with the first. `tests/brand-gradient.test.mjs`
-   pins that file against `app/premium/coins.css` on the web side. */
+/* THE GLOW — two brand washes and a cyan core behind the figure, sized to the
+   number rather than to a card. The web's `.coins-hero::before` is the same
+   three layers; with no plate under them the hero reads as lit background
+   instead of a tile, which is exactly what the reference does with "$742.45". */
+const WALLET_HERO_GLOW_AT = { cx: "50%", cy: "34%", rx: "58%", ry: "50%" };
 const WALLET_HERO_WASH_VIOLET_AT = { cx: "83%", cy: "24%", rx: "40%", ry: "36.5%" };
 const WALLET_HERO_WASH_SLATE_AT = { cx: "12%", cy: "95%", rx: "33.5%", ry: "36%" };
-const WALLET_HERO_STOPS = [
-  { offset: "0%", color: WALLET_HERO_BASE_GRADIENT[0] },
-  { offset: "65%", color: WALLET_HERO_BASE_GRADIENT[1] },
-  { offset: "100%", color: WALLET_HERO_BASE_GRADIENT[2] },
-] as const;
 
-/**
- * The web premium-wallet hero, reproduced as layered SVG gradients rather than
- * the app-wide bright cyan/blue/purple CTA ramp. The two soft washes and dark
- * 130° base match `.coins-hero` in app/premium/coins.css.
- */
 function WalletHeroBackground() {
   return (
     <Svg
@@ -96,23 +90,31 @@ function WalletHeroBackground() {
       pointerEvents="none"
     >
       <Defs>
-        <SvgLinearGradient id="wallet-hero-base" x1="0%" y1="100%" x2="100%" y2="0%">
-          {WALLET_HERO_STOPS.map((stop) => (
-            <Stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
-          ))}
-        </SvgLinearGradient>
+        {/* The base gradient stays part of the system, but it is now the CENTRE
+            of a radial rather than a rectangle: a linear plate behind a floating
+            figure would draw an edge the design is trying to lose. */}
+        <RadialGradient id="wallet-hero-glow" {...WALLET_HERO_GLOW_AT} fx={WALLET_HERO_GLOW_AT.cx} fy={WALLET_HERO_GLOW_AT.cy}>
+          <Stop offset="0%" stopColor={WALLET_HERO_BASE_GRADIENT[1]} stopOpacity={0.85} />
+          <Stop offset="46%" stopColor={WALLET_HERO_BASE_GRADIENT[0]} stopOpacity={0.42} />
+          <Stop offset="100%" stopColor={WALLET_HERO_BASE_GRADIENT[2]} stopOpacity={0} />
+        </RadialGradient>
         <RadialGradient id="wallet-hero-violet" cx={WALLET_HERO_WASH_VIOLET_AT.cx} cy={WALLET_HERO_WASH_VIOLET_AT.cy} fx={WALLET_HERO_WASH_VIOLET_AT.cx} fy={WALLET_HERO_WASH_VIOLET_AT.cy} rx={WALLET_HERO_WASH_VIOLET_AT.rx} ry={WALLET_HERO_WASH_VIOLET_AT.ry}>
-          <Stop offset="0%" stopColor={WALLET_HERO_WASH_VIOLET} stopOpacity={1} />
+          <Stop offset="0%" stopColor={WALLET_HERO_WASH_VIOLET} stopOpacity={0.5} />
           <Stop offset="100%" stopColor={WALLET_HERO_WASH_VIOLET} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id="wallet-hero-slate" cx={WALLET_HERO_WASH_SLATE_AT.cx} cy={WALLET_HERO_WASH_SLATE_AT.cy} fx={WALLET_HERO_WASH_SLATE_AT.cx} fy={WALLET_HERO_WASH_SLATE_AT.cy} rx={WALLET_HERO_WASH_SLATE_AT.rx} ry={WALLET_HERO_WASH_SLATE_AT.ry}>
-          <Stop offset="0%" stopColor={WALLET_HERO_WASH_SLATE} stopOpacity={1} />
+          <Stop offset="0%" stopColor={WALLET_HERO_WASH_SLATE} stopOpacity={0.4} />
           <Stop offset="100%" stopColor={WALLET_HERO_WASH_SLATE} stopOpacity={0} />
         </RadialGradient>
+        <RadialGradient id="wallet-hero-cyan" cx="50%" cy="46%" fx="50%" fy="46%" rx="42%" ry="32%">
+          <Stop offset="0%" stopColor={WALLET_ACTION_GRADIENT[0]} stopOpacity={0.16} />
+          <Stop offset="100%" stopColor={WALLET_ACTION_GRADIENT[0]} stopOpacity={0} />
+        </RadialGradient>
       </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-base)" />
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-glow)" />
       <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-violet)" />
       <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-slate)" />
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-cyan)" />
     </Svg>
   );
 }
@@ -413,7 +415,7 @@ export default function CoinsScreen() {
       >
         <View style={styles.header}>
           <Pressable onPress={goBack} style={[styles.headerButton, styles.headerBackButton]} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="chevron-back" size={20} color={walletMuted()} /></Pressable>
-          <Text style={[styles.headerTitle, width <= 360 && { fontSize: 19 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>Whisper Coins</Text>
+          <Text style={[styles.headerTitle, width <= 360 && { fontSize: 16 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>Whisper Coins</Text>
           {/* THE PILL IN THE HEADER — mark, grouped balance, `COINS`, on the brand
               ramp with its glow, tapping through to the store it already belongs
               to. Same component `app/settings.tsx` and the profile header wear. */}
@@ -432,16 +434,19 @@ export default function CoinsScreen() {
 
         {/* --- HERO --------------------------------------------------------- */}
         <View style={styles.heroCard} accessibilityLabel="Premium Wallet">
-          <WalletHeroBackground />
+          {/* The bloom is clipped to the figure's half of the hero, so it lights
+              the number rather than tinting the whole screen. */}
+          <View style={styles.heroGlow} pointerEvents="none">
+            <WalletHeroBackground />
+          </View>
           {/* Premium Wallet — accessible section name, not another visual row. */}
 
-          {/* Match the web's compact balance figure. The metadata row reserves
+          {/* The figure the rest of the page defers to: 40dp ramp-inked digits,
+              a one-line label above and the unit below. The metadata row reserves
               the delta's space so a live update never moves the action rail. */}
           <View style={styles.balanceFigure}>
             <Text style={styles.balanceLabel}>Current balance</Text>
-            <View style={styles.balanceStage}>
-              <Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1}><AnimatedBalance value={balance} /></Text>
-            </View>
+            <GradientBalance value={balance} />
             <View style={styles.balanceMeta}><Text style={styles.balanceUnit}>Whisper Coins</Text>
             {balanceDelta !== null ? (
               <View style={[styles.delta, balanceDelta < 0 ? styles.deltaOut : null]}>
@@ -506,12 +511,15 @@ export default function CoinsScreen() {
           />
         </View>
 
-        {/* --- WALLET ADDRESS ---------------------------------------------- */}
+        {/* --- WALLET ADDRESS ----------------------------------------------
+            One line, no card: link mark, truncated address, copy, send. The copy
+            control swaps its glyph instead of growing a "Copied" label, so the
+            row's height can never change on tap. */}
         <View style={styles.addressCard} accessibilityLabel="Wallet Address">
-          <View style={styles.linkWell}><Ionicons name="link-outline" size={18} color={WALLET_CYAN} /></View>
+          <View style={styles.linkWell}><Ionicons name="link-outline" size={15} color={walletMuted()} /></View>
           <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.addressValue}>{address?.replaceAll("-", " · ") ?? "Loading address…"}</Text></View>
-          <Pressable onPress={() => void copyAddress()} disabled={!address} style={styles.smallCopy} accessibilityRole="button" accessibilityLabel="Copy Address"><View style={styles.inlineIcon}><Ionicons name="copy-outline" size={14} color={walletInk()} /></View><Text style={styles.smallCopyText}>{copied ? "Copied" : "Copy"}</Text></Pressable>
-          <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} style={[styles.miniTransfer, !address && styles.disabled]} accessibilityRole="button" accessibilityLabel="Transfer coins"><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><View style={styles.inlineIcon}><Ionicons name="send-outline" size={14} color={heroInk()} /></View><Text style={styles.miniTransferText}>Transfer</Text></Pressable>
+          <Pressable onPress={() => void copyAddress()} disabled={!address} style={styles.smallCopy} accessibilityRole="button" accessibilityLabel="Copy Address" accessibilityState={{ disabled: !address }}><Ionicons name={copied ? "checkmark" : "copy-outline"} size={17} color={sectionAccent()} /></Pressable>
+          <Pressable onPress={() => { vibrate("tap"); setTransferOpen(true); }} disabled={!address} style={[styles.miniTransfer, !address && styles.disabled]} accessibilityRole="button" accessibilityLabel="Transfer coins"><LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={StyleSheet.absoluteFill} /><Ionicons name="send-outline" size={17} color={WALLET_ON_GRADIENT} /></Pressable>
         </View>
 
         {/* --- WHAT COINS UNLOCK ------------------------------------------- */}
@@ -672,6 +680,40 @@ export default function CoinsScreen() {
 /** Where the buy section starts, so the rail's first tile can scroll to it
     without a `ScrollView` child measuring itself. */
 /**
+ * THE HEADLINE FIGURE — brand ramp on the type itself, the way `.coins-balance`
+ * does it on web with `background-clip: text`. RN has no text background clip, so
+ * the digits are a mask over a three-stop gradient: same ink, same direction
+ * (cyan → blue → purple), one composited layer instead of a coloured shadow.
+ *
+ * The mask element carries the real `Text`, so the accessible value, the tabular
+ * figures and the shrink-to-fit behaviour all stay properties of the number and
+ * not of the paint over it.
+ */
+function GradientBalance({ value }: { value: number }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <MaskedView
+      style={styles.balanceMask}
+      maskElement={
+        <View style={styles.balanceMaskInner}>
+          <Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.05}>
+            <AnimatedBalance value={value} />
+          </Text>
+        </View>
+      }
+      androidRenderingMode="software"
+    >
+      <LinearGradient
+        colors={BRAND_GRADIENT}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </MaskedView>
+  );
+}
+
+/**
  * The web hero's count-up balance: framer-motion animates a motion value to
  * the new total over 0.8s with an easeOut curve, rendering
  * `Math.round(latest).toLocaleString()`. Ported to a rAF loop with the
@@ -763,7 +805,6 @@ function PackageCard({
           />
         ) : null}
         <View style={[styles.packageCard, width <= 360 && { padding: 10 }, pkg.popular && styles.popularCard]}>
-          <LinearGradient colors={WALLET_RIM_GRADIENT} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.packageRim} />
           <Text style={styles.packageName} numberOfLines={2}>{pkg.label}</Text>
           <View style={styles.packageStatus}>
             {pkg.popular ? (
@@ -816,83 +857,93 @@ const makeStyles = () =>
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
     headerButton: { width: 32, height: 32, flexShrink: 0, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: accentWash() },
     headerBackButton: { borderRadius: 20 },
-    headerTitle: { flex: 1, minWidth: 0, textAlign: "center", color: walletInk(), fontSize: 20, lineHeight: 28, fontWeight: "700", letterSpacing: -.6 },
+    headerTitle: { flex: 1, minWidth: 0, textAlign: "center", color: walletInk(), fontSize: 17, lineHeight: 24, fontWeight: "700", letterSpacing: -.3 },
 
     page: { paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 760, alignSelf: "center" },
 
-    /* --- HERO --- */
-    heroCard: { borderRadius: 18, overflow: "hidden", padding: 12, backgroundColor: WALLET_HERO_BASE_GRADIENT[0] },
+    /* --- HERO ---
+       No plate. The hero is transparent and the SVG behind it is only a glow,
+       so the balance sits on the page the way the reference's number does. */
+    heroCard: { borderRadius: 20, overflow: "hidden", padding: 12, backgroundColor: "transparent" },
+    heroGlow: { position: "absolute", top: 0, left: 0, right: 0, height: 176 },
 
-    /* The web balance figure, with no animated overlay covering the digits. */
-    balanceFigure: { alignItems: "center", gap: 2 },
-    balanceMeta: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 22 },
+    /* THE FIGURE — one label, one number, one unit, centred, with the glow
+       behind them and nothing else in the column. `GradientBalance` owns the
+       mask; these two styles are its geometry. */
+    balanceFigure: { alignItems: "center", gap: 6, paddingTop: 8, paddingBottom: 2 },
+    balanceMask: { alignSelf: "stretch", height: 44 },
+    balanceMaskInner: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
+    balanceMeta: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 22, marginTop: 4 },
     inlineIcon: { width: 18, height: 18, flexShrink: 0, alignItems: "center", justifyContent: "center" },
-    balanceStage: { alignSelf: "stretch", overflow: "hidden", alignItems: "center" },
-    balanceLabel: { color: heroDimInk(), fontSize: 10, lineHeight: 14, letterSpacing: 1, textTransform: "uppercase", includeFontPadding: false },
-    balanceValue: { color: WALLET_CYAN, fontSize: 34, lineHeight: 36, fontWeight: "800", letterSpacing: -.8, textAlign: "center", fontVariant: ["tabular-nums"], includeFontPadding: false },
-    balanceUnit: { color: heroDimInk(), fontSize: 10, lineHeight: 14, letterSpacing: 1, textTransform: "uppercase", fontWeight: "700", includeFontPadding: false },
-    delta: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 99, borderWidth: 1, borderColor: "rgba(34,197,94,0.34)", backgroundColor: "rgba(34,197,94,0.18)" },
-    deltaOut: { borderColor: "rgba(236,72,153,0.32)", backgroundColor: "rgba(236,72,153,0.16)" },
-    deltaText: { color: heroInk(), fontSize: 9, lineHeight: 14, fontWeight: "800", fontVariant: ["tabular-nums"], includeFontPadding: false },
+    balanceLabel: { color: heroDimInk(), fontSize: 11, lineHeight: 16, fontWeight: "600", letterSpacing: 1.4, textTransform: "uppercase", includeFontPadding: false },
+    /* The mask's own ink must be solid: it is the alpha plate, not the colour. */
+    balanceValue: { color: "#000000", fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4, textAlign: "center", fontVariant: ["tabular-nums"], includeFontPadding: false },
+    balanceUnit: { color: heroDimInk(), fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 1.2, textTransform: "uppercase", includeFontPadding: false },
+    delta: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 99, borderWidth: 1, borderColor: "rgba(34,197,94,0.30)", backgroundColor: "rgba(34,197,94,0.16)" },
+    deltaOut: { borderColor: "rgba(236,72,153,0.28)", backgroundColor: "rgba(236,72,153,0.14)" },
+    deltaText: { color: heroInk(), fontSize: 10, lineHeight: 14, fontWeight: "800", fontVariant: ["tabular-nums"], includeFontPadding: false },
 
-    /* --- WALLET ADDRESS --- */
-    addressCard: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", padding: 8, marginTop: 8, borderWidth: 1, borderColor: accentLine() },
-    linkWell: { width: 32, height: 32, flexShrink: 0, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: accentWash() },
-    addressValue: { color: walletInk(), fontSize: 11, lineHeight: 18, fontWeight: "700" },
-    smallCopy: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0, minHeight: 32, paddingHorizontal: 8, justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
-    smallCopyText: { color: walletInk(), fontSize: 11, fontWeight: "700" },
-    miniTransfer: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0, minHeight: 32, paddingHorizontal: 8, justifyContent: "center", borderRadius: 12, overflow: "hidden" },
-    miniTransferText: { color: heroInk(), fontSize: 11, fontWeight: "700" },
+    /* --- WALLET ADDRESS ---
+       A compact line, not a card: a muted mark, the truncated address, and two
+       round icon buttons. 30 + 38 + 38 with 8px gaps leaves the identifier
+       plenty of room at 360dp and keeps the row at one line height. */
+    addressCard: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, padding: 8, marginTop: 8, borderRadius: 14 },
+    linkWell: { width: 30, height: 30, flexShrink: 0, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: heroFill(), borderWidth: 1, borderColor: heroLine() },
+    addressValue: { color: walletMuted(), fontSize: 12, lineHeight: 18, fontWeight: "600" },
+    smallCopy: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
+    miniTransfer: { width: 38, height: 38, flexShrink: 0, borderRadius: 19, alignItems: "center", justifyContent: "center", overflow: "hidden" },
     pressed: { opacity: 0.85 },
     disabled: { opacity: 0.5 },
 
     /* --- SECTIONS --- */
-    sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 8 },
-    sectionTitle: { color: walletMuted(), fontSize: 13, lineHeight: 18, fontWeight: "600", letterSpacing: .5, textTransform: "uppercase" },
+    sectionTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 12 },
+    sectionTitle: { color: walletMuted(), fontSize: 12, lineHeight: 16, fontWeight: "700", letterSpacing: .9, textTransform: "uppercase" },
     provider: { marginLeft: "auto", color: walletMuted(), fontSize: 11 },
 
     /* --- BUY COINS --- */
     buySection: { marginTop: 24 },
     /* Two flexible columns share the remaining width after the 8px gutter. */
-    packageList: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "stretch" },
+    packageList: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "stretch" },
     packageCell: { flexBasis: "48%", flexGrow: 1, minWidth: 0 },
-    /* The ring: a gradient plate with the card inset 1.5px on top of it. When the
+    /* The ring: a gradient plate with the card inset 1px on top of it. When the
        card is unselected the plate is the hairline colour, so there is one
        mechanism for both states instead of a second border style. */
     packageShell: { flex: 1, borderRadius: 16, overflow: "hidden", padding: 1, backgroundColor: accentLine() },
     packageShellChosen: { borderRadius: 16 },
     packageShellPressed: { opacity: 0.94 },
-    /* `.coins-package.is-popular` on web lifts the border to the accent at 27% —
-       the same `accentLine()` the address card and the chips already use, so
-       "popular" is one accent, not a second palette. */
+    /* `.coins-package.is-popular` on web lifts the border to the accent — the
+       same `accentLine()` the chips use, so "popular" is one accent, not a
+       second palette. */
     popularShell: { backgroundColor: accentLine() },
-    packageCard: { borderRadius: 15, overflow: "hidden", backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", padding: 12, gap: 4, alignItems: "center", flex: 1 },
-    packageRim: { position: "absolute", left: 0, right: 0, top: 0, height: 3 },
+    /* Flat card, single ink, one accent: a small label, a bold figure, a price,
+       then a full-width gradient CTA. `flex: 1` plus the equal-height row in
+       `packageList` keeps every card in the grid the same height. */
+    packageCard: { borderRadius: 15, overflow: "hidden", backgroundColor: GLASS.tint === "light" ? "#fff" : "#211b34", padding: 14, gap: 6, alignItems: "center", flex: 1 },
     packageStatus: { minHeight: 16, justifyContent: "center" },
-    popularBadge: { alignSelf: "center", overflow: "hidden", borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2 },
+    popularBadge: { alignSelf: "center", overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
     popularCard: { backgroundColor: GLASS.tint === "light" ? "#f8f5ff" : "#25213b" },
-    popularText: { color: heroInk(), fontSize: 8, fontWeight: "800", letterSpacing: .5 },
-    packageName: { color: walletMuted(), fontSize: 12, lineHeight: 17, minHeight: 34, fontWeight: "700", textAlign: "center", textTransform: "uppercase" },
-    packageAmount: { color: walletInk(), fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -.7 },
-    packageUnit: { color: walletMuted(), fontSize: 11, lineHeight: 16 },
-    packageBonus: { color: sectionAccent(), fontSize: 10, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
-    packagePrice: { color: sectionAccent(), fontSize: 14, lineHeight: 20, fontWeight: "700" },
+    popularText: { color: heroInk(), fontSize: 8, lineHeight: 12, fontWeight: "800", letterSpacing: .6 },
+    packageName: { color: walletMuted(), fontSize: 10.5, lineHeight: 14, minHeight: 28, fontWeight: "700", textAlign: "center", textTransform: "uppercase", letterSpacing: .7 },
+    packageAmount: { color: walletInk(), fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -.9, fontVariant: ["tabular-nums"] },
+    packageUnit: { color: walletMuted(), fontSize: 9.5, lineHeight: 13, letterSpacing: .8, textTransform: "uppercase" },
+    packageBonus: { color: walletMuted(), fontSize: 10, lineHeight: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
+    packagePrice: { color: sectionAccent(), fontSize: 14, lineHeight: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
     packagePriceLoader: { height: 20 },
     buyDisabled: { opacity: 0.6 }, // web: disabled:opacity-60
-    buyButtonWrap: { alignSelf: "stretch", marginTop: 4 },
-    buyButton: { borderRadius: 10, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 36 },
+    buyButtonWrap: { alignSelf: "stretch", marginTop: 6 },
+    buyButton: { borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", minHeight: 40 },
     buyText: { color: heroInk(), fontSize: 13, fontWeight: "700" },
-    chargeNote: { color: walletMuted(), fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 12 },
+    chargeNote: { color: walletMuted(), fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 14 },
 
     /* --- WALLET HISTORY --- */
     historySection: { marginTop: 24 },
     historyCard: { padding: 0 },
-    historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 12, marginBottom: 8, flexWrap: "wrap" },
+    historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 14, marginBottom: 10, flexWrap: "wrap" },
     historyTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    historyTitle: { color: walletMuted(), fontSize: 13, fontWeight: "600", textTransform: "uppercase", letterSpacing: .5 },
+    historyTitle: { color: walletMuted(), fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: .9 },
     historyHeadActions: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
     historyCount: { color: walletMuted(), fontSize: 11, fontVariant: ["tabular-nums"] },
-    viewAll: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
+    viewAll: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, borderWidth: 1, borderColor: accentLine(), backgroundColor: accentWash(true) },
     viewAllText: { color: walletInk(), fontSize: 11.5, fontWeight: "700" },
     historyRows: { gap: 8 },
     moreButton: {

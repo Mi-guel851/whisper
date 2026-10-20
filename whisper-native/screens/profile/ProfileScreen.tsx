@@ -1003,8 +1003,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 if (router.canGoBack && router.canGoBack()) router.back();
                 else router.replace("/(tabs)/feed");
               }}
-              /* The banner is always dark, so the plain arrow is always white. */
-              color="#FFFFFF"
+              /* The banner is always dark, so the arrow reads the theme's
+                 constant white chrome (`--brand-ink`), not a page token. */
+              color={COLORS.brandInk}
             />
           }
         />
@@ -1053,7 +1054,22 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           </Text>
           {verifiedBadge ? (
             <>
-              <VerifiedBadge official={profile?.username?.toLowerCase() === "whisper"} />
+              {/* The web profile's mark: an 18px disc filled with the brand
+                  ramp and a white check, not a second colour story. The gold
+                  official seal stays gold — that identity is not a brand
+                  accent. */}
+              {profile?.username?.toLowerCase() === "whisper" ? (
+                <VerifiedBadge official />
+              ) : (
+                <LinearGradient
+                  colors={GRADIENT_COLORS}
+                  start={GRADIENT_START}
+                  end={GRADIENT_END}
+                  style={styles.verifiedMark}
+                >
+                  <Ionicons name="checkmark" size={11} color={COLORS.brandInk} />
+                </LinearGradient>
+              )}
               <Text style={styles.verifiedLabel}>Verified</Text>
             </>
           ) : null}
@@ -1358,7 +1374,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                       : "person-add-outline"
                 }
                 size={17}
-                color={friendState === "friends" ? COLORS.violet : COLORS.muted}
+                color={friendState === "friends" ? COLORS.cyan : COLORS.muted}
               />
             </Pressable>
             <Pressable
@@ -1385,12 +1401,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       >
         <FrostPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
         <LinearGradient
-          colors={["rgba(34,211,238,0.2)", "rgba(168,85,247,0.2)"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          colors={GRADIENT_COLORS}
+          start={GRADIENT_START}
+          end={GRADIENT_END}
           style={styles.linkIcon}
         >
-          <Ionicons name="link-outline" size={16} color="#c084fc" />
+          <Ionicons name="link-outline" size={16} color={COLORS.brandInk} />
         </LinearGradient>
         <Text style={styles.linkText} numberOfLines={1}>
           {whisperLinkLabel(profile?.username)}
@@ -1463,7 +1479,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              tintColor={COLORS.purple}
+              tintColor={COLORS.cyan}
               colors={[...GRADIENT_COLORS] as [string, string]}
               progressBackgroundColor={COLORS.surface}
               onRefresh={() => {
@@ -1906,8 +1922,15 @@ const makeProfileStyles = () => StyleSheet.create({
 
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
   name: { color: COLORS.text, fontSize: 20, fontWeight: "700", maxWidth: "72%" },
-  verifiedLabel: { color: COLORS.purple, fontSize: 12, fontWeight: "700", marginLeft: -2 },
-  handle: { color: COLORS.violet, fontSize: 13, fontWeight: "500", marginTop: 2 },
+  verifiedMark: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  verifiedLabel: { color: COLORS.cyan, fontSize: 12, fontWeight: "700", marginLeft: -2 },
+  handle: { color: COLORS.cyan, fontSize: 13, fontWeight: "500", marginTop: 2 },
   walletChip: {
     alignSelf: "stretch",
     flexDirection: "row",
@@ -1966,7 +1989,7 @@ const makeProfileStyles = () => StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 10,
   },
-  bioMore: { color: COLORS.violet, fontWeight: "600" },
+  bioMore: { color: COLORS.cyan, fontWeight: "600" },
 
   statsWrap: { marginHorizontal: 16, marginTop: 16 },
 
@@ -2049,9 +2072,11 @@ const makeProfileStyles = () => StyleSheet.create({
   verifyRowText: { flex: 1, minWidth: 0 },
   verifyTitleLine: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   verifyRowTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700", flexShrink: 1 },
-  verifyRowSub: { color: COLORS.violet, opacity: 0.75, fontSize: 11.5, marginTop: 2 },
+  verifyRowSub: { color: COLORS.cyan, opacity: 0.75, fontSize: 11.5, marginTop: 2 },
   renewInline: { flexDirection: "row", alignItems: "center", gap: 3 },
-  renewChipText: { color: "#fbbf24", fontSize: 11, fontWeight: "700" },
+  /* A deadline is a status, not a brand moment: the amber stays semantic and
+     theme-mapped (the light theme's amber is deeper so it reads on white). */
+  renewChipText: { color: COLORS.warning, fontSize: 11, fontWeight: "700" },
 
   actions: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 12, alignItems: "center" },
   analyticsButton: { flex: 1 },
@@ -2122,7 +2147,7 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  linkText: { flex: 1, color: COLORS.violet, fontSize: 12, fontWeight: "600" },
+  linkText: { flex: 1, color: COLORS.cyan, fontSize: 12, fontWeight: "600" },
   copyPill: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
@@ -2149,7 +2174,7 @@ const makeProfileStyles = () => StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.violet,
+    backgroundColor: COLORS.cyan,
     borderWidth: 3,
     borderColor: COLORS.background,
     alignItems: "center",

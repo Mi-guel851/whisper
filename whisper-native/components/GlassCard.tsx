@@ -35,6 +35,9 @@ interface GlassCardProps {
   edgeLight?: boolean;
   /** Live frost is opt-in for costly surfaces; list cards stay translucent-only. */
   material?: GlassMaterial;
+  /** Override the level's blur strength for one surface (0–100). Used by the
+   *  wallet's premium card, which wants a heavier frost than a list card. */
+  intensity?: number;
 }
 
 function resolveGlass(level: GlassLevel) {
@@ -46,7 +49,7 @@ function resolveGlass(level: GlassLevel) {
   };
 }
 
-export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = false, material }: GlassCardProps) {
+export function GlassCard({ children, style, level = "medium", radius = RADIUS.xl, padded = true, padding, noBorder = false, noShadow = false, edgeLight = false, material, intensity }: GlassCardProps) {
   const styles = useStyles(makeStyles);
   const glass = resolveGlass(level);
 
@@ -75,7 +78,7 @@ export function GlassCard({ children, style, level = "medium", radius = RADIUS.x
       <GlassSurface
         material={surfaceMaterial}
         level={level}
-        intensity={glass.intensity}
+        intensity={intensity ?? glass.intensity}
         blurReductionFactor={reduction}
         tint={GLASS.tint}
         style={[

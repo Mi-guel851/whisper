@@ -1,4 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -6,10 +7,14 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { SPRINGS, useStyles } from "@/lib/theme";
 import {
+  WALLET_ACTION_GRADIENT,
+  WALLET_DIAGONAL_END,
+  WALLET_DIAGONAL_START,
   WALLET_ON_GRADIENT,
   heroFill,
   heroLine,
-  heroSoftInk,
+  walletInk,
+  walletMuted,
 } from "@/lib/walletTheme";
 
 /** Four equal flex cells, matching the web rail without measured-list reflow. */
@@ -46,7 +51,7 @@ function RailCell({ action }: { action: CoinAction }) {
         onPress={action.onPress}
         disabled={action.disabled}
         onPressIn={() => {
-          if (!reduced) scale.value = withSpring(0.94, SPRINGS.snappy);
+          if (!reduced) scale.value = withSpring(0.93, SPRINGS.snappy);
         }}
         onPressOut={() => {
           scale.value = withSpring(1, SPRINGS.snappy);
@@ -60,10 +65,23 @@ function RailCell({ action }: { action: CoinAction }) {
           action.disabled && styles.cellDisabled,
         ]}
       >
+        {/* THE WELL — a 52dp circle, gradient for the primary actions and glass
+            for the quiet one. It is its own container so the glyph never sits
+            against the label: 8dp of air, then the 11dp caption. Solid gradient,
+            not blurred, so it reads as a tap target on a glass page. */}
         <View style={[styles.well, action.quiet && styles.quietWell]}>
-          <Ionicons name={action.icon} size={17} color={WALLET_ON_GRADIENT} />
+          {action.quiet ? null : (
+            <LinearGradient
+              colors={WALLET_ACTION_GRADIENT}
+              start={WALLET_DIAGONAL_START}
+              end={WALLET_DIAGONAL_END}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+          )}
+          <Ionicons name={action.icon} size={20} color={action.quiet ? walletInk() : WALLET_ON_GRADIENT} />
         </View>
-        <Text style={[styles.label, width <= 360 && { fontSize: 10 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>
+        <Text style={[styles.label, width <= 360 && { fontSize: 10.5 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>
           {action.label}
         </Text>
       </Pressable>
@@ -73,32 +91,34 @@ function RailCell({ action }: { action: CoinAction }) {
 
 const makeStyles = () =>
   StyleSheet.create({
-    /* The web rule is `grid-template-columns: repeat(4, minmax(0,1fr))`, so the
+    /* The web rule is `grid-template-columns: repeat(4,minmax(0,1fr))`, so the
        cell is a quarter of the row minus the gaps — not a fixed 88px that would
        either strand whitespace or overflow on a 320dp phone. */
-    railWrap: { flexDirection: "row", gap: 8, marginTop: 8 },
+    railWrap: { flexDirection: "row", gap: 12, marginTop: 20 },
     cell: { flex: 1, minWidth: 0 },
+    /* No card around the control: the circle IS the container, and the label is
+       the caption under it. The whole cell is still the hit target. */
     cellButton: {
       alignItems: "center",
-      justifyContent: "center",
-      gap: 4,
-      paddingVertical: 4,
+      justifyContent: "flex-start",
+      gap: 8,
+      paddingVertical: 6,
       paddingHorizontal: 2,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: heroLine(),
-      backgroundColor: heroFill(),
+      borderRadius: 14,
+      borderWidth: 0,
+      backgroundColor: "transparent",
     },
-    cellPressed: { backgroundColor: heroFill(true) },
-    cellDisabled: { opacity: 0.5 },
+    cellPressed: { opacity: 0.88 },
+    cellDisabled: { opacity: 0.45 },
     well: {
-      width: 24,
-      height: 24,
-      borderRadius: 8,
+      width: 52,
+      height: 52,
+      borderRadius: 26,
       alignItems: "center",
       justifyContent: "center",
       overflow: "hidden",
+      flexShrink: 0,
     },
-    quietWell: { backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 8 },
-    label: { color: heroSoftInk(), fontSize: 11, lineHeight: 14, fontWeight: "600", textAlign: "center", alignSelf: "stretch", includeFontPadding: false },
+    quietWell: { backgroundColor: heroFill(true), borderWidth: 1, borderColor: heroLine() },
+    label: { color: walletMuted(), fontSize: 11, lineHeight: 14, fontWeight: "600", textAlign: "center", alignSelf: "stretch", includeFontPadding: false },
   });

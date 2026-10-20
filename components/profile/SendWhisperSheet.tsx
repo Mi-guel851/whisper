@@ -74,14 +74,14 @@ export const LIQUID_GLASS_PANEL: CSSProperties = {
   background: [
     /* Specular sheen. */
     "linear-gradient(150deg, color-mix(in srgb, var(--theme-glass-sheen) 90%, transparent) 0%, transparent 42%)",
-    /* Violet bloom behind the top edge. */
-    "radial-gradient(130% 90% at 50% -25%, color-mix(in srgb, var(--theme-accent-purple) 28%, transparent) 0%, transparent 62%)",
-    /* The film itself: dense, violet-tinted, theme-aware. */
-    "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--theme-accent-purple) 18%, var(--theme-elevated)) 76%, transparent) 0%, color-mix(in srgb, var(--theme-bg) 84%, transparent) 100%)",
+    /* Brand bloom behind the top edge — part of the one ramp. */
+    "radial-gradient(130% 90% at 50% -25%, color-mix(in srgb, var(--brand-blue) 26%, transparent) 0%, transparent 62%)",
+    /* The film itself: dense, brand-tinted, theme-aware. */
+    "linear-gradient(165deg, color-mix(in srgb, color-mix(in srgb, var(--brand-blue) 18%, var(--theme-elevated)) 76%, transparent) 0%, color-mix(in srgb, var(--theme-bg) 84%, transparent) 100%)",
   ].join(", "),
   border: "1px solid color-mix(in srgb, var(--theme-text) 14%, transparent)",
   boxShadow:
-    "var(--elev-5), 0 0 90px color-mix(in srgb, var(--theme-accent-purple) 20%, transparent), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent)",
+    "var(--elev-5), 0 0 90px color-mix(in srgb, var(--brand-blue) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--theme-glass-sheen) 70%, transparent)",
   backdropFilter: "blur(36px) saturate(190%)",
   WebkitBackdropFilter: "blur(36px) saturate(190%)",
 };
@@ -343,18 +343,18 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             alt={name}
             className="h-14 w-14 flex-none rounded-full object-cover"
             style={{
-              border: "2px solid color-mix(in srgb, var(--theme-accent-purple) 55%, transparent)",
-              boxShadow: "0 0 22px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+              border: "2px solid color-mix(in srgb, var(--brand-cyan) 58%, transparent)",
+              boxShadow: "0 0 22px color-mix(in srgb, var(--brand-cyan) 32%, transparent)",
             }}
           />
         ) : (
           <span
             className="grid h-14 w-14 flex-none place-items-center rounded-full text-lg font-bold"
             style={{
-              color: "var(--theme-accent-contrast)",
+              color: "var(--profile-brand-ink)",
               background:
-                "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
-              boxShadow: "0 0 22px color-mix(in srgb, var(--theme-accent-purple) 30%, transparent)",
+                "var(--profile-brand-gradient)",
+              boxShadow: "0 0 22px color-mix(in srgb, var(--brand-cyan) 32%, transparent)",
             }}
           >
             {(displayName?.trim()[0] || receiver.username[0] || "W").toUpperCase()}
@@ -368,7 +368,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             <span className="truncate">{name}</span>
             {receiver.verified && <VerifiedBadge size="compact" />}
           </p>
-          <p className="truncate" style={{ color: "var(--theme-accent-purple)", fontSize: 13.5 }}>
+          <p className="truncate" style={{ color: "var(--profile-brand-blue-ink)", fontSize: 13.5 }}>
             {receiver.anonymousIdentity ? "Anonymous identity" : `@${receiver.username}`}
           </p>
         </div>
@@ -385,8 +385,8 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
           <div
             className="rounded-2xl p-6 text-center"
             style={{
-              background: "color-mix(in srgb, var(--theme-accent-purple) 8%, transparent)",
-              border: "1px solid color-mix(in srgb, var(--theme-accent-purple) 25%, transparent)",
+              background: "color-mix(in srgb, var(--brand-blue) 9%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--brand-blue) 26%, transparent)",
             }}
           >
             <p className="text-lg font-semibold" style={{ color: "var(--theme-text)" }}>
@@ -422,9 +422,9 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
                 transition={spring.snappy}
                 className="w-full rounded-full p-3.5 font-bold transition hover:opacity-90"
                 style={{
-                  color: "var(--theme-accent-contrast)",
+                  color: "var(--profile-brand-ink)",
                   background:
-                    "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
+                    "var(--profile-brand-gradient)",
                 }}
               >
                 Get your link
@@ -461,7 +461,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
                 }}
                 onFocus={(e) => {
                   e.currentTarget.style.border =
-                    "1px solid color-mix(in srgb, var(--theme-accent-purple) 50%, transparent)";
+                    "1px solid color-mix(in srgb, var(--brand-cyan) 52%, transparent)";
                 }}
                 onBlur={(e) => {
                   e.currentTarget.style.border = "1px solid var(--hairline)";
@@ -476,7 +476,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
                   anonPlaceholderFading ? "opacity-0" : "opacity-100"
                 }`}
                 style={{
-                  color: "color-mix(in srgb, var(--theme-accent-purple) 45%, transparent)",
+                  color: "color-mix(in srgb, var(--brand-cyan) 48%, transparent)",
                 }}
               >
                 {ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
@@ -490,12 +490,12 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
               aria-label="Random suggestion"
               className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-md transition-transform duration-150 hover:scale-110 active:scale-95"
               style={{
-                background: "color-mix(in srgb, var(--theme-accent-purple) 14%, var(--fill-2))",
+                background: "color-mix(in srgb, var(--brand-cyan) 13%, var(--fill-2))",
                 border:
-                  "1px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent)",
-                color: "var(--theme-accent-purple)",
+                  "1px solid color-mix(in srgb, var(--brand-cyan) 30%, transparent)",
+                color: "var(--profile-brand-blue-ink)",
                 boxShadow:
-                  "0 0 0 1px color-mix(in srgb, var(--theme-accent-purple) 15%, transparent)",
+                  "0 0 0 1px color-mix(in srgb, var(--brand-cyan) 16%, transparent)",
                 animation: diceWiggling ? "dice-wiggle 200ms ease-in-out" : undefined,
               }}
             >
@@ -531,8 +531,8 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.border =
-                  "1px dashed color-mix(in srgb, var(--theme-accent-purple) 50%, transparent)";
-                e.currentTarget.style.color = "var(--theme-accent-purple)";
+                  "1px dashed color-mix(in srgb, var(--brand-cyan) 52%, transparent)";
+                e.currentTarget.style.color = "var(--profile-brand-blue-ink)";
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.border = "1px dashed var(--hairline)";
@@ -560,11 +560,11 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
             transition={spring.snappy}
             className="mt-4 w-full rounded-full p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
             style={{
-              color: "var(--theme-accent-contrast)",
+              color: "var(--profile-brand-ink)",
               background:
-                "linear-gradient(90deg, var(--theme-accent-from) 0%, var(--theme-accent-purple) 100%)",
+                "var(--profile-brand-gradient)",
               boxShadow:
-                "0 4px 28px color-mix(in srgb, var(--theme-accent-purple) 40%, transparent)",
+                "0 4px 28px color-mix(in srgb, var(--brand-blue) 40%, transparent)",
             }}
           >
             {loading ? "Sending..." : "Send Message"}
