@@ -31,7 +31,7 @@ three are fixed with tests:
    true. Fixed with a ref latch plus corrected footer ordering, on both the
    public feed and the topic page.
 
-Verification executed in this environment: **TypeScript 0 errors**, **722/722
+Verification executed in this environment: **TypeScript 0 errors**, **728/728
 tests pass**, and **Metro produces a release bundle** (Hermes bytecode, 7.5 MB).
 No Android build or device run was possible — see §8.
 
@@ -48,6 +48,7 @@ screens/feed/PublicFeedScreen.tsx          pagination latch + footer ordering
 app/topic/[topic].tsx                      pagination latch
 tests/message-reactions.test.mjs           compaction tests (5 new) + updated assertion
 tests/feed-write-safety.test.mjs    (new)  6 tests over the latches and paging
+tests/backend-contract.test.mjs     (new)  6 tests: RPCs, args and tables vs migrations
 docs/GLASS-COVERAGE.md                     regenerated (line counts moved)
 ```
 
@@ -76,7 +77,59 @@ Already integrated and relied on by the touched code:
 
 ## 4. Backend changes
 
-**None in this pass.** No migration was written, no RLS policy was relaxed.
+**None needed, and none made.** This pass was audited against
+`supabase/migrations/` (107 files) rather than assumed, because a client that
+calls a function the database does not have fails only on a device.
+
+What was checked, and the result:
+
+| Check | Result |
+| --- | --- |
+| Every `supabase.rpc("…")` name | **53 distinct functions across 73 call sites — all defined.** No `PGRST202` waiting to happen |
+| Every RPC argument name | **All present in the matching signature.** No renamed-parameter call |
+| Every required (no-default) parameter supplied | **Yes**, on every statically readable call |
+| Every `supabase.from("…")` relation | **All exist**, except five dashboard-era tables listed below |
+| RLS on every client-writable table | **15 / 15** migration-created write targets have `enable row level security` *and* policies |
+| Sensitive writes | `call_logs` has client INSERT/UPDATE/DELETE **revoked outright** (writes only via definer RPCs); `coins`/`coin_transactions` writes revoked in `202610060003`; `rate_limit_windows` revoked from every client role |
+
+Five relations are **not created by any migration**: `profiles`, `messages`,
+`conversations`, `direct_messages`, `profile_views`. They were built in the
+Supabase dashboard before `supabase/migrations/` existed, so this repository
+cannot rebuild them and cannot verify their policies. That is not a defect in
+this pass — `supabase/scripts/rls-audit.sql` and
+`supabase/scripts/send-path-audit.sql` exist precisely to check them against
+the live project, and both are read-only. **Running them needs database
+access, which this environment does not have** (outbound network is limited to
+GitHub and the package registries). It is the one verification step in this
+report that is blocked by credentials rather than by hardware.
+
+The check above is now a test, so drift fails CI instead of a phone:
+`tests/backend-contract.test.mjs` (6 tests). It was mutation-tested — a
+deliberately wrong function name, relation and argument list each failed the
+suite before the probe was removed.
+
+### Known gap: rate limiting on client writes
+
+`rate_limit_windows` + `rate_limit_consume()` exist (`202609100005`) and are
+correct, but the function **refuses every non-`service_role` caller by
+design** — "a callable limiter is a self-service bypass" — and nobody calls it:
+`grep rate_limit_consume` finds only its own definition and a doc comment.
+
+That is fine for the routes that run server-side (the limiter is used by
+`whispers_ai_touch_rate_limit` for the AI endpoint). It leaves **client-direct
+writes** — `direct_messages`, `messages`, `message_reactions`,
+`public_feed_likes`, `public_feed_reposts`, `public_feed_reports`,
+`user_reports`, `user_stickers` — with no per-user write budget. A determined
+client can hammer any of them; RLS decides *who* may write, not *how often*.
+
+Closing that needs a design decision, not a patch: a trigger cannot reuse
+`rate_limit_consume` (it rejects `authenticated`), so it would take a new
+definer counter callable by clients, an explicit budget per bucket, and a
+decision on what a refusal looks like in the web app — which shares these
+tables. Adding untested SQL to a shared production schema, with no Postgres in
+this environment to execute it against, would be exactly the "looks done"
+artefact this report is supposed to prevent. It is recorded here as the one
+open item under mandate (g), with the shape of the fix, not quietly skipped.
 
 The fixes deliberately *use* existing server guarantees instead of adding new
 ones:
@@ -115,7 +168,7 @@ exemption permission absent, `BLUETOOTH_CONNECT` requested only at call setup.
 | --- | --- | --- |
 | Release JS bundle | **7,500,514 bytes** (7.5 MB) Hermes bytecode, 1 file | `npx expo export --platform android` |
 | TypeScript | **0 errors** | `./node_modules/.bin/tsc --noEmit` |
-| Test suite | **722/722 pass** in ~12 s | `npm test` |
+| Test suite | **728/728 pass** in ~12 s | `npm test` |
 
 **Optimisations in this pass (static, unmeasured)**
 
@@ -139,7 +192,7 @@ memory. Any claim about those would be an estimate, so none is made.
 | --- | --- |
 | `npm install --legacy-peer-deps` | clean; `node_modules` was missing in this workspace after the branch moved to `eb40e3d` |
 | `./node_modules/.bin/tsc --noEmit` | 0 errors |
-| `npm test` | 722 tests, 722 pass, 0 fail |
+| `npm test` | 728 tests, 728 pass, 0 fail |
 | `npm run glass:coverage` | regenerated `docs/GLASS-COVERAGE.md` (71 routes) |
 | `npx expo export --platform android` | **succeeded** — Metro bundled the whole app to Hermes bytecode |
 
@@ -237,9 +290,13 @@ bar module will be absent (the call is guarded and degrades to a no-op).
 | Call log in inbox with real events | **Implemented, testing incomplete** | `call-log-*` tests; no device |
 | System bars / edge-to-edge / haptics (pass 1) | **Implemented, testing incomplete** | mapping unit-tested; visual result needs a device |
 | Least-privilege manifest (pass 1) | **Implemented and tested** (generated manifest inspected) | `system-integration.test.mjs`, `expo prebuild` |
+| Backend contract (53 RPCs, 73 call sites, 28 relations) | **Implemented and tested** | `tests/backend-contract.test.mjs`, mutation-tested |
+| RLS and grants on client-writable tables | **Implemented and tested** (static, from migrations) | 15/15 write targets carry RLS + policies |
+| RLS on the 5 dashboard-era tables | **Blocked** | policies live only in the live DB; needs `supabase/scripts/rls-audit.sql` run with credentials |
+| Per-user write rate limiting (`rate_limit_consume` is unused) | **Partially implemented** | limiter exists and works for service-role routes; client-direct writes have no budget — design decision recorded in §4 |
 | Performance profiling (cold start, jank, memory) | **Blocked** | no device/profiler in this environment |
 | Android Telecom / ConnectionService evaluation | **Blocked / deliberately not adopted** | conflicts with the existing WebRTC call model; documented, not forced |
-| Any C++/Rust addition | **Not applicable** | no bottleneck demonstrated; existing WebRTC/native engines retained |
+| Any C++/Rust addition | **Not applicable** | no `.rs`, `Cargo.toml`, `CMakeLists.txt`, `.cpp` or JNI source exists in the app; no measured bottleneck; the native code that does exist is the Kotlin patches plus prebuilt engines (Hermes, WebRTC, Reanimated worklets) |
 
 ---
 
