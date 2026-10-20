@@ -34,11 +34,25 @@ export type RankContext = {
   affinity?: Record<string, number>;
   /** Post ids this viewer has already scrolled past. Empty when unknown. */
   seen?: ReadonlySet<string>;
+  /**
+   * Who is reading. The exploration mix is derived from this, so two people
+   * looking at the same window do not get the identical order, while one
+   * person's order stays stable across pagination and re-renders. Defaults to
+   * `guest` (the signed-out preview).
+   */
+  seed?: string;
 };
 
 export type RankedPost = {
   post: FeedPost;
   score: number;
+  /**
+   * Deterministic exploration multiplier applied on top of `score` when
+   * ordering For You. It is not part of `score`, so the engagement maths stays
+   * inspectable and the affinity/seen invariants can be tested in isolation.
+   * 1 for every other sort.
+   */
+  mix: number;
   /** Human-readable factors, in the order they were applied. */
   reasons: string[];
 };
@@ -58,7 +72,31 @@ export const RANK_WEIGHTS = {
   seenMultiplier: 0.35,
   discussedReply: 1000,
   discussedTime: 1e12,
+  /**
+   * For You exploration. A stable per-viewer roll multiplies heat by
+   * 0.85–1.15, so posts of a similar age/engagement no longer appear in
+   * strict creation order. Deliberately narrow: this breaks ties and nudges
+   * near-ranked posts past each other, while the page-level mix
+   * (`diversifyFeedPage`) does the visible exploring.
+   */
+  exploreMin: 0.85,
+  exploreSpan: 0.3,
 } as const;
+
+/**
+ * FNV-1a over `seed:postId`. Same input, same roll — this is what keeps a
+ * ranked page stable while the reader scrolls, and makes two viewers' orders
+ * differ without a server round trip.
+ */
+export function explorationRoll(seed: string | undefined, postId: string): number {
+  const input = `${seed || "guest"}:${postId}`;
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 100_000) / 100_000;
+}
 
 function count(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
@@ -86,13 +124,13 @@ function scorePost(post: FeedPost, sort: RankSort, ctx: RankContext): RankedPost
 
   if (hours === null) {
     /* An unreadable timestamp sinks to the bottom rather than ranking on a guess. */
-    return { post, score: Number.NEGATIVE_INFINITY, reasons: ["Unknown post time, ranked last"] };
+    return { post, score: Number.NEGATIVE_INFINITY, mix: 1, reasons: ["Unknown post time, ranked last"] };
   }
 
   const createdMs = Date.parse(post.created_at);
 
   if (sort === "new") {
-    return { post, score: createdMs, reasons: ["Newest first"] };
+    return { post, score: createdMs, mix: 1, reasons: ["Newest first"] };
   }
 
   if (sort === "discussed") {
@@ -101,7 +139,7 @@ function scorePost(post: FeedPost, sort: RankSort, ctx: RankContext): RankedPost
     else reasons.push(`${replies} repl${replies === 1 ? "y" : "ies"}`);
     const score =
       replies * RANK_WEIGHTS.discussedReply + createdMs / RANK_WEIGHTS.discussedTime;
-    return { post, score, reasons };
+    return { post, score, mix: 1, reasons };
   }
 
   let score = heatOf(post, hours);
@@ -110,7 +148,7 @@ function scorePost(post: FeedPost, sort: RankSort, ctx: RankContext): RankedPost
   if (views > 0) reasons.push(`${views} view${views === 1 ? "" : "s"}`);
 
   if (sort === "trending") {
-    return { post, score, reasons };
+    return { post, score, mix: 1, reasons };
   }
 
   /* For You: topic affinity, and a penalty for posts already scrolled past. */
@@ -128,7 +166,14 @@ function scorePost(post: FeedPost, sort: RankSort, ctx: RankContext): RankedPost
     reasons.push("Already scrolled past (demoted)");
   }
 
-  return { post, score, reasons };
+  /* Exploration is a stable roll, not `Math.random()`: it must survive a
+     re-render, a pagination append and a pull-to-refresh in the same order.
+     It is deliberately not folded into `score` — the engagement score stays
+     the number the tests and explanations describe. */
+  const roll = explorationRoll(ctx.seed, post.id);
+  const mix = RANK_WEIGHTS.exploreMin + RANK_WEIGHTS.exploreSpan * roll;
+
+  return { post, score, mix, reasons };
 }
 
 function formatAge(hours: number): string {
@@ -142,10 +187,14 @@ function formatAge(hours: number): string {
  * `order by rank_score desc, created_at desc`. Stable: input is not mutated.
  */
 export function rankFeedRows(rows: FeedPost[], sort: RankSort, ctx: RankContext): RankedPost[] {
+  const orderKey = (entry: RankedPost) =>
+    Number.isFinite(entry.score) ? entry.score * entry.mix : entry.score;
   return rows
     .map((post) => scorePost(post, sort, ctx))
     .sort((a, b) => {
-      if (b.score !== a.score) return b.score > a.score ? 1 : -1;
+      const left = orderKey(a);
+      const right = orderKey(b);
+      if (left !== right) return right > left ? 1 : -1;
       return Date.parse(b.post.created_at) - Date.parse(a.post.created_at) || 0;
     });
 }
@@ -153,4 +202,99 @@ export function rankFeedRows(rows: FeedPost[], sort: RankSort, ctx: RankContext)
 /** Just the ordering, for callers that do not need the explanations. */
 export function orderFeedRows(rows: FeedPost[], sort: RankSort, ctx: RankContext): FeedPost[] {
   return rankFeedRows(rows, sort, ctx).map((entry) => entry.post);
+}
+
+/* -------------------------------------------------------------------------
+   The page mix — what makes For You read as a timeline, not a table
+   ------------------------------------------------------------------------- */
+
+/**
+ * Mix a page of already-ordered posts the way a large feed does: keep the
+ * strong posts near the top, but stop the order from being a strict ranking
+ * or a strict clock.
+ *
+ * X and Facebook both interleave near-ranked posts and keep one author from
+ * stacking up. This applies the same two ideas to a page that the server (or
+ * the fallback ranker) has already scored:
+ *
+ *   1. contiguous bands of five are re-ordered by a seeded per-post roll;
+ *   2. a writer who would appear twice inside three slots is moved back.
+ *
+ * It is a fixed permutation of the page it is handed, derived from the viewer
+ * and the post ids. Appending page two cannot reorder page one, and a
+ * re-render cannot reshuffle the screen under the reader's thumb. Only For
+ * You is mixed: Trending, New and Discussed say what they are, and a topic
+ * or search result stays literal.
+ */
+export function diversifyFeedPage(
+  rows: FeedPost[],
+  sort: RankSort,
+  seed?: string,
+  bandSize = 5
+): FeedPost[] {
+  if (sort !== "for_you" || rows.length < 3) return rows;
+  return spaceAuthors(mixWithinBands(rows, seed, bandSize));
+}
+
+/**
+ * Re-order each contiguous band by the seeded roll for its posts. Bands are
+ * contiguous so a page's strongest posts stay in the top band; only their
+ * order within it changes.
+ */
+export function mixWithinBands(rows: FeedPost[], seed: string | undefined, bandSize = 5): FeedPost[] {
+  const size = Math.max(2, Math.floor(bandSize) || 5);
+  const out: FeedPost[] = [];
+  for (let start = 0; start < rows.length; start += size) {
+    const slice = rows.slice(start, start + size);
+    const band = slice
+      .map((post, index) => ({ post, index, roll: explorationRoll(seed, post.id) }))
+      .sort((a, b) => b.roll - a.roll || a.index - b.index)
+      .map((entry) => entry.post);
+    /* The top-ranked post keeps the top slot. Relevance still decides what
+       opens the feed; the mix starts at the second slot, so a post the reader
+       just published (or one the ranker is sure about) does not get pushed
+       down for no reason. */
+    if (start === 0 && band.length > 1 && band[0].id !== slice[0].id) {
+      const head = band.findIndex((post) => post.id === slice[0].id);
+      if (head > 0) {
+        const [top] = band.splice(head, 1);
+        band.unshift(top);
+      }
+    }
+    out.push(...band);
+  }
+  return out;
+}
+
+/**
+ * Keep one author from appearing twice inside `gap` consecutive slots by
+ * pulling the next different author forward. When the page is dominated by a
+ * single writer there is nothing honest to swap, so the remaining order is
+ * left alone rather than faked.
+ */
+export function spaceAuthors(rows: FeedPost[], gap = 2): FeedPost[] {
+  if (rows.length < 2) return rows;
+  const out = [...rows];
+  for (let index = 1; index < out.length; index += 1) {
+    let clash = false;
+    for (let back = 1; back <= gap && index - back >= 0; back += 1) {
+      if (out[index - back].author_id === out[index].author_id) {
+        clash = true;
+        break;
+      }
+    }
+    if (!clash) continue;
+
+    const previous = index > 0 ? out[index - 1].author_id : null;
+    let swapAt = -1;
+    for (let ahead = index + 1; ahead < out.length; ahead += 1) {
+      if (out[ahead].author_id !== out[index].author_id && out[ahead].author_id !== previous) {
+        swapAt = ahead;
+        break;
+      }
+    }
+    if (swapAt === -1) continue;
+    [out[index], out[swapAt]] = [out[swapAt], out[index]];
+  }
+  return out;
 }

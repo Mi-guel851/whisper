@@ -4,6 +4,7 @@ import { memo, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { FEED_SORTS, FEED_TOPICS, type FeedSort } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
+import { tween } from "@/lib/motion";
 
 /**
  * The feed selector, laid out the way X lays it out.
@@ -146,11 +147,10 @@ function FeedTabsBase({
                   layoutId="feed-tab-underline"
                   className="feed-tab-indicator"
                   aria-hidden
-                  transition={
-                    reducedMotion
-                      ? { duration: 0 }
-                      : { type: "spring", stiffness: 480, damping: 38, mass: 0.7 }
-                  }
+                  /* A tween with a hard stop. A spring here settles by
+                     overshooting the tab it is heading for, which reads as the
+                     underline wobbling under the label. */
+                  transition={reducedMotion ? { duration: 0 } : tween.fast}
                 />
               )}
             </button>

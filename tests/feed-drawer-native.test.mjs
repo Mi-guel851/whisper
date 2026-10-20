@@ -218,8 +218,17 @@ function nativeRows(name) {
   const body = nativeDrawer.slice(nativeDrawer.indexOf(`const ${name}`), nativeDrawer.indexOf("];", nativeDrawer.indexOf(`const ${name}`)));
   return [...body.matchAll(/\{ label: "([^"]+)", icon: "([^"]+)", route: "([^"]+)" \}/g)].map((m) => ({ label: m[1], icon: m[2], href: m[3] }));
 }
-/** The app's canonical route for a web path (`/saved-posts` redirects to `/saved` in the app). */
-const nativeRoute = (href) => (href === "/saved-posts" ? "/saved" : href);
+/**
+ * The app's canonical route for a web path.
+ *
+ * `/saved-posts` is the profile's `/saved` screen, and `/profile` and
+ * `/discover` are tab routes in the app: `app/profile.tsx` and
+ * `app/discover.tsx` are redirects into `(tabs)`, so both spellings land on the
+ * same destination and the dock stays put.
+ */
+const TAB_PATHS = { "/profile": "/(tabs)/profile", "/discover": "/(tabs)/discover" };
+const nativeRoute = (href) =>
+  href === "/saved-posts" ? "/saved" : TAB_PATHS[href] ?? href;
 for (const name of ["PRIMARY_ROWS", "FOOTER_ROWS"]) {
   const web = webRows(name);
   const port = nativeRows(name);
@@ -314,8 +323,15 @@ ok("entry is retargeted on the opening tap, on the site's ease, with no Modal in
     /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/.test(read("whisper-native/app/_layout.tsx")) &&
     /key=\{openCycle\}/.test(nativeDrawer) &&
     !/<Modal|onShow=|setMounted|mountedRef/.test(nativeDrawer));
-const bouncy = webMotion.match(/bouncy: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
-ok("the die turns with spring.bouncy", bouncy && new RegExp(`stiffness: ${bouncy[1]}, damping: ${bouncy[2]}, mass: ${bouncy[3]}`).test(nativeDiscovery));
+/* A spring overshoots a quarter turn and reads as a rattle; both apps turn the
+   die on a short tween instead. */
+ok(
+  "the die turns on a short tween, not a spring",
+  /const DICE_TURN_MS = \d+;/.test(nativeDiscovery) &&
+    /withTiming\(180, \{ duration: DICE_TURN_MS/.test(nativeDiscovery) &&
+    /tween\.fast/.test(webDiscovery) &&
+    !/spring\.bouncy/.test(webDiscovery)
+);
 const drag = webDrawer.match(/dragElastic=\{\{ left: ([\d.]+), right: 0 \}\}[\s\S]*?info\.offset\.x < -(\d+) \|\| info\.velocity\.x < -(\d+)/);
 ok(
   "the same drag: elastic, distance and velocity",
