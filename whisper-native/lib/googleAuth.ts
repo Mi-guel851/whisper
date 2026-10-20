@@ -209,6 +209,29 @@ async function signInWithNativePicker(): Promise<GoogleSignInResult> {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   }
 
+  /* ALWAYS THE ACCOUNT PICKER — 2026-10-20.
+   *
+   * `GoogleSignin.signIn()` reuses the account the app already holds a session
+   * for. After a sign-out inside Whisper that session is still cached in Play
+   * Services / the iOS credential store — signing the user out of Supabase does
+   * not touch it — so "Continue with Google" resolved instantly with the last
+   * account and skipped the chooser entirely. Someone who logged out and wanted
+   * to come back as a different person had no way to say so.
+   *
+   * `signOut()` clears that cached account. It does NOT revoke the Google grant
+   * (that is `revokeAccess()`, deliberately not called: revoking would drop the
+   * app from the person's Google account settings every time they signed out),
+   * and it is a no-op when nothing is cached. The next `signIn()` therefore has
+   * no account to reuse and shows the picker, which is what the button claims.
+   *
+   * Wrapped: a failure here must not block sign-in. If the SDK refuses to clear
+   * its cache the worst case is the old behaviour, not a dead button. */
+  try {
+    await GoogleSignin.signOut();
+  } catch (cause) {
+    console.warn("[googleAuth] could not clear the cached Google account:", cause);
+  }
+
   const response = await GoogleSignin.signIn();
   if (response.type === "cancelled") {
     return { status: "failed", failure: "cancelled", message: "" };

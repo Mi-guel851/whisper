@@ -389,10 +389,11 @@
 }
 
 .wwa-btn-primary {
+  /* One ramp for every primary button in the product. The 40% black scrim that
+     used to sit on top of it is gone: it made this button a muted purple
+     neighbour of the auth CTA and the coins CTAs instead of the same Whisper
+     gradient (2026-10-20). */
   background: linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
-  background-image:
-    linear-gradient(rgba(7, 9, 18, 0.4), rgba(7, 9, 18, 0.4)),
-    linear-gradient(135deg, #22d3ee, #3b82f6, #a855f7);
   border-color: rgba(255, 255, 255, 0.14);
   color: #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);

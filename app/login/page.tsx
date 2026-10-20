@@ -153,7 +153,25 @@ export default function LoginPage() {
     const redirectTo = `${window.location.origin}/complete-profile`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo },
+      options: {
+        redirectTo,
+        /* ALWAYS THE ACCOUNT PICKER — 2026-10-20.
+         *
+         * "Continue with Google" used to hand the whole flow to Google with no
+         * prompt parameter, so a browser that still held a Google session for
+         * the account someone just signed out of silently reused it: one tap,
+         * no chooser, straight back into the same profile. That is correct
+         * behaviour for a "remember me" button and wrong for a door labelled
+         * "Continue with Google" — the person is usually on this screen BECAUSE
+         * they want a different account.
+         *
+         * `prompt=select_account` is Google's own parameter for this: the
+         * chooser is shown even when exactly one session is available, with an
+         * "Use another account" row inside it. It does not change consent, does
+         * not request extra scopes, and does not affect the redirect back to
+         * /complete-profile. */
+        queryParams: { prompt: "select_account" },
+      },
     });
 
     if (error) {

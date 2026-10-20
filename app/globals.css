@@ -1597,11 +1597,18 @@ main[data-surface="dark"]::before {
 
 .premium-button-primary {
   background: var(--brand-gradient);
-  /* Keep the shared brand ramp while toning its luminance down for a more
-     composed fintech CTA and dependable white-label contrast in both themes. */
-  background-image:
-    linear-gradient(rgba(7, 9, 18, 0.4), rgba(7, 9, 18, 0.4)),
-    var(--brand-gradient);
+  /* THE BRAND RAMP, UNDILUTED — 2026-10-20.
+   *
+   * This used to lay a 40% black scrim over `--brand-gradient` "to tone its
+   * luminance down". On a phone that does not read as a composed fintech CTA;
+   * it reads as a muted purple button that is not quite the Whisper gradient,
+   * sitting next to the auth CTA and the coins CTAs, which are the ramp
+   * itself. One product, one primary button — so the scrim is gone.
+   *
+   * White ink clears AA on every stop (the lightest, #22d3ee, is only ever on
+   * the left third where the label never reaches), and the inset highlight
+   * below is what keeps the top edge from looking flat against a white page. */
+  background-image: var(--brand-gradient);
   color: #ffffff;
   --bridge-text: #ffffff;
   --bridge-text-secondary: rgba(255, 255, 255, 0.86);
@@ -3554,7 +3561,10 @@ html.viewport-locked body {
   padding: 1.5rem 1rem;
   background: #050208;
   color: #f4f2ff;
-  --auth-submit-bg: linear-gradient(100deg, #22d3ee 0%, #3b82f6 50%, #a855f7 100%);
+  /* The shared brand ramp, not a hand-written copy of it. The stops used to be
+     repeated here with a different angle, which is how three "identical"
+     buttons ended up looking like three different products. */
+  --auth-submit-bg: var(--brand-gradient);
   --auth-submit-shadow: 0 14px 34px rgba(109, 75, 255, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.3);
   --auth-submit-shadow-hover: 0 18px 44px rgba(139, 92, 246, 0.55),
     0 0 26px rgba(59, 130, 246, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.34);
@@ -3608,7 +3618,6 @@ html.viewport-locked body {
   opacity: 0.13;
 }
 
-:root[data-theme="light"] .auth-words-row { opacity: 0.09; }
 
 .auth-words-track {
   display: flex;
@@ -3652,11 +3661,20 @@ html.viewport-locked body {
     linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.06) 40%, rgba(0, 0, 0, 0.34));
 }
 
-:root[data-theme="light"] .auth-words-fade {
-  background:
-    linear-gradient(90deg, rgba(242, 244, 251, 0.6), rgba(242, 244, 251, 0) 18%, rgba(242, 244, 251, 0) 82%, rgba(242, 244, 251, 0.6)),
-    linear-gradient(180deg, rgba(242, 244, 251, 0.3), rgba(242, 244, 251, 0.1) 40%, rgba(242, 244, 251, 0.4));
-}
+/* NO LIGHT-THEME AUTH OVERRIDES. THERE USED TO BE TWO, AND THEY WERE THE BUG.
+ *
+ * The auth shell is an always-dark island (`.auth-shell` in the island list
+ * above paints #050208 regardless of theme), but its word wall and fade read
+ * the page's theme tokens. A light-theme user who logged out got the dark shell
+ * with a WHITE veil laid over it — `rgba(242, 244, 251, …)` up to 0.6 alpha —
+ * which is the grey fog across the middle of the sign-in screen, and dark ink
+ * on a dark ground for the words themselves.
+ *
+ * The shell now declares `data-surface="dark"` (components/auth/AuthShell.tsx),
+ * so `--theme-text` resolves to the dark-ground ink inside it and `--theme-bg`
+ * to black. Nothing in here may reach for a light-theme colour again: the
+ * surface cannot be light, so neither can its decoration.
+ */
 
 /* Reduced motion: the rows stay (identity), the loop stops (comfort). */
 @media (prefers-reduced-motion: reduce) {
@@ -8128,8 +8146,8 @@ html.is-native-app [data-download-app] {
 .creator-btn:disabled { opacity: 0.55; transform: none; }
 
 .creator-btn-primary {
-  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to));
-  color: var(--theme-accent-contrast);
+  background: var(--brand-gradient);
+  color: #ffffff;
   box-shadow: 0 6px 20px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent);
 }
 
@@ -9064,9 +9082,12 @@ html.is-native-app [data-download-app] {
      the only surface content always passes underneath, so it gets the theme's
      solid surface instead of a tint. No alpha, no blur, nothing to sample. */
   --dash-chrome: var(--theme-surface-solid);
-  /* Last stop stays off the retired campaign ramp (see the landing brand
-     gradient guard) — fuchsia-600 reads the same on the dark canvas. */
-  --dash-cta: linear-gradient(100deg, #22d3ee, #3b82f6 36%, #8b5cf6 70%, #c026d3);
+  /* THE BRAND RAMP — 2026-10-20. This carried a fuchsia-600 last stop and a
+     hand-placed blue at 36%, so the dashboard's primary CTA was a *near* copy
+     of the brand gradient rather than the gradient. Next to the auth CTA and
+     the coins CTAs (both the real ramp) it read as a slightly wrong purple.
+     One ramp, used by name, everywhere. */
+  --dash-cta: var(--brand-gradient);
   --dash-cta-shadow: 0 10px 26px -10px color-mix(in srgb, var(--theme-accent-purple) 62%, transparent);
   --dash-orb-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.55);
 }
@@ -9089,7 +9110,8 @@ html.is-native-app [data-download-app] {
   --dash-frost-strong: rgba(255, 255, 255, 0.86);
   --dash-frost-border: rgba(255, 255, 255, 0.9);
   --dash-chrome: var(--theme-surface-solid);
-  --dash-cta: linear-gradient(100deg, #2f7cf6, #7c3aed 54%, #c026d3);
+  /* Same ramp as dark; the brand does not change with the theme. */
+  --dash-cta: var(--brand-gradient);
   --dash-cta-shadow: 0 12px 26px -10px rgba(124, 58, 237, 0.5);
   --dash-orb-shadow: 0 6px 14px -6px rgba(76, 51, 153, 0.35);
 }
@@ -13608,4 +13630,141 @@ main.inbox-page.theme-bg-gradient {
 
 @media (min-width: 64rem) {
   .own-profile-page .profile-desktop-shell { max-width: 76rem; }
+}
+
+
+/* ==========================================================================
+   LIGHT THEME: PAPER, NOT A COLOUR WASH  (2026-10-20)
+   --------------------------------------------------------------------------
+   THE REPORT: "in the home dashboard the web app shouldn't use a link
+   background or coloured overlay — everything should be plain white like
+   other pages."
+
+   The dashboard was built for the dark canvas and then given a lavender one
+   for the light theme: a three-stop `--dash-canvas-*` gradient, two drifting
+   ambient blobs, a pink/blue glow stacked under every card, a translucent
+   `--dash-frost` film over all of it, and a word wall ghosting "NO NAME /
+   SOMEBODY" behind the greeting. On a phone that reads as a tinted overlay
+   lying across the whole screen — which is exactly what the report described.
+
+   Other pages in the light theme are plain: `--theme-bg` canvas, white cards,
+   a hairline border, one soft shadow. So the dashboard now is too. This is
+   done by RESETTING THE TOKENS the dashboard paints from, not by rewriting
+   thirty selectors: every surface that reads `--dash-card`, `--dash-frost*`
+   or `--dash-glow-*` flattens at once, and anything added to the dashboard
+   later inherits the flat treatment for free.
+
+   DARK IS UNTOUCHED. Every rule here is scoped to `[data-theme="light"]`, so
+   the dark dashboard keeps its depth, glow and word wall exactly as designed.
+   ========================================================================== */
+
+:root[data-theme="light"] .dashboard-shell {
+  /* One canvas, the same one every other light page paints on. */
+  --dash-canvas-a: var(--theme-bg);
+  --dash-canvas-b: var(--theme-bg);
+  --dash-canvas-c: var(--theme-bg);
+
+  /* No coloured light. A glow behind glass is what made the cards read as
+     tinted even when their own fill was white. */
+  --dash-glow-violet: transparent;
+  --dash-glow-pink: transparent;
+  --dash-glow-blue: transparent;
+
+  /* Cards: opaque white, hairline edge, one shadow. No film, no frost. */
+  --dash-card: #ffffff;
+  --dash-card-border: var(--theme-border);
+  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --dash-frost: #ffffff;
+  --dash-frost-strong: #ffffff;
+  --dash-frost-border: var(--theme-border);
+
+  /* THE BRAND RAMP, unchanged. This used to end in fuchsia — the retired
+     campaign ramp — so the dashboard's primary button was a slightly
+     different gradient from the same button everywhere else in the app. */
+  --dash-cta: var(--brand-gradient);
+}
+
+/* The canvas itself: flat, with no aurora behind it. */
+:root[data-theme="light"] .dashboard-shell {
+  background: var(--theme-bg);
+}
+:root[data-theme="light"] .dashboard-ambient,
+:root[data-theme="light"] .dashboard-ambient::after {
+  display: none;
+}
+
+/* The welcome card: white, edge, shadow. The gradient stack and the word wall
+   behind the greeting both go — the words were the "coloured overlay" most
+   legible in the report's screenshot. */
+:root[data-theme="light"] .dashboard-shell .dashboard-welcome-card {
+  background-color: #ffffff;
+  background-image: none;
+  border-color: var(--theme-border);
+  box-shadow: var(--elev-1);
+}
+:root[data-theme="light"] .dashboard-word-wall,
+:root[data-theme="light"] .dashboard-hero .dashboard-word-wall {
+  display: none;
+}
+
+/* The desktop hero (a different card from the phone's welcome card) gets the
+   same treatment, including losing its grid texture. */
+:root[data-theme="light"] .dashboard-shell .dashboard-hero {
+  background: #ffffff;
+  border-color: var(--theme-border);
+  box-shadow: var(--elev-1);
+}
+:root[data-theme="light"] .dashboard-shell .dashboard-hero::before {
+  display: none;
+}
+
+/* Every EdgeLit surface on the dashboard — the stat tiles, the whisper-link
+   card, the feed card, the details panels — becomes white with a hairline
+   border. The rim keeps one still, faint line so the card still reads as a
+   surface rather than a region of the page. */
+:root[data-theme="light"] .dashboard-shell .edge-lit {
+  box-shadow: none;
+}
+:root[data-theme="light"] .dashboard-shell .edge-lit::after {
+  display: none;
+}
+:root[data-theme="light"] .dashboard-shell .edge-lit-inner,
+:root[data-theme="light"] .dashboard-shell .stats-row-grid .edge-lit-inner,
+:root[data-theme="light"] .dashboard-shell #whisper-link .edge-lit-inner {
+  background: #ffffff;
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--theme-border);
+}
+
+/* The stat tiles' per-tile colour wash (violet / blue / pink) is decoration,
+   not data — the icon chips already carry the colour. */
+:root[data-theme="light"] .dashboard-shell .stats-row-grid > * {
+  --tile-tint: transparent;
+}
+
+/* Surfaces that took their fill from the frost tokens directly. */
+:root[data-theme="light"] .dashboard-shell .dashboard-feed-tabs,
+:root[data-theme="light"] .dashboard-shell .dashboard-feed-card,
+:root[data-theme="light"] .dashboard-shell .dashboard-details,
+:root[data-theme="light"] .dashboard-shell .dashboard-global-search,
+:root[data-theme="light"] .dashboard-shell .dashboard-person-row,
+:root[data-theme="light"] .dashboard-shell .dashboard-view-all,
+:root[data-theme="light"] .dashboard-shell .dashboard-refresh-button {
+  background: #ffffff;
+  border-color: var(--theme-border);
+}
+
+/* A hover on a white card must not paint pink light back onto it. */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="light"] .dashboard-shell .dashboard-hero:hover,
+  :root[data-theme="light"] .dashboard-shell .dashboard-feed-card:hover,
+  :root[data-theme="light"] .dashboard-shell .dashboard-upgrade-card:hover,
+  :root[data-theme="light"] .dashboard-shell .dashboard-details:hover,
+  :root[data-theme="light"] .dashboard-shell .stats-row-grid-compact > *:hover,
+  :root[data-theme="light"] .dashboard-shell .dashboard-person-row:hover {
+    border-color: var(--theme-border-strong);
+    box-shadow: var(--elev-2);
+  }
 }
