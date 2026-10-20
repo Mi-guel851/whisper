@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Crown, Dices, Loader2, PenLine } from "lucide-react";
 import { compactCount, shareExcerpt, type FeedPost } from "@/lib/feed";
 import { vibrate, HAPTIC } from "@/lib/haptics";
-import { spring } from "@/lib/motion";
+import { tween } from "@/lib/motion";
 import FeedQuestionSparks from "./FeedQuestionSparks";
 
 /**
@@ -97,7 +97,9 @@ function FeedDiscoveryBase({
               /* One turn on press, not a loop. A permanently spinning die reads
                  as a loading state, and this button is idle most of the time. */
               whileTap={reducedMotion ? undefined : { rotate: 180 }}
-              transition={spring.bouncy}
+              /* A tween, not a spring: the die turn used to overshoot and read
+                 as a rattle in the middle of the feed header. */
+              transition={reducedMotion ? { duration: 0 } : tween.fast}
             >
               <Dices size={14} />
             </motion.span>

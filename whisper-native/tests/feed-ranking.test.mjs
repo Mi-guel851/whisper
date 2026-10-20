@@ -6,7 +6,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { RANK_WEIGHTS, orderFeedRows, rankFeedRows } from "../lib/feedRanking.ts";
+import {
+  RANK_WEIGHTS,
+  diversifyFeedPage,
+  explorationRoll,
+  mixWithinBands,
+  orderFeedRows,
+  rankFeedRows,
+  spaceAuthors,
+} from "../lib/feedRanking.ts";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -129,6 +137,151 @@ test("the fallback path ranks with the requested sort instead of ignoring it", (
   assert.match(feed, /import \{ orderFeedRows \} from "\.\/feedRanking"/);
   assert.match(feed, /orderFeedRows\(filtered, query\.sort, \{ now: Date\.now\(\) \}\)/);
   assert.doesNotMatch(feed, /The fallback ignores the server's ranking/);
+});
+
+/* -------------------------------------------------------------------------
+   The page mix
+   ------------------------------------------------------------------------- */
+
+test("the For You page is mixed instead of being a strict ranking", () => {
+  /* Ten posts already in relevance order, as the server would hand them over. */
+  const page = Array.from({ length: 10 }, (_, index) =>
+    post(`ranked-${index}`, index * 0.4, { like_count: 20 - index })
+  );
+  const mixed = diversifyFeedPage(page, "for_you", "viewer-one");
+  assert.deepEqual(
+    mixed.map((entry) => entry.id).sort(),
+    page.map((entry) => entry.id).sort(),
+    "the mix must be a permutation, never a loss or a duplicate"
+  );
+  assert.notDeepEqual(
+    mixed.map((entry) => entry.id),
+    page.map((entry) => entry.id),
+    "a page in score order must not survive the mix unchanged"
+  );
+});
+
+test("the top-ranked post keeps the top slot; the mix starts below it", () => {
+  const page = Array.from({ length: 10 }, (_, index) => post(`head-${index}`, index));
+  const mixed = diversifyFeedPage(page, "for_you", "viewer");
+  assert.equal(mixed[0].id, page[0].id, "relevance still decides what opens the feed");
+  assert.notDeepEqual(
+    mixed.slice(1).map((entry) => entry.id),
+    page.slice(1).map((entry) => entry.id),
+    "everything below the top is fair game"
+  );
+});
+
+test("the mix is stable for one reader and differs for another", () => {
+  const page = Array.from({ length: 12 }, (_, index) => post(`p-${index}`, index));
+  const first = diversifyFeedPage(page, "for_you", "viewer-one").map((entry) => entry.id);
+  const again = diversifyFeedPage(page, "for_you", "viewer-one").map((entry) => entry.id);
+  const other = diversifyFeedPage(page, "for_you", "viewer-two").map((entry) => entry.id);
+  assert.deepEqual(first, again, "a re-render must not deal a new hand");
+  assert.notDeepEqual(first, other, "two readers should not get one identical order");
+});
+
+test("mixing one page never touches the page already read", () => {
+  const page = Array.from({ length: 10 }, (_, index) => post(`id-${index}`, index));
+  const firstPage = diversifyFeedPage(page.slice(0, 5), "for_you", "viewer");
+  const secondPage = diversifyFeedPage(page.slice(5), "for_you", "viewer");
+  assert.deepEqual(
+    [...firstPage, ...secondPage].slice(0, 5).map((entry) => entry.id),
+    firstPage.map((entry) => entry.id),
+    "paging in more rows must not reorder what is on screen"
+  );
+});
+
+test("only For You is mixed — the other tabs keep the order they promise", () => {
+  const page = [post("one", 1), post("two", 2), post("three", 3)];
+  for (const sort of ["new", "trending", "discussed"]) {
+    assert.deepEqual(
+      diversifyFeedPage(page, sort, "viewer").map((entry) => entry.id),
+      page.map((entry) => entry.id),
+      sort
+    );
+  }
+});
+
+test("one writer cannot take two consecutive slots when another author is available", () => {
+  const a1 = post("a1", 1, { author_id: "writer-a" });
+  const a2 = post("a2", 2, { author_id: "writer-a" });
+  const b1 = post("b1", 3, { author_id: "writer-b" });
+  const spaced = spaceAuthors([a1, a2, b1]);
+  assert.deepEqual(spaced.map((entry) => entry.id), ["a1", "b1", "a2"]);
+});
+
+test("a page dominated by one writer is left in order rather than faked", () => {
+  const rows = ["x1", "x2", "x3"].map((id, index) => post(id, index, { author_id: "only-writer" }));
+  assert.deepEqual(
+    spaceAuthors(rows).map((entry) => entry.id),
+    ["x1", "x2", "x3"]
+  );
+});
+
+test("a band mix is a permutation and respects band boundaries", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => post(`band-${index}`, index));
+  const mixed = mixWithinBands(rows, "viewer", 5);
+  assert.equal(mixed.length, rows.length);
+  assert.deepEqual(
+    mixed.map((entry) => entry.id).sort(),
+    rows.map((entry) => entry.id).sort()
+  );
+  assert.deepEqual(
+    new Set(mixed.slice(0, 5).map((entry) => entry.id)),
+    new Set(rows.slice(0, 5).map((entry) => entry.id)),
+    "the top band keeps the top band's posts"
+  );
+});
+
+test("the roll is deterministic, in range, and sensitive to the seed", () => {
+  const a = explorationRoll("viewer-a", "post-1");
+  assert.equal(a, explorationRoll("viewer-a", "post-1"));
+  assert.ok(a >= 0 && a < 1);
+  assert.notEqual(a, explorationRoll("viewer-b", "post-1"));
+  assert.notEqual(explorationRoll("viewer-a", "post-1"), explorationRoll("viewer-a", "post-2"));
+});
+
+test("For You ordering is not strict creation order even before the page mix", () => {
+  /* Two posts of equal engagement, a minute apart: without a per-viewer roll
+     the newer one always wins, which is the behaviour that read as a list. */
+  const older = post("older", 1, { like_count: 3, view_count: 20 });
+  const newer = { ...post("newer", 0.983, { like_count: 3, view_count: 20 }) };
+  const orders = ["viewer-1", "viewer-2", "viewer-3", "viewer-4", "viewer-5", "viewer-6"].map((seed) =>
+    orderFeedRows([older, newer], "for_you", { now: NOW, seed }).map((entry) => entry.id).join("|")
+  );
+  assert.ok(new Set(orders).size > 1, "different readers must be able to get different orders");
+});
+
+test("the screens mix the page after the fetch, and only when no filter is active", () => {
+  const screen = read("../screens/feed/PublicFeedScreen.tsx");
+  assert.match(screen, /import \{ diversifyFeedPage \} from "@\/lib\/feedRanking"/);
+  assert.match(screen, /const mixed = !topic && !search\.trim\(\);/);
+  assert.match(screen, /diversifyFeedPage\(pageRows, query\.sort, userId \?\? "guest"\)/);
+});
+
+test("entrance animations no longer overshoot", () => {
+  const discover = read("../app/(tabs)/discover.tsx");
+  const feed = read("../screens/feed/PublicFeedScreen.tsx");
+  const card = read("../components/feed/FeedCard.tsx");
+  assert.doesNotMatch(discover, /springify/);
+  assert.doesNotMatch(feed, /springify/);
+  assert.doesNotMatch(card, /springify/);
+  assert.match(discover, /FadeInDown\.delay\(Math\.min\(index, 6\) \* 30\)/);
+  assert.match(feed, /FadeInDown\.duration\(220\)\.easing\(Easing\.out\(Easing\.quad\)\)/);
+  assert.match(card, /enteringIndex !== undefined && !reducedMotion/);
+});
+
+test("a reduced-motion reader gets no entrance animation at all", () => {
+  for (const file of [
+    "../app/(tabs)/discover.tsx",
+    "../screens/feed/PublicFeedScreen.tsx",
+    "../components/feed/FeedCard.tsx",
+  ]) {
+    const source = read(file);
+    assert.match(source, /useReducedMotion\(\)/, file);
+    assert.match(source, /reducedMotion|reduceMotion/, file);
+  }
 });
 
 test("the ranking module states it is first-party and claims no other product's algorithm", () => {

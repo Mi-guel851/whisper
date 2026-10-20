@@ -222,18 +222,16 @@ function nativeRows(name) {
  * The app's canonical route for a web path.
  *
  * Two kinds of difference, both deliberate:
- *   • a renamed route — `/saved-posts` is `/saved` in the app;
- *   • a tab route — the native app keeps Profile and Discover inside the
- *     `(tabs)` group, which is the same destination expressed with the group
- *     segment the navigator needs. Comparing the raw strings marked two
- *     correct rows as broken, on every checkout, for a reason that has nothing
- *     to do with the drawer.
+ *   • a renamed route — `/saved-posts` is the profile's `/saved` screen;
+ *   • a tab route — `/profile` and `/discover` live inside `(tabs)` in the
+ *     app (`app/profile.tsx` and `app/discover.tsx` are redirects into it), which
+ *     is the same destination expressed with the segment the navigator needs.
+ * Comparing the raw strings marked correct rows as broken, on every checkout,
+ * for a reason that has nothing to do with the drawer.
  */
-const nativeRoute = (href) => {
-  if (href === "/saved-posts") return "/saved";
-  if (href === "/profile" || href === "/discover") return `/(tabs)${href}`;
-  return href;
-};
+const TAB_PATHS = { "/profile": "/(tabs)/profile", "/discover": "/(tabs)/discover" };
+const nativeRoute = (href) =>
+  href === "/saved-posts" ? "/saved" : TAB_PATHS[href] ?? href;
 for (const name of ["PRIMARY_ROWS", "FOOTER_ROWS"]) {
   const web = webRows(name);
   const port = nativeRows(name);
@@ -328,8 +326,15 @@ ok("entry is retargeted on the opening tap, on the site's ease, with no Modal in
     /const \{ visible, payload, openCount \} = useFeedDrawer\(\);/.test(read("whisper-native/app/_layout.tsx")) &&
     /key=\{openCycle\}/.test(nativeDrawer) &&
     !/<Modal|onShow=|setMounted|mountedRef/.test(nativeDrawer));
-const bouncy = webMotion.match(/bouncy: \{ type: "spring", stiffness: (\d+), damping: (\d+), mass: ([\d.]+) \}/);
-ok("the die turns with spring.bouncy", bouncy && new RegExp(`stiffness: ${bouncy[1]}, damping: ${bouncy[2]}, mass: ${bouncy[3]}`).test(nativeDiscovery));
+/* A spring overshoots a quarter turn and reads as a rattle; both apps turn the
+   die on a short tween instead. */
+ok(
+  "the die turns on a short tween, not a spring",
+  /const DICE_TURN_MS = \d+;/.test(nativeDiscovery) &&
+    /withTiming\(180, \{ duration: DICE_TURN_MS/.test(nativeDiscovery) &&
+    /tween\.fast/.test(webDiscovery) &&
+    !/spring\.bouncy/.test(webDiscovery)
+);
 const drag = webDrawer.match(/dragElastic=\{\{ left: ([\d.]+), right: 0 \}\}[\s\S]*?info\.offset\.x < -(\d+) \|\| info\.velocity\.x < -(\d+)/);
 ok(
   "the same drag: elastic, distance and velocity",

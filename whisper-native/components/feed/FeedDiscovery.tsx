@@ -7,7 +7,6 @@ import Animated, {
   useFrameCallback,
   useSharedValue,
   withRepeat,
-  withSpring,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -45,8 +44,9 @@ type FeedDiscoveryProps = {
   onOpenSpotlight: (post: FeedPost) => void;
 };
 
-/** `spring.bouncy` in the web lib/motion.ts. */
-const BOUNCY = { stiffness: 480, damping: 18, mass: 0.8, restDisplacementThreshold: 0.5, restSpeedThreshold: 2 };
+/* One quick turn on press — no spring. The bounce overshot the quarter turn
+   and read as the whole pill rattling in the header. */
+const DICE_TURN_MS = 170;
 
 /** `--radius-3xl` (2rem) inside the card's border. */
 const CARD_INNER_RADIUS = 32 - BORDER;
@@ -297,10 +297,10 @@ function SurpriseButton({
       disabled={surprising}
       pressedScale={0.96}
       onPressIn={() => {
-        if (!reducedMotion) dice.value = withSpring(180, BOUNCY);
+        if (!reducedMotion) dice.value = withTiming(180, { duration: DICE_TURN_MS, easing: Easing.out(Easing.quad) });
       }}
       onPressOut={() => {
-        if (!reducedMotion) dice.value = withSpring(0, BOUNCY);
+        if (!reducedMotion) dice.value = withTiming(0, { duration: DICE_TURN_MS, easing: Easing.out(Easing.quad) });
       }}
       onPress={onPress}
       style={[styles.pill, styles.surprise, compact && compactStyles.pill, surprising && styles.disabled]}
