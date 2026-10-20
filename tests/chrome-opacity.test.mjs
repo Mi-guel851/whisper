@@ -59,6 +59,62 @@ test("the dock is solid, so nothing slides visibly past or under it", () => {
   assert.match(nav, /fixed inset-x-0 bottom-0/);
 });
 
+test("EVERY .dashboard-topbar rule stays opaque, not just the first one", () => {
+  /* The reason this test exists: the bar was "fixed" once already and came
+     back translucent, because `.dashboard-shell .dashboard-topbar` (0,2,0)
+     is a SECOND, higher-specificity rule that re-applied `--dash-chrome` at
+     88% with a blur. `rule()` above finds the first match and would never
+     have caught it. Every rule that targets the bar is checked. */
+  const blocks = [];
+  const re = /([^{}]*\.dashboard-topbar[^{}]*)\{([^{}]*)\}/g;
+  let match;
+  while ((match = re.exec(css))) blocks.push({ selector: match[1].trim(), body: match[2] });
+
+  assert.ok(blocks.length >= 3, "expected the base, shell and state rules");
+
+  for (const block of blocks) {
+    const backgrounds = block.body.match(/background(?:-color)?\s*:[^;]+;/g) ?? [];
+    for (const declaration of backgrounds) {
+      assert.doesNotMatch(
+        declaration,
+        /transparent|rgba\(/,
+        `${block.selector} paints a translucent bar: ${declaration.trim()}`
+      );
+    }
+    assert.doesNotMatch(
+      block.body,
+      /backdrop-filter:\s*blur/,
+      `${block.selector} samples the page behind the bar`
+    );
+  }
+
+  /* The token itself is a solid surface in both palettes. */
+  const chromeTokens = css.match(/--dash-chrome:[^;]+;/g) ?? [];
+  assert.equal(chromeTokens.length, 2, "one dark, one light");
+  for (const token of chromeTokens) {
+    assert.match(token, /--dash-chrome: var\(--theme-surface-solid\);/);
+  }
+  /* `--theme-surface-solid` is opaque in both palettes — pinned so a future
+     tint cannot turn the always-scrolled-under surface see-through. */
+  assert.match(css, /--theme-surface-solid:\s*#17171e;/);
+  assert.match(css, /--theme-surface-solid:\s*#ffffff;/);
+});
+
+test("the welcome hero is painted on an opaque body, not just a glow stack", () => {
+  /* The card's gradient stack ends in translucent whites in the light theme
+     (86% fading to 62%) and a 94% card in dark. Over the aurora that is a
+     window: anything behind the hero reads through it. The gradients are the
+     lighting; `background-color` is the body. */
+  const hero = rule(".dashboard-shell .dashboard-welcome-card");
+  assert.match(hero, /background-color: var\(--theme-card\);/);
+  assert.match(hero, /background-image:/);
+  /* A `background:` shorthand would reset the colour to transparent. */
+  assert.doesNotMatch(hero, /[^-]background:/);
+  /* `--theme-card` is the opaque card surface in both palettes. */
+  assert.match(css, /--theme-card:\s*#111114;/);
+  assert.match(css, /--theme-card:\s*#ffffff;/);
+});
+
 test("no chrome surface reintroduces a blur over scrolling content", () => {
   const chrome = css.slice(
     css.indexOf("/* --- The dock, ported from the phone app"),

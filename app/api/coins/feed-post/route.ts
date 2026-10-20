@@ -377,12 +377,11 @@ export async function POST(req: NextRequest) {
     );
 
     const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
-    if (imagePaths.length > 1 && !authorVerified) {
-      return NextResponse.json(
-        { error: "A verified badge is required to post multiple photos." },
-        { status: 403 }
-      );
-    }
+    /* Multi-photo galleries are a web capability, not a verification perk
+       (20261020). The shape rule is enforced above — root posts only, never a
+       view-once whisper — and the count above that. The badge still buys the
+       longer body and featured placement; it no longer decides whether the
+       photo button opens one file or four. */
     if (text.length > limit) {
       return NextResponse.json(
         {

@@ -670,7 +670,9 @@ function FriendsPageContent() {
       vibrate(HAPTIC.success);
       setPeople((prev) => prev.filter((p) => p.id !== profileId));
       setMatchCandidates((prev) => prev.filter((candidate) => candidate.profile_id !== profileId));
-      showToast("Friend request sent.");
+      /* `duplicate` is a no-op success: the pair already had a pending
+         request, so nothing new went out and saying "sent" would be a lie. */
+      showToast(result.duplicate ? "Already sent — it's still waiting for them." : "Friend request sent.");
       /* Push is sent by `friend_request_event_trigger` + 202608190003. */
       await refreshAll(myId);
       setBusyId(null);

@@ -550,7 +550,9 @@ export default function PublicFeedPage() {
       const result = await sendFriendRequest(authorId);
       if (result.ok) {
         setFriendStates((current) => ({ ...current, [authorId]: "outgoing" }));
-        showToast("Friend request sent.", { variant: "success" });
+        showToast(result.duplicate ? "Already sent — it's still waiting for them." : "Friend request sent.", {
+          variant: "success",
+        });
         return;
       }
       if (!result.ok && result.rateLimited) {
@@ -1430,8 +1432,8 @@ export default function PublicFeedPage() {
         showToast("Couldn't build a preview for one of those photos. Try them again.");
         return false;
       }
-      if (draftImages.length > 1 && (!myVerified || draft.isViewOnce === true)) {
-        showToast("Multiple photos require a verified account and a normal public post.", { variant: "warning" });
+      if (draftImages.length > 1 && draft.isViewOnce === true) {
+        showToast("Multiple photos can only be shared on a normal public post.", { variant: "warning" });
         return false;
       }
 

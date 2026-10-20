@@ -7,8 +7,8 @@ import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 
 /**
  * An ordinary photo (or gallery) in the timeline. Tapping the image opens the
- * full-screen viewer without spending a view-once receipt; verified galleries
- * expose a compact pager so every attached image is reachable on mobile too.
+ * full-screen viewer without spending a view-once receipt; a multi-photo post
+ * exposes a compact pager so every attached image is reachable on mobile too.
  */
 export default function FeedOrdinaryPhoto({
   postId,
