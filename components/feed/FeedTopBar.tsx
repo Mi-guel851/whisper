@@ -33,6 +33,14 @@ type FeedTopBarProps = {
   searchOpen: boolean;
   /** Draws the attention dot on the drawer button. */
   hasDiscovery: boolean;
+  /**
+   * No session. The left slot stops pretending to be an account — there is no
+   * avatar, no drawer, and nothing behind either — and becomes the one honest
+   * control a visitor needs: "Sign up".
+   */
+  guest?: boolean;
+  /** What the guest CTA opens (the sign-up prompt). */
+  onGuestCta?: () => void;
 };
 
 function FeedTopBarBase({
@@ -41,7 +49,44 @@ function FeedTopBarBase({
   onOpenSearch,
   searchOpen,
   hasDiscovery,
+  guest = false,
+  onGuestCta,
 }: FeedTopBarProps) {
+  if (guest) {
+    return (
+      <header className="feed-topbar">
+        <button
+          type="button"
+          onClick={() => {
+            vibrate(HAPTIC.tap);
+            onGuestCta?.();
+          }}
+          className="feed-topbar-signup"
+        >
+          Sign up
+        </button>
+
+        <span className="feed-topbar-mark" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/ghost.png" alt="" width={26} height={26} />
+        </span>
+
+        <button
+          type="button"
+          onClick={() => {
+            vibrate(HAPTIC.tap);
+            onOpenSearch();
+          }}
+          aria-expanded={searchOpen}
+          aria-label={searchOpen ? "Close search" : "Search whispers"}
+          className={`feed-topbar-search ${searchOpen ? "is-active" : ""}`}
+        >
+          Search
+        </button>
+      </header>
+    );
+  }
+
   return (
     <header className="feed-topbar">
       <button

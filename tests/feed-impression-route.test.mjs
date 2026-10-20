@@ -35,11 +35,15 @@ const nativeScreen = read("whisper-native/screens/feed/PublicFeedScreen.tsx");
 const migration = read("supabase/migrations/202610200003_feed_analytics_recording.sql");
 
 /* 1. The viewer is the session's user. A body field must never be believed. */
-assert.ok(route.includes('supabaseAuth.auth.getUser(accessToken)'), "identity comes from the token");
+/* 2026-10-20: the token is sliced inline (`authHeader.slice("Bearer ".length)`)
+   because the same route now serves guests. The contract is unchanged — the
+   identity comes from the verified token, never from the request body. */
+assert.ok(route.includes("auth.getUser("), "identity comes from a verified token");
+assert.ok(route.includes('authHeader.slice("Bearer ".length)'), "…the one in the Authorization header");
 assert.ok(!/body\??\.(userId|viewerId|user_id)/.test(route), "the route never reads an identity from the body");
 
 /* 2. The two rules the old RPC enforced. */
-assert.ok(route.includes("row.author_id !== user.id"), "an author does not count toward their own post");
+assert.ok(route.includes("row.author_id !== who.id"), "an author does not count toward their own post");
 assert.ok(route.includes("new Date(row.expires_at).getTime() > now"), "an expired post is not counted");
 
 /* 3. Deduplicated by the ledger's key, not by a guessed time window. */

@@ -137,7 +137,15 @@ assert.match(ledger, /create table if not exists public\.public_feed_post_views/
  *     silent success
  * ------------------------------------------------------------------------- */
 
-assert.match(feedApi, /if \(!accessToken\) return \{ failed: \[\], counts: \[\] \}/);
+/* 2026-10-20: this used to assert the silent no-session short-circuit. That
+   short-circuit was the bug — a signed-out reader was answered with a
+   success-shaped empty result and nothing was ever recorded. The batch is now
+   sent without an Authorization header and the route identifies the guest. */
+assert.ok(
+  !/if \(!accessToken\) return \{ failed: \[\], counts: \[\] \};/.test(feedApi),
+  "a missing session must not be reported as a successful batch"
+);
+assert.match(feedApi, /accessToken \? \{ Authorization/);
 assert.match(feedApi, /recordImpressionsViaRoute/);
 assert.match(feedApi, /fetch\("\/api\/feed\/view"/);
 

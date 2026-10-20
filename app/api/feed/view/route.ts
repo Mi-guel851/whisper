@@ -24,6 +24,23 @@ import { clientIp, consumeLocal, rateLimitedResponse } from "@/lib/apiGuard";
  * was never created. The counter on the post is still maintained by the
  * database's own trigger, so the number the feed renders stays authoritative.
  *
+ * WHY IT ALSO SERVES SIGNED-OUT READERS
+ *
+ * This is the reason the counters stayed at zero through three migrations. The
+ * public feed is public — `Anyone can view active feed posts` is a policy, not
+ * an aspiration — and most people who open a shared link are not signed in. The
+ * signed-in ledger cannot represent them at all: `viewer_id` is `not null
+ * references profiles(id)`. So before this, a signed-out reader counted for
+ * exactly nothing, and the route answered 401 to a client that then discarded
+ * the batch.
+ *
+ * A guest is now a first-class viewer, identified by an opaque random id in an
+ * httpOnly cookie (`whisper-visitor`) and recorded in
+ * `public_feed_post_guest_views`. Same dedupe rule, same counter trigger, one
+ * number on the post. The visitor key is a random UUID and nothing else — no IP,
+ * no fingerprint, no profile — because its only job is to stop one browser
+ * inflating a count by refreshing.
+ *
  * WHAT IT WILL NOT DO
  *
  *  - count a view by the post's own author (the trigger would happily do it;
@@ -31,9 +48,19 @@ import { clientIp, consumeLocal, rateLimitedResponse } from "@/lib/apiGuard";
  *  - count a view on an expired post,
  *  - count the same viewer twice on one post (the ledger's primary key is the
  *    deduplication; repeat views are a no-op, not an error),
- *  - trust the body for identity. The viewer is the session's user, always.
+ *  - trust the body for identity. The viewer is the session's user, or the
+ *    cookie's visitor key, always.
  */
 const MAX_IDS = 200;
+
+/** The guest identity cookie. One year, httpOnly, same-site lax. */
+const VISITOR_COOKIE = "whisper-visitor";
+const VISITOR_MAX_AGE = 60 * 60 * 24 * 365;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Viewer =
+  | { kind: "user"; id: string }
+  | { kind: "guest"; key: string; isNew: boolean };
 
 function missingTable(error: { code?: string; message?: string } | null) {
   if (!error) return false;
@@ -41,7 +68,55 @@ function missingTable(error: { code?: string; message?: string } | null) {
   return /relation .* does not exist|could not find the table/i.test(error.message ?? "");
 }
 
+/**
+ * Who is reading?
+ *
+ * A valid Bearer token wins. Anything else is a guest — including an expired or
+ * revoked token, because somebody holding a dead session on a public feed is a
+ * stranger, not an error. Their reads still count; they simply cannot write.
+ *
+ * The cookie is only trusted if it is a UUID. A cookie is attacker-controlled
+ * input, and an arbitrary string would let one browser mint unlimited
+ * `visitor_key`s and inflate a post. Anything that is not a UUID is replaced.
+ */
+async function resolveViewer(req: NextRequest): Promise<Viewer> {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (supabaseUrl && anonKey) {
+      const supabaseAuth = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const {
+        data: { user },
+      } = await supabaseAuth.auth.getUser(authHeader.slice("Bearer ".length));
+      if (user) return { kind: "user", id: user.id };
+    }
+  }
+
+  const existing = req.cookies.get(VISITOR_COOKIE)?.value ?? "";
+  if (UUID_RE.test(existing)) return { kind: "guest", key: existing.toLowerCase(), isNew: false };
+
+  return { kind: "guest", key: crypto.randomUUID(), isNew: true };
+}
+
+function withVisitorCookie<T extends Response>(response: T, viewer: Viewer): T {
+  if (viewer.kind !== "guest" || !viewer.isNew) return response;
+  /* `cookies.set` lives on NextResponse; the plain `Response` the rate limiter
+     returns does not carry it. Setting the header directly works for both and
+     keeps this helper honest about what it needs. */
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  response.headers.append(
+    "Set-Cookie",
+    `${VISITOR_COOKIE}=${viewer.key}; Path=/; Max-Age=${VISITOR_MAX_AGE}; HttpOnly; SameSite=Lax${secure}`
+  );
+  return response;
+}
+
 export async function POST(req: NextRequest) {
+  let viewer: Viewer | null = null;
+
   try {
     const body = await req.json().catch(() => null);
     const raw: unknown = body?.postIds;
@@ -58,30 +133,15 @@ export async function POST(req: NextRequest) {
 
     if (postIds.length === 0) return NextResponse.json({ counts: [] });
 
-    const authHeader = req.headers.get("authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-    }
-
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!supabaseUrl || !anonKey || !serviceKey) {
+    if (!supabaseUrl || !serviceKey) {
       console.error("[feed/view] Supabase environment variables are not set.");
       return NextResponse.json({ error: "Server not configured" }, { status: 500 });
     }
 
-    const supabaseAuth = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const accessToken = authHeader.slice("Bearer ".length);
-    const {
-      data: { user },
-      error: userError,
-    } = await supabaseAuth.auth.getUser(accessToken);
-    if (userError || !user) {
-      return NextResponse.json({ error: "Invalid session" }, { status: 401 });
-    }
+    const who = await resolveViewer(req);
+    viewer = who;
 
     /* The IN-MEMORY limiter only, deliberately.
      *
@@ -93,8 +153,9 @@ export async function POST(req: NextRequest) {
      * at one row per post, and the body is capped at 200 ids, so the cheap
      * limiter is enough: it is a speed bump that cannot refuse a real reader.
      */
-    const guard = consumeLocal("feed-impression", `${user.id}:${clientIp(req.headers)}`, 300, 60_000);
-    if (guard) return rateLimitedResponse(guard);
+    const identity = who.kind === "user" ? who.id : who.key;
+    const guard = consumeLocal("feed-impression", `${identity}:${clientIp(req.headers)}`, 300, 60_000);
+    if (guard) return withVisitorCookie(rateLimitedResponse(guard), who);
 
     const supabaseAdmin: SupabaseClient = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -120,32 +181,51 @@ export async function POST(req: NextRequest) {
       view_count: number | null;
     }[]).filter(
       (row) =>
-        row.author_id !== user.id &&
+        /* A guest is never an author, and an author never counts for their own
+           post — including when they open their own shared link signed out in
+           another browser, which the server cannot attribute and does not try
+           to. Attribution is per identity; self-views are excluded only where
+           the identity is known. */
+        (who.kind === "guest" || row.author_id !== who.id) &&
         new Date(row.expires_at).getTime() > now
     );
 
     if (countable.length > 0) {
-      const { error: insertError } = await supabaseAdmin
-        .from("public_feed_post_views")
-        .upsert(
-          countable.map((row) => ({ post_id: row.id, viewer_id: user.id })),
-          { onConflict: "post_id,viewer_id", ignoreDuplicates: true }
-        );
+      const table = who.kind === "user" ? "public_feed_post_views" : "public_feed_post_guest_views";
+
+      /* Two separate calls rather than one variable row shape: `viewer_id` and
+         `visitor_key` are different columns on different tables, and the client's
+         insert type is keyed on the column names it was given. */
+      const { error: insertError } =
+        who.kind === "user"
+          ? await supabaseAdmin
+              .from("public_feed_post_views")
+              .upsert(
+                countable.map((row) => ({ post_id: row.id, viewer_id: who.id })),
+                { onConflict: "post_id,viewer_id", ignoreDuplicates: true }
+              )
+          : await supabaseAdmin
+              .from("public_feed_post_guest_views")
+              .upsert(
+                countable.map((row) => ({ post_id: row.id, visitor_key: who.key })),
+                { onConflict: "post_id,visitor_key", ignoreDuplicates: true }
+              );
 
       if (insertError && missingTable(insertError)) {
         /* No ledger on this deployment, so there is no way to deduplicate a
            view — and an inflated counter (every reload counting again) is worse
            than an honest zero. The client keeps what it has. */
         console.warn(
-          "[feed/view] public_feed_post_views is missing; impressions cannot be recorded. " +
-            "Apply supabase/migrations/202608030001_public_feed_metrics.sql."
+          `[feed/view] ${table} is missing; impressions cannot be recorded. ` +
+            "Apply supabase/migrations/202610200004_repair_views_and_duplicate_notifications.sql " +
+            "and 202610200005_public_feed_guest_views.sql."
         );
-        return NextResponse.json({ counts: [] });
+        return withVisitorCookie(NextResponse.json({ counts: [] }), who);
       }
 
       if (insertError) {
         console.error("[feed/view] impression insert failed:", insertError.message, insertError.code);
-        return NextResponse.json({ error: "Could not record" }, { status: 503 });
+        return withVisitorCookie(NextResponse.json({ error: "Could not record" }, { status: 503 }), who);
       }
     }
 
@@ -153,7 +233,7 @@ export async function POST(req: NextRequest) {
        `view_count`, so read the authoritative totals back rather than counting
        client-side. Only the ids this request was allowed to touch. */
     const ids = countable.map((row) => row.id);
-    if (ids.length === 0) return NextResponse.json({ counts: [] });
+    if (ids.length === 0) return withVisitorCookie(NextResponse.json({ counts: [] }), who);
 
     const { data: counts, error: countError } = await supabaseAdmin
       .from("public_feed_posts")
@@ -162,100 +242,107 @@ export async function POST(req: NextRequest) {
 
     if (countError) {
       console.error("[feed/view] count read failed:", countError.message);
-      return NextResponse.json({ counts: [] });
+      return withVisitorCookie(NextResponse.json({ counts: [] }), who);
     }
 
-    return NextResponse.json({
-      counts: ((counts ?? []) as { id: string; view_count: number | null }[]).map((row) => ({
-        post_id: row.id,
-        view_count: Number(row.view_count) || 0,
-      })),
-    });
+    return withVisitorCookie(
+      NextResponse.json({
+        counts: ((counts ?? []) as { id: string; view_count: number | null }[]).map((row) => ({
+          post_id: row.id,
+          view_count: Number(row.view_count) || 0,
+        })),
+        viewer: who.kind,
+      }),
+      who
+    );
   } catch (error) {
     console.error("[feed/view] route error:", error);
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    const response = NextResponse.json({ error: "Server error" }, { status: 500 });
+    return viewer ? withVisitorCookie(response, viewer) : response;
   }
 }
 
 /**
  * GET — a read-only health check for view recording.
  *
- * "Analytics still shows zero" has four possible causes and they look identical
+ * "Analytics still shows zero" has five possible causes and they look identical
  * from the outside: the page is not running the new bundle, the route is not
- * deployed, the ledger table is missing, or the counter trigger is gone. This
- * answers which one, without a database console:
+ * deployed, the signed-in ledger is missing, the guest ledger is missing, or the
+ * counter trigger is gone. This answers which one, without a database console:
  *
+ *   curl -s https://…/api/feed/view            # as a guest
  *   curl -s -H "Authorization: Bearer <token>" https://…/api/feed/view
  *
  * It writes nothing. `countersBehindLedger > 0` with `ledgerRows > 0` is the
- * signature of a missing `public_feed_view_count_trigger`: views are being
- * recorded but never folded into the number the UI reads.
+ * signature of a missing counter trigger: views are being recorded but never
+ * folded into the number the UI reads.
  */
 export async function GET(req: NextRequest) {
-  const checks: Record<string, unknown> = { route: "feed-view/2" };
-
-  const authHeader = req.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
+  const checks: Record<string, unknown> = { route: "feed-view/3" };
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   checks.serviceRoleConfigured = Boolean(serviceKey);
-  if (!supabaseUrl || !anonKey || !serviceKey) {
+  if (!supabaseUrl || !serviceKey) {
     return NextResponse.json({ error: "Server not configured", checks }, { status: 500 });
   }
 
-  const supabaseAuth = createClient(supabaseUrl, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const {
-    data: { user },
-    error: userError,
-  } = await supabaseAuth.auth.getUser(authHeader.slice("Bearer ".length));
-  if (userError || !user) {
-    return NextResponse.json({ error: "Invalid session", checks }, { status: 401 });
-  }
+  const viewer = await resolveViewer(req);
+  checks.viewer = viewer.kind;
 
   const supabaseAdmin: SupabaseClient = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  /* Is the ledger table reachable at all? */
+  /* Both ledgers, because either one missing produces the same symptom in the
+     feed and they are fixed by different migrations. */
   const ledger = await supabaseAdmin
     .from("public_feed_post_views")
-    .select("post_id,viewer_id", { count: "exact", head: true });
+    .select("post_id", { count: "exact", head: true });
   checks.ledgerTable = !ledger.error;
   if (ledger.error) checks.ledgerError = ledger.error.message;
   checks.ledgerRows = ledger.count ?? 0;
+
+  const guestLedger = await supabaseAdmin
+    .from("public_feed_post_guest_views")
+    .select("post_id", { count: "exact", head: true });
+  checks.guestLedgerTable = !guestLedger.error;
+  if (guestLedger.error) checks.guestLedgerError = guestLedger.error.message;
+  checks.guestLedgerRows = guestLedger.count ?? 0;
 
   /* Does the recorder function exist? An empty batch touches nothing. */
   const rpc = await supabaseAdmin.rpc("record_public_feed_impressions", { post_ids: [] });
   checks.recorderFunction = !rpc.error;
   if (rpc.error) checks.recorderError = `${rpc.error.code ?? ""} ${rpc.error.message}`.trim();
 
-  /* Are the counters keeping up with the ledger? A delta here means the
-     `view_count` trigger is missing, which is invisible from the feed. */
+  /* Are the counters keeping up with the ledgers? A delta here means a counter
+     trigger is missing, which is invisible from the feed itself. */
   const sample = await supabaseAdmin
     .from("public_feed_posts")
     .select("id,view_count")
     .order("created_at", { ascending: false })
     .limit(50);
+
   if (!sample.error) {
-    const ids = (sample.data ?? []).map((row: { id: string }) => row.id);
-    const counts = new Map(
-      ((sample.data ?? []) as { id: string; view_count: number | null }[]).map((row) => [
-        row.id,
-        Number(row.view_count) || 0,
-      ])
-    );
-    const rows = ids.length
-      ? await supabaseAdmin.from("public_feed_post_views").select("post_id").in("post_id", ids)
-      : { data: [], error: null };
-    if (!rows.error) {
+    const posts = (sample.data ?? []) as { id: string; view_count: number | null }[];
+    const ids = posts.map((row) => row.id);
+    const counts = new Map(posts.map((row) => [row.id, Number(row.view_count) || 0]));
+
+    const [signedIn, guests] = await Promise.all([
+      ids.length
+        ? supabaseAdmin.from("public_feed_post_views").select("post_id").in("post_id", ids)
+        : Promise.resolve({ data: [], error: null }),
+      ids.length && checks.guestLedgerTable
+        ? supabaseAdmin.from("public_feed_post_guest_views").select("post_id").in("post_id", ids)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+    if (!signedIn.error && !guests.error) {
       const ledgerCounts = new Map<string, number>();
-      for (const row of (rows.data ?? []) as { post_id: string }[]) {
+      for (const row of [
+        ...((signedIn.data ?? []) as { post_id: string }[]),
+        ...((guests.data ?? []) as { post_id: string }[]),
+      ]) {
         ledgerCounts.set(row.post_id, (ledgerCounts.get(row.post_id) ?? 0) + 1);
       }
       let behind = 0;
@@ -269,12 +356,12 @@ export async function GET(req: NextRequest) {
 
   checks.verdict =
     !checks.ledgerTable
-      ? "the ledger table is missing — analytics cannot record"
-      : !checks.recorderFunction
-        ? "the recorder function is missing (the route still writes, so this is expected on an un-migrated database)"
+      ? "the signed-in ledger is missing — apply 202610200004_repair_views_and_duplicate_notifications.sql"
+      : !checks.guestLedgerTable
+        ? "the guest ledger is missing — signed-out readers cannot be counted; apply 202610200005_public_feed_guest_views.sql"
         : (checks.countersBehindLedger as number) > 0
-          ? "views are recorded but view_count is behind — the public_feed_view_count_trigger is missing"
+          ? "views are recorded but view_count is behind — a counter trigger is missing (202610200005 re-creates both)"
           : "recording path looks healthy; a zero counter here means no other viewer has looked yet";
 
-  return NextResponse.json({ checks });
+  return withVisitorCookie(NextResponse.json({ checks }), viewer);
 }
