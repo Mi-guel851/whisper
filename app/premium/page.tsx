@@ -3,11 +3,11 @@
 import "./coins.css";
 import { copyText } from "@/lib/clipboard";
 import Script from "next/script";
-import { motion, useMotionValue, useTransform, animate } from "framer-motion";
+import { motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, ArrowDownLeft, ArrowUpRight, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
+import { Loader2, ShieldCheck, Gift, ChevronRight, ChevronLeft, Copy, Send, Link2, BadgeCheck, Camera, Check, Globe, History, Lock, MessageSquare, Mic, MoreHorizontal, ReceiptText, RefreshCw, SendHorizontal, ShoppingBag, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { COIN_NAME, COIN_PACKAGES, COIN_UNIT, FEED_PHOTO_POST_COST, FEED_POST_COST, FREE_MESSAGE_COUNT, HINT_UNLOCK_COST, NGN_PER_100_COINS, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, USD_PER_100_COINS, type CoinPackage } from "@/lib/coins";
 import { VERIFICATION_COST, VERIFICATION_DAYS, fetchMyVerificationStatus, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
@@ -158,18 +158,6 @@ async function verifyReference(accessToken: string, reference: string): Promise<
   }
 }
 
-function AnimatedBalance({ value }: { value: number }) {
-  const count = useMotionValue(value);
-  const rounded = useTransform(count, (latest) => Math.round(latest).toLocaleString());
-
-  useEffect(() => {
-    const controls = animate(count, value, { duration: 0.8, ease: "easeOut" });
-    return controls.stop;
-  }, [count, value]);
-
-  return <motion.span>{rounded}</motion.span>;
-}
-
 export default function PremiumPage() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -221,8 +209,6 @@ export default function PremiumPage() {
      percentage; Whisper Coins have no price history to derive one from (the rate
      is fixed at NGN_PER_100_COINS / USD_PER_100_COINS), so the honest version is
      the amount this session actually moved, shown for a few seconds. */
-  const [balanceDelta, setBalanceDelta] = useState<number | null>(null);
-  const previousBalance = useRef<number | null>(null);
 
   const [countryCode, setCountryCode] = useState<string | null>(null);
   const [rates, setRates] = useState<Record<string, number> | null>(null);
@@ -685,15 +671,6 @@ export default function PremiumPage() {
     return () => { active = false; };
   }, [userId, balance]);
 
-  useEffect(() => {
-    const previous = previousBalance.current;
-    previousBalance.current = balance;
-    if (previous === null || previous === balance) return;
-    setBalanceDelta(balance - previous);
-    const timer = setTimeout(() => setBalanceDelta(null), 7000);
-    return () => clearTimeout(timer);
-  }, [balance]);
-
   /** The Refresh control and the pull-to-refresh on the native ledger call the
    *  same `refresh` the realtime subscription calls, so a manual pull can never
    *  be a different read than a live update. */
@@ -750,9 +727,16 @@ export default function PremiumPage() {
       <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />
 
       <div className="coins-shell">
+        {/* THE HEADER CARRIES TWO THINGS: a way back, and the balance.
+            No title. "Whisper Coins" used to sit centred between them and was
+            the first thing the eye read on a page whose subject is already
+            obvious from the pill in the corner — three pieces of text in a
+            44px band, none of them load-bearing. The heading is kept for
+            screen readers (`sr-only`) so the page structure and the label
+            order the wallet test pins both survive; only the pixels go. */}
         <header className="coins-header">
           <button className="coins-icon-button" aria-label="Go back" onClick={() => router.back()}><ChevronLeft size={20} /></button>
-          <h1>Whisper Coins</h1>
+          <h1 className="sr-only">Whisper Coins</h1>
           {/* The same header pill the profile page wears
               (components/wallet/CoinPill.tsx) — mark, grouped number, unit — so
               the store and the header can never show two different balances. */}
@@ -767,31 +751,13 @@ export default function PremiumPage() {
             phones — the grid only opens at ≥48rem in coins.css. */}
         <div className={`coins-top${isAdmin ? " coins-top--with-grant" : ""}`}>
         <div className="coins-top-main">
-        {/* THE HERO FLOATS. No card, no border, no shadow — just the figure on
-            the page with a soft brand bloom behind it, the way the reference
-            lets "$742.45" own the screen. `Premium Wallet` is the section's
-            accessible name rather than a visible chip: the only label the eye
-            gets here is the one above the number. */}
+        {/* THE HERO IS THE RAIL. There is no headline figure any more: the
+            balance lives in the header pill and nowhere else (2026-10-20), so
+            the page opens on the four things you came here to do instead of on
+            a number repeating what the corner already says. `Premium Wallet`
+            stays the section's accessible name — it names the region, not a
+            visible row, which is the point. */}
         <section className="coins-hero" aria-label="Premium Wallet">
-
-          {/* THE NUMBER. Above it: what the number is. Below it: the unit, and —
-              only for a few seconds, only when it actually moved in this
-              session — the delta. No percentage: see `balanceDelta` above for
-              why. This is the page's one "shout"; everything below speaks. */}
-          <div className="coins-balance-figure" aria-live="polite">
-            <p className="coins-balance-label">Current balance</p>
-            <div className="coins-balance"><AnimatedBalance value={balance} /></div>
-            <div className="coins-balance-meta"><p className="coins-balance-unit">Whisper Coins</p>
-            {balanceDelta !== null ? (
-              <p className={`coins-delta${balanceDelta < 0 ? " is-out" : ""}`}>
-                <span className="coins-inline-icon">{balanceDelta < 0 ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}</span>
-                {balanceDelta > 0 ? "+" : "\u2212"}
-                {Math.abs(balanceDelta).toLocaleString()}
-              </p>
-            ) : null}
-            </div>
-          </div>
-
           {/* THE ACTION RAIL — four equal pills, icon in a small gradient well,
               label below. Buy scrolls to the packs, Send opens the transfer
               sheet, History scrolls to the ledger, More is the overflow so the

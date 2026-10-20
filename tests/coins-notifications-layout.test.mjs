@@ -13,7 +13,10 @@ test('wallet grid tracks can shrink and keep icon/copy in separate vertical trac
   assert.match(coins, /\.coins-unlock-chip \{[^}]*flex-direction: column/);
   assert.match(coins, /\.coins-unlock-icon \{ width: 32px; height: 32px; flex-shrink: 0;/);
   assert.match(coins, /\.coins-action \{[^}]*flex-direction: column/);
-  assert.match(coins, /\.coins-balance-meta \{ min-height: 22px;/, 'reserve the delta height to avoid a balance-update jump');
+  /* The hero has no figure and therefore no delta row to reserve height for
+     (2026-10-20); the pill owns the balance and cannot reflow the page. */
+  assert.match(coins, /\.coins-header-actions \{[^}]*margin-left: auto/, 'the pill is pinned to the right edge');
+  assert.doesNotMatch(coins, /\.coins-balance-meta/, 'no orphaned reserve-height rule');
 });
 test('bubble styles no longer inherit package-number typography', () => {
   assert.doesNotMatch(bubbles, /className="coins-package-amount/);
