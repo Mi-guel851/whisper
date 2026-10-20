@@ -282,11 +282,12 @@ test("missed calls are persistent rows inside the correct conversation timeline"
   assert.match(row, /onCallBack/, "start path is supplied by the chat page (hook's outgoing call, busy check included)");
   assert.match(chat, /onCallBack=/, "the page wires the callback action");
   const fmt = read("lib/calls/callFormat.ts");
-  assert.match(fmt, /Missed voice call/, "missed wording, incoming");
-  assert.match(fmt, /No answer/, "missed wording, outgoing");
-  assert.match(fmt, /Call declined|Declined a call/, "declined distinct from missed");
-  assert.match(fmt, /Call cancelled/, "cancelled distinct from declined");
-  assert.match(fmt, /`Voice call\$\{duration \? ` · \$\{duration\}` : ""\}`/, "connected calls show duration");
+  assert.match(fmt, /`Missed \$\{kindWord\} call`/, "missed wording, incoming (voice or video)");
+  assert.match(fmt, /status: direction === "outgoing" \? "No answer"/, "missed wording, outgoing");
+  assert.match(fmt, /status: direction === "outgoing" \? "Declined" : "You declined"/, "declined distinct from missed");
+  assert.match(fmt, /status: "Cancelled"/, "cancelled distinct from declined");
+  assert.match(fmt, /formatConnectedDuration\(connectedMs\)/, "connected calls show the connected time");
+  assert.match(fmt, /if \(!entry\.answered_at \|\| !entry\.ended_at\) return null;/, "the duration begins at the pick-up, not the ring");
   assert.match(fmt, /\["missed", "expired", "canceled", "declined", "failed"\]/, "call back offered for every unanswered ending");
 });
 

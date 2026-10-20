@@ -265,9 +265,17 @@ test("the locked call button explains itself; the unlocked one still calls", () 
 test("voice only, globally: no video call surface anywhere in the native app", () => {
   const engine = read("../lib/calls/callSession.ts");
   const convo = read("../app/conversation.tsx");
-  /* The engine never sends a media type, and the conversation has exactly one
-     call entry point — the voice one. */
+  /* The engine never sends a media type and never asks for a camera, and the
+     conversation has exactly one call entry point — the voice one. */
   assert.doesNotMatch(engine, /p_media_type/, "the engine never sends a media type");
   assert.doesNotMatch(engine, /media === "video"/);
-  assert.doesNotMatch(convo, /startVideoCall|VideoCall|video call/i);
+  assert.doesNotMatch(engine, /acquireCamera|addTrack\(videoTrack/, "no camera in the native call engine");
+  assert.doesNotMatch(convo, /startVideoCall|VideoCall|start a video call/i);
+
+  /* THE LOG MAY STILL SAY "Video call" (202610210001). A call is a record of
+     what happened, and the other participant may have had their camera on
+     from the web app. Reporting that is not a video-call feature: there is no
+     way to start or accept one from here. */
+  assert.match(convo, /"Video call"/);
+  assert.match(convo, /view\.kind === "video" \? "videocam"/);
 });
