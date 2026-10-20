@@ -261,9 +261,17 @@ export async function recordImpressions(
   /* The route first. It writes the same ledger rows with the service role and a
      real `ON CONFLICT DO NOTHING`, so it counts views on a database whose
      recorder function is broken or missing entirely — which is exactly the
-     state this project was in when every counter sat at zero. */
+     state this project was in when every counter sat at zero. It is also the
+     only writer a signed-out reader has: the RPC below runs as the caller and
+     cannot insert a row whose viewer is "nobody". */
   const viaRoute = await recordImpressionsViaRoute(postIds);
   if (viaRoute) return viaRoute;
+
+  /* Route unavailable (404/405/5xx/offline). The RPC needs a session — without
+     one it answers 401, which the caller would read as transient and re-queue
+     forever. Drop the batch instead of looping on a refusal that cannot change. */
+  const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+  if (!data.session) return { failed: [], counts: [] };
 
   return recordImpressionsViaRpc(postIds);
 }
@@ -285,18 +293,25 @@ async function recordImpressionsViaRoute(
     const { data } = await supabase.auth.getSession();
     accessToken = data.session?.access_token ?? null;
   } catch {
-    return null;
+    /* No session *store* is not the same as no session: a guest has neither. */
+    accessToken = null;
   }
-  /* Signed out: there is nobody to attribute a view to, and neither writer can
-     do anything with the batch. Not a failure worth retrying. */
-  if (!accessToken) return { failed: [], counts: [] };
 
+  /* SIGNED OUT IS NOT "NOBODY TO ATTRIBUTE A VIEW TO" — 2026-10-20.
+   *
+   * This used to `return { failed: [], counts: [] }` here, and that single line
+   * is why the counters sat at zero through three fixes: the public feed is
+   * public, most readers of a shared link are not signed in, and every one of
+   * them was answered with a successful-looking empty result that recorded
+   * nothing. The route now identifies a guest from its own cookie and writes the
+   * guest ledger, so the request is sent either way — only the Authorization
+   * header is conditional. */
   try {
     const res = await fetch("/api/feed/view", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: JSON.stringify({ postIds }),
     });
@@ -361,7 +376,10 @@ async function recordImpressionsViaRpc(
     return { failed: [], counts };
   }
 
-  if (isMissingSchema(error)) {
+  /* A permission error (42501) is permanent in exactly the same way a missing
+     function is: this database will refuse this caller every time. Retrying it
+     on every scroll is the loop that used to keep a broken batch alive forever. */
+  if (isMissingSchema(error) || error.code === "42501") {
     /* Permanent. Said once, then never again — this is called on every scroll and a
        warning per batch would bury the console. The early return above already
        guarantees we have not been here before, so this needs no second guard. */

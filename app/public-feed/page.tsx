@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, MessageSquareDashed, SearchX } from "lucide-react";
 import BottomNavigation from "@/components/BottomNavigation";
+import SignUpGate from "@/components/feed/SignUpGate";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
 import FeedPostCard from "@/components/feed/FeedPostCard";
@@ -175,6 +176,37 @@ export default function PublicFeedPage() {
   const [myId, setMyId] = useState("");
   const [username, setUsername] = useState("");
   const [ready, setReady] = useState(false);
+  /* Resolved means "we know whether there is a session", not "there is one".
+     Without it a guest would be indistinguishable from the half-second before
+     the session read finishes, and the sign-up gate would fire on the first tap
+     of a signed-in reader's session. */
+  const [authResolved, setAuthResolved] = useState(false);
+  /* What the guest tried to do, so the prompt can say it in their words
+     ("Sign up to like this") rather than a generic wall. */
+  const [gateAction, setGateAction] = useState<string | null>(null);
+  const isGuest = authResolved && !myId;
+
+  /**
+   * The line between reading and writing.
+   *
+   * Returns true when the action may proceed. For a guest it opens the sign-up
+   * prompt instead and returns false, so the caller's only job is the early
+   * return — every handler below reads as one guard, and there is exactly one
+   * place that decides what an account is required for.
+   *
+   * `authResolved` matters: before the session read finishes, `myId` is empty
+   * for a signed-in reader too, and gating on that would show the prompt to
+   * someone who is already signed in and tapped in the first 200ms.
+   */
+  const requireAccount = useCallback(
+    (action: string) => {
+      if (!authResolved) return false;
+      if (myId) return true;
+      setGateAction(action);
+      return false;
+    },
+    [authResolved, myId]
+  );
 
   const [sort, setSort] = useState<FeedSort>("for_you");
   const [topic, setTopic] = useState<string | null>(null);
@@ -415,13 +447,45 @@ export default function PublicFeedPage() {
   }, [applyViewCounts]);
 
   /**
+   * Records the feed a reader was just given.
+   *
+   * THE RULE, STATED IN THE REPORT: "anytime a user opens the public feeds, it
+   * counts". Not "when 50% of a card is on screen", which is a scroll-depth
+   * metric wearing the word views — it fired for nobody who opened the feed and
+   * left, and for nobody whose first card was taller than the phone.
+   *
+   * Called once per first page, with every root post in it. The server refuses
+   * the author's own posts, and the ledger's primary key makes a repeat open a
+   * no-op rather than an inflation, so a refresh cannot pump the number.
+   *
+   * Deliberately not awaited by the caller: a view is a side effect of reading,
+   * and the feed must never wait on the counter to paint.
+   */
+  const recordOpenedPosts = useCallback(
+    (rows: FeedPost[]) => {
+      const ids = rows
+        .filter((row) => !row.parent_post_id)
+        .filter((row) => !myIdRef.current || row.author_id !== myIdRef.current)
+        .map((row) => row.id);
+      if (!ids.length) return;
+      pendingImpressions.current.push(...ids);
+      void flushImpressions();
+    },
+    [flushImpressions]
+  );
+
+
+  /**
    * Called by the IntersectionObserver when a root card becomes genuinely
    * viewed. Every call is a real view and is forwarded to the batch — the
    * observer itself decides what "genuinely viewed" means (below), so this
    * function only has to forward and schedule a flush.
    */
   const trackImpression = useCallback((postId: string) => {
-    if (!myIdRef.current) return;
+    /* No session gate any more. A signed-out reader is a real reader and the
+       route records them against the guest ledger; requiring a session here is
+       what made every public/share-link view invisible. The author check below
+       is the only exclusion that survives — and the server enforces it again. */
     pendingImpressions.current.push(postId);
 
     if (flushTimer.current) clearTimeout(flushTimer.current);
@@ -489,10 +553,17 @@ export default function PublicFeedPage() {
              can never reach 0.5 no matter how much of it you read, and those
              posts were never counted at all. Those are the posts whose
              analytics sat at zero. */
-          const viewportHeight = window.innerHeight || 1;
-          const cardHeight = entry.boundingClientRect.height || 1;
-          const enoughOnScreen =
-            entry.intersectionRect.height >= Math.min(cardHeight, viewportHeight) * 0.5;
+          /* ANY REAL PRESENCE COUNTS — 2026-10-20.
+           *
+           * This asked for half of the smaller of (card, viewport). On a phone
+           * whose first card is a tall quote with photos that is unreachable
+           * without deliberate scrolling, and the reader who opened the feed,
+           * read the top of it and left recorded nothing. "Opening the public
+           * feed counts" is the rule now: the first page is recorded on load
+           * (see `recordOpenedPosts`) and anything that scrolls into view is
+           * recorded here. The ledger deduplicates per reader per post, so the
+           * two paths overlapping costs nothing. */
+          const enoughOnScreen = entry.intersectionRect.height >= 40;
 
           if (entry.isIntersecting && enoughOnScreen && !state.viewed) {
             const postId = node.dataset.postId;
@@ -542,6 +613,9 @@ export default function PublicFeedPage() {
    * friendship. Fails quiet: no states means every button reads "+".
    */
   const refreshFriendStates = useCallback(async (rows: FeedPost[]) => {
+    /* A guest has no friendships to ask about, and `friend_states_for` answers
+       as `anon` — which is a wasted round trip per page on a public feed. */
+    if (!myIdRef.current) return;
     const authors = Array.from(
       new Set(rows.map((row) => row.author_id).filter((id) => id && id !== myIdRef.current))
     );
@@ -559,10 +633,7 @@ export default function PublicFeedPage() {
    *  server's answer locally: pending on success, countdown on 429. */
   const onFriendAction = useCallback(
     async (authorId: string) => {
-      if (!myIdRef.current) {
-        showToast("Sign in to add friends.");
-        return;
-      }
+      if (!requireAccount("add friends")) return;
       const result = await sendFriendRequest(authorId);
       if (result.ok) {
         setFriendStates((current) => ({ ...current, [authorId]: "outgoing" }));
@@ -583,7 +654,7 @@ export default function PublicFeedPage() {
         variant: "error",
       });
     },
-    [showToast]
+    [requireAccount, showToast]
   );
 
   /* The cooldown clock: while a count is live, tick once a second so the
@@ -742,7 +813,11 @@ export default function PublicFeedPage() {
         seedLikes(rows);
         void refreshFriendStates(rows);
         void seedRepostsAndQuotes(rows);
-        if (replace) threadsLoaded.current.clear();
+        if (replace) {
+          threadsLoaded.current.clear();
+          /* "Anytime a user opens the public feeds, it counts." */
+          recordOpenedPosts(rows);
+        }
         return;
       }
 
@@ -767,6 +842,8 @@ export default function PublicFeedPage() {
 
       void refreshFriendStates(rows);
 
+      if (replace) recordOpenedPosts(rows);
+
       const ids = rows.map((row) => row.id);
       const likes = await fetchLikes(ids);
       setLikeRows(likes);
@@ -781,7 +858,7 @@ export default function PublicFeedPage() {
       setLiked(mine);
       void seedRepostsAndQuotes(rows);
     },
-    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes]
+    [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes, recordOpenedPosts]
   );
 
   // Session, profile, first page, notifications, realtime.
@@ -791,11 +868,29 @@ export default function PublicFeedPage() {
 
     async function init() {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { setLoading(false); return; }
 
-      const uid = session.user.id;
+      /* A GUEST READS THE FEED — 2026-10-20.
+       *
+       * This used to be `if (!session) { setLoading(false); return }`: no feed,
+       * no posts, no impressions, and the only way to see a shared link was to
+       * have an account. The public feed is public (its RLS policy says so), and
+       * a link sent to a friend almost never opens on a signed-in browser.
+       *
+       * Everything below that needs an identity is now conditional on `uid`;
+       * what does not (the first page, the spotlight, the tabs, the search) runs
+       * for everyone. Reading is open; writing is still gated, and the gate is
+       * the prompt rather than a blank screen. */
+      const uid = session?.user?.id ?? "";
+      if (!uid) {
+        if (cancelled) return;
+        setAuthResolved(true);
+        setReady(true);
+        return;
+      }
+
       myIdRef.current = uid;
       setMyId(uid);
+      setAuthResolved(true);
 
       const { data: profile } = await supabase
         .from("profiles")
@@ -1681,8 +1776,9 @@ export default function PublicFeedPage() {
   useEffect(() => { sendReplyRef.current = sendReply; }, [sendReply]);
 
   const requestSend = useCallback((postId: string) => {
+    if (!requireAccount("reply")) return;
     void sendReplyRef.current(postId);
-  }, []);
+  }, [requireAccount]);
 
   const toggleReplyIdentity = useCallback((postId: string) => {
     setReplyAnonymousMap((current) => ({ ...current, [postId]: !(current[postId] ?? true) }));
@@ -1736,7 +1832,7 @@ export default function PublicFeedPage() {
 
   const toggleLike = useCallback(
     async (postId: string) => {
-      if (!myId) return;
+      if (!requireAccount("like this")) return;
 
       const wasLiked = Boolean(likedRef.current[postId]);
       likedRef.current = { ...likedRef.current, [postId]: !wasLiked };
@@ -1772,12 +1868,13 @@ export default function PublicFeedPage() {
         );
       }
     },
-    [myId, showToast]
+    [myId, requireAccount, showToast]
   );
 
   const toggleReplyBox = useCallback((postId: string) => {
+    if (!requireAccount("reply")) return;
     setReplyOpen((map) => ({ ...map, [postId]: !map[postId] }));
-  }, []);
+  }, [requireAccount]);
 
   const setReplyText = useCallback((postId: string, value: string) => {
     setReplyTextMap((map) => ({ ...map, [postId]: value }));
@@ -1814,6 +1911,7 @@ export default function PublicFeedPage() {
    */
   const vote = useCallback(
     async (postId: string, optionIndex: number) => {
+      if (!requireAccount("vote in this poll")) return;
       if (pollPendingRef.current[postId]) return;
 
       pollPendingRef.current = { ...pollPendingRef.current, [postId]: true };
@@ -1832,7 +1930,7 @@ export default function PublicFeedPage() {
       pollPendingRef.current = { ...pollPendingRef.current, [postId]: false };
       setPollPending(pollPendingRef.current);
     },
-    [showToast]
+    [requireAccount, showToast]
   );
 
   /**
@@ -2040,28 +2138,31 @@ export default function PublicFeedPage() {
    * values and then bumping is the whole protocol.
    */
   const answerDailyQuestion = useCallback(() => {
+    if (!requireAccount("answer today's question")) return;
     setPrefillBody(`${dailyQuestion}\n\n`);
     setPrefillTopic("question");
     setPrefillPoll(false);
     setPrefillNonce((nonce) => nonce + 1);
     setComposerOpen(true);
-  }, [dailyQuestion]);
+  }, [dailyQuestion, requireAccount]);
 
   const focusComposer = useCallback(() => {
+    if (!requireAccount("post")) return;
     setPrefillBody("");
     setPrefillTopic(null);
     setPrefillPoll(false);
     setPrefillNonce((nonce) => nonce + 1);
     setComposerOpen(true);
-  }, []);
+  }, [requireAccount]);
 
   const startPoll = useCallback(() => {
+    if (!requireAccount("start a poll")) return;
     setPrefillBody("");
     setPrefillTopic(null);
     setPrefillPoll(true);
     setPrefillNonce((nonce) => nonce + 1);
     setComposerOpen(true);
-  }, []);
+  }, [requireAccount]);
 
   /* ---------------------------------------------------------------------
      Sheets
@@ -2129,6 +2230,7 @@ export default function PublicFeedPage() {
    */
   const toggleSavePost = useCallback(
     async (post: FeedPost) => {
+      if (!requireAccount("save this")) return;
       const id = post.id;
       const wasSaved = savedIds.has(id);
 
@@ -2175,7 +2277,7 @@ export default function PublicFeedPage() {
         showToast("Couldn't save that. Try again.");
       }
     },
-    [savedIds, showToast]
+    [requireAccount, savedIds, showToast]
   );
 
   /**
@@ -2190,7 +2292,7 @@ export default function PublicFeedPage() {
    */
   const toggleRepost = useCallback(
     async (postId: string) => {
-      if (!myId) return;
+      if (!requireAccount("repost this")) return;
       const wasReposted = Boolean(repostedRef.current[postId]);
 
       repostedRef.current = { ...repostedRef.current, [postId]: !wasReposted };
@@ -2224,7 +2326,7 @@ export default function PublicFeedPage() {
         repostsInFlight.current.delete(postId);
       }
     },
-    [myId, showToast]
+    [myId, requireAccount, showToast]
   );
 
   const openRepost = useCallback((post: FeedPost) => setRepostTarget(post), []);
@@ -2376,6 +2478,8 @@ export default function PublicFeedPage() {
       <div className="feed-chrome">
         <FeedTopBar
           authorId={myId}
+          guest={isGuest}
+          onGuestCta={() => setGateAction("join the conversation")}
           onOpenDrawer={() => setDrawerOpen(true)}
           onOpenSearch={() => {
             /* Closing clears the term for the same reason the topic filter does —
@@ -2413,9 +2517,22 @@ export default function PublicFeedPage() {
           )}
         </AnimatePresence>
 
+        {/* A guest is told once, calmly, what needs an account — so the prompt on
+            the first like is a reminder rather than a surprise. It scrolls away
+            with the column instead of taking a permanent row of the chrome. */}
+        {isGuest && (
+          <div className="feed-guest-strip">
+            <span>
+              You&apos;re reading as a guest. <strong>Sign up</strong> to like, reply or post.
+            </span>
+            <button type="button" onClick={() => setGateAction("join the conversation")}>
+              Sign up
+            </button>
+          </div>
+        )}
+
         {/* No panel around this. The timeline is one column of hairline-separated
-            rows running edge to edge — a post inside its own rounded rectangle,
-            inside another rounded rectangle, on a gradient, is three frames around
+            rows running edge to edge — a post inside its own rounded rectangle, inside another rounded rectangle, on a gradient, is three frames around
             one paragraph, and it is what made the page read as boxes rather than
             as a feed. */}
         <section
@@ -2475,6 +2592,7 @@ export default function PublicFeedPage() {
         </section>
       </div>
 
+      {!isGuest && (
       <FeedDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -2491,6 +2609,7 @@ export default function PublicFeedPage() {
         reducedMotion={reducedMotion}
         isCreator={isCreator === true}
       />
+      )}
 
       <FeedComposerSheet
         open={composerOpen}
@@ -2594,6 +2713,15 @@ export default function PublicFeedPage() {
         submitting={reporting}
         onClose={() => setReportTarget(null)}
         onSubmit={(post, reason, details) => void submitReport(post, reason, details)}
+      />
+
+      {/* The line between reading and writing. A guest can open a shared link and
+          read it exactly as a member does; the first attempt to like, reply,
+          repost, vote, save or post lands here instead of failing silently. */}
+      <SignUpGate
+        open={Boolean(gateAction)}
+        action={gateAction}
+        onClose={() => setGateAction(null)}
       />
 
       {/* Rendered unconditionally: the viewer owns its own `AnimatePresence` and

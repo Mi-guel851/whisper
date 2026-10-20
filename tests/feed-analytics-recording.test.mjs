@@ -65,10 +65,16 @@ assert.ok(feedApi.includes('"record_public_feed_impressions"'), "web records thr
 assert.ok(feedApi.includes("post_ids: postIds"), "web sends the batch as post_ids");
 assert.match(webFeed, /if \(failed\.length\) pendingImpressions\.current\.push\(\.\.\.failed\)/);
 
-/* Web "viewed" means half of the smaller of card and viewport, not half the
-   card — otherwise a tall post is never counted. */
+/* Web "viewed" no longer means half of anything — 2026-10-20.
+ *
+ * Half of the smaller of (card, viewport) is a scroll-depth metric wearing the
+ * word "view": a reader who opened the feed and read the top of a tall post
+ * without scrolling recorded nothing. Opening the feed now counts the page it
+ * was given (`recordOpenedPosts`), and scrolling counts anything that lands on
+ * screen at all. */
 assert.match(webFeed, /const enoughOnScreen =/);
-assert.match(webFeed, /entry\.intersectionRect\.height >= Math\.min\(cardHeight, viewportHeight\) \* 0\.5/);
+assert.match(webFeed, /entry\.intersectionRect\.height >= 40/);
+assert.match(webFeed, /const recordOpenedPosts = useCallback/);
 assert.match(webFeed, /if \(entry\.isIntersecting && enoughOnScreen && !state\.viewed\)/);
 assert.doesNotMatch(webFeed, /entry\.intersectionRatio >= 0\.5 && !state\.viewed/);
 

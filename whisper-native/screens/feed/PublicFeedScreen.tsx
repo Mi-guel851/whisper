@@ -503,6 +503,50 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     };
   }, [userId]);
 
+  /**
+   * Records one batch of ids and folds the authoritative counts back in.
+   *
+   * Shared by the on-open pass and the viewability callback so the two cannot
+   * disagree about what a recorded impression does to the number on screen.
+   */
+  const recordImpressionsNow = useCallback((rows: FeedPost[]) => {
+    const ids = [...new Set(
+      rows
+        .filter((row) => !row.parent_post_id)
+        .filter((row) => !userId || row.author_id !== userId)
+        .map((row) => row.id)
+    )].filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
+    if (!ids.length) return;
+
+    ids.forEach((id) => impressionsInFlight.current.add(id));
+    void (async () => {
+      try {
+        const { failed, counts: recorded } = await recordFeedImpressions(ids);
+        ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
+        const counts = new Map<string, number>();
+        for (const row of recorded) {
+          if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
+        }
+        if (!counts.size) return;
+        let changed = false;
+        const next = postsRef.current.map((post) => {
+          const count = counts.get(post.id);
+          if (count === undefined || count === post.view_count) return post;
+          changed = true;
+          return { ...post, view_count: count };
+        });
+        if (changed) {
+          postsRef.current = next;
+          setPosts(next);
+        }
+      } catch (error) {
+        console.warn("[feed] open-impression batch failed:", error);
+      } finally {
+        ids.forEach((id) => impressionsInFlight.current.delete(id));
+      }
+    })();
+  }, [userId]);
+
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;
     const seen = new Set(base.map((post) => post.id));
@@ -525,6 +569,20 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         .slice(0, 12);
       if (warm.length) void ExpoImage.prefetch(warm).catch(() => {});
     }
+    /* RECORD THE FEED THE READER WAS GIVEN — 2026-10-20.
+     *
+     * "Anytime a user opens the public feeds, it counts." Until now a view was
+     * only recorded once 35% of a card had been on screen for 450ms, so opening
+     * the feed and reading the top of it without scrolling counted for nothing —
+     * and the analytics number the author sees stayed at zero.
+     *
+     * Every root post in a fresh first page is recorded here, once per load. The
+     * server drops the viewer's own posts and the ledger's primary key makes a
+     * repeat open a no-op, so this can never inflate a count. Scroll-depth
+     * tracking below still covers posts that arrive later.
+     */
+    if (reset) recordImpressionsNow(fresh);
+
     void markReposts(fresh);
     void (async () => {
       const refs = await fetchQuoteRefs(fresh.map((p) => p.id));
