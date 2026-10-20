@@ -103,7 +103,26 @@ test("the drawer navigates into the existing tab group instead of pushing a seco
   assert.match(drawer, /const tabDestination = typeof route === "string" && route\.startsWith\("\/\(tabs\)\/"\);/);
   assert.match(drawer, /if \(tabDestination\) router\.navigate\(route\);/);
   const settings = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
-  assert.match(settings, /router\.dismissTo\("\/\(tabs\)\/feed"\)/);
+  /* Settings returns to the dock through the shared helper now — the same
+     POP_TO the literal call performed, in one place instead of nine. */
+  assert.match(settings, /returnToTab\("feed"\)/);
+  /* And nothing in the app pushes a tab destination any more. */
+  for (const file of [
+    "../app/analytics.tsx",
+    "../app/feed-search.tsx",
+    "../app/topic/[topic].tsx",
+    "../app/(tabs)/notifications.tsx",
+    "../app/_layout.tsx",
+    "../components/feed/WhoToFollowModule.tsx",
+    "../screens/profile/ProfileScreen.tsx",
+  ]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(
+      source,
+      /router\.push\(\s*[\{\s]*[^)]*"\)?\/\(tabs\)/,
+      `${file} must not push the tab group`
+    );
+  }
 });
 
 test("focus does not reset a screen's data on every return", () => {

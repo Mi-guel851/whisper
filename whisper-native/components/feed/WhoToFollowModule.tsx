@@ -1,6 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -12,6 +12,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
 import { useSession } from "@/lib/session";
+import { openTab } from "@/lib/navigationActions";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, RADIUS } from "@/lib/theme";
@@ -52,6 +53,7 @@ import {
 type Person = SuggestionCandidate & { rank: number };
 
 export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
+  const pathname = usePathname();
   const { userId } = useSession();
   const { showToast } = useToast();
 
@@ -284,7 +286,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
         onPress={() => {
           vibrate("tap");
           if (onShowMore) onShowMore();
-          else router.push("/(tabs)/discover");
+          else openTab("discover", { pathname });
         }}
         accessibilityRole="link"
         accessibilityLabel="See more people to follow"

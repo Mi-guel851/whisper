@@ -93,6 +93,23 @@ export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
 }
 
 /**
+ * The in-process value for a key, right now.
+ *
+ * `readCache` is async even when its answer is already in memory, which means a
+ * component cannot use it to paint its FIRST frame — the value arrives one
+ * microtask later, and that is exactly the frame a cached name, badge or
+ * balance used to be missing from. This is the synchronous half: `null` when
+ * the key has not been read or written in this process yet, in which case the
+ * caller shows nothing rather than inventing a value.
+ *
+ * It is deliberately not a substitute for `readCache`: nothing here touches
+ * disk, so a cold start still returns `null` until the first read resolves.
+ */
+export function peekCache<T>(key: string): CacheEntry<T> | null {
+  return (memory.get(key) as CacheEntry<T> | undefined) ?? null;
+}
+
+/**
  * Writes one entry. Fire-and-forget from the caller's point of view.
  *
  * The replacer is load-bearing, not decoration: `JSON.stringify` writes `{}`

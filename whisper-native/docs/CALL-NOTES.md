@@ -68,6 +68,19 @@ Now they are siblings:
 * the `Modal` is mounted only when the sheet is expanded (`showSheet`), and is
   unmounted — not merely hidden — when collapsed.
 
+### 3a. Navigating away shrinks the call, automatically
+
+The sheet is still a full-screen window while a live call is up, so reaching the
+dock from it meant finding the minimize control first. A route change that
+arrives from anywhere else — a notification tap, a deep link, a call-log row —
+could not move at all.
+
+`lib/calls/callSurfacePolicy.ts` now states the rule and the provider obeys it:
+the first route change after a live call is expanded minimizes the call to the
+pill. The call is untouched — same session, same mute, same timer, same
+foreground service — only its surface changes. A **ringing** call is exempt: an
+incoming call must stay answerable without hunting for it.
+
 ## 4. Native contract
 
 Channel: `whisper_active_call` (`IMPORTANCE_LOW`, no sound, no badge,

@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { tabTransitionFor } from "../lib/navigation.ts";
+
+/**
+ * MOVING BETWEEN TABS WITHOUT STACKING THE DOCK.
+ *
+ * The reported symptoms — two dock items highlighted, a screen that goes blank
+ * after coming back, navigation that responds oddly after a few taps — share one
+ * cause: the app reached a tab destination more than one way. `router.push`
+ * from a pushed screen (Analytics, a topic, feed search) puts a SECOND tab
+ * navigator on the stack; the old one is still mounted underneath with its own
+ * remembered index, so the highlight and the visible screen can disagree, and
+ * Back lands on a scene nobody expects.
+ *
+ * `tabTransitionFor` is the decision — noop / switch / return — and this suite
+ * pins it, plus the fact that no call site pushes the group any more.
+ */
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("pressing the tab you are already on does nothing", () => {
+  assert.deepEqual(tabTransitionFor({ pathname: "/feed", tab: "feed" }), { kind: "noop" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/dms", tab: "dms" }), { kind: "noop" });
+  /* A legacy alias resolves to its tab and redirects there on mount. */
+  assert.deepEqual(tabTransitionFor({ pathname: "/inbox", tab: "dms" }), { kind: "noop" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/app", tab: "feed" }), { kind: "noop" });
+});
+
+test("from one tab to another is a switch inside the group", () => {
+  assert.deepEqual(tabTransitionFor({ pathname: "/feed", tab: "dms" }), { kind: "switch" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/dms", tab: "profile" }), { kind: "switch" });
+});
+
+test("from a pushed screen it is a return, never a push", () => {
+  for (const pathname of ["/settings", "/analytics", "/friends", "/conversation", "/whisper-detail", "/u"]) {
+    assert.deepEqual(
+      tabTransitionFor({ pathname, tab: "feed" }),
+      { kind: "return" },
+      `${pathname} must return to the dock`
+    );
+  }
+  /* Before the first URL is reported there is nothing to return to, but the
+     honest answer is still "return": the dock is wherever it is. */
+  assert.deepEqual(tabTransitionFor({ pathname: null, tab: "feed" }), { kind: "return" });
+});
+
+test("the switch is performed as navigate, the return as dismissTo", () => {
+  const actions = read("../lib/navigationActions.ts");
+  assert.match(actions, /if \(transition\.kind === "switch"\) router\.navigate\(href as never\);/);
+  assert.match(actions, /else router\.dismissTo\(href as never\);/);
+  assert.match(actions, /export function returnToTab\(/);
+  /* An empty params object must not be sent: it would clear a tab's own params. */
+  assert.match(actions, /params && Object\.keys\(params\)\.length > 0/);
+});
+
+test("no screen pushes a tab destination any more", () => {
+  const sites = [
+    "../app/analytics.tsx",
+    "../app/feed-search.tsx",
+    "../app/topic/[topic].tsx",
+    "../app/(tabs)/notifications.tsx",
+    "../app/_layout.tsx",
+    "../app/settings.tsx",
+    "../components/feed/WhoToFollowModule.tsx",
+    "../screens/profile/ProfileScreen.tsx",
+  ];
+  for (const path of sites) {
+    const source = read(path);
+    assert.doesNotMatch(source, /router\.push\(\s*"\/\(tabs\)\//, `${path} pushes the tab group`);
+    assert.doesNotMatch(
+      source,
+      /router\.push\(\{\s*pathname: "\/\(tabs\)\//,
+      `${path} pushes the tab group with params`
+    );
+  }
+});
+
+test("the dock itself is unchanged, and still derives its highlight from the route", () => {
+  const layout = read("../app/(tabs)/_layout.tsx");
+  assert.match(layout, /const activeTab: TabName \| null = activeTabFor\(/);
+  assert.match(layout, /const focused = activeTab === item\.name;/);
+  assert.match(layout, /navigation\.navigate\(route\.name\)/);
+  /* The dock still refuses a second press on the destination already showing. */
+  assert.match(layout, /if \(!route \|\| focused\) return;/);
+});

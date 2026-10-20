@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { returnToTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
 
 type Stats = {
@@ -343,7 +344,6 @@ export default function AnalyticsScreen() {
         <BackButton onPress={() => router.back()} />
         <View style={styles.headerCopy}>
           <Text style={styles.title}>Analytics</Text>
-          <Text style={styles.subtitle}>Your activity and engagement overview</Text>
         </View>
         <Pressable onPress={() => void load()} hitSlop={10} accessibilityLabel="Refresh analytics">
           <Ionicons name="refresh-outline" size={20} color={COLORS.cyan} />
@@ -393,7 +393,7 @@ export default function AnalyticsScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="View all whispers"
-                  onPress={() => router.push("/(tabs)/notifications")}
+                  onPress={() => returnToTab("notifications")}
                   style={styles.linkButton}
                 >
                   <Text style={styles.link}>View all</Text>
@@ -401,7 +401,7 @@ export default function AnalyticsScreen() {
                 </Pressable>
               </View>
               {recent.length === 0 ? <EmptyState icon="mail-open-outline" title="No whispers yet" body="Your latest anonymous messages will appear here." /> : recent.map((message) => (
-                <Pressable key={message.id} style={styles.messageRow} onPress={() => router.push({ pathname: "/(tabs)/notifications", params: { messageId: message.id } })}>
+                <Pressable key={message.id} style={styles.messageRow} onPress={() => returnToTab("notifications", { messageId: message.id })}>
                   <View style={styles.messageCopy}><Text style={styles.messageText} numberOfLines={2}>{message.message ? `“${message.message}”` : "Photo whisper"}</Text><Text style={styles.messageMeta}><Ionicons name="chatbox-ellipses-outline" size={12} color={COLORS.muted} />  Anonymous</Text></View><Text style={styles.messageTime}>{relativeTime(message.created_at)}</Text>
                 </Pressable>
               ))}

@@ -133,8 +133,7 @@ export default function Blocklist() {
       <View style={styles.introText}>
         <Text style={styles.title}>Blocked accounts</Text>
         <Text style={styles.subtitle}>
-          You control who can reach you. A block pauses messages and calls — it doesn&apos;t erase
-          the friendship. Unblock whenever you&apos;re ready and it picks up where it left off.
+          A block pauses messages and calls. Unblocking picks up where it left off.
         </Text>
       </View>
     </View>

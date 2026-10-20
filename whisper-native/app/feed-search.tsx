@@ -45,6 +45,7 @@ import {
   type SearchTabKey,
 } from "@/lib/searchCore";
 import { filterFollowSuggestions } from "@/lib/whoToFollowCore";
+import { returnToTab } from "@/lib/navigationActions";
 import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
@@ -557,7 +558,7 @@ export default function FeedSearchScreen() {
                     ? "The people list could not be loaded. Check your connection and try again."
                     : `No account in the recent people list is called “${query}”. Try the name as it appears on their posts, or find them in Discover.`}
                 </Text>
-                <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/discover")} style={styles.retry}>
+                <Pressable accessibilityRole="button" onPress={() => returnToTab("discover")} style={styles.retry}>
                   <Text style={styles.retryText}>Open Discover</Text>
                 </Pressable>
               </View>

@@ -1,6 +1,7 @@
 import "@/lib/textDefaults";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { StatusBar } from "expo-status-bar";
+import { openTab } from "@/lib/navigationActions";
 import { ThemeProvider, useTheme } from "@/lib/ThemeProvider";
 import { Stack, router, useSegments } from "expo-router";
 import { PaystackProvider } from "react-native-paystack-webview";
@@ -769,11 +770,11 @@ function RootShell() {
           return;
         }
         if (route === "/profile" || route.startsWith("/profile?")) {
-          router.push("/(tabs)/profile");
+          openTab("profile");
           return;
         }
         if (route === "/notifications" || route.startsWith("/notifications?")) {
-          router.push("/(tabs)/notifications");
+          openTab("notifications");
         }
       };
       setTimeout(navigate, 260);

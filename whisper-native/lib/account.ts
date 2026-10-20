@@ -31,7 +31,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { shouldRevalidate } from "./freshness";
-import { readCache, writeCache } from "./offlineCache";
+import { peekCache, readCache, writeCache } from "./offlineCache";
 import { fetchProfile } from "./profile";
 import { supabase } from "./supabase";
 import { fetchWallet } from "./coins";
@@ -81,6 +81,7 @@ function update(next: Partial<AccountSnapshot>, userId: string) {
     return;
   }
   current = merged;
+  persistAccount(userId);
   notify();
 }
 
@@ -100,6 +101,32 @@ export function accountSnapshot(): AccountSnapshot {
 
 function verifiedCacheKey(userId: string) {
   return `account-verified:${userId}`;
+}
+
+/**
+ * The whole snapshot, in one entry.
+ *
+ * The three separate keys below are what earlier builds wrote and are still
+ * read (a device upgrading in place keeps its handle and badge on the first
+ * launch after the update). This key is what new builds write, because the
+ * drawer, the hero and the profile header all want the same three values and
+ * three reads gave them three independent chances to arrive a frame apart.
+ */
+function accountCacheKey(userId: string) {
+  return `account:${userId}`;
+}
+
+type CachedAccount = Pick<AccountSnapshot, "profile" | "verified" | "balance">;
+
+/** What may be written to disk: identity and balance, never a derived flag. */
+function persistAccount(userId: string): void {
+  if (current.userId !== userId) return;
+  const snapshot: CachedAccount = {
+    profile: current.profile,
+    verified: current.verified,
+    balance: current.balance,
+  };
+  void writeCache(accountCacheKey(userId), snapshot);
 }
 
 /**
@@ -147,6 +174,17 @@ export function setAccountBalance(userId: string, balance: number): void {
 }
 
 function hydrateFromCache(userId: string): void {
+  /* THE SNAPSHOT FIRST — synchronously, when this process has already seen it.
+     That is the remount case (leave the feed, open it again) and the case where
+     the session provider has already warmed the store: the first paint has the
+     real handle, badge and balance instead of empty values. */
+  const cached = peekCache<CachedAccount>(accountCacheKey(userId));
+  if (cached?.data) seedFromCached(userId, cached.data);
+
+  void readCache<CachedAccount>(accountCacheKey(userId)).then((entry) => {
+    if (entry?.data) seedFromCached(userId, entry.data);
+  });
+  /* The pre-snapshot keys, so an upgrading device does not lose what it knew. */
   void readCache<Profile>(`profile:${userId}`).then((entry) => {
     if (entry?.data && current.userId === userId && !current.profile) {
       update({ profile: entry.data }, userId);
@@ -164,6 +202,17 @@ function hydrateFromCache(userId: string): void {
   });
 }
 
+/** Fills only the values the store does not already know. A fresher server
+ *  answer is never overwritten by a cache entry that resolved after it. */
+function seedFromCached(userId: string, cached: CachedAccount): void {
+  if (current.userId !== userId) return;
+  const next: Partial<AccountSnapshot> = {};
+  if (!current.profile && cached.profile) next.profile = cached.profile;
+  if (current.verified === null && typeof cached.verified === "boolean") next.verified = cached.verified;
+  if (current.balance === null && typeof cached.balance === "number") next.balance = cached.balance;
+  if (Object.keys(next).length > 0) update(next, userId);
+}
+
 async function reconcile(userId: string): Promise<void> {
   const [profile, wallet] = await Promise.all([
     fetchProfile(userId).catch(() => null),
@@ -171,11 +220,18 @@ async function reconcile(userId: string): Promise<void> {
     refreshAccountVerification(userId),
   ]);
   if (current.userId !== userId) return;
+  /* A FAILED READ IS NOT A FRESH ONE. `syncedAt` used to advance even when both
+     queries rejected, which told the next focus (and the app-resume path) that
+     this account had been reconciled seconds ago — so an offline launch kept
+     the empty values for a full minute after the network came back. Only a real
+     answer moves the clock; a failure leaves the cached snapshot in place and
+     eligible for the next attempt. */
+  const answered = profile !== null || wallet !== null;
   update(
     {
       profile: profile ?? current.profile,
       balance: wallet?.balance ?? current.balance,
-      syncedAt: Date.now(),
+      ...(answered ? { syncedAt: Date.now() } : {}),
     },
     userId
   );

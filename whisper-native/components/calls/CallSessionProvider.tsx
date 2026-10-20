@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler, Modal, Platform, StyleSheet, View } from "react-native";
 
@@ -19,6 +19,7 @@ import {
   syncCallForeground,
 } from "@/lib/calls/callForeground";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
+import { callSurfaceFor, shouldMinimizeOnRouteChange } from "@/lib/calls/callSurfacePolicy";
 import { ensureIncomingCallChannel } from "@/lib/calls/incomingCallChannel";
 
 import InCallSheet from "./InCallSheet";
@@ -459,19 +460,45 @@ export default function CallSessionProvider() {
     };
   }, []);
 
-  const sheetStatus = call.status === "idle" ? null : call.status;
-  const pillStatus =
-    call.status === "outgoing" ||
-    call.status === "connecting" ||
-    call.status === "reconnecting" ||
-    call.status === "in_call"
-      ? call.status
-      : null;
+  /* THE CALL FOLLOWS THE USER, NOT THE SCREEN.
+   *
+   * The sheet is a full-screen Modal while a live call is up, so the only way
+   * out of it used to be the minimize control. A route change that arrives from
+   * anywhere else — a notification tap, a deep link, a call log row, the pill's
+   * own "message" button — either could not happen at all or left the call
+   * covering the screen it just moved to.
+   *
+   * Now the first route change after a live call is expanded shrinks it to the
+   * pill: still connected, still muted/unmuted, still hang-uppable, and no
+   * longer between the user and the app. A RING is exempt — an incoming call
+   * must stay answerable — and so is an already-minimized call.
+   * See lib/calls/callSurfacePolicy.ts for the rule itself. */
+  const pathname = usePathname();
+  const lastPathnameRef = useRef<string | null>(pathname);
+  useEffect(() => {
+    const previous = lastPathnameRef.current;
+    lastPathnameRef.current = pathname;
+    if (
+      shouldMinimizeOnRouteChange({
+        status: call.status,
+        minimized: call.minimized,
+        previousPathname: previous,
+        pathname,
+      })
+    ) {
+      callSession.setMinimized(true);
+    }
+  }, [call.minimized, call.status, pathname]);
 
-  if (!sheetStatus) return null;
+  const surface = callSurfaceFor({ status: call.status, minimized: call.minimized });
+  const pillStatus = surface.kind === "pill" ? call.status : null;
 
-  const showPill = Boolean(pillStatus && call.minimized);
-  const showSheet = call.status === "incoming" || !call.minimized;
+  if (surface.kind === "none") return null;
+
+  /* One derivation, above, decides both surfaces; these are its consequences so
+     the pill and the sheet can never be on screen at the same time. */
+  const showPill = surface.kind === "pill";
+  const showSheet = surface.kind === "ring" || surface.kind === "sheet";
 
   return (
     <>
@@ -499,7 +526,7 @@ export default function CallSessionProvider() {
           <InCallPill
             name={name}
             avatarUrl={avatarUrl}
-            status={pillStatus!}
+            status={pillStatus as "outgoing" | "connecting" | "reconnecting" | "in_call"}
             startedAt={call.startedAt}
             muted={call.muted}
             onExpand={expand}
@@ -543,7 +570,7 @@ export default function CallSessionProvider() {
             <InCallSheet
               name={name}
               avatarUrl={avatarUrl}
-              status={sheetStatus!}
+              status={call.status as "incoming" | "outgoing" | "connecting" | "reconnecting" | "in_call"}
               startedAt={call.startedAt}
               muted={call.muted}
               speakerSupported={call.speakerSupported}

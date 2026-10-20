@@ -22,6 +22,7 @@ import { Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
 import { maskAddress, fetchWallet } from "@/lib/coins";
+import { patchAccountProfile, useAccount } from "@/lib/account";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
@@ -42,16 +43,15 @@ import {
 import {
   DEFAULT_PREFS,
   fetchNotificationPrefs,
-  fetchProfile,
   primeProfileCache,
   saveNotificationPref,
   whisperLink,
   type NotificationPrefs,
 } from "@/lib/profile";
 import { useSession } from "@/lib/session";
+import { returnToTab } from "@/lib/navigationActions";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
-import type { Profile } from "@/lib/types";
 
 /**
  * Settings — Appearance removed (now only in AccountOptionsSheet).
@@ -69,8 +69,17 @@ export default function Settings() {
   const { showToast } = useToast();
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [balance, setBalance] = useState<number | null>(null);
+  /* IDENTITY AND BALANCE COME FROM THE SHARED STORE, NOT A PRIVATE QUERY.
+   *
+   * This screen used to run its own `fetchProfile` + `fetchWallet` on every
+   * mount and start from `balance = null`; worse, a failed wallet read was
+   * written as `0`, so an offline user was shown an empty wallet they did not
+   * have. Both values already live in `lib/account`, hydrated with the session
+   * and reconciled in the background — reading them here paints instantly and
+   * removes two redundant requests per settings open. */
+  const account = useAccount(userId);
+  const profile = account.profile;
+  const balance = account.balance;
   const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
   const [previewMode, setPreviewMode] = useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
@@ -90,19 +99,19 @@ export default function Settings() {
   }, []);
   const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(null);
 
+  /* Only the settings-specific values are read here: the notification switches
+     and the wallet address (the store carries the balance, not the address).
+     Both are cheap and neither can blank identity. */
   const load = useCallback(async () => {
     if (!userId) return;
 
-    const [loadedPrefs, row, wallet] = await Promise.all([
+    const [loadedPrefs, wallet] = await Promise.all([
       fetchNotificationPrefs(userId),
-      fetchProfile(userId),
-      fetchWallet(userId),
+      fetchWallet(userId).catch(() => null),
     ]);
 
     setPrefs(loadedPrefs);
-    setProfile(row);
-    setBalance(wallet?.balance ?? 0);
-    setAddress(wallet?.wallet_address ?? null);
+    if (wallet?.wallet_address !== undefined) setAddress(wallet.wallet_address);
   }, [userId]);
 
   useEffect(() => {
@@ -184,7 +193,9 @@ export default function Settings() {
       return;
     }
 
-    setProfile((current) => (current ? { ...current, username: clean } : current));
+    /* One writer for identity: the shared store, which also persists it, so
+       the feed hero and the drawer show the new handle without a refetch. */
+    if (userId) patchAccountProfile(userId, { username: clean });
     /* The profile row is cached app-wide (`fetchProfile`), and the share card
        resolves this account's whisper link through that cache — without this
        prime, a card shared right after the edit would still carry the old
@@ -203,7 +214,7 @@ export default function Settings() {
     {
       key: "push_notifications",
       label: "Push notifications",
-      detail: "Turns off every alert below",
+      detail: "Turns off all alerts below",
       icon: "notifications-outline",
     },
     { key: "notify_feed_posts", label: "New feed posts", icon: "sparkles-outline" },
@@ -294,7 +305,7 @@ export default function Settings() {
             />
           ))}
           <Text style={styles.settingDetail}>
-            Android decides how notifications look and whether they appear on the lock screen. Full preview is the only mode that shows message text there.
+            Android decides how notifications look and whether they appear on the lock screen — only Full preview shows message text there.
           </Text>
           <SheetRow
             icon="musical-notes-outline"
@@ -337,7 +348,6 @@ export default function Settings() {
             <SheetRow
               icon="call-outline"
               label="Review call alert permissions"
-              detail="Notifications and full-screen alerts."
               onPress={() => {
                 void Linking.openSettings().catch(() =>
                   showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
@@ -430,7 +440,7 @@ export default function Settings() {
                second copy of the tab navigator on top of it. Two `(tabs)`
                entries in the stack is one of the ways the app ended up with a
                stale highlight and two mounted screens. */
-            onPress={() => router.dismissTo("/(tabs)/feed")}
+            onPress={() => returnToTab("feed")}
           />
           <SheetRow
             icon="shield-checkmark-outline"
@@ -457,7 +467,6 @@ export default function Settings() {
           <SheetRow
             icon="log-out-outline"
             label="Sign out of this device"
-            detail="Your theme and settings stay on the phone"
             onPress={() => {
               void signOut().then(() => showToast("Signed out", { variant: "subtle" }));
             }}

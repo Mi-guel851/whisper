@@ -99,3 +99,51 @@ export function activeTabFor({
 export function isTabPressNoop(active: TabName | null, target: TabName): boolean {
   return active === target;
 }
+
+/**
+ * HOW A DESTINATION IS REACHED — decided once, from the live route.
+ *
+ * Two different navigations look identical at a call site ("go to the feed")
+ * and are not:
+ *
+ *   - from inside the dock (Discover -> Home), the group is already on screen.
+ *     The move is a switch within it, so the existing navigator's history,
+ *     the mounted scenes and the highlighted tab all stay exactly one.
+ *   - from a pushed screen (Analytics, a topic page, feed search), the group is
+ *     BELOW the current route. Pushing `/(tabs)/feed` there stacks a SECOND
+ *     copy of the tab navigator: two docks, two copies of the screen, two
+ *     routes that both believe they own the highlight, and a Back gesture that
+ *     reveals a stale scene. That is the reported "two items highlighted / a
+ *     blank page after coming back" family.
+ *
+ * This function is the decision; `lib/navigationActions.ts` performs it. It is
+ * pure and total so the choice is testable without a navigator — the same rule
+ * as `activeTabFor` above.
+ */
+export type TabTransition =
+  /** Already on this tab: do nothing at all (no re-key, no focus effect). */
+  | { kind: "noop" }
+  /** The dock is on screen: switch within the group. */
+  | { kind: "switch" }
+  /** The dock is underneath: return to the group instead of stacking it. */
+  | { kind: "return" };
+
+export function tabTransitionFor({
+  pathname,
+  tab,
+}: {
+  pathname?: string | null;
+  tab: TabName;
+}): TabTransition {
+  /* `usePathname()` reports the URL without group segments (`/feed`, not
+     `/(tabs)/feed`), so this compares destinations, not raw strings. A legacy
+     alias (`/app`, `/inbox`) maps to its tab and redirects there on mount, so
+     treating it as "already there" is the correct no-op. */
+  const active = tabFromPathname(pathname);
+  if (active === tab) return { kind: "noop" };
+  /* Still inside the dock (another tab is showing): a switch. */
+  if (active !== null) return { kind: "switch" };
+  /* Somewhere else entirely — a pushed screen, a modal, a chat. The dock is
+     underneath and must be returned to, never stacked. */
+  return { kind: "return" };
+}
