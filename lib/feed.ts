@@ -377,6 +377,104 @@ export function dailyQuestionFor(date: Date = new Date()) {
    ========================================================================= */
 
 /**
+ * A stable roll for one viewer and one post, in [0, 1).
+ *
+ * The feed must not use `Math.random()`: a re-render, a pagination append or a
+ * pull-to-refresh would then deal a new hand and the post under the reader's
+ * thumb would move. This hash gives the same answer every time for the same
+ * pair, which is what lets the mix be both varied and stable.
+ */
+export function explorationRoll(seed: string | undefined, postId: string): number {
+  const input = `${seed || "guest"}:${postId}`;
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 100_000) / 100_000;
+}
+
+/**
+ * Re-order each contiguous band of a page by the seeded roll. Bands stay
+ * contiguous, so the strongest posts remain in the top band and only their
+ * order inside it changes — the timeline stops being a strict ranking without
+ * turning into noise.
+ */
+export function mixWithinBands<T extends { id: string }>(rows: T[], seed: string | undefined, bandSize = 5): T[] {
+  const size = Math.max(2, Math.floor(bandSize) || 5);
+  const out: T[] = [];
+  for (let start = 0; start < rows.length; start += size) {
+    const slice = rows.slice(start, start + size);
+    const band = slice
+      .map((row, index) => ({ row, index, roll: explorationRoll(seed, row.id) }))
+      .sort((a, b) => b.roll - a.roll || a.index - b.index)
+      .map((entry) => entry.row);
+    /* The top-ranked post keeps the top slot: relevance still decides what
+       opens the feed, and the mix starts at the second place. */
+    if (start === 0 && band.length > 1 && band[0].id !== slice[0].id) {
+      const head = band.findIndex((row) => row.id === slice[0].id);
+      if (head > 0) {
+        const [top] = band.splice(head, 1);
+        band.unshift(top);
+      }
+    }
+    out.push(...band);
+  }
+  return out;
+}
+
+/**
+ * Stop one writer stacking up: when an author would appear twice inside `gap`
+ * slots, pull the next different author forward. A page dominated by one
+ * writer is left in order rather than faked into variety.
+ */
+export function spaceAuthors<T extends { author_id: string }>(rows: T[], gap = 2): T[] {
+  if (rows.length < 2) return rows;
+  const out = [...rows];
+  for (let index = 1; index < out.length; index += 1) {
+    let clash = false;
+    for (let back = 1; back <= gap && index - back >= 0; back += 1) {
+      if (out[index - back].author_id === out[index].author_id) {
+        clash = true;
+        break;
+      }
+    }
+    if (!clash) continue;
+    const previous = out[index - 1].author_id;
+    let swapAt = -1;
+    for (let ahead = index + 1; ahead < out.length; ahead += 1) {
+      if (out[ahead].author_id !== out[index].author_id && out[ahead].author_id !== previous) {
+        swapAt = ahead;
+        break;
+      }
+    }
+    if (swapAt === -1) continue;
+    [out[index], out[swapAt]] = [out[swapAt], out[index]];
+  }
+  return out;
+}
+
+/**
+ * The page mix applied on top of relevance order — the part X and Facebook
+ * both do and a scored list does not: interleave near-ranked posts and stop
+ * one author from owning consecutive slots.
+ *
+ * Only For You is mixed. Trending, New and Discussed say what they are, and a
+ * topic or search result stays literal. The mix is a fixed permutation of the
+ * page it is given, so appending page two cannot reorder page one and a
+ * re-render cannot reshuffle what is already on screen.
+ */
+export function diversifyFeedPage<T extends { id: string; author_id: string }>(
+  rows: T[],
+  sort: FeedSort,
+  seed?: string,
+  bandSize = 5
+): T[] {
+  if (sort !== "for_you" || rows.length < 3) return rows;
+  return spaceAuthors(mixWithinBands(rows, seed, bandSize));
+}
+
+/**
  * Sorts posts the way `public_feed_page` would.
  *
  * The server is the fast path and the authority; this exists for the database
@@ -444,13 +542,18 @@ export function rankFeedPosts(
       score = heat * (1 + Math.min(0.8, hits * 0.2));
     }
 
-    return { post, score };
+    /* For You carries a stable exploration multiplier so two posts of similar
+       heat do not always appear in creation order. It is applied to the order
+       key only — `score` stays the engagement number the comments describe. */
+    const mix = sort === "for_you" ? 0.85 + 0.3 * explorationRoll(context.myId, post.id) : 1;
+
+    return { post, score, mix };
   });
 
   return scored
     .sort(
       (a, b) =>
-        b.score - a.score ||
+        b.score * b.mix - a.score * a.mix ||
         new Date(b.post.created_at).getTime() - new Date(a.post.created_at).getTime()
     )
     .map((entry) => entry.post);

@@ -576,6 +576,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 90,
-    elevation: 90,
+    /* z-order only — the layer paints no shadow */
+    elevation: 90, // mirrors zIndex
   },
 });

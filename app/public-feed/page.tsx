@@ -36,6 +36,7 @@ import {
 import {
   buildPostTree,
   dailyQuestionFor,
+  diversifyFeedPage,
   FEED_SORTS,
   FEED_TOPICS,
   rankFeedPosts,
@@ -803,8 +804,18 @@ export default function PublicFeedPage() {
         const rows = response.rows.map(sanitize);
         setMode("rpc");
         setPosts((current) => (replace ? rows : mergeRows(current, rows)));
+        /* For You is mixed after the server has ranked it: the strongest posts
+           stay near the top, but a band of five is re-rolled for this reader
+           and one author cannot take consecutive slots. A topic or search
+           result is a literal answer, so it keeps the server's order. The mix
+           is a fixed permutation of the page, so a later page cannot reorder
+           what is already read. */
+        const mixed =
+          !query.topic && !query.search.trim()
+            ? diversifyFeedPage(rows, query.sort, myIdRef.current || "guest")
+            : rows;
         setRootOrder((current) => {
-          const ids = rows.map((row) => row.id);
+          const ids = mixed.map((row) => row.id);
           if (replace) return ids;
           const seen = new Set(current);
           return [...current, ...ids.filter((id) => !seen.has(id))];
@@ -1208,7 +1219,10 @@ export default function PublicFeedPage() {
     if (topic) list = list.filter((node) => node.topic === topic);
     if (term) list = list.filter((node) => node.body.toLowerCase().includes(term));
 
-    const ranked = rankFeedPosts(list, sort, { likesByPost, myId });
+    /* The fallback ranks the window itself; the mix runs over that whole
+       ranked window before it is sliced, so growing `visibleCount` reveals
+       more of the same order instead of reshuffling the top. */
+    const ranked = diversifyFeedPage(rankFeedPosts(list, sort, { likesByPost, myId }), sort, myId || "guest");
     return {
       roots: ranked.slice(0, visibleCount),
       moreAvailable: ranked.length > visibleCount,
@@ -2655,7 +2669,8 @@ export default function PublicFeedPage() {
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            /* A tween with no overshoot: the pill slides in and stops. */
+            transition={reducedMotion ? { duration: 0 } : tween.fast}
             className="feed-new-pill"
           >
             <ArrowUp size={14} aria-hidden />

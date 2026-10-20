@@ -3,8 +3,10 @@ import { router } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, Text as RNText, View, type TextProps } from "react-native";
 import Animated, {
+  Easing,
   FadeInDown,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
@@ -128,6 +130,7 @@ export function FeedCard({
   onTip?: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const reducedMotion = useReducedMotion();
   const anonName = useAnonName(post.author_id);
   const name = post.is_anonymous === false
     ? post.author_display_name?.trim() || post.author_username || anonName
@@ -160,7 +163,13 @@ export function FeedCard({
 
   return (
     <Animated.View
-      entering={enteringIndex !== undefined ? FadeInDown.delay(enteringIndex * 50).springify() : undefined}
+      entering={
+        enteringIndex !== undefined && !reducedMotion
+          ? FadeInDown.delay(Math.min(enteringIndex, 6) * 30)
+              .duration(220)
+              .easing(Easing.out(Easing.quad))
+          : undefined
+      }
       style={[styles.post, !isRoot && styles.replyPost, highlight && styles.highlighted]}
     >
       {highlight ? <PostHighlight /> : null}

@@ -92,6 +92,7 @@ import {
   sliceFallback,
   type FeedSort,
 } from "@/lib/feed";
+import { diversifyFeedPage } from "@/lib/feedRanking";
 import { dailyQuestionFor } from "@/lib/games";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { fetchProfile, whisperLink } from "@/lib/profile";
@@ -761,7 +762,18 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
 
     try {
       const page = await fetchFeedPage(query, reset ? 0 : nextOffset, FEED_PAGE_SIZE);
-      const all = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter((row) => !row.parent_post_id);
+      const pageRows = (page.mode === "rpc" ? page.rows : sliceFallback(page.rows, nextOffset)).filter(
+        (row) => !row.parent_post_id
+      );
+      /* For You is mixed, not ranked-and-printed. The server (or the fallback
+         ranker) delivers relevance order; this blurs the strict ordering —
+         strongest posts stay near the top, but a band of five is re-rolled for
+         this viewer and one author cannot stack up. Skipped for a topic or a
+         search, where a literal result is what was asked for. The mix is a
+         fixed permutation of the page, so paging in more rows never reorders
+         what is already on screen. */
+      const mixed = !topic && !search.trim();
+      const all = mixed ? diversifyFeedPage(pageRows, query.sort, userId ?? "guest") : pageRows;
       applyRows(all, reset);
       if (reset) {
         setFirstPaint(false);
@@ -792,7 +804,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       setRefreshing(false);
       setLoadingMore(false);
     }
-  }, [applyRows, feedCacheKey, markSaved, offset, query, showToast]);
+  }, [applyRows, feedCacheKey, markSaved, offset, query, search, showToast, topic, userId]);
 
   /* Silent reconcile when the connection comes back: the same list, the same
      scroll position, newer rows. No spinner — this is a background sync. */
@@ -1225,7 +1237,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               >
                 <Text allowFontScaling={false} style={[styles.tabText, active && styles.tabTextActive]}>{entry.label}</Text>
                 {active ? (
-                  <Animated.View layout={FadeIn} style={styles.tabIndicator}>
+                  <Animated.View layout={reducedMotion ? undefined : FadeIn} style={styles.tabIndicator}>
                     <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
                   </Animated.View>
                 ) : null}
@@ -1285,14 +1297,26 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           />
         }
         renderItem={({ item, index }) => (
-          <Animated.View style={styles.body} entering={FadeInDown.delay(index < 8 ? index * 50 : 0).springify()}>
+          /* A row fades in place. The old spring overshot and made every card
+             bounce as it landed — the "shake" — and the index stagger turned a
+             page of posts into a cascade. Neither survives reduced motion. */
+          <Animated.View
+            style={styles.body}
+            entering={
+              reducedMotion
+                ? undefined
+                : FadeInDown.duration(220).easing(Easing.out(Easing.quad))
+            }
+          >
             {/* WHO TO FOLLOW — X runs it a few posts down the timeline, and so
                 does this: a feed that opens with an advert for other people is
                 not a feed. It renders nothing at all when there is nobody left
                 to suggest (see `WhoToFollowModule`), so the row below it is not
                 pushed down by an empty box. */}
             {okToShowModule && index === MODULE_SLOT_INDEX ? (
-              <Animated.View entering={FadeInDown.delay(120).springify()}>
+              <Animated.View
+                entering={reducedMotion ? undefined : FadeInDown.delay(80).duration(220).easing(Easing.out(Easing.quad))}
+              >
                 <WhoToFollowModule />
               </Animated.View>
             ) : null}

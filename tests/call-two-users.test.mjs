@@ -159,7 +159,10 @@ try {
         CALLER_ID,
         Date.parse(ended.ended_at) + 1000
       );
-      ok("the timeline calls it a voice call", /^Voice call/.test(rendered.label));
+      /* The formatter separates the kind (`title`) from the direction-aware
+         row label ("Outgoing voice call"), so the call is a voice call in
+         either spelling. */
+      ok("the timeline calls it a voice call", /voice call$/i.test(rendered.label) && rendered.title === "Voice call");
       ok("and shows a duration", typeof rendered.duration === "string");
     }
   );

@@ -15,6 +15,7 @@ import Animated, {
   Easing,
   FadeInDown,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -186,6 +187,10 @@ const TREND_SAMPLE = 60;
 const TREND_ROWS = 5;
 
 export default function Discover() {
+  /* Cards used to slide in on a spring, which overshoots its target and reads
+     as a shake on entry. A short fade-up is enough to say "this arrived" and
+     keeps the reader's focus on the content. Reduced motion drops it entirely. */
+  const reduceMotion = useReducedMotion();
   const styles = useStyles(makeStyles);
   const { width: screenWidth } = useWindowDimensions();
   const { showToast } = useToast();
@@ -510,7 +515,16 @@ export default function Discover() {
                 const mutualCount = mutuals[person.profile_id] ?? 0;
                 const name = names[index] ?? "Someone";
                 return (
-                  <Animated.View key={person.profile_id} entering={FadeInDown.delay(index * 40).springify().damping(16)}>
+                  <Animated.View
+                    key={person.profile_id}
+                    entering={
+                      reduceMotion
+                        ? undefined
+                        : FadeInDown.delay(Math.min(index, 6) * 30)
+                            .duration(220)
+                            .easing(Easing.out(Easing.quad))
+                    }
+                  >
                     <View style={styles.personCard}>
                       <View style={styles.personAvatarWrap}>
                         <LinearGradient
@@ -687,11 +701,16 @@ function HeroTileCard({
 }) {
   const styles = useStyles(makeStyles);
   const tokens = pageTokens();
+  const reduceMotion = useReducedMotion();
   const badge = onlineCount > 0 ? `${onlineCount} online` : null;
 
   return (
     <Animated.View
-      entering={FadeInDown.delay(delay).springify().damping(16)}
+      entering={
+        reduceMotion
+          ? undefined
+          : FadeInDown.delay(delay).duration(240).easing(Easing.out(Easing.quad))
+      }
       style={{ width: TILE_WIDTH }}
     >
       <Pressable
