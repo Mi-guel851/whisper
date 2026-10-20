@@ -3,12 +3,21 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-aud
 import { releaseAudioPlayer, waitForAudioPlayerLoad } from "@/lib/audioPlayer";
 
 /**
- * The in-app ring tone, both directions: the caller hears it while ringing
- * out, the callee hears it while the overlay is up.
+ * THE CALLER'S RINGBACK — never the callee's ringtone.
  *
- * The bundled 8 kHz WAV preserves the web client's 440 + 480 Hz ring burst and
- * its one-second-on / two-seconds-off cadence. Failures stay silent; vibration
- * is driven separately by the call session.
+ * Outgoing only: the tone the person who placed the call hears while the other
+ * phone rings. The bundled 8 kHz WAV preserves the web client's 440 + 480 Hz
+ * burst and its one-second-on / two-seconds-off cadence. Failures stay silent.
+ *
+ * AN INCOMING CALL DOES NOT USE THIS FILE.
+ *
+ * The person being called is announced by the notification on Android's
+ * `whisper_incoming_calls_v1` channel, whose sound is the phone's own default
+ * ringtone (`Settings.System.DEFAULT_RINGTONE_URI`) — see
+ * `lib/calls/incomingCallChannel.ts` and `plugins/withWhisperIncomingCall.js`.
+ * Playing this file on the callee's side replaced the ringtone they chose for
+ * their phone with a sound we picked, and doubled it whenever the notification
+ * also rang. `startRingTone` is therefore called from `startCall` only.
  */
 
 const BURST_ON_MS = 1_000;

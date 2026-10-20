@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
 import {
   MediaStream,
@@ -31,6 +32,7 @@ const CALLS_UNAVAILABLE_MESSAGE =
 import { callSignaling, type CallSignal, type CallSignalPayload } from "./signaling";
 import { getIceServers, type NativeIceServer } from "./iceServers";
 import { startRingTone, stopRingTone } from "./ringTone";
+import { dismissIncomingCallNotification } from "./incomingCallChannel";
 import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
@@ -572,6 +574,22 @@ class CallSession {
     }
   }
 
+  /**
+   * Takes the ringing notification down, which is what stops the phone's
+   * ringtone: the sound belongs to the notification channel, and Android ends
+   * it when the notification is removed.
+   *
+   * Every terminal transition runs this — answered, declined, cancelled,
+   * expired, failed — so a ring can never outlive its call. The identifier is
+   * the call id (the push's `tag`); a conversation id would dismiss a message
+   * alert for the same chat instead.
+   */
+  private dismissRingingNotification() {
+    const callId = this.incomingCallId ?? this.state.callId;
+    if (!callId) return;
+    void dismissIncomingCallNotification(callId);
+  }
+
   private stopIncomingVibration() {
     if (this.vibrationTimer) {
       clearInterval(this.vibrationTimer);
@@ -619,6 +637,7 @@ class CallSession {
   /** Media + peer-connection teardown. No signaling, no state change. */
   private teardownMedia() {
     stopRingTone();
+    this.dismissRingingNotification();
     this.stopIncomingVibration();
     this.clearTimers();
     if (this.pc) {
@@ -1153,8 +1172,24 @@ class CallSession {
     this.state.minimized = false;
     this.attachForCall(ring.conversationId, ring.callerId);
     this.setStatus("incoming");
-    startRingTone();
-    this.startIncomingVibration();
+    /* THE RING IS THE PHONE'S, NOT OURS.
+     *
+     * An incoming call is announced by its notification on
+     * `whisper_incoming_calls_v1`, which the patched channel manager creates
+     * with `Settings.System.DEFAULT_RINGTONE_URI`: the device's actual default
+     * ringtone, at the ring volume, obeying silent mode and Do Not Disturb.
+     * The Kotlin patch routes every `type == "call"` push to that channel, so
+     * this works whether the app is open, backgrounded, locked or not running.
+     *
+     * Nothing plays a bundled tone here any more. `startRingTone()` is the
+     * CALLER's ringback (the tone you hear while someone else's phone rings),
+     * and starting it on the callee's side both replaced the phone's ringtone
+     * with ours and doubled it whenever the notification also rang. */
+    if (Platform.OS !== "android") {
+      /* No channel on iOS, so the in-app ring is the only announcement this
+         surface can add; the push's own sound still plays. */
+      this.startIncomingVibration();
+    }
 
     /* The server expires a ring at 60s even if this device dies; the overlay
        should not outlive the row it came from. */
@@ -1199,6 +1234,7 @@ class CallSession {
     if (this.answering) return;
     this.answering = true;
     stopRingTone();
+    this.dismissRingingNotification();
     this.stopIncomingVibration();
     if (this.ringExpiryTimeout) {
       clearTimeout(this.ringExpiryTimeout);
@@ -1332,6 +1368,7 @@ class CallSession {
   decline = () => {
     if (this.state.status !== "incoming") return;
     stopRingTone();
+    this.dismissRingingNotification();
     this.stopIncomingVibration();
     this.broadcast({
       event: "decline",

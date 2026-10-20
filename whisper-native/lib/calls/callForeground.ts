@@ -33,6 +33,10 @@ type NativeCallService = {
   start?: (payload: Record<string, string | number | boolean>) => void;
   update?: (payload: Record<string, string | number | boolean>) => void;
   stop?: () => void;
+  /** API 34+: has the user (or the system) allowed full-screen call intents? */
+  canUseFullScreenIntent?: () => Promise<boolean>;
+  /** Opens the system screen where that permission is granted. */
+  openFullScreenIntentSettings?: () => void;
 };
 
 export type CallNotificationAction = "end" | "mute" | "open";
@@ -115,5 +119,40 @@ export function subscribeCallNotificationActions(
   } catch (error) {
     console.warn("[calls] notification actions unavailable", error);
     return () => {};
+  }
+}
+
+/**
+ * ANDROID 14+ FULL-SCREEN CALLS — asking the OS, not assuming.
+ *
+ * Since Android 14, `USE_FULL_SCREEN_INTENT` is granted automatically only to
+ * calling and alarm apps; everyone else needs the user to allow it in system
+ * settings. Without it Android still posts the incoming-call notification
+ * (heads-up, with Answer/Decline), but it will not take over the screen — and
+ * an app that *claims* to show a full-screen call would be lying.
+ *
+ * Returns `null` where the question does not apply (iOS, Expo Go, a build
+ * before this module existed) so the UI can stay quiet instead of warning
+ * about a platform that has no such permission.
+ */
+export async function canUseFullScreenIntent(): Promise<boolean | null> {
+  const bridge = nativeService();
+  if (!bridge?.canUseFullScreenIntent) return null;
+  try {
+    return await bridge.canUseFullScreenIntent();
+  } catch {
+    return null;
+  }
+}
+
+/** Sends the user to the system switch for full-screen call notifications. */
+export function openFullScreenIntentSettings(): boolean {
+  const bridge = nativeService();
+  if (!bridge?.openFullScreenIntentSettings) return false;
+  try {
+    bridge.openFullScreenIntentSettings();
+    return true;
+  } catch {
+    return false;
   }
 }

@@ -19,6 +19,7 @@ import {
   syncCallForeground,
 } from "@/lib/calls/callForeground";
 import { callStatusCopy } from "@/lib/calls/callStatusCopy";
+import { ensureIncomingCallChannel } from "@/lib/calls/incomingCallChannel";
 
 import InCallSheet from "./InCallSheet";
 import InCallPill from "./InCallPill";
@@ -290,6 +291,29 @@ export default function CallSessionProvider() {
       else if (pending.intent === "decline") setTimeout(() => declineRef.current(), 60);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* ---------------------------------------------------------------- */
+  /* The incoming-call channel                                         */
+  /* ---------------------------------------------------------------- */
+  /**
+   * The channel a RINGING call is delivered on. Its sound is the phone's live
+   * default ringtone, so it is re-asserted on launch and on every resume: a
+   * user who changed their ringtone while Whisper was in the background hears
+   * the new one. Android ignores the update once they have changed the channel
+   * by hand, which is the correct precedence — see
+   * `lib/calls/incomingCallChannel.ts`.
+   *
+   * Best effort: a channel that cannot be created (an OS-level refusal, a
+   * work-profile restriction) leaves calls on the fallback channel, still
+   * full-screen and still answerable, just without the ringtone.
+   */
+  useEffect(() => {
+    void ensureIncomingCallChannel();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void ensureIncomingCallChannel();
+    });
+    return () => subscription.remove();
   }, []);
 
   /* ---------------------------------------------------------------- */

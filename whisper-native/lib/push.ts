@@ -309,7 +309,12 @@ const NOTIFICATION_CHANNELS = [
     id: "calls_chime_v1",
     name: "Calls",
     importance: Notifications.AndroidImportance.MAX,
-    description: "Incoming and missed calls. A call can ring when Whisper is closed.",
+    /* A RINGING call does not use this channel — it is delivered on
+       `whisper_incoming_calls_v1`, whose sound is the phone's own default
+       ringtone (lib/calls/incomingCallChannel.ts). This channel carries what
+       is left: missed and cancelled calls, where the user's chosen sound is
+       the right one. */
+    description: "Missed and cancelled calls. A ringing call uses your phone's ringtone.",
   },
   {
     id: "friend_requests_chime_v1",

@@ -151,6 +151,7 @@
       "./plugins/withWhisperAndroid",
       "./plugins/withWhisperCallService",
       "./plugins/withWhisperNotifications",
+      "./plugins/withWhisperIncomingCall",
       "expo-asset",
       "expo-image",
       "expo-sharing"
