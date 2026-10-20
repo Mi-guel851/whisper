@@ -26,6 +26,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { audit } from "./check-env.mjs";
+import { inspectOta } from "./check-ota.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -102,6 +103,20 @@ function checkEnvironment() {
     for (const problem of problems) console.error(`  • ${problem}`);
     console.error("\n  Fill in whisper-native/.env (see .env.example), then re-run `npm run apk`.\n");
     process.exit(1);
+  }
+
+  /* OTA is an enhancement, not a requirement: a build whose updates config is
+     inconsistent is still a usable APK, it just can never receive a published
+     bundle. Warned rather than fatal, so a config slip cannot block the only
+     way to ship a binary. */
+  const ota = inspectOta(projectRoot);
+  for (const problem of ota.problems) {
+    console.warn(`⚠ OTA: ${problem}`);
+  }
+  if (ota.problems.length === 0) {
+    console.log(
+      `OTA: this APK will subscribe to channel "${ota.channel}" at runtime version "${ota.runtimeVersion}".`
+    );
   }
 }
 

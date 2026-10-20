@@ -14,7 +14,11 @@
     "android:clean": "expo prebuild --platform android --clean",
     "apk": "node scripts/build-apk.mjs",
     "verify:apk": "node scripts/verify-apk.mjs",
-    "postinstall": "node scripts/apply-native-patches.mjs"
+    "postinstall": "node scripts/apply-native-patches.mjs",
+    "ota": "eas update --channel production",
+    "ota:list": "eas update:list --channel production",
+    "ota:rollback": "eas update:rollback --channel production",
+    "check:ota": "node scripts/check-ota.mjs"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
@@ -51,6 +55,7 @@
     "expo-splash-screen": "~57.0.9",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
+    "expo-updates": "~57.0.25",
     "nativewind": "^4.1.23",
     "react": "19.2.3",
     "react-dom": "19.2.3",

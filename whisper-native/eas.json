@@ -14,6 +14,7 @@
     "preview": {
       "distribution": "internal",
       "environment": "production",
+      "channel": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1"
       },
@@ -24,6 +25,7 @@
     "production": {
       "distribution": "internal",
       "environment": "production",
+      "channel": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
         "WHISPER_R8": "1"
@@ -35,6 +37,7 @@
     "production-apk": {
       "distribution": "internal",
       "environment": "production",
+      "channel": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
         "WHISPER_R8": "1",
@@ -46,6 +49,7 @@
     },
     "play": {
       "environment": "production",
+      "channel": "production",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
         "WHISPER_R8": "1",
