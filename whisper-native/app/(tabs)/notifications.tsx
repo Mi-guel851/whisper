@@ -2,7 +2,10 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system/legacy";
-import * as MediaLibrary from "expo-media-library";
+    /* `Asset.create` is the current expo-media-library API. The old
+       `createAssetAsync` re-export at the package root is deprecated and throws
+       in SDK 57, which is what the Save chip surfaced as a deprecation error. */
+import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -538,11 +541,11 @@ export default function Notifications() {
       if (!FileSystem.cacheDirectory) throw new Error("Local photo storage is unavailable.");
       const target = `${FileSystem.cacheDirectory}whisper-image-${id}.jpg`;
       const result = await FileSystem.downloadAsync(url, target);
-      const permission = await MediaLibrary.requestPermissionsAsync(true);
+      const permission = await requestPermissionsAsync(true);
       if (!permission.granted) {
         throw new Error("Photo access is off. Turn it on in your settings to save this image.");
       }
-      await MediaLibrary.createAssetAsync(result.uri);
+      await Asset.create(result.uri);
       showToast("Saved to your photos.", { variant: "subtle" });
     } catch (cause) {
       showToast(safeErrorMessage(cause, "Couldn't save that image."), { variant: "error" });

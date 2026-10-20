@@ -35,7 +35,11 @@ import {
   useWindowDimensions,
 } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
-import * as MediaLibrary from "expo-media-library";
+/* Saving to the library goes through `Asset.create` (expo-media-library 57).
+   `createAssetAsync` imported from the package root is deprecated and throws at
+   runtime in SDK 57 — this path is why saving a sticker, or a photo from a sent
+   anonymous message, died with a deprecation error. */
+import { Asset, requestPermissionsAsync } from "expo-media-library";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -2064,7 +2068,7 @@ export default function ConversationScreen() {
     const url = menuMessage?.media_url;
     if (!url) return;
     try {
-      const permission = await MediaLibrary.requestPermissionsAsync();
+      const permission = await requestPermissionsAsync();
       if (!permission.granted) {
         showToast("Photo access is off. Turn it on in your settings to save stickers.", {
           variant: "warning",
@@ -2085,7 +2089,7 @@ export default function ConversationScreen() {
         );
         localUri = downloaded.uri;
       }
-      await MediaLibrary.createAssetAsync(localUri);
+      await Asset.create(localUri);
       showToast("Sticker saved to your photos.", { variant: "success" });
     } catch {
       showToast("Couldn't save that sticker.", { variant: "error" });

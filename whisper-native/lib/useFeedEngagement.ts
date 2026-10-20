@@ -4,12 +4,13 @@ import {
   claimFeedPhoto,
   fetchRepostStates,
   fetchSavedIds,
+  areRepostsAvailable,
   areSavesAvailable,
   toggleRepost as toggleRepostRow,
   toggleSave,
 } from "@/lib/feed";
 import { safeErrorMessage } from "@/lib/errors";
-import { confirmServerRepost, flipLocalRepost } from "@/lib/feedLocal";
+import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { FEED_LIKE_KIND } from "@/lib/feedIntents";
@@ -44,6 +45,8 @@ export function useFeedEngagement(viewerId: string | null) {
   const [savesAvailable, setSavesAvailable] = useState(false);
 
   const repostedRef = useRef<Record<string, boolean>>({});
+  /** Posts with a repost write in flight; hydration must not overwrite them. */
+  const repostsInFlight = useRef<Set<string>>(new Set());
   repostedRef.current = reposted;
 
   /* The like state the NEXT tap should read. Written synchronously on every tap,
@@ -125,10 +128,19 @@ export function useFeedEngagement(viewerId: string | null) {
         }
         return next;
       });
+      /* When the table answered, its rows are the truth and the device mirror
+         is corrected to match — a mirror entry left to win would show a post as
+         reposted with no row behind it, so the next tap would delete nothing
+         instead of inserting the repost. Pre-migration the mirror is all there
+         is, and it stays authoritative. */
+      const serverTruth = areRepostsAvailable() === true && Boolean(viewerId);
       setReposted((current) => {
         const next = { ...current };
         for (const row of rows) {
-          if (next[row.id] === undefined && states.mine.has(row.id)) next[row.id] = true;
+          if (repostsInFlight.current.has(row.id)) continue;
+          const mine = serverTruth ? states.mine.has(row.id) : (next[row.id] ?? localReposted(row.id));
+          next[row.id] = mine;
+          if (serverTruth) confirmServerRepost(row.id, mine);
         }
         return next;
       });
@@ -220,6 +232,7 @@ export function useFeedEngagement(viewerId: string | null) {
       vibrate("select");
 
       /* 2. Then tell the server. */
+      repostsInFlight.current.add(post.id);
       try {
         const serverState = await toggleRepostRow(post.id, viewerId, was);
         if (serverState === null) {
@@ -247,6 +260,8 @@ export function useFeedEngagement(viewerId: string | null) {
         setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)) }));
         const msg = err instanceof Error ? err.message : "Couldn't repost that.";
         showToast(msg, { variant: "error" });
+      } finally {
+        repostsInFlight.current.delete(post.id);
       }
     },
     [showToast, viewerId]

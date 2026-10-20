@@ -58,6 +58,7 @@ import {
   fetchSavedIds,
   fetchQuoteRefs,
   fetchRepostStates,
+  areRepostsAvailable,
   toggleRepost as writeRepost,
   toggleSave,
   recordImpressions,
@@ -324,6 +325,9 @@ export default function PublicFeedPage() {
   const postsRef = useRef<FeedPost[]>([]);
   const likedRef = useRef<Record<string, boolean>>({});
   const repostedRef = useRef<Record<string, boolean>>({});
+  /** Posts with a repost write in flight, so a hydration cannot overwrite the
+      optimistic flip with a row it read before the write landed. */
+  const repostsInFlight = useRef<Set<string>>(new Set());
   const expandedRef = useRef<Record<string, boolean>>({});
   const modeRef = useRef<"rpc" | "fallback" | null>(null);
   const threadsLoaded = useRef<Set<string>>(new Set());
@@ -477,8 +481,20 @@ export default function PublicFeedPage() {
 
           /* A React re-render can re-fire this callback for a card that is
              already centered; the `viewed` flag means "this continuous view has
-             already been counted", so we do not double up within one glance. */
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.5 && !state.viewed) {
+             already been counted", so we do not double up within one glance.
+
+             "Viewed" is half of whichever is smaller — the card or the viewport.
+             `intersectionRatio` alone is measured against the card, so a post
+             taller than the screen (a quote with photos, a long thread root)
+             can never reach 0.5 no matter how much of it you read, and those
+             posts were never counted at all. Those are the posts whose
+             analytics sat at zero. */
+          const viewportHeight = window.innerHeight || 1;
+          const cardHeight = entry.boundingClientRect.height || 1;
+          const enoughOnScreen =
+            entry.intersectionRect.height >= Math.min(cardHeight, viewportHeight) * 0.5;
+
+          if (entry.isIntersecting && enoughOnScreen && !state.viewed) {
             const postId = node.dataset.postId;
             if (postId) {
               trackRef.current(postId);
@@ -497,7 +513,7 @@ export default function PublicFeedPage() {
           viewState.current.set(node, state);
         }
       },
-      { threshold: [0, 0.2, 0.5] }
+      { threshold: [0, 0.2, 0.5, 0.75] }
     );
 
     observer.current = instance;
@@ -640,25 +656,39 @@ export default function PublicFeedPage() {
     if (ids.length === 0) return;
 
     const states = await fetchRepostStates(ids, myIdRef.current);
+
+    /* When the table answered, its rows are the truth and the device mirror is
+       repaired to match. The mirror exists only for databases without
+       `public_feed_reposts`; letting it win produced the bug this replaced — a
+       post kept rendering "Reposted" with no row behind it, so the next tap took
+       the undo branch (a delete of nothing) instead of inserting, and the repost
+       never registered anywhere but this device.
+
+       Only meaningful once we know who the viewer is: without an id every post
+       would read as "not mine" and the mirror would be wiped for no reason. */
+    const serverTruth = areRepostsAvailable() === true && Boolean(myIdRef.current);
+
     setRepostCount((current) => {
       const next = { ...current };
       for (const id of ids) {
-        if (next[id] === undefined) {
-          /* Server truth when the table exists; the device mirror otherwise —
-             pre-migration that means your own repost, which is all anyone's
-             device can honestly know. */
-          next[id] = states.counts[id] ?? (localReposted(id) ? 1 : 0);
-        }
+        if (repostsInFlight.current.has(id)) continue;
+        if (serverTruth) next[id] = states.counts[id] ?? 0;
+        else if (next[id] === undefined) next[id] = localReposted(id) ? 1 : 0;
       }
       return next;
     });
-    setReposted((current) => {
-      const next = { ...current };
-      for (const id of ids) {
-        if (next[id] === undefined) next[id] = states.mine.has(id) || localReposted(id);
-      }
-      return next;
-    });
+
+    const nextReposted = { ...repostedRef.current };
+    for (const id of ids) {
+      if (repostsInFlight.current.has(id)) continue;
+      const mine = serverTruth ? states.mine.has(id) : localReposted(id);
+      nextReposted[id] = mine;
+      /* Pre-migration nothing changed; post-migration this drops a stale local
+         repost so the control and the table agree. */
+      if (serverTruth) confirmServerRepost(id, mine);
+    }
+    repostedRef.current = nextReposted;
+    setReposted(nextReposted);
 
     const refs = await fetchQuoteRefs(ids);
     const refEntries = Object.entries(refs);
@@ -1215,6 +1245,11 @@ export default function PublicFeedPage() {
             /* Verified-only flag; the route re-checks the badge server-side. */
             featured: draft.featured === true,
             isAnonymous: draft.isAnonymous,
+            /* The quoted post's id travels with the draft. Without this the
+               route stores `quote_post_id = null` and the quote lands as an
+               ordinary post — the embed, and the link back to the original,
+               are lost even though the composer showed the quote card. */
+            quotePostId: draft.quotePostId ?? null,
           }),
         });
         const json = await res.json();
@@ -2113,6 +2148,7 @@ export default function PublicFeedPage() {
       }));
       flipLocalRepost(postId);
       vibrate(HAPTIC.tap);
+      repostsInFlight.current.add(postId);
 
       try {
         const serverState = await writeRepost(postId, myId, wasReposted);
@@ -2131,6 +2167,8 @@ export default function PublicFeedPage() {
           ...current,
           [postId]: Math.max(0, (current[postId] ?? 0) + (wasReposted ? 1 : -1)),
         }));
+      } finally {
+        repostsInFlight.current.delete(postId);
       }
     },
     [myId, showToast]

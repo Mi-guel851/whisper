@@ -421,11 +421,16 @@ export async function toggleRepost(postId: string, myId: string, currentlyRepost
   if (!exists) throw new Error("That post no longer exists.");
   if (new Date(exists.expires_at).getTime() < Date.now()) throw new Error("That post has expired.");
 
+  /* Read the written rows back. A write that RLS drops returns no error and no
+     rows, so without this check the button flips for a repost that was never
+     stored — the same silent no-op the web client had. */
   const result = currentlyReposted
-    ? await supabase.from("public_feed_reposts").delete().eq("post_id", postId).eq("user_id", myId)
-    : await supabase.from("public_feed_reposts").insert({ post_id: postId, user_id: myId });
+    ? await supabase.from("public_feed_reposts").delete().eq("post_id", postId).eq("user_id", myId).select("post_id")
+    : await supabase.from("public_feed_reposts").insert({ post_id: postId, user_id: myId }).select("post_id");
   if (!result.error) {
     repostsAvailable = true;
+    const stored = ((result.data ?? []) as { post_id: string }[]).length;
+    if (!currentlyReposted && stored === 0) throw new Error("That repost didn't save. Try again.");
     return !currentlyReposted;
   }
   if (isMissingSchema(result.error)) {
