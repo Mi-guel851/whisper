@@ -9058,11 +9058,12 @@ html.is-native-app [data-download-app] {
   --dash-frost: rgba(255, 255, 255, 0.06);
   --dash-frost-strong: rgba(255, 255, 255, 0.1);
   --dash-frost-border: rgba(255, 255, 255, 0.1);
-  /* Chrome stays dense on purpose: this bar was deliberately de-frosted once
-     because a thin translucent topbar smears the feed sliding under it. The
-     premium pass keeps the blur but at near-solid density, so the frost reads
-     at the edges without ever leaving moving text legible underneath. */
-  --dash-chrome: color-mix(in srgb, var(--theme-bg) 88%, transparent);
+  /* Chrome is SOLID. It was briefly near-solid (88%) with a blur, which still
+     left the hero's own text faintly legible through the bar on a phone at
+     scroll — the exact report that came back for a second time. The topbar is
+     the only surface content always passes underneath, so it gets the theme's
+     solid surface instead of a tint. No alpha, no blur, nothing to sample. */
+  --dash-chrome: var(--theme-surface-solid);
   /* Last stop stays off the retired campaign ramp (see the landing brand
      gradient guard) — fuchsia-600 reads the same on the dark canvas. */
   --dash-cta: linear-gradient(100deg, #22d3ee, #3b82f6 36%, #8b5cf6 70%, #c026d3);
@@ -9087,7 +9088,7 @@ html.is-native-app [data-download-app] {
   --dash-frost: rgba(255, 255, 255, 0.7);
   --dash-frost-strong: rgba(255, 255, 255, 0.86);
   --dash-frost-border: rgba(255, 255, 255, 0.9);
-  --dash-chrome: rgba(248, 245, 255, 0.88);
+  --dash-chrome: var(--theme-surface-solid);
   --dash-cta: linear-gradient(100deg, #2f7cf6, #7c3aed 54%, #c026d3);
   --dash-cta-shadow: 0 12px 26px -10px rgba(124, 58, 237, 0.5);
   --dash-orb-shadow: 0 6px 14px -6px rgba(76, 51, 153, 0.35);
@@ -9102,12 +9103,18 @@ html.is-native-app [data-download-app] {
     linear-gradient(180deg, var(--dash-canvas-a), var(--dash-canvas-b) 52%, var(--dash-canvas-c));
 }
 
-/* --- Topbar: frosted chrome with floating glass orbs -------------------- */
+/* --- Topbar: solid chrome with floating glass orbs ---------------------- */
+/* This selector is (0,2,0) and therefore WINS over the plain `.dashboard-topbar`
+   rule further down the file, whatever the order. That is how a blur came back
+   after the bar was already "fixed": the hardening rule was correct and never
+   applied. It is solid here too, and backdrop-filter is explicitly none so a
+   later pass cannot reintroduce sampling through this higher-specificity hook. */
 .dashboard-shell .dashboard-topbar {
   border-bottom: 1px solid var(--dash-frost-border);
   background: var(--dash-chrome);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background-color: var(--dash-chrome);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .dashboard-shell .dashboard-global-search {
   border-color: var(--dash-frost-border);
@@ -9177,12 +9184,18 @@ html.is-native-app [data-download-app] {
 }
 
 /* --- Welcome / hero card ------------------------------------------------- */
+/* The gradient stack is the card's LIGHT, not its body. Without an opaque
+   background-color underneath, its translucent stops (light: 86% white fading
+   to 62% white) let the page — and anything scrolling past — read through the
+   card. `--theme-card` is opaque in both palettes, so the glows still layer
+   over a solid body exactly as they did before, just without the window. */
 .dashboard-shell .dashboard-welcome-card {
   gap: 1rem;
   padding: 1.35rem 1.5rem 1.4rem;
   border-radius: 1.6rem;
   border: 1px solid var(--dash-card-border);
-  background:
+  background-color: var(--theme-card);
+  background-image:
     radial-gradient(26rem 15rem at 100% 0%, var(--dash-glow-pink), transparent 62%),
     radial-gradient(22rem 14rem at 0% 100%, var(--dash-glow-blue), transparent 60%),
     linear-gradient(155deg, var(--dash-frost-strong), var(--dash-card));

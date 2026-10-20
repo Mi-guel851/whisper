@@ -145,10 +145,10 @@ export default function FeedComposer({
   );
   /**
    * Whether this deployment can store a post's extra photos — asked on mount
-   * exactly like the photo mode, and for the same reason: a verified account
-   * on a deployment without the gallery migration gets the single-photo
-   * composer rather than a refusal after the upload. See
-   * lib/feedGallerySupport.ts.
+   * exactly like the photo mode, and for the same reason: an author on a
+   * deployment without the gallery migration gets the single-photo composer
+   * rather than a refusal after the upload. See lib/feedGallerySupport.ts;
+   * the answer no longer depends on verification (20261020).
    */
   const [galleriesOffered, setGalleriesOffered] = useState(
     FEED_GALLERIES_FORCED_ON || feedGalleriesKnown() === true
@@ -292,10 +292,12 @@ export default function FeedComposer({
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  /* Verified grants the gallery, and only on a deployment that can store one:
-     the picker must not offer four photos a server would refuse after the
-     upload. */
-  const canGallery = canFeature && galleriesOffered;
+  /* The gallery is offered whenever this deployment can store one. It is not
+     a verification perk any more (20261020) — verification still gates the
+     longer body and featured placement, which is what `canFeature` carries.
+     The capability check stays: the picker must not offer four photos a
+     server would refuse after the upload. */
+  const canGallery = galleriesOffered;
 
   async function pickImages(files: File[]) {
     if (!files.length) return;
@@ -304,9 +306,7 @@ export default function FeedComposer({
       showToast(
         canGallery
           ? "Choose up to four photos."
-          : canFeature
-            ? "Multiple photos aren't available on this server yet."
-            : "A single photo is available until your account is verified."
+          : "Multiple photos aren't available on this server yet."
       );
     setPreparingImage(true);
     try {
@@ -543,7 +543,7 @@ export default function FeedComposer({
               <p className="feed-composer-attachment-title">{images.length === 1 ? "Photo attached" : `${images.length} photos attached`}</p>
               <p className="feed-composer-attachment-note">
                 {images.length > 1
-                  ? "A verified gallery is public and swipeable."
+                  ? "A gallery is public and swipeable."
                   : !photoModeAnswered
                     ? "Checking how this photo will be shared…"
                     : photoModeOffered && !viewOncePhoto
@@ -665,9 +665,7 @@ export default function FeedComposer({
               title={
                 canGallery
                   ? "Attach up to four photos"
-                  : canFeature
-                    ? "One photo per post; multiple photos aren't available on this server yet"
-                    : "One photo per post; verified users can attach up to four"
+                  : "One photo per post; multiple photos aren't available on this server yet"
               }
               className={`feed-composer-tool ${image ? "is-active" : ""}`}
             >

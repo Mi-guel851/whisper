@@ -377,12 +377,11 @@ export async function POST(req: NextRequest) {
     );
 
     const limit = isReply ? REPLY_LIMIT : authorVerified ? VERIFIED_POST_LIMIT : STANDARD_POST_LIMIT;
-    if (imagePaths.length > 1 && !authorVerified) {
-      return NextResponse.json(
-        { error: "A verified badge is required to post multiple photos." },
-        { status: 403 }
-      );
-    }
+    /* Multi-photo galleries are a web capability, not a verification perk
+       (20261020). The shape rule is enforced above — root posts only, never a
+       view-once whisper — and the count above that. The badge still buys the
+       longer body and featured placement; it no longer decides whether the
+       photo button opens one file or four. */
     if (text.length > limit) {
       return NextResponse.json(
         {
@@ -521,6 +520,8 @@ export async function POST(req: NextRequest) {
     let postFailure = "";
     let attachmentUnsupported = false;
     let photoModeUnsupported = false;
+    /* Set when the quote falls back to a plain post; read below to warn. */
+    let quoteDropped = false;
 
     try {
       const insertBody: InsertBody = {
@@ -632,6 +633,12 @@ export async function POST(req: NextRequest) {
 
         if (!result.error) {
           createdPost = result.data;
+          /* Which attempt won is the only way to know what was actually
+             stored. The "unquoted" fallback means the quoted post's id had
+             nowhere to go: the author gets the commentary, but not the embed,
+             and has to be told rather than left with a post that silently
+             lost the thing they attached. */
+          if (attempt.note === "unquoted") quoteDropped = true;
           break;
         }
 
@@ -797,7 +804,11 @@ export async function POST(req: NextRequest) {
       success: true,
       charged: cost,
       ...(cost > 0 ? { balance: balanceAfter } : {}),
-      ...(galleryWarning ? { warning: galleryWarning } : {}),
+      ...(quoteDropped
+        ? { warning: "Posted — but this server can't store quotes yet, so the quoted whisper wasn't embedded." }
+        : galleryWarning
+          ? { warning: galleryWarning }
+          : {}),
       post,
     });
   } catch (err) {

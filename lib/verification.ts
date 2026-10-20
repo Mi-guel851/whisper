@@ -216,11 +216,17 @@ export async function fetchFriendStates(authorIds: string[]): Promise<Map<string
   }
 }
 
-/** Send a friend request through the rate-limited server route. */
+/**
+ * Send a friend request through the rate-limited server route.
+ *
+ * `duplicate: true` means the request was already waiting — the send was a
+ * no-op success, not a failure (202610200002). Call sites phrase it as
+ * "already sent" instead of claiming a fresh one went out.
+ */
 export async function sendFriendRequest(
   recipientId: string
 ): Promise<
-  | { ok: true }
+  | { ok: true; duplicate?: boolean }
   | { ok: false; rateLimited: true; retryAfterSeconds: number }
   | { ok: false; rateLimited?: false; error: string }
 > {
@@ -241,6 +247,7 @@ export async function sendFriendRequest(
 
     const payload = (await response.json().catch(() => ({}))) as {
       success?: boolean;
+      duplicate?: boolean;
       error?: string;
       retry_after_seconds?: number;
     };
@@ -256,7 +263,9 @@ export async function sendFriendRequest(
       };
     }
 
-    if (response.ok && payload.success) return { ok: true };
+    if (response.ok && payload.success) {
+      return payload.duplicate ? { ok: true, duplicate: true } : { ok: true };
+    }
     return { ok: false, error: payload.error ?? "Friend request failed. Please try again." };
   } catch {
     return { ok: false, error: "Network error. Please try again." };

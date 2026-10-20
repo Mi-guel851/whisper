@@ -1,7 +1,10 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system/legacy";
-import * as MediaLibrary from "expo-media-library";
+/* `Asset.create` replaces the deprecated `createAssetAsync` from
+   expo-media-library 57: the old export throws at runtime, which made saving a
+   shared message fail with a deprecation error. */
+import { Asset, requestPermissionsAsync } from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -165,11 +168,11 @@ export default function ShareMessageCard({
 
   const saveToPhotos = useCallback(
     async (uri: string, successMessage: string) => {
-      const permission = await MediaLibrary.requestPermissionsAsync(true);
+      const permission = await requestPermissionsAsync(true);
       if (!permission.granted) {
         throw new Error("Photo access is off. Turn it on in your settings to save this image.");
       }
-      await MediaLibrary.createAssetAsync(uri);
+      await Asset.create(uri);
       setStatus(successMessage);
       showToast(successMessage, { variant: "success" });
     },

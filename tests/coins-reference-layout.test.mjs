@@ -25,8 +25,16 @@ test('the fintech wallet hierarchy matches on web and native', () => {
      actions, then the address, then what the money buys, then the price of
      buying it, then the ledger. A client that reorders these has drifted from
      the other one even if every string survives. */
-  const labels = ['Whisper Coins', 'Premium Wallet', 'Current balance', 'Buy Coins', 'Send Coins', 'History', 'More', 'Wallet Address', 'Copy Address', 'Transfer', 'What coins unlock', 'Via Paystack'];
-  for (const [source, anchor] of [[web, '<header className="coins-header"'], [native, '<View style={styles.header}>']]) {
+  /* 'Whisper Coins' is deliberately NOT in this list. It stopped being a
+     visible heading (2026-10-20): the header is a back control and the balance
+     pill, and the words now only survive as the web `sr-only` h1 and the
+     native header's accessibility label. The hierarchy below therefore starts
+     at the section name, exactly as the eye reads it. */
+  const labels = ['Premium Wallet', 'Buy Coins', 'Send Coins', 'History', 'More', 'Wallet Address', 'Copy Address', 'Transfer', 'What coins unlock', 'Via Paystack'];
+  /* The native header is identified by its accessibility label rather than its
+     style attribute: the header no longer has a visible title, and an anchor on
+     `styles.header` would break the moment the row is laid out differently. */
+  for (const [source, anchor] of [[web, '<header className="coins-header"'], [native, 'accessibilityLabel="Whisper Coins"']]) {
     const render = source.slice(source.indexOf(anchor));
     let previous = -1;
     for (const label of labels) {
@@ -36,6 +44,46 @@ test('the fintech wallet hierarchy matches on web and native', () => {
     }
   }
 });
+test('the wallet header carries no visible text except the balance', () => {
+  /* The report: the top of the coins page was three pieces of text in a 44px
+     band — back, a centred "Whisper Coins", the pill. The title carried no
+     information the pill does not, so it goes: back on the left, balance on
+     the right, and nothing in between. The heading survives for assistive
+     technology on both clients. */
+  assert.match(web, /<h1 className="sr-only">Whisper Coins<\/h1>/, 'web keeps a screen-reader heading, not a visible one');
+  /* No rule may style the heading back into view. */
+  assert.doesNotMatch(css, /\.coins-header h1 \{[^}]*text-align:\s*center/);
+  /* The pill owns the right edge now that the title's flexible centre is gone. */
+  assert.match(css, /\.coins-header-actions \{[^}]*margin-left: auto/);
+
+  const nativeHeader = native.slice(
+    native.indexOf('accessibilityLabel="Whisper Coins"'),
+    native.indexOf('{/* THE PILL IN THE HEADER')
+  );
+  assert.ok(nativeHeader.length > 0, 'the native header block is present');
+  assert.doesNotMatch(nativeHeader, /<Text/, 'the native header renders no text of its own');
+  assert.match(native, /headerSpacer: \{ flex: 1, minWidth: 0 \}/, 'a spacer keeps the pill pinned right');
+  assert.doesNotMatch(native, /headerTitle/, 'the removed title style does not linger');
+});
+
+test('the balance appears once, in the header pill, on both clients', () => {
+  /* The report: the page said the balance twice — once in the corner pill and
+     once in a 42px figure under it — and the top carried a third piece of text
+     in the wordmark. Now the pill is the ONLY balance: no figure, no
+     "Current balance" label, no delta chip, no bloom lighting a number that
+     does not exist. */
+  for (const [name, source] of [["web", web], ["native", native]]) {
+    assert.doesNotMatch(source, /Current balance/, `${name} has no balance label`);
+    assert.doesNotMatch(source, /coins-balance/, `${name} renders no balance figure`);
+  }
+  assert.doesNotMatch(native, /GradientBalance|AnimatedBalance|balanceFigure/, "native's figure and its animation are gone");
+  assert.doesNotMatch(web, /AnimatedBalance|balanceDelta/, "web's count-up and delta state are gone");
+  assert.doesNotMatch(css, /\.coins-balance|--wallet-grad-balance/, "no dead figure styles remain on web");
+  /* Both headers still mount the shared pill. */
+  assert.match(web, /<CoinPill balance=\{balance\} \/>/);
+  assert.match(native, /balance=\{wallet\?\.balance \?\? null\}/);
+});
+
 test('both platforms keep two columns and theme-specific surfaces', () => {
   assert.match(css, /grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /data-theme="light"/);

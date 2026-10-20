@@ -1,11 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import MaskedView from "@react-native-masked-view/masked-view";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeInDown,
@@ -44,15 +42,12 @@ import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { BRAND_GRADIENT, COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
 import {
   WALLET_ACTION_GRADIENT,
   WALLET_CYAN,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
-  WALLET_HERO_BASE_GRADIENT,
-  WALLET_HERO_WASH_SLATE,
-  WALLET_HERO_WASH_VIOLET,
   WALLET_ON_GRADIENT,
   WALLET_POPULAR_GRADIENT,
   accentLine,
@@ -71,53 +66,6 @@ import type { CoinTransaction, Wallet } from "@/lib/types";
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
 const FETCH_SIZE = 20;
 const HISTORY_PAGE_SIZE = 4;
-
-/* THE GLOW — two brand washes and a cyan core behind the figure, sized to the
-   number rather than to a card. The web's `.coins-hero::before` is the same
-   three layers; with no plate under them the hero reads as lit background
-   instead of a tile, which is exactly what the reference does with "$742.45". */
-const WALLET_HERO_GLOW_AT = { cx: "50%", cy: "34%", rx: "58%", ry: "50%" };
-const WALLET_HERO_WASH_VIOLET_AT = { cx: "83%", cy: "24%", rx: "40%", ry: "36.5%" };
-const WALLET_HERO_WASH_SLATE_AT = { cx: "12%", cy: "95%", rx: "33.5%", ry: "36%" };
-
-function WalletHeroBackground() {
-  return (
-    <Svg
-      width="100%"
-      height="100%"
-      style={StyleSheet.absoluteFill}
-      preserveAspectRatio="none"
-      pointerEvents="none"
-    >
-      <Defs>
-        {/* The base gradient stays part of the system, but it is now the CENTRE
-            of a radial rather than a rectangle: a linear plate behind a floating
-            figure would draw an edge the design is trying to lose. */}
-        <RadialGradient id="wallet-hero-glow" {...WALLET_HERO_GLOW_AT} fx={WALLET_HERO_GLOW_AT.cx} fy={WALLET_HERO_GLOW_AT.cy}>
-          <Stop offset="0%" stopColor={WALLET_HERO_BASE_GRADIENT[1]} stopOpacity={0.85} />
-          <Stop offset="46%" stopColor={WALLET_HERO_BASE_GRADIENT[0]} stopOpacity={0.42} />
-          <Stop offset="100%" stopColor={WALLET_HERO_BASE_GRADIENT[2]} stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id="wallet-hero-violet" cx={WALLET_HERO_WASH_VIOLET_AT.cx} cy={WALLET_HERO_WASH_VIOLET_AT.cy} fx={WALLET_HERO_WASH_VIOLET_AT.cx} fy={WALLET_HERO_WASH_VIOLET_AT.cy} rx={WALLET_HERO_WASH_VIOLET_AT.rx} ry={WALLET_HERO_WASH_VIOLET_AT.ry}>
-          <Stop offset="0%" stopColor={WALLET_HERO_WASH_VIOLET} stopOpacity={0.5} />
-          <Stop offset="100%" stopColor={WALLET_HERO_WASH_VIOLET} stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id="wallet-hero-slate" cx={WALLET_HERO_WASH_SLATE_AT.cx} cy={WALLET_HERO_WASH_SLATE_AT.cy} fx={WALLET_HERO_WASH_SLATE_AT.cx} fy={WALLET_HERO_WASH_SLATE_AT.cy} rx={WALLET_HERO_WASH_SLATE_AT.rx} ry={WALLET_HERO_WASH_SLATE_AT.ry}>
-          <Stop offset="0%" stopColor={WALLET_HERO_WASH_SLATE} stopOpacity={0.4} />
-          <Stop offset="100%" stopColor={WALLET_HERO_WASH_SLATE} stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id="wallet-hero-cyan" cx="50%" cy="46%" fx="50%" fy="46%" rx="42%" ry="32%">
-          <Stop offset="0%" stopColor={WALLET_ACTION_GRADIENT[0]} stopOpacity={0.16} />
-          <Stop offset="100%" stopColor={WALLET_ACTION_GRADIENT[0]} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-glow)" />
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-violet)" />
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-slate)" />
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#wallet-hero-cyan)" />
-    </Svg>
-  );
-}
 
 export default function CoinsScreen() {
   const styles = useStyles(makeStyles);
@@ -162,11 +110,6 @@ export default function CoinsScreen() {
      instead of measuring a child. `onLayout` on the section writes it. */
   const buyY = useRef(0);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
-  /* The "+N / −N" chip under the balance: the one honest percentage-free change
-     indicator a fixed-rate credit has, since Whisper Coins have no price history
-     to derive a percent from. Shown for a few seconds after the number moves. */
-  const [balanceDelta, setBalanceDelta] = useState<number | null>(null);
-  const previousBalance = useRef<number | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -211,15 +154,6 @@ export default function CoinsScreen() {
       void supabase.removeChannel(channel);
     };
   }, [userId, load]);
-
-  useEffect(() => {
-    const previous = previousBalance.current;
-    previousBalance.current = wallet?.balance ?? null;
-    if (previous === null || wallet === null || previous === wallet.balance) return;
-    setBalanceDelta(wallet.balance - previous);
-    const timer = setTimeout(() => setBalanceDelta(null), 7000);
-    return () => clearTimeout(timer);
-  }, [wallet]);
 
   /* The verified badge is a flow of its own (`lib/verification.ts`, the web's
      `components/verification/`). The wallet only mirrors its state — and asks
@@ -413,9 +347,17 @@ export default function CoinsScreen() {
           />
         }
       >
-        <View style={styles.header}>
+        {/* TWO THINGS, EDGES ONLY: back, and the balance. The centred title is
+            gone — the page's subject is legible from the pill without a label
+            repeating it in the smallest band on the screen. The spacer keeps
+            the pill pinned right now that the title's `flex: 1` is gone. */}
+        <View
+          style={styles.header}
+          accessibilityRole="header"
+          accessibilityLabel="Whisper Coins"
+        >
           <Pressable onPress={goBack} style={[styles.headerButton, styles.headerBackButton]} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="chevron-back" size={20} color={walletMuted()} /></Pressable>
-          <Text style={[styles.headerTitle, width <= 360 && { fontSize: 16 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>Whisper Coins</Text>
+          <View style={styles.headerSpacer} />
           {/* THE PILL IN THE HEADER — mark, grouped balance, `COINS`, on the brand
               ramp with its glow, tapping through to the store it already belongs
               to. Same component `app/settings.tsx` and the profile header wear. */}
@@ -432,34 +374,12 @@ export default function CoinsScreen() {
           />
         </View>
 
-        {/* --- HERO --------------------------------------------------------- */}
+        {/* --- HERO ---------------------------------------------------------
+            The hero is the action rail. The headline figure is gone (2026-10-20)
+            — the balance lives in the header pill, once, and the bloom that used
+            to sit behind the digits went with them. `Premium Wallet` remains the
+            region's accessible name, not a visible row. */}
         <View style={styles.heroCard} accessibilityLabel="Premium Wallet">
-          {/* The bloom is clipped to the figure's half of the hero, so it lights
-              the number rather than tinting the whole screen. */}
-          <View style={styles.heroGlow} pointerEvents="none">
-            <WalletHeroBackground />
-          </View>
-          {/* Premium Wallet — accessible section name, not another visual row. */}
-
-          {/* The figure the rest of the page defers to: 40dp ramp-inked digits,
-              a one-line label above and the unit below. The metadata row reserves
-              the delta's space so a live update never moves the action rail. */}
-          <View style={styles.balanceFigure}>
-            <Text style={styles.balanceLabel}>Current balance</Text>
-            <GradientBalance value={balance} />
-            <View style={styles.balanceMeta}><Text style={styles.balanceUnit}>Whisper Coins</Text>
-            {balanceDelta !== null ? (
-              <View style={[styles.delta, balanceDelta < 0 ? styles.deltaOut : null]}>
-                <View style={styles.inlineIcon}><Ionicons name={balanceDelta < 0 ? "arrow-up-outline" : "arrow-down-outline"} size={11} color={heroInk()} /></View>
-                <Text style={styles.deltaText}>
-                  {balanceDelta > 0 ? "+" : "−"}
-                  {Math.abs(balanceDelta).toLocaleString()}
-                </Text>
-              </View>
-            ) : null}
-            </View>
-          </View>
-
           {/* THE RAIL. Four actions, in the order the reference wallets put them:
               buy, send, look at the ledger, everything else. `More` is a route,
               not a menu — the history screen owns the filter row, the pull to
@@ -679,81 +599,6 @@ export default function CoinsScreen() {
 
 /** Where the buy section starts, so the rail's first tile can scroll to it
     without a `ScrollView` child measuring itself. */
-/**
- * THE HEADLINE FIGURE — brand ramp on the type itself, the way `.coins-balance`
- * does it on web with `background-clip: text`. RN has no text background clip, so
- * the digits are a mask over a three-stop gradient: same ink, same direction
- * (cyan → blue → purple), one composited layer instead of a coloured shadow.
- *
- * The mask element carries the real `Text`, so the accessible value, the tabular
- * figures and the shrink-to-fit behaviour all stay properties of the number and
- * not of the paint over it.
- */
-function GradientBalance({ value }: { value: number }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <MaskedView
-      style={styles.balanceMask}
-      maskElement={
-        <View style={styles.balanceMaskInner}>
-          <Text style={styles.balanceValue} adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.05}>
-            <AnimatedBalance value={value} />
-          </Text>
-        </View>
-      }
-      androidRenderingMode="software"
-    >
-      <LinearGradient
-        colors={BRAND_GRADIENT}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={StyleSheet.absoluteFill}
-      />
-    </MaskedView>
-  );
-}
-
-/**
- * The web hero's count-up balance: framer-motion animates a motion value to
- * the new total over 0.8s with an easeOut curve, rendering
- * `Math.round(latest).toLocaleString()`. Ported to a rAF loop with the
- * matching easeOut easing ([0, 0, 0.58, 1]) — no animation on first paint,
- * only on change.
- */
-function AnimatedBalance({ value }: { value: number }) {
-  const [display, setDisplay] = useState(value);
-  const previous = useRef(value);
-
-  useEffect(() => {
-    const from = previous.current;
-    const to = value;
-    previous.current = value;
-    if (from === to) {
-      setDisplay(to);
-      return;
-    }
-    const start = Date.now();
-    const DURATION = 800;
-    let raf: ReturnType<typeof requestAnimationFrame>;
-    const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / DURATION);
-      // cubic-bezier(0, 0, 0.58, 1) — framer-motion's "easeOut", solved.
-      const eased = (t2: number) => {
-        const u = 1 - t2;
-        return 3 * u * u * t2 * 0 + 3 * u * t2 * t2 * 0.58 + t2 * t2 * t2;
-      };
-      setDisplay(Math.round(from + (to - from) * eased(t)));
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-
-  // Thousands separators, always — `formatCoins` is the same promise the web
-  // hero makes by calling `.toLocaleString()`.
-  return <>{formatCoins(display)}</>;
-}
-
 function PackageCard({
   pkg,
   price,
@@ -857,31 +702,16 @@ const makeStyles = () =>
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
     headerButton: { width: 32, height: 32, flexShrink: 0, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: accentWash() },
     headerBackButton: { borderRadius: 20 },
-    headerTitle: { flex: 1, minWidth: 0, textAlign: "center", color: walletInk(), fontSize: 17, lineHeight: 24, fontWeight: "700", letterSpacing: -.3 },
+    /* The header's title text is gone (2026-10-20); this is the flexible gap
+       that keeps the back button left and the pill right. */
+    headerSpacer: { flex: 1, minWidth: 0 },
 
     page: { paddingHorizontal: 16, paddingTop: 12, width: "100%", maxWidth: 760, alignSelf: "center" },
 
     /* --- HERO ---
-       No plate. The hero is transparent and the SVG behind it is only a glow,
-       so the balance sits on the page the way the reference's number does. */
+       No plate and no figure: the rail is the hero. The balance is in the
+       header pill, so there is nothing here to light with a bloom. */
     heroCard: { borderRadius: 20, overflow: "hidden", padding: 12, backgroundColor: "transparent" },
-    heroGlow: { position: "absolute", top: 0, left: 0, right: 0, height: 176 },
-
-    /* THE FIGURE — one label, one number, one unit, centred, with the glow
-       behind them and nothing else in the column. `GradientBalance` owns the
-       mask; these two styles are its geometry. */
-    balanceFigure: { alignItems: "center", gap: 6, paddingTop: 8, paddingBottom: 2 },
-    balanceMask: { alignSelf: "stretch", height: 44 },
-    balanceMaskInner: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
-    balanceMeta: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 22, marginTop: 4 },
-    inlineIcon: { width: 18, height: 18, flexShrink: 0, alignItems: "center", justifyContent: "center" },
-    balanceLabel: { color: heroDimInk(), fontSize: 11, lineHeight: 16, fontWeight: "600", letterSpacing: 1.4, textTransform: "uppercase", includeFontPadding: false },
-    /* The mask's own ink must be solid: it is the alpha plate, not the colour. */
-    balanceValue: { color: "#000000", fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4, textAlign: "center", fontVariant: ["tabular-nums"], includeFontPadding: false },
-    balanceUnit: { color: heroDimInk(), fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 1.2, textTransform: "uppercase", includeFontPadding: false },
-    delta: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 99, borderWidth: 1, borderColor: "rgba(34,197,94,0.30)", backgroundColor: "rgba(34,197,94,0.16)" },
-    deltaOut: { borderColor: "rgba(236,72,153,0.28)", backgroundColor: "rgba(236,72,153,0.14)" },
-    deltaText: { color: heroInk(), fontSize: 10, lineHeight: 14, fontWeight: "800", fontVariant: ["tabular-nums"], includeFontPadding: false },
 
     /* --- WALLET ADDRESS ---
        A compact line, not a card: a muted mark, the truncated address, and two

@@ -701,10 +701,15 @@ export async function fetchRepostStates(
   const empty = { counts: {}, mine: new Set<string>() };
   if (postIds.length === 0 || repostsAvailable === false) return empty;
 
+  /* One id per post: a page that renders the same post twice (a thread and its
+     root, a repost plus the original) must not turn into a duplicate query
+     predicate. */
+  const ids = [...new Set(postIds)];
+
   const { data, error } = await supabase
     .from("public_feed_reposts")
     .select("post_id,user_id")
-    .in("post_id", postIds);
+    .in("post_id", ids);
 
   if (error) {
     if (isMissingSchema(error)) repostsAvailable = false;
@@ -735,12 +740,31 @@ export async function toggleRepost(
 ): Promise<boolean | null> {
   if (repostsAvailable === false) return null;
 
+  /* `.select()` is not cosmetic: a write that RLS or a missing table grant
+     silently drops returns `error: null` and no rows. Without reading the rows
+     back, the button flips, the toast says "Reposted.", and nothing was stored —
+     which is exactly the "repost doesn't actually repost" report. Now an insert
+     that stored nothing is a failure the caller can roll back. */
   const result = currentlyReposted
-    ? await supabase.from("public_feed_reposts").delete().eq("post_id", postId).eq("user_id", myId)
-    : await supabase.from("public_feed_reposts").insert({ post_id: postId, user_id: myId });
+    ? await supabase
+        .from("public_feed_reposts")
+        .delete()
+        .eq("post_id", postId)
+        .eq("user_id", myId)
+        .select("post_id")
+    : await supabase
+        .from("public_feed_reposts")
+        .insert({ post_id: postId, user_id: myId })
+        .select("post_id");
 
   if (!result.error) {
     repostsAvailable = true;
+    const stored = ((result.data ?? []) as { post_id: string }[]).length;
+    /* An un-repost that matched nothing is already the requested state; a
+       repost that stored nothing is not. */
+    if (!currentlyReposted && stored === 0) {
+      throw new Error("That repost didn't save. Try again.");
+    }
     return !currentlyReposted;
   }
   if (isMissingSchema(result.error)) {

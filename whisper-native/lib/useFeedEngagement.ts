@@ -4,12 +4,13 @@ import {
   claimFeedPhoto,
   fetchRepostStates,
   fetchSavedIds,
+  areRepostsAvailable,
   areSavesAvailable,
   toggleRepost as toggleRepostRow,
   toggleSave,
 } from "@/lib/feed";
 import { safeErrorMessage } from "@/lib/errors";
-import { confirmServerRepost, flipLocalRepost } from "@/lib/feedLocal";
+import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { FEED_LIKE_KIND } from "@/lib/feedIntents";
@@ -17,6 +18,7 @@ import { hasPendingIntent, onIntentRollback, recordIntent } from "@/lib/intentQu
 import { isOnline } from "@/lib/net";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
+import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -44,6 +46,8 @@ export function useFeedEngagement(viewerId: string | null) {
   const [savesAvailable, setSavesAvailable] = useState(false);
 
   const repostedRef = useRef<Record<string, boolean>>({});
+  /** Posts with a repost write in flight; hydration must not overwrite them. */
+  const repostsInFlight = useRef<Set<string>>(new Set());
   repostedRef.current = reposted;
 
   /* The like state the NEXT tap should read. Written synchronously on every tap,
@@ -125,10 +129,19 @@ export function useFeedEngagement(viewerId: string | null) {
         }
         return next;
       });
+      /* When the table answered, its rows are the truth and the device mirror
+         is corrected to match — a mirror entry left to win would show a post as
+         reposted with no row behind it, so the next tap would delete nothing
+         instead of inserting the repost. Pre-migration the mirror is all there
+         is, and it stays authoritative. */
+      const serverTruth = areRepostsAvailable() === true && Boolean(viewerId);
       setReposted((current) => {
         const next = { ...current };
         for (const row of rows) {
-          if (next[row.id] === undefined && states.mine.has(row.id)) next[row.id] = true;
+          if (repostsInFlight.current.has(row.id)) continue;
+          const mine = serverTruth ? states.mine.has(row.id) : (next[row.id] ?? localReposted(row.id));
+          next[row.id] = mine;
+          if (serverTruth) confirmServerRepost(row.id, mine);
         }
         return next;
       });
@@ -220,6 +233,7 @@ export function useFeedEngagement(viewerId: string | null) {
       vibrate("select");
 
       /* 2. Then tell the server. */
+      repostsInFlight.current.add(post.id);
       try {
         const serverState = await toggleRepostRow(post.id, viewerId, was);
         if (serverState === null) {
@@ -247,6 +261,8 @@ export function useFeedEngagement(viewerId: string | null) {
         setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)) }));
         const msg = err instanceof Error ? err.message : "Couldn't repost that.";
         showToast(msg, { variant: "error" });
+      } finally {
+        repostsInFlight.current.delete(post.id);
       }
     },
     [showToast, viewerId]
@@ -340,6 +356,86 @@ export function useFeedEngagement(viewerId: string | null) {
     },
     [savedIds, showToast]
   );
+
+  /* ---------------------------------------------------------------------
+     Live social counters.
+
+     The phone had no realtime path at all: every number in the analytics
+     sheet was whatever the last fetch returned, so a like or a repost made
+     anywhere else — or by this reader on another device — only appeared
+     after a manual refresh. X's sheet moves while you are looking at it, and
+     the web feed already subscribes to the same two tables; this is the same
+     rule on the same events.
+
+     Likes are applied as a delta (the row's own count is seeded from the
+     post, and a like is always one row). Reposts are re-read from the table
+     instead, because two out-of-order events would drift a +/- tally and a
+     count nobody can trust is worse than one that lags by a round trip.
+     ------------------------------------------------------------------ */
+  const syncRepost = useCallback(
+    async (postId: string) => {
+      if (!viewerId || repostsInFlight.current.has(postId)) return;
+      const states = await fetchRepostStates([postId], viewerId);
+      if (areRepostsAvailable() !== true) return;
+      setRepostCounts((value) => ({ ...value, [postId]: states.counts[postId] ?? 0 }));
+      const mine = states.mine.has(postId);
+      repostedRef.current = { ...repostedRef.current, [postId]: mine };
+      setReposted((value) => ({ ...value, [postId]: mine }));
+      confirmServerRepost(postId, mine);
+    },
+    [viewerId]
+  );
+
+  useEffect(() => {
+    if (!viewerId) return;
+
+    const channel = supabase
+      .channel(subscriptionTopic("feed-social"))
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "public_feed_likes" },
+        (payload) => {
+          const row = payload.new as { post_id?: string; user_id?: string };
+          /* My own like is already counted by the optimistic tap. */
+          if (!row?.post_id || row.user_id === viewerId) return;
+          const id = row.post_id;
+          setLikeCounts((value) => ({ ...value, [id]: (value[id] ?? 0) + 1 }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "public_feed_likes" },
+        (payload) => {
+          const row = payload.old as { post_id?: string; user_id?: string };
+          if (!row?.post_id || row.user_id === viewerId) return;
+          const id = row.post_id;
+          setLikeCounts((value) => ({ ...value, [id]: Math.max(0, (value[id] ?? 0) - 1) }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "public_feed_reposts" },
+        (payload) => {
+          const row = payload.new as { post_id?: string };
+          if (row?.post_id) void syncRepost(row.post_id);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "public_feed_reposts" },
+        (payload) => {
+          /* (post_id, user_id) is the primary key, so `old` identifies the post
+             without FULL replica identity. */
+          const row = payload.old as { post_id?: string };
+          if (row?.post_id) void syncRepost(row.post_id);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [viewerId, syncRepost]);
 
   return {
     liked,

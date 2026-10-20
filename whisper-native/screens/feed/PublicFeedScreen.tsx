@@ -109,6 +109,7 @@ import {
   GRADIENT_END,
   FILLS,
 } from "@/lib/theme";
+import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
@@ -451,6 +452,46 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       }
     })();
   }).current;
+
+  /* Live view counts. `view_count` is the one analytics number that moves while
+     a sheet is open — another reader arriving, or the author watching their own
+     post — and the phone never subscribed to it, so the figure only ever changed
+     on a manual refresh. Only the counter is applied: the UPDATE payload does
+     not carry the ranked fields the feed needs. */
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(subscriptionTopic("feed-views"))
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "public_feed_posts" },
+        (payload) => {
+          const row = payload.new as { id?: string; view_count?: number };
+          if (!row?.id || typeof row.view_count !== "number") return;
+          const id = row.id;
+          const count = row.view_count;
+          const current = postsRef.current.find((post) => post.id === id);
+          /* Counters only climb; an out-of-order payload cannot roll one back. */
+          if (!current || count <= (current.view_count ?? 0)) return;
+          const next = postsRef.current.map((post) =>
+            post.id === id ? { ...post, view_count: count } : post
+          );
+          postsRef.current = next;
+          setPosts(next);
+          setAnalyticsPost((post) =>
+            post && post.id === id && count > (post.view_count ?? 0)
+              ? { ...post, view_count: count }
+              : post
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId]);
 
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;

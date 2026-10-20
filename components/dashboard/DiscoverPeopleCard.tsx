@@ -72,7 +72,9 @@ export default function DiscoverPeopleCard({ myId }: { myId: string }) {
 
     if (result.ok) {
       setRequested((current) => new Set(current).add(personId));
-      showToast("Friend request sent.", { variant: "success" });
+      showToast(result.duplicate ? "Already sent — it's still waiting for them." : "Friend request sent.", {
+        variant: "success",
+      });
       setBusy(null);
       return;
     }
