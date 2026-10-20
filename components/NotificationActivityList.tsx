@@ -29,6 +29,7 @@ import { supabase } from "@/lib/supabase/client";
 type ActivityRow = {
   id: string;
   type: string;
+  source_id: string | null;
   title: string;
   body: string | null;
   metadata: { route?: string } | null;
@@ -52,6 +53,29 @@ function safeRoute(metadata: ActivityRow["metadata"]): string | null {
   const route = metadata?.route;
   if (typeof route !== "string") return null;
   return /^\/[a-zA-Z0-9_\-./?=&%]*$/.test(route) ? route : null;
+}
+
+/**
+ * One row per event.
+ *
+ * The database now refuses a second row for the same (user, type, source) —
+ * `notifications_user_type_source_uniq` plus the `notifications_skip_duplicate`
+ * guard in 202610200004. A project whose duplicates predate that index still
+ * carries them until the repair runs, and the person reading this list is the
+ * one who reported "it fires twice". Collapsing here means the history and the
+ * unread badge tell the truth in either state; rows arrive newest-first, so the
+ * surviving copy is the newest, the same one the SQL prune keeps.
+ */
+function collapseDuplicates(rows: ActivityRow[]): ActivityRow[] {
+  const seen = new Set<string>();
+  const out: ActivityRow[] = [];
+  for (const row of rows) {
+    const key = row.source_id ? `${row.type}:${row.source_id}` : row.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
 }
 
 export type NotificationActivityListProps = {
@@ -86,11 +110,11 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
     if (!session) return;
     const { data } = await supabase
       .from("notifications")
-      .select("id,type,title,body,metadata,is_read,created_at")
+      .select("id,type,source_id,title,body,metadata,is_read,created_at")
       .eq("user_id", session.user.id)
       .order("created_at", { ascending: false })
       .limit(24);
-    const next = (data as ActivityRow[]) || [];
+    const next = collapseDuplicates((data as ActivityRow[]) || []);
     setRows(next);
     setLoaded(true);
     onUnreadChange?.(next.filter((row) => !row.is_read).length);

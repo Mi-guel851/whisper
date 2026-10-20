@@ -173,7 +173,14 @@ export default function SignupPage() {
     const redirectTo = `${window.location.origin}/complete-profile`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo },
+      options: {
+        redirectTo,
+        /* The account picker, always — same reasoning as app/login/page.tsx.
+           Creating a second account on a device that is already signed into a
+           Google session was impossible before this: Google reused the cached
+           account and the "new" sign-up landed on the existing profile. */
+        queryParams: { prompt: "select_account" },
+      },
     });
 
     if (error) {
