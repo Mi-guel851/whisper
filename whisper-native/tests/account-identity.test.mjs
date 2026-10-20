@@ -108,3 +108,56 @@ test("a settings toggle still flips before the write and rolls back on refusal",
   assert.match(handler, /setPrefs\(\(current\) => \(\{ \.\.\.current, \[key\]: previous \}\)\)/);
   assert.match(handler, /showToast\(safeErrorMessage/);
 });
+
+/* ---------------------------------------------------- instant + durable --- */
+
+test("what the store knows survives the screen that learned it", () => {
+  const account = read("../lib/account.ts");
+  const cache = read("../lib/offlineCache.ts");
+  /* A synchronous peek, so the FIRST commit after a remount has the value. */
+  assert.match(cache, /export function peekCache<T>\(key: string\): CacheEntry<T> \| null/);
+  assert.match(account, /peekCache<CachedAccount>\(accountCacheKey\(userId\)\)/);
+  /* One snapshot key for the three values the drawer, hero and header share. */
+  assert.match(account, /function accountCacheKey\(userId: string\) \{\s*return `account:\$\{userId\}`;/);
+  assert.match(account, /void writeCache\(accountCacheKey\(userId\), snapshot\)/);
+  /* A cache entry never overwrites a fresher server answer. */
+  assert.match(account, /if \(!current\.profile && cached\.profile\) next\.profile = cached\.profile;/);
+  assert.match(account, /if \(current\.verified === null && typeof cached\.verified === "boolean"\)/);
+  /* The pre-snapshot keys are still read, so an upgrading device keeps them. */
+  assert.match(account, /readCache<Profile>\(`profile:\$\{userId\}`\)/);
+});
+
+test("an optimistic edit is persisted, not just painted", () => {
+  const account = read("../lib/account.ts");
+  /* Every accepted change writes through: `update` is the only mutator, and it
+     persists. That is what makes an edited username survive a cold start. */
+  const update = account.slice(account.indexOf("function update("), account.indexOf("export function subscribeAccount"));
+  assert.match(update, /current = merged;\s*persistAccount\(userId\);/);
+  assert.match(account, /export function patchAccountProfile\(/);
+  assert.match(account, /export function setAccountBalance\(/);
+});
+
+test("a failed read is not treated as a fresh one", () => {
+  const account = read("../lib/account.ts");
+  assert.match(account, /const answered = profile !== null \|\| wallet !== null;/);
+  assert.match(account, /\.\.\.\(answered \? \{ syncedAt: Date\.now\(\) \} : \{\}\)/);
+});
+
+test("the account is hydrated by the session, before any screen asks", () => {
+  const session = read("../lib/session.tsx");
+  assert.match(session, /if \(userId\) void hydrateAccount\(userId\);/);
+  assert.match(session, /else resetAccount\(\);/);
+});
+
+test("Settings reads identity from the store and never invents a balance", () => {
+  const settings = read("../app/settings.tsx");
+  const load = settings.slice(settings.indexOf("const load = useCallback"), settings.indexOf("useEffect(() => {\n    void load();"));
+  /* No private profile/balance query, and no `?? 0` fallback. */
+  assert.doesNotMatch(load, /fetchProfile\(/);
+  assert.doesNotMatch(load, /wallet\?\.balance \?\? 0/);
+  assert.doesNotMatch(settings, /\?\? 0\)/);
+  assert.match(settings, /const account = useAccount\(userId\);/);
+  assert.match(settings, /const balance = account\.balance;/);
+  /* The username edit goes through the same writer as every other edit. */
+  assert.match(settings, /patchAccountProfile\(userId, \{ username: clean \}\)/);
+});

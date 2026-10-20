@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { callStatusCopy } from "../lib/calls/callStatusCopyCore.ts";
+import {
+  callSurfaceFor,
+  isLiveCall,
+  shouldMinimizeOnRouteChange,
+} from "../lib/calls/callSurfacePolicy.ts";
 
 /**
  * THE CALL OUTLIVES THE SCREEN.
@@ -146,4 +151,53 @@ test("the generated Android project declares the service, its type and its permi
   const permissions = appJson.expo.android.permissions;
   assert.ok(permissions.includes("android.permission.RECORD_AUDIO"));
   assert.ok(permissions.includes("android.permission.FOREGROUND_SERVICE_MICROPHONE"));
+});
+
+/* ------------------------------------------------- following the user ---- */
+
+test("a ring owns the screen, a live call follows the route", () => {
+  /* The ring is an interruption: it is the full sheet whether or not the user
+     was in the middle of something when it arrived. */
+  assert.deepEqual(callSurfaceFor({ status: "incoming", minimized: true }), { kind: "ring" });
+  assert.deepEqual(callSurfaceFor({ status: "incoming", minimized: false }), { kind: "ring" });
+  /* A live call is a sheet while the user is looking at it… */
+  for (const status of ["outgoing", "connecting", "reconnecting", "in_call"]) {
+    assert.deepEqual(callSurfaceFor({ status, minimized: false }), { kind: "sheet" });
+    assert.deepEqual(callSurfaceFor({ status, minimized: true }), { kind: "pill" });
+  }
+  /* …and nothing at all when there is no call. */
+  assert.deepEqual(callSurfaceFor({ status: "idle", minimized: false }), { kind: "none" });
+  assert.deepEqual(callSurfaceFor({ status: null, minimized: false }), { kind: "none" });
+  assert.equal(isLiveCall("in_call"), true);
+  assert.equal(isLiveCall("incoming"), false);
+});
+
+test("navigating during a live call shrinks it to the pill, and only then", () => {
+  const live = { status: "in_call", minimized: false, previousPathname: "/conversation", pathname: "/profile" };
+  assert.equal(shouldMinimizeOnRouteChange(live), true);
+
+  /* The same route is not a navigation. */
+  assert.equal(shouldMinimizeOnRouteChange({ ...live, pathname: "/conversation" }), false);
+  /* Nothing to shrink, or already shrunk. */
+  assert.equal(shouldMinimizeOnRouteChange({ ...live, minimized: true }), false);
+  assert.equal(shouldMinimizeOnRouteChange({ ...live, status: "idle" }), false);
+  /* A ring must stay answerable — never minimized by a route change. */
+  assert.equal(shouldMinimizeOnRouteChange({ ...live, status: "incoming" }), false);
+  /* The first frame, before a previous route is known. */
+  assert.equal(shouldMinimizeOnRouteChange({ ...live, previousPathname: null }), false);
+});
+
+test("the provider asks the policy instead of recomputing the surfaces", () => {
+  /* The rule lives in one pure module; the provider consumes it. That is what
+     keeps the pill and the sheet mutually exclusive and the automatic shrink
+     from being a second, drifting copy of the same logic. */
+  assert.match(provider, /import \{ callSurfaceFor, shouldMinimizeOnRouteChange \} from "@\/lib\/calls\/callSurfacePolicy";/);
+  assert.match(provider, /const surface = callSurfaceFor\(\{ status: call\.status, minimized: call\.minimized \}\);/);
+  assert.match(provider, /const showPill = surface\.kind === "pill";/);
+  assert.match(provider, /const showSheet = surface\.kind === "ring" \|\| surface\.kind === "sheet";/);
+  assert.match(provider, /if \(\s*shouldMinimizeOnRouteChange\(\{/);
+  assert.match(provider, /callSession\.setMinimized\(true\);/);
+  /* The route is read from the router, so a deep link or a notification tap
+     counts exactly like a tap on the dock. */
+  assert.match(provider, /const pathname = usePathname\(\);/);
 });

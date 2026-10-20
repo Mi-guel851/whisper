@@ -6,7 +6,7 @@ import * as FileSystem from "expo-file-system/legacy";
        `createAssetAsync` re-export at the package root is deprecated and throws
        in SDK 57, which is what the Save chip surfaced as a deprecation error. */
 import { Asset, requestPermissionsAsync } from "expo-media-library";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, usePathname } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
@@ -43,6 +43,7 @@ import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
 import { fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
 import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
+import { openTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
 
 /**
@@ -115,6 +116,7 @@ const FILTERS: { key: WhisperFilter; label: string }[] = [
 
 export default function Notifications() {
   const styles = useStyles(makeStyles);
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { userId } = useSession();
   const { showToast } = useToast();
@@ -464,7 +466,7 @@ export default function Notifications() {
         break;
       case "feed":
         if (target.postId) router.push({ pathname: "/whisper-detail", params: { postId: target.postId } });
-        else router.push("/(tabs)/feed");
+        else openTab("feed", { pathname });
         break;
       case "friends":
         router.push({ pathname: "/friends", params: { tab: "friends" } });

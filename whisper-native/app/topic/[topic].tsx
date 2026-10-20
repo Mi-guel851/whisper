@@ -13,6 +13,7 @@ import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { vibrate } from "@/lib/haptics";
 import { useReconnect } from "@/lib/net";
+import { returnToTab } from "@/lib/navigationActions";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -126,7 +127,7 @@ export default function TopicScreen() {
     () => (
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <View style={styles.headerRow}>
-          <BackButton onPress={() => (router.canGoBack() ? router.back() : router.push("/(tabs)/feed"))} />
+          <BackButton onPress={() => (router.canGoBack() ? router.back() : returnToTab("feed"))} />
           <View style={styles.headerText}>
             <Text style={styles.title}>
               {topic ? `${topic.emoji} ${topic.label}` : "Topic"}
@@ -172,7 +173,7 @@ export default function TopicScreen() {
           <Text style={styles.emptyBody}>
             Topics are a fixed set here. Pick one from the feed instead — {FEED_TOPICS.length} of them, from Confession to Random.
           </Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/feed")} style={styles.emptyCta}>
+          <Pressable accessibilityRole="button" onPress={() => returnToTab("feed")} style={styles.emptyCta}>
             <Text style={styles.emptyCtaText}>Back to the feed</Text>
           </Pressable>
         </View>

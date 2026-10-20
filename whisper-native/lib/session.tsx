@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { router } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { hydrateAccount, resetAccount } from "./account";
 import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
 import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
 import { isOnline } from "./net";
@@ -231,6 +232,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       listener.remove();
       clearInterval(heartbeat);
     };
+  }, [userId]);
+
+  /* THE ACCOUNT IS WARM BEFORE ANY SCREEN ASKS FOR IT.
+     *
+     * Identity, the verified badge and the coin balance were only hydrated by
+     * whichever component happened to mount first (the feed hero, the drawer,
+     * the profile header). Opening the drawer from a cold start therefore
+     * painted the frame the store did not have yet — an empty handle, no badge,
+     * no balance — and corrected itself a moment later. Starting the store here,
+     * with the session, means the first screen that reads it already has the
+     * cached answer and reconciles in the background. */
+  useEffect(() => {
+    if (userId) void hydrateAccount(userId);
+    else resetAccount();
   }, [userId]);
 
   /* The device's side of the account, for every way it can change — including

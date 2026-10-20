@@ -80,6 +80,7 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { openTab } from "@/lib/navigationActions";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
@@ -1351,7 +1352,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             style={styles.selfButton}
             onPress={() => {
               vibrate("tap");
-              router.push("/(tabs)/profile");
+              openTab("profile");
             }}
             accessibilityRole="button"
             accessibilityLabel="This is you"

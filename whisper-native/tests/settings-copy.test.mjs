@@ -99,8 +99,11 @@ test("descriptions that only repeated a label are gone", () => {
 
 test("material facts and warnings survive the cleanup", () => {
   /* Tests elsewhere also depend on this exact Android fact. */
-  assert.match(settings, /Android decides how notifications look and whether they appear on the lock screen\./);
-  assert.match(settings, /Full preview is the only mode that shows message text there\./);
+  /* One sentence, both facts, because they are why the setting exists. */
+  assert.match(
+    settings,
+    /Android decides how notifications look and whether they appear on the lock screen — only Full preview shows message text there\./
+  );
   assert.match(settings, /Choose Unrestricted for fewer delayed alerts\./);
   assert.match(settings, /Some phone makers pause background delivery unless you allow Whisper to run unrestricted\./);
   assert.match(settings, /By country only — never your location/);

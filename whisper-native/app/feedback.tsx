@@ -61,7 +61,6 @@ export default function Feedback() {
             <Ionicons name="bulb-outline" size={30} color={COLORS.purple} />
           </View>
           <Text style={styles.title}>Feedback</Text>
-          <Text style={styles.subtitle}>Tell us what&apos;s working and what could be better.</Text>
         </View>
 
         {submitted ? (

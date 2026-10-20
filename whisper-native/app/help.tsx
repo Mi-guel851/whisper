@@ -56,7 +56,6 @@ export default function Help() {
             <Ionicons name="help-circle" size={30} color={COLORS.purple} />
           </View>
           <Text style={styles.title}>Help Center</Text>
-          <Text style={styles.subtitle}>Guides and answers to get the most out of Whisper.</Text>
         </View>
 
         <View style={styles.guides}>
