@@ -280,6 +280,14 @@ class WhisperCallService : Service() {
         PendingIntent.getBroadcast(this, 102, endIntent, flags)
       )
 
+    /* Android 12+ may hold a foreground service's notification back for up to
+       ten seconds when the service starts while the app is in the background.
+       For a call that notification is the only way back into the app, so ask
+       for it immediately. Older releases ignore the call. */
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+    }
+
     return builder.build()
   }
 

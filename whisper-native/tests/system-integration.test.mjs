@@ -29,8 +29,13 @@ test("the navigation bar follows the APP theme, not the device theme", () => {
   assert.equal(statusBarStyleFor("dark"), "light");
 
   const bars = read("../lib/systemBars.ts");
-  assert.match(bars, /NavigationBar\.setStyle\(navigationBarStyleFor\(theme\)\)/);
+  assert.match(bars, /\.setStyle\(navigationBarStyleFor\(theme\)\)/);
   assert.doesNotMatch(bars, /style:\s*"auto"/, "the device theme is the wrong input");
+  /* The module is resolved lazily: a static import would throw while the
+     bundle evaluates on a binary that predates it (see the OTA test in
+     native-service-contract.test.mjs). */
+  assert.doesNotMatch(bars, /^import \* as NavigationBar/m);
+  assert.match(bars, /import type \* as NavigationBarApi/);
 });
 
 test("one component owns both bars and repaints the window surface", () => {

@@ -31,7 +31,7 @@ three are fixed with tests:
    true. Fixed with a ref latch plus corrected footer ordering, on both the
    public feed and the topic page.
 
-Verification executed in this environment: **TypeScript 0 errors**, **728/728
+Verification executed in this environment: **TypeScript 0 errors**, **734/734
 tests pass**, and **Metro produces a release bundle** (Hermes bytecode, 7.5 MB).
 No Android build or device run was possible — see §8.
 
@@ -50,6 +50,14 @@ tests/message-reactions.test.mjs           compaction tests (5 new) + updated as
 tests/feed-write-safety.test.mjs    (new)  6 tests over the latches and paging
 tests/backend-contract.test.mjs     (new)  6 tests: RPCs, args and tables vs migrations
 docs/GLASS-COVERAGE.md                     regenerated (line counts moved)
+
+pass 3 (native verification):
+lib/systemBars.ts                          lazy, cached expo-navigation-bar (OTA)
+lib/calls/signaling.ts                     listener-less channel is replaced
+components/calls/CallSessionProvider.tsx   FGS re-asserted on foreground
+plugins/withWhisperCallService.js          FOREGROUND_SERVICE_IMMEDIATE (API 31+)
+tests/system-integration.test.mjs          assertion follows the lazy load
+tests/native-service-contract.test.mjs (new) 6 tests: OTA, FGS, Kotlin balance, signaling
 ```
 
 No dependency was added or upgraded. `package.json` is byte-identical to `main`.
@@ -168,7 +176,7 @@ exemption permission absent, `BLUETOOTH_CONNECT` requested only at call setup.
 | --- | --- | --- |
 | Release JS bundle | **7,500,514 bytes** (7.5 MB) Hermes bytecode, 1 file | `npx expo export --platform android` |
 | TypeScript | **0 errors** | `./node_modules/.bin/tsc --noEmit` |
-| Test suite | **728/728 pass** in ~12 s | `npm test` |
+| Test suite | **734/734 pass** in ~12 s | `npm test` |
 
 **Optimisations in this pass (static, unmeasured)**
 
@@ -192,9 +200,13 @@ memory. Any claim about those would be an estimate, so none is made.
 | --- | --- |
 | `npm install --legacy-peer-deps` | clean; `node_modules` was missing in this workspace after the branch moved to `eb40e3d` |
 | `./node_modules/.bin/tsc --noEmit` | 0 errors |
-| `npm test` | 728 tests, 728 pass, 0 fail |
+| `npm test` | 734 tests, 734 pass, 0 fail |
 | `npm run glass:coverage` | regenerated `docs/GLASS-COVERAGE.md` (71 routes) |
-| `npx expo export --platform android` | **succeeded** — Metro bundled the whole app to Hermes bytecode |
+| `npx expo export --platform android` | **succeeded** — Metro bundled the whole app to Hermes bytecode (7.5 MB) |
+| `node scripts/apply-native-patches.mjs` | exit 0; idempotent (the three Whisper Kotlin files are already present) |
+| `npx expo prebuild --platform android --no-install --clean` | **succeeded**; generated `WhisperCallService.kt` contains `FOREGROUND_SERVICE_IMMEDIATE` |
+| `node scripts/check-ota.mjs` | ready; runtime version `1.0.2`, channel `production` |
+| Kotlin compilation | **not run** — no JDK, Android SDK or Gradle in this environment |
 
 Baseline note, recorded honestly: before reinstalling dependencies the suite ran
 against a **missing `node_modules`** and reported 624/647 (23 failures, all
@@ -268,8 +280,30 @@ from pass 1.
 **Requires a new native binary**: `expo-navigation-bar` (new module), the
 manifest permission changes, the `expo-audio` background-service removal, and
 every Kotlin patch (notification builder/channel manager/trigger, call service,
-call module). An OTA update onto an older APK will run the JS but the navigation
-bar module will be absent (the call is guarded and degrades to a no-op).
+call module).
+
+**Correction to the first draft of this section.** It claimed an OTA update onto
+an older APK "will run the JS" and that the missing navigation-bar module was
+"guarded and degrades to a no-op". That was wrong, and the code has been fixed:
+`lib/systemBars.ts` imported `expo-navigation-bar` statically, and that package's
+Android entry calls `requireNativeModule("ExpoNavigationBar")` at module scope,
+which throws when the native half is absent. A static import throws while the
+bundle is still evaluating — before any `try/catch` — so an OTA landing on an
+APK that predates the module would have crashed on launch, not degraded.
+
+`lib/systemBars.ts` now type-imports only and resolves the module inside a
+guarded, cached `require`, returning a no-op when it is absent. `check:ota`
+confirms the deployment hazard is real: the runtime version is `1.0.2`, so a
+published update goes to **every** installed 1.0.2 build, including one built
+before the module existed.
+
+**Therefore: the next binary must carry the same `1.0.2` runtime version only if
+it contains every native module the bundle may touch.** If a build without
+`expo-navigation-bar` can still exist in the field, publishing this JS is safe
+(it no-ops), but the navigation-bar fix will not appear until a new binary is
+installed. Bumping `versionCode` without bumping `version` keeps the runtime
+version stable and is the intended path for native additions delivered
+alongside JS.
 
 ---
 
@@ -294,6 +328,10 @@ bar module will be absent (the call is guarded and degrades to a no-op).
 | RLS and grants on client-writable tables | **Implemented and tested** (static, from migrations) | 15/15 write targets carry RLS + policies |
 | RLS on the 5 dashboard-era tables | **Blocked** | policies live only in the live DB; needs `supabase/scripts/rls-audit.sql` run with credentials |
 | Per-user write rate limiting (`rate_limit_consume` is unused) | **Partially implemented** | limiter exists and works for service-role routes; client-direct writes have no budget — design decision recorded in §4 |
+| OTA safety: a native module added after a binary | **Implemented and tested** | `native-service-contract.test.mjs` (lazy, cached, no-op fallback) |
+| FGS under Android 12+ restrictions (refused start, deferred notification) | **Implemented and tested** (static) | re-assert on foreground; `FOREGROUND_SERVICE_IMMEDIATE` |
+| Call signaling channel lifecycle | **Implemented and tested** (static) | a listener-less channel is replaced, never adopted |
+| Kotlin compilation, device call behaviour | **Blocked** | no JDK/SDK/Gradle/device in this environment |
 | Performance profiling (cold start, jank, memory) | **Blocked** | no device/profiler in this environment |
 | Android Telecom / ConnectionService evaluation | **Blocked / deliberately not adopted** | conflicts with the existing WebRTC call model; documented, not forced |
 | Any C++/Rust addition | **Not applicable** | no `.rs`, `Cargo.toml`, `CMakeLists.txt`, `.cpp` or JNI source exists in the app; no measured bottleneck; the native code that does exist is the Kotlin patches plus prebuilt engines (Hermes, WebRTC, Reanimated worklets) |
@@ -307,3 +345,67 @@ bar module will be absent (the call is guarded and degrades to a no-op).
 | 23 test failures on first run | `node_modules` absent in the refreshed workspace | `npm install --legacy-peer-deps` from the committed lockfile |
 | `docs/GLASS-COVERAGE.md is current with the source` | generated doc counts source lines that changed | `npm run glass:coverage` |
 | `message-reactions` assertion on the old chip row | the old row was intentionally replaced by the compacted one | assertion updated to the summary row, plus 5 new tests |
+
+---
+
+## 14. Native integration verification (pass 3)
+
+Scope: the Android integration itself — the four config plugins, the Kotlin they
+generate, the patched `expo-notifications`, the foreground call service, and the
+JS bridges. Every claim below is either (a) asserted by a test that runs here,
+(b) checked against the installed package sources, or (c) explicitly marked as
+requiring a device. There is still **no JDK, Android SDK, Gradle or device** in
+this environment, so no Kotlin has been compiled and no behaviour has been
+observed on hardware.
+
+### Defects found and fixed
+
+| # | Defect | Why it mattered | Fix |
+| --- | --- | --- | --- |
+| 1 | `lib/systemBars.ts` imported `expo-navigation-bar` statically | That package calls `requireNativeModule("ExpoNavigationBar")` at module scope; the import throws while the bundle evaluates, so an OTA onto an APK without the native module **crashed on launch** — the try/catch around the call could not run | type-only import + cached, guarded `require`, no-op when absent |
+| 2 | The Kotlin bridge promised "the notification will appear when the app is next in the foreground" after a refused background start; nothing implemented it | A call lasting through a background FGS refusal had no ongoing notification, i.e. no way back into the call | the provider re-asserts the service on every `AppState` → `active` while a call is live (idempotent: native treats start-after-start as an update) |
+| 3 | The ongoing-call notification did not set `FOREGROUND_SERVICE_IMMEDIATE` | Android 12+ may defer a background-started FGS notification for up to ten seconds — during a live call, that is the only route back into the app | builder sets the flag on API 31+ (guarded by `Build.VERSION.SDK_INT >= S`) |
+| 4 | `CallSignaling.subscribe()` reused a channel created by `broadcast()` | A broadcast with no listeners creates a channel **without** the `call-signal` handler; if `subscribe()` later adopted it, listeners filled but no signal arrived — the call would ring and never connect, permanently, for that conversation | a channel with no handler is torn down before the listening one is created (`listening` set) |
+
+Each fix is covered by `tests/native-service-contract.test.mjs` (6 tests), which
+also checks the generated Kotlin is structurally balanced — a cheap guard
+against template corruption in code that has never been compiled here.
+
+### What was checked against the installed packages, not assumed
+
+- `expo-notifications@57.0.22` resolves a push's identifier from
+  `remoteMessage.data["tag"] ?: messageId ?: UUID` (`FirebaseMessagingDelegate.kt:151`),
+  and the server stamps `tag: callId` (`notify-on-notification/index.ts:117`).
+  Dismissing a ringing call by call id is therefore correct.
+- `ExpoNotificationBuilder` is patched to set `CATEGORY_CALL`, `ongoing`,
+  `autoCancel=false`, `setTimeoutAfter(60_000)` and `FLAG_INSISTENT | FLAG_NO_CLEAR`
+  for ringing calls; the ringtone is the channel's, resolved by the patched
+  channel manager from `Settings.System.DEFAULT_RINGTONE_URI`.
+- The incoming-call channel is `MAX` importance, `NOTIFICATION_RINGTONE` usage,
+  `VISIBILITY_PUBLIC`, `showBadge=false`, with `bypassDnd` only when
+  `isNotificationPolicyAccessGranted` (guarded against `SecurityException`).
+- Every terminal path (answer, decline, cancel, expiry, failure) runs
+  `teardownMedia()` → `dismissRingingNotification()` → the notification is
+  dismissed, which is what stops the ringtone on Android.
+- Notification actions are all `opensAppToForeground: true`; there is no claim
+  that Answer/Decline run headless. Cold-start taps are covered by
+  `getLastNotificationResponseAsync` + `clearLastNotificationResponseAsync`,
+  with a de-duplication set so one tap is handled once.
+- Only one `addNotificationResponseReceivedListener` exists in the app.
+
+### Verified here
+
+`tsc --noEmit` 0 errors · `npm test` **734/734** (6 new) · `apply-native-patches`
+exit 0 and idempotent · `expo prebuild --clean` succeeds, generated
+`WhisperCallService.kt` contains the new FGS behaviour · `expo export --platform
+android` produces the 7.5 MB Hermes bundle · `check:ota` ready on runtime
+version 1.0.2.
+
+### Not verified — needs hardware
+
+Foreground, background and locked-screen ringing; Answer/Decline from the shade;
+Do Not Disturb bypass; the ringtone that actually plays on an OEM device; audio
+focus and routing (earpiece / speaker / Bluetooth); the FGS surviving Doze and
+OEM battery managers; notification previews under each privacy mode; inline
+reply; and everything about process death. Also **nothing has been compiled**:
+no Kotlin has seen `kotlinc`, and no Gradle release build has run.
