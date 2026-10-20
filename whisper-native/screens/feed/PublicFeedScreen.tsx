@@ -86,6 +86,7 @@ import {
   fetchSpotlight,
   fetchThread,
   publicFeedPhotoUrl,
+  recordFeedImpressions,
   reportPost,
   sanitizePost,
   sliceFallback,
@@ -407,7 +408,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
      against the same item being reported repeatedly during one render pass. */
   const impressionsRecorded = useRef(new Set<string>());
   const impressionsInFlight = useRef(new Set<string>());
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 55, minimumViewTime: 450 }).current;
+  /* `itemVisiblePercentThreshold` is measured against the ITEM, so a card taller
+     than the phone could never reach 55% and was never counted — the same defect
+     the web feed had with `intersectionRatio`. 35% of a tall card is well over
+     half the screen; 35% of a short one is still an item the reader has clearly
+     stopped on, and `minimumViewTime` is the guard against a fast scroll. */
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 35, minimumViewTime: 450 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const ids = [...new Set(viewableItems
       .filter((token) => token.isViewable && token.item && typeof token.item.id === "string")
@@ -418,11 +424,15 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     ids.forEach((id) => impressionsInFlight.current.add(id));
     void (async () => {
       try {
-        const { data, error } = await supabase.rpc("record_public_feed_impressions", { post_ids: ids });
-        if (error) throw error;
-        ids.forEach((id) => impressionsRecorded.current.add(id));
+        /* `/api/feed/view` first — it writes the same ledger rows with the
+           service role and a real ON CONFLICT DO NOTHING, so a view counts even
+           where the recorder function is broken or missing. The RPC inside is
+           the fallback. */
+        const { failed, counts: recorded } = await recordFeedImpressions(ids);
+        if (failed.length === ids.length) throw new Error("impressions were not recorded");
+        ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
         const counts = new Map<string, number>();
-        for (const row of (Array.isArray(data) ? data : []) as { post_id?: unknown; view_count?: unknown }[]) {
+        for (const row of recorded) {
           if (typeof row.post_id === "string") counts.set(row.post_id, Number(row.view_count) || 0);
         }
         if (counts.size) {

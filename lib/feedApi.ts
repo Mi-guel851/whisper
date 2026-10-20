@@ -257,6 +257,96 @@ export async function recordImpressions(
   postIds: string[]
 ): Promise<{ failed: string[]; counts: RecordedView[] }> {
   if (postIds.length === 0) return { failed: [], counts: [] };
+
+  /* The route first. It writes the same ledger rows with the service role and a
+     real `ON CONFLICT DO NOTHING`, so it counts views on a database whose
+     recorder function is broken or missing entirely — which is exactly the
+     state this project was in when every counter sat at zero. */
+  const viaRoute = await recordImpressionsViaRoute(postIds);
+  if (viaRoute) return viaRoute;
+
+  return recordImpressionsViaRpc(postIds);
+}
+
+/**
+ * Whether the server route answered. `null` means "try the RPC instead" — the
+ * route 404s on a deployment that has not shipped it yet, and a network blip
+ * deserves the other path rather than a dropped batch.
+ */
+let impressionsRouteAvailable: boolean | null = null;
+
+async function recordImpressionsViaRoute(
+  postIds: string[]
+): Promise<{ failed: string[]; counts: RecordedView[] } | null> {
+  if (impressionsRouteAvailable === false) return null;
+
+  let accessToken: string | null = null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    accessToken = data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+  /* Signed out: there is nobody to attribute a view to, and neither writer can
+     do anything with the batch. Not a failure worth retrying. */
+  if (!accessToken) return { failed: [], counts: [] };
+
+  try {
+    const res = await fetch("/api/feed/view", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ postIds }),
+    });
+
+    if (res.status === 404 || res.status === 405) {
+      impressionsRouteAvailable = false;
+      return null;
+    }
+
+    const json = (await res.json().catch(() => ({}))) as {
+      counts?: { post_id?: unknown; view_count?: unknown }[];
+    };
+
+    /* 401 is not transient — a session that the server refuses will keep being
+       refused, and retrying it on every scroll is noise. */
+    if (res.status === 401 || res.status === 403) return { failed: [], counts: [] };
+
+    /* The route is there but this request failed — a missing service key, a
+       database fault. Try the other writer before calling the views lost. */
+    if (res.status >= 500) return null;
+
+    /* 429: real views worth keeping, so the caller retries them. */
+    if (!res.ok) return { failed: postIds, counts: [] };
+
+    impressionsRouteAvailable = true;
+    const counts = (json.counts ?? []).flatMap((row) =>
+      typeof row.post_id === "string"
+        ? [{ post_id: row.post_id, view_count: Number(row.view_count) || 0 }]
+        : []
+    );
+    return { failed: [], counts };
+  } catch {
+    /* Offline. The page's flush already holds the batch when it knows it is
+       offline; this is the case it cannot see. */
+    return null;
+  }
+}
+
+/**
+ * The database recorder, kept as the fallback.
+ *
+ * Correct only where `record_public_feed_impressions` carries its
+ * `on conflict ... do nothing` (restored by
+ * 202610200003_feed_analytics_recording.sql); without it a repeat view aborts
+ * the whole insert and the batch is lost. That is why the route above is tried
+ * first and this is not the primary path.
+ */
+async function recordImpressionsViaRpc(
+  postIds: string[]
+): Promise<{ failed: string[]; counts: RecordedView[] }> {
   if (impressionsAvailable === false) return { failed: [], counts: [] };
 
   const { data, error } = await supabase.rpc("record_public_feed_impressions", {
@@ -276,8 +366,8 @@ export async function recordImpressions(
        warning per batch would bury the console. The early return above already
        guarantees we have not been here before, so this needs no second guard. */
     console.warn(
-      "Feed impressions are not recorded: record_public_feed_impressions is missing. " +
-        "Apply supabase/migrations/202608260001_view_count_every_view.sql to enable view counts."
+      "Feed impressions: record_public_feed_impressions is missing and /api/feed/view did not answer. " +
+        "Apply supabase/migrations/202610200003_feed_analytics_recording.sql to enable view counts."
     );
     impressionsAvailable = false;
     return { failed: [], counts: [] };
@@ -285,7 +375,7 @@ export async function recordImpressions(
 
   /* Transient — a dropped connection, a timeout, a rate limit. These are real
      views and they are worth keeping, so they go back to the caller. */
-  console.warn("Impression batch failed, will retry:", error.message);
+  console.warn("Impression batch failed, will retry:", error.message, error.code ?? "");
   return { failed: postIds, counts: [] };
 }
 
