@@ -43,7 +43,42 @@
 
 
 -- ---------------------------------------------------------------------------
--- 1. The impression recorder, with the guard it must never lose again
+-- 1. The ledger this all rests on
+--
+-- Re-asserted rather than assumed. `public_feed_post_views` and
+-- `public_feed_posts.view_count` arrive in 202608030001, and a deployment that
+-- skipped it would get a function that creates cleanly and then fails on every
+-- call — plpgsql does not validate a body at creation, so a migration that only
+-- replaced the function would look applied while views still never recorded.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.public_feed_post_views (
+  post_id uuid not null references public.public_feed_posts(id) on delete cascade,
+  viewer_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, viewer_id)
+);
+
+create index if not exists public_feed_post_views_post_idx
+  on public.public_feed_post_views (post_id);
+
+alter table public.public_feed_posts
+  add column if not exists view_count integer not null default 0;
+
+alter table public.public_feed_post_views enable row level security;
+
+/* You may read your own view rows and nobody else's; the aggregate is the
+   counter on the post, so the feed can show a total without leaking who read
+   what. Writes go through this migration's function or the API route, both of
+   which run as the definer/service role — there is deliberately no INSERT
+   policy. */
+drop policy if exists "Users can view own feed impressions" on public.public_feed_post_views;
+create policy "Users can view own feed impressions" on public.public_feed_post_views
+  for select using (auth.uid() = viewer_id);
+
+
+-- ---------------------------------------------------------------------------
+-- 2. The impression recorder, with the guard it must never lose again
 -- ---------------------------------------------------------------------------
 
 drop function if exists public.record_public_feed_impressions(uuid[]);
@@ -98,7 +133,7 @@ grant execute on function public.record_public_feed_impressions(uuid[]) to authe
 
 
 -- ---------------------------------------------------------------------------
--- 2. The counter trigger
+-- 3. The counter trigger
 -- ---------------------------------------------------------------------------
 
 create or replace function public.sync_public_feed_view_count()
@@ -147,7 +182,7 @@ where p.view_count <> 0
 
 
 -- ---------------------------------------------------------------------------
--- 3. Live analytics: the panel listens for new view rows
+-- 4. Live analytics: the panel listens for new view rows
 -- ---------------------------------------------------------------------------
 
 do $$
@@ -158,7 +193,7 @@ end $$;
 
 
 -- ---------------------------------------------------------------------------
--- 4. Reposts + quotes, re-asserted
+-- 5. Reposts + quotes, re-asserted
 --
 -- Identical in intent to 202609170003. Present so a deployment that skipped it
 -- has the objects the clients probe; the clients stop falling back to the

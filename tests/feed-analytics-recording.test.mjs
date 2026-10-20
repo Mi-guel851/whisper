@@ -35,7 +35,8 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const migration = read("supabase/migrations/202610200003_feed_analytics_recording.sql");
 const feedApi = read("lib/feedApi.ts");
 const webFeed = read("app/public-feed/page.tsx");
-const nativeFeed = read("whisper-native/screens/feed/PublicFeedScreen.tsx");
+const nativeScreen = read("whisper-native/screens/feed/PublicFeedScreen.tsx");
+const nativeFeed = read("whisper-native/lib/feed.ts");
 const nativeEngagement = read("whisper-native/lib/useFeedEngagement.ts");
 const nativeAnalytics = read("whisper-native/app/analytics.tsx");
 const engagementSeries = read("supabase/migrations/202608200002_author_engagement_series.sql");
@@ -72,10 +73,11 @@ assert.match(webFeed, /if \(entry\.isIntersecting && enoughOnScreen && !state\.v
 assert.doesNotMatch(webFeed, /entry\.intersectionRatio >= 0\.5 && !state\.viewed/);
 
 /* 4. Native: same RPC, deduped ids, and a failure left retryable. */
-assert.ok(nativeFeed.includes('rpc("record_public_feed_impressions", { post_ids: ids })'));
-assert.match(nativeFeed, /new Set\(viewableItems/);
-assert.match(nativeFeed, /impressionsInFlight\.current\.delete\(id\)/);
-assert.match(nativeFeed, /view_count: count/);
+assert.ok(nativeFeed.includes('rpc("record_public_feed_impressions", { post_ids: ids })'),
+  "native records through the RPC fallback when the route cannot answer");
+assert.match(nativeScreen, /new Set\(viewableItems/);
+assert.match(nativeScreen, /impressionsInFlight\.current\.delete\(id\)/);
+assert.match(nativeScreen, /view_count: count/);
 
 /* 5. Real time: the numbers move while you look at them, on both clients. */
 /* Web subscribes to reposts (the only social counter with no live path before)
@@ -92,9 +94,9 @@ assert.match(nativeEngagement, /subscriptionTopic\("feed-social"\)/);
 assert.match(nativeEngagement, /table: "public_feed_likes"/);
 assert.match(nativeEngagement, /table: "public_feed_reposts"/);
 assert.match(nativeEngagement, /const syncRepost = useCallback\(/);
-assert.match(nativeFeed, /subscriptionTopic\("feed-views"\)/);
-assert.match(nativeFeed, /table: "public_feed_posts"/);
-assert.match(nativeFeed, /count <= \(current\.view_count \?\? 0\)/);
+assert.match(nativeScreen, /subscriptionTopic\("feed-views"\)/);
+assert.match(nativeScreen, /table: "public_feed_posts"/);
+assert.match(nativeScreen, /count <= \(current\.view_count \?\? 0\)/);
 
 /* 6. The analytics screens read the same numbers the recorder moves. */
 assert.ok(nativeAnalytics.includes('rpc("whisper_author_engagement", { days: 7 })'));

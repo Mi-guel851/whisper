@@ -547,6 +547,72 @@ export async function createFeedPost(
 }
 
 /**
+ * Records feed impressions — the views behind every analytics number.
+ *
+ * Same writer as the web client: `/api/feed/view` writes the ledger rows with
+ * the service role and a real `ON CONFLICT DO NOTHING`, so a view counts on a
+ * database whose `record_public_feed_impressions` is broken or absent. The RPC
+ * stays as the fallback for a deployment that has not shipped the route.
+ *
+ * Returns the ids that were NOT recorded, so the caller can try again on the
+ * next viewability event, plus the authoritative counts that were.
+ */
+export async function recordFeedImpressions(
+  postIds: string[]
+): Promise<{ failed: string[]; counts: { post_id: string; view_count: number }[] }> {
+  const ids = [...new Set(postIds)];
+  if (ids.length === 0) return { failed: [], counts: [] };
+
+  let accessToken: string | null = null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    accessToken = data.session?.access_token ?? null;
+  } catch {
+    accessToken = null;
+  }
+
+  if (accessToken) {
+    try {
+      const res = await fetch(`${apiBase()}/api/feed/view`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ postIds: ids }),
+      });
+
+      if (res.ok) {
+        const json = (await res.json().catch(() => ({}))) as {
+          counts?: { post_id?: unknown; view_count?: unknown }[];
+        };
+        const counts = (json.counts ?? []).flatMap((row) =>
+          typeof row.post_id === "string"
+            ? [{ post_id: row.post_id, view_count: Number(row.view_count) || 0 }]
+            : []
+        );
+        return { failed: [], counts };
+      }
+      /* A refused session will keep being refused; do not retry it forever. */
+      if (res.status === 401 || res.status === 403) return { failed: [], counts: [] };
+    } catch {
+      /* Offline — fall through to the RPC, which will fail the same way and be
+         retried by the caller. */
+    }
+  }
+
+  const { data, error } = await supabase.rpc("record_public_feed_impressions", { post_ids: ids });
+  if (!error) {
+    const counts = (Array.isArray(data) ? data : []).flatMap(
+      (row: { post_id?: unknown; view_count?: unknown }) =>
+        typeof row.post_id === "string"
+          ? [{ post_id: row.post_id, view_count: Number(row.view_count) || 0 }]
+          : []
+    );
+    return { failed: [], counts };
+  }
+
+  return { failed: ids, counts: [] };
+}
+
+/**
  * The deployment that owns the API routes.
  *
  * The feed's server routes live with the web app on Vercel, not on Supabase —
