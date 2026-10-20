@@ -115,7 +115,7 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   const boot = readFileSync(new URL("../components/BootSplash.tsx", import.meta.url), "utf8");
 
   assert.match(index, /Redirect href="\/\(auth\)\/onboarding"/);
-  assert.match(index, /Redirect href="\/app"/);
+  assert.match(index, /Redirect href="\/\(tabs\)\/feed"/);
   assert.match(index, /Redirect href="\/complete-profile"/);
   assert.match(index, /remainingLaunchFloor = Math\.max\(0, MIN_SPLASH_MS - \(Date\.now\(\) - launchStartedAt\(\)\)\)/);
 

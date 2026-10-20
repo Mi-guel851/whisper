@@ -47,6 +47,7 @@ import { useToast } from "@/lib/toast";
 import { isOnline, isTransportError, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
+import { shouldRevalidate } from "@/lib/freshness";
 
 /**
  * INBOX — rebuilt to the 2026-09-24 visual reference, top to bottom:
@@ -469,11 +470,17 @@ export default function Dms() {
     return unsubscribe;
   }, [userId]);
 
+  /* Focus is not a refresh signal on its own — a user moving between the
+     inbox and a chat would otherwise re-read every conversation on each
+     return, and the list would repaint under their thumb. */
+  const inboxLoadedAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
-      if (userId) {
+      if (!userId) return;
+      void refreshBadges(userId);
+      if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
+        inboxLoadedAt.current = Date.now();
         void load();
-        void refreshBadges(userId);
       }
     }, [load, userId])
   );

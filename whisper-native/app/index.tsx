@@ -103,8 +103,12 @@ export default function Index() {
     if (profileCheck === "incomplete") {
       return <Redirect href="/complete-profile" />;
     }
-    // `complete` and `unknown` both go home. See rule 3 above.
-    return <Redirect href="/app" />;
+    /* `complete` and `unknown` both go home. See rule 3 above.
+       Straight to the dock, not through `/app`: that alias is another
+       redirect, and two hops mean two navigator commits before the feed is
+       mounted — a visible blank frame on a slow phone and an extra entry in
+       the back stack. `/app` stays resolvable for old links. */
+    return <Redirect href="/(tabs)/feed" />;
   }
 
   // Every signed-out cold start sees the original welcome artwork. Its actual

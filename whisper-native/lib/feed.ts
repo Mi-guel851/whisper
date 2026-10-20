@@ -1,3 +1,4 @@
+import { withAuthTimeout } from "./authTimeout";
 import { isMissingSchema } from "./errors";
 import { escapeLikePattern, filterFallbackRows, normalizeSearchQuery } from "./feedSearchCore";
 import { orderFeedRows } from "./feedRanking";
@@ -565,7 +566,12 @@ export async function recordFeedImpressions(
 
   let accessToken: string | null = null;
   try {
-    const { data } = await supabase.auth.getSession();
+    /* The same ten-second budget every other Auth read carries: a hung session
+       read would otherwise leave the impression queue waiting forever, and the
+       counts it returns are what the caller uses to stop retrying. */
+    const { data } = await withAuthTimeout("getSession for feed impressions", () =>
+      supabase.auth.getSession()
+    );
     accessToken = data.session?.access_token ?? null;
   } catch {
     accessToken = null;

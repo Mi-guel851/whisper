@@ -59,6 +59,49 @@ export async function checkCreatorAccess(): Promise<CreatorAccess> {
   }
 }
 
+
+/**
+ * The drawer's badge asks this on every open. `is_whisper_creator` cannot
+ * change while the session lives, so one answer per session is enough: the
+ * result is cached by user id and revalidated on a long interval. Failures are
+ * NOT cached — "unavailable" must be retried, or a flaky radio would hide a
+ * real creator's console for the rest of the session.
+ */
+let creatorCache: { userId: string; value: boolean; at: number } | null = null;
+let creatorInFlight: Promise<CreatorAccess> | null = null;
+
+export async function checkCreatorAccessCached(
+  userId: string,
+  options: { maxAgeMs?: number; force?: boolean } = {}
+): Promise<CreatorAccess> {
+  const maxAgeMs = options.maxAgeMs ?? 10 * 60_000;
+  if (
+    !options.force &&
+    creatorCache &&
+    creatorCache.userId === userId &&
+    Date.now() - creatorCache.at < maxAgeMs
+  ) {
+    return creatorCache.value ? { state: "yes", userId } : { state: "no" };
+  }
+  if (creatorInFlight) return creatorInFlight;
+  creatorInFlight = checkCreatorAccess()
+    .then((access) => {
+      if (access.state === "yes" || access.state === "no") {
+        creatorCache = { userId, value: access.state === "yes", at: Date.now() };
+      }
+      return access;
+    })
+    .finally(() => {
+      creatorInFlight = null;
+    });
+  return creatorInFlight;
+}
+
+/** Sign-out/account switch: the next user must not inherit this badge. */
+export function resetCreatorCache(): void {
+  creatorCache = null;
+}
+
 /**
  * Publish an official post — the same call the web's creator dashboard makes
  * (`POST /api/creator/post` with the session's bearer token). Only the content

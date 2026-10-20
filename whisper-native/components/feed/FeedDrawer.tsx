@@ -15,8 +15,7 @@ import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
-import { fetchWallet } from "@/lib/coins";
-import { checkCreatorAccess } from "@/lib/creator";
+import { checkCreatorAccessCached } from "@/lib/creator";
 import { fetchRandomPost } from "@/lib/feed";
 import {
   drawerScrim,
@@ -27,7 +26,7 @@ import {
 import { DRAWER_ENTER_MS } from "@/lib/feedDrawerMotionCore";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { fetchProfile, fetchProfileVerified } from "@/lib/profile";
+import { useAccount } from "@/lib/account";
 import { COLORS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -72,9 +71,9 @@ type NavRow = { label: string; icon: LucideName; route: Route };
 
 /** The web `PRIMARY_ROWS` — Saved posts goes to `/saved`, the app's canonical route. */
 const PRIMARY_ROWS: readonly NavRow[] = [
-  { label: "Profile", icon: "user", route: "/profile" },
+  { label: "Profile", icon: "user", route: "/(tabs)/profile" },
   { label: "Friends", icon: "users", route: "/friends" },
-  { label: "Discover", icon: "compass", route: "/discover" },
+  { label: "Discover", icon: "compass", route: "/(tabs)/discover" },
   { label: "Saved posts", icon: "bookmark", route: "/saved" },
   { label: "Your stats", icon: "bar-chart-3", route: "/analytics" },
   { label: "Games", icon: "gamepad-2", route: "/games" },
@@ -200,10 +199,18 @@ export function FeedDrawer({
     else router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
   }, []);
 
-  const [handle, setHandle] = useState<string | null>(null);
-  const [coins, setCoins] = useState<number | null>(null);
+  /* IDENTITY IS ALREADY KNOWN.
+   *
+   * The account store hydrates the profile, verification and balance from the
+   * same cache every other screen reads, so opening the drawer paints the real
+   * handle, badge and balance in the first commit. There is no
+   * `setVerified(false)` warm-up any more — that reset was the "badge appears
+   * a second later" flash. Unknown is `null`: no badge, no invented name. */
+  const account = useAccount(userId);
+  const handle = account.profile?.username ?? null;
+  const coins = account.balance;
+  const verified = account.verified === true;
   const [creator, setCreator] = useState(false);
-  const [verified, setVerified] = useState(false);
   const [surprising, setSurprising] = useState(false);
   const surprisingRef = useRef(false);
   /** Every post Surprise me has served while the feed is open — the web's `seenRandom`. */
@@ -250,29 +257,14 @@ export function FeedDrawer({
   useEffect(() => {
     if (!visible || !userId) return undefined;
     let alive = true;
-
-    /**
-     * NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING.
-     *
-     * Opening fires three requests, and their answers are four `setState` calls
-     * that re-render this whole subtree. They used to arrive wherever they
-     * arrived — usually in the middle of the entrance — which cost the frame
-     * that mattered and could visibly repaint the balance and the badge mid
-     * slide. The panel shows what it already knows (the last-known balance, the
-     * name) and settles before any of this can land. A close before the timer
-     * fires cancels it; the next open restarts it.
-     */
+    /* NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING. */
+    /* The creator badge is the one value the account store does not own: it is
+       an entitlement read, not identity. It is cached per session too, so this
+       is a no-op on every open after the first. It still lands after the panel
+       has arrived — a badge appearing must never re-render the whole drawer
+       mid-slide. */
     const timer = setTimeout(() => {
-      setVerified(false);
-      void fetchProfile(userId).then(async (row) => {
-        if (alive) setHandle(row?.username || null);
-        const isVerified = row?.username ? await fetchProfileVerified(row.username) : false;
-        if (alive) setVerified(isVerified);
-      });
-      void fetchWallet(userId).then((wallet) => {
-        if (alive) setCoins(wallet?.balance ?? null);
-      });
-      void checkCreatorAccess().then((access) => {
+      void checkCreatorAccessCached(userId).then((access) => {
         if (alive) setCreator(access.state === "yes");
       });
     }, DRAWER_ENTER_MS);
@@ -288,7 +280,16 @@ export function FeedDrawer({
     (route: Route) => {
       vibrate("tap");
       requestClose();
-      requestAnimationFrame(() => router.push(route));
+      requestAnimationFrame(() => {
+        /* A tab destination is a NAVIGATION, not a push. Pushing a second
+           `(tabs)` entry would stack a second dock and a second copy of the
+           screen; navigating within the existing group is what keeps exactly
+           one route and one highlight. Root-stack pages (friends, saved,
+           settings) are still pushes, which is what their back button expects. */
+        const tabDestination = typeof route === "string" && route.startsWith("/(tabs)/");
+        if (tabDestination) router.navigate(route);
+        else router.push(route);
+      });
     },
     [requestClose],
   );

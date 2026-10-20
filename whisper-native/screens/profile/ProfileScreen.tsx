@@ -42,6 +42,8 @@ import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Scr
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
 import { formatVerifiedUntil, fetchMyVerificationStatus, fetchProfileVerified, type VerificationStatus } from "@/lib/verification";
+import { patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
+import { shouldRevalidate } from "@/lib/freshness";
 import { apiBase, fetchMyPosts, fetchPost, fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
@@ -306,7 +308,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
        reason to hide the way to apply. */
     const status = await fetchMyVerificationStatus();
     setVerification(status);
-  }, []);
+    /* THE OTHER SURFACES' ONE CHANCE TO BE RIGHT.
+       The drawer, the feed hero and the home window read the shared account
+       store. A confirmed change here (an approval landing, an expiry passing)
+       is broadcast once, so every badge changes together instead of each
+       surface waiting for its own refresh. A `null` status is "unknown" and
+       deliberately writes nothing. */
+    if (status && viewerId) setAccountVerification(viewerId, status.verified);
+  }, [viewerId]);
 
   const loadOtherVerified = useCallback(async (uname: string) => {
     setOtherVerified(await fetchProfileVerified(uname));
@@ -361,6 +370,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       ]);
 
       setProfile(row);
+      if (row) patchAccountProfile(viewerId, row);
       setDisplayName(row?.display_name ?? row?.username ?? "");
       setBio(row?.bio ?? "");
       setPosts(mine);
@@ -400,14 +410,28 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setRefreshing(false);
   }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadPin, loadStats, loadSaved, loadOtherVerified, loadFriendState, loadBlockedState]);
 
+  /* Returning to a profile re-reads it only when the screen has been away long
+     enough for the data to have plausibly changed. Tapping a post and pressing
+     back is not a reason to refetch forty posts, the wallet and the
+     verification status; the cached rows stay on screen and the user's scroll
+     position and tab selection are untouched. Pull-to-refresh below is
+     deliberate and is never throttled. */
+  const focusLoadedAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
+      if (!shouldRevalidate(focusLoadedAt.current, 15_000)) return;
+      focusLoadedAt.current = Date.now();
       void load();
       /* The header's wallet chip refreshes with the profile: entering the
          screen and returning from /coins both land here. fetchWallet is the
          offline-cached loader, so a dead network still answers from cache. */
       if (mode === "own" && viewerId) {
-        fetchWallet(viewerId).then(setWallet).catch(() => {});
+        fetchWallet(viewerId)
+          .then((wallet) => {
+            setWallet(wallet);
+            if (wallet) setAccountBalance(viewerId, wallet.balance);
+          })
+          .catch(() => {});
       }
     }, [load, mode, viewerId])
   );
@@ -641,6 +665,11 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             }
           : current
       );
+      patchAccountProfile(viewerId, {
+        display_name: displayName,
+        bio,
+        ...(usernameChanged ? { username: trimmedUsername } : {}),
+      });
       setEditing(false);
       showToast(usernameChanged ? "Profile saved — your link updated" : "Profile saved", {
         variant: "success",

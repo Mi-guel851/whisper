@@ -78,7 +78,10 @@ test("the profile header carries the wallet chip with tabular figures", () => {
      only order that works with `overflow: hidden` on the row). */
   assert.match(profile, /<FrostPanel variant="regular" pointerEvents="none"[^>]*\/>\n\s*<LinearGradient\n\s*colors=\{GRADIENT_COLORS\}/);
   assert.match(profile, /pointerEvents="none"\n\s*\/>\n\s*<View style=\{styles\.walletChipIcon\}>/);
-  assert.match(profile, /fetchWallet\(viewerId\)\.then\(setWallet\)\.catch\(\(\) => \{\}\);/);
+  assert.match(profile, /fetchWallet\(viewerId\)[\s\S]{0,200}setWallet\(wallet\);/);
+  /* The same confirmed read primes the shared account store, so the drawer's
+     balance does not differ from the header's. */
+  assert.match(profile, /setAccountBalance\(viewerId, wallet\.balance\)/);
   /* Small-screen safety: the chip wraps and every label clamps. */
   assert.match(profile, /walletChip: \{[\s\S]*?flexWrap: "wrap"/);
   assert.match(profile, /<Text style=\{styles\.walletChipBalance\} numberOfLines=\{1\} maxFontSizeMultiplier=\{1\.1\}/);

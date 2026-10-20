@@ -76,7 +76,9 @@ test("a reaction pill hangs off the bottom edge of the bubble it answers", () =>
   /* Opaque chip on the canvas colour, and room for it below the bubble. */
   assert.match(conversation, /reactionChip: \{[\s\S]*?backgroundColor: CHAT\.canvas,/);
   assert.match(conversation, /metaRowWithReaction: \{ marginTop: 16 \},/);
-  assert.match(conversation, /reactionEntries\.length > 0 && styles\.metaRowWithReaction/);
+  assert.match(conversation, /reactionChips\.length > 0 && styles\.metaRowWithReaction/);
+  /* Every chip carries its count, including "1". */
+  assert.match(conversation, /<Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text>/);
 });
 
 /* ------------------------------------------------------------------ */

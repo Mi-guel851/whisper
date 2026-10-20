@@ -27,11 +27,12 @@ import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource } from "@/lib/offlineCache";
+import { shouldRevalidate } from "@/lib/freshness";
 import { useReconnect } from "@/lib/net";
-import { fetchProfile, fetchProfileVerified } from "@/lib/profile";
+import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
 import { COLORS, GRADIENT_COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
-import type { FeedPost, Profile } from "@/lib/types";
+import type { FeedPost } from "@/lib/types";
 
 /**
  * HOME — the web dashboard, ported screen-for-screen.
@@ -84,33 +85,14 @@ export default function Home() {
   const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
   const [previewSort, setPreviewSort] = useState<FeedSort>("for_you");
 
-  /* The profile, cache-first. `HomeHero` needs a display name and username, and
-     on a cold offline launch there is nothing to fetch — the cached row is the
-     difference between "friend" and the user's actual name. */
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [verified, setVerified] = useState(false);
-  useEffect(() => {
-    if (!userId) {
-      setProfile(null);
-      setVerified(false);
-      return;
-    }
-    let alive = true;
-    void fetchProfile(userId).then((row) => {
-      if (!alive) return;
-      setProfile(row);
-      if (row?.username) {
-        void fetchProfileVerified(row.username).then((value) => {
-          if (alive) setVerified(value);
-        });
-      } else {
-        setVerified(false);
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
+  /* The profile and badge come from the shared account store: hydrated from
+     the read cache on the first commit, reconciled in the background, and
+     shared with the drawer and the home window instead of three separate
+     reads. `verified` is `true` only after the server's own check; unknown
+     renders no badge rather than a placeholder. */
+  const account = useAccount(userId);
+  const profile = account.profile;
+  const verified = account.verified === true;
 
   /* The public-feed preview: the same four sorts the dashboard exposes, limited
      to the two roots its card stack shows. Keyed separately from the full feed
@@ -228,11 +210,17 @@ export default function Home() {
     }, [refreshPreview])
   );
 
+  /* Badges are local state; the spotlight is a network read. Only the latter
+     is throttled, so the tab badge is still exact the moment the tab appears. */
+  const spotlightReadAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
       void refreshBadges(userId);
-      void fetchSpotlight().then((row) => setSpotlight(row ?? null));
+      if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
+        spotlightReadAt.current = Date.now();
+        void fetchSpotlight().then((row) => setSpotlight(row ?? null));
+      }
     }, [userId])
   );
 

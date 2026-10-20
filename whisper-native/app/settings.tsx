@@ -199,43 +199,18 @@ export default function Settings() {
     setUsernameOpen(false);
   }, [canSaveUsername, profile, showToast, userId, usernameDraft]);
 
-  const rows: { key: keyof NotificationPrefs; label: string; detail: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  const rows: { key: keyof NotificationPrefs; label: string; detail?: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     {
       key: "push_notifications",
       label: "Push notifications",
-      detail: "The master switch — off means nothing is delivered",
+      detail: "Turns off every alert below",
       icon: "notifications-outline",
     },
-    {
-      key: "notify_feed_posts",
-      label: "New feed posts",
-      detail: "When somebody posts to the public feed",
-      icon: "sparkles-outline",
-    },
-    {
-      key: "notify_replies",
-      label: "Replies",
-      detail: "When somebody answers one of your whispers",
-      icon: "chatbubble-ellipses-outline",
-    },
-    {
-      key: "notify_friend_requests",
-      label: "Friend requests",
-      detail: "When somebody asks to be friends",
-      icon: "person-add-outline",
-    },
-    {
-      key: "notify_coin_transfers",
-      label: "Coin transfers",
-      detail: "When coins arrive in your wallet",
-      icon: "logo-bitcoin",
-    },
-    {
-      key: "notify_calls",
-      label: "Calls",
-      detail: "Incoming and missed calls",
-      icon: "call-outline",
-    },
+    { key: "notify_feed_posts", label: "New feed posts", icon: "sparkles-outline" },
+    { key: "notify_replies", label: "Replies", icon: "chatbubble-ellipses-outline" },
+    { key: "notify_friend_requests", label: "Friend requests", icon: "person-add-outline" },
+    { key: "notify_coin_transfers", label: "Coin transfers", icon: "logo-bitcoin" },
+    { key: "notify_calls", label: "Calls", icon: "call-outline" },
   ];
 
   return (
@@ -276,7 +251,7 @@ export default function Settings() {
           )}
         </Section>
 
-        <Section title="Notifications" subtitle="What reaches your phone">
+        <Section title="Notifications">
           {rows.map((row) => (
             <SettingRow
               key={row.key}
@@ -290,7 +265,7 @@ export default function Settings() {
           ))}
         </Section>
 
-        <Section title="Message previews" subtitle="What a message notification shows on your lock screen">
+        <Section title="Message previews">
           {PREVIEW_MODES.map((mode) => (
             <SheetRow
               key={mode}
@@ -319,18 +294,16 @@ export default function Settings() {
             />
           ))}
           <Text style={styles.settingDetail}>
-            Android decides how notifications look and whether they show on the lock screen, and a channel's own settings can override this choice. Full preview is the only setting that shows message words on the lock screen.
+            Android decides how notifications look and whether they appear on the lock screen. Full preview is the only mode that shows message text there.
           </Text>
           <SheetRow
             icon="musical-notes-outline"
             label="Notification sounds"
-            detail="Choose a sound for messages, calls, friend requests and public activity"
             onPress={() => router.push("/notification-sounds")}
           />
           <SheetRow
             icon="options-outline"
             label="Open Android notification settings"
-            detail="Sound, importance and lock-screen behavior for each kind of alert"
             onPress={() => {
               void Linking.openSettings().catch(() =>
                 showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
@@ -341,7 +314,7 @@ export default function Settings() {
 
         {/* Conversation presentation is its own decision, not a preview one: it
             changes how a chat's notifications are GROUPED, never what they say. */}
-        <Section title="Conversation notifications" subtitle="Conversations space and chat bubbles">
+        <Section title="Conversation notifications">
           <SettingRow
             icon="chatbubbles-outline"
             label={BUBBLES_COPY.label}
@@ -355,16 +328,16 @@ export default function Settings() {
             }}
           />
           <Text style={styles.settingDetail}>
-            On Android 11 and newer each chat is grouped under Conversations in the shade. A bubble can also float over other apps, but only if bubbles are allowed for Whisper in your phone's notification settings — Android decides, and this switch only asks.
+            Bubbles also need to be allowed for Whisper in your phone&apos;s notification settings.
           </Text>
         </Section>
 
         {Platform.OS === "android" ? (
-          <Section title="Background & call alerts" subtitle="Android controls full-screen and battery access">
+          <Section title="Background & call alerts">
             <SheetRow
               icon="call-outline"
               label="Review call alert permissions"
-              detail="Allow notifications and full-screen alerts if Android offers the setting."
+              detail="Notifications and full-screen alerts."
               onPress={() => {
                 void Linking.openSettings().catch(() =>
                   showToast("Couldn't open Android settings. Open Whisper's App info and review Notifications.", { variant: "error" })
@@ -374,7 +347,7 @@ export default function Settings() {
             <SheetRow
               icon="battery-charging-outline"
               label="Review app battery settings"
-              detail="For fewer delayed call alerts, choose Unrestricted if your Android version offers it."
+              detail="Choose Unrestricted for fewer delayed alerts."
               onPress={() => {
                 void Linking.openSettings().catch(() =>
                   showToast("Couldn't open Android settings. Open Whisper's App info and review Battery and Notifications.", { variant: "error" })
@@ -382,7 +355,7 @@ export default function Settings() {
               }}
             />
             <Text style={styles.settingDetail}>
-              Android and some phone makers can pause background delivery. Whisper cannot disable battery optimization or keep running forever without your choice in system settings.
+              Some phone makers pause background delivery unless you allow Whisper to run unrestricted.
             </Text>
           </Section>
         ) : null}
@@ -391,7 +364,7 @@ export default function Settings() {
           <SettingRow
             icon="scan-outline"
             label="Appear in Find a Match"
-            detail="Let the radar find you — by your country only, never a location"
+            detail="By country only — never your location"
             value={prefs.find_a_match_enabled}
             disabled={savingKey === "find_a_match_enabled"}
             onChange={(value) => void flip("find_a_match_enabled", value)}
@@ -402,7 +375,6 @@ export default function Settings() {
           <SettingRow
             icon="pulse-outline"
             label="Haptics"
-            detail="A small tap when something happens"
             value={haptics}
             onChange={(value) => {
               setHaptics(value);
@@ -416,19 +388,16 @@ export default function Settings() {
           <SheetRow
             icon="bar-chart-outline"
             label="Analytics"
-            detail="Activity and engagement overview"
             onPress={() => router.push("/analytics")}
           />
           <SheetRow
             icon="shield-checkmark-outline"
             label="Activity log"
-            detail="Recent sign-ins on this device"
             onPress={() => router.push("/activity-log")}
           />
           <SheetRow
             icon="ban-outline"
             label="Blocked accounts"
-            detail="A block pauses messages and calls — unblock whenever you like"
             onPress={() => router.push("/blocklist")}
           />
           <SheetRow
@@ -450,7 +419,6 @@ export default function Settings() {
           <SheetRow
             icon="refresh-outline"
             label="Resync notifications"
-            detail="Re-register this device for push"
             onPress={() => {
               void refreshPush().then(() => showToast("Notifications resynced", { variant: "success" }));
             }}
@@ -458,13 +426,15 @@ export default function Settings() {
           <SheetRow
             icon="newspaper-outline"
             label="Public Feed"
-            detail="Whispers from across Whisper"
-            onPress={() => router.push("/(tabs)/feed")}
+            /* Dismiss the Settings modal back to the dock rather than pushing a
+               second copy of the tab navigator on top of it. Two `(tabs)`
+               entries in the stack is one of the ways the app ended up with a
+               stale highlight and two mounted screens. */
+            onPress={() => router.dismissTo("/(tabs)/feed")}
           />
           <SheetRow
             icon="shield-checkmark-outline"
             label="Privacy policy"
-            detail="Anonymous by design — we never ask for your real name"
             onPress={() => {
               showToast("Whispers are anonymous. Only your email is on file.", { variant: "subtle" });
               router.push({ pathname: "/legal", params: { slug: "privacy" } });
@@ -473,13 +443,11 @@ export default function Settings() {
           <SheetRow
             icon="document-text-outline"
             label="Terms of service"
-            detail="The rules of the road"
             onPress={() => router.push({ pathname: "/legal", params: { slug: "terms" } })}
           />
           <SheetRow
             icon="people-outline"
             label="Community guidelines"
-            detail="What keeps Whisper kind"
             onPress={() => router.push({ pathname: "/legal", params: { slug: "guidelines" } })}
           />
           {/* Sign out, in the app that had none. `signOut` owns the navigation
@@ -510,7 +478,6 @@ export default function Settings() {
           <SheetRow
             icon="compass-outline"
             label="Discover Whisper"
-            detail="Games, friends and more"
             onPress={() => router.push("/discover")}
           />
           <SheetRow
@@ -535,7 +502,7 @@ export default function Settings() {
           if (!usernameSaving) setUsernameOpen(false);
         }}
         title="Username"
-        subtitle="Letters, numbers, dots and underscores — 3 to 24 characters"
+        subtitle="3–24 characters: letters, numbers, dots and underscores"
       >
         <View style={styles.usernameField}>
           <Text style={styles.usernamePrefix}>@</Text>
@@ -613,7 +580,8 @@ function SettingRow({
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
-  detail: string;
+  /** Only when it adds information the label does not already carry. */
+  detail?: string;
   value: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
@@ -636,7 +604,10 @@ function SettingRow({
 
         <View style={styles.settingText}>
           <Text style={styles.settingLabel}>{label}</Text>
-          <Text style={styles.settingDetail}>{detail}</Text>
+          {/* Only render a description when it says something the label does
+              not. The row's accessible name is still the label; the detail, when
+              present, is read after it. */}
+          {detail ? <Text style={styles.settingDetail}>{detail}</Text> : null}
         </View>
 
         <Toggle value={value} onChange={onChange} disabled={disabled} />

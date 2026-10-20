@@ -11,7 +11,7 @@ import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
-import { supabase } from "@/lib/supabase";
+import { useAccount } from "@/lib/account";
 
 /**
  * The old home — the web dashboard's hero, glance stats and whisper link —
@@ -48,17 +48,11 @@ export function HomeWindow({
   const panelWidth = Math.min(screenWidth, WINDOW_WIDTH);
   const progress = useSharedValue(0);
   const [mounted, setMounted] = useState(visible);
-  const [verified, setVerified] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    setVerified(false);
-    if (!userId) return () => { alive = false; };
-    void supabase.rpc("verified_author_ids", { ids: [userId] }).then(({ data, error }) => {
-      if (alive && !error && Array.isArray(data)) setVerified((data as string[]).includes(userId));
-    });
-    return () => { alive = false; };
-  }, [userId]);
+  /* The same cached, server-confirmed state the drawer and the feed hero use.
+     No reset-to-false on mount, so opening this window cannot briefly undress
+     a verified account. */
+  const account = useAccount(userId);
+  const verified = account.verified === true;
 
   useEffect(() => {
     if (visible) {

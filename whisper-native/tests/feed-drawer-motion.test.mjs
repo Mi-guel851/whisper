@@ -145,9 +145,12 @@ test("nothing lands while the panel is still travelling", () => {
   assert.match(effect, /\}, DRAWER_ENTER_MS\);/);
   assert.match(effect, /return \(\) => \{\s*alive = false;\s*clearTimeout\(timer\);/);
   const timerAt = effect.indexOf("const timer = setTimeout");
-  for (const call of ["fetchProfile(userId)", "fetchWallet(userId)", "checkCreatorAccess()"]) {
-    assert.ok(effect.indexOf(call) > timerAt, `${call} must wait for the travel`);
-  }
+  /* Identity, the badge and the balance are already in the account store
+     before the tap, so the only request left is the creator entitlement — and
+     it still waits for the panel's travel. */
+  assert.ok(effect.indexOf("checkCreatorAccessCached(userId)") > timerAt);
+  assert.match(drawer, /const account = useAccount\(userId\);/);
+  assert.doesNotMatch(effect, /fetchProfile\(|fetchWallet\(|fetchProfileVerified\(/);
 });
 
 test("the spark card restarts inside the tap's own commit", () => {
