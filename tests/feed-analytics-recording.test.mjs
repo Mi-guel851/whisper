@@ -36,6 +36,7 @@ const migration = read("supabase/migrations/202610200003_feed_analytics_recordin
 const feedApi = read("lib/feedApi.ts");
 const webFeed = read("app/public-feed/page.tsx");
 const nativeFeed = read("whisper-native/screens/feed/PublicFeedScreen.tsx");
+const nativeEngagement = read("whisper-native/lib/useFeedEngagement.ts");
 const nativeAnalytics = read("whisper-native/app/analytics.tsx");
 const engagementSeries = read("supabase/migrations/202608200002_author_engagement_series.sql");
 
@@ -56,6 +57,7 @@ assert.match(migration, /create trigger public_feed_view_count_trigger/);
 assert.match(migration, /after insert or delete on public\.public_feed_post_views/);
 assert.match(migration, /set view_count = coalesce\(v\.total, 0\)/);
 assert.match(migration, /alter publication supabase_realtime add table public\.public_feed_post_views/);
+assert.match(migration, /alter publication supabase_realtime add table public\.public_feed_reposts/);
 
 /* 3. Web: the RPC is the write path and its result is applied. */
 assert.ok(feedApi.includes('"record_public_feed_impressions"'), "web records through the shared RPC");
@@ -75,7 +77,26 @@ assert.match(nativeFeed, /new Set\(viewableItems/);
 assert.match(nativeFeed, /impressionsInFlight\.current\.delete\(id\)/);
 assert.match(nativeFeed, /view_count: count/);
 
-/* 5. The analytics screens read the same numbers the recorder moves. */
+/* 5. Real time: the numbers move while you look at them, on both clients. */
+/* Web subscribes to reposts (the only social counter with no live path before)
+   and re-reads the count instead of guessing a delta. */
+assert.match(webFeed, /table: "public_feed_reposts"/);
+assert.match(webFeed, /const syncRepost = async \(postId: string\) => \{/);
+assert.match(webFeed, /const states = await fetchRepostStates\(\[postId\], viewer\);/);
+/* The analytics sheet renders the live row, not the snapshot it opened with. */
+assert.match(webFeed, /const analyticsPost = useMemo\(/);
+assert.match(webFeed, /post=\{analyticsPost\}/);
+
+/* Native now has a realtime path at all — before this it had none. */
+assert.match(nativeEngagement, /subscriptionTopic\("feed-social"\)/);
+assert.match(nativeEngagement, /table: "public_feed_likes"/);
+assert.match(nativeEngagement, /table: "public_feed_reposts"/);
+assert.match(nativeEngagement, /const syncRepost = useCallback\(/);
+assert.match(nativeFeed, /subscriptionTopic\("feed-views"\)/);
+assert.match(nativeFeed, /table: "public_feed_posts"/);
+assert.match(nativeFeed, /count <= \(current\.view_count \?\? 0\)/);
+
+/* 6. The analytics screens read the same numbers the recorder moves. */
 assert.ok(nativeAnalytics.includes('rpc("whisper_author_engagement", { days: 7 })'));
 assert.match(nativeAnalytics, /select\("id,view_count,expires_at"\)/);
 assert.match(engagementSeries, /from public\.public_feed_post_views pv/);

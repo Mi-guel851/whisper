@@ -839,6 +839,23 @@ export default function PublicFeedPage() {
         .eq("user_id", uid)
         .eq("is_read", false);
 
+      /* Re-read one post's repost count and membership from the table. The
+         realtime payload says *that* a repost changed, not what the total is
+         now, and a client-side +/- drifts the moment two events arrive out of
+         order. One small query per event is the honest price of a number that
+         matches the server. */
+      const syncRepost = async (postId: string) => {
+        const viewer = myIdRef.current;
+        if (!viewer || repostsInFlight.current.has(postId)) return;
+        const states = await fetchRepostStates([postId], viewer);
+        if (areRepostsAvailable() !== true) return;
+        setRepostCount((current) => ({ ...current, [postId]: states.counts[postId] ?? 0 }));
+        const mine = states.mine.has(postId);
+        repostedRef.current = { ...repostedRef.current, [postId]: mine };
+        setReposted((current) => ({ ...current, [postId]: mine }));
+        confirmServerRepost(postId, mine);
+      };
+
       channel = supabase
         .channel(`public-feed-${uid}-${Date.now()}`)
         .on(
@@ -953,6 +970,28 @@ export default function PublicFeedPage() {
             );
           }
         )
+        /* Reposts are the third social counter and the only one with no live
+           path until now: a repost made anywhere else reached this feed only on
+           the next refetch, so the count in the analytics sheet looked stuck.
+           Both events carry the row's key — (post_id, user_id) is the primary
+           key, so the DELETE payload identifies the post without FULL replica
+           identity. */
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "public_feed_reposts" },
+          (payload) => {
+            const row = payload.new as { post_id?: string };
+            if (row?.post_id) void syncRepost(row.post_id);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "DELETE", schema: "public", table: "public_feed_reposts" },
+          (payload) => {
+            const row = payload.old as { post_id?: string };
+            if (row?.post_id) void syncRepost(row.post_id);
+          }
+        )
         /* `public_feed_poll_votes` is in the realtime publication but is
            deliberately not subscribed to. A vote *change* arrives as an UPDATE
            whose `old` record carries only the primary key, so there is no way to
@@ -1024,6 +1063,20 @@ export default function PublicFeedPage() {
   /* ---------------------------------------------------------------------
      Deriving what renders
      --------------------------------------------------------------------- */
+
+  /**
+   * The analytics sheet renders the live row, not the snapshot it opened with.
+   * Views and replies change while the sheet is up — that is the whole point of
+   * live analytics — and a frozen copy would show yesterday's number next to
+   * today's likes.
+   */
+  const analyticsPost = useMemo(
+    () =>
+      analyticsTarget
+        ? posts.find((post) => post.id === analyticsTarget.id) ?? analyticsTarget
+        : null,
+    [analyticsTarget, posts]
+  );
 
   const likesByPost = useMemo(
     () =>
@@ -2528,11 +2581,11 @@ export default function PublicFeedPage() {
       />
 
       <FeedAnalyticsSheet
-        post={analyticsTarget}
-        likes={analyticsTarget ? (likeCount[analyticsTarget.id] ?? analyticsTarget.like_count ?? 0) : 0}
-        replies={analyticsTarget ? (analyticsTarget.reply_count ?? 0) : 0}
-        reposts={analyticsTarget ? (repostCount[analyticsTarget.id] ?? 0) : 0}
-        saved={savesOn === false ? null : Boolean(analyticsTarget && savedIds.has(analyticsTarget.id))}
+        post={analyticsPost}
+        likes={analyticsPost ? (likeCount[analyticsPost.id] ?? analyticsPost.like_count ?? 0) : 0}
+        replies={analyticsPost ? (analyticsPost.reply_count ?? 0) : 0}
+        reposts={analyticsPost ? (repostCount[analyticsPost.id] ?? 0) : 0}
+        saved={savesOn === false ? null : Boolean(analyticsPost && savedIds.has(analyticsPost.id))}
         onClose={() => setAnalyticsTarget(null)}
       />
 

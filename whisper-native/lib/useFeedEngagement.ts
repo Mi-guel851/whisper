@@ -18,6 +18,7 @@ import { hasPendingIntent, onIntentRollback, recordIntent } from "@/lib/intentQu
 import { isOnline } from "@/lib/net";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
+import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -355,6 +356,86 @@ export function useFeedEngagement(viewerId: string | null) {
     },
     [savedIds, showToast]
   );
+
+  /* ---------------------------------------------------------------------
+     Live social counters.
+
+     The phone had no realtime path at all: every number in the analytics
+     sheet was whatever the last fetch returned, so a like or a repost made
+     anywhere else — or by this reader on another device — only appeared
+     after a manual refresh. X's sheet moves while you are looking at it, and
+     the web feed already subscribes to the same two tables; this is the same
+     rule on the same events.
+
+     Likes are applied as a delta (the row's own count is seeded from the
+     post, and a like is always one row). Reposts are re-read from the table
+     instead, because two out-of-order events would drift a +/- tally and a
+     count nobody can trust is worse than one that lags by a round trip.
+     ------------------------------------------------------------------ */
+  const syncRepost = useCallback(
+    async (postId: string) => {
+      if (!viewerId || repostsInFlight.current.has(postId)) return;
+      const states = await fetchRepostStates([postId], viewerId);
+      if (areRepostsAvailable() !== true) return;
+      setRepostCounts((value) => ({ ...value, [postId]: states.counts[postId] ?? 0 }));
+      const mine = states.mine.has(postId);
+      repostedRef.current = { ...repostedRef.current, [postId]: mine };
+      setReposted((value) => ({ ...value, [postId]: mine }));
+      confirmServerRepost(postId, mine);
+    },
+    [viewerId]
+  );
+
+  useEffect(() => {
+    if (!viewerId) return;
+
+    const channel = supabase
+      .channel(subscriptionTopic("feed-social"))
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "public_feed_likes" },
+        (payload) => {
+          const row = payload.new as { post_id?: string; user_id?: string };
+          /* My own like is already counted by the optimistic tap. */
+          if (!row?.post_id || row.user_id === viewerId) return;
+          const id = row.post_id;
+          setLikeCounts((value) => ({ ...value, [id]: (value[id] ?? 0) + 1 }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "public_feed_likes" },
+        (payload) => {
+          const row = payload.old as { post_id?: string; user_id?: string };
+          if (!row?.post_id || row.user_id === viewerId) return;
+          const id = row.post_id;
+          setLikeCounts((value) => ({ ...value, [id]: Math.max(0, (value[id] ?? 0) - 1) }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "public_feed_reposts" },
+        (payload) => {
+          const row = payload.new as { post_id?: string };
+          if (row?.post_id) void syncRepost(row.post_id);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "public_feed_reposts" },
+        (payload) => {
+          /* (post_id, user_id) is the primary key, so `old` identifies the post
+             without FULL replica identity. */
+          const row = payload.old as { post_id?: string };
+          if (row?.post_id) void syncRepost(row.post_id);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [viewerId, syncRepost]);
 
   return {
     liked,
