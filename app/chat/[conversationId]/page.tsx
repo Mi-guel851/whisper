@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useCallGate } from "@/lib/calls/callGate";
-import { useBubbleStyle } from "@/lib/bubbleStyle";
+import { applyBubbleStyle, useBubbleStyle, type BubbleStyleKey } from "@/lib/bubbleStyle";
+import ChatProfileSheet from "@/components/chat/ChatProfileSheet";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
@@ -576,6 +577,17 @@ export default function ChatPage() {
   const [otherLabel, setOtherLabel] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherUserId, setOtherUserId] = useState("");
+  const [chatProfileOpen, setChatProfileOpen] = useState(false);
+  const [peerProfileHref, setPeerProfileHref] = useState<string | null>(null);
+  useEffect(() => {
+    if (!otherUserId) return;
+    let active = true;
+    void supabase.from("profiles").select("username").eq("id", otherUserId).maybeSingle()
+      .then(({ data }) => {
+        if (active) setPeerProfileHref(data?.username ? `/u/${encodeURIComponent(data.username)}` : null);
+      });
+    return () => { active = false; };
+  }, [otherUserId]);
   /* One id, one batched answer shared with every other surface through the
      module cache — opening a thread from the inbox usually costs nothing. */
   const isOtherVerified = useVerifiedUsers([otherUserId])(otherUserId);
@@ -689,7 +701,25 @@ export default function ChatPage() {
   /* The purchased bubble style (202610180004) — applied as one data attribute
      on the timeline; see globals.css for what each style does to the outgoing
      bubble. Realtime-backed, so a purchase on another device lands here. */
-  const { state: bubbleState } = useBubbleStyle(myId || null);
+  const { state: bubbleState, refresh: refreshBubbleStyle } = useBubbleStyle(myId || null);
+  const chooseChatStyle = async (style: BubbleStyleKey): Promise<boolean> => {
+    try {
+      const result = await applyBubbleStyle(style);
+      if (result.status !== "applied") {
+        showToast(result.message);
+        return false;
+      }
+      // The purchase is already committed. If the read-back fails, do not leave
+      // the confirmation open and risk a second charge on another tap.
+      try { await refreshBubbleStyle(); }
+      catch { showToast("Style applied, but this chat couldn't refresh. Reopen it to see the change."); return true; }
+      showToast(result.charged > 0 ? `Style added for ${result.charged} coins.` : "Chat style updated.");
+      return true;
+    } catch {
+      showToast("Could not update the chat style. Please try again.");
+      return false;
+    }
+  };
 
   /** The one place a call is placed from: the header button and the chat
       timeline's "Call back". Both go through the shared engine, so both get the
@@ -2510,6 +2540,10 @@ export default function ChatPage() {
               <button type="button" onClick={() => router.back()} className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full" aria-label="Back">
                 <ArrowLeft size={20} />
               </button>
+              <button type="button" disabled={!otherUserId} onClick={() => setChatProfileOpen(true)}
+                className="chat-peer-button flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left disabled:cursor-wait"
+                aria-label={otherLabel ? `Open chat profile for ${otherLabel}` : "Loading chat profile"}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={generatedAvatarUrl(otherUserId || "ghost")} alt="" className="chat-bubble h-9 w-9 shrink-0 rounded-full object-cover p-0.5" />
               <div className="min-w-0 flex-1 leading-tight">
                 {/* `otherLabel` is set from the locally cached handle the moment
@@ -2533,6 +2567,7 @@ export default function ChatPage() {
                   </p>
                 )}
               </div>
+              </button>
               {/* The call button exists only for accepted friendships — the
                   same relationship the send gate holds, so a pending thread
                   can never ring. While a call is live it stays visible and
@@ -3040,6 +3075,22 @@ export default function ChatPage() {
           while the plane was still in the air. */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
 
+      <ChatProfileSheet
+        open={chatProfileOpen && Boolean(otherUserId)}
+        onClose={() => setChatProfileOpen(false)}
+        peerId={otherUserId}
+        name={otherLabel || "Chat participant"}
+        profileHref={peerProfileHref}
+        verified={isOtherVerified}
+        online={otherUserOnline}
+        bubbleState={bubbleState}
+        onApplyStyle={chooseChatStyle}
+        onSearch={() => setSearchOpen(true)}
+        onPinned={jumpToNextPin}
+        pinCount={pinnedMessages.length}
+        onCall={isFriendConversation && !blockedEither ? startVoiceCall : undefined}
+        onEncryption={() => setShowEncryptionModal(true)}
+      />
       <EncryptionInfoModal
         open={showEncryptionModal}
         onClose={() => setShowEncryptionModal(false)}

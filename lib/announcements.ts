@@ -1,33 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { getCachedSession, onSessionChange } from "@/lib/supabase/session";
+import { mergeAnnouncementQueue } from "@/lib/announcementQueueCore";
 
-/**
- * The client half of the Announcement Center.
- *
- * TWO CALLS, ONCE PER APP OPEN
- *
- * `active_announcements_for_me()` returns the announcements this account should
- * see, already filtered by audience, window and active flag, capped at five rows
- * (202609080002 §A3). Nothing is fetched per announcement and no Realtime
- * channel is opened for any of them — publishing to a million accounts costs one
- * insert server-side and one query per client, which is the entire point of
- * storing announcements as rows instead of fanning them out.
- *
- * WHAT IS STORED LOCALLY, AND WHY
- *
- * "Already seen" lives in localStorage, per announcement id, exactly like
- * components/SocialFollowPrompt.tsx stores which platforms it has asked about.
- * The alternative — an `announcement_views` row per user per announcement — is
- * the fan-out this design exists to avoid, written at the moment of lowest value:
- * a dialog someone glanced at and closed. If per-user delivery receipts are ever
- * actually needed, they belong in a batched endpoint, not here.
- *
- * A bump of STORAGE_VERSION retires the flags from a previous shape, so a
- * re-worded announcement can be shown again without a migration.
- */
+/** The server filters audience and schedule; the client queues active rows one
+ * at a time. Dismissals last only for this login, not forever on this device.
+ * A refresh can discover new admin messages without resurrecting ones closed in
+ * the current session. Signing out resets the queue and the session's dismissals. */
 
 export type Announcement = {
   id: string;
@@ -45,118 +26,66 @@ export type Announcement = {
   vote_counts: number[];
 };
 
-const STORAGE_VERSION = "v1";
-const SEEN_KEY = `whisper-announcements-seen-${STORAGE_VERSION}`;
-const LAST_FETCH_KEY = `whisper-announcements-fetched-${STORAGE_VERSION}`;
-
-/**
- * Refetch floor. An app open that happens twice in thirty seconds — a reload, a
- * hard back, a native shell resuming — should not cost two queries.
- */
-const REFETCH_FLOOR_MS = 30 * 60 * 1000;
-
-function readSeen(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(SEEN_KEY);
-    return new Set(raw ? raw.split(",").filter(Boolean) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function writeSeen(ids: Set<string>) {
-  try {
-    /* Bounded: the newest hundred ids. Without a cap this grows one entry per
-       announcement forever on a long-lived device. */
-    window.localStorage.setItem(SEEN_KEY, Array.from(ids).slice(-100).join(","));
-  } catch {
-    /* Private mode. The consequence is that the dialog can reappear on the next
-       app open, which is a much smaller problem than throwing during render. */
-  }
-}
-
 export function useAnnouncements() {
   const [queue, setQueue] = useState<Announcement[]>([]);
-  const [current, setCurrent] = useState<Announcement | null>(null);
+  const current = queue[0] ?? null;
   const [voting, setVoting] = useState(false);
-  /* Bumped by a fresh sign-in so the fetch below re-runs even inside the
-     30-minute refetch floor — see the cadence comment on `load`. */
-  const [armToken, setArmToken] = useState(0);
+  const seen = useRef(new Set<string>());
+  const account = useRef<string | null>(null);
+  const request = useRef(0);
 
   useEffect(() => {
-    let cancelled = false;
+    let mounted = true;
 
-    /* `ignoreFloor` is set only by a genuine signed-out → signed-in
-       transition. A user logging in must be offered a published announcement on
-       that moment regardless of when this device last checked — the same rule
-       the follow-socials prompt follows — whereas an hourly token refresh
-       fires the same subscription and must not re-open anything. */
-    async function load(ignoreFloor = false) {
-      const session = await getCachedSession();
-      if (cancelled || !session) return;
-
-      if (!ignoreFloor) {
-        try {
-          const last = Number(window.localStorage.getItem(LAST_FETCH_KEY));
-          if (Number.isFinite(last) && last > 0 && Date.now() - last < REFETCH_FLOOR_MS) return;
-        } catch {
-          /* No storage; fall through and fetch. */
-        }
-      }
-
+    const load = async (uid: string) => {
+      const ticket = ++request.current;
       const { data, error } = await supabase.rpc("active_announcements_for_me");
-      if (cancelled || error) return;
-
-      try {
-        window.localStorage.setItem(LAST_FETCH_KEY, String(Date.now()));
-      } catch {
-        /* Same as above. */
-      }
-
+      if (!mounted || ticket !== request.current || account.current !== uid || error) return;
       const rows = (Array.isArray(data) ? data : []) as Announcement[];
-      const seen = readSeen();
-      /* Oldest first, so a queue of three reads in the order it was published
-         rather than showing the newest and burying the two behind it. */
-      const unseen = rows.filter((row) => !seen.has(row.id)).reverse();
-      setQueue(unseen);
-      setCurrent(unseen[0] ?? null);
-    }
+      setQueue((previous) => mergeAnnouncementQueue(previous, rows, seen.current));
+    };
 
-    void load();
+    const onSession = (uid: string | null) => {
+      if (uid === account.current) return; // token refresh, not a new login
+      account.current = uid;
+      request.current += 1; // invalidate old account's in-flight RPC
+      seen.current.clear();
+      setQueue([]);
+      if (uid) void load(uid);
+    };
 
-    /* Re-arm on a real sign-in, mirroring components/SocialFollowPrompt.tsx.
-       Subscribes to the shared session cache and requires a signed-out state
-       first so a token refresh never triggers it. */
-    let sawSignedOut = false;
-    const unsubscribeSession = onSessionChange((session) => {
-      if (!session) {
-        sawSignedOut = true;
-        /* Clear any queued dialogs so the previous account's announcements
-           cannot surface after sign-out or under the next account. */
-        setQueue([]);
-        setCurrent(null);
-        return;
-      }
-      if (!sawSignedOut) return;
-      sawSignedOut = false;
-      setArmToken((token) => token + 1);
-      void load(true);
+    void getCachedSession().then((session) => {
+      if (mounted) onSession(session?.user.id ?? null);
     });
+    const unsubscribe = onSessionChange((session) => onSession(session?.user.id ?? null));
+    // A newly published message should reach a reader already in the app.
+    const refresh = setInterval(() => {
+      if (account.current && !document.hidden) void load(account.current);
+    }, 60_000);
 
     return () => {
-      cancelled = true;
-      unsubscribeSession();
+      mounted = false;
+      request.current += 1;
+      unsubscribe();
+      clearInterval(refresh);
     };
-  }, [armToken]);
+  }, []);
 
   const dismiss = useCallback((id: string) => {
-    writeSeen(new Set(readSeen()).add(id));
-    setQueue((previous) => {
-      const next = previous.filter((row) => row.id !== id);
-      setCurrent(next[0] ?? null);
-      return next;
-    });
+    seen.current.add(id);
+    setQueue((previous) => previous.filter((row) => row.id !== id &&
+      (!row.ends_at || Date.parse(row.ends_at) > Date.now())));
   }, []);
+
+  // End times are not just a filter on the *next* login: a dialog already on
+  // screen disappears when its configured duration ends.
+  useEffect(() => {
+    if (!current?.ends_at) return;
+    const remaining = Date.parse(current.ends_at) - Date.now();
+    if (!Number.isFinite(remaining)) return;
+    const timer = setTimeout(() => dismiss(current.id), Math.max(0, remaining));
+    return () => clearTimeout(timer);
+  }, [current, dismiss]);
 
   /**
    * Casts a vote.
@@ -199,17 +128,6 @@ export function useAnnouncements() {
             };
           })
         );
-        setCurrent((row) => {
-          if (!row || row.id !== announcementId) return row;
-          const counts = [...(row.vote_counts ?? [])];
-          if (!result?.already_voted) counts[optionIndex] = (counts[optionIndex] ?? 0) + 1;
-          return {
-            ...row,
-            my_vote: result?.my_vote ?? optionIndex,
-            total_votes: (row.total_votes ?? 0) + (result?.already_voted ? 0 : 1),
-            vote_counts: counts,
-          };
-        });
 
         return { ok: true };
       } finally {

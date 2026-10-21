@@ -192,6 +192,8 @@ export function validateAnnouncement(
 
   const startsAt = parseIso(raw.startsAt);
   const endsAt = parseIso(raw.endsAt);
+  if (raw.startsAt && !startsAt) return { ok: false, error: "Enter a valid start time." };
+  if (raw.endsAt && !endsAt) return { ok: false, error: "Enter a valid end time." };
   if (startsAt && endsAt && startsAt >= endsAt) {
     return { ok: false, error: "The end time has to be after the start time." };
   }

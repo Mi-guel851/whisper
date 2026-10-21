@@ -152,7 +152,7 @@ assert.match(nativeFeed, /export async function recordFeedImpressions/);
  * ------------------------------------------------------------------------- */
 
 assert.match(gate, /Sign up to/);
-assert.match(gate, /Reading the public feed is open to everyone/);
+assert.match(gate, /Reading is open to everyone. Join Whisper to take part in the conversation./);
 assert.match(gate, /go\("\/signup"\)/);
 assert.match(gate, /go\("\/login"\)/);
 

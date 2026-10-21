@@ -12,6 +12,7 @@ import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { setAccountVerification } from "@/lib/account";
 import { useSession } from "@/lib/session";
+import { verificationEligibleAt } from "@/lib/verificationEligibility";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import {
@@ -95,7 +96,9 @@ export function VerificationSheet({
   onOpenCoins?: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const { userId, user } = useSession();
+  const eligibleAt = verificationEligibleAt(user?.created_at);
+  const tooNew = Boolean(eligibleAt && eligibleAt.getTime() > Date.now());
   const { showToast } = useToast();
 
   const [status, setStatus] = useState<VerificationStatus | null>(null);
@@ -440,7 +443,14 @@ export function VerificationSheet({
               </View>
             ) : null}
 
-            {shortfall > 0 ? (
+            <View style={styles.note}>
+              <Ionicons name="calendar-outline" size={15} color={COLORS.cyan} />
+              <Text style={styles.noteText}>
+                Your Whisper account must be at least one month old to apply.
+                {tooNew && eligibleAt ? ` You can apply from ${eligibleAt.toLocaleDateString()}. No coins will be charged before then.` : ""}
+              </Text>
+            </View>
+            {shortfall > 0 && !tooNew ? (
               <GradientButton
                 label={`Get ${shortfall} more coins`}
                 icon="diamond-outline"
@@ -454,7 +464,8 @@ export function VerificationSheet({
               />
             ) : (
               <GradientButton
-                label={applyLabel}
+                label={tooNew ? "Available after one month" : applyLabel}
+                disabled={tooNew}
                 icon="diamond-outline"
                 size="lg"
                 fullWidth

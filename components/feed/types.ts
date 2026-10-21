@@ -152,4 +152,6 @@ export type FeedController = {
   onHashtag?: (tag: string) => void;
   /** Jumps to a quoted original. Feed-only; absent elsewhere. */
   onOpenPost?: (postId: string) => void;
+  /** The dedicated conversation keeps its own reply composer; feed rows navigate. */
+  conversationMode?: boolean;
 };

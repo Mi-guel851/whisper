@@ -4,6 +4,8 @@ import { escapeLikePattern, filterFallbackRows, normalizeSearchQuery } from "./f
 import { filterRowsLocally, hasActiveFilters, parseSearchQuery, searchRpcArgs } from "./feedSearchFilters";
 import { orderFeedRows } from "./feedRanking";
 import { supabase } from "./supabase";
+import { visiblePostsForViewer } from "./feedVisibilityCore";
+import { ensureVerified, isVerified } from "./verified";
 import type { FeedPost, FeedPostNode } from "./types";
 
 /**
@@ -410,43 +412,121 @@ export function sliceFallback(rows: FeedPost[], offset: number, limit = FALLBACK
   return rows.slice(offset, offset + limit);
 }
 
-/**
- * One thread: the root post and its replies.
- *
- * `public_feed_thread` is authoritative when present (it caps the reply count
- * and computes per-row counts). The fallback reads the replies directly.
- */
-export async function fetchThread(postId: string): Promise<FeedPost[]> {
-  const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
+/** A ranked feed RPC excludes blocked authors and posts reported by the
+ * current viewer. An id-filtered table read (permalink, quote, notification)
+ * bypasses that RPC, so apply the same exclusions here. Fail closed if a
+ * signed-in reader's relationship state cannot be checked; a guest has none.
+ * Never select a media storage path as part of this check. */
+async function filterDirectPostVisibility(rows: FeedPost[]): Promise<FeedPost[]> {
+  if (!rows.length) return rows;
+  let viewerId: string | undefined;
+  try {
+    const { data, error } = await withAuthTimeout("getSession for feed visibility", () =>
+      supabase.auth.getSession()
+    );
+    if (error) return [];
+    viewerId = data.session?.user.id;
+  } catch { return []; }
+  if (!viewerId) return rows;
 
-  if (!error) return withAuthorIdentity((data || []) as FeedPost[]);
-
-  if (!isMissingSchema(error)) console.warn("[feed] thread RPC failed:", error.message);
-
-  const { data: replies } = await supabase
-    .from("public_feed_posts")
-    .select([BASE_COLUMNS, ...OPTIONAL_COLUMNS].join(","))
-    .eq("parent_post_id", postId)
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: true })
-    .limit(200);
-
-  return withAuthorIdentity((replies || []) as unknown as FeedPost[]);
+  const authors = [...new Set(rows.map((row) => row.author_id))];
+  const ids = rows.map((row) => row.id);
+  const [outgoing, incoming, reports] = await Promise.all([
+    supabase.from("blocked_users").select("blocked_user_id")
+      .eq("user_id", viewerId).in("blocked_user_id", authors),
+    supabase.from("blocked_users").select("user_id")
+      .eq("blocked_user_id", viewerId).in("user_id", authors),
+    supabase.from("public_feed_reports").select("post_id")
+      .eq("reporter_id", viewerId).in("post_id", ids),
+  ]);
+  if (outgoing.error || incoming.error || reports.error) {
+    console.warn("[feed] Could not check permalink visibility; refusing direct read.");
+    return [];
+  }
+  const blocked = new Set([
+    ...(outgoing.data ?? []).map((row) => row.blocked_user_id),
+    ...(incoming.data ?? []).map((row) => row.user_id),
+  ]);
+  const reported = new Set((reports.data ?? []).map((row) => row.post_id));
+  return visiblePostsForViewer(rows, blocked, reported);
 }
 
-/** A single post by id — used when a notification deep-links to one. */
-export async function fetchPost(postId: string): Promise<FeedPost | null> {
-  const { data, error } = await supabase
-    .from("public_feed_posts")
-    .select([BASE_COLUMNS, ...OPTIONAL_COLUMNS].join(","))
-    .eq("id", postId)
-    .maybeSingle();
+/** A guest may see a public post's live badge without being given arbitrary
+ * profile verification lookup. The new RPC checks that each author actually
+ * has a visible live feed post; older deployments retain the signed-in cache. */
+async function withDirectFeedVerification(rows: FeedPost[]): Promise<FeedPost[]> {
+  if (!rows.length) return rows;
+  const ids = [...new Set(rows.map((row) => row.author_id))];
+  try {
+    const { data, error } = await supabase.rpc("public_feed_verified_author_ids", { ids });
+    if (!error) {
+      const verified = new Set(Array.isArray(data) ? data as string[] : []);
+      return rows.map((row) => ({ ...row, author_verified: verified.has(row.author_id) }));
+    }
+  } catch { /* The narrow public RPC has not been deployed yet. */ }
+  await ensureVerified(ids);
+  return rows.map((row) => ({ ...row, author_verified: isVerified(row.author_id) }));
+}
 
+/** Explicit public fields only: never select a storage path in a client read. */
+const DETAIL_COLUMNS = `${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,is_anonymous`;
+function detailPost(row: FeedPost & { is_view_once?: boolean | null }): FeedPost {
+  return { ...row, has_image: Boolean(row.image_preview),
+    photo_view_once: row.image_preview ? row.is_view_once !== false : undefined };
+}
+
+/** One thread: the authoritative recursive RPC, or a bounded recursive walk
+ * over live/visible public rows when that RPC hasn't been migrated yet. */
+export async function fetchThread(postId: string): Promise<FeedPost[]> {
+  const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
+  if (!error) return withAuthorIdentity((data || []) as FeedPost[]);
+  if (!isMissingSchema(error)) console.warn("[feed] thread RPC failed:", error.message);
+
+  const found: FeedPost[] = [];
+  const seen = new Set([postId]);
+  let parents = [postId];
+  for (let depth = 0; depth < 12 && parents.length && found.length < 200; depth++) {
+    const select = (columns: string) => supabase.from("public_feed_posts")
+      .select(columns)
+      .in("parent_post_id", parents)
+      .eq("hidden", false)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: true })
+      .limit(200 - found.length);
+    const rich = await select(DETAIL_COLUMNS);
+    const { data, error: readError } = rich.error ? await select(`${BASE_COLUMNS},parent_post_id`) : rich;
+    if (readError) break;
+    const next = await filterDirectPostVisibility(((data ?? []) as unknown as (FeedPost & { is_view_once?: boolean | null })[])
+      .filter((row) => !seen.has(row.id)).map(detailPost));
+    for (const row of next) seen.add(row.id);
+    found.push(...next);
+    parents = next.map((row) => row.id);
+  }
+  return withDirectFeedVerification(await withAuthorIdentity(found));
+}
+
+/** A permalink target can be anywhere in the ranked window, including a reply.
+ * The direct read must use the feed's block/report rules before painting it. */
+export async function fetchPost(postId: string): Promise<FeedPost | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(postId)) return null;
+  const read = (columns: string) => supabase.from("public_feed_posts")
+    .select(columns)
+    .eq("id", postId)
+    .eq("hidden", false)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  const rich = await read(DETAIL_COLUMNS);
+  const lean = rich.error ? await read(`${BASE_COLUMNS},parent_post_id`) : null;
+  const { data, error } = !rich.error ? rich : !lean?.error ? lean! : await read(BASE_COLUMNS);
   if (error) {
     console.warn("[feed] post fetch failed:", error.message);
     return null;
   }
-  return data ? (await withAuthorIdentity([data as unknown as FeedPost]))[0] ?? null : null;
+  if (!data) return null;
+  const visible = await filterDirectPostVisibility([detailPost(data as unknown as FeedPost & { is_view_once?: boolean | null })]);
+  const resolved = (await withAuthorIdentity(visible))[0] ?? null;
+  if (!resolved) return null;
+  return (await withDirectFeedVerification([resolved]))[0];
 }
 
 /** The signed-in user's own posts, newest first — the profile's "Your whispers". */
@@ -747,11 +827,14 @@ export async function recordFeedImpressions(
     accessToken = null;
   }
 
-  if (accessToken) {
+  // Guests use the route's opaque visitor cookie. The RPC fallback below is
+  // authenticated-only, so bypassing the route would never count a guest.
+  {
     try {
       const res = await fetch(`${apiBase()}/api/feed/view`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+        credentials: "include",
         body: JSON.stringify({ postIds: ids }),
       });
 

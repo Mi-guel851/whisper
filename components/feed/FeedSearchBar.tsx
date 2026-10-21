@@ -23,9 +23,10 @@ type FeedSearchBarProps = {
   /** The committed term the feed is currently filtered by. */
   value: string;
   onSearch: (term: string) => void;
+  autoFocus?: boolean;
 };
 
-function FeedSearchBarBase({ value, onSearch }: FeedSearchBarProps) {
+function FeedSearchBarBase({ value, onSearch, autoFocus = false }: FeedSearchBarProps) {
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -56,6 +57,7 @@ function FeedSearchBarBase({ value, onSearch }: FeedSearchBarProps) {
       <Search size={15} aria-hidden className="feed-search-icon" />
       <input
         ref={inputRef}
+        autoFocus={autoFocus}
         type="search"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}

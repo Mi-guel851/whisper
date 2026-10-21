@@ -16,6 +16,10 @@ const ids = {
   hidden: "77777777-7777-4777-8777-777777777777",
   expired: "88888888-8888-4888-8888-888888888888",
   deleted: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  threadRoot: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  reply: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  nested: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  sibling: "ffffffff-ffff-4fff-8fff-ffffffffffff",
 };
 const future = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 const past = new Date(Date.now() - 60_000).toISOString();
@@ -30,8 +34,13 @@ const rows = new Map(Object.entries({
   [ids.hidden]: { body: "SECRET HIDDEN CAPTION", image_path: key("hidden"), hidden: true },
   [ids.expired]: { body: "SECRET EXPIRED CAPTION", image_path: key("expired"), expires_at: past },
   [ids.deleted]: { body: "Temporary public post to delete", image_path: null },
+  [ids.threadRoot]: { body: "Conversation root: a post from the feed", image_path: null },
+  [ids.reply]: { body: "First-level reply visible in the conversation", image_path: null, parent_post_id: ids.threadRoot },
+  [ids.nested]: { body: "Nested reply visible in the conversation", image_path: null, parent_post_id: ids.reply },
+  [ids.sibling]: { body: "Another reply on the root", image_path: null, parent_post_id: ids.threadRoot },
 }).map(([id, extra]) => [id, {
   id, author_id: author, body: extra.body, image_path: extra.image_path,
+  parent_post_id: extra.parent_post_id ?? null, image_preview: null, is_anonymous: true,
   is_view_once: extra.is_view_once ?? false, hidden: extra.hidden ?? false,
   created_at: new Date().toISOString(), expires_at: extra.expires_at ?? future(),
 }]));
@@ -62,6 +71,16 @@ function json(res, status, value) {
 }
 
 const server = http.createServer(async (req, res) => {
+  // Browser hydration checks run on the local Next server (not on the user's
+  // preview host). Keep CORS restricted to those local origins only.
+  const origin = req.headers.origin;
+  if (/^http:\/\/127\.0\.0\.1:320[01]$/.test(origin ?? "")) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Headers", "apikey, authorization, content-type, x-client-info, prefer, accept-profile, content-profile");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+  }
+  if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   const role = req.headers.authorization === "Bearer service-fixture" ? "service" : "anon";
   if (url.pathname === "/__fixture/reset" && req.method === "POST") {
@@ -84,12 +103,22 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/rest/v1/public_feed_posts") {
     const select = url.searchParams.get("select")?.split(",") ?? [];
     if (role === "anon" && select.includes("image_path")) return json(res, 403, { code: "42501" });
-    const id = url.searchParams.get("id")?.replace(/^eq\./, "");
-    const row = rows.get(id);
+    const inValues = (value) => value?.startsWith("in.(")
+      ? value.slice(4, -1).split(",").map((id) => id.replaceAll('"', "")) : null;
+    const idFilter = url.searchParams.get("id");
+    const parentFilter = url.searchParams.get("parent_post_id");
+    const candidates = [...rows.values()].filter((row) =>
+      (!idFilter || row.id === idFilter.replace(/^eq\./, "") || inValues(idFilter)?.includes(row.id)) &&
+      (!parentFilter || inValues(parentFilter)?.includes(row.parent_post_id)));
     // Simulate RLS; service_role could read hidden posts, anon never can.
-    const allowed = row && (role === "service" || (row.expires_at > new Date().toISOString() && !row.hidden));
-    const filtered = allowed && (url.searchParams.get("hidden") !== "eq.false" || row.hidden === false);
-    return json(res, 200, filtered ? [Object.fromEntries(select.map((field) => [field, row[field]]))] : []);
+    const visible = candidates.filter((row) =>
+      (role === "service" || (row.expires_at > new Date().toISOString() && !row.hidden)) &&
+      (url.searchParams.get("hidden") !== "eq.false" || row.hidden === false));
+    return json(res, 200, visible.map((row) => Object.fromEntries(select.map((field) => [field, row[field] ?? null]))));
+  }
+  if (url.pathname === "/rest/v1/rpc/public_feed_verified_author_ids") {
+    // The SQL regression separately tests the real, narrowly scoped function.
+    return json(res, 200, [author]);
   }
   if (url.pathname === "/rest/v1/public_feed_post_photos") {
     const postId = url.searchParams.get("post_id")?.replace(/^eq\./, "");

@@ -63,6 +63,9 @@ export type FeedPost = {
    * ordering and one dedup pass.
    */
   send_state?: "sending" | "failed";
+  /** Local object URLs for photos still uploading. Client-only: never sent to
+   *  the server, never persisted, revoked when the post settles or unmounts. */
+  local_photo_urls?: string[];
 
   like_count?: number | null;
   reply_count?: number | null;

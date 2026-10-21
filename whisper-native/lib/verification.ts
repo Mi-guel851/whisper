@@ -262,6 +262,9 @@ export async function applyForVerification(autoRenew = false): Promise<ApplyResu
       if (result.error === "already_pending") {
         return { ok: false, alreadyPending: true, error: "You already have a verification application under review." };
       }
+      if (result.error === "account_too_new") {
+        return { ok: false, error: "Your account must be at least one month old to apply for verification. No coins were charged." };
+      }
       if (result.error === "already_verified") {
         return { ok: false, alreadyVerified: true, error: "You already have an active verified badge." };
       }

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useToast } from "@/components/ToastProvider";
 import AuthShell from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
-import { ChevronLeft, KeyRound, Lock, AtSign, Loader2 } from "lucide-react";
+import { ChevronLeft, KeyRound, Lock, AtSign, Loader2, LifeBuoy } from "lucide-react";
 import PasswordStrength from "@/components/auth/PasswordStrength";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
@@ -124,6 +124,12 @@ export default function ForgotPasswordPage() {
           )}
         </button>
       </form>
+      <p className="mt-6 text-center text-sm text-[var(--theme-text-secondary)]">
+        Lost your recovery phrase?{" "}
+        <Link href="/contact-support" className="auth-link inline-flex items-center gap-1.5 font-semibold">
+          <LifeBuoy size={15} aria-hidden /> Contact Support
+        </Link>
+      </p>
     </AuthShell>
   );
 }

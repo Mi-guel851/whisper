@@ -33,9 +33,10 @@ type FeedBodyProps = {
   /** Size variant — roots read larger than replies, as before. */
   size?: "root" | "reply";
   onHashtag: (tag: string) => void;
+  onOpen?: () => void;
 };
 
-function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag }: FeedBodyProps) {
+function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag, onOpen }: FeedBodyProps) {
   const segments = useMemo(() => parseFeedBody(body), [body]);
   const target = useMemo(() => translateTargetLang(), []);
   const worthwhile = useMemo(() => translationWorthwhile(body, target), [body, target]);
@@ -76,13 +77,30 @@ function FeedBodyBase({ postId, body, translateNonce, size = "root", onHashtag }
 
   return (
     <div className="feed-body-block">
-      <p className="feed-body mt-1 whitespace-pre-wrap break-words leading-normal">
+      <p
+        className={`feed-body mt-1 whitespace-pre-wrap break-words leading-normal ${onOpen ? "cursor-pointer" : ""}`}
+        role={onOpen ? "link" : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        aria-label={onOpen ? "Open post and replies" : undefined}
+        onClick={(event) => {
+          if (!(event.target as HTMLElement).closest("button, a") && !window.getSelection()?.toString()) {
+            event.stopPropagation();
+            onOpen?.();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            onOpen?.();
+          }
+        }}
+      >
         {segments.map((segment, index) =>
           segment.kind === "hashtag" ? (
             <button
               key={index}
               type="button"
-              onClick={() => onHashtag(segment.tag)}
+              onClick={(event) => { event.stopPropagation(); onHashtag(segment.tag); }}
               className="feed-hashtag"
               aria-label={`Show posts tagged ${segment.text}`}
             >

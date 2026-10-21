@@ -18,6 +18,8 @@ import Modal from "@/components/Modal";
 import Button from "@/components/Button";
 import VerifiedBadge from "./VerifiedBadge";
 import { useToast } from "@/components/ToastProvider";
+import { supabase } from "@/lib/supabase/client";
+import { verificationEligibleAt } from "@/lib/verificationEligibility";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import {
   VERIFICATION_COST,
@@ -218,6 +220,8 @@ export default function VerificationModal({
   const reduced = useSafeReducedMotion();
 
   const [status, setStatus] = useState<VerificationStatus | null>(null);
+  const [eligibleAt, setEligibleAt] = useState<Date | null>(null);
+  const [eligibilityCheckedAt, setEligibilityCheckedAt] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
   /* The moment of submission, captured locally so the confirmation can say
@@ -246,8 +250,10 @@ export default function VerificationModal({
     let cancelled = false;
 
     (async () => {
-      const fresh = await fetchMyVerificationStatus();
+      const [fresh, auth] = await Promise.all([fetchMyVerificationStatus(), supabase.auth.getUser()]);
       if (cancelled) return;
+      setEligibleAt(verificationEligibleAt(auth.data.user?.created_at));
+      setEligibilityCheckedAt(Date.now());
       /* State updates only after the await — never synchronously in the
          effect body. */
       setError(null);
@@ -300,6 +306,18 @@ export default function VerificationModal({
       variant: "success",
     });
   }, [autoRenew, phase, showToast]);
+
+  // Check time in an effect/async callback, not during render. Keep the
+  // guidance current even if the dialog stays open across the exact one-month
+  // boundary (and chunk very long timers so browsers do not overflow them).
+  useEffect(() => {
+    if (!open || !eligibleAt) return;
+    const remaining = eligibleAt.getTime() - eligibilityCheckedAt;
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setEligibilityCheckedAt(Date.now()), Math.min(remaining + 5, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [open, eligibleAt, eligibilityCheckedAt]);
+  const tooNew = Boolean(eligibleAt && eligibleAt.getTime() > eligibilityCheckedAt);
 
   const autoRenewRow = (
     <div
@@ -459,9 +477,14 @@ export default function VerificationModal({
                 </div>
               )}
 
+              <p className="verification-note text-sm" role="note">
+                Your Whisper account must be at least one month old before you can apply.
+                {tooNew && eligibleAt ? ` You can apply from ${eligibleAt.toLocaleDateString()}. No coins will be charged before then.` : ""}
+              </p>
               <Button
                 variant="primary"
                 className="w-full"
+                disabled={tooNew}
                 onClick={apply}
                 aria-label={`Apply and pay ${VERIFICATION_COST} coins`}
               >

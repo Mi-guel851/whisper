@@ -409,21 +409,39 @@ export async function POST(req: NextRequest) {
     const wantsFeatured = body?.featured === true && !isReply && authorVerified;
 
     /* The quoted post must exist and be visible — quoting a deleted post, or an
-       id that was never a post, would embed a dead card the app then has to
-       explain. Checked with the admin client because expiry shouldn't matter
-       here: a quote of a post that later expires keeps its snapshot text. */
+       hidden/expired post, or an id that was never public, would embed a
+       dead card. Check visibility *before* payment; a quote cannot silently
+       turn into an unquoted post on an older database. */
     let quoteSnapshot: { id: string; author_id: string; body: string } | null = null;
     if (quotePostId) {
       const { data: quoted, error: quoteError } = await supabaseAdmin
         .from("public_feed_posts")
         .select("id,author_id,body")
         .eq("id", quotePostId)
+        .eq("hidden", false)
+        .gt("expires_at", new Date().toISOString())
         .maybeSingle();
       if (quoteError || !quoted) {
         return NextResponse.json(
           { error: "That whisper is gone, so it can't be quoted." },
           { status: 404 }
         );
+      }
+      // The service role read above deliberately bypasses RLS; apply the
+      // viewer-specific ranked-feed exclusions before spending any coins or
+      // persisting a quote of a post they have blocked or reported.
+      const [blocked, reported] = await Promise.all([
+        supabaseAdmin.from("blocked_users").select("user_id")
+          .or(`and(user_id.eq.${user.id},blocked_user_id.eq.${quoted.author_id}),` +
+            `and(user_id.eq.${quoted.author_id},blocked_user_id.eq.${user.id})`).limit(1),
+        supabaseAdmin.from("public_feed_reports").select("post_id")
+          .eq("reporter_id", user.id).eq("post_id", quotePostId).limit(1),
+      ]);
+      if (blocked.error || reported.error) {
+        return NextResponse.json({ error: "Could not check that whisper right now." }, { status: 503 });
+      }
+      if (blocked.data?.length || reported.data?.length) {
+        return NextResponse.json({ error: "That whisper isn't available to quote." }, { status: 404 });
       }
       quoteSnapshot = quoted as { id: string; author_id: string; body: string };
     }
@@ -529,8 +547,7 @@ export async function POST(req: NextRequest) {
     let postFailure = "";
     let attachmentUnsupported = false;
     let photoModeUnsupported = false;
-    /* Set when the quote falls back to a plain post; read below to warn. */
-    let quoteDropped = false;
+    let quoteUnsupported = false;
 
     try {
       const insertBody: InsertBody = {
@@ -609,15 +626,9 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      /* Same grace for the quote column: on a database without the migration
-         the post lands as a plain post. The commentary is the content — the
-         embed is the enhancement. */
-      if (wantsQuote) {
-        attempts.push({ row: rowWithout("quote_post_id"), select: RETURN_COLUMNS, note: "unquoted" });
-      }
 
       if (!hasAttachment) {
-        if (insertBody.topic) {
+        if (insertBody.topic && !wantsQuote) {
           attempts.push({
             row: rowWithout("topic", "image_path", "image_preview", "poll_options", "featured", "quote_post_id"),
             select: `${BASE},parent_post_id`,
@@ -642,16 +653,11 @@ export async function POST(req: NextRequest) {
 
         if (!result.error) {
           createdPost = result.data;
-          /* Which attempt won is the only way to know what was actually
-             stored. The "unquoted" fallback means the quoted post's id had
-             nowhere to go: the author gets the commentary, but not the embed,
-             and has to be told rather than left with a post that silently
-             lost the thing they attached. */
-          if (attempt.note === "unquoted") quoteDropped = true;
           break;
         }
 
         postFailure = result.error.message;
+        if (wantsQuote && isMissingColumn(result.error)) quoteUnsupported = true;
         if (hasAttachment && isMissingColumn(result.error)) attachmentUnsupported = true;
         /* A NORMAL photo on a database that cannot store the mode is never
            quietly stored as a view-once one — the loop below the retry stops and
@@ -679,6 +685,13 @@ export async function POST(req: NextRequest) {
         const cleanup = await destroyCloudinaryUrl(path);
         if (!cleanup.ok) console.error("[coins/feed-post] orphan photo cleanup failed:", cleanup.reason);
       }));
+
+      if (quoteUnsupported) {
+        return NextResponse.json(
+          { error: "Quotes aren't available on this server yet. You have not been charged." },
+          { status: 503 }
+        );
+      }
 
       if (photoModeUnsupported) {
         return NextResponse.json(
@@ -802,6 +815,7 @@ export async function POST(req: NextRequest) {
       ...(imagePath ? { photo_view_once: wantsViewOnce ?? true } : {}),
       ...(savedAdditionalPreviews.length ? { additional_image_previews: savedAdditionalPreviews } : {}),
       is_anonymous: isAnonymous,
+      author_verified: authorVerified,
       ...(isAnonymous ? {} : {
         author_display_name: authorProfile?.display_name ?? null,
         author_username: authorProfile?.username ?? null,
@@ -813,11 +827,7 @@ export async function POST(req: NextRequest) {
       success: true,
       charged: cost,
       ...(cost > 0 ? { balance: balanceAfter } : {}),
-      ...(quoteDropped
-        ? { warning: "Posted — but this server can't store quotes yet, so the quoted whisper wasn't embedded." }
-        : galleryWarning
-          ? { warning: galleryWarning }
-          : {}),
+      ...(galleryWarning ? { warning: galleryWarning } : {}),
       post,
     });
   } catch (err) {

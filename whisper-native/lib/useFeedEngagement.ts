@@ -144,20 +144,19 @@ export function useFeedEngagement(viewerId: string | null) {
         for (const row of rows) {
           // Missing server state is unknown, never a locally persisted repost.
           if (states.counts[row.id] !== undefined) next[row.id] = states.counts[row.id];
+          else if (areRepostsAvailable() === false) next[row.id] = 0;
         }
         return next;
       });
-      /* When the table answered, its rows are the truth and the device mirror
-         is corrected to match — a mirror entry left to win would show a post as
-         reposted with no row behind it, so the next tap would delete nothing
-         instead of inserting the repost. Pre-migration the mirror is all there
-         is, and it stays authoritative. */
+      /* Only persisted server rows confirm a repost. The local mirror responds
+         immediately during a write, but an older database must not claim a
+         successful repost when it has no table to retain one. */
       const serverTruth = areRepostsAvailable() === true && Boolean(viewerId);
       setReposted((current) => {
         const next = { ...current };
         for (const row of rows) {
           if (repostsInFlight.current.has(row.id)) continue;
-          const mine = serverTruth ? states.mine.has(row.id) : (next[row.id] ?? localReposted(row.id));
+          const mine = serverTruth ? states.mine.has(row.id) : false;
           next[row.id] = mine;
           if (serverTruth) confirmServerRepost(row.id, mine);
         }

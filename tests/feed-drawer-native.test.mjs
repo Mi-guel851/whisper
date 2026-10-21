@@ -376,8 +376,8 @@ ok(
 );
 const nativeHighlight = read("whisper-native/components/feed/PostHighlight.tsx");
 ok(
-  "Whisper of the day and Surprise me hand their post to the feed, as the web's focusPost does",
-  /onOpenSpotlight=\{\(post\) => void focusPost\(post\.id, post\)\}/.test(webPage) && /await focusPost\(row\.id, row\)/.test(webPage) &&
+  "Spotlight opens the conversation; Surprise me and native drawer focus the selected post",
+  /onOpenSpotlight=\{\(post\) => router\.push\(`\/post\/\$\{encodeURIComponent\(post\.id\)\}`\)\}/.test(webPage) && /await focusPost\(row\.id, row\)/.test(webPage) &&
     /openFeedDrawer\(\{ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost \}\)/.test(nativeFeed) &&
     /onOpenPost\?: \(post: FeedPost\) => void;/.test(nativeDrawer) &&
     /onOpenPostRef\.current = onOpenPost;/.test(nativeDrawer) &&

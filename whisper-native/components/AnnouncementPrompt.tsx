@@ -1,4 +1,4 @@
-import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -46,7 +46,7 @@ export default function AnnouncementPrompt() {
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const { current: queued, voting, dismiss, vote } = useAnnouncements();
-  const [error, setError] = useState<string | null>(null);
+  const [voteError, setVoteError] = useState<{ id: string; text: string } | null>(null);
   const [introPending, setIntroPending] = useState(isIntroPromptPending());
 
   useEffect(() => subscribePromptState(() => setIntroPending(isIntroPromptPending())), []);
@@ -67,7 +67,7 @@ export default function AnnouncementPrompt() {
   const metaColor = COLORS[meta.colorKey];
   const voted = shown.my_vote !== null && shown.my_vote !== undefined;
   const total = Math.max(shown.total_votes ?? 0, 0);
-  const hasCta = shown.kind === "cta" && !!shown.cta_label;
+  const hasCta = Boolean(shown.cta_label && shown.cta_href);
 
   const handleCta = () => {
     const href = shown.cta_href;
@@ -81,10 +81,10 @@ export default function AnnouncementPrompt() {
   };
 
   const handleVote = async (optionIndex: number) => {
-    setError(null);
+    setVoteError(null);
     vibrate("tap");
     const result = await vote(shown.id, optionIndex);
-    if (!result.ok) setError(safeErrorMessage(result.error, "Couldn't record that vote."));
+    if (!result.ok) setVoteError({ id: shown.id, text: safeErrorMessage(result.error, "Couldn't record that vote.") });
   };
 
   return (
@@ -101,6 +101,7 @@ export default function AnnouncementPrompt() {
             blurMethod={POPUP_BLUR_METHOD}
             style={styles.glass}
           />
+          <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
           <View style={styles.accentHead}>
             <View style={[styles.accentMark, { backgroundColor: `${metaColor}1f` }]}>
               <Ionicons name={meta.icon} size={18} color={metaColor} />
@@ -124,7 +125,7 @@ export default function AnnouncementPrompt() {
                 return (
                   <Pressable
                     key={index}
-                    disabled={voting}
+                    disabled={voting || voted}
                     onPress={() => void handleVote(index)}
                     style={({ pressed }) => [styles.pollRow, pressed && { opacity: 0.85 }]}
                     accessibilityRole="button"
@@ -139,7 +140,7 @@ export default function AnnouncementPrompt() {
                             size={15}
                             color={mine ? metaColor : COLORS.subtle}
                           />
-                          <Text style={[styles.pollText, mine && { color: COLORS.text, fontWeight: "800" }]} numberOfLines={1}>
+                          <Text style={[styles.pollText, mine && { color: COLORS.text, fontWeight: "800" }]}>
                             {option}
                           </Text>
                           <Text style={[styles.pollCount, mine && { color: metaColor }]}>
@@ -150,7 +151,7 @@ export default function AnnouncementPrompt() {
                     ) : (
                       <View style={styles.pollRowInner}>
                         <Ionicons name="ellipse-outline" size={15} color={COLORS.subtle} />
-                        <Text style={styles.pollText} numberOfLines={1}>
+                        <Text style={styles.pollText}>
                           {option}
                         </Text>
                         <Text style={[styles.pollCount, { opacity: 0 }]}>100%</Text>
@@ -169,7 +170,7 @@ export default function AnnouncementPrompt() {
             </View>
           ) : null}
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {voteError?.id === shown.id ? <Text style={styles.error}>{voteError.text}</Text> : null}
 
           {/* Actions stack instead of splitting the row: the old layout was a
               half-width gradient CTA fighting a right-aligned "Got it" pill,
@@ -218,6 +219,7 @@ export default function AnnouncementPrompt() {
               <Text style={styles.dismissText}>Got it</Text>
             </Pressable>
           )}
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
@@ -238,17 +240,17 @@ const makeStyles = () =>
     },
     card: {
       width: "100%",
-      maxWidth: 360,
+      maxWidth: 440,
+      maxHeight: "85%",
       borderRadius: RADIUS.xl,
       borderWidth: 1,
       borderColor: COLORS.border,
       /* Opaque on purpose: blur is off app-wide, so an 86% "glass" modal
          is simply see-through. */
       backgroundColor: COLORS.surfaceSolid,
-      padding: 18,
-      gap: 12,
       overflow: "hidden",
     },
+    cardContent: { padding: 20, gap: 14 },
     glass: {
       ...StyleSheet.absoluteFill,
       borderRadius: RADIUS.xl,
