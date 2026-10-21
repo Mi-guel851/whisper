@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { siteOrigin } from "@/lib/postUrl";
 import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
 import ToastProvider from "@/components/ToastProvider";
@@ -32,9 +33,7 @@ import SessionKeepAlive from "@/components/SessionKeepAlive";
    from production pointed the scraper at localhost and rendered no preview at
    all. Same env-var-with-fallback shape as app/u/[username]/layout.tsx. */
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app"
-  ),
+  metadataBase: new URL(siteOrigin()),
   title: "Whisper",
   description: "Anonymous Messaging App",
 };

@@ -2,61 +2,59 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { captionExcerpt, getPublicGalleryIndexes, getPublicPost, hasUsablePhoto, postPreviewVersion, postSocialImage } from "@/lib/postPreview";
+import { publicPostUrl } from "@/lib/postUrl";
 
-export const revalidate = 60;
+// Posts expire after 24 hours, may be hidden/deleted at any time, and captions
+// can be edited. Never serve their HTML/metadata from a shared route cache.
+export const dynamic = "force-dynamic";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "https://whisper-anonymous.vercel.app").replace(/\/$/, "");
+type Props = { params: Promise<{ id: string }> };
 
-type SharedPost = { id: string; body: string | null; created_at: string; expires_at: string | null };
-
-async function getSharedPost(id: string): Promise<SharedPost | null> {
-  if (!UUID.test(id)) return null;
-  try {
-    const { data, error } = await getSupabaseAdmin()
-      .from("public_feed_posts")
-      .select("id,body,created_at,expires_at")
-      .eq("id", id)
-      .maybeSingle();
-    if (error || !data) return null;
-    if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return null;
-    return data as SharedPost;
-  } catch {
-    return null;
-  }
-}
-
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const post = await getSharedPost(id);
-  const excerpt = (post?.body ?? "An anonymous whisper").replace(/\s+/g, " ").trim().slice(0, 140);
-  const title = post?.body
-    ? `“${post.body.replace(/\s+/g, " ").trim().slice(0, 70)}${post.body.length > 70 ? "…" : ""}” — Whisper`
-    : "An anonymous whisper — Whisper";
-  const canonical = `${siteUrl()}/post/${encodeURIComponent(id)}`;
-  const image = `${siteUrl()}/api/og/post/${encodeURIComponent(id)}`;
+  const post = await getPublicPost(id); // anonymous Supabase client, subject to RLS
+  if (!post) {
+    return {
+      title: "Post unavailable — Whisper",
+      description: "This whisper is unavailable or has expired.",
+      robots: { index: false, follow: false },
+      // Do not include a post-specific URL or image for a hidden/deleted id.
+      openGraph: { title: "Post unavailable — Whisper", description: "This whisper is unavailable or has expired.", siteName: "Whisper", type: "website", images: [] },
+      twitter: { card: "summary", title: "Post unavailable — Whisper", description: "This whisper is unavailable or has expired.", images: [] },
+    };
+  }
+
+  const description = captionExcerpt(post.body) || "An anonymous whisper on Whisper.";
+  const titleExcerpt = captionExcerpt(post.body, 70);
+  const title = titleExcerpt ? `“${titleExcerpt}” — Whisper` : "Photo on Whisper";
+  const canonical = publicPostUrl(post.id);
+  const image = await postSocialImage(post);
 
   return {
     title,
-    description: "Someone whispered this anonymously. Read the post and join the conversation on Whisper.",
+    description,
     alternates: { canonical },
     openGraph: {
-      type: "article",
-      title,
-      description: excerpt,
-      url: canonical,
-      siteName: "Whisper",
-      images: [{ url: image, width: 1200, height: 630, alt: "An anonymous Whisper post" }],
+      type: "article", title, description, url: canonical, siteName: "Whisper",
+      images: [image],
     },
-    twitter: { card: "summary_large_image", title, description: excerpt, images: [image] },
+    twitter: {
+      card: "summary_large_image", title, description,
+      images: [{ url: image.url, alt: image.alt }],
+    },
   };
 }
 
-export default async function SharedPostPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SharedPostPage({ params }: Props) {
   const { id } = await params;
-  const post = await getSharedPost(id);
+  const post = await getPublicPost(id);
   if (!post) notFound();
+
+  const ordinaryPhoto = await hasUsablePhoto(post);
+  const photoIndexes = ordinaryPhoto ? await getPublicGalleryIndexes(post.id) : [];
+  const photoUrl = `/api/feed/photo?post=${encodeURIComponent(post.id)}&v=${postPreviewVersion(post)}`;
+  const caption = captionExcerpt(post.body, 110);
 
   return (
     <main className="min-h-screen bg-[#0a0814] px-5 py-14 text-white sm:py-24">
@@ -68,6 +66,29 @@ export default async function SharedPostPage({ params }: { params: Promise<{ id:
         <blockquote className="whitespace-pre-wrap break-words text-xl font-semibold leading-relaxed sm:text-3xl">
           {post.body}
         </blockquote>
+        {ordinaryPhoto && (
+          <div className="mt-7 grid gap-3 sm:grid-cols-2" aria-label={photoIndexes.length ? "Post photo gallery" : "Post photo"}>
+            {[0, ...photoIndexes].map((index) => (
+              // The bytes come from the existing public-photo proxy; neither a
+              // Cloudinary owner path nor a private bucket key reaches HTML.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={index}
+                src={index === 0 ? photoUrl : `${photoUrl}&index=${index}`}
+                alt={photoIndexes.length ? `Photo ${index + 1} from: ${caption}` : `Photo from: ${caption}`}
+                loading={index === 0 ? "eager" : "lazy"}
+                className="max-h-[440px] w-full rounded-2xl bg-black/30 object-contain"
+              />
+            ))}
+          </div>
+        )}
+        {post.image_path && post.is_view_once !== false && (
+          <p className="mt-7 rounded-2xl border border-white/10 bg-white/5 p-5 text-sm text-white/75">
+            View-once photo · Open the conversation in Whisper to view it. Photos like this are never shared with preview crawlers.
+          </p>
+        )}
+        {post.image_path && post.is_view_once === false && !ordinaryPhoto && (
+          <p className="mt-7 text-sm text-white/60">Photo unavailable right now.</p>
+        )}
         <p className="mt-7 text-sm text-white/45">
           Posted {new Date(post.created_at).toLocaleDateString("en", { month: "long", day: "numeric" })}
         </p>

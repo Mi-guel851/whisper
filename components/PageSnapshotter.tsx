@@ -72,7 +72,9 @@ export default function PageSnapshotter() {
       if (!controller) return;
 
       const path = window.location.pathname;
-      if (!path.startsWith("/") || path.startsWith("/api")) return;
+      // Public posts may be edited, moderated or expire after 24 hours. Unlike
+      // the app shell, their captions must not survive in an offline snapshot.
+      if (!path.startsWith("/") || path.startsWith("/api") || path.startsWith("/post/")) return;
 
       let html: string | null = null;
       try {

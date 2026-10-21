@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { isCloudinaryUrl } from "@/lib/cloudinary";
 import { fetchCloudinaryImage } from "@/lib/cloudinary.server";
-import { consume, rateLimitedResponse } from "@/lib/apiGuard";
+import { clientIp, consume, consumeLocal, rateLimitedResponse } from "@/lib/apiGuard";
+import { feedPhotoSource, getPublicPost, POST_ID } from "@/lib/postPreview";
+
+export const dynamic = "force-dynamic";
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const IMAGE_TYPE = /^image\/(jpeg|jpg|png|webp|gif|avif|heic|heif)$/;
 
 /**
  * Serves a feed photo, once per viewer.
@@ -34,11 +38,11 @@ import { consume, rateLimitedResponse } from "@/lib/apiGuard";
  * ---------------------------------------------------------------------------
  * GET — THE ORDINARY PHOTO
  *
- * A post whose author chose a **normal** photo is not a one-look whisper, so it
- * is not served by the machinery above at all: `GET ?post=<id>` streams it with
- * a public, cacheable address. That is what lets the picture appear in a feed
- * `<img>`, in a link preview, and in the card a user shares to WhatsApp — none
- * of which can carry a session or spend a look.
+ * A normal photo has a stable public proxy address for <img> and social cards,
+ * but its bytes are NOT cacheable across requests: moderators can hide a post,
+ * authors can delete one, and it expires after 24 hours. Each GET first checks
+ * the live post as an anonymous reader under RLS, then privately reads the
+ * validated storage path. A view-once photo has no public image address.
  *
  * Two rules keep that honest:
  *
@@ -55,20 +59,25 @@ import { consume, rateLimitedResponse } from "@/lib/apiGuard";
 /** Reads a post's image bytes, from Cloudinary or from the legacy bucket. */
 async function readImageBytes(
   supabaseAdmin: SupabaseClient,
-  imagePath: string
+  imagePath: string,
+  authorId: string
 ): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
-  if (isCloudinaryUrl(imagePath)) {
+  const source = feedPhotoSource(imagePath, authorId);
+  if (!source) return null; // no arbitrary URLs, signed URLs or traversal
+  if (source === "cloudinary") {
+    // fetchCloudinaryImage refuses redirects and bounds streamed downloads.
     const image = await fetchCloudinaryImage(imagePath);
-    return image ? { bytes: image.bytes, contentType: image.contentType } : null;
+    return image && image.bytes.byteLength <= MAX_PHOTO_BYTES && IMAGE_TYPE.test(image.contentType)
+      ? image : null;
   }
 
-  /* Legacy: a `feed-photos` object key from before the migration. */
-  const { data: file, error } = await supabaseAdmin.storage.from("feed-photos").download(imagePath);
-  if (error || !file) {
-    console.error("[feed/photo] download failed:", error?.message);
-    return null;
-  }
-  return { bytes: await file.arrayBuffer(), contentType: file.type || "image/jpeg" };
+  /* Legacy: only an owned key from the private `feed-photos` bucket. */
+  const { data: file, error } = await supabaseAdmin.storage.from("feed-photos")
+    .download(imagePath, {}, { signal: AbortSignal.timeout(8_000), cache: "no-store" });
+  if (error || !file) return null;
+  const contentType = file.type.split(";")[0].toLowerCase();
+  if (!IMAGE_TYPE.test(contentType) || file.size > MAX_PHOTO_BYTES) return null;
+  return { bytes: await file.arrayBuffer(), contentType };
 }
 
 export async function GET(req: NextRequest) {
@@ -76,12 +85,16 @@ export async function GET(req: NextRequest) {
     const postId = req.nextUrl.searchParams.get("post");
     const rawIndex = req.nextUrl.searchParams.get("index");
     const photoIndex = rawIndex === null ? 0 : Number(rawIndex);
-    if (!postId) {
-      return NextResponse.json({ error: "Missing post" }, { status: 400 });
+    if (!postId || !POST_ID.test(postId)) {
+      return NextResponse.json({ error: "Invalid post" }, { status: 400 });
     }
     if (!Number.isInteger(photoIndex) || photoIndex < 0 || photoIndex > 3) {
       return NextResponse.json({ error: "Invalid photo index" }, { status: 400 });
     }
+    // Public images have no session to rate-limit by. Bound proxy downloads
+    // per IP without making every social crawler request a DB rate-limit write.
+    const guard = consumeLocal("feed-photo-public", clientIp(req.headers), 180, 60_000);
+    if (guard) return rateLimitedResponse(guard);
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -92,36 +105,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Server not configured" }, { status: 500 });
     }
 
-    const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
-    /* `is_view_once` is read here rather than trusted from anything the caller
-       sent: an ordinary photo is the only thing this route will ever serve. A
-       pre-migration database has no such column, and then nothing is ordinary —
-       every photo keeps the one-look route it has today. */
-    const { data: post, error: postError } = await supabaseAdmin
-      .from("public_feed_posts")
-      .select("id, author_id, image_path, expires_at, is_view_once")
-      .eq("id", postId)
-      .maybeSingle();
-
-    if (postError) {
-      /* A missing column means this deployment has not applied the photo-mode
-         migration, so no photo is public yet. That is a 404, not a 500. */
-      if (isMissingColumnError(postError)) {
-        return NextResponse.json({ error: "No public photo" }, { status: 404 });
-      }
-      console.error("[feed/photo] lookup failed:", postError.message);
-      return NextResponse.json({ error: "Server error" }, { status: 500 });
-    }
-    if (!post) {
-      return NextResponse.json({ error: "Post not found" }, { status: 404 });
-    }
-    if (post.is_view_once !== false) {
+    /* Authorization must happen BEFORE the service role reads a path, and
+       cannot use the service role's ability to see hidden/expired posts. The
+       anonymous RLS read also matches the page's metadata decision. */
+    const post = await getPublicPost(postId);
+    if (!post || post.is_view_once !== false || !post.image_path) {
       return NextResponse.json({ error: "No public photo" }, { status: 404 });
     }
 
+    const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     let imagePath: string | null = photoIndex === 0 ? post.image_path : null;
     if (photoIndex > 0) {
       const { data: extra, error: extraError } = await supabaseAdmin
@@ -139,9 +133,11 @@ export async function GET(req: NextRequest) {
       }
       imagePath = extra?.image_path ?? null;
     }
-    if (!imagePath) return NextResponse.json({ error: "Post not found" }, { status: 404 });
-
-    if (new Date(post.expires_at).getTime() <= Date.now()) {
+    if (!imagePath || !feedPhotoSource(imagePath, post.author_id)) {
+      return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
+    }
+    // The media lookup may have outlived the post's 24-hour window.
+    if (Date.parse(post.expires_at) <= Date.now()) {
       return NextResponse.json({ error: "This whisper has expired" }, { status: 410 });
     }
 
@@ -157,7 +153,7 @@ export async function GET(req: NextRequest) {
       } = await supabaseAuth.auth.getUser(authHeader.slice("Bearer ".length));
 
       if (user && user.id !== post.author_id) {
-        const { data: blocks } = await supabaseAdmin
+        const { data: blocks, error: blockError } = await supabaseAdmin
           .from("blocked_users")
           .select("user_id")
           .or(
@@ -166,13 +162,13 @@ export async function GET(req: NextRequest) {
           )
           .limit(1);
 
-        if (blocks && blocks.length > 0) {
+        if (blockError || (blocks && blocks.length > 0)) {
           return NextResponse.json({ error: "Not available" }, { status: 403 });
         }
       }
     }
 
-    const image = await readImageBytes(supabaseAdmin, imagePath);
+    const image = await readImageBytes(supabaseAdmin, imagePath, post.author_id);
     if (!image) {
       return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
     }
@@ -182,11 +178,10 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": image.contentType,
         "Content-Length": String(image.bytes.byteLength),
-        /* The opposite of the view-once route, deliberately: an ordinary photo
-           is meant to be seen many times, so it is cached hard. One day at the
-           edge, a week of stale-while-revalidate, so a shared link stays cheap
-           even when it is opened by a crowd. */
-        "Cache-Control": "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+        /* A hidden, deleted or expired post must stop serving its image on the
+           next request; the old week-long stale window leaked removed media. */
+        "Cache-Control": "no-store",
+        "Cross-Origin-Resource-Policy": "cross-origin",
       },
     });
   } catch (error) {
@@ -204,8 +199,8 @@ function isMissingColumnError(error: { code?: string; message?: string }) {
 export async function POST(req: NextRequest) {
   try {
     const { postId } = await req.json();
-    if (!postId || typeof postId !== "string") {
-      return NextResponse.json({ error: "Missing postId" }, { status: 400 });
+    if (typeof postId !== "string" || !POST_ID.test(postId)) {
+      return NextResponse.json({ error: "Invalid postId" }, { status: 400 });
     }
 
     const authHeader = req.headers.get("authorization");
@@ -252,7 +247,7 @@ export async function POST(req: NextRequest) {
     const withMode = await supabaseAdmin
       .from("public_feed_posts")
       .select("id, author_id, image_path, expires_at, is_view_once")
-      .eq("id", postId)
+      .eq("id", postId).eq("hidden", false)
       .maybeSingle();
 
     const { data: post, error: postError } =
@@ -260,7 +255,7 @@ export async function POST(req: NextRequest) {
         ? await supabaseAdmin
             .from("public_feed_posts")
             .select("id, author_id, image_path, expires_at")
-            .eq("id", postId)
+            .eq("id", postId).eq("hidden", false)
             .maybeSingle()
         : withMode;
 
@@ -288,7 +283,7 @@ export async function POST(req: NextRequest) {
        enforced here too rather than only in the query that hides the post. Both
        directions, same as `public_feed_page`. */
     if (!isAuthor) {
-      const { data: blocks } = await supabaseAdmin
+      const { data: blocks, error: blockError } = await supabaseAdmin
         .from("blocked_users")
         .select("user_id")
         .or(
@@ -297,7 +292,7 @@ export async function POST(req: NextRequest) {
         )
         .limit(1);
 
-      if (blocks && blocks.length > 0) {
+      if (blockError || (blocks && blocks.length > 0)) {
         return NextResponse.json({ error: "Not available" }, { status: 403 });
       }
 
@@ -318,30 +313,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    /* One shape either way: the bytes and the type the response will carry. */
-    let bytes: ArrayBuffer;
-    let contentType: string;
-
-    if (isCloudinaryUrl(post.image_path)) {
-      const image = await fetchCloudinaryImage(post.image_path);
-      if (!image) {
-        return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
-      }
-      bytes = image.bytes;
-      contentType = image.contentType;
-    } else {
-      /* Legacy: a `feed-photos` object key from before the migration. */
-      const { data: file, error: downloadError } = await supabaseAdmin.storage
-        .from("feed-photos")
-        .download(post.image_path);
-
-      if (downloadError || !file) {
-        console.error("[feed/photo] download failed:", downloadError?.message);
-        return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
-      }
-      bytes = await file.arrayBuffer();
-      contentType = file.type || "image/jpeg";
-    }
+    const image = await readImageBytes(supabaseAdmin, post.image_path, post.author_id);
+    if (!image) return NextResponse.json({ error: "Photo unavailable" }, { status: 404 });
 
     /**
      * Spend the view.
@@ -371,17 +344,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return new NextResponse(bytes, {
+    return new NextResponse(image.bytes, {
       status: 200,
       headers: {
-        "Content-Type": contentType,
-        /* No caching for a view-once photo: a cached response is a second view
-           that never reaches this route. An ordinary photo is the opposite — it
-           is not a look to spend, so it is cached exactly like the public GET. */
-        "Cache-Control": isOrdinaryPhoto
-          ? "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800"
-          : "no-store, no-cache, must-revalidate",
-        "Content-Length": String(bytes.byteLength),
+        "Content-Type": image.contentType,
+        // Even an ordinary photo can be moderated or deleted at any time.
+        "Cache-Control": "no-store",
+        "Content-Length": String(image.bytes.byteLength),
       },
     });
   } catch (error) {

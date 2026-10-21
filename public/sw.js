@@ -68,8 +68,11 @@
  * rather than grown into a second browsing history.
  */
 
-const SHELL_CACHE = "whisper-shell-v6";
+// Bump the shell cache to evict old permalink HTML saved by prior workers.
+const SHELL_CACHE = "whisper-shell-v7";
 const SNAPSHOT_CACHE = "whisper-snapshot-v1";
+const POST_PREFIX = "/post/"; // ephemeral: edits, moderation and 24-hour expiry
+
 
 /** Past this, a cached copy or a snapshot beats waiting. See the note above. */
 const NAVIGATION_TIMEOUT_MS = 2500;
@@ -146,6 +149,13 @@ self.addEventListener("activate", (event) => {
           .filter((name) => name !== SHELL_CACHE && name !== SNAPSHOT_CACHE)
           .map((name) => caches.delete(name))
       );
+      // Older workers could save /post/<id> in both the shell cache and the
+      // last-visit snapshots. Evict the latter as well so an expired/hidden
+      // caption cannot reappear as a fallback on another route.
+      const snapshots = await caches.open(SNAPSHOT_CACHE);
+      await Promise.all((await snapshots.keys())
+        .filter((request) => new URL(request.url).pathname.startsWith(SNAPSHOT_PREFIX + POST_PREFIX))
+        .map((request) => snapshots.delete(request)));
 
       /* Serve the fresh shell to tabs that are already open, so a deploy does
          not leave a half-updated app running until the next cold start. */
@@ -261,6 +271,7 @@ self.addEventListener("message", (event) => {
     typeof data.html === "string"
   ) {
     const path = data.path.startsWith("/") ? data.path : "/" + data.path;
+    if (path.startsWith(POST_PREFIX)) return; // live permalinks must not become offline snapshots
     const at = Number(data.at) || Date.now();
 
     event.waitUntil(
@@ -447,6 +458,11 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  /* Post captions and photo metadata can disappear or change at any moment.
+     Cache API put() ignores HTTP no-store; bypass the worker completely so
+     neither its shell cache nor its fallback snapshots replay an old post. */
+  if (url.origin === self.location.origin && url.pathname.startsWith(POST_PREFIX)) return;
 
   /* Auth is never cached: a replayed token exchange is a security problem, not
      a convenience. Realtime is a WebSocket and not ours to handle. */
