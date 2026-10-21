@@ -90,3 +90,19 @@ test("the official identity routes through that one seal", () => {
   assert.match(badge, /import OfficialBadge from "@\/components\/OfficialBadge"/);
   assert.doesNotMatch(badge, /rgba\(255,215,0,0\.15\)|#FFD700/);
 });
+
+test("the gold official seal is not inferred from a username", () => {
+  /* A handle is a string an account can hold and change. The official identity
+     is server-decided: `public_feed_posts.author_role` can only be
+     `whisper_creator` when the author's confirmed email is on the creator
+     allowlist (BEFORE trigger, frozen after insert). The profile reads that
+     flag; it must never go back to comparing the username. */
+  const profileScreen = readFileSync(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
+  assert.match(profileScreen, /const officialIdentity = useMemo\(\(\) => posts\.some\(isCreatorPost\), \[posts\]\);/);
+  assert.match(profileScreen, /<VerifiedBadge official \/>/);
+  assert.match(profileScreen, /<VerifiedBadge size=\{22\} official=\{officialIdentity\} \/>/);
+  assert.doesNotMatch(profileScreen, /username\?\.toLowerCase\(\) === "whisper"/);
+  const feed = readFileSync(new URL("../lib/feed.ts", import.meta.url), "utf8");
+  assert.match(feed, /export function isCreatorPost\(post: Pick<FeedPost, "author_role">\): boolean/);
+  assert.match(feed, /post\.author_role === "whisper_creator"/);
+});

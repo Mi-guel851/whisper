@@ -47,6 +47,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { BUBBLE_STYLES, BUBBLE_STYLE_KEY, MessageActionMenu, type MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
@@ -63,6 +64,7 @@ import {
   kickOutbox,
   outboxFor,
   registerOutboxSender,
+  retryOutboxEntry,
   useOutbox,
   type OutboxEntry,
 } from "@/lib/outbox";
@@ -350,7 +352,6 @@ export default function ConversationScreen() {
   const composerBottomInset = keyboardOpen ? 6 : Math.max(insets.bottom - 12, 8);
 
   const [conversation, setConversation] = useState<ConversationRow | null>(null);
-  const [otherVerified, setOtherVerified] = useState(false);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(true);
   /* The draft's value lives in a store the composer subscribes to — see
@@ -652,16 +653,14 @@ export default function ConversationScreen() {
 
   const name = useAnonName(otherId);
 
-  useEffect(() => {
-    let cancelled = false;
-    setOtherVerified(false);
-    if (!otherId) return () => { cancelled = true; };
-    void supabase.rpc("verified_author_ids", { ids: [otherId] }).then(({ data, error }) => {
-      if (cancelled || error || !Array.isArray(data)) return;
-      setOtherVerified((data as string[]).includes(otherId));
-    });
-    return () => { cancelled = true; };
-  }, [otherId]);
+  /* THE BADGE COMES FROM THE SHARED STORE, NOT FROM THIS SCREEN.
+   *
+   * This effect used to run `setOtherVerified(false)` and then await
+   * `verified_author_ids`, so the header showed a badge, blanked it, and showed
+   * it again on every open — and the same person could be verified in the inbox
+   * and unverified here. `useVerified` answers from the last server answer in
+   * the first frame and refreshes in the background; see lib/verified.ts. */
+  const otherVerified = useVerified(otherId);
 
   /* -----------------------------------------------------------------------
      ROW PLUMBING — stable identities, so typing does not repaint the thread
@@ -782,6 +781,9 @@ export default function ConversationScreen() {
       ))
       .map((entry) => ({
         id: `pending-${entry.id}`,
+        /* Local-only, like the optimistic row's `sending-` prefix: a refused
+           send stays in the queue so it can stay on screen with Retry. */
+        send_state: entry.error ? "failed" as const : "sending" as const,
         conversation_id: entry.conversationId,
         sender_id: entry.senderId,
         content: entry.content,
@@ -2392,6 +2394,24 @@ export default function ConversationScreen() {
     scrollToLatest(true);
   }, [scrollToLatest]);
 
+  /* Retry on a refused queued bubble. The queue itself refuses to retry a
+     refusal (that would loop against a block or a paywall); the user's tap is
+     the only thing that may put it back. */
+  const retryQueuedMessage = useCallback(
+    (clientId: string) => {
+      vibrate("tap");
+      void retryOutboxEntry(clientId).then((found) => {
+        if (!found) {
+          showToast("That message is no longer queued.", { variant: "subtle" });
+          return;
+        }
+        showToast("Retrying…", { variant: "subtle" });
+        kickOutbox();
+      });
+    },
+    [showToast]
+  );
+
   /* Every dependency here is thread data or a stable callback. `draft` is
      deliberately absent: typing changes it, and a keystroke must not produce a
      new `renderItem` — that is what the memoized row below is protecting. */
@@ -2425,6 +2445,7 @@ export default function ConversationScreen() {
         onOpenPhoto={openPhotoFor}
         onAudioConsumed={markAudioPlayed}
         onReply={replyToMessage}
+        onRetrySend={retryQueuedMessage}
       />
     ),
     [
@@ -2442,6 +2463,7 @@ export default function ConversationScreen() {
       playedAudio,
       reactionsByMessage,
       replyToMessage,
+      retryQueuedMessage,
       claimPhotoFor,
       callGate,
       startVoiceCall,
@@ -3323,6 +3345,7 @@ const TranscriptRow = memo(function TranscriptRow({
   onOpenPhoto,
   onAudioConsumed,
   onReply,
+  onRetrySend,
 }: {
   item: Row;
   userId: string | null;
@@ -3345,6 +3368,8 @@ const TranscriptRow = memo(function TranscriptRow({
   onOpenPhoto: (uri: string, caption: string) => void;
   onAudioConsumed: (id: string) => void;
   onReply: (message: DirectMessage) => void;
+  /** Puts a refused queued message back in the queue — only for `pending-` ids. */
+  onRetrySend: (clientId: string) => void;
 }) {
   const styles = useStyles(makeStyles);
   const nodeRef = useRef<View | null>(null);
@@ -3417,6 +3442,11 @@ const TranscriptRow = memo(function TranscriptRow({
           onOpenPhoto={(uri) => onOpenPhoto(uri, message.content ?? "")}
           onAudioConsumed={() => onAudioConsumed(message.id)}
           onReply={() => onReply(message)}
+          onRetrySend={
+            message.id.startsWith("pending-")
+              ? () => onRetrySend(message.id.slice("pending-".length))
+              : undefined
+          }
           onLongPress={() => {
             vibrate("select");
             onOpenMenu(message.id, nodeRef.current, pressAnchorRef.current);
@@ -3445,6 +3475,7 @@ function MessageBubble({
   onLongPress,
   onHoldBegin,
   onReply,
+  onRetrySend,
   presentational = false,
 }: {
   message: DirectMessage;
@@ -3466,6 +3497,8 @@ function MessageBubble({
    *  itself here so the menu has a rect the moment the hold completes. */
   onHoldBegin?: () => void;
   onReply?: () => void;
+  /** Present only on a refused queued row; absent everywhere else. */
+  onRetrySend?: () => void;
   /**
    * The sharp clone the long-press menu floats over its scrim. It must LOOK
    * identical and cost nothing: no Pan/LongPress graph is attached, the swipe
@@ -3484,6 +3517,9 @@ function MessageBubble({
   const viewed = Boolean(message.image_viewed_at || message.audio_viewed_at);
   const isSending = message.id.startsWith("sending-");
   const pending = isSending || message.id.startsWith("pending-");
+  /* A refused queued message. It is NOT pending any more: it is waiting for a
+     decision, and the clock glyph would claim it still might go on its own. */
+  const sendFailed = pending && message.send_state === "failed";
   const viewOncePhoto = Boolean(message.is_view_once) || hasPhoto;
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
@@ -3689,7 +3725,22 @@ function MessageBubble({
                 color={message.read_at ? COLORS.cyan : COLORS.subtle}
               />
             ) : null}
-            {pending ? (
+            {sendFailed ? (
+              <>
+                <Ionicons name="alert-circle" size={12} color={COLORS.danger} />
+                <Text style={[styles.meta, styles.metaFailed]}>Not sent</Text>
+                {onRetrySend ? (
+                  <Pressable
+                    onPress={onRetrySend}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry sending this message"
+                  >
+                    <Text style={styles.metaRetry}>Retry</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : pending ? (
               <>
                 <Ionicons name="time-outline" size={11} color={COLORS.subtle} />
                 <Text style={styles.meta}>{isSending ? "Sending" : "Queued"}</Text>
@@ -4410,6 +4461,8 @@ const makeStyles = () => StyleSheet.create({
   /* Leaves room for the pill that overhangs the bubble. */
   metaRowWithReaction: { marginTop: 16 },
   meta: { color: COLORS.subtle, fontSize: 10.5, fontWeight: "600" },
+  metaFailed: { color: COLORS.danger },
+  metaRetry: { color: COLORS.cyan, fontSize: 10.5, fontWeight: "700", textDecorationLine: "underline" },
 
   divider: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 14, paddingHorizontal: 20 },
   dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: GLASS.border },

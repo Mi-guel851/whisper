@@ -58,6 +58,35 @@ export function normaliseEmoji(emoji: string): string {
 }
 
 /**
+ * THE COMPARISON KEY — why one heart can be two hearts.
+ *
+ * "❤️" is two code points: U+2764 HEAVY BLACK HEART followed by U+FE0F
+ * VARIATION SELECTOR-16, which asks for the emoji presentation. The same
+ * heart without the selector is a different STRING and renders as a black
+ * text glyph. Older clients, a keyboard's own picker and some copy/paste paths
+ * emit `❤`, while our picker and the web client emit `❤️`.
+ *
+ * Grouping on the raw string turned those into two chips that look identical
+ * (`❤️ 1` beside `❤️ 1`) — exactly the "it shows my reaction twice" report.
+ * The *key* drops the presentation selectors (and normalises composition), so
+ * both spellings are one emoji with one count.
+ *
+ * ZWJ sequences are deliberately untouched: 👨‍👩‍👧 is one emoji precisely
+ * because of its joiners, and stripping them would split a family into three
+ * people.
+ */
+export function emojiKey(emoji: string): string {
+  return normaliseEmoji(emoji)
+    .normalize("NFC")
+    .replace(/[\uFE0E\uFE0F]/g, "");
+}
+
+/** True when the string asks for the emoji presentation (has U+FE0F). */
+function prefersEmojiPresentation(emoji: string): boolean {
+  return emoji.includes("\uFE0F");
+}
+
+/**
  * Collapses duplicate rows. Later rows win — the server's newest value for a
  * key is the last one a realtime UPDATE delivered.
  */
@@ -128,23 +157,34 @@ export function groupMessageReactions(
   viewerId?: string | null
 ): ReactionChip[] {
   const order: string[] = [];
-  const counts = new Map<string, { count: number; mine: boolean }>();
+  const chips = new Map<string, { emoji: string; count: number; mine: boolean }>();
 
   for (const row of dedupeReactions(rows)) {
     if (row.message_id !== messageId) continue;
     const emoji = normaliseEmoji(row.emoji);
     if (!emoji) continue;
-    const current = counts.get(emoji);
+    const key = emojiKey(emoji);
+    if (!key) continue;
+
+    const current = chips.get(key);
     if (current) {
       current.count += 1;
       if (viewerId && row.user_id === viewerId) current.mine = true;
+      /* Show the emoji-presentation spelling when any row used it, so a chip
+         built from a bare `❤` still renders as a red heart. */
+      if (!prefersEmojiPresentation(current.emoji) && prefersEmojiPresentation(emoji)) {
+        current.emoji = emoji;
+      }
     } else {
-      counts.set(emoji, { count: 1, mine: Boolean(viewerId && row.user_id === viewerId) });
-      order.push(emoji);
+      chips.set(key, { emoji, count: 1, mine: Boolean(viewerId && row.user_id === viewerId) });
+      order.push(key);
     }
   }
 
-  return order.map((emoji) => ({ emoji, ...(counts.get(emoji) as { count: number; mine: boolean }) }));
+  return order.map((key) => {
+    const chip = chips.get(key) as { emoji: string; count: number; mine: boolean };
+    return { emoji: chip.emoji, count: chip.count, mine: chip.mine };
+  });
 }
 
 /** Groups every message in one pass — what the transcript render reads. */
@@ -152,10 +192,56 @@ export function groupReactionsByMessage(
   rows: readonly ReactionRow[],
   viewerId?: string | null
 ): Map<string, ReactionChip[]> {
+  /* ONE PASS, NOT ONE PASS PER MESSAGE.
+     This used to call `groupMessageReactions(rows, id)` for every message id
+     — which re-deduped the entire reaction list each time. A thread with 2,000
+     messages and 300 reactions therefore did 2,000 × 300 scans plus 2,000
+     allocations of a fresh dedupe Map, on every tap and every realtime event.
+     The output is identical; the cost is now linear in the rows. */
   const grouped = new Map<string, ReactionChip[]>();
-  const messageIds = new Set(rows.map((row) => row.message_id));
-  for (const messageId of messageIds) {
-    grouped.set(messageId, groupMessageReactions(rows, messageId, viewerId));
+  /* Every message that has a row is present, even when the row is malformed —
+     the per-message version produced an empty array for those. */
+  for (const row of rows) {
+    if (row?.message_id && !grouped.has(row.message_id)) grouped.set(row.message_id, []);
+  }
+
+  const byKey = new Map<string, ReactionRow>();
+  for (const row of rows) {
+    if (!row?.message_id || !row?.user_id || !row?.emoji) continue;
+    byKey.set(reactionKey(row), row); // last value wins, first position stays
+  }
+
+  const perMessage = new Map<string, { order: string[]; chips: Map<string, { emoji: string; count: number; mine: boolean }> }>();
+  for (const row of byKey.values()) {
+    const emoji = normaliseEmoji(row.emoji);
+    if (!emoji) continue;
+    const key = emojiKey(emoji);
+    if (!key) continue;
+
+    let bucket = perMessage.get(row.message_id);
+    if (!bucket) {
+      bucket = { order: [], chips: new Map() };
+      perMessage.set(row.message_id, bucket);
+    }
+    const chip = bucket.chips.get(key);
+    if (chip) {
+      chip.count += 1;
+      if (viewerId && row.user_id === viewerId) chip.mine = true;
+      if (!prefersEmojiPresentation(chip.emoji) && prefersEmojiPresentation(emoji)) chip.emoji = emoji;
+    } else {
+      bucket.chips.set(key, { emoji, count: 1, mine: Boolean(viewerId && row.user_id === viewerId) });
+      bucket.order.push(key);
+    }
+  }
+
+  for (const [messageId, bucket] of perMessage) {
+    grouped.set(
+      messageId,
+      bucket.order.map((key) => {
+        const chip = bucket.chips.get(key) as { emoji: string; count: number; mine: boolean };
+        return { emoji: chip.emoji, count: chip.count, mine: chip.mine };
+      })
+    );
   }
   return grouped;
 }

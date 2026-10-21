@@ -23,6 +23,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { useVerifiedSet } from "@/lib/verified";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
@@ -142,7 +143,6 @@ export default function Dms() {
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
-  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [menuConversation, setMenuConversation] = useState<ConversationRow | null>(null);
   const [menuPoint, setMenuPoint] = useState<MenuAnchor | null>(null);
   /* Visibility is separate from the anchor: a missing/invalid measurement
@@ -439,24 +439,22 @@ export default function Dms() {
     };
   }, [inboxKey, load, userId]);
 
-  useEffect(() => {
-    if (!userId) return;
-    const ids = Array.from(
-      new Set([
-        ...rows.map((row) => otherParticipant(row, userId)).filter((id): id is string => Boolean(id)),
+  /* BADGES FOR THE WHOLE LIST, FROM THE SHARED STORE.
+   *
+   * This used to fire a `verified_author_ids` request every time `rows`
+   * changed — and `rows` changes on every incoming message, read receipt and
+   * realtime event, so a busy inbox made a request per event. The store below
+   * answers from cache, coalesces the ids these rows and friends need into one
+   * batch, and costs nothing when nothing is stale. See lib/verified.ts. */
+  const verifiedIds = useVerifiedSet(
+    useMemo(
+      () => [
+        ...rows.map((row) => (userId ? otherParticipant(row, userId) : null)).filter((id): id is string => Boolean(id)),
         ...friendIds,
-      ])
-    ).slice(0, 200);
-    if (!ids.length) return;
-    let cancelled = false;
-    void supabase.rpc("verified_author_ids", { ids }).then(({ data, error }) => {
-      if (cancelled || error || !Array.isArray(data)) return;
-      setVerifiedIds(new Set(data as string[]));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [friendIds, rows, userId]);
+      ],
+      [friendIds, rows, userId]
+    )
+  );
 
   useEffect(() => {
     if (!userId) {

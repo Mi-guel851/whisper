@@ -14,7 +14,8 @@ import { test } from "node:test";
  * the Android lock-screen fact, the privacy footer or the validation hint.
  */
 
-const settings = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const settings = read("../app/settings.tsx");
 
 test("sections are headings only — no subtitle repeats the title", () => {
   assert.doesNotMatch(settings, /subtitle="What reaches your phone"/);
@@ -98,17 +99,21 @@ test("descriptions that only repeated a label are gone", () => {
 });
 
 test("material facts and warnings survive the cleanup", () => {
-  /* Tests elsewhere also depend on this exact Android fact. */
-  /* One sentence, both facts, because they are why the setting exists. */
+  /* One sentence, both facts, because they are why the setting exists:
+     Android owns the lock-screen rendering, and only one mode puts words
+     there. Shortened, never dropped — see the copy pass in
+     docs/UX-COPY-2026-10-21.md. */
   assert.match(
     settings,
-    /Android decides how notifications look and whether they appear on the lock screen — only Full preview shows message text there\./
+    /Android decides how notifications look on the lock screen; only Full preview shows message text there\./
   );
-  assert.match(settings, /Choose Unrestricted for fewer delayed alerts\./);
-  assert.match(settings, /Some phone makers pause background delivery unless you allow Whisper to run unrestricted\./);
+  assert.match(settings, /Some phone makers delay alerts unless Whisper is unrestricted\./);
   assert.match(settings, /By country only — never your location/);
   assert.match(settings, /Whisper keeps no history of who sent what\./);
-  assert.match(settings, /Bubbles also need to be allowed for Whisper/);
+  /* The bubble caveat moved into the row's own detail, which is the one place
+     that explains what the switch does. It must still be stated. */
+  const policyCopy = read("../lib/notificationPolicyCore.ts");
+  assert.match(policyCopy, /Bubbles must be allowed for Whisper in Android settings\./);
   /* The username editor keeps its validation hint, which is not obvious. */
   assert.match(settings, /3–24 characters: letters, numbers, dots and underscores/);
 });

@@ -31,8 +31,12 @@ export const ROUTES = {
   COIN_STORE: '/coins',
   EDIT_PROFILE: '/profile',
   POST_DETAIL: '/whisper-detail',
-  /** One topic's page — `app/topic/[topic].tsx`, pushed with a topic slug. */
-  TOPIC: '/topic',
+  /**
+   * One topic's page — `app/topic/[topic].tsx`. The dynamic segment must be in
+   * the pathname: the bare prefix alone names no file, so a push of it lands on
+   * the not-found screen even with a `topic` param beside it.
+   */
+  TOPIC: '/topic/[topic]',
   USER_PROFILE: '/u',
   PUBLIC_FEED: '/public-feed',
   SIGNUP: '/(auth)/signup',

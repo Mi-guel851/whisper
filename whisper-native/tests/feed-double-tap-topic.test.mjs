@@ -146,7 +146,9 @@ test("the card and the feed pass it through, and only where a like can land", ()
 
 test("a topic is a route, and the card's label goes there", () => {
   assert.ok(existsSync(new URL("../app/topic/[topic].tsx", import.meta.url)), "the topic page must exist");
-  assert.match(routes, /TOPIC: '\/topic',/);
+  /* The constant must carry the dynamic segment: `/topic` alone names no file
+     (there is no `app/topic.tsx`), so a push of it lands on not-found. */
+  assert.match(routes, /TOPIC: '\/topic\/\[topic\]',/);
   assert.match(layout, /<Stack\.Screen name="topic\/\[topic\]" options=\{\{ animation: "slide_from_right", animationDuration: 200 \}\} \/>/);
   /* The label on a post is a button now, not inert text. */
   assert.match(card, /router\.push\(\{ pathname: "\/topic\/\[topic\]", params: \{ topic: post\.topic \} \}\)/);

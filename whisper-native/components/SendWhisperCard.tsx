@@ -34,11 +34,11 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles, withAlpha } from "@/lib/theme";
-import { fetchProfileVerified } from "@/lib/profile";
 import { useAnonName } from "@/lib/identity";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
 import { sendWhisper, type SenderContext } from "@/lib/whispers";
 import { Spinner } from "@/components/Spinner";
+import { useVerified } from "@/lib/verified";
 
 const MESSAGE_LIMIT = 2000;
 
@@ -48,8 +48,13 @@ export type SendSubject = {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
-  /** Server-computed live badge state, matching the shared profile flow. */
-  verified: boolean;
+  /**
+   * The badge is NOT part of this read. It used to be fetched here with
+   * `profile_is_verified_by_username`, one call per mount, starting at
+   * `false` — so this card could show an unverified name for a person every
+   * other surface had already marked verified. The card now reads the shared
+   * store with `useVerified(subject.id)`.
+   */
   publicIdentity?: boolean;
 };
 
@@ -72,18 +77,16 @@ export function useSendSubject(username?: string, userId?: string) {
             .select("id,username,display_name,avatar_url,bio")
             .eq("id", userId)
             .maybeSingle();
-          const profile = (data as Omit<SendSubject, "verified"> | null) ?? null;
-          const verified = profile?.username ? await fetchProfileVerified(profile.username) : false;
-          if (alive) setSubject(profile ? { ...profile, verified } : null);
+          const profile = (data as SendSubject | null) ?? null;
+          if (alive) setSubject(profile);
         } else if (username) {
           const { data } = await supabase
             .from("profiles")
             .select("id,username,display_name,avatar_url,bio")
             .eq("username", String(username).toLowerCase().replace(/^@/, ""))
             .maybeSingle();
-          const profile = (data as Omit<SendSubject, "verified"> | null) ?? null;
-          const verified = profile?.username ? await fetchProfileVerified(profile.username) : false;
-          if (alive) setSubject(profile ? { ...profile, verified } : null);
+          const profile = (data as SendSubject | null) ?? null;
+          if (alive) setSubject(profile);
         }
       } finally {
         if (alive) setLoading(false);
@@ -114,6 +117,7 @@ export function SendWhisperCard({
   const { session, userId: myId, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
   const anonymousName = useAnonName(subject.id);
+  const subjectVerified = useVerified(subject.id);
   const showPublicIdentity = subject.publicIdentity !== false && !sessionLoading && !myId;
 
   const [message, setMessage] = useState("");
@@ -340,7 +344,7 @@ export function SendWhisperCard({
                   <Text style={styles.identityName} numberOfLines={1}>
                     {name}
                   </Text>
-                  {subject.verified ? <VerifiedBadge size={17} /> : null}
+                  {subjectVerified ? <VerifiedBadge size={17} /> : null}
                 </View>
                 <Text style={styles.identityHandle} numberOfLines={1}>
                   {showPublicIdentity && subject.username ? `@${subject.username}` : "Anonymous identity"}
