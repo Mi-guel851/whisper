@@ -21,6 +21,7 @@
 import { useEffect, useState } from "react";
 
 import { supabase } from "./supabase";
+import { safeErrorMessage } from "./safeErrorMessage";
 
 export const BUBBLE_STYLE_PRICE = 5;
 
@@ -120,6 +121,12 @@ export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyle
     supabase.from("user_bubble_styles").select("style").eq("user_id", userId),
   ]);
 
+  // A failed read is not evidence that a style is unowned. Do not show a paid
+  // choice as purchasable (or the free default as selected) on a network error.
+  if (prefsResult.error || ownedResult.error) {
+    throw new Error("Could not load your chat styles. Try again.");
+  }
+
   const current = isBubbleStyleKey(prefsResult.data?.bubble_style)
     ? (prefsResult.data!.bubble_style as BubbleStyleKey)
     : "aurora";
@@ -140,6 +147,14 @@ export type ApplyStyleResult =
   | { status: "price-mismatch"; message: string }
   | { status: "error"; message: string };
 
+/** Known RPC refusals get actionable, app-authored copy; unknown errors still
+ * pass through the existing display gate so SQL and policy details cannot leak. */
+export function bubbleStyleFailureMessage(result: Exclude<ApplyStyleResult, { status: "applied" }>): string {
+  if (result.status === "insufficient") return `You need ${BUBBLE_STYLE_PRICE} coins to buy this style.`;
+  if (result.status === "price-mismatch") return "The price changed. Refresh your styles before buying.";
+  return safeErrorMessage(result.message, "Could not change chat style. Please try again.");
+}
+
 /**
  * Applies a style through the server RPC. The price this app displayed is
  * sent along, so the server can refuse if its own price has changed since the
@@ -158,11 +173,16 @@ export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyl
     return { status: "error", message };
   }
 
-  const receipt = (data ?? {}) as { charged?: number; balance?: number | null };
+  // The trusted RPC returns the applied style and charge in its receipt. A
+  // missing/mismatched receipt must never mark a failed purchase as owned.
+  const receipt = data as { style?: unknown; charged?: unknown; balance?: number | null } | null;
+  if (receipt?.style !== style || !Number.isInteger(receipt.charged) || (receipt.charged as number) < 0) {
+    return { status: "error", message: "Could not confirm the chat style. Please refresh before trying again." };
+  }
   return {
     status: "applied",
     style,
-    charged: Number(receipt.charged ?? 0),
+    charged: receipt.charged as number,
     balance: receipt.balance ?? null,
   };
 }
@@ -173,17 +193,30 @@ export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyl
 
 export function useBubbleStyle(userId: string | null | undefined): {
   state: BubbleStyleState | null;
+  error: string | null;
   refresh: () => Promise<void>;
+  /** Call ONLY after apply_bubble_style returns a verified receipt. */
+  confirmApplied: (style: BubbleStyleKey) => void;
 } {
   const [state, setState] = useState<BubbleStyleState | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-
+    // Never carry one account's ownership into another account's first paint.
+    // Schedule the reset as a callback: this effect primarily subscribes to
+    // realtime, and React disallows a synchronous setState in its body.
+    void Promise.resolve().then(() => {
+      if (active) { setState(null); setError(null); }
+    });
     const load = async () => {
       if (!userId) return;
-      const next = await fetchBubbleStyleState(userId);
-      if (active) setState(next);
+      try {
+        const next = await fetchBubbleStyleState(userId);
+        if (active) { setState(next); setError(null); }
+      } catch {
+        if (active) setError("Could not load your chat styles. Try again.");
+      }
     };
 
     void load();
@@ -214,8 +247,22 @@ export function useBubbleStyle(userId: string | null | undefined): {
 
   return {
     state,
+    error,
+    confirmApplied: (style: BubbleStyleKey) => {
+      if (!userId) return;
+      // A receipt is the server's commitment, not an optimistic tap. Keep the
+      // confirmed style visible even if the subsequent read-back is offline.
+      setState((previous) => previous && ({ current: style, owned: new Set([...previous.owned, style]) }));
+    },
     refresh: async () => {
-      if (userId) setState(await fetchBubbleStyleState(userId));
+      if (!userId) return;
+      try {
+        setState(await fetchBubbleStyleState(userId));
+        setError(null);
+      } catch {
+        setError("Could not load your chat styles. Try again.");
+        throw new Error("Could not load your chat styles. Try again.");
+      }
     },
   };
 }

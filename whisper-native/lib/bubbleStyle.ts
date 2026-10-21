@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import { BUBBLE_STYLE_COST } from "./coins";
+import { safeErrorMessage } from "./errors";
 
 /**
  * Chat bubble styles — the client half of the 5-coin purchase
@@ -47,6 +48,11 @@ export async function fetchBubbleStyleState(userId: string): Promise<BubbleStyle
     supabase.from("user_bubble_styles").select("style").eq("user_id", userId),
   ]);
 
+  // A failed read cannot be interpreted as "unowned" or "Aurora selected".
+  if (prefsResult.error || ownedResult.error) {
+    throw new Error("Could not load your chat styles. Try again.");
+  }
+
   const current = isBubbleStyleKey(prefsResult.data?.bubble_style)
     ? (prefsResult.data!.bubble_style as BubbleStyleKey)
     : "aurora";
@@ -67,6 +73,14 @@ export type ApplyStyleResult =
   | { status: "price-mismatch"; message: string }
   | { status: "error"; message: string };
 
+/** Known RPC refusals get actionable copy; unexpected server details stay
+ * behind the existing safe error gate. */
+export function bubbleStyleFailureMessage(result: Exclude<ApplyStyleResult, { status: "applied" }>): string {
+  if (result.status === "insufficient") return `You need ${BUBBLE_STYLE_COST} coins to buy this style.`;
+  if (result.status === "price-mismatch") return "The price changed. Refresh your styles before buying.";
+  return safeErrorMessage(result.message, "Could not change chat style. Please try again.");
+}
+
 /**
  * Applies a style through the server RPC. The price this app displayed is
  * sent along, so the server can refuse if its own price changed since the
@@ -85,11 +99,14 @@ export async function applyBubbleStyle(style: BubbleStyleKey): Promise<ApplyStyl
     return { status: "error", message };
   }
 
-  const receipt = (data ?? {}) as { charged?: number; balance?: number | null };
+  const receipt = data as { style?: unknown; charged?: unknown; balance?: number | null } | null;
+  if (receipt?.style !== style || !Number.isInteger(receipt.charged) || (receipt.charged as number) < 0) {
+    return { status: "error", message: "Could not confirm the chat style. Please refresh before trying again." };
+  }
   return {
     status: "applied",
     style,
-    charged: Number(receipt.charged ?? 0),
+    charged: receipt.charged as number,
     balance: receipt.balance ?? null,
   };
 }
