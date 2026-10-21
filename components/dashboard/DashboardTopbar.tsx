@@ -38,7 +38,6 @@ function TopbarAction({
 export default function DashboardTopbar({ profile }: { profile: DashboardProfile }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const { resolvedTheme, toggleTheme } = useTheme();
   const badges = useSyncExternalStore(
     subscribeNavBadges,
@@ -62,7 +61,7 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = query.trim();
-    router.push(value ? `/public-feed?search=${encodeURIComponent(value)}` : "/public-feed");
+    router.push(value ? `/feed-search?q=${encodeURIComponent(value)}` : "/feed-search");
   }
 
   return (
@@ -73,7 +72,7 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
         <Logo compact showTagline={false} />
       </Link>
 
-      <form id="dashboard-search" className={`dashboard-global-search ${searchOpen ? "is-open" : ""}`} role="search" onSubmit={submit}>
+      <form id="dashboard-search" className="dashboard-global-search" role="search" onSubmit={submit}>
         <Search size={17} aria-hidden />
         <input
           type="search"
@@ -86,7 +85,7 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
       </form>
 
       <div className="dashboard-top-actions">
-        <button type="button" className="dashboard-top-action dashboard-search-toggle" aria-label="Toggle search" aria-expanded={searchOpen} aria-controls="dashboard-search" onClick={() => setSearchOpen((value) => !value)}>
+        <button type="button" className="dashboard-top-action dashboard-search-toggle" aria-label="Search whispers" onClick={() => router.push("/feed-search")}>
           <Search size={18} />
         </button>
         <button type="button" className="dashboard-top-action dashboard-theme-toggle" onClick={toggleTheme} aria-label={`Use ${resolvedTheme === "dark" ? "light" : "dark"} theme`}>

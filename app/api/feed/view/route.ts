@@ -166,28 +166,50 @@ export async function POST(req: NextRequest) {
     const { data: rows, error: readError } = await supabaseAdmin
       .from("public_feed_posts")
       .select("id,author_id,expires_at,view_count")
-      .in("id", postIds);
+      .in("id", postIds)
+      .eq("hidden", false);
 
     if (readError) {
       console.error("[feed/view] post read failed:", readError.message);
       return NextResponse.json({ error: "Could not read posts" }, { status: 503 });
     }
 
-    const now = Date.now();
-    const countable = ((rows ?? []) as {
+    const liveRows = ((rows ?? []) as {
       id: string;
       author_id: string;
       expires_at: string;
       view_count: number | null;
-    }[]).filter(
-      (row) =>
-        /* A guest is never an author, and an author never counts for their own
-           post — including when they open their own shared link signed out in
-           another browser, which the server cannot attribute and does not try
-           to. Attribution is per identity; self-views are excluded only where
-           the identity is known. */
-        (who.kind === "guest" || row.author_id !== who.id) &&
-        new Date(row.expires_at).getTime() > now
+    }[]).filter((row) => new Date(row.expires_at).getTime() > Date.now());
+
+    // A direct POST to this endpoint must not count an impression for a post
+    // the caller blocked/reported, even though the service role can read it.
+    // Check both directions of each block, like the ranked feed and permalink.
+    const blockedAuthors = new Set<string>();
+    const reportedPosts = new Set<string>();
+    if (who.kind === "user" && liveRows.length) {
+      const authorIds = [...new Set(liveRows.map((row) => row.author_id))];
+      const [outgoing, incoming, reports] = await Promise.all([
+        supabaseAdmin.from("blocked_users").select("blocked_user_id")
+          .eq("user_id", who.id).in("blocked_user_id", authorIds),
+        supabaseAdmin.from("blocked_users").select("user_id")
+          .eq("blocked_user_id", who.id).in("user_id", authorIds),
+        supabaseAdmin.from("public_feed_reports").select("post_id")
+          .eq("reporter_id", who.id).in("post_id", liveRows.map((row) => row.id)),
+      ]);
+      if (outgoing.error || incoming.error || reports.error) {
+        console.error("[feed/view] viewer visibility check failed");
+        return withVisitorCookie(NextResponse.json({ error: "Could not record" }, { status: 503 }), who);
+      }
+      for (const row of outgoing.data ?? []) blockedAuthors.add(row.blocked_user_id);
+      for (const row of incoming.data ?? []) blockedAuthors.add(row.user_id);
+      for (const row of reports.data ?? []) reportedPosts.add(row.post_id);
+    }
+
+    const countable = liveRows.filter((row) =>
+      /* A guest has no account to exclude as author; signed-in authors never
+         count toward their own posts, including through a shared link. */
+      (who.kind === "guest" || row.author_id !== who.id) &&
+      !blockedAuthors.has(row.author_id) && !reportedPosts.has(row.id)
     );
 
     if (countable.length > 0) {

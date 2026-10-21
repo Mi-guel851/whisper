@@ -175,6 +175,24 @@ export async function fetchProfileVerified(username: string): Promise<boolean> {
   }
 }
 
+/**
+ * Batch badge lookup for publicly readable feed posts, including a guest's
+ * shared-link conversation. Unlike the general authenticated lookup, this RPC
+ * only considers authors with a currently visible feed post. Older deployments
+ * fall back to the original lookup for signed-in readers; guests see no
+ * unverified-on-the-client badge until the narrow public migration is applied.
+ */
+export async function fetchPublicFeedVerifiedAuthors(authorIds: string[]): Promise<Set<string>> {
+  if (!authorIds.length) return new Set();
+  try {
+    const { data, error } = await supabase.rpc("public_feed_verified_author_ids", {
+      ids: Array.from(new Set(authorIds)).slice(0, 200),
+    });
+    if (!error) return new Set(Array.isArray(data) ? (data as string[]) : []);
+  } catch { /* Older deployment or offline: use the authenticated-only lookup. */ }
+  return fetchVerifiedAuthors(authorIds);
+}
+
 /** Batch: which of these author ids are verified right now. */
 export async function fetchVerifiedAuthors(authorIds: string[]): Promise<Set<string>> {
   if (authorIds.length === 0) return new Set();

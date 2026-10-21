@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, MessageSquareDashed, SearchX } from "lucide-react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft, ArrowUp, Loader2, MessageSquareDashed, SearchX } from "lucide-react";
 import BottomNavigation from "@/components/BottomNavigation";
 import SignUpGate from "@/components/feed/SignUpGate";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -77,7 +79,6 @@ import {
   flipLocalRepost,
   hidePostLocal,
   isPostHidden,
-  localReposted,
   subscribeFeedLocal,
 } from "@/lib/feedLocal";
 import { tempId } from "@/lib/tempId";
@@ -161,7 +162,9 @@ function mergeRows(current: FeedPost[], incoming: FeedPost[]): FeedPost[] {
   return Array.from(byId.values());
 }
 
-export default function PublicFeedPage() {
+export default function PublicFeedPage({ focusId, searchPage = false }: { focusId?: string; searchPage?: boolean }) {
+  const router = useRouter();
+  const isConversation = Boolean(focusId);
   const { showToast } = useToast();
   /* Resolved once here and passed down through the controller. Forty cards each
      subscribing to the same media query is forty listeners for one boolean.
@@ -217,7 +220,7 @@ export default function PublicFeedPage() {
   /* Search is a control, not a permanent row. Collapsed by default so the first
      paint is the feed rather than a stack of chrome; forced open whenever a term
      is applied, so the box that owns the filter is always the box you can see. */
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(searchPage);
 
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [rootOrder, setRootOrder] = useState<string[]>([]);
@@ -226,6 +229,20 @@ export default function PublicFeedPage() {
   const [visibleCount, setVisibleCount] = useState(FEED_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const pullStart = useRef<number | null>(null);
+  const pullDistanceRef = useRef(0);
+  const refreshingRef = useRef(false);
+  /* Object URLs live only in this tab. A temp id has no working photo endpoint.
+   * Revoke after confirmation or on unmount; failed posts retain their photo
+   * through Retry rather than showing a broken frame. */
+  const localPhotos = useRef(new Map<string, string[]>());
+  useEffect(() => () => {
+    for (const urls of localPhotos.current.values()) urls.forEach(URL.revokeObjectURL);
+    localPhotos.current.clear();
+  }, []);
+  const [threadUnavailable, setThreadUnavailable] = useState(false);
 
   const [likeCount, setLikeCount] = useState<Record<string, number>>({});
   const [liked, setLiked] = useState<Record<string, boolean>>({});
@@ -392,11 +409,12 @@ export default function PublicFeedPage() {
   /* ---------------------------------------------------------------------
      Impressions — batched so a fast scroll doesn't fire one request per card.
 
-     An array, deliberately not a Set: the very same post seen twice in one
-     flush window is two real views and must count twice. Deduplication within
-     a *single* display event (a React re-render firing the observer callback
-     again for the same card already on screen) is handled by the observer's
-     `viewed` flag below, not here — so genuine re-views are never collapsed.
+     Keep the pending observations in an array so failed batches can be put
+     back unchanged. The server deduplicates IDs for each request and the
+     database ledger counts a viewer at most once per post; scrolling away
+     and returning never inflates the public view total. The observer's
+     `viewed` flag below also avoids redundant requests for one continuous
+     on-screen glance.
      --------------------------------------------------------------------- */
   const pendingImpressions = useRef<string[]>([]);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -478,12 +496,8 @@ export default function PublicFeedPage() {
   );
 
 
-  /**
-   * Called by the IntersectionObserver when a root card becomes genuinely
-   * viewed. Every call is a real view and is forwarded to the batch — the
-   * observer itself decides what "genuinely viewed" means (below), so this
-   * function only has to forward and schedule a flush.
-   */
+  /** A root card became visible. Forward the observation; the ledger, not
+   * this callback, decides whether this viewer adds a new view. */
   const trackImpression = useCallback((postId: string) => {
     /* No session gate any more. A signed-out reader is a real reader and the
        route records them against the guest ledger; requiring a session here is
@@ -546,26 +560,10 @@ export default function PublicFeedPage() {
           const node = entry.target as HTMLElement;
           const state = viewState.current.get(node) ?? { ratio: 0, viewed: false };
 
-          /* A React re-render can re-fire this callback for a card that is
-             already centered; the `viewed` flag means "this continuous view has
-             already been counted", so we do not double up within one glance.
-
-             "Viewed" is half of whichever is smaller — the card or the viewport.
-             `intersectionRatio` alone is measured against the card, so a post
-             taller than the screen (a quote with photos, a long thread root)
-             can never reach 0.5 no matter how much of it you read, and those
-             posts were never counted at all. Those are the posts whose
-             analytics sat at zero. */
-          /* ANY REAL PRESENCE COUNTS — 2026-10-20.
-           *
-           * This asked for half of the smaller of (card, viewport). On a phone
-           * whose first card is a tall quote with photos that is unreachable
-           * without deliberate scrolling, and the reader who opened the feed,
-           * read the top of it and left recorded nothing. "Opening the public
-           * feed counts" is the rule now: the first page is recorded on load
-           * (see `recordOpenedPosts`) and anything that scrolls into view is
-           * recorded here. The ledger deduplicates per reader per post, so the
-           * two paths overlapping costs nothing. */
+          /* A small visible slice counts even for cards taller than the screen.
+             The first page is recorded on load; scrolling records later cards.
+             The ledger deduplicates overlapping observations per viewer and
+             the `viewed` flag avoids needless requests during one glance. */
           const enoughOnScreen = entry.intersectionRect.height >= 40;
 
           if (entry.isIntersecting && enoughOnScreen && !state.viewed) {
@@ -747,7 +745,7 @@ export default function PublicFeedPage() {
       for (const id of ids) {
         if (repostsInFlight.current.has(id)) continue;
         if (serverTruth) next[id] = states.counts[id] ?? 0;
-        else if (next[id] === undefined) next[id] = localReposted(id) ? 1 : 0;
+        else if (next[id] === undefined) next[id] = 0;
       }
       return next;
     });
@@ -755,7 +753,7 @@ export default function PublicFeedPage() {
     const nextReposted = { ...repostedRef.current };
     for (const id of ids) {
       if (repostsInFlight.current.has(id)) continue;
-      const mine = serverTruth ? states.mine.has(id) : localReposted(id);
+      const mine = serverTruth ? states.mine.has(id) : false;
       nextReposted[id] = mine;
       /* Pre-migration nothing changed; post-migration this drops a stale local
          repost so the control and the table agree. */
@@ -896,6 +894,9 @@ export default function PublicFeedPage() {
       const uid = session?.user?.id ?? "";
       if (!uid) {
         if (cancelled) return;
+        const params = new URLSearchParams(window.location.search);
+        const requestedSearch = params.get("q")?.trim() || params.get("search")?.trim();
+        if (requestedSearch) { setSearch(requestedSearch); setSearchOpen(true); }
         setAuthResolved(true);
         setReady(true);
         return;
@@ -934,7 +935,7 @@ export default function PublicFeedPage() {
       if (requestedTopic && FEED_TOPICS.some((entry) => entry.key === requestedTopic)) {
         setTopic(requestedTopic);
       }
-      const requestedSearch = params.get("search")?.trim() ?? "";
+      const requestedSearch = (params.get("q") || params.get("search") || "").trim();
       if (requestedSearch) {
         setSearch(requestedSearch);
         setSearchOpen(true);
@@ -1116,7 +1117,7 @@ export default function PublicFeedPage() {
 
   // First page, and again whenever the tab, topic or search term changes.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || isConversation) return;
     let cancelled = false;
 
     queueMicrotask(() => {
@@ -1131,18 +1132,77 @@ export default function PublicFeedPage() {
     });
 
     return () => { cancelled = true; };
-  }, [ready, loadPage]);
+  }, [ready, loadPage, isConversation]);
+
+  const scrollToPost = useCallback((postId: string) => {
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-post-id="${postId}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, []);
+
+  // The permalink is a *single* conversation, never a copy of the timeline.
+  // Walk up from a shared reply, then ask the recursive reader for all
+  // descendants. Expanding each branch here (not when a reply is tapped)
+  // keeps nested replies readable on first arrival, including for guests.
+  useEffect(() => {
+    if (!ready || !focusId) return;
+    let cancelled = false;
+    void (async () => {
+      setLoading(true);
+      const target = await fetchPostById(focusId);
+      if (cancelled) return;
+      if (!target) { setLoading(false); return; }
+      const chain: FeedPost[] = [sanitize(target)];
+      const ancestors = new Set([target.id]);
+      while (chain[0].parent_post_id && chain.length < 12) {
+        const parent = await fetchPostById(chain[0].parent_post_id);
+        if (!parent || ancestors.has(parent.id)) break;
+        ancestors.add(parent.id);
+        chain.unshift(sanitize(parent));
+      }
+      const original = chain[0];
+      // A missing/hidden parent never makes the valid target disappear as an
+      // orphan: make the first visible ancestor the top of this conversation.
+      const root = original.parent_post_id ? { ...original, parent_post_id: null } : original;
+      const descendants = await fetchThread(root.id);
+      if (cancelled) return;
+      const rows = [root, ...chain.slice(1), ...(descendants ?? [])].map(sanitize);
+      const unique = Array.from(new Map(rows.map((row) => [row.id, row])).values());
+      setThreadUnavailable(descendants === null);
+      setPosts(unique);
+      setRootOrder([root.id]);
+      setHasMore(false);
+      setMode("rpc");
+      seedLikes(unique);
+      void seedRepostsAndQuotes(unique);
+      void refreshFriendStates(unique);
+      if (descendants) threadsLoaded.current.add(root.id);
+      const expanded = Object.fromEntries(unique.map((row) => [row.id, true]));
+      expandedRef.current = expanded;
+      setExpandedThreads(expanded);
+      setHighlight(focusId === root.id ? null : focusId);
+      recordOpenedPosts([root]);
+      setLoading(false);
+      if (focusId !== root.id) setTimeout(() => scrollToPost(focusId), 90);
+    })();
+    return () => { cancelled = true; };
+  // The URL's id is the identity of this conversation. Other feed handlers
+  // must not re-fetch it when a local counter or tab changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, focusId]);
 
   // Whisper of the Day, once per mount.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || isConversation) return;
     let cancelled = false;
     (async () => {
       const row = await fetchSpotlight();
       if (!cancelled && row) setSpotlight(sanitize(row));
     })();
     return () => { cancelled = true; };
-  }, [ready]);
+  }, [ready, isConversation]);
 
   /**
    * Posts expire 24 hours after they're written, and the row carrying that
@@ -1481,6 +1541,10 @@ export default function PublicFeedPage() {
           return next;
         });
         pendingDraftsRef.current.delete(temp.id);
+        const urls = localPhotos.current.get(temp.id);
+        localPhotos.current.delete(temp.id);
+        // Wait for the real row's image to commit before releasing its local one.
+        if (urls) window.setTimeout(() => urls.forEach(URL.revokeObjectURL), 1000);
 
         vibrate(HAPTIC.success);
         /* No coin figure, and `subtle`. The charge is real, atomic and recorded in
@@ -1610,6 +1674,8 @@ export default function PublicFeedPage() {
            Retry that does nothing would be worse. */
         setPosts((current) => current.filter((post) => post.id !== postId));
         setRootOrder((current) => current.filter((id) => id !== postId));
+        localPhotos.current.get(postId)?.forEach(URL.revokeObjectURL);
+        localPhotos.current.delete(postId);
         return;
       }
 
@@ -1687,8 +1753,11 @@ export default function PublicFeedPage() {
       const tempIdValue = tempId();
       const now = new Date().toISOString();
 
+      const urls = draftImages.map((image) => URL.createObjectURL(image.upload));
+      if (urls.length) localPhotos.current.set(tempIdValue, urls);
       const optimistic: FeedPost = {
         id: tempIdValue,
+        local_photo_urls: urls.length ? urls : undefined,
         author_id: myId,
         body: draft.body,
         whisper_link: ownLink,
@@ -2059,14 +2128,6 @@ export default function PublicFeedPage() {
      Discovery
      --------------------------------------------------------------------- */
 
-  const scrollToPost = useCallback((postId: string) => {
-    window.requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-post-id="${postId}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-  }, []);
-
   /**
    * Brings one post into the timeline and puts the reader on it.
    *
@@ -2126,8 +2187,8 @@ export default function PublicFeedPage() {
     deepLinkHandled.current = true;
 
     const target = new URLSearchParams(window.location.search).get("post");
-    if (target) queueMicrotask(() => void focusPost(target));
-  }, [ready, focusPost]);
+    if (target && /^[0-9a-f-]{36}$/i.test(target)) router.replace(`/post/${encodeURIComponent(target)}`);
+  }, [ready, router]);
 
   const surprise = useCallback(async () => {
     setSurprising(true);
@@ -2304,14 +2365,10 @@ export default function PublicFeedPage() {
   );
 
   /**
-   * Instant repost / undo, optimistic with a server write-through.
-   *
-   * The device mirror flips first, so the control answers in the same frame
-   * whether or not the migration has been applied — pre-migration the mirror
-   * IS the state, and the count shown is your own repost. When the server
-   * answers, its verdict reconciles both maps; a real error (not a missing
-   * table) rolls the optimistic flip back, because a repost the server
-   * refused must not stand on screen.
+   * Instant repost / undo, optimistic with a server write-through. The device
+   * mirror flips for a responsive control, but a missing migration is a failed
+   * write, not a successful repost: any server refusal restores the previous
+   * state and tells the author what happened.
    */
   const toggleRepost = useCallback(
     async (postId: string) => {
@@ -2330,7 +2387,7 @@ export default function PublicFeedPage() {
 
       try {
         const serverState = await writeRepost(postId, myId, wasReposted);
-        if (serverState === null) return; // pre-migration: the mirror stands
+        if (serverState === null) throw new Error("Reposts aren't available on this server yet.");
         confirmServerRepost(postId, serverState);
         repostedRef.current = { ...repostedRef.current, [postId]: serverState };
         setReposted(repostedRef.current);
@@ -2358,13 +2415,14 @@ export default function PublicFeedPage() {
   /* The fourth way into the composer: with a quote attached and a cleared
      draft, following the same nonce protocol as the other three. */
   const startQuote = useCallback((post: FeedPost) => {
+    if (!requireAccount("quote this")) return;
     setQuoteTarget({ id: post.id, authorId: post.author_id, body: post.body });
     setPrefillBody("");
     setPrefillTopic(null);
     setPrefillPoll(false);
     setPrefillNonce((nonce) => nonce + 1);
     setComposerOpen(true);
-  }, []);
+  }, [requireAccount]);
 
   const requestTranslate = useCallback((post: FeedPost) => {
     setTranslateNonce((current) => ({ ...current, [post.id]: (current[post.id] ?? 0) + 1 }));
@@ -2427,6 +2485,9 @@ export default function PublicFeedPage() {
    * lost by clearing it.
    */
   const refreshFeed = useCallback(async () => {
+    if (refreshingRef.current || isConversation) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
     vibrate(HAPTIC.tap);
     setPendingNew([]);
 
@@ -2439,29 +2500,60 @@ export default function PublicFeedPage() {
       return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
     }, null);
 
-    setLoading(true);
-    const [newer] = await Promise.all([
-      cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
-      loadPage(0, true),
-    ]);
+    try {
+      // Keep the current timeline in view while a drag refresh is in flight.
+      const [newer] = await Promise.all([
+        cursor ? fetchNewerPosts(query, cursor).catch(() => [] as FeedPost[]) : Promise.resolve([] as FeedPost[]),
+        loadPage(0, true),
+      ]);
 
-    if (newer.length) {
-      const clean = newer.map(sanitize);
-      const known = new Set(postsRef.current.map((post) => post.id));
-      const fresh = clean.filter((post) => !known.has(post.id));
-      if (fresh.length) {
-        setPosts((current) => mergeRows(current, fresh));
-        setRootOrder((current) => [...fresh.map((post) => post.id).filter((id) => !current.includes(id)), ...current]);
-        seedLikes(fresh);
-        void seedRepostsAndQuotes(fresh);
-        recordOpenedPosts(fresh);
-        showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`);
+      if (newer.length) {
+        const clean = newer.map(sanitize);
+        const known = new Set(postsRef.current.map((post) => post.id));
+        const fresh = clean.filter((post) => !known.has(post.id));
+        if (fresh.length) {
+          setPosts((current) => mergeRows(current, fresh));
+          setRootOrder((current) => [...fresh.map((post) => post.id).filter((id) => !current.includes(id)), ...current]);
+          seedLikes(fresh);
+          void seedRepostsAndQuotes(fresh);
+          recordOpenedPosts(fresh);
+          showToast(fresh.length === 1 ? "1 new whisper" : `${fresh.length} new whispers`);
+        }
       }
-    }
 
-    setLoading(false);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [loadPage, query, recordOpenedPosts, seedLikes, seedRepostsAndQuotes, showToast]);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      showToast("Couldn't refresh. Please try again.", { variant: "error" });
+    } finally {
+      refreshingRef.current = false;
+      setRefreshing(false);
+    }
+  }, [loadPage, query, recordOpenedPosts, seedLikes, seedRepostsAndQuotes, showToast, isConversation]);
+
+  /** A downward gesture at the very top refreshes the feed on touchscreens and
+   * desktop. Ignore fields and buttons so composing and tapping never pull the
+   * timeline; use scrollY because the document (not the column) is the scroller. */
+  const startPull = useCallback((y: number, target: EventTarget | null) => {
+    if (isConversation || refreshingRef.current || window.scrollY > 3) return;
+    const element = target instanceof Element ? target : null;
+    if (element?.closest("button, a, input, textarea, select, [role='dialog']")) return;
+    pullStart.current = y;
+    pullDistanceRef.current = 0;
+  }, [isConversation]);
+  const movePull = useCallback((y: number) => {
+    if (pullStart.current === null) return;
+    if (window.scrollY > 3) { pullStart.current = null; setPullDistance(0); return; }
+    pullDistanceRef.current = Math.min(110, Math.max(0, (y - pullStart.current) * 0.55));
+    setPullDistance(pullDistanceRef.current);
+  }, []);
+  const endPull = useCallback(() => {
+    if (pullStart.current === null) return;
+    const readyToRefresh = pullDistanceRef.current >= 65;
+    pullStart.current = null;
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+    if (readyToRefresh) void refreshFeed();
+  }, [refreshFeed]);
 
   /* ---------------------------------------------------------------------
      The controller
@@ -2510,7 +2602,8 @@ export default function PublicFeedPage() {
       friendStates,
       onFriendAction,
       onHashtag: filterHashtag,
-      onOpenPost: (postId) => void focusPost(postId),
+      onOpenPost: (postId) => router.push(`/post/${encodeURIComponent(postId)}`),
+      conversationMode: isConversation,
     }),
     [
       myId, reducedMotion, likeCount, liked, repostCount, reposted, savedIds, savesOn,
@@ -2518,13 +2611,21 @@ export default function PublicFeedPage() {
       expandedThreads, threadLoading, pollCounts, pollChoice, pollPending, imageState,
       toggleLike, toggleRepost, openRepost, openAnalytics, startQuote, toggleSavePost,
       toggleReplyBox, setReplyText, requestSend, toggleReplyIdentity, toggleThread, requestDelete,
-      openShare, vote, openImage, openMenu, retryPost, friendStates, onFriendAction,
-      filterHashtag, focusPost,
+      openShare, vote, openImage, openOrdinaryPhoto, openMenu, retryPost, friendStates, onFriendAction,
+      filterHashtag, router, isConversation,
     ]
   );
 
   return (
     <main
+      onTouchStart={(event) => startPull(event.touches[0]?.clientY ?? 0, event.target)}
+      onTouchMove={(event) => movePull(event.touches[0]?.clientY ?? 0)}
+      onTouchEnd={endPull}
+      onTouchCancel={endPull}
+      onPointerDown={(event) => { if (event.pointerType === "mouse" && event.button === 0) startPull(event.clientY, event.target); }}
+      onPointerMove={(event) => { if (event.pointerType === "mouse") movePull(event.clientY); }}
+      onPointerUp={(event) => { if (event.pointerType === "mouse") endPull(); }}
+      onPointerCancel={endPull}
       className={`feed-page min-h-screen theme-bg-gradient pb-28 ${
         chromeHidden ? "is-chrome-hidden" : ""
       }`}
@@ -2541,35 +2642,44 @@ export default function PublicFeedPage() {
           column is what made the chrome look cut short on anything wider than
           a phone. Two separately sticky elements used to mean two stacked
           blurs and a tab row whose sticky `top` had to be animated to keep up. */}
-      <div className="feed-chrome">
+      {isConversation || searchPage ? (
+        <header className="feed-chrome feed-conversation-header">
+          <div className="feed-conversation-header-inner">
+            <Link href="/public-feed" aria-label="Back to public feed" className="feed-conversation-back"><ArrowLeft size={20} /></Link>
+            <div><strong>{isConversation ? "Conversation" : "Search whispers"}</strong><span>{isConversation ? "Post and all replies" : "Find posts and topics"}</span></div>
+          </div>
+        </header>
+      ) : <div className="feed-chrome">
         <FeedTopBar
           authorId={myId}
           guest={isGuest}
           onGuestCta={() => setGateAction("join the conversation")}
           onOpenDrawer={() => setDrawerOpen(true)}
-          onOpenSearch={() => {
-            /* Closing clears the term for the same reason the topic filter does —
-               a filter nobody can see reads as an empty feed. */
-            if (searchOpen && search) setSearch("");
-            setSearchOpen((open) => !open);
-          }}
-          searchOpen={searchOpen}
+          onOpenSearch={() => router.push("/feed-search") }
+          searchOpen={searchPage}
           hasDiscovery={Boolean(spotlight) || !answeredToday}
         />
 
-        <FeedTabs
+        {!searchPage && <FeedTabs
           sort={sort}
           topic={topic}
           onSortChange={setSort}
           onTopicChange={setTopic}
           reducedMotion={reducedMotion}
           showTopics={mode !== "fallback"}
-        />
-      </div>
+        />}
+      </div>}
 
+      {!isConversation && (pullDistance > 3 || refreshing) && (
+        <div className="feed-pull-indicator" role="status" aria-live="polite"
+          style={{ transform: `translateY(${pullDistance / 3}px)` }}>
+          <Loader2 size={16} className={refreshing ? "animate-spin" : ""} aria-hidden />
+          {refreshing ? "Refreshing whispers…" : pullDistance >= 65 ? "Release to refresh" : "Pull down to refresh"}
+        </div>
+      )}
       <div className="feed-shell">
         <AnimatePresence initial={false}>
-          {(searchOpen || Boolean(search)) && (
+          {!isConversation && (searchPage || searchOpen || Boolean(search)) && (
             <motion.div
               key="feed-search"
               className="feed-search-collapse"
@@ -2578,7 +2688,7 @@ export default function PublicFeedPage() {
               exit={reducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
               transition={reducedMotion ? { duration: 0 } : tween.base}
             >
-              <FeedSearchBar value={search} onSearch={setSearch} />
+              <FeedSearchBar value={search} onSearch={setSearch} autoFocus={searchPage} />
               <FeedSearchFilters value={search} onChange={setSearch} />
             </motion.div>
           )}
@@ -2604,13 +2714,15 @@ export default function PublicFeedPage() {
             as a feed. */}
         <section
           className="feed-timeline"
-          aria-label="Public feed timeline"
+          aria-label={isConversation ? "Post conversation and replies" : "Public feed timeline"}
           aria-busy={loading}
         >
           {loading ? (
             <FeedSkeleton />
           ) : roots.length === 0 ? (
-            filtering ? (
+            isConversation ? (
+              <EmptyState icon={<MessageSquareDashed size={26} />} title="Post unavailable" description="This whisper has expired or was removed." />
+            ) : filtering ? (
               <EmptyState
                 icon={<SearchX size={26} />}
                 title="Nothing matches"
@@ -2644,16 +2756,17 @@ export default function PublicFeedPage() {
                 />
               ))}
 
-              {moreAvailable ? (
+              {threadUnavailable && <p className="feed-end" role="status">Replies are temporarily unavailable on this server.</p>}
+              {!isConversation && moreAvailable ? (
                 <div ref={sentinelRef} className="feed-sentinel">
                   {/* Shimmer only while a page is actually in flight. A
                       permanent skeleton at the foot of the list claims a
                       request that isn't running. */}
                   {loadingMore && <FeedSkeleton rows={1} />}
                 </div>
-              ) : (
+              ) : !isConversation ? (
                 <p className="feed-end">You&apos;re all caught up.</p>
-              )}
+              ) : null}
             </>
           )}
         </section>
@@ -2670,7 +2783,7 @@ export default function PublicFeedPage() {
         spotlight={spotlight}
         surprising={surprising}
         onAnswerQuestion={answerDailyQuestion}
-        onOpenSpotlight={(post) => void focusPost(post.id, post)}
+        onOpenSpotlight={(post) => router.push(`/post/${encodeURIComponent(post.id)}`)}
         onSurprise={() => void surprise()}
         onStartPoll={startPoll}
         reducedMotion={reducedMotion}
@@ -2709,7 +2822,7 @@ export default function PublicFeedPage() {
           sheet it has no relationship with. */}
       <FeedFab
         onClick={focusComposer}
-        hidden={drawerOpen || composerOpen || Boolean(photoUrl)}
+        hidden={isConversation || drawerOpen || composerOpen || Boolean(photoUrl)}
         reducedMotion={reducedMotion}
       />
 

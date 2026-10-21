@@ -46,6 +46,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
+import { ChatProfileSheet } from "@/components/chat/ChatProfileSheet";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
@@ -521,6 +522,7 @@ export default function ConversationScreen() {
      account, aurora free. The local id remains the render source (a style must
      survive offline), but the account is the truth for owned/current — it is
      read on mount and the local value follows it. */
+  const [chatProfileOpen, setChatProfileOpen] = useState(false);
   const [bubbleStyleId, setBubbleStyleId] = useState<BubbleStyleKey>("aurora");
   const [ownedStyles, setOwnedStyles] = useState<Set<BubbleStyleKey> | null>(null);
   const currentBubbleColors = useMemo(
@@ -2490,8 +2492,8 @@ export default function ConversationScreen() {
 
           <Pressable
             style={styles.headerWho}
-            onPress={() => router.push({ pathname: "/u", params: { userId: otherId } })}
-            accessibilityLabel={`Open ${name}'s profile${otherVerified ? ", verified" : ""}`}
+            onPress={() => setChatProfileOpen(true)}
+            accessibilityLabel={`Open chat profile for ${name}${otherVerified ? ", verified" : ""}`}
           >
             <Avatar authorId={otherId} size={36} />
             <View style={styles.headerText}>
@@ -2554,8 +2556,8 @@ export default function ConversationScreen() {
           <IconButton
             icon="person-outline"
             size={40}
-            onPress={() => router.push({ pathname: "/u", params: { userId: otherId } })}
-            accessibilityLabel="View profile"
+            onPress={() => setChatProfileOpen(true)}
+            accessibilityLabel="Chat profile and customization"
           />
         </View>
       </BlurView>
@@ -2942,6 +2944,31 @@ export default function ConversationScreen() {
         onSend={() => void confirmSendPhoto()}
       />
 
+      <ChatProfileSheet
+        visible={chatProfileOpen}
+        onClose={() => setChatProfileOpen(false)}
+        peerId={otherId}
+        name={name}
+        verified={otherVerified}
+        online={otherOnline}
+        currentStyle={bubbleStyleId}
+        ownedStyles={ownedStyles}
+        pinCount={pinnedMessages.length}
+        onProfile={() => {
+          setChatProfileOpen(false);
+          router.push({ pathname: "/u", params: { userId: otherId } });
+        }}
+        onPinned={() => { setChatProfileOpen(false); jumpToNextPin(); }}
+        onCall={isFriend && !locked && !blockState.either ? () => {
+          setChatProfileOpen(false);
+          startVoiceCall();
+        } : undefined}
+        onStyle={(style) => {
+          setChatProfileOpen(false);
+          // Close the native modal before showing a paid-style confirmation.
+          setTimeout(() => void chooseBubbleStyle(style), 140);
+        }}
+      />
       <PhotoViewer
         uri={photoViewer?.uri ?? null}
         caption={photoViewer?.caption}

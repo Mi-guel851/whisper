@@ -2,6 +2,8 @@
 
 import { supabase } from "@/lib/supabase/client";
 import { isOnline } from "@/lib/offline";
+import { visiblePostsForViewer } from "@/lib/feedVisibilityCore";
+import { fetchPublicFeedVerifiedAuthors } from "@/lib/verification";
 import type { FeedLike, FeedPost, FeedSort } from "@/lib/feed";
 import {
   filterRowsLocally,
@@ -706,17 +708,79 @@ export async function fetchNewerPosts(
   return withFeedAuthorIdentity(filtered.slice(0, limit));
 }
 
-/** Every reply under one root post, whole subtree. Null when unavailable. */
-export async function fetchThread(postId: string): Promise<FeedPost[] | null> {
-  if (rpcAvailable === false) return null;
+/** A ranked feed RPC excludes blocked authors and posts reported by the
+ * current viewer. An id-filtered table read (permalink, quote, notification)
+ * bypasses that RPC, so apply the same exclusions here. Fail closed if a
+ * signed-in reader's relationship state cannot be checked; a guest has none.
+ * Never select a media storage path as part of this check. */
+async function filterDirectPostVisibility(rows: FeedPost[]): Promise<FeedPost[]> {
+  if (!rows.length) return rows;
+  let viewerId: string | undefined;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) return [];
+    viewerId = data.session?.user.id;
+  } catch { return []; }
+  if (!viewerId) return rows;
 
-  const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
-  if (error) {
+  const authors = [...new Set(rows.map((row) => row.author_id))];
+  const ids = rows.map((row) => row.id);
+  const [outgoing, incoming, reports] = await Promise.all([
+    supabase.from("blocked_users").select("blocked_user_id")
+      .eq("user_id", viewerId).in("blocked_user_id", authors),
+    supabase.from("blocked_users").select("user_id")
+      .eq("blocked_user_id", viewerId).in("user_id", authors),
+    supabase.from("public_feed_reports").select("post_id")
+      .eq("reporter_id", viewerId).in("post_id", ids),
+  ]);
+  if (outgoing.error || incoming.error || reports.error) {
+    console.warn("[feed] Could not check permalink visibility; refusing direct read.");
+    return [];
+  }
+  const blocked = new Set([
+    ...(outgoing.data ?? []).map((row) => row.blocked_user_id),
+    ...(incoming.data ?? []).map((row) => row.user_id),
+  ]);
+  const reported = new Set((reports.data ?? []).map((row) => row.post_id));
+  return visiblePostsForViewer(rows, blocked, reported);
+}
+
+/** Every visible reply under one root, including nested replies. The RPC is
+ * preferred for authoritative counts and personalized results; older databases
+ * still get a bounded recursive walk rather than a blank conversation. */
+export async function fetchThread(postId: string): Promise<FeedPost[] | null> {
+  if (rpcAvailable !== false) {
+    const { data, error } = await supabase.rpc("public_feed_thread", { p_post_id: postId });
+    if (!error) return withFeedAuthorIdentity((data || []) as FeedPost[]);
     if (isMissingSchema(error)) rpcAvailable = false;
     else console.warn("Thread fetch failed:", error.message);
-    return null;
   }
-  return withFeedAuthorIdentity((data || []) as FeedPost[]);
+
+  const found: FeedPost[] = [];
+  const seen = new Set([postId]);
+  let parents = [postId];
+  for (let depth = 0; depth < 12 && parents.length && found.length < 200; depth++) {
+    const select = (columns: string) => supabase.from("public_feed_posts")
+      .select(columns)
+      .in("parent_post_id", parents)
+      .eq("hidden", false)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: true })
+      .limit(200 - found.length);
+    const rich = await select(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,quote_post_id,is_anonymous`);
+    const { data, error } = rich.error ? await select(`${BASE_COLUMNS},parent_post_id`) : rich;
+    if (error) return null;
+    const next = await filterDirectPostVisibility(((data ?? []) as unknown as (FeedPost & { is_view_once?: boolean | null })[])
+      .filter((row) => !seen.has(row.id))
+      .map((row) => ({ ...row, has_image: Boolean(row.image_preview),
+        photo_view_once: row.image_preview ? row.is_view_once !== false : undefined })));
+    for (const row of next) seen.add(row.id);
+    found.push(...next);
+    parents = next.map((row) => row.id);
+  }
+  const resolved = await withFeedAuthorIdentity(found);
+  const verified = await fetchPublicFeedVerifiedAuthors(resolved.map((row) => row.author_id));
+  return resolved.map((row) => ({ ...row, author_verified: verified.has(row.author_id) }));
 }
 
 /** Whisper of the Day. Null when nothing has been engaged with yet. */
@@ -752,35 +816,37 @@ export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | nul
   return rows[0] ?? null;
 }
 
-/** One post by id, for a shared `?post=` link that isn't in the loaded page. */
+/** Read any live post by id, including replies and posts below page 1.
+ * The ranking reader only returns the first page, so it cannot be the sole
+ * lookup for a share link. The direct read uses explicit PUBLIC fields (never
+ * image_path); RLS plus the hidden/expiry filters reject unavailable posts. */
 export async function fetchPostById(postId: string): Promise<FeedPost | null> {
-  if (rpcAvailable !== false) {
-    /* Reuses the ranked reader so blocking, reporting and expiry filters apply
-       to a deep link exactly as they do to the timeline. */
-    const { data, error } = await supabase.rpc("public_feed_page", {
-      p_sort: "new",
-      p_topic: null,
-      p_search: null,
-      p_limit: 50,
-      p_offset: 0,
-    });
-    if (!error) {
-      const match = ((data || []) as FeedPost[]).find((row) => row.id === postId);
-      if (match) return (await withFeedAuthorIdentity([match]))[0] ?? null;
-    } else if (isMissingSchema(error)) {
-      rpcAvailable = false;
-    }
-  }
-
-  const { data, error } = await supabase
+  if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(postId)) return null;
+  const base = (columns: string) => supabase
     .from("public_feed_posts")
-    .select([BASE_COLUMNS, ...OPTIONAL_COLUMNS].join(","))
+    .select(columns)
     .eq("id", postId)
+    .eq("hidden", false)
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
 
-  if (error) return null;
-  return data ? (await withFeedAuthorIdentity([data as unknown as FeedPost]))[0] ?? null : null;
+  // The rich read preserves media mode, quotes, polls and gallery covers on a
+  // permalink, not just the text columns in the legacy feed fallback.
+  const rich = await base(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,quote_post_id,is_anonymous`);
+  const lean = rich.error ? await base(`${BASE_COLUMNS},parent_post_id`) : null;
+  const row = !rich.error ? rich.data : !lean?.error ? lean?.data : (await base(BASE_COLUMNS)).data;
+  if (!row) return null;
+  const post = row as unknown as FeedPost & { is_view_once?: boolean | null };
+  const hydrated: FeedPost = {
+    ...post,
+    has_image: Boolean(post.image_preview),
+    photo_view_once: post.image_preview ? post.is_view_once !== false : undefined,
+  };
+  const visible = await filterDirectPostVisibility([hydrated]);
+  const resolved = (await withFeedAuthorIdentity(visible))[0] ?? null;
+  if (!resolved) return null;
+  const verified = await fetchPublicFeedVerifiedAuthors([resolved.author_id]);
+  return { ...resolved, author_verified: verified.has(resolved.author_id) };
 }
 
 /** Like rows for the fallback path, where counts aren't computed server-side. */

@@ -231,6 +231,15 @@ export default function ForgotPassword() {
                   onPress={() => void handleSubmit()}
                   style={styles.cta}
                 />
+                <Pressable
+                  onPress={() => router.push("/support")}
+                  accessibilityRole="link"
+                  accessibilityLabel="Contact Support if you lost your recovery phrase"
+                  style={{ alignItems: "center", marginTop: 18, paddingVertical: 10, gap: 4 }}
+                >
+                  <Text style={{ color: COLORS.muted, fontSize: 13 }}>Lost your recovery phrase?</Text>
+                  <Text style={{ color: COLORS.violet, fontSize: 14, fontWeight: "700" }}>Contact Support</Text>
+                </Pressable>
               </GlassCard>
             </EdgeGlow>
           </EnterFade>

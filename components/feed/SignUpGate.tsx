@@ -52,13 +52,16 @@ export default function SignUpGate({
       open={open}
       onClose={onClose}
       title={action ? `Sign up to ${action}` : "Sign up to continue"}
-      description="Reading the public feed is open to everyone. Liking, replying and posting need a Whisper account — it takes a few seconds."
-      size="sm"
+      description="Reading is open to everyone. Join Whisper to take part in the conversation."
+      size="md"
     >
       <div className="signup-gate">
-        <span className="signup-gate-badge" aria-hidden>
-          <Lock size={16} strokeWidth={2.4} />
-        </span>
+        <div className="signup-gate-intro">
+          <span className="signup-gate-badge" aria-hidden>
+            <Lock size={16} strokeWidth={2.4} />
+          </span>
+          <p>Your posts, replies and saved whispers stay with your account.</p>
+        </div>
 
         <button type="button" className="auth-submit signup-gate-primary" onClick={() => go("/signup")}>
           Create a free account

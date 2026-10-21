@@ -353,6 +353,22 @@ export default function AnnouncementEditor({
           </AdminField>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Announcement duration">
+          <span className="mr-1 text-xs text-[var(--admin-muted)]">Duration</span>
+          {[{ label: "1 hour", hours: 1 }, { label: "24 hours", hours: 24 }, { label: "7 days", hours: 168 }].map(({ label, hours }) => (
+            <button
+              key={hours}
+              type="button"
+              className="rounded-lg border border-[var(--admin-line)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text)] hover:bg-[var(--admin-hover)]"
+              onClick={() => {
+                const start = draft.startsAt ? new Date(draft.startsAt).getTime() : Date.now();
+                set("endsAt", toLocalInput(new Date(Math.max(start, Date.now()) + hours * 3_600_000).toISOString()));
+              }}
+            >{label}</button>
+          ))}
+          <button type="button" className="rounded-lg border border-[var(--admin-line)] px-3 py-1.5 text-xs text-[var(--admin-muted)]" onClick={() => set("endsAt", "")}>No end</button>
+        </div>
+
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--admin-line)] p-3.5">
           <input
             type="checkbox"

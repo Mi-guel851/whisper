@@ -13,6 +13,7 @@ import {
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
 import OfficialBadge from "@/components/feed/OfficialBadge";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useAnonNames } from "@/lib/anonNames";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
 import { compactCount, FEED_SORTS, timeAgo, topicMeta } from "@/lib/feed";
@@ -93,14 +94,14 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                   <div className="min-w-0">
                     <div className="dashboard-feed-name">
                       <strong>{official ? OFFICIAL_IDENTITY.name : nameOf(post.author_id)}</strong>
-                      {official && <OfficialBadge />}
+                      {official ? <OfficialBadge /> : post.author_verified ? <VerifiedBadge /> : null}
                     </div>
                     <span>{official ? "Public announcement" : "Anonymous"} · {timeAgo(post.created_at)}</span>
                   </div>
                   {topic && <Link href={`/public-feed?topic=${topic.key}`} className="dashboard-topic-pill">{topic.emoji} {topic.label}</Link>}
                 </header>
 
-                <Link href={`/public-feed?post=${post.id}`} className="dashboard-feed-body">
+                <Link href={`/post/${encodeURIComponent(post.id)}`} className="dashboard-feed-body">
                   <p>{post.body}</p>
                   {(post.has_image || post.poll_options?.length) && (
                     <span className="dashboard-media-note">
@@ -120,7 +121,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                     <Heart size={16} fill={feed.liked[post.id] ? "currentColor" : "none"} />
                     <span>{compactCount(feed.likeCount[post.id] ?? post.like_count ?? 0)}</span>
                   </button>
-                  <Link href={`/public-feed?post=${post.id}`} aria-label={`${replies} replies; open thread`}>
+                  <Link href={`/post/${encodeURIComponent(post.id)}`} aria-label={`${replies} replies; open thread`}>
                     <MessageCircle size={16} /><span>{compactCount(replies)}</span>
                   </Link>
                   <Metric icon={<BarChart3 size={16} />} value={post.view_count} label="views" />

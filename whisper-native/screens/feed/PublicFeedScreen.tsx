@@ -1238,7 +1238,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
             accessibilityState={{ expanded: searchOpen }}
             onPress={() => {
               vibrate("tap");
-              setSearchOpen((open) => !open);
+              router.push("/feed-search");
             }}
             style={({ pressed }) => [
               styles.searchControl,
@@ -1420,7 +1420,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               onDoubleTapLike={
                 userId && likeOnDoubleTap(Boolean(liked[item.id])) ? () => void toggleLike(item) : undefined
               }
-              onOpenThread={() => openThread(item)}
+              onOpenThread={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
               onOpenMenu={() => setMenuPost(item)}
               saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
               onToggleSave={() => void toggleSaved(item)}

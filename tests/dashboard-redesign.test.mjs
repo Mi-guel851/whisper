@@ -31,7 +31,7 @@ console.log("real dashboard data");
 ok("feed preview uses the shared feed API", feedHook.includes("fetchFeedPage") && feedHook.includes("fetchLikes"));
 ok("feed interactions write through Supabase", feedHook.includes('from("public_feed_likes")'));
 ok("all four real feed sorts are exposed", preview.includes("FEED_SORTS") && preview.includes("feed.setSort"));
-ok("post interactions deep-link to the full feed", preview.includes("/public-feed?post=${post.id}"));
+ok("post interactions deep-link to the full conversation", preview.includes("/post/${encodeURIComponent(post.id)}"));
 ok("people discovery reuses the match RPC", people.includes('rpc("find_match_candidates"'));
 /* Friend requests now flow through /api/friends/request (rate-limited, then
    send_friend_request into the same friend_requests table) instead of a
@@ -41,7 +41,7 @@ ok(
   people.includes("sendFriendRequest")
 );
 ok("navigation badges reuse the singleton store", sidebar.includes("subscribeNavBadges") && topbar.includes("subscribeNavBadges"));
-ok("topbar search routes into the full public feed", topbar.includes("/public-feed?search="));
+ok("topbar search opens the dedicated search page", topbar.includes("/feed-search?q=") && topbar.includes('router.push("/feed-search")'));
 ok("public feed initializes sort, topic and search from links", ["requestedSort", "requestedTopic", "requestedSearch"].every((name) => publicFeed.includes(name)));
 ok("link copying uses the WebView-safe clipboard helper", linkCard.includes('from "@/lib/clipboard"'));
 
@@ -69,14 +69,14 @@ ok("streak dialog supports short screens", streakChip.includes("max-h-[85dvh] ov
 ok("stats appear once, before the sharing tools", page.indexOf("<StatsRow") < page.indexOf('id="whisper-link"') && !rail.includes("<StatsRow"));
 ok("secondary tools are disclosed on demand", page.includes('<details id="engagement"') && page.includes("Daily prompt"));
 ok("community preview is limited to two posts", preview.includes("slice(0, 2)"));
-ok("mobile search remains accessible on demand", topbar.includes('aria-controls="dashboard-search"') && css.includes(".dashboard-global-search.is-open"));
+ok("mobile search opens its dedicated page", topbar.includes('aria-label="Search whispers"') && topbar.includes('router.push("/feed-search")'));
 
 const [postCard, inboxMenu] = await Promise.all([
   read("components/feed/FeedPostCard.tsx"),
   read("components/inbox/InboxChatMenu.tsx"),
 ]);
 ok("reply branches no longer inherit expansion from parents", !postCard.includes("threadOpen") && postCard.includes("Boolean(controller.expanded[node.id])"));
-ok("shared reply links reveal only their ancestor path", publicFeed.includes("chain.slice(0, -1)"));
+ok("feed focus reveals its ancestor path, permalink opens every nested branch", publicFeed.includes("chain.slice(0, -1)") && publicFeed.includes("unique.map((row) => [row.id, true])"));
 ok("inbox actions escape clipping and close on scroll", inboxMenu.includes("createPortal(") && inboxMenu.includes('addEventListener("scroll", onClose, true)'));
 ok("dialogs have opaque surfaces", modal.includes('background: "var(--theme-surface-solid)"'));
 ok("both themes share opaque chrome tokens", css.includes('--theme-glass-chrome: var(--theme-surface-solid)'));

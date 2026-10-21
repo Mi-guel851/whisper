@@ -141,12 +141,24 @@ function FeedPostCardBase({
      composer up with it. Idempotent on both halves, so a tap on an already-open
      post is a no-op rather than a surprise collapse. */
   const openConversation = () => {
+    if (!controller.conversationMode && controller.onOpenPost) {
+      controller.onOpenPost(node.id);
+      return;
+    }
     if (canToggleThread && !isExpanded) controller.onToggleThread(node.id);
     if (!isReplyOpen) controller.onToggleReplyBox(node.id);
   };
 
   return (
     <article
+      onClick={(event) => {
+        if (!controller.onOpenPost || node.send_state) return;
+        const target = event.target as HTMLElement;
+        if (target.closest("button, a, input, textarea, select, [role='dialog']") ||
+            target.closest("[data-post-id]") !== event.currentTarget ||
+            window.getSelection()?.toString()) return;
+        controller.onOpenPost(node.id);
+      }}
       ref={isRoot ? impressionRef : undefined}
       data-post-id={node.id}
       data-author-id={node.author_id}
@@ -197,9 +209,13 @@ function FeedPostCardBase({
 
         <div className="min-w-0 flex-1 pb-0.5">
           <div className="feed-post-head">
-            <span className="feed-author truncate font-black">
-              {official ? OFFICIAL_IDENTITY.name : authorName}
-            </span>
+            {controller.onOpenPost ? (
+              <Link href={`/post/${encodeURIComponent(node.id)}`} className="feed-author truncate font-black hover:underline" aria-label="Open conversation">
+                {official ? OFFICIAL_IDENTITY.name : authorName}
+              </Link>
+            ) : (
+              <span className="feed-author truncate font-black">{official ? OFFICIAL_IDENTITY.name : authorName}</span>
+            )}
             {official && <OfficialBadge />}
             {/* Moderator-approved verification, computed by the feed readers.
                 Never for official posts (they carry their own mark) and never
@@ -278,6 +294,7 @@ function FeedPostCardBase({
           )}
 
           <FeedBody
+            onOpen={controller.onOpenPost && !node.send_state ? () => controller.onOpenPost?.(node.id) : undefined}
             postId={node.id}
             body={node.body}
             translateNonce={controller.translateNonce[node.id] ?? 0}
@@ -301,7 +318,8 @@ function FeedPostCardBase({
               <FeedOrdinaryPhoto
                 postId={node.id}
                 alt="Photo"
-                photoCount={1 + (node.additional_image_previews?.length ?? 0)}
+                photoCount={node.local_photo_urls?.length ?? 1 + (node.additional_image_previews?.length ?? 0)}
+                localUrls={node.local_photo_urls}
                 onOpen={(index) => controller.onOpenOrdinaryPhoto(node.id, index)}
               />
             ) : (

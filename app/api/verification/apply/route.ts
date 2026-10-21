@@ -32,6 +32,10 @@ const HUMAN_ERRORS: Record<string, { message: string; status: number }> = {
     message: "You already have an active verified badge.",
     status: 409,
   },
+  account_too_new: {
+    message: "Your account must be at least one month old to apply for verification. No coins were charged.",
+    status: 403,
+  },
   user_not_found: {
     message: "Your profile could not be found. Please sign in again.",
     status: 401,

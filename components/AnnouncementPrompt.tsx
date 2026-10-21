@@ -44,7 +44,7 @@ export default function AnnouncementPrompt() {
   const router = useRouter();
   const reduced = useSafeReducedMotion();
   const { current, voting, dismiss, vote } = useAnnouncements();
-  const [error, setError] = useState<string | null>(null);
+  const [voteError, setVoteError] = useState<{ id: string; text: string } | null>(null);
   /* Wait for the follow-socials intro beat to finish before revealing an
      announcement, so the two login-time popups never stack — the social prompt
      goes first, then this. `whenIntroSettled` resolves immediately if there is
@@ -75,25 +75,24 @@ export default function AnnouncementPrompt() {
   };
 
   const handleVote = async (optionIndex: number) => {
-    setError(null);
+    setVoteError(null);
     const result = await vote(current.id, optionIndex);
-    if (!result.ok) setError(result.error ?? "Couldn't record that vote.");
+    if (!result.ok) setVoteError({ id: current.id, text: result.error ?? "Couldn't record that vote." });
   };
 
   return (
     <Modal
       open
       onClose={() => dismiss(current.id)}
-      size="sm"
+      size="lg"
       showClose
-      className="overflow-hidden"
     >
       <AnnouncementBody
         announcement={current}
         accentLabel={meta.label}
         AccentIcon={Icon}
         voting={voting}
-        error={error}
+        error={voteError?.id === current.id ? voteError.text : null}
         reduced={reduced}
         onVote={handleVote}
         onCta={handleCta}
@@ -128,7 +127,7 @@ function AnnouncementBody({
   const total = Math.max(announcement.total_votes ?? 0, 0);
 
   return (
-    <div className="relative px-6 pb-6 pt-8 text-center">
+    <div className="relative px-5 pb-6 pt-8 text-center sm:px-8">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-40"
@@ -168,14 +167,14 @@ function AnnouncementBody({
         animate={{ opacity: 1, y: 0 }}
         transition={reduced ? tween.base : { ...tween.base, delay: 0.08 }}
       >
-        <span className="inline-block rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider theme-text-subtle">
+        <span className="inline-block rounded-full border border-[var(--theme-border)] bg-[var(--theme-card)] px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider theme-text-subtle">
           {accentLabel}
         </span>
 
-        <h2 className="mt-3 text-[1.3rem] font-black leading-tight text-white">
+        <h2 className="mt-3 text-[1.4rem] font-black leading-tight text-[var(--theme-text)]">
           {announcement.title}
         </h2>
-        <p className="mx-auto mt-2 max-w-[19rem] whitespace-pre-line text-[13px] leading-relaxed theme-text-muted">
+        <p className="mx-auto mt-3 max-w-[26rem] whitespace-pre-line break-words text-[14px] leading-relaxed text-[var(--theme-text-secondary)]">
           {announcement.body}
         </p>
 
@@ -220,7 +219,7 @@ function AnnouncementBody({
           <button
             type="button"
             onClick={onDismiss}
-            className="w-full rounded-2xl border border-white/15 bg-white/[0.07] py-3 text-[13.5px] font-bold text-white transition active:scale-[0.98] hover:bg-white/[0.12]"
+            className="w-full rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-card)] py-3 text-[13.5px] font-bold text-[var(--theme-text)] transition active:scale-[0.98] hover:opacity-80"
           >
             {announcement.cta_label ? "Maybe later" : "OK"}
           </button>
@@ -268,7 +267,7 @@ function PollOptions({
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={reduced ? tween.base : { ...spring.snappy, delay: 0.1 + index * 0.04 }}
-            className="relative w-full overflow-hidden rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-[13px] font-semibold text-white transition disabled:cursor-default enabled:hover:border-purple-400/40 enabled:hover:bg-white/[0.08]"
+            className="relative w-full overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card)] px-3.5 py-3 text-[14px] font-semibold text-[var(--theme-text)] transition disabled:cursor-default enabled:hover:border-purple-400/40"
           >
             {voted && (
               <span
@@ -280,7 +279,7 @@ function PollOptions({
             <span className="relative flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-2">
                 {mine && <Check size={13} className="flex-none text-purple-300" strokeWidth={3} />}
-                <span className="truncate">{option}</span>
+                <span className="break-words text-left">{option}</span>
               </span>
               {voted && (
                 <span className="flex-none text-[11.5px] font-bold tabular-nums theme-text-muted">

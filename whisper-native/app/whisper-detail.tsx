@@ -35,13 +35,16 @@ import {
   isCreatorPost,
   createFeedPost,
   fetchPost,
+  fetchQuoteRefs,
   fetchThread,
+  recordFeedImpressions,
   reportPost,
   sanitizePost,
   toggleLike,
 } from "@/lib/feed";
 import { emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { flattenThread } from "@/lib/threadTree";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { formatCoins, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
@@ -49,6 +52,7 @@ import { useAnonName } from "@/lib/identity";
 import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
 import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { useSession } from "@/lib/session";
+import { isOnline } from "@/lib/net";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -65,11 +69,10 @@ import type { FeedPost } from "@/lib/types";
  * inside a virtualised list is the classic way to make a phone drop frames, and
  * a thread of unknown depth makes the item height unknowable in advance.
  *
- * So this screen shows the root post as a card, then its replies as a flat,
- * chronological list — each one still a card, each one able to open *its* own
- * thread. The structure is the same data; the presentation is the one a phone
- * can render. Replies to a reply are counted on the reply and reachable by
- * tapping it, which is how every large app solves this.
+ * So this screen shows the root post as a card, then flattens the entire
+ * recursive reply tree into a single FlatList. Replies stay grouped under
+ * their parent with bounded indentation, and each card remains interactive.
+ * No nested virtualized lists or tap-to-load step hide deeper replies.
  *
  * THE COMPOSER
  *
@@ -99,6 +102,7 @@ export default function WhisperDetail() {
 
   const [root, setRoot] = useState<FeedPost | null>(null);
   const [replies, setReplies] = useState<FeedPost[]>([]);
+  const [quotedPosts, setQuotedPosts] = useState<Record<string, FeedPost | null>>({});
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(true);
@@ -173,6 +177,9 @@ export default function WhisperDetail() {
     (saved: { root: FeedPost | null; replies: FeedPost[] }) => {
       if (hydrated.current) return;
       hydrated.current = true;
+      // Public posts can be hidden, blocked or reported between visits. Never
+      // paint an unverified disk snapshot while an online direct read is pending.
+      if (isOnline()) return;
       if (saved.root) setRoot(saved.root);
       if (saved.replies?.length) setReplies(saved.replies);
       setLoading(false);
@@ -180,20 +187,54 @@ export default function WhisperDetail() {
   );
 
   const load = useCallback(async () => {
-    const [post, thread] = await Promise.all([fetchPost(postId), fetchThread(postId)]);
-
-    const replies = thread.filter((row) => row.parent_post_id === postId);
-    /* A transport failure leaves the thread alone rather than blanking it: the
-       hydrated copy from the effect above is still on screen. */
-    if (!post && replies.length === 0 && hydrated.current) return;
+    const target = await fetchPost(postId);
+    const ancestors: FeedPost[] = target ? [target] : [];
+    const visited = new Set(ancestors.map((row) => row.id));
+    while (ancestors[0]?.parent_post_id && ancestors.length < 12) {
+      const parent = await fetchPost(ancestors[0].parent_post_id!);
+      if (!parent || visited.has(parent.id)) break;
+      visited.add(parent.id);
+      ancestors.unshift(parent);
+    }
+    const first = ancestors[0] ?? null;
+    const post = first?.parent_post_id ? { ...first, parent_post_id: null } : first;
+    const thread = post ? await fetchThread(post.id) : [];
+    const replies = [...ancestors.slice(1), ...thread].filter((row, index, all) =>
+      all.findIndex((candidate) => candidate.id === row.id) === index
+    );
+    // A null direct read also means the post was hidden, blocked or reported.
+    // Preserve an offline snapshot only while actually offline; otherwise clear
+    // the old thread so a restricted row never remains visible after a refresh.
+    if (!post) {
+      if (hydrated.current && !isOnline()) return;
+      setRoot(null);
+      setReplies([]);
+      setLoading(false);
+      return;
+    }
 
     setRoot(post);
     setReplies(replies);
     if (post) void writeCache(cacheKey("thread", postId), { root: post, replies });
 
-    const all = [post, ...thread].filter((row): row is FeedPost => Boolean(row));
+    const all = [post, ...replies].filter((row): row is FeedPost => Boolean(row));
     void markReposts(all);
     void markSaved(all);
+    void (async () => {
+      const refs = await fetchQuoteRefs(all.map((row) => row.id));
+      const uniqueIds = [...new Set(Object.values(refs))];
+      const targets = new Map(await Promise.all(uniqueIds.map(async (id) => [id, await fetchPost(id)] as const)));
+      setQuotedPosts(Object.fromEntries(Object.entries(refs).map(([id, quotedId]) => [id, targets.get(quotedId) ?? null])));
+    })();
+    const seen = [...new Set([post, target].filter((row): row is FeedPost => Boolean(row))
+      .filter((row) => !userId || row.author_id !== userId).map((row) => row.id))];
+    if (seen.length) void recordFeedImpressions(seen).then(({ counts }) => {
+      const counted = new Map(counts.map((row) => [row.post_id, row.view_count]));
+      setRoot((current) => current && counted.has(current.id)
+        ? { ...current, view_count: counted.get(current.id) } : current);
+      setReplies((current) => current.map((row) => counted.has(row.id)
+        ? { ...row, view_count: counted.get(row.id) } : row));
+    }).catch(() => {});
 
     setLiked((current) => {
       const next = { ...current };
@@ -416,6 +457,8 @@ export default function WhisperDetail() {
     setAnalyticsPost(post);
   }, []);
 
+  const nestedReplies = useMemo(() => flattenThread(root?.id ?? "", replies), [root?.id, replies]);
+
   const header = useMemo(
     () => (
       <View>
@@ -428,6 +471,9 @@ export default function WhisperDetail() {
             replyCount={replyCounts[root.id] ?? 0}
             reposted={Boolean(reposted[root.id])}
             repostCount={repostCounts[root.id] ?? 0}
+            quotedPost={quotedPosts[root.id] ?? null}
+            onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: root.id, quoteBody: root.body.slice(0, 120) } })}
+            onOpenQuote={() => { const quoted = quotedPosts[root.id]; if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } }); }}
             imageState={imageState[root.id] ?? "locked"}
             openImageUri={claimedPhoto[root.id] ?? null}
             pollCounts={pollCounts[root.id]}
@@ -461,7 +507,7 @@ export default function WhisperDetail() {
       </View>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [root, replies.length, liked, likeCounts, replyCounts, reposted, repostCounts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
+    [root, replies.length, liked, likeCounts, replyCounts, reposted, repostCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savedIds, savesAvailable, userId]
   );
 
   /* The spinner is for an empty screen only. A thread hydrated from the cache
@@ -503,12 +549,14 @@ export default function WhisperDetail() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <FlatList
-          data={replies}
-          keyExtractor={(item) => item.id}
+          data={nestedReplies}
+          keyExtractor={(item) => item.post.id}
           ListHeaderComponent={header}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => (
+          renderItem={({ item: branch }) => {
+            const item = branch.post;
+            return <View style={{ marginLeft: Math.min(branch.depth, 3) * 10, borderLeftWidth: branch.depth > 1 ? 1 : 0, borderLeftColor: COLORS.border }}>
             <FeedCard
               post={item}
               myId={userId ?? ""}
@@ -517,6 +565,9 @@ export default function WhisperDetail() {
               replyCount={replyCounts[item.id] ?? 0}
               reposted={Boolean(reposted[item.id])}
               repostCount={repostCounts[item.id] ?? 0}
+              quotedPost={quotedPosts[item.id] ?? null}
+              onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })}
+              onOpenQuote={() => { const quoted = quotedPosts[item.id]; if (quoted) router.push({ pathname: "/whisper-detail", params: { postId: quoted.id } }); }}
               imageState={imageState[item.id] ?? "locked"}
               openImageUri={claimedPhoto[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
@@ -537,7 +588,8 @@ export default function WhisperDetail() {
               onToggleSave={() => void toggleSaved(item)}
               onTip={() => setTipping(true)}
             />
-          )}
+            </View>;
+          }}
           ListEmptyComponent={
             <View style={styles.emptyThread}>
               <Text style={styles.emptyThreadText}>

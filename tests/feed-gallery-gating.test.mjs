@@ -136,7 +136,7 @@ assert.match(feedPostRoute, /Multiple photos are available on normal posts only\
 const feedCard = read("components/feed/FeedPostCard.tsx");
 const photoRoute = read("app/api/feed/photo/route.ts");
 assert.match(feedPostRoute, /const MAX_FEED_PHOTOS = 4;/);
-assert.match(feedCard, /photoCount=\{1 \+ \(node\.additional_image_previews\?\.length \?\? 0\)\}/);
+assert.match(feedCard, /photoCount=\{node\.local_photo_urls\?\.length \?\? 1 \+ \(node\.additional_image_previews\?\.length \?\? 0\)\}/);
 assert.match(photoRoute, /\.from\("public_feed_post_photos"\)/);
 assert.match(photoRoute, /\.eq\("image_index", photoIndex\)/);
 

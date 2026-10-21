@@ -14,16 +14,19 @@ export default function FeedOrdinaryPhoto({
   postId,
   alt,
   photoCount = 1,
+  localUrls,
   onOpen,
 }: {
   postId: string;
   alt: string;
   photoCount?: number;
+  /** In-flight photo uploads have no public post id yet. */
+  localUrls?: string[];
   onOpen: (photoIndex: number) => void;
 }) {
   const count = Math.max(1, Math.min(4, photoCount));
   const [index, setIndex] = useState(0);
-  const src = ordinaryPhotoUrl(postId, index);
+  const src = localUrls?.[index] ?? ordinaryPhotoUrl(postId, index);
   const move = (direction: -1 | 1) => {
     setIndex((current) => (current + count + direction) % count);
   };
@@ -33,8 +36,9 @@ export default function FeedOrdinaryPhoto({
       <button
         type="button"
         onClick={() => onOpen(index)}
+        disabled={Boolean(localUrls?.length)}
         className="feed-photo-open"
-        aria-label={count > 1 ? `Open photo ${index + 1} of ${count}` : "Open photo"}
+        aria-label={localUrls?.length ? "Photo uploading" : count > 1 ? `Open photo ${index + 1} of ${count}` : "Open photo"}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img

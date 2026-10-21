@@ -88,7 +88,7 @@ test("the filter grammar is one string, and the chips are a view of it", () => {
 
   /* Mounted under the field, inside the collapsible search area. */
   assert.match(feedPage, /import FeedSearchFilters from "@\/components\/feed\/FeedSearchFilters"/);
-  assert.match(feedPage, /<FeedSearchBar value=\{search\} onSearch=\{setSearch\} \/>\s*\n\s*<FeedSearchFilters value=\{search\} onChange=\{setSearch\} \/>/);
+  assert.match(feedPage, /<FeedSearchBar value=\{search\} onSearch=\{setSearch\} autoFocus=\{searchPage\} \/>\s*\n\s*<FeedSearchFilters value=\{search\} onChange=\{setSearch\} \/>/);
 });
 
 /* ---------------------------------------------------------------------------

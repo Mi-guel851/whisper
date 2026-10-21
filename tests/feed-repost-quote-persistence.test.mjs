@@ -49,10 +49,12 @@ assert.match(webFeed, /quotePostId: draft\.quotePostId \?\? null,/);
 assert.match(route, /const quotePostId =\s*\n\s*!isReply && typeof body\?\.quotePostId === "string"/);
 assert.match(route, /if \(quoteSnapshot\) insertBody\.quote_post_id = quoteSnapshot\.id;/);
 assert.match(route, /That whisper is gone, so it can't be quoted\./);
-/* If the column is missing the post still lands, but the author is told the
-   embed was dropped instead of silently losing the quote. */
-assert.match(route, /if \(attempt\.note === "unquoted"\) quoteDropped = true;/);
-assert.ok(route.includes("this server can't store quotes yet"));
+/* A deployment without quote persistence must refund the post instead of
+   publishing an ordinary post with the quote silently missing. */
+assert.match(route, /if \(wantsQuote && isMissingColumn\(result\.error\)\) quoteUnsupported = true;/);
+assert.match(route, /if \(quoteUnsupported\) \{/);
+assert.doesNotMatch(route, /attempt\.note === "unquoted"/);
+assert.ok(route.includes("Quotes aren't available on this server yet. You have not been charged."));
 
 /* The optimistic row and the embed already carried the reference; the wire was
    the only broken link. */
@@ -63,7 +65,7 @@ assert.match(webFeed, /const quoted = postsRef\.current\.find\(\(post\) => post\
 assert.match(feedApi, /export function areRepostsAvailable\(\)/);
 assert.match(webFeed, /const serverTruth = areRepostsAvailable\(\) === true && Boolean\(myIdRef\.current\);/);
 assert.match(webFeed, /if \(serverTruth\) next\[id\] = states\.counts\[id\] \?\? 0;/);
-assert.match(webFeed, /const mine = serverTruth \? states\.mine\.has\(id\) : localReposted\(id\);/);
+assert.match(webFeed, /const mine = serverTruth \? states\.mine\.has\(id\) : false;/);
 assert.match(webFeed, /if \(serverTruth\) confirmServerRepost\(id, mine\);/);
 /* The stale-mirror pattern that caused the wrong toggle branch is gone. */
 assert.doesNotMatch(webFeed, /states\.mine\.has\(id\) \|\| localReposted\(id\)/);

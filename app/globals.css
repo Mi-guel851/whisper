@@ -9174,7 +9174,6 @@ html.is-native-app [data-download-app] {
   .dashboard-top-actions a.dashboard-top-action[href="/inbox"] { display:none; }
   .dashboard-top-actions a.dashboard-top-action[href="/notifications"] { display:grid; }
   .dashboard-global-search { display:none; }
-  .dashboard-global-search.is-open { display:flex; margin-top:.6rem; }
   .dashboard-global-search input { height:44px; font-size:16px; }
   .dashboard-center-column { padding:1rem 1rem 1.25rem; }
   .dashboard-center-column > * + * { margin-top:1.25rem; }
@@ -13345,6 +13344,37 @@ main.inbox-page.theme-bg-gradient {
 }
 
 
+/* Chat profile tools belong outside the owner-profile colour scope. */
+.chat-peer-button:hover { background: var(--fill-2); }
+.chat-profile-sheet { max-height: min(90vh, 760px); overflow-y: auto; }
+.chat-profile-person { display: flex; align-items: center; gap: 1rem; padding: 0.25rem 0 1rem; }
+.chat-profile-tools { display: grid; gap: 0.35rem; border-block: 1px solid var(--theme-border); padding-block: 0.65rem; }
+.chat-profile-tools > * {
+  display: flex; align-items: center; gap: 0.85rem; border-radius: 0.75rem;
+  padding: 0.75rem 0.85rem; font-size: 0.88rem; font-weight: 600;
+  text-align: left; color: var(--theme-text);
+}
+.chat-profile-tools > :hover { background: var(--fill-2); }
+.chat-profile-style-head { display: flex; align-items: center; gap: 0.55rem; margin: 1.15rem 0 0.35rem; font-weight: 800; }
+.chat-profile-styles { display: grid; gap: 0.5rem; margin-top: 0.9rem; }
+.chat-profile-styles > button {
+  display: flex; align-items: center; gap: 0.75rem; width: 100%;
+  border: 1px solid var(--theme-border); border-radius: 0.9rem;
+  padding: 0.65rem 0.75rem; text-align: left;
+}
+.chat-profile-styles > button.is-selected { border-color: var(--theme-accent-purple); background: var(--fill-2); }
+.chat-profile-styles > button:disabled { opacity: 0.6; cursor: wait; }
+.chat-profile-swatch { width: 2.1rem; height: 2.1rem; flex: none; border-radius: 0.8rem; border: 1px solid; }
+.chat-profile-style-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 0.15rem; }
+.chat-profile-style-copy strong { font-size: 0.85rem; }
+.chat-profile-style-copy small { font-size: 0.75rem; color: var(--theme-text-secondary); }
+.chat-profile-style-price { font-size: 0.72rem; color: var(--theme-text-secondary); white-space: nowrap; }
+.chat-profile-confirm { margin-top: 0.85rem; padding: 0.85rem; border: 1px solid var(--theme-accent-purple); border-radius: 0.9rem; font-size: 0.84rem; }
+.chat-profile-confirm > div { margin-top: 0.75rem; }
+.chat-profile-confirm button { flex: 1; border-radius: 0.65rem; padding: 0.6rem; background: var(--fill-2); font-weight: 700; }
+.chat-profile-confirm button:last-child { background: var(--theme-accent-purple); color: #fff; }
+
+
 /* ========================================================================
    Owner profile refresh — local to /profile; navigation and other profile
    surfaces keep their existing presentation and behavior.
@@ -13943,6 +13973,19 @@ main.inbox-page.theme-bg-gradient {
   padding-top: 0.35rem;
 }
 
+/* One clear introduction, two full-width account actions, a quiet login link. */
+.signup-gate-intro {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--theme-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  padding-bottom: 0.35rem;
+}
+.signup-gate-intro p { margin: 0; }
+.signup-gate-intro .signup-gate-badge { flex: none; margin: 0; }
+
 .signup-gate-badge {
   display: grid;
   place-items: center;
@@ -13963,6 +14006,8 @@ main.inbox-page.theme-bg-gradient {
 
 /* The auth CTA is sized for a full page; inside a dialog it is a row. */
 .signup-gate .auth-submit.signup-gate-primary {
+  width: 100%;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -13972,6 +14017,8 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .signup-gate .auth-google.signup-gate-google {
+  width: 100%;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -14043,3 +14090,44 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .feed-topbar-signup:active { transform: scale(0.96); }
+
+/* Permalink: the post is the page, not a scrolled-to row buried in the feed. */
+.feed-conversation-header-inner {
+  width: min(100%, 660px);
+  margin: 0 auto;
+  padding: 0.55rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--theme-text);
+}
+.feed-conversation-header-inner strong,
+.feed-conversation-header-inner span { display: block; }
+.feed-conversation-header-inner strong { font-size: 1rem; line-height: 1.2; }
+.feed-conversation-header-inner span { font-size: 0.75rem; color: var(--theme-text-secondary); }
+.feed-conversation-back {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  border-radius: 50%;
+  color: var(--theme-text);
+}
+.feed-conversation-back:hover { background: var(--fill-2); }
+
+.feed-pull-indicator {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + var(--feed-chrome-h, 5.75rem));
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  color: var(--theme-text-secondary);
+  background: var(--theme-surface-solid);
+  border-bottom: 1px solid var(--theme-border);
+  font-size: 0.8rem;
+  font-weight: 600;
+  pointer-events: none;
+}

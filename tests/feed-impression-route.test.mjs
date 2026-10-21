@@ -44,7 +44,9 @@ assert.ok(!/body\??\.(userId|viewerId|user_id)/.test(route), "the route never re
 
 /* 2. The two rules the old RPC enforced. */
 assert.ok(route.includes("row.author_id !== who.id"), "an author does not count toward their own post");
-assert.ok(route.includes("new Date(row.expires_at).getTime() > now"), "an expired post is not counted");
+assert.ok(route.includes("new Date(row.expires_at).getTime() > Date.now()"), "an expired post is not counted");
+assert.ok(route.includes('.eq("hidden", false)'), "a hidden post is not counted");
+assert.ok(route.includes('from("public_feed_reports")') && route.includes('from("blocked_users")'), "viewer-specific exclusions apply even to direct count requests");
 
 /* 3. Deduplicated by the ledger's key, not by a guessed time window. */
 assert.ok(route.includes('ignoreDuplicates: true'), "the insert is ON CONFLICT DO NOTHING");

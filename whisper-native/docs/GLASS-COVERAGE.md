@@ -49,7 +49,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 526 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 8 | 27 | 4551 |
+| `/conversation` | partial | 0 | 8 | 27 | 4578 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1295 |
 | `/creator` | covered | 4 | 2 | 5 | 455 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
@@ -57,7 +57,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/favorites` | partial | 0 | 2 | 3 | 92 |
 | `/feed-search` | covered | 4 | 0 | 13 | 783 |
 | `/feedback` | partial | 0 | 3 | 3 | 184 |
-| `/forgot-password` | covered | 3 | 0 | 1 | 283 |
+| `/forgot-password` | covered | 3 | 0 | 1 | 292 |
 | `/friends` | partial | 0 | 14 | 49 | 2350 |
 | `/games` | partial | 0 | 2 | 4 | 250 |
 | `/help` | partial | 0 | 3 | 4 | 167 |
@@ -88,7 +88,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/u/[username]/followers` | n/a | 0 | 0 | 0 | 8 |
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/whisper` | n/a | 0 | 0 | 0 | 21 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 770 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 822 |
 
 ## Open gaps and device limits
 
