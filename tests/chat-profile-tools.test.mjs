@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { markChatProfileEntry, peekChatProfileIntent, queueChatProfileIntent, takeChatProfileEntry, takeChatProfileIntent } from "../lib/chatProfileIntent.ts";
+import {
+  markChatProfileEntry, peekChatProfileIntent, peekChatProfilePreview as webPreview,
+  queueChatProfileIntent, rememberChatProfilePreview as rememberWebPreview,
+  takeChatProfileEntry, takeChatProfileIntent,
+} from "../lib/chatProfileIntent.ts";
+import {
+  peekChatProfilePreview as nativePreview, rememberChatProfilePreview as rememberNativePreview,
+} from "../whisper-native/lib/chatProfileIntent.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const web = read("components/chat/ChatProfilePage.tsx");
@@ -16,8 +23,13 @@ const nativeStack = read("whisper-native/app/_layout.tsx");
 const styles = ["aurora", "midnight", "violet", "ember", "mint", "glass"];
 
 test("both chat headers open ordinary, full-screen routes (no profile sheets)", () => {
-  assert.match(chat, /router\.push\(`\/chat\/\$\{encodeURIComponent\(conversationId\)\}\/profile`\)/);
+  assert.match(chat, /onClick=\{openChatProfile\}/);
+  assert.match(chat, /router\.push\(profileRoute\)/);
+  assert.match(chat, /router\.prefetch\(profileRoute\)/);
+  assert.match(nativeChat, /onPress=\{openChatProfile\}/);
   assert.match(nativeChat, /router\.push\(\{ pathname: "\/chat-profile", params: \{ conversationId \} \}\)/);
+  assert.match(nativeChat, /router\.prefetch\(\{ pathname: "\/chat-profile", params: \{ conversationId \} \}\)/);
+  assert.match(nativeStack, /name="conversation" options=\{\{[^\n]*freezeOnBlur: true/);
   assert.match(webRoute, /<ChatProfilePage \/>/);
   assert.match(nativeRoute, /<ChatProfilePage \/>/);
   assert.match(nativeStack, /<Stack.Screen name="chat-profile" options=\{\{ animation: "slide_from_right"/);
@@ -40,10 +52,62 @@ test("both pages use the conversation member, anonymous identity, avatar, verifi
     assert.match(page, /VerifiedBadge/);
     assert.match(page, /presenceManager\.subscribe/);
   }
-  assert.match(web, /useAnonNames\(\[peerId\]\)/);
-  assert.match(native, /useAnonName\(peerId\)/);
-  assert.match(web, /generatedAvatarUrl\(peerId\)/);
-  assert.match(native, /<Avatar authorId=\{peerId\}/);
+  assert.match(web, /useAnonNames\(\[displayPeerId\]\)/);
+  assert.match(native, /useAnonName\(displayPeerId\)/);
+  assert.match(web, /generatedAvatarUrl\(displayPeerId\)/);
+  assert.match(native, /<Avatar authorId=\{displayPeerId\}/);
+});
+
+test("chat profile taps paint a safe preview before optional queries, not private names or actions", () => {
+  for (const [chatSource, profileSource] of [[chat, web], [nativeChat, native]]) {
+    const handler = chatSource.match(/const openChatProfile = \(\) => \{[\s\S]*?\n  \};/)?.[0];
+    assert.ok(handler, "chat header must use one navigation handler");
+    assert.doesNotMatch(handler, /\bawait\b|supabase\./, "tap must not wait for a network read");
+    assert.match(handler, /rememberChatProfilePreview\(conversationId, (?:myId, otherUserId|userId, otherParticipant\(conversation, userId\))\)/);
+    assert.match(profileSource, /loadError \? null : peerId \?\? previewPeerId/, "error hides even a previously known peer");
+    assert.match(profileSource, /failure\?\.conversationId === conversationId && failure\.userId === (?:viewerId|userId)/,
+      "a reused route cannot show another chat/account's error");
+    assert.match(profileSource, /member\?\.conversationId === conversationId && member\.userId === (?:viewerId|userId)/,
+      "a reused route cannot show another chat/account's peer or tools");
+    assert.match(profileSource, /displayPeerId \? [\s\S]*?Opening chat profile|!displayPeerId \?/, "preview has its own immediate render path");
+    assert.match(profileSource, /Loading chat settings…/, "secondary reads cannot hold the header");
+    assert.match(profileSource, /detailsPending = loading \|\| (?:sessionLoading \|\| )?!peerId/, "stale route state cannot unlock tools");
+    assert.match(profileSource, /\{detailsPending \?/, "controls must wait for this conversation's membership");
+    assert.match(profileSource, /setMember\(\{ conversationId, userId(?:,|:)/, "membership still comes from the checked conversation");
+    const memberAt = profileSource.indexOf("setMember({ conversationId");
+    const secondaryAt = profileSource.indexOf("const [friends, blocks, pins] = await Promise.all(") >= 0
+      ? profileSource.indexOf("const [friends, blocks, pins] = await Promise.all(")
+      : profileSource.indexOf("const [profile, friends, blocks, pins] = await Promise.all(");
+    assert.ok(memberAt >= 0 && secondaryAt > memberAt, "verified membership should paint before slow secondary data");
+  }
+  assert.match(web, /useChatIdentities\(\[conversationId\], me\)/);
+  assert.match(native, /useChatIdentities\(\[conversationId\], isFocused && peerId \? userId : null\)/);
+  assert.match(native, /if \(!isFocused \|\| sessionLoading\) return;/, "preloaded route must not redirect or fetch before focus");
+});
+
+test("navigation preview is ephemeral, owner/conversation scoped and cannot carry a real name", () => {
+  const now = Date.now;
+  try {
+    Date.now = () => 100_000;
+    for (const [remember, peek] of [[rememberWebPreview, webPreview], [rememberNativePreview, nativePreview]]) {
+      remember("thread-1", "owner-a", "peer-b");
+      assert.equal(peek("thread-1", "owner-a"), "peer-b");
+      assert.equal(peek("thread-1", "owner-b"), null);
+      assert.equal(peek("thread-2", "owner-a"), null);
+      Date.now = () => 130_001;
+      assert.equal(peek("thread-1", "owner-a"), null, "a stale preview cannot reappear");
+      Date.now = () => 99_999;
+      assert.equal(peek("thread-1", "owner-a"), null, "clock changes cannot prolong it");
+      Date.now = () => 100_000;
+      remember("", "owner-a", "peer-b");
+      assert.equal(peek("thread-1", "owner-a"), null);
+    }
+  } finally { Date.now = now; }
+  for (const path of ["lib/chatProfileIntent.ts", "whisper-native/lib/chatProfileIntent.ts"]) {
+    const source = read(path);
+    const previewBlock = source.slice(source.indexOf("const PREVIEW_TTL_MS"), source.indexOf("const INTENT_TTL_MS") > 0 ? source.indexOf("const INTENT_TTL_MS") : source.indexOf("const pending"));
+    assert.doesNotMatch(previewBlock, /display_name|anon_name|username|email|avatar|localStorage|AsyncStorage/);
+  }
 });
 
 test("vertical compact selector preserves all six server styles and a 5-coin server purchase", () => {

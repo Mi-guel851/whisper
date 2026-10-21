@@ -13411,7 +13411,7 @@ main.inbox-page.theme-bg-gradient {
 
 /* Routed chat profile: full document scroll, not a sheet or nested scroller.
    The body already owns the top/bottom safe-area padding. */
-.chat-peer-button:hover { background: var(--fill-2); }
+.chat-peer-button:hover, .chat-peer-button:active, .chat-peer-button[aria-busy="true"] { background: var(--fill-2); }
 .chat-profile-page {
   min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background: radial-gradient(ellipse 36rem 20rem at 50% 0%, color-mix(in srgb, var(--brand-purple) 11%, transparent), transparent 78%), var(--theme-bg);

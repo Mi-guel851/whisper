@@ -9,7 +9,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useCallGate } from "@/lib/calls/callGate";
 import { useBubbleStyle } from "@/lib/bubbleStyle";
-import { markChatProfileEntry, peekChatProfileIntent, takeChatProfileIntent } from "@/lib/chatProfileIntent";
+import { markChatProfileEntry, peekChatProfileIntent, rememberChatProfilePreview, takeChatProfileIntent } from "@/lib/chatProfileIntent";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
@@ -586,6 +586,27 @@ export default function ChatPage() {
   const [myId, setMyId] = useState("");
   const { rows: authorizedNames } = useChatIdentities([conversationId], myId);
   const shownOtherLabel = authorizedNames[conversationId]?.peer_display_name ?? otherLabel;
+  const profileRoute = `/chat/${encodeURIComponent(conversationId)}/profile`;
+  const [openingProfile, setOpeningProfile] = useState(false);
+  const profileNavLock = useRef(false);
+  const profileNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Warm only the public route/code while the chat is on screen, not private
+  // names or profile actions. No network wait is allowed inside the tap.
+  useEffect(() => {
+    if (myId && otherUserId) router.prefetch(profileRoute);
+  }, [myId, otherUserId, profileRoute, router]);
+  useEffect(() => () => { if (profileNavTimer.current) clearTimeout(profileNavTimer.current); }, []);
+  const openChatProfile = () => {
+    if (!myId || !otherUserId || profileNavLock.current) return;
+    profileNavLock.current = true;
+    rememberChatProfilePreview(conversationId, myId, otherUserId);
+    markChatProfileEntry(conversationId, myId);
+    setOpeningProfile(true); // visible feedback if the navigation chunk is cold
+    router.push(profileRoute);
+    // If navigation fails offline, don't leave an inert header behind.
+    profileNavTimer.current = setTimeout(() => { profileNavLock.current = false; setOpeningProfile(false); }, 2000);
+  };
   const [loading, setLoading] = useState(true);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [chatUnlocked, setChatUnlocked] = useState(false);
@@ -2560,9 +2581,12 @@ export default function ChatPage() {
               <button type="button" onClick={() => router.back()} className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full" aria-label="Back">
                 <ArrowLeft size={20} />
               </button>
-              <button type="button" disabled={!otherUserId} onClick={() => { markChatProfileEntry(conversationId, myId); router.push(`/chat/${encodeURIComponent(conversationId)}/profile`); }}
+              <button type="button" disabled={!otherUserId || !myId || openingProfile} onClick={openChatProfile}
+                onPointerEnter={() => { if (myId && otherUserId) router.prefetch(profileRoute); }}
+                onFocus={() => { if (myId && otherUserId) router.prefetch(profileRoute); }}
                 className="chat-peer-button flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left disabled:cursor-wait"
-                aria-label={shownOtherLabel ? `Open chat profile for ${shownOtherLabel}` : "Loading chat profile"}>
+                aria-busy={openingProfile}
+                aria-label={openingProfile ? "Opening chat profile" : shownOtherLabel ? `Open chat profile for ${shownOtherLabel}` : "Loading chat profile"}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={generatedAvatarUrl(otherUserId || "ghost")} alt="" className="chat-bubble h-9 w-9 shrink-0 rounded-full object-cover p-0.5" />
               <div className="min-w-0 flex-1 leading-tight">
@@ -2579,7 +2603,9 @@ export default function ChatPage() {
                 ) : (
                   <div className="skeleton my-[0.3rem] h-3.5 w-28 rounded-full" aria-hidden />
                 )}
-                {loading ? (
+                {openingProfile ? (
+                  <p className="truncate text-[11px]" role="status" style={{ color: "var(--brand-blue)" }}>Opening profile…</p>
+                ) : loading ? (
                   <div className="skeleton my-[0.2rem] h-2.5 w-14 rounded-full" aria-hidden />
                 ) : (
                   <p className={`truncate text-[11px] ${otherTyping || otherUserOnline ? "" : "chat-meta"}`} style={otherTyping || otherUserOnline ? { color: "var(--theme-success)" } : undefined}>

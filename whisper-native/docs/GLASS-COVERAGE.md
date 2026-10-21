@@ -18,7 +18,7 @@ Totals: gap 5, n/a 41, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 980 |
+| `/_layout` | gap | 0 | 0 | 3 | 982 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
@@ -50,7 +50,7 @@ Totals: gap 5, n/a 41, covered 15, partial 11.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 524 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 8 | 28 | 4631 |
+| `/conversation` | partial | 0 | 8 | 29 | 4666 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1295 |
 | `/creator` | covered | 4 | 2 | 5 | 455 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |

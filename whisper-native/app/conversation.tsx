@@ -28,6 +28,7 @@ import {
   FlatList,
   Image as NativeImage,
   Keyboard,
+  InteractionManager,
   Platform,
   Pressable,
   Share,
@@ -48,7 +49,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
-import { takeChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
+import { rememberChatProfilePreview, takeChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
@@ -663,6 +664,38 @@ export default function ConversationScreen() {
   const anonymousName = useAnonName(otherId);
   const { rows: authorizedNames } = useChatIdentities([conversationId], userId);
   const name = authorizedNames[conversationId]?.peer_display_name ?? anonymousName;
+
+  // Pre-mount the ordinary stack destination after the chat settles. The
+  // preloaded profile is focus-gated: no membership query or redirect runs
+  // behind this screen, and a fast tap never waits for the prefetch.
+  const profilePrefetchedFor = useRef("");
+  useEffect(() => {
+    if (!conversation || !conversationId || !userId ||
+        (conversation.user_a !== userId && conversation.user_b !== userId)) return;
+    const key = `${userId}:${conversationId}`;
+    if (profilePrefetchedFor.current === key) return;
+    let active = true;
+    const work = InteractionManager.runAfterInteractions(() => {
+      if (!active) return;
+      profilePrefetchedFor.current = key;
+      router.prefetch({ pathname: "/chat-profile", params: { conversationId } });
+    });
+    return () => { active = false; work.cancel(); };
+  }, [conversation, conversationId, userId]);
+
+  const profileNavLock = useRef(false);
+  const openChatProfile = () => {
+    if (!conversationId || profileNavLock.current) return;
+    profileNavLock.current = true;
+    // A route param is not membership proof: only hand off the id from the
+    // already-checked conversation, never a revealed name or private status.
+    if (userId && conversation &&
+        (conversation.user_a === userId || conversation.user_b === userId)) {
+      rememberChatProfilePreview(conversationId, userId, otherParticipant(conversation, userId));
+    }
+    router.push({ pathname: "/chat-profile", params: { conversationId } });
+    setTimeout(() => { profileNavLock.current = false; }, 900);
+  };
 
   /* THE BADGE COMES FROM THE SHARED STORE, NOT FROM THIS SCREEN.
    *
@@ -2544,8 +2577,9 @@ export default function ConversationScreen() {
           <BackButton onPress={() => router.back()} />
 
           <Pressable
-            style={styles.headerWho}
-            onPress={() => router.push({ pathname: "/chat-profile", params: { conversationId } })}
+            style={({ pressed }) => [styles.headerWho, pressed && styles.headerWhoPressed]}
+            onPress={openChatProfile}
+            accessibilityRole="button"
             accessibilityLabel={`Open chat profile for ${name}${otherVerified ? ", verified" : ""}`}
           >
             <Avatar authorId={otherId} size={36} />
@@ -2609,7 +2643,7 @@ export default function ConversationScreen() {
           <IconButton
             icon="person-outline"
             size={40}
-            onPress={() => router.push({ pathname: "/chat-profile", params: { conversationId } })}
+            onPress={openChatProfile}
             accessibilityLabel="Chat profile and customization"
           />
         </View>
@@ -4319,7 +4353,8 @@ const makeStyles = () => StyleSheet.create({
 
   header: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: GLASS.border, overflow: "hidden" },
   headerInner: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingBottom: 8 },
-  headerWho: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  headerWho: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14 },
+  headerWhoPressed: { backgroundColor: COLORS.violet + "20" },
   headerText: { flex: 1 },
   headerNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
   headerName: { color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },

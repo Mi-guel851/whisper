@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -13,7 +13,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import { applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, fetchBubbleStyleState, type BubbleStyleKey, type BubbleStyleState } from "@/lib/bubbleStyle";
 import { BUBBLE_STYLE_COST } from "@/lib/coins";
 import { blockUser, unblockUser } from "@/lib/blocks";
-import { queueChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
+import { peekChatProfilePreview, queueChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import { useAnonName } from "@/lib/identity";
 import { setChatNameVisibility, setGlobalNameReveal, useChatIdentities, type ChatNameVisibility } from "@/lib/chatNames";
 import { safeErrorMessage } from "@/lib/errors";
@@ -33,11 +33,14 @@ export function ChatProfilePage() {
   const styles = useStyles(makeStyles);
   const params = useLocalSearchParams<{ conversationId?: string | string[] }>();
   const conversationId = typeof params.conversationId === "string" ? params.conversationId : "";
+  const isFocused = useIsFocused();
   const { userId, loading: sessionLoading } = useSession();
   const { showToast } = useToast();
-  const [peerId, setPeerId] = useState<string | null>(null);
+  // Preloaded routes must not replay another conversation/account's peer on
+  // their first frame. Membership only comes from the caller-RLS row below.
+  const [member, setMember] = useState<{ conversationId: string; userId: string; peerId: string } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ conversationId: string; userId: string; message: string } | null>(null);
   const [retry, setRetry] = useState(0);
   const [online, setOnline] = useState(false);
   const [friend, setFriend] = useState(false);
@@ -57,8 +60,18 @@ export function ChatProfilePage() {
   const [blockBusy, setBlockBusy] = useState(false);
   const blockLock = useRef(false);
 
-  const anonymousName = useAnonName(peerId);
-  const { rows: authorizedNames, refresh: refreshNames } = useChatIdentities([conversationId], userId);
+  const peerId = member?.conversationId === conversationId && member.userId === userId ? member.peerId : null;
+  const loadError = failure?.conversationId === conversationId && failure.userId === userId ? failure.message : null;
+  // The in-memory handoff contains only the public id from the chat already on
+  // screen. It is never proof of membership, a private name or a permission to
+  // run profile tools. Direct-linked profiles get their id from Supabase.
+  const previewPeerId = isFocused && userId ? peekChatProfilePreview(conversationId, userId) : null;
+  const displayPeerId = loadError ? null : peerId ?? previewPeerId;
+  // A preloaded route can retain previous data for a render. Never expose its
+  // tools until this conversation's member AND secondary reads have finished.
+  const detailsPending = loading || sessionLoading || !peerId;
+  const anonymousName = useAnonName(displayPeerId);
+  const { rows: authorizedNames, refresh: refreshNames } = useChatIdentities([conversationId], isFocused && peerId ? userId : null);
   const identity = authorizedNames[conversationId];
   const name = identity?.peer_display_name ?? anonymousName;
   const [nameBusy, setNameBusy] = useState(false);
@@ -85,48 +98,55 @@ export function ChatProfilePage() {
   const verified = useVerified(peerId);
 
   useEffect(() => {
-    if (sessionLoading) return;
+    // router.prefetch may mount this screen behind the conversation. It must
+    // neither redirect nor fetch private state until the profile has focus.
+    if (!isFocused || sessionLoading) return;
     if (!userId) { router.replace("/(auth)/login"); return; }
     let alive = true;
     const load = async () => {
       setLoading(true);
-      setLoadError(null);
-      setPeerId(null);
+      setFailure(null);
+      // Returning from the linked public profile shouldn't blank a confirmed
+      // avatar; keep only this account/chat's public peer id during re-check.
+      setMember((previous) => previous?.conversationId === conversationId && previous.userId === userId ? previous : null);
       setBlockedByMe(null);
       setBlockedEither(null);
       setFriend(false);
       setPinCount(0);
       setStyleState(null);
       try {
-        if (!conversationId) { setLoadError("This conversation isn't available."); return; }
+        if (!conversationId) { setFailure({ conversationId, userId, message: "This conversation isn't available." }); return; }
         const { data: row, error } = await supabase.from("conversations")
           .select("user_a,user_b").eq("id", conversationId).maybeSingle();
         if (!alive) return;
         if (error || !row || (row.user_a !== userId && row.user_b !== userId)) {
-          setLoadError(error ? "Couldn't open this chat profile. Please retry." : "This conversation isn't available to you.");
+          setFailure({ conversationId, userId,
+            message: error ? "Couldn't open this chat profile. Please retry." : "This conversation isn't available to you." });
           return;
         }
         const other = row.user_a === userId ? row.user_b : row.user_a;
+        // Show the confirmed participant without waiting for the independent
+        // friendship, block, pin or bubble-style reads to finish.
+        setMember({ conversationId, userId, peerId: other });
         const [friends, blocks, pins] = await Promise.all([
           supabase.from("friends").select("id").or(`and(user_id.eq.${userId},friend_id.eq.${other}),and(user_id.eq.${other},friend_id.eq.${userId})`).limit(1),
           supabase.from("blocked_users").select("user_id,blocked_user_id").or(`and(user_id.eq.${userId},blocked_user_id.eq.${other}),and(user_id.eq.${other},blocked_user_id.eq.${userId})`),
           supabase.from("pinned_messages").select("message_id").eq("conversation_id", conversationId),
         ]);
         if (!alive) return;
-        setPeerId(other);
         setFriend(!friends.error && Boolean(friends.data?.length));
         setPinCount(pins.error ? 0 : pins.data?.length ?? 0);
         setBlockedByMe(blocks.error ? null : Boolean(blocks.data?.some((entry) => entry.user_id === userId)));
         setBlockedEither(blocks.error ? null : Boolean(blocks.data?.length));
       } catch {
-        if (alive) setLoadError("Couldn't open this chat profile. Please retry.");
+        if (alive) setFailure({ conversationId, userId, message: "Couldn't open this chat profile. Please retry." });
       } finally {
         if (alive) setLoading(false);
       }
     };
     void load();
     return () => { alive = false; };
-  }, [conversationId, userId, sessionLoading, retry]);
+  }, [conversationId, userId, sessionLoading, isFocused, retry]);
 
   const refreshStyles = useCallback(async () => {
     if (!userId) return;
@@ -240,20 +260,20 @@ export function ChatProfilePage() {
         <Text style={styles.headerTitle}>Chat profile</Text>
         <View style={styles.headerSpacer} />
       </View>
-      {loading || sessionLoading ? <View style={styles.state}><Text style={styles.stateText}>Opening chat profile…</Text></View> : loadError || !peerId ? (
+      {loadError || (!loading && !displayPeerId && !sessionLoading) ? (
         <View style={styles.state}><Text style={styles.stateText}>{loadError ?? "This conversation isn't available to you."}</Text><Pressable onPress={() => setRetry((v) => v + 1)} accessibilityRole="button" accessibilityLabel="Try again"><Text style={styles.retry}>Try again</Text></Pressable></View>
-      ) : (
+      ) : !displayPeerId ? <View style={styles.state}><Text style={styles.stateText}>Opening chat profile…</Text></View> : (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           <View style={styles.person}>
-            <Avatar authorId={peerId} size={94} />
+            <Avatar authorId={displayPeerId} size={94} />
             <View style={styles.nameLine}><Text style={styles.personName} numberOfLines={1} accessibilityLabel={`${name}${verified ? ", verified" : ""}`}>{name}</Text>{verified ? <VerifiedBadge size={17} /> : null}</View>
-            <View style={styles.presence}><View style={[styles.presenceDot, online && styles.presenceLive]} /><Text style={styles.presenceText}>{online ? "Online now" : "Not showing online"}</Text></View>
+            <View style={styles.presence}><View style={[styles.presenceDot, !detailsPending && online && styles.presenceLive]} /><Text style={styles.presenceText}>{detailsPending ? "Loading chat details…" : online ? "Online now" : "Not showing online"}</Text></View>
             <View style={styles.quickActions} accessibilityLabel="Chat actions">
               <Pressable accessibilityRole="button" accessibilityLabel="Return to messages" onPress={() => returnToChat()} style={styles.quickAction}><View style={styles.quickIcon}><Ionicons name="chatbubble-outline" size={18} color={COLORS.violet} /></View><Text style={styles.quickLabel}>Message</Text></Pressable>
-              {friend && blockedEither === false ? <Pressable accessibilityRole="button" accessibilityLabel="Start a voice call" onPress={() => returnToChat("call")} style={styles.quickAction}><View style={styles.quickIcon}><Ionicons name="call-outline" size={18} color={COLORS.violet} /></View><Text style={styles.quickLabel}>Voice call</Text></Pressable> : null}
+              {!detailsPending && friend && blockedEither === false ? <Pressable accessibilityRole="button" accessibilityLabel="Start a voice call" onPress={() => returnToChat("call")} style={styles.quickAction}><View style={styles.quickIcon}><Ionicons name="call-outline" size={18} color={COLORS.violet} /></View><Text style={styles.quickLabel}>Voice call</Text></Pressable> : null}
             </View>
           </View>
-
+          {detailsPending ? <View style={styles.state}><Text style={styles.stateText}>Loading chat settings…</Text></View> : <>
           <View style={styles.section} accessibilityLabel="Conversation tools">
             <Text style={styles.eyebrow}>CONVERSATION</Text>
             <View style={styles.toolList}>
@@ -330,6 +350,7 @@ export function ChatProfilePage() {
             <Tool icon={blockedByMe ? "shield-checkmark-outline" : "ban-outline"} label={blockedByMe ? "Unblock user" : "Block user"} detail={blockedByMe ? "Resume messages and calls" : "Pause messages and calls"} danger={!blockedByMe} disabled={blockedByMe === null || blockBusy} onPress={confirmBlock} />
             {blockedByMe === null ? <Pressable onPress={() => setRetry((value) => value + 1)} accessibilityRole="button" accessibilityLabel="Retry loading block status" style={styles.styleWarning}><Text style={styles.warningText}>Block status unavailable. Tap to retry.</Text></Pressable> : null}
           </View>
+          </>}
         </ScrollView>
       )}
     </Screen>
