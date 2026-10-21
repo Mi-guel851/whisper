@@ -50,7 +50,7 @@ export function AppHomePostCard({
   const styles = useStyles(makeStyles);
   const anonName = useAnonName(post.author_id);
   const name = post.is_anonymous === false
-    ? post.author_display_name?.trim() || post.author_username || anonName
+    ? post.author_username || anonName
     : anonName;
   const views = post.view_count ?? 0;
   /* The web card's top-right pill. The demo data hard-codes an "ADVICE" flag; a

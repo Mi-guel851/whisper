@@ -65,6 +65,8 @@ type WhisperHint = {
   sender_city: string | null;
   sender_device: string | null;
   sent_at: string | null;
+  location_source?: "vercel-edge" | "unavailable";
+  device_source?: "request-user-agent" | "client-reported" | "unavailable";
 };
 
 type HintUnlock = { message_id: string };
@@ -119,17 +121,37 @@ export default function NotificationsPage() {
   const longPressed = useRef(false);
   const [hintUnlocks, setHintUnlocks] = useState<HintUnlock[]>([]);
   const [hints, setHints] = useState<WhisperHint[]>([]);
+  const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let active = true;
+    // The send route inserts the message with the caller's RLS role, then
+    // attaches private metadata with the service role. Realtime INSERT can
+    // arrive before that second write; retry ONLY new messages, never sell an
+    // unavailable hint or repeatedly poll the entire historical inbox.
+    async function checkNewHint(id: string) {
+      for (const delay of [0, 300, 1200, 3500]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (!active) return;
+        const { data, error } = await supabase.rpc("whisper_hint_availability", { p_message_ids: [id] });
+        if (!active || error) return;
+        if (data?.[0]?.can_unlock) {
+          setHintAvailability((prev) => ({ ...prev, [id]: true }));
+          return;
+        }
+      }
+      if (active) setHintAvailability((prev) => ({ ...prev, [id]: false }));
+    }
 
     async function init() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
 
+      if (!active) return;
       if (!session) {
         setLoading(false);
         return;
@@ -141,12 +163,26 @@ export default function NotificationsPage() {
         .eq("recipient_id", session.user.id)
         .order("created_at", { ascending: false });
 
+      if (!active) return;
       if (error) {
         console.error("Fetch error:", error);
         setLoadError(safeErrorMessage(error, "Couldn't load your whispers."));
       } else {
         setLoadError(null);
         setNotifications(data || []);
+        setHintAvailability({});
+        const ids = (data || []).map((row) => row.id);
+        const statuses: Record<string, boolean> = {};
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data: statusRows, error: statusError } = await supabase.rpc("whisper_hint_availability", {
+            p_message_ids: ids.slice(i, i + 200),
+          });
+          if (statusError) break;
+          for (const row of (statusRows ?? []) as { message_id: string; can_unlock: boolean }[]) {
+            statuses[row.message_id] = row.can_unlock;
+          }
+        }
+        if (active) setHintAvailability(statuses);
       }
 
       const { data: unlocks } = await supabase
@@ -182,6 +218,7 @@ export default function NotificationsPage() {
           },
           (payload) => {
             const incoming = payload.new as Notification;
+            void checkNewHint(incoming.id);
             setNotifications((prev) =>
               prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev]
             );
@@ -193,7 +230,8 @@ export default function NotificationsPage() {
     init();
 
     return () => {
-      if (channel) supabase.removeChannel(channel);
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
     };
     /* `reloadToken` is the retry button's handle: bumping it re-runs the whole
        load (session, query, unlocks, realtime) from a clean slate. */
@@ -302,6 +340,10 @@ export default function NotificationsPage() {
   }
 
   async function unlockHint(messageId: string) {
+    if (!hintUnlocked(messageId) && hintAvailability[messageId] !== true) {
+      showToast("No reliable sender hint is available for this whisper.");
+      return;
+    }
     if (hintUnlocked(messageId)) {
       /* Already paid but the data is not in hand (page loaded before the hint
          fetch, or a legacy unlock). Re-read is free — no second charge — so
@@ -351,13 +393,14 @@ export default function NotificationsPage() {
     /* Prefer the message's own timestamp (always present, matches the row the
        reader is looking at); sent_at is a cross-check the RPC also carries. */
     const timeStr = new Date(hint.sent_at || item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const location = [hint.sender_city, hint.sender_state, hint.sender_country].filter(Boolean).join(", ");
-    const senderParts = (hint.sender_device || "Unknown Device • Unknown Browser")
+    const location = [hint.sender_state, hint.sender_country].filter(Boolean).join(", ");
+    const senderParts = (hint.sender_device || "")
       .split("•")
       .map((part) => part.trim())
       .filter(Boolean);
-    const deviceType = senderParts[0] || "Unknown Device";
-    const browserName = senderParts[1] || "Unknown Browser";
+    const deviceType = senderParts[0] || "Unavailable";
+    const browserName = senderParts[1] || "Unavailable";
+    const source = hint.device_source === "client-reported" ? "send client reported (unverified)" : hint.device_source === "request-user-agent" ? "browser reported" : "unavailable";
 
     /* Token-driven success panel: the old emerald-50-on-emerald-400/10 pair
        was near-white text on a pale wash in the light theme. */
@@ -371,21 +414,22 @@ export default function NotificationsPage() {
         }}
       >
         <div className="flex justify-between pb-1" style={{ borderBottom: "1px solid color-mix(in srgb, var(--theme-success) 16%, transparent)" }}>
-          <span style={{ color: "var(--theme-text-secondary)" }}>Location:</span>
-          <span className="font-bold">{location || "Unknown"}</span>
+          <span style={{ color: "var(--theme-text-secondary)" }}>IP region estimate:</span>
+          <span className="font-bold">{hint.location_source === "vercel-edge" && location ? location : "Unavailable"}</span>
         </div>
         <div className="flex justify-between pb-1" style={{ borderBottom: "1px solid color-mix(in srgb, var(--theme-success) 16%, transparent)" }}>
           <span style={{ color: "var(--theme-text-secondary)" }}>Time sent:</span>
           <span className="font-bold">{timeStr}</span>
         </div>
         <div className="flex justify-between pb-1" style={{ borderBottom: "1px solid color-mix(in srgb, var(--theme-success) 16%, transparent)" }}>
-          <span style={{ color: "var(--theme-text-secondary)" }}>Device:</span>
+          <span style={{ color: "var(--theme-text-secondary)" }}>Device ({source}):</span>
           <span className="font-bold">{deviceType}</span>
         </div>
         <div className="flex justify-between">
-          <span style={{ color: "var(--theme-text-secondary)" }}>Browser:</span>
+          <span style={{ color: "var(--theme-text-secondary)" }}>Browser / app:</span>
           <span className="font-bold">{browserName}</span>
         </div>
+        <p className="text-xs opacity-75">May reflect a VPN or proxy. These hints cannot identify the sender.</p>
       </div>
     );
   }
@@ -854,15 +898,15 @@ export default function NotificationsPage() {
                                 <p className="text-sm font-black" style={{ color: "var(--theme-text)" }}>
                                   {hintUnlocked(item.id)
                                     ? "Load unlocked hint"
-                                    : `Unlock hint for ${HINT_UNLOCK_COST} coins`}
+                                    : hintAvailability[item.id] === true ? `Unlock hint for ${HINT_UNLOCK_COST} coins` : "Hint unavailable"}
                                 </p>
                                 <p className="mt-1 text-xs" style={{ color: "var(--theme-text-muted)" }}>
-                                  Reveals sender metadata like approximate location and time of whisper.
+                                  {hintAvailability[item.id] === true || hintUnlocked(item.id) ? "Approximate IP region and browser/app-reported device — never a name." : "No reliable location or device was recorded. You will not be charged."}
                                 </p>
                               </div>
                               <button
                                 onClick={() => unlockHint(item.id)}
-                                disabled={unlockingHintId === item.id}
+                                disabled={unlockingHintId === item.id || (!hintUnlocked(item.id) && hintAvailability[item.id] !== true)}
                                 className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-black transition active:scale-95 disabled:opacity-60"
                                 style={{
                                   background: "linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple))",
@@ -875,7 +919,7 @@ export default function NotificationsPage() {
                                   ? "Loading..."
                                   : hintUnlocked(item.id)
                                     ? "Load"
-                                    : "Unlock"}
+                                    : hintAvailability[item.id] === true ? "Unlock" : "Unavailable"}
                               </button>
                             </div>
                           )}

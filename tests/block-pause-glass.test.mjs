@@ -92,7 +92,7 @@ const chat = read("app/chat/[conversationId]/page.tsx");
 const chatFlat = chat.replace(/\s+/g, " ");
 ok("the composer dies while a block stands", /disabled=\{loading \|\| acceptLocked \|\| blockedEither\}/.test(chatFlat));
 ok("the call button dies while a block stands", /isFriendConversation && !blockState\.either/.test(chat));
-ok("my own block is named with its Unblock button", /You blocked \{otherLabel/.test(chat) && /unblockPeer/.test(chat));
+ok("my own block is named with its Unblock button", /You blocked \{shownOtherLabel/.test(chat) && /unblockPeer/.test(chat));
 ok("the other half stays neutral (no disclosure)", /This conversation is blocked\. Messages and calls are off\./.test(chat));
 ok("a block moving on another device re-checks live", /table: "blocked_users"/.test(chat));
 

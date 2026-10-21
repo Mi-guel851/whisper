@@ -7,9 +7,10 @@ import {
   Search, ShieldCheck, UserRound,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { getCachedSession } from "@/lib/supabase/session";
+import { getCachedSession, onSessionChange, peekSession } from "@/lib/supabase/session";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useAnonNames } from "@/lib/anonNames";
+import { setChatNameVisibility, setGlobalNameReveal, useChatIdentities, type ChatNameVisibility } from "@/lib/chatNames";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { presenceManager } from "@/lib/realtime/presence";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
@@ -18,7 +19,7 @@ import { useToast } from "@/components/ToastProvider";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { blockUser, unblockUser } from "@/lib/blocks";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/userReports";
-import { queueChatProfileIntent, takeChatProfileEntry, type ChatProfileIntent } from "@/lib/chatProfileIntent";
+import { peekChatProfilePreview, queueChatProfileIntent, takeChatProfileEntry, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import {
   applyBubbleStyle, bubbleStyleFailureMessage, BUBBLE_STYLES, BUBBLE_STYLE_PRICE, useBubbleStyle,
   type BubbleStyleKey,
@@ -30,11 +31,12 @@ export default function ChatProfilePage() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const router = useRouter();
   const { showToast } = useToast();
-  const [me, setMe] = useState<string | null>(null);
-  const [peerId, setPeerId] = useState<string | null>(null);
+  // Membership is scoped to both the route and current session, so a reused
+  // page cannot paint the previous account's peer before its effect runs.
+  const [member, setMember] = useState<{ conversationId: string; userId: string; peerId: string } | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ conversationId: string; userId: string; message: string } | null>(null);
   const [online, setOnline] = useState(false);
   const [friend, setFriend] = useState(false);
   const [blockedByMe, setBlockedByMe] = useState<boolean | null>(null);
@@ -52,18 +54,52 @@ export default function ChatProfilePage() {
   const [styleBusy, setStyleBusy] = useState(false);
   const styleLock = useRef(false);
 
-  const nameOf = useAnonNames([peerId]);
-  const verifiedOf = useVerifiedUsers([peerId]);
-  const name = peerId ? nameOf(peerId) : "Chat participant";
+  const viewerId = peekSession()?.user.id ?? null;
+  const loadError = failure?.conversationId === conversationId && failure.userId === viewerId ? failure.message : null;
+  const confirmed = member?.conversationId === conversationId && member.userId === viewerId ? member : null;
+  const me = confirmed?.userId ?? null;
+  const peerId = confirmed?.peerId ?? null;
+  // Public id only. The handoff never contains a revealed name, and cannot
+  // enable a tool or read a private field before RLS confirms membership.
+  const previewPeerId = viewerId ? peekChatProfilePreview(conversationId, viewerId) : null;
+  const displayPeerId = loadError ? null : peerId ?? previewPeerId;
+  // A reused route may still hold the previous chat's `loading === false` for
+  // one render. Never show its tools until THIS conversation is confirmed.
+  const detailsPending = loading || !peerId;
+  const nameOf = useAnonNames([displayPeerId]);
+  const verifiedOf = useVerifiedUsers([displayPeerId]);
+  const { rows: authorizedNames, refresh: refreshNames } = useChatIdentities([conversationId], me);
+  const identity = authorizedNames[conversationId];
+  const name = identity?.peer_display_name ?? (displayPeerId ? nameOf(displayPeerId) : "Chat participant");
+  const [nameBusy, setNameBusy] = useState(false);
+  const changeVisibility = async (visibility: ChatNameVisibility) => {
+    if (!me || nameBusy) return;
+    setNameBusy(true);
+    try {
+      await setChatNameVisibility(conversationId, visibility);
+      await refreshNames();
+      showToast("Chat name preference saved", { variant: "success" });
+    } catch (error) { showToast(safeErrorMessage(error), { variant: "error" }); }
+    finally { setNameBusy(false); }
+  };
+  const changeGlobal = async () => {
+    if (!me || !identity || nameBusy) return;
+    setNameBusy(true);
+    try {
+      await setGlobalNameReveal(!identity.my_global_reveal);
+      await refreshNames();
+      showToast("Default name preference saved", { variant: "success" });
+    } catch (error) { showToast(safeErrorMessage(error), { variant: "error" }); }
+    finally { setNameBusy(false); }
+  };
   const verified = peerId ? verifiedOf(peerId) : false;
   const { state: bubbleState, error: bubbleError, refresh: refreshStyles, confirmApplied } = useBubbleStyle(me);
   const thread = `/chat/${encodeURIComponent(conversationId)}`;
 
   const load = useCallback(async (isActive: () => boolean) => {
     setLoading(true);
-    setLoadError(null);
-    setMe(null);
-    setPeerId(null);
+    setFailure(null);
+    setMember(null);
     setBlockedByMe(null);
     setBlockedEither(null);
     setFriend(false);
@@ -78,10 +114,14 @@ export default function ChatProfilePage() {
         .select("user_a,user_b").eq("id", conversationId).maybeSingle();
       if (!isActive()) return;
       if (error || !conversation || (conversation.user_a !== session.user.id && conversation.user_b !== session.user.id)) {
-        setLoadError(error ? "Couldn't open this chat profile. Please retry." : "This conversation isn't available to you.");
+        setFailure({ conversationId, userId: session.user.id,
+          message: error ? "Couldn't open this chat profile. Please retry." : "This conversation isn't available to you." });
         return;
       }
       const other = conversation.user_a === session.user.id ? conversation.user_b : conversation.user_a;
+      // Paint confirmed participant and start the authorized name read now;
+      // friendship, blocks and pins are independent secondary details.
+      setMember({ conversationId, userId: session.user.id, peerId: other });
       const [profile, friends, blocks, pins] = await Promise.all([
         supabase.from("profiles").select("username").eq("id", other).maybeSingle(),
         supabase.from("friends").select("id").eq("user_id", session.user.id).eq("friend_id", other).maybeSingle(),
@@ -91,15 +131,14 @@ export default function ChatProfilePage() {
         supabase.from("pinned_messages").select("message_id").eq("conversation_id", conversationId),
       ]);
       if (!isActive()) return;
-      setMe(session.user.id);
-      setPeerId(other);
       setUsername(profile.error ? null : profile.data?.username ?? null);
       setFriend(!friends.error && Boolean(friends.data));
       setPinCount(pins.error ? 0 : (pins.data?.length ?? 0));
       setBlockedByMe(blocks.error ? null : Boolean(blocks.data?.some((row) => row.user_id === session.user.id)));
       setBlockedEither(blocks.error ? null : Boolean(blocks.data?.length));
     } catch {
-      if (isActive()) setLoadError("Couldn't open this chat profile. Please retry.");
+      if (isActive()) setFailure({ conversationId, userId: peekSession()?.user.id ?? "",
+        message: "Couldn't open this chat profile. Please retry." });
     } finally {
       if (isActive()) setLoading(false);
     }
@@ -113,6 +152,17 @@ export default function ChatProfilePage() {
   }, [load, retry]);
 
   useEffect(() => {
+    let owner = peekSession()?.user.id ?? null;
+    return onSessionChange((session) => {
+      const nextOwner = session?.user.id ?? null;
+      if (owner === nextOwner) return; // token refresh is not a new viewer
+      owner = nextOwner;
+      setMember(null);
+      setRetry((value) => value + 1); // re-check the new account's membership
+    });
+  }, []);
+
+  useEffect(() => {
     if (!me || !peerId) return;
     // Only claim Online if this peer appears in the real presence roster.
     const unsubscribe = presenceManager.subscribe((users) => setOnline(users.some((u) => u.id === peerId)));
@@ -121,10 +171,12 @@ export default function ChatProfilePage() {
   }, [me, peerId]);
 
   const goToThread = (tool?: ChatProfileIntent) => {
+    if (tool && !me) return; // an optimistic preview may only go back
     if (tool && me) queueChatProfileIntent(conversationId, me, tool);
     // Returning from an ordinary push should POP the profile, not add a second
     // chat entry to browser history. A direct-linked profile has no such entry.
-    if (me && takeChatProfileEntry(conversationId, me)) router.back();
+    if (!tool && viewerId && takeChatProfileEntry(conversationId, viewerId)) router.back();
+    else if (me && takeChatProfileEntry(conversationId, me)) router.back();
     else router.replace(thread);
   };
 
@@ -205,27 +257,27 @@ export default function ChatProfilePage() {
           <button type="button" onClick={() => goToThread()} aria-label="Back to conversation" className="chat-profile-back"><ArrowLeft size={21} /></button>
           <h1>Chat profile</h1><span aria-hidden="true" />
         </header>
-        {loading ? <div className="chat-profile-state" role="status">Opening chat profile…</div> : loadError || !peerId ? (
+        {loadError || (!loading && !displayPeerId) ? (
           <div className="chat-profile-state" role="alert">
             <p>{loadError ?? "This conversation isn't available to you."}</p>
             <button type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button>
           </div>
-        ) : (
+        ) : !displayPeerId ? <div className="chat-profile-state" role="status">Opening chat profile…</div> : (
           <div className="chat-profile-content">
             <section className="chat-profile-person" aria-label="Chat participant">
               <div className="chat-profile-avatar">
-                {/* A chat shows the same generated, ID-bound face as its header. */}
+                {/* The preview has only the public peer id, never a private name. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={generatedAvatarUrl(peerId)} alt="" width={88} height={88} />
+                <img src={generatedAvatarUrl(displayPeerId)} alt="" width={88} height={88} />
               </div>
               <div className="chat-profile-name"><h2>{name}</h2>{verified && <VerifiedBadge size="compact" />}</div>
-              <p className="chat-profile-presence"><span className={online ? "is-online" : ""} />{online ? "Online now" : "Not showing online"}</p>
+              <p className="chat-profile-presence"><span className={!detailsPending && online ? "is-online" : ""} />{detailsPending ? "Loading chat details…" : online ? "Online now" : "Not showing online"}</p>
               <div className="chat-profile-quick" role="group" aria-label="Chat actions">
                 <button type="button" onClick={() => goToThread()} aria-label="Return to messages"><span><ArrowLeft size={18} /></span>Message</button>
-                {friend && blockedEither === false && <button type="button" onClick={() => goToThread("call")} aria-label="Start a voice call"><span><Phone size={18} /></span>Voice call</button>}
+                {!detailsPending && friend && blockedEither === false && <button type="button" onClick={() => goToThread("call")} aria-label="Start a voice call"><span><Phone size={18} /></span>Voice call</button>}
               </div>
             </section>
-
+            {detailsPending ? <div className="chat-profile-state" role="status">Loading chat settings…</div> : <>
             <section className="chat-profile-section" aria-label="Conversation tools">
               <h3 className="chat-profile-eyebrow">CONVERSATION</h3>
               <div className="chat-profile-tool-list">
@@ -235,6 +287,29 @@ export default function ChatProfilePage() {
                 {friend && blockedEither === false && <Tool icon={<Phone size={18} />} label="Voice call" description="Call within this conversation" onClick={() => goToThread("call")} />}
                 <Tool icon={<LockKeyhole size={18} />} label="Chat privacy" description="How this conversation is protected" onClick={() => goToThread("privacy")} />
               </div>
+            </section>
+
+            <section className="chat-profile-section" aria-label="Reveal my name">
+              <div className="chat-profile-section-title"><UserRound size={18} /><h3>Reveal My Name</h3></div>
+              <p className="chat-profile-intro">Normal chats only. Your real display name is private by default. This never identifies the sender of an anonymous Whisper.</p>
+              <div className="chat-profile-tool-list">
+                <Tool icon={identity?.my_global_reveal ? <Check size={18} /> : <ShieldCheck size={18} />}
+                  label={`Default for all chats: ${identity?.my_global_reveal ? "Reveal" : "Anonymous"}`}
+                  description="Affects chats without an override" disabled={!identity || nameBusy}
+                  onClick={() => void changeGlobal()} />
+              </div>
+              <div className="chat-profile-styles" role="group" aria-label="This chat name visibility">
+                {(["inherit", "reveal", "hide"] as const).map((choice) => (
+                  <button type="button" key={choice} className={`chat-profile-style-row${identity?.my_visibility === choice ? " is-selected" : ""}`}
+                    onClick={() => void changeVisibility(choice)} disabled={!identity || nameBusy}
+                    aria-pressed={identity?.my_visibility === choice}>
+                    <span className="chat-profile-style-copy"><strong>{choice === "inherit" ? "Use default" : choice === "reveal" ? "Reveal to this chat" : "Hide in this chat"}</strong>
+                      <small>{choice === "hide" ? "Always anonymous here, even if your default is Reveal" : choice === "reveal" ? "Show only your display name to this chat participant" : "Follow your global preference"}</small></span>
+                    {identity?.my_visibility === choice ? <span className="chat-profile-style-meta"><Check size={14} /> Selected</span> : null}
+                  </button>
+                ))}
+              </div>
+              {!identity && <p className="chat-profile-intro" role="status">Name preferences unavailable — still anonymous. Reopen to retry.</p>}
             </section>
 
             <section className="chat-profile-section chat-profile-style-section" aria-labelledby="style-heading">
@@ -279,6 +354,7 @@ export default function ChatProfilePage() {
               {blockedByMe === null && <p className="chat-profile-block-error" role="status">Block status unavailable. <button type="button" onClick={() => setRetry((value) => value + 1)}>Retry</button></p>}
               {confirmBlock && blockedByMe !== null && <div className="chat-profile-confirm" role="group" aria-label="Confirm block change"><p>{blockedByMe ? `Unblock ${name}? Messages and calls can resume.` : `Block ${name}? Messages and calls will pause; your friendship is kept for when you unblock.`}</p><div><button type="button" disabled={blockBusy} onClick={() => setConfirmBlock(false)}>Cancel</button><button type="button" disabled={blockBusy} onClick={() => void changeBlock()}>{blockBusy ? "Working…" : blockedByMe ? "Unblock" : "Block user"}</button></div></div>}
             </section>
+            </>}
           </div>
         )}
       </div>

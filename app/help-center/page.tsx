@@ -11,8 +11,12 @@ const FAQS = [
     a: "After registering, go to your Profile page and set a username. Your shareable link will be generated automatically in the format whisper.app/u/yourusername. Share it anywhere to start receiving anonymous messages.",
   },
   {
-    q: "Can senders see who I am?",
-    a: "No. When someone sends a message through your Whisper link, their identity is never shared with you. The same applies when you send messages to others — your identity remains private.",
+    q: "Does sending a whisper reveal who I am?",
+    a: "Your account name or username is not shared with a whisper's recipient. If available, the recipient can spend 40 coins to unlock a coarse hint: an estimated country/region from the sending request's observed IP (only if a trusted provider supplies it), a broad request-reported device/browser or app-reported platform, and the send time. Hints may be wrong or unavailable and do not identify an account. A recipient's chosen public @username remains visible on their link.",
+  },
+  {
+    q: "Who can see my display name?",
+    a: "Your display name is hidden in normal chats by default. Reveal My Name in Settings controls the global chat default; a chat's profile lets you Reveal, Hide, or use that default. Hide in a chat overrides global Reveal, and only you can change your own preference. Public profiles, links and attributed posts may show your @username even while your display name is hidden; choose a username that does not identify you if you want to stay pseudonymous.",
   },
   {
     q: "Can I pin a message?",
@@ -24,7 +28,7 @@ const FAQS = [
   },
   {
     q: "Someone is harassing me. What can I do?",
-    a: "Open Contact Support and choose Report Abuse. Include as much detail as you can — our moderation team reviews every report. You can also delete any whisper from the Whispers tab, which removes it and its image permanently. Sender hints show a whisper's approximate location, time and device, but never a name — Whisper has no feature that reveals who sent an anonymous message.",
+    a: "Open Contact Support and choose Report Abuse. Include as much detail as you can. You can also delete a whisper from the Whispers tab. A paid hint, if available, gives coarse estimates and a send time — not a name, account or precise location. Do not use hints to try to identify or confront a sender.",
   },
   {
     q: "What are Whisper Coins?",
@@ -51,7 +55,7 @@ export default function HelpCenterPage() {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
 
   return (
-    <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16 pb-28">
+    <main data-safe-snapshot className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16 pb-28">
       <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/20 blur-[150px]" />
       <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />
 

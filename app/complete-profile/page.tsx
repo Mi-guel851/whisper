@@ -77,14 +77,20 @@ export default function CompleteProfilePage() {
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("username, profile_completed, country, country_code, dial_code, phone_number")
+        .select("username, profile_completed, country_code")
         .eq("id", session.user.id)
         .single();
-
       if (profile?.profile_completed) {
         router.push("/dashboard");
         return;
       }
+
+      // Phone and dial code are owner-only, never SELECT-granted for a public
+      // profile row. A failed read leaves the inputs empty rather than leaking
+      // another account's cached contact information.
+      const { data: contact } = await supabase.rpc("my_profile_contact");
+      const myContact = (contact as { country: string | null; country_code: string | null;
+        dial_code: string | null; phone_number: string | null }[] | null)?.[0];
 
       /* The gate. This runs *after* the profile lookup on purpose: reaching here
          with `profile_completed` false is the definition of a signup in
@@ -109,9 +115,9 @@ export default function CompleteProfilePage() {
       setUserId(session.user.id);
       setUsername(profile?.username || "");
       setCountryPhone({
-        countryCode: countryCodeFromProfile(profile?.country, profile?.country_code),
-        dialCode: profile?.dial_code || "",
-        phoneNumber: profile?.phone_number || "",
+        countryCode: countryCodeFromProfile(myContact?.country, profile?.country_code ?? myContact?.country_code),
+        dialCode: myContact?.dial_code || "",
+        phoneNumber: myContact?.phone_number || "",
       });
 
       /* Consent, in priority order: an existing row (native path wrote it on

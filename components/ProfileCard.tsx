@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { User, Pencil, Camera } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getMyDisplayName } from "@/lib/chatNames";
 import SectionLoadingBar from "./SectionLoadingBar";
 import GlassPanel from "./GlassPanel";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
@@ -36,12 +37,13 @@ export default function ProfileCard() {
 
       const { data } = await supabase
         .from("profiles")
-        .select("display_name,username,bio,avatar_url")
+        .select("username,bio,avatar_url")
         .eq("id", session.user.id)
         .single();
 
       if (data) {
-        setProfile(data);
+        const displayName = await getMyDisplayName().catch(() => null);
+        setProfile({ ...data, display_name: displayName });
       }
       setLoading(false);
 

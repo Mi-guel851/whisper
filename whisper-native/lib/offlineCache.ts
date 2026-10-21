@@ -37,7 +37,33 @@ import { reportError } from "./errors";
  */
 
 const PREFIX = "whisper-cache:";
-const VERSION = 1;
+// v1 contained public/own profile display_name and feed snapshots. Never read
+// those after strict chat-name confidentiality ships. The upgrade removes only
+// Whisper read caches; Supabase auth credentials live under different keys.
+const VERSION = 2;
+const SCHEMA_MARKER = "whisper-cache-schema";
+let schemaReady: Promise<boolean> | null = null;
+
+function ensureCacheSchema(): Promise<boolean> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      try {
+        if (await AsyncStorage.getItem(SCHEMA_MARKER) !== String(VERSION)) {
+          const keys = await AsyncStorage.getAllKeys();
+          const legacy = keys.filter((key) => key.startsWith(PREFIX));
+          if (legacy.length) await AsyncStorage.multiRemove(legacy);
+          memory.clear();
+          await AsyncStorage.setItem(SCHEMA_MARKER, String(VERSION));
+        }
+        return true;
+      } catch {
+        // No unsafe v1 entry may be shown on a failed migration/storage read.
+        return false;
+      }
+    })();
+  }
+  return schemaReady;
+}
 
 type Envelope<T> = {
   v: number;
@@ -66,6 +92,7 @@ function storageKey(key: string) {
  * Reads one entry. Never throws, never rejects — a corrupt row is a miss.
  */
 export async function readCache<T>(key: string): Promise<CacheEntry<T> | null> {
+  if (!await ensureCacheSchema()) return null;
   const cached = memory.get(key);
   if (cached) return cached as CacheEntry<T>;
 
@@ -118,6 +145,7 @@ export function peekCache<T>(key: string): CacheEntry<T> | null {
  * the offending key the first time it sees one — see `lib/cacheIds.ts`.
  */
 export async function writeCache<T>(key: string, data: T): Promise<void> {
+  if (!await ensureCacheSchema()) return;
   const at = Date.now();
   memory.set(key, { data, at, age: 0 });
   try {

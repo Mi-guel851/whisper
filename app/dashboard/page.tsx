@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { supabase } from "@/lib/supabase/client";
+import { getMyDisplayName } from "@/lib/chatNames";
 import { getCachedSession } from "@/lib/supabase/session";
 import { presenceManager } from "@/lib/realtime/presence";
 
@@ -99,7 +100,7 @@ export default function DashboardPage() {
 
       const { data, error } = await supabase
         .from("profiles")
-        .select("id,username,display_name,avatar_url,push_notifications,profile_completed")
+        .select("id,username,avatar_url,push_notifications,profile_completed")
         .eq("id", session.user.id)
         .single();
 
@@ -116,10 +117,12 @@ export default function DashboardPage() {
         setShowTerms(true);
       }
 
+      const displayName = await getMyDisplayName().catch(() => null);
+      if (cancelled) return;
       setProfile({
         id: row.id,
         username: row.username,
-        display_name: row.display_name,
+        display_name: displayName,
         avatar_url: row.avatar_url,
         push_notifications: Boolean(row.push_notifications),
       });

@@ -3,7 +3,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Linking,
@@ -28,6 +28,7 @@ import { appVersion, detachNotifications } from "@/lib/push";
 import { openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { supabase } from "@/lib/supabase";
+import { setGlobalNameReveal } from "@/lib/chatNames";
 import {
   getBubblesEnabled,
   getMessagePreviewMode,
@@ -86,6 +87,47 @@ export default function Settings() {
   const [haptics, setHaptics] = useState(hapticsEnabled());
   const [previewMode, setPreviewMode] = useState<PreviewMode>(DEFAULT_PREVIEW_MODE);
   const [bubbles, setBubbles] = useState(false);
+  const [nameStatus, setNameStatus] = useState<{ owner: string; value: boolean } | null>(null);
+  const nameRequest = React.useRef(0);
+  // The owner tag hides a prior account's setting on the FIRST render of an
+  // account switch, before the effect can clear its state.
+  const nameReveal = nameStatus?.owner === userId ? nameStatus.value : null;
+  const [nameBusy, setNameBusy] = useState(false);
+  const refreshNameReveal = useCallback(async () => {
+    const request = ++nameRequest.current;
+    setNameStatus(null); // fail closed while offline / after revocation
+    if (!userId) return;
+    const { data, error } = await supabase.rpc("my_global_name_reveal");
+    if (request === nameRequest.current && !error) {
+      setNameStatus({ owner: userId, value: data === true });
+    }
+  }, [userId]);
+  useFocusEffect(useCallback(() => {
+    void refreshNameReveal();
+    return () => { nameRequest.current++; setNameStatus(null); };
+  }, [refreshNameReveal]));
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase.channel(`name-setting-${userId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions", filter: `user_id=eq.${userId}` },
+        () => { void refreshNameReveal(); })
+      .subscribe((status) => { if (status === "SUBSCRIBED") void refreshNameReveal(); });
+    return () => { void supabase.removeChannel(channel); };
+  }, [userId, refreshNameReveal]);
+  const flipNameReveal = async (value: boolean) => {
+    if (!userId || nameReveal === null || nameBusy) return;
+    const owner = userId;
+    setNameBusy(true);
+    try {
+      await setGlobalNameReveal(value);
+      // Avoid replaying a stale success after an account switch or a newer
+      // realtime invalidation. Refetch the authoritative state instead.
+      if (owner === userId) await refreshNameReveal();
+    } catch (cause) {
+      showToast(safeErrorMessage(cause, "Couldn't save that name setting."), { variant: "error" });
+      await refreshNameReveal();
+    } finally { setNameBusy(false); }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -390,6 +432,13 @@ export default function Settings() {
           />
         </Section>
 
+        <Section title="Chat identity">
+          <SettingRow icon="person-outline" label="Reveal My Name in chats"
+            detail={nameReveal === null ? "Name preference unavailable until connected. Anonymous Whispers never identify you." : "Off by default. A chat-specific Hide wins. Anonymous Whispers never identify you."}
+            value={nameReveal === true} disabled={nameReveal === null || nameBusy}
+            onChange={(value) => void flipNameReveal(value)} />
+        </Section>
+
         <Section title="Feel">
           <SettingRow
             icon="pulse-outline"
@@ -507,7 +556,7 @@ export default function Settings() {
           />
         </Section>
 
-        <Text style={styles.footer}>Whisper keeps no history of who sent what.</Text>
+        <Text style={styles.footer}>Anonymous whispers do not attach your account. Paid hints may include coarse estimates.</Text>
       </ScrollView>
 
       {/* Username editor — the native twin of the website's EditProfileModal

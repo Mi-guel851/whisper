@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { queueChatProfileIntent, takeChatProfileIntent } from "../lib/chatProfileIntent.ts";
+import { peekChatProfilePreview, queueChatProfileIntent, rememberChatProfilePreview, takeChatProfileIntent } from "../lib/chatProfileIntent.ts";
 import { BUBBLE_STYLES } from "../lib/bubbleStyleCore.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -21,6 +21,31 @@ test("native profile intents are scoped, consumed once and expire", () => {
     Date.now = () => 31_002;
     assert.equal(takeChatProfileIntent("old-chat", "viewer-a"), null, "an abandoned call cannot dial later");
   } finally { Date.now = now; }
+});
+
+test("native profile shows an owner-scoped public header immediately while RLS checks tools", () => {
+  const chat = read("app/conversation.tsx");
+  const page = read("components/chat/ChatProfilePage.tsx");
+  assert.match(chat, /InteractionManager\.runAfterInteractions\(/);
+  assert.match(chat, /router\.prefetch\(\{ pathname: "\/chat-profile", params: \{ conversationId \} \}\)/);
+  assert.match(chat, /otherParticipant\(conversation, userId\)\)/);
+  assert.match(page, /if \(!isFocused \|\| sessionLoading\) return;/);
+  assert.match(page, /loadError \? null : peerId \?\? previewPeerId/);
+  assert.match(page, /useChatIdentities\(\[conversationId\], isFocused && peerId \? userId : null\)/);
+  assert.ok(page.indexOf("setMember({ conversationId, userId, peerId: other })") <
+    page.indexOf("const [friends, blocks, pins] = await Promise.all"));
+  assert.match(page, /Loading chat settings…/);
+  assert.match(read("app/_layout.tsx"), /name="conversation" options=\{\{[^\n]*freezeOnBlur: true/);
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 50_000;
+    rememberChatProfilePreview("thread", "my-id", "peer-id");
+    assert.equal(peekChatProfilePreview("thread", "my-id"), "peer-id");
+    assert.equal(peekChatProfilePreview("thread", "different-account"), null);
+    assert.equal(peekChatProfilePreview("another-thread", "my-id"), null);
+    Date.now = () => 80_001;
+    assert.equal(peekChatProfilePreview("thread", "my-id"), null);
+  } finally { Date.now = originalNow; }
 });
 
 test("the full-screen native selector is exactly the market, with Aurora free", () => {

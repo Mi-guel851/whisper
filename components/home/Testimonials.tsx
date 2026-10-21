@@ -30,7 +30,6 @@ const TESTIMONIALS: readonly Testimonial[] = [
   { handle: "@its_joycee", quote: "This is better than NGL, genuinely. The replies actually feel real." },
   { handle: "@real_kayz", quote: "My inbox exploded the day I posted my link. Still going." },
   { handle: "@mimi.vibes", quote: "The animations are insane. It feels like a proper app, not a web page." },
-  { handle: "@steve.0x", quote: "Finally, 100% anonymous. No sign-up nonsense for the people replying." },
   { handle: "@dami_writes", quote: "Voice notes changed it for me. Hearing something anonymous hits different." },
   { handle: "@toluwa.a", quote: "Set it up in under a minute and had messages before I closed the tab." },
 ];

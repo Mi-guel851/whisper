@@ -3,6 +3,24 @@
  * an external /chat/...?... link must never start a voice call. */
 export type ChatProfileIntent = "search" | "pin" | "privacy" | "call";
 
+/** In-memory navigation hint, not an identity/authorization cache. The chat
+ * already verified this member. Only a public peer id travels to the next
+ * screen: NEVER put a revealed display name, private profile or action here.
+ * A direct link still has to load its membership from Supabase. */
+const PREVIEW_TTL_MS = 30_000;
+let preview: { conversationId: string; userId: string; peerId: string; at: number } | null = null;
+
+export function rememberChatProfilePreview(conversationId: string, userId: string, peerId: string): void {
+  preview = conversationId && userId && peerId ? { conversationId, userId, peerId, at: Date.now() } : null;
+}
+
+export function peekChatProfilePreview(conversationId: string, userId: string): string | null {
+  const current = preview;
+  if (!current || current.conversationId !== conversationId || current.userId !== userId ||
+      Date.now() - current.at > PREVIEW_TTL_MS || Date.now() < current.at) return null;
+  return current.peerId;
+}
+
 const INTENT_TTL_MS = 45_000;
 let pending: { conversationId: string; userId: string; intent: ChatProfileIntent; at: number } | null = null;
 // Did this tab enter the profile by pushing from this very conversation? Only

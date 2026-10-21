@@ -21,13 +21,13 @@ import { supabase } from "@/lib/supabase/client";
  *
  * SECURITY BOUNDARY
  *
- * The worker caches only the static application shell plus last-visit snapshots
- * (components/PageSnapshotter). Supabase reads, API routes, RSC payloads, and
- * authenticated navigations are deliberately excluded by the worker. Snapshots
- * are the one private thing the worker does hold — a rendered page can contain
- * messages and balances — so the effect below drops the whole snapshot cache on
- * sign-out and on any switch between accounts, which is what keeps a shared
- * device from previewing the previous account's last visit.
+ * The worker caches only the static application shell plus snapshots of the
+ * marked <main> on four public legal/help pages (components/PageSnapshotter).
+ * Previous versions cached private DOM, including revealed names. The worker
+ * now rejects those snapshots and evicts its legacy cache on activation. Keep
+ * clearing safe snapshots on sign-out/account switch as defence in depth;
+ * Supabase reads, API routes, RSC payloads, and authenticated navigations
+ * are never cached by this worker.
  */
 export default function ServiceWorkerRegistrar() {
   useEffect(() => {
@@ -80,14 +80,10 @@ export default function ServiceWorkerRegistrar() {
   }, []);
 
   /*
-   * Snapshots are private rendered HTML, so they belong to the session that
-   * produced them. Two transitions invalidate them: signing out (nothing of the
-   * old session may survive into a signed-out browser), and one account
-   * replacing another on the same device (the classic shared-phone case, and
-   * the same reason Supabase reads were never cached in the first place).
-   *
-   * Signing *in* over a signed-out session keeps what is there: those snapshots
-   * are public pages this device actually visited, and they are still true.
+   * The current snapshot allowlist contains only static public help/legal
+   * pages. Still clear on sign-out or account switch as defence in depth and
+   * in case a future route is added before its privacy review. A SW upgrade
+   * independently deletes the old whole-DOM snapshot cache.
    */
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;

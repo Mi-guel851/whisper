@@ -1,5 +1,7 @@
 "use client";
 
+import { setMyDisplayName } from "@/lib/chatNames";
+
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { AtSign, Loader2, Save, Sparkles, User } from "lucide-react";
@@ -136,11 +138,14 @@ function ProfileEditForm({
     const { error } = await supabase
       .from("profiles")
       .update({
-        display_name: payload.displayName,
         username: payload.username,
         bio: payload.bio,
       })
       .eq("id", session.user.id);
+    if (!error) {
+      try { await setMyDisplayName(payload.displayName); }
+      catch (cause) { setSaving(false); showToast(safeErrorMessage(cause), { variant: "error" }); return; }
+    }
     setSaving(false);
 
     if (error) {

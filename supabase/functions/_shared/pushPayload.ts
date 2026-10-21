@@ -53,20 +53,6 @@ export const AVATAR_STYLES = [
   "micah",
 ] as const;
 
-const ANON_ADJECTIVES = [
-  "Dark", "Night", "Neon", "Silent", "Void", "Moon", "Nova", "Pixel", "Echo",
-  "Alpha", "Ghost", "Shadow", "Cipher", "Ember", "Frost", "Storm", "Solar",
-  "Lunar", "Astral", "Crimson", "Cobalt", "Onyx", "Velvet", "Static", "Hollow",
-  "Quiet", "Faded", "Muted", "Drift", "Zero",
-];
-
-const ANON_NOUNS = [
-  "Wolf", "Fox", "Ghost", "Echo", "Raven", "Owl", "Lynx", "Void", "Nova",
-  "Shade", "Wisp", "Specter", "Phantom", "Ember", "Comet", "Cipher", "Drifter",
-  "Signal", "Static", "Whisper", "Mirage", "Vector", "Pulse", "Reign",
-  "Sparrow", "Falcon", "Serpent", "Halo",
-];
-
 /** FNV-1a. Matches `hashUserId` in the app and `whisper_fnv1a` in SQL. */
 export function fnv1a(input: string): number {
   let value = 0x811c9dc5;
@@ -83,14 +69,9 @@ export function generatedAvatarUrl(userId: string): string {
   return `https://api.dicebear.com/9.x/${style}/png?size=160&seed=${encodeURIComponent(userId)}`;
 }
 
-/** The stored-or-generated anonymous handle, mirroring `whisper_anon_name_for`. */
-export function anonymousName(userId: string): string {
-  const a = fnv1a(userId);
-  const b = fnv1a(`${userId}::noun`);
-  const c = fnv1a(`${userId}::number`);
-  return `${ANON_ADJECTIVES[a % ANON_ADJECTIVES.length]}${ANON_NOUNS[b % ANON_NOUNS.length]}.${
-    1000 + (c % 9000)
-  }`;
+/** A neutral push fallback. An unpersisted UUID hash is NOT a unique handle. */
+export function anonymousName(_userId: string): string {
+  return "Anonymous user";
 }
 
 /** One channel per route, created by both Android apps at startup. */

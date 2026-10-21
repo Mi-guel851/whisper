@@ -4,32 +4,8 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { anonymousDisplayName } from "@/lib/anonymousIdentity";
 
-/**
- * Anonymous display names, resolved from the database.
- *
- * Every user has exactly one anonymous name and no two users share one — that
- * is a unique index plus a BEFORE INSERT trigger on `profiles`, added by
- * `202608210001_unique_identities.sql`. This module is the read side.
- *
- * Design constraints, in order of importance:
- *
- *  1. **Never render blank.** `nameOf` is synchronous. Until a stored name
- *     arrives it returns `anonymousDisplayName(id)`, the deterministic label
- *     this app used before names were stored. So a name is on screen in the
- *     first frame, and the unique one replaces it when it lands.
- *  2. **One query per screen, not one per row.** Callers ask for the ids they
- *     are about to render; requests inside the same tick coalesce into a single
- *     `in (...)` fetch. Names are cached for the life of the tab, so navigating
- *     back to the inbox refetches nothing.
- *  3. **Degrade, don't break.** If the column does not exist yet — the
- *     migration is applied by hand — the failed ids are marked resolved-empty
- *     and the deterministic label stands. One failed request, then silence.
- *
- * The fallback is not itself unique (it hashes into 7.5M names, so it collides
- * by birthday paradox in the low thousands of users). That is exactly why the
- * stored name exists; the fallback is only ever what is on screen for the few
- * hundred milliseconds before the real one arrives.
- */
+/** Only the stored database handle is an identity. Before it arrives, the
+ * shared, visibly generic label is not claimed to be globally unique. */
 
 /** Resolved names. A cached entry always wins over the deterministic label. */
 const names = new Map<string, string>();

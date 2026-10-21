@@ -51,11 +51,11 @@ async function withAuthorIdentity(rows: FeedPost[]): Promise<FeedPost[]> {
     .filter((row) => (modes.get(row.id) ?? row.is_anonymous ?? true) === false)
     .map((row) => row.author_id)
     .filter(Boolean))];
-  const profiles = new Map<string, { display_name: string | null; username: string | null; avatar_url: string | null }>();
+  const profiles = new Map<string, { username: string | null; avatar_url: string | null }>();
   if (authorIds.length) {
     const { data, error } = await supabase
       .from("profiles")
-      .select("id,display_name,username,avatar_url")
+      .select("id,username,avatar_url")
       .in("id", authorIds);
     if (!error) for (const profile of data ?? []) profiles.set(profile.id, profile);
   }
@@ -88,7 +88,7 @@ async function withAuthorIdentity(rows: FeedPost[]): Promise<FeedPost[]> {
       ...row,
       ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
-      author_display_name: isAnonymous ? null : profile?.display_name ?? row.author_display_name ?? null,
+      author_display_name: null, // never inherit a private chat name from public profiles
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
       author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
     };

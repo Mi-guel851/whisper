@@ -90,12 +90,12 @@ function FeedReplyComposerBase({
           <button
             type="button"
             onClick={onToggleIdentity}
-            aria-label="Show my real identity on this reply"
+            aria-label="Show my public @username on this reply"
             aria-pressed={!isAnonymous}
             className={`feed-composer-identity ${isAnonymous ? "is-anonymous" : "is-real"}`}
           >
             {isAnonymous ? <EyeOff size={13} aria-hidden /> : <UserRound size={13} aria-hidden />}
-            <span>{isAnonymous ? "Anonymous" : "Real details"}</span>
+            <span>{isAnonymous ? "Anonymous" : "@Username"}</span>
           </button>
           {onCancel && (
             <button

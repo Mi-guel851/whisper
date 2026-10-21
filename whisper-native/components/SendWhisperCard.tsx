@@ -13,7 +13,6 @@ import {
   Animated,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,7 +27,6 @@ import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { Screen } from "@/components/Screen";
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
-import { apiBase } from "@/lib/feed";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -36,7 +34,7 @@ import { supabase } from "@/lib/supabase";
 import { CARD_SHADOW, COLORS, FLAT_TEXT, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles, withAlpha } from "@/lib/theme";
 import { useAnonName } from "@/lib/identity";
 import { uploadImage, type LocalImage } from "@/lib/uploads";
-import { sendWhisper, type SenderContext } from "@/lib/whispers";
+import { sendWhisper } from "@/lib/whispers";
 import { Spinner } from "@/components/Spinner";
 import { useVerified } from "@/lib/verified";
 
@@ -45,7 +43,7 @@ const MESSAGE_LIMIT = 2000;
 export type SendSubject = {
   id: string;
   username: string | null;
-  display_name: string | null;
+  display_name?: string | null;
   avatar_url: string | null;
   bio: string | null;
   /**
@@ -74,7 +72,7 @@ export function useSendSubject(username?: string, userId?: string) {
         if (userId) {
           const { data } = await supabase
             .from("profiles")
-            .select("id,username,display_name,avatar_url,bio")
+            .select("id,username,avatar_url,bio")
             .eq("id", userId)
             .maybeSingle();
           const profile = (data as SendSubject | null) ?? null;
@@ -82,7 +80,7 @@ export function useSendSubject(username?: string, userId?: string) {
         } else if (username) {
           const { data } = await supabase
             .from("profiles")
-            .select("id,username,display_name,avatar_url,bio")
+            .select("id,username,avatar_url,bio")
             .eq("username", String(username).toLowerCase().replace(/^@/, ""))
             .maybeSingle();
           const profile = (data as SendSubject | null) ?? null;
@@ -162,30 +160,6 @@ export function SendWhisperCard({
     Animated.timing(diceWiggle, { toValue: 1, duration: 220, useNativeDriver: true }).start();
   }, [message, diceWiggle]);
 
-  const contextRef = useRef<Promise<SenderContext> | null>(null);
-  useEffect(() => {
-    contextRef.current = (async (): Promise<SenderContext> => {
-      const device =
-        Platform.OS === "ios" ? "iPhone" : Platform.OS === "android" ? "Android device" : Platform.OS;
-      try {
-        const res = await fetch(`${apiBase()}/api/sender-context`);
-        if (!res.ok) return { country: null, state: null, city: null, device };
-        const data = (await res.json()) as Partial<SenderContext>;
-        return {
-          country: data.country ?? null,
-          state: data.state ?? null,
-          city: data.city ?? null,
-          device,
-        };
-      } catch {
-        return { country: null, state: null, city: null, device };
-      }
-    })();
-    return () => {
-      contextRef.current = null;
-    };
-  }, []);
-
   const rotatePlaceholder = useCallback(
     () => {
       if (message) return;
@@ -264,9 +238,6 @@ export function SendWhisperCard({
     vibrate();
     setSending(true);
     try {
-      const contextPromise = contextRef.current;
-      const context = contextPromise ? await contextPromise : undefined;
-
       let imageUrl: string | null = null;
       if (image && session?.access_token) {
         setUploading(true);
@@ -283,7 +254,7 @@ export function SendWhisperCard({
         }
       }
 
-      const result = await sendWhisper({ recipientId: subject.id, message, imageUrl, context });
+      const result = await sendWhisper({ recipientId: subject.id, message, imageUrl });
       if (!result.ok) {
         showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
@@ -296,9 +267,7 @@ export function SendWhisperCard({
     }
   }, [image, message, myId, sent, sending, session?.access_token, showToast, subject]);
 
-  const name = showPublicIdentity
-    ? subject.display_name?.trim() || subject.username || "Anonymous user"
-    : anonymousName;
+  const name = anonymousName;
 
   return (
     <View style={styles.card} pointerEvents="auto">
@@ -311,7 +280,7 @@ export function SendWhisperCard({
             </View>
             <Text style={styles.doneTitle}>Sent!</Text>
             <Text style={styles.doneBody}>
-              Completely anonymous — they&apos;ll never know it was you.
+              Your name stays private. A paid hint may show an estimated region or reported device.
             </Text>
             <Pressable
               style={styles.doneButton}
@@ -448,7 +417,7 @@ export function SendWhisperCard({
                 )}
               </Pressable>
             </LinearGradient>
-            <Text style={styles.sendNote}>They&apos;ll never know it was you.</Text>
+            <Text style={styles.sendNote}>Your account stays private; hints may show coarse region or device estimates.</Text>
           </>
         )}
       </View>
@@ -472,7 +441,7 @@ export function SendWhisperBlockedPanel({
   const { userId, loading: sessionLoading } = useSession();
   const anonymousName = useAnonName(subject.id);
   const showPublicIdentity = subject.publicIdentity !== false && !sessionLoading && !userId;
-  const name = showPublicIdentity ? subject.display_name?.trim() || (subject.username ? `@${subject.username}` : "This account") : anonymousName;
+  const name = anonymousName;
   return (
     <View style={styles.card} pointerEvents="auto">
       <BlurView intensity={80} tint={GLASS.tint} blurMethod={POPUP_BLUR_METHOD} style={StyleSheet.absoluteFill} />

@@ -5,7 +5,6 @@ import { motion } from "framer-motion";
 import { Dices, ImagePlus, ShieldOff, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
-import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
 import ExplodingInput from "@/components/ui/ExplodingInput";
@@ -20,11 +19,6 @@ import {
   CloudinaryUploadError,
   uploadToCloudinary,
 } from "@/lib/cloudinary";
-import {
-  captureSenderContext,
-  EMPTY_SENDER_CONTEXT,
-  type SenderContext,
-} from "@/lib/senderContext";
 import { ANON_MESSAGE_SUGGESTIONS } from "@/lib/anonMessageSuggestions";
 
 /* --------------------------------------------------------------------------
@@ -184,15 +178,6 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
   const [flightId, setFlightId] = useState(0);
   const [flightOrigin, setFlightOrigin] = useState<{ x: number; y: number } | null>(null);
 
-  /**
-   * The sender's coarse location and device, for the recipient's paid Hint.
-   * Started when the sheet opens so it resolves while the visitor types.
-   */
-  const senderContextRef = useRef<Promise<SenderContext> | null>(null);
-  useEffect(() => {
-    senderContextRef.current = captureSenderContext();
-  }, []);
-
   // Rotating placeholder: cycles every 3.5s, stops when typing, resumes when cleared
   useEffect(() => {
     if (message.trim().length > 0) return;
@@ -293,28 +278,30 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
       }
     }
 
-    const context = (await senderContextRef.current) ?? EMPTY_SENDER_CONTEXT;
-    const senderColumns = {
-      sender_country: context.country,
-      sender_state: context.state,
-      sender_city: context.city,
-      sender_device: context.device,
-    };
-
-    /* The sender's username, email-fragment and user id are deliberately NOT
-       written. Only the four coarse context columns above ship — the paid
-       Hint reads those and nothing else. */
-    const { error } = await supabase.from("messages").insert({
-      recipient_id: receiverId,
-      message: message.trim() ? message : null,
-      image_url: imageUrl,
-      ...senderColumns,
-    });
+    // The POST request itself is observed at the trusted edge. Client-provided
+    // location or device data is never accepted as an authoritative hint.
+    const { data: { session } } = await supabase.auth.getSession();
+    let response: Response;
+    try {
+      response = await fetch("/api/whispers/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ recipientId: receiverId, message, imageUrl }),
+      });
+    } catch {
+      setLoading(false);
+      showToast("Network error — check your connection before trying again.");
+      return;
+    }
 
     setLoading(false);
 
-    if (error) {
-      showToast(safeErrorMessage(error, "Couldn't send that message."));
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: string };
+      showToast(result.error || "Couldn't send that message.");
       return;
     }
 
@@ -393,7 +380,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
               Sent!
             </p>
             <p className="mt-1 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-              Completely anonymous — they&apos;ll never know it was you.
+              Your name and account were not shared. Paid hints may show an estimated region or reported device.
             </p>
           </div>
 
@@ -571,7 +558,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
           </motion.button>
 
           <p className="mt-3 text-center text-xs" style={{ color: "var(--theme-text-muted)" }}>
-            They&apos;ll never know it was you.
+            Your account stays private. Paid hints may show an estimated region or reported device.
           </p>
         </>
       )}

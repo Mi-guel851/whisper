@@ -86,7 +86,7 @@ export default function CompleteProfile() {
       if (!userId) return;
       const { data } = await supabase
         .from("profiles")
-        .select("username,display_name,country_code,profile_completed")
+        .select("username,country_code,profile_completed")
         .eq("id", userId)
         .maybeSingle();
       if (!alive) return;
@@ -99,7 +99,6 @@ export default function CompleteProfile() {
       }
       const row = data as {
         username: string | null;
-        display_name: string | null;
         country_code: string | null;
         profile_completed?: boolean | null;
       };
@@ -121,7 +120,6 @@ export default function CompleteProfile() {
       void rememberProfileComplete(userId, false);
       const suggested =
         row.username ||
-        (row.display_name || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20) ||
         "";
       if (suggested) setUsername(suggested);
       if (row.country_code) setCountryCode(row.country_code);

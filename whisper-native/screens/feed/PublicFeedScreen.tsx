@@ -1454,13 +1454,13 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
                 <View style={{ flex: 1 }}>
                   <Pressable
                     accessibilityRole="switch"
-                    accessibilityLabel="Show my real identity on this reply"
+                    accessibilityLabel="Show my public @username on this reply"
                     accessibilityState={{ checked: !replyIsAnonymous }}
                     onPress={() => setReplyIsAnonymous((current) => !current)}
                     style={styles.replyIdentityToggle}
                   >
                     <Ionicons name={replyIsAnonymous ? "eye-off-outline" : "person-circle-outline"} size={13} color={replyIsAnonymous ? COLORS.cyan : COLORS.purple} />
-                    <Text style={styles.replyIdentityText}>{replyIsAnonymous ? "Anonymous" : "Real details"}</Text>
+                    <Text style={styles.replyIdentityText}>{replyIsAnonymous ? "Anonymous" : "@Username"}</Text>
                   </Pressable>
                   <SparkTextInput
                     ref={replyInputRef}

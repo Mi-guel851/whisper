@@ -123,7 +123,8 @@ type CachedAccount = Pick<AccountSnapshot, "profile" | "verified" | "balance">;
 function persistAccount(userId: string): void {
   if (current.userId !== userId) return;
   const snapshot: CachedAccount = {
-    profile: current.profile,
+    // Never write the real chat name into a shared or offline snapshot.
+    profile: current.profile ? { ...current.profile, display_name: null } : null,
     verified: current.verified,
     balance: current.balance,
   };
@@ -189,12 +190,8 @@ function hydrateFromCache(userId: string): void {
   void readCache<CachedAccount>(accountCacheKey(userId)).then((entry) => {
     if (entry?.data) seedFromCached(userId, entry.data);
   });
-  /* The pre-snapshot keys, so an upgrading device does not lose what it knew. */
-  void readCache<Profile>(`profile:${userId}`).then((entry) => {
-    if (entry?.data && current.userId === userId && !current.profile) {
-      update({ profile: entry.data }, userId);
-    }
-  });
+  /* Pre-v2 profile caches once contained raw real names. The schema migration
+     wipes them; never hydrate that legacy key again, even on an offline launch. */
   void readCache<boolean>(verifiedCacheKey(userId)).then((entry) => {
     if (entry && typeof entry.data === "boolean" && current.userId === userId && current.verified === null) {
       update({ verified: entry.data }, userId);
@@ -212,7 +209,7 @@ function hydrateFromCache(userId: string): void {
 function seedFromCached(userId: string, cached: CachedAccount): void {
   if (current.userId !== userId) return;
   const next: Partial<AccountSnapshot> = {};
-  if (!current.profile && cached.profile) next.profile = cached.profile;
+  if (!current.profile && cached.profile) next.profile = { ...cached.profile, display_name: null };
   if (current.verified === null && typeof cached.verified === "boolean") {
     next.verified = cached.verified;
     /* The disk value was written only after the server confirmed it, so it is

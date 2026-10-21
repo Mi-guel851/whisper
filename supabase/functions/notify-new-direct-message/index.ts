@@ -132,9 +132,8 @@ Deno.serve(async (req) => {
 
     const { data: senderProfile } = await supabase.from("profiles")
       .select("anon_name").eq("id", senderId).maybeSingle();
-    /* The stored handle wins; the generated one is what the app falls back to
-       for a profile that has not been named yet, so the shade never says
-       "New chat message" where the chat says a name. */
+    /* Only stored handles are unique. A missing profile gets a generic label;
+       never synthesize an unregistered identity on a lock screen. */
     const senderName = String(senderProfile?.anon_name || (senderId ? anonymousName(String(senderId)) : "Someone"));
     /* The face the chat itself draws for this sender — one hash, one style
        list, shared with the app through _shared/pushPayload. */

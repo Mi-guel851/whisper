@@ -41,7 +41,7 @@ import { authRequest, supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
-import { fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
+import { fetchHintAvailability, fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
 import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
 import { openTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
@@ -120,12 +120,13 @@ export default function Notifications() {
   const insets = useSafeAreaInsets();
   const { userId } = useSession();
   const { showToast } = useToast();
-  const activityKey = userId ? cacheKey("activity", userId) : null;
+  const activityKey = userId ? cacheKey("activity:trusted-hints:v2", userId) : null;
 
   const [whispers, setWhispers] = useState<Whisper[]>([]);
   const [alerts, setAlerts] = useState<NotificationRow[]>([]);
   const [hintUnlocks, setHintUnlocks] = useState<Set<string>>(new Set());
   const [hints, setHints] = useState<WhisperHint[]>([]);
+  const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -227,6 +228,11 @@ export default function Notifications() {
       if (messagesResult.error) throw messagesResult.error;
       const nextWhispers = (messagesResult.data as Whisper[] | null) ?? [];
       setWhispers(nextWhispers);
+      // Fail closed on a lost status request; the purchase RPC also refuses
+      // unavailable hints so no one can pay for only the already-visible time.
+      setHintAvailability({});
+      void fetchHintAvailability(nextWhispers.map((row) => row.id))
+        .then(setHintAvailability).catch(() => {});
       loadedRef.current = true;
 
       if (alertRows) setAlertsTracked(alertRows);
@@ -271,6 +277,22 @@ export default function Notifications() {
 
   useEffect(() => {
     if (!userId) return;
+    let active = true;
+    async function checkNewHint(id: string) {
+      for (const delay of [0, 300, 1200, 3500]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (!active) return;
+        try {
+          const status = await fetchHintAvailability([id]);
+          if (!active) return;
+          if (status[id]) {
+            setHintAvailability((prev) => ({ ...prev, [id]: true }));
+            return;
+          }
+        } catch { return; }
+      }
+      if (active) setHintAvailability((prev) => ({ ...prev, [id]: false }));
+    }
     const channel = supabase
       .channel(subscriptionTopic(`activity-whispers-${userId}`))
       .on(
@@ -282,6 +304,7 @@ export default function Notifications() {
           const next = current.some((item) => item.id === incoming.id) ? current : [incoming, ...current];
           activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
           setWhispers(next);
+          void checkNewHint(incoming.id);
           if (activityKey) void writeCache<ActivityCache>(activityKey, activityCacheRef.current);
         }
       )
@@ -315,6 +338,7 @@ export default function Notifications() {
       .subscribe();
 
     return () => {
+      active = false;
       void supabase.removeChannel(channel);
     };
   }, [activityKey, setAlertsAndCache, userId]);
@@ -512,6 +536,10 @@ export default function Notifications() {
    */
   const unlockHintFor = async (messageId: string) => {
     if (unlockingHintId) return;
+    if (!hintUnlocks.has(messageId) && hintAvailability[messageId] !== true) {
+      showToast("No reliable sender hint is available for this whisper.", { variant: "subtle" });
+      return;
+    }
     setUnlockingHintId(messageId);
     try {
       if (!hintUnlocks.has(messageId)) {
@@ -781,6 +809,7 @@ export default function Notifications() {
                 whisper={item}
                 hint={hints.find((hint) => hint.message_id === item.id)}
                 unlocked={hintUnlocks.has(item.id)}
+                available={hintAvailability[item.id] === true}
                 expanded={expandedHintId === item.id}
                 onToggleHint={() => setExpandedHintId((current) => (current === item.id ? null : item.id))}
                 onUnlock={() => void unlockHintFor(item.id)}
@@ -928,9 +957,9 @@ export default function Notifications() {
         ) : null}
       </Sheet>
 
-      {/* REPLY — the honest version. See the note at the top of the file: the
-          sender is not in the row and not anywhere else, so this sheet offers
-          what a reply would have been a route to, and says so. */}
+      {/* REPLY — recipients get no sender account from a whisper, so this
+          sheet explains why a direct reply is unavailable. Older private
+          sender_* columns may still exist server-side but are not readable. */}
       <Sheet
         visible={Boolean(replyTo)}
         onClose={() => setReplyTo(null)}
@@ -943,8 +972,8 @@ export default function Notifications() {
           </View>
         ) : null}
         <Text style={styles.replyNote}>
-          The sender&apos;s identity is never stored with a whisper, so there is no one to send a reply
-          back to. These are the ways to answer it.
+          Whispers do not show recipients a sender account to reply to. You can share, save or
+          delete this whisper, or view an available coarse hint; a hint cannot identify the sender.
         </Text>
         <SheetRow
           icon="share-social-outline"
@@ -957,7 +986,7 @@ export default function Notifications() {
         />
         <SheetRow
           icon="bulb-outline"
-          label={replyTo && hintUnlocks.has(replyTo.id) ? "Show hint" : `Unlock hint · ${HINT_UNLOCK_COST} coins`}
+          label={replyTo && hintUnlocks.has(replyTo.id) ? "Show hint" : replyTo && hintAvailability[replyTo.id] !== true ? "Hint unavailable" : `Unlock hint · ${HINT_UNLOCK_COST} coins`}
           onPress={() => {
             const target = replyTo;
             setReplyTo(null);
@@ -1011,6 +1040,7 @@ function WhisperCardItem({
   whisper,
   hint,
   unlocked,
+  available,
   expanded,
   onToggleHint,
   onUnlock,
@@ -1027,6 +1057,7 @@ function WhisperCardItem({
   whisper: Whisper;
   hint?: WhisperHint;
   unlocked: boolean;
+  available: boolean;
   expanded: boolean;
   onToggleHint: () => void;
   onUnlock: () => void;
@@ -1194,9 +1225,9 @@ function WhisperCardItem({
               /* Web mobile: the copy block, then the unlock button under it. */
               <View style={styles.unlockColumn}>
                 <View style={styles.unlockCopy}>
-                  <Text style={styles.unlockTitle}>{unlocked ? "Load unlocked hint" : `Unlock hint for ${HINT_UNLOCK_COST} coins`}</Text>
+                  <Text style={styles.unlockTitle}>{unlocked ? "Load unlocked hint" : available ? `Unlock hint for ${HINT_UNLOCK_COST} coins` : "Hint unavailable"}</Text>
                   <Text style={styles.unlockBody}>
-                    Reveals sender metadata like approximate location and time of whisper.
+                    {available || unlocked ? "Approximate IP region and self-reported device, not who sent it." : "No reliable location or device was recorded. You will not be charged."}
                   </Text>
                 </View>
                 <Pressable
@@ -1204,8 +1235,8 @@ function WhisperCardItem({
                     event.stopPropagation();
                     onUnlock();
                   }}
-                  disabled={unlocking}
-                  style={styles.unlockButton}
+                  disabled={unlocking || (!unlocked && !available)}
+                  style={[styles.unlockButton, !unlocked && !available && styles.disabled]}
                   accessibilityRole="button"
                 >
                   <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
@@ -1214,7 +1245,7 @@ function WhisperCardItem({
                   ) : (
                     <Ionicons name={unlocked ? "refresh-outline" : "lock-closed-outline"} size={16} color="#FFFFFF" />
                   )}
-                  <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load" : "Unlock"}</Text>
+                  <Text style={styles.unlockText}>{unlocking ? "Loading..." : unlocked ? "Load" : available ? "Unlock" : "Unavailable"}</Text>
                 </Pressable>
               </View>
             )}
@@ -1255,16 +1286,17 @@ function AlertCardItem({ row, onPress }: { row: NotificationRow; onPress: () => 
 
 function HintDetails({ hint, fallbackDate }: { hint: WhisperHint; fallbackDate: string }) {
   const styles = useStyles(makeStyles);
-  const location = [hint.sender_city, hint.sender_state, hint.sender_country].filter(Boolean).join(", ") || "Unknown";
-  const sentAt = hint.sent_at ?? fallbackDate;
-  const device = (hint.sender_device ?? "Unknown Device • Unknown Browser").split("•").map((part) => part.trim());
-  /* Web hintContent: a success-tinted panel, hairlines between the facts. */
+  const place = [hint.sender_state, hint.sender_country].filter(Boolean).join(", ");
+  const device = (hint.sender_device ?? "").split("•").map((part) => part.trim());
+  const source = hint.device_source === "client-reported" ? "send client reported (unverified)"
+    : hint.device_source === "request-user-agent" ? "browser reported" : "unavailable";
   return (
     <View style={styles.hintDetails}>
-      <DetailRow label="Location" value={location} />
-      <DetailRow label="Time sent" value={formatTime(sentAt)} />
-      <DetailRow label="Device" value={device[0] || "Unknown device"} />
-      <DetailRow label="Browser" value={device[1] || "Unknown browser"} last />
+      <DetailRow label="IP region estimate" value={hint.location_source === "vercel-edge" && place ? place : "Unavailable"} />
+      <DetailRow label="Time sent" value={formatTime(hint.sent_at ?? fallbackDate)} />
+      <DetailRow label="Device" value={device[0] ? `${device[0]} (${source})` : "Unavailable"} />
+      <DetailRow label="Browser / app" value={device[1] || "Unavailable"} last />
+      <Text style={styles.unlockBody}>Estimates may reflect a VPN or proxy. These hints cannot identify the sender.</Text>
     </View>
   );
 }

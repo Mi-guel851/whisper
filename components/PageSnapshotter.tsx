@@ -4,50 +4,28 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 
 /**
- * Feeds the service worker's last-visit snapshots.
+ * Only PUBLIC/STATIC help and legal pages may be saved as offline HTML. An old
+ * worker serialized the whole DOM on *every* page (including revealed chat
+ * names and account details), which cannot be revoked when the name owner
+ * chooses Hide. No inbox, chat, profile, feed or form is eligible for a
+ * snapshot. The worker checks the same route allowlist independently.
  *
- * WHAT A SNAPSHOT IS
- *
- * The rendered DOM of the current route, serialized with every <script> removed
- * and posted to the worker, which stores it per route (public/sw.js). Restored,
- * it is a static picture of exactly what was on screen — messages, feed posts,
- * balances — not a live app. That is deliberate: it exists to answer "show me
- * where I was last" when a navigation cannot be served live, and a picture is
- * both the honest and the cheap answer.
- *
- * WHY THE DOM AND NOT THE SERVER HTML
- *
- * Most lists in this app are filled by client-side fetches after hydration, so
- * the SSR document the worker already caches is a page of skeletons. The useful
- * preview only exists once the data has rendered, which is a state only the
- * living page can observe. Hence this component rather than a worker-side copy
- * of the navigation response.
- *
- * WHEN CAPTURE HAPPENS
- *
- * Twice per route: once the route has been on screen long enough to have
- * fetched and painted (SETTLE_MS), and again as the page is hidden or unloaded,
- * which is the moment a capture is most complete and most likely to be the
- * "last visit" someone comes back to. Duplicates are skipped by comparing the
- * serialized string, so the common case — nothing changed in between — costs
- * one comparison and no cache write.
- *
- * WHAT IS DELIBERATELY LEFT OUT
- *
- * Scripts (a restored preview must not re-execute the app), overlays such as
- * modals and toasts (frozen mid-flight they would cover the very page being
- * previewed), anything opted out with `data-snapshot-exclude`, and documents
- * above MAX_SNAPSHOT_CHARS — a snapshot that costs megabytes to store is a tax
- * on every save, and a chat scrolled into the thousands of nodes is not worth
- * previewing pixel-for-pixel.
+ * Even on a safe route the root layout can show session-specific prompts, so
+ * serialize ONLY the explicitly marked page <main> plus script-free <head>,
+ * never the rest of the DOM. Prior unsafe caches are deleted on SW activation.
  */
-
+const SAFE_SNAPSHOT_ROUTES = new Set([
+  "/privacy", "/terms", "/community-guidelines", "/help-center",
+]);
 const SETTLE_MS = 2200;
 const MAX_SNAPSHOT_CHARS = 1_500_000;
 
 function serialize(): string | null {
   const clone = document.documentElement.cloneNode(true) as HTMLElement;
-
+  const main = clone.querySelector("main[data-safe-snapshot]");
+  const body = clone.querySelector("body");
+  if (!main || !body) return null; // Never fall back to the entire DOM.
+  body.replaceChildren(main);
   clone.querySelectorAll("script").forEach((node) => node.remove());
   clone
     .querySelectorAll(
@@ -72,9 +50,9 @@ export default function PageSnapshotter() {
       if (!controller) return;
 
       const path = window.location.pathname;
-      // Public posts may be edited, moderated or expire after 24 hours. Unlike
-      // the app shell, their captions must not survive in an offline snapshot.
-      if (!path.startsWith("/") || path.startsWith("/api") || path.startsWith("/post/")) return;
+      // Do not even serialize sensitive pages or hand their DOM to the worker.
+      // A revealed chat name must disappear from offline HTML on Hide.
+      if (!SAFE_SNAPSHOT_ROUTES.has(path)) return;
 
       let html: string | null = null;
       try {

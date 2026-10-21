@@ -139,7 +139,7 @@ export default function Features() {
         eyebrow="Everything included"
         title="Everything you need,"
         accent="nothing you don't."
-        description="Text, photos, voice notes and reactions — all anonymous, all in real time, all free."
+        description="Free anonymous whispers, plus private chats with optional name reveal and coin-priced extras."
       />
 
       <motion.div
@@ -153,8 +153,8 @@ export default function Features() {
 
         <BentoCard span="lg:col-span-3">
           <TileHead icon={<MessageCircle size={19} />} title="Anonymous Messaging">
-            Honest messages from the people who actually know you. They&apos;ll
-            never know it was them.
+            Honest messages from people you know, without sharing their account.
+            Paid hints can include coarse estimates.
           </TileHead>
         </BentoCard>
 
@@ -162,8 +162,8 @@ export default function Features() {
 
         <BentoCard span="lg:col-span-3">
           <TileHead icon={<Lock size={19} />} title="Anonymous Images">
-            Let people send photos alongside their message — sender identity is
-            never stored.
+            Photos alongside anonymous whispers — no sender account attached.
+            Paid hints can include coarse estimates.
           </TileHead>
 
           {/* A rendered scene rather than a stock photo: no asset to ship, and

@@ -1,25 +1,12 @@
+import { Platform } from "react-native";
 import { apiBase } from "./feed";
 import { safeErrorMessage } from "./errors";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import type { Whisper, WhisperHint } from "./types";
 
-/**
- * Received anonymous whispers — the `public.messages` inbox.
- *
- * This is the original Whisper: somebody opened your link and sent you
- * something with no name attached. The web app's `app/notifications/page.tsx`
- * renders exactly this query, and the native screen is a port of it.
- *
- * WHAT THE SENDER DOES NOT WRITE, AND WHY
- *
- * `messages.sender_user_id`, `sender_username` and `sender_email_name` exist as
- * columns and are deliberately left NULL. A Gmail local part with the digits
- * stripped is frequently enough to identify a sender outright, and a
- * client-supplied `sender_user_id` is an identity claim any sender could set to
- * somebody else's id — so the current app stores neither. Only the four coarse
- * context columns are written, and only the paid Hint reads them.
- */
-
+/** Received anonymous whispers are separate from normal-chat name consent.
+ * Only /api/whispers/send observes context on the SEND request and writes the
+ * private metadata table; clients cannot submit a paid fact or an account id. */
 /** The inbox query: everything sent to me, newest first. */
 export async function fetchWhispers(recipientId: string): Promise<Whisper[]> {
   const { data, error } = await supabase
@@ -42,48 +29,42 @@ export async function markWhisperRead(messageId: string): Promise<void> {
  * Sending — the public profile page's whisper form
  * ------------------------------------------------------------------------ */
 
-export type SenderContext = {
-  country: string | null;
-  state: string | null;
-  city: string | null;
-  device: string | null;
-};
-
-/**
- * Sends a whisper to a recipient.
- *
- * Two writes and a read, all of them the same as the web client's:
- *
- *  1. `messages.insert` with the text, an optional Cloudinary image URL, and
- *     the four coarse sender-context columns. Nothing that identifies the
- *     sender.
- *  2. The notification row for the recipient is written by the database's own
- *     trigger on `messages` — the client does not insert into `notifications`,
- *     and must not, or every whisper would be announced twice.
- *
- * The image, when there is one, is uploaded to Cloudinary first; the whisper
- * row only ever holds the resulting URL (see `lib/uploads.ts`).
- */
+/** Sends under the caller's RLS role through the shared web API; the service
+ * role on that host writes metadata separately, never the message itself. */
 export async function sendWhisper(input: {
   recipientId: string;
   message: string;
   imageUrl?: string | null;
-  context?: SenderContext;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const context = input.context ?? { country: null, state: null, city: null, device: null };
-
-  const { error } = await supabase.from("messages").insert({
-    recipient_id: input.recipientId,
-    message: input.message.trim() ? input.message : null,
-    image_url: input.imageUrl ?? null,
-    sender_country: context.country,
-    sender_state: context.state,
-    sender_city: context.city,
-    sender_device: context.device,
-  });
-
-  if (error) return { ok: false, error: safeErrorMessage(error, "Couldn't send that message.") };
-  return { ok: true };
+  // Unlike legacy public feed reads, an anonymous send must NOT fall back to a
+  // hard-coded production host: a staging guest could otherwise send to the
+  // wrong Supabase project without any JWT mismatch to warn them.
+  if (!process.env.EXPO_PUBLIC_API_BASE_URL?.trim()) {
+    return { ok: false, error: "Whisper sending needs a configured web API host." };
+  }
+  try {
+    const { data: { session } } = await authRequest("whisper sender session", () => supabase.auth.getSession());
+    const response = await fetch(`${apiBase()}/api/whispers/send`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
+      },
+      body: JSON.stringify({
+        recipientId: input.recipientId,
+        message: input.message,
+        imageUrl: input.imageUrl ?? null,
+        nativePlatform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null,
+      }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      return { ok: false, error: body.error || "Couldn't send that message." };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Network error — check your connection before trying again." };
+  }
 }
 
 /**
@@ -158,6 +139,21 @@ export async function fetchHints(messageIds: string[]): Promise<WhisperHint[]> {
     return [];
   }
   return (data as WhisperHint[] | null) ?? [];
+}
+
+/** The free status RPC returns no metadata; fail closed if unavailable. */
+export async function fetchHintAvailability(messageIds: string[]): Promise<Record<string, boolean>> {
+  const result: Record<string, boolean> = {};
+  for (let i = 0; i < messageIds.length; i += 200) {
+    const { data, error } = await supabase.rpc("whisper_hint_availability", {
+      p_message_ids: messageIds.slice(i, i + 200),
+    });
+    if (error) throw error;
+    for (const row of (data ?? []) as { message_id: string; can_unlock: boolean }[]) {
+      result[row.message_id] = row.can_unlock;
+    }
+  }
+  return result;
 }
 
 /**

@@ -52,7 +52,6 @@ export default function SetupPage() {
     const { error } = await supabase.from("profiles").upsert({
       id: userId,
       username,
-      display_name: username,
     });
 
     setLoading(false);

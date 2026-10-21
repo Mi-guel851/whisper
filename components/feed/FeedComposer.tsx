@@ -722,13 +722,13 @@ export default function FeedComposer({
                 vibrate(HAPTIC.tap);
                 setIsAnonymous((current) => !current);
               }}
-              aria-label="Show my real identity on this post"
+              aria-label="Show my public @username on this post"
               aria-pressed={!isAnonymous}
-              title={isAnonymous ? "Anonymous name and generated avatar" : "Your display name and profile picture"}
+              title={isAnonymous ? "Anonymous name and generated avatar" : "Your public @username and profile picture"}
               className={`feed-composer-identity ${isAnonymous ? "is-anonymous" : "is-real"}`}
             >
               {isAnonymous ? <EyeOff size={14} aria-hidden /> : <UserRound size={14} aria-hidden />}
-              <span>{isAnonymous ? "Anonymous" : "Real details"}</span>
+              <span>{isAnonymous ? "Anonymous" : "@Username"}</span>
             </button>
             <span
               className={`feed-composer-count tabular-nums${overLimit ? " is-over" : ""}`}
