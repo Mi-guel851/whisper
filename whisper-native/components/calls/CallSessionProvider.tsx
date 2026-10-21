@@ -429,13 +429,29 @@ export default function CallSessionProvider() {
       stopCallForeground();
       return;
     }
-    syncCallForeground({
-      name,
-      subtitle: callStatusCopy(call.status, call.startedAt),
-      startedAt: call.startedAt ?? 0,
-      muted: call.muted,
-      conversationId: call.conversationId,
+    const startService = () =>
+      syncCallForeground({
+        name,
+        subtitle: callStatusCopy(call.status, call.startedAt),
+        startedAt: call.startedAt ?? 0,
+        muted: call.muted,
+        conversationId: call.conversationId,
+      });
+    startService();
+
+    /* THE REFUSED START, RE-ASKED WHERE IT IS LEGAL.
+     *
+     * Android 12+ refuses a foreground-service start while the app is in the
+     * background, and the Kotlin bridge swallows that refusal so the call
+     * itself survives. Its comment promises the notification "will appear when
+     * the app is next in the foreground" — this is that promise kept: coming
+     * back to the app re-asserts the service for a call that is still live.
+     * The native side treats a second start as an update, so this is
+     * idempotent and costs nothing when the service is already running. */
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") startService();
     });
+    return () => subscription.remove();
   }, [call.conversationId, call.muted, call.startedAt, call.status, name]);
 
   /* The notification's buttons. "end" runs the engine's own hang-up path

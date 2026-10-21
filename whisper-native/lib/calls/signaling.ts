@@ -50,6 +50,17 @@ export type CallSignal = {
 class CallSignaling {
   private channels = new Map<string, RealtimeChannel>();
   private listeners = new Map<string, Set<(signal: CallSignal) => void>>();
+  /**
+   * Topics whose live channel carries the broadcast handler.
+   *
+   * `broadcast()` deliberately creates a channel when nobody is listening yet
+   * ("if the callee never subscribes, the call simply goes missed"). That
+   * channel has no `.on(...)` on it, and reusing it for a later `subscribe()`
+   * would leave the client deaf: the listeners map would fill, but no signal
+   * would ever reach it. So a stored channel without a handler is replaced
+   * rather than reused — signaling must never be silently one-way.
+   */
+  private listening = new Set<string>();
 
   subscribe(conversationId: string, currentUser: string, callback: (signal: CallSignal) => void) {
     let listeners = this.listeners.get(conversationId);
@@ -58,6 +69,12 @@ class CallSignaling {
       this.listeners.set(conversationId, listeners);
     }
     listeners.add(callback);
+
+    const orphan = this.channels.get(conversationId);
+    if (orphan && !this.listening.has(conversationId)) {
+      supabase.removeChannel(orphan);
+      this.channels.delete(conversationId);
+    }
 
     if (!this.channels.has(conversationId)) {
       const channel = supabase
@@ -72,6 +89,7 @@ class CallSignaling {
         .subscribe();
 
       this.channels.set(conversationId, channel);
+      this.listening.add(conversationId);
     }
 
     return () => {
@@ -83,6 +101,7 @@ class CallSignaling {
       const channel = this.channels.get(conversationId);
       if (channel) supabase.removeChannel(channel);
       this.channels.delete(conversationId);
+      this.listening.delete(conversationId);
     };
   }
 

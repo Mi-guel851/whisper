@@ -65,6 +65,9 @@ export default function TopicScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  /* onEndReached can fire twice before React commits `loadingMore`; without a
+     ref latch the same offset is fetched twice and rows are duplicated. */
+  const loadingMoreRef = useRef(false);
   const [hasMore, setHasMore] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -203,8 +206,12 @@ export default function TopicScreen() {
         onEndReachedThreshold={0.6}
         onEndReached={() => {
           if (!hasMore || loadingMore || loading) return;
+          if (loadingMoreRef.current) return;
+          loadingMoreRef.current = true;
           setLoadingMore(true);
-          void load();
+          void load().finally(() => {
+            loadingMoreRef.current = false;
+          });
         }}
         ListEmptyComponent={
           loading ? (

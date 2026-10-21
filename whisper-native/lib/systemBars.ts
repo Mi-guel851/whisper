@@ -1,5 +1,6 @@
-import * as NavigationBar from "expo-navigation-bar";
 import { Platform } from "react-native";
+
+import type * as NavigationBarApi from "expo-navigation-bar";
 
 import {
   navigationBarStyleFor,
@@ -52,6 +53,41 @@ import {
 
 export type { NavigationBarButtonStyle, ResolvedBarTheme };
 
+type NavigationBarModule = typeof NavigationBarApi;
+
+declare const require: (name: string) => unknown;
+
+let navigationBarModule: NavigationBarModule | null | undefined;
+
+/**
+ * WHY THIS IS A LAZY `require` AND NOT A STATIC `import` — OTA.
+ *
+ * `expo-navigation-bar` is a native module added after the last shipped binary.
+ * Its Android entry point calls `requireNativeModule("ExpoNavigationBar")` at
+ * module scope, and that call throws when the native half is absent. A static
+ * `import` would therefore throw while the bundle is still evaluating — before
+ * any `try/catch` in this file could run — and an OTA update delivered to a
+ * phone whose APK predates the module would crash on launch.
+ *
+ * Resolving it inside the call keeps the JS runnable on a binary that has no
+ * such module: the import fails, is swallowed once, and the app keeps the
+ * platform's default navigation bar instead of dying. The module is still
+ * bundled normally; only its *evaluation* is deferred.
+ *
+ * This is the OTA half of the same rule the call bridge follows: a native
+ * module added in an update must never be able to take the app down when the
+ * binary is older than the bundle.
+ */
+function navigationBar(): NavigationBarModule | null {
+  if (navigationBarModule !== undefined) return navigationBarModule;
+  try {
+    navigationBarModule = require("expo-navigation-bar") as NavigationBarModule;
+  } catch {
+    navigationBarModule = null;
+  }
+  return navigationBarModule;
+}
+
 /**
  * Applies the navigation-bar button appearance. Android only; a no-op
  * everywhere else. Never throws: a device that refuses the system-bar call
@@ -60,8 +96,10 @@ export type { NavigationBarButtonStyle, ResolvedBarTheme };
  */
 export function applyNavigationBarAppearance(theme: ResolvedBarTheme): void {
   if (Platform.OS !== "android") return;
+  const bar = navigationBar();
+  if (!bar) return;
   try {
-    NavigationBar.setStyle(navigationBarStyleFor(theme));
+    bar.setStyle(navigationBarStyleFor(theme));
   } catch {
     /* System bars are decoration around the app, never a reason to fail it. */
   }

@@ -15,6 +15,7 @@ import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { FEED_LIKE_KIND } from "@/lib/feedIntents";
 import { hasPendingIntent, onIntentRollback, recordIntent } from "@/lib/intentQueue";
+import { createPendingActions, type PendingActions } from "@/lib/pendingActions";
 import { isOnline } from "@/lib/net";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
@@ -44,6 +45,23 @@ export function useFeedEngagement(viewerId: string | null) {
   const [pollPending, setPollPending] = useState<Record<string, boolean>>({});
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [savesAvailable, setSavesAvailable] = useState(false);
+
+  /* ONE WRITE PER POST AT A TIME — see lib/pendingActions.ts for why a second
+     tap during an in-flight toggle must be ignored rather than queued.
+     Created lazily: `useRef(createPendingActions())` would allocate a throwaway
+     Set on every render. */
+  const saveWritesRef = useRef<PendingActions | null>(null);
+  if (!saveWritesRef.current) saveWritesRef.current = createPendingActions();
+  const saveWrites = saveWritesRef.current;
+  const voteWritesRef = useRef<PendingActions | null>(null);
+  if (!voteWritesRef.current) voteWritesRef.current = createPendingActions();
+  const voteWrites = voteWritesRef.current;
+
+  /* The saved state the NEXT tap should read. `setSavedIds` does not update the
+     closure, so two taps in one frame would otherwise both see the old value and
+     both send "save" — the exact duplicate this ref prevents. */
+  const savedIdsRef = useRef<Record<string, boolean>>({});
+  savedIdsRef.current = savedIds;
 
   const repostedRef = useRef<Record<string, boolean>>({});
   /** Posts with a repost write in flight; hydration must not overwrite them. */
@@ -224,10 +242,16 @@ export function useFeedEngagement(viewerId: string | null) {
   const toggleRepost = useCallback(
     async (post: FeedPost) => {
       if (!viewerId) return;
+      /* The realtime sync already refuses to race a write in flight; the button
+         must refuse too, or a double-tap sends two inserts for one repost. */
+      if (repostsInFlight.current.has(post.id)) return;
       const was = Boolean(repostedRef.current[post.id]);
 
-      /* 1. Flip now — local mirror, screen, count, haptic. */
+      /* 1. Flip now — local mirror, screen, count, haptic. The ref is updated
+         synchronously so a second tap on the next frame reads the new state
+         rather than the pre-first-tap one. */
       const next = flipLocalRepost(post.id);
+      repostedRef.current = { ...repostedRef.current, [post.id]: next };
       setReposted((v) => ({ ...v, [post.id]: next }));
       setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (next ? 1 : -1)) }));
       vibrate("select");
@@ -271,6 +295,9 @@ export function useFeedEngagement(viewerId: string | null) {
   const vote = useCallback(
     async (post: FeedPost, optionIndex: number) => {
       if (!viewerId || pollPending[post.id]) return;
+      /* The RPC is an upsert, so a second tap cannot double a vote — but its
+         response would overwrite the option the first tap just chose. */
+      if (!voteWrites.begin(post.id)) return;
 
       const previous = pollChoices[post.id] ?? null;
       const previousCounts = [...(pollCounts[post.id] ?? post.poll_counts ?? [])];
@@ -282,24 +309,29 @@ export function useFeedEngagement(viewerId: string | null) {
       }));
       vibrate("select");
 
-      const { error } = await supabase.rpc("vote_public_feed_poll", {
-        p_post_id: post.id,
-        p_option_index: optionIndex,
-      });
-
-      setPollPending((value) => ({ ...value, [post.id]: false }));
-
-      if (error) {
-        setPollChoices((value) => {
-          const next = { ...value };
-          if (previous === null) delete next[post.id];
-          else next[post.id] = previous;
-          return next;
+      try {
+        const { error } = await supabase.rpc("vote_public_feed_poll", {
+          p_post_id: post.id,
+          p_option_index: optionIndex,
         });
-        setPollCounts((value) => ({ ...value, [post.id]: previousCounts }));
-        showToast("Couldn't record that vote.", { variant: "error" });
-      } else {
-        showToast("Vote recorded", { variant: "subtle" });
+
+        if (error) {
+          setPollChoices((value) => {
+            const next = { ...value };
+            if (previous === null) delete next[post.id];
+            else next[post.id] = previous;
+            return next;
+          });
+          setPollCounts((value) => ({ ...value, [post.id]: previousCounts }));
+          showToast("Couldn't record that vote.", { variant: "error" });
+        } else {
+          showToast("Vote recorded", { variant: "subtle" });
+        }
+      } finally {
+        /* The latch is released even when the write threw, so a dropped socket
+           cannot leave a poll permanently untappable. */
+        voteWrites.end(post.id);
+        setPollPending((value) => ({ ...value, [post.id]: false }));
       }
     },
     [pollChoices, pollCounts, pollPending, showToast, viewerId]
@@ -330,7 +362,13 @@ export function useFeedEngagement(viewerId: string | null) {
 
   const toggleSaved = useCallback(
     async (post: FeedPost): Promise<boolean | null> => {
-      const wasSaved = Boolean(savedIds[post.id]);
+      /* A save is a toggle on the server, so two taps that both read the same
+         pre-tap state do not undo each other — they repeat it. Ignore the second
+         tap while the first is still writing. */
+      if (!saveWrites.begin(post.id)) return null;
+
+      const wasSaved = Boolean(savedIdsRef.current[post.id]);
+      savedIdsRef.current = { ...savedIdsRef.current, [post.id]: !wasSaved };
       setSavedIds((value) => ({ ...value, [post.id]: !wasSaved }));
       vibrate("select");
 
@@ -339,22 +377,27 @@ export function useFeedEngagement(viewerId: string | null) {
 
         if (nowSaved === null) {
           setSavesAvailable(false);
+          savedIdsRef.current = { ...savedIdsRef.current, [post.id]: wasSaved };
           setSavedIds((value) => ({ ...value, [post.id]: wasSaved }));
           return null;
         }
 
+        savedIdsRef.current = { ...savedIdsRef.current, [post.id]: nowSaved };
         setSavedIds((value) => ({ ...value, [post.id]: nowSaved }));
         showToast(nowSaved ? "Saved — it's in your saved posts." : "Removed from saved.", {
           variant: "subtle",
         });
         return nowSaved;
       } catch {
+        savedIdsRef.current = { ...savedIdsRef.current, [post.id]: wasSaved };
         setSavedIds((value) => ({ ...value, [post.id]: wasSaved }));
         showToast("Couldn't save that whisper.", { variant: "error" });
         return wasSaved;
+      } finally {
+        saveWrites.end(post.id);
       }
     },
-    [savedIds, showToast]
+    [saveWrites, showToast]
   );
 
   /* ---------------------------------------------------------------------

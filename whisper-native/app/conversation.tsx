@@ -147,6 +147,7 @@ import {
   reactionKey,
   removeReaction,
   restoreReaction,
+  summarizeReactionChips,
   upsertReaction,
   type ReactionChip,
 } from "@/lib/reactions";
@@ -169,6 +170,8 @@ const MENU_MEASURE_TIMEOUT_MS = 100;
 /** A fresh measurement may correct the pre-measured anchor, but only when the
  *  row really moved — jitter must not twitch the card under the finger. */
 const MENU_ANCHOR_DRIFT_PX = 8;
+/** Reaction pills drawn on one bubble before the rest become a "+N" count. */
+const REACTION_CHIPS_VISIBLE = 3;
 
 /** Measure a row in window coordinates. Never throws, and reports `null` when
  *  the native view cannot answer: the menu then takes the full-screen sheet
@@ -3507,6 +3510,10 @@ function MessageBubble({
   );
 
   const reactionChips = reactions;
+  /* At most three pills on the bubble; the rest becomes a "+N" person count.
+     See summarizeReactionChips for why the viewer's own reaction is never
+     folded away. */
+  const reactionSummary = summarizeReactionChips(reactionChips, REACTION_CHIPS_VISIBLE);
 
   // Swipe to reply — web uses framer-motion drag x threshold 80
   const translateX = useSharedValue(0);
@@ -3634,12 +3641,12 @@ function MessageBubble({
               </BlurView>
             )}
 
-            {reactionChips.length > 0 ? (
+            {reactionSummary.total > 0 ? (
               <View
                 pointerEvents="none"
                 style={[styles.reactionOverlay, mine ? styles.reactionOverlayMine : styles.reactionOverlayTheirs]}
               >
-                {reactionChips.map((chip) => (
+                {reactionSummary.visible.map((chip) => (
                   <View
                     key={chip.emoji}
                     style={[styles.reactionChip, chip.mine && styles.reactionChipMine]}
@@ -3649,6 +3656,19 @@ function MessageBubble({
                     <Text style={styles.reactionCount}>{chip.count}</Text>
                   </View>
                 ))}
+                {reactionSummary.hiddenCount > 0 ? (
+                  <View
+                    style={[
+                      styles.reactionChip,
+                      reactionSummary.hidden.some((chip) => chip.mine) && styles.reactionChipMine,
+                    ]}
+                    accessibilityLabel={`${reactionSummary.hiddenCount} more ${
+                      reactionSummary.hiddenCount === 1 ? "reaction" : "reactions"
+                    }: ${reactionSummary.hidden.map((chip) => `${chip.emoji} ${chip.count}`).join(", ")}`}
+                  >
+                    <Text style={styles.reactionOverflow}>+{reactionSummary.hiddenCount}</Text>
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -4365,6 +4385,9 @@ const makeStyles = () => StyleSheet.create({
     includeFontPadding: true,
   },
   reactionCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+  /* The "+N" pill is a count, not an emoji: it uses the same weight as the
+     per-chip digit so the row reads as one group. */
+  reactionOverflow: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   replyBar: {
     flexDirection: "row",
     alignItems: "center",
