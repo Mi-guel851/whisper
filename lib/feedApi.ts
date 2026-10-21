@@ -93,11 +93,11 @@ export async function withFeedAuthorIdentity(rows: FeedPost[]): Promise<FeedPost
     .filter((row) => modes.get(row.id) === false || row.is_anonymous === false)
     .map((row) => row.author_id)
     .filter(Boolean))];
-  const profilesById = new Map<string, { display_name: string | null; username: string | null; avatar_url: string | null }>();
+  const profilesById = new Map<string, { username: string | null; avatar_url: string | null }>();
   if (publicAuthorIds.length) {
     const { data, error } = await supabase
       .from("profiles")
-      .select("id,display_name,username,avatar_url")
+      .select("id,username,avatar_url")
       .in("id", publicAuthorIds);
     if (!error) {
       for (const profile of data ?? []) profilesById.set(profile.id, profile);
@@ -132,7 +132,7 @@ export async function withFeedAuthorIdentity(rows: FeedPost[]): Promise<FeedPost
       ...row,
       ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
-      author_display_name: isAnonymous ? null : profile?.display_name ?? row.author_display_name ?? null,
+      author_display_name: null, // private: even explicit public-post authorship never discloses the chat name
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
       author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
     };
@@ -154,7 +154,21 @@ export type FeedPageResponse =
  * The offline snapshot
  * ------------------------------------------------------------------------ */
 
-const SNAPSHOT_PREFIX = "whisper-feed-snapshot:";
+const SNAPSHOT_PREFIX = "whisper-feed-snapshot:v2:";
+let legacySnapshotsRemoved = false;
+function removeLegacyFeedSnapshots() {
+  if (legacySnapshotsRemoved || typeof window === "undefined") return;
+  legacySnapshotsRemoved = true;
+  try {
+    // v1 persisted author_display_name in public feed rows. It must never be
+    // replayed after a chat-name hide or another user's session on this device.
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith("whisper-feed-snapshot:") && !key.startsWith(SNAPSHOT_PREFIX)) {
+        window.localStorage.removeItem(key);
+      }
+    }
+  } catch { /* Storage disabled; no legacy snapshot can be read either. */ }
+}
 
 /**
  * How long a snapshot is worth showing. The feed itself only holds 24 hours, so
@@ -165,6 +179,7 @@ const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Search is excluded on purpose — see the note on `fetchFeedPage`. */
 function snapshotKey(query: FeedQuery): string | null {
+  removeLegacyFeedSnapshots();
   if (query.search.trim()) return null;
   /* `search` is the whole filter grammar, so this one line covers tokens too. */
   return `${SNAPSHOT_PREFIX}${query.sort}:${query.topic ?? "all"}`;

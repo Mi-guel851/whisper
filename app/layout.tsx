@@ -140,8 +140,8 @@ export default function RootLayout({
         <AppUrlHandler />
         <NativeShell />
         <ServiceWorkerRegistrar />
-        {/* Posts the rendered page to the service worker so a navigation that
-            cannot be served live restores this visit instead of a dead end. */}
+        {/* Only static, public legal/help pages may be saved as offline HTML.
+            Chat/profile snapshots could replay a revealed name after Hide. */}
         <PageSnapshotter />
         <ClickHaptics />
         {/* Both are delegated listeners on `document`, mounted once: taps get a

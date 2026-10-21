@@ -35,15 +35,20 @@
  *      and only ~15 shell routes are precached. /signup, /chat/<id>, /u/<handle>
  *      and everything else had nothing to fall back to except the ghost page.
  *
- * Both are now handled by last-visit snapshots instead. While the app is open,
- * the page serializes its own rendered DOM (scripts stripped) and hands it here;
- * it is stored per route in SNAPSHOT_CACHE. When a navigation cannot be served
- * live — slow, failed, or fully offline — the chain is:
+ * Public/static legal/help pages can now be last-visit snapshots. Sensitive
+ * pages (inbox, chat, profile, feed, forms) used to be serialized too. A chat
+ * name could then survive Hide in cached HTML. With strict name confidentiality
+ * the rendered-snapshot cache is OPT-IN to public/static routes only. Shells
+ * are fetched WITHOUT cookies at install; live navigation HTML is never cached
+ * (Cookie headers are not reliably visible to service workers). Dynamic pages
+ * fall back to that neutral shell or the live network. Prior shell and snapshot
+ * caches are evicted on activation, never replayed into this one.
+ * When a navigation cannot be served live, the fallback chain remains:
  *
- *   snapshot of this route  →  most recent snapshot of any route  →
- *   cached document for this route  →  precached shell  →  wait for the network
+ *   snapshot of this route  →  most recent SAFE snapshot  →
+ *   neutral precached shell for this route  →  wait for the network
  *
- * A served snapshot is a static preview of exactly what was on screen last, with
+ * A served snapshot is a static preview of a safe last visit, with
  * a small honest note and a probe that reloads the moment the server answers, so
  * a slow-but-alive connection upgrades itself into the live page. The ghost page
  * is gone from this file entirely: it remains on disk only as Capacitor's
@@ -61,17 +66,20 @@
  * account's rows to the second.
  *
  * So Supabase REST reads, /api/** and auth endpoints are still never stored.
- * Snapshots ARE private rendered HTML, which puts them on the same side of that
- * line as the data they depict — so the snapshot cache is dropped wholesale on
- * every sign-out and every switch between accounts (the page messages us; see
- * components/ServiceWorkerRegistrar), and it is capped at a handful of routes
- * rather than grown into a second browsing history.
+ * The new snapshots include ONLY the marked <main> of allowlisted static
+ * pages. Still clear them on sign-out/account switch as defence in depth
+ * (components/ServiceWorkerRegistrar), and cap how many can be stored.
  */
 
-// Bump the shell cache to evict old permalink HTML saved by prior workers.
-const SHELL_CACHE = "whisper-shell-v7";
-const SNAPSHOT_CACHE = "whisper-snapshot-v1";
+// Evict previously cached private DOM (v1) and any old shell HTML on upgrade.
+const SHELL_CACHE = "whisper-shell-v9";
+const SNAPSHOT_CACHE = "whisper-snapshot-v2";
 const POST_PREFIX = "/post/"; // ephemeral: edits, moderation and 24-hour expiry
+// Defence in depth: clients cannot write a private page's HTML into Cache API
+// by sending a hand-crafted save-snapshot message to this worker.
+const SAFE_SNAPSHOT_ROUTES = new Set([
+  "/privacy", "/terms", "/community-guidelines", "/help-center",
+]);
 
 
 /** Past this, a cached copy or a snapshot beats waiting. See the note above. */
@@ -116,6 +124,11 @@ const SHELL_ROUTES = [
   "/blocklist",
   "/login",
   "/signup",
+  // These are the only routes whose rendered <main> may also be snapshotted.
+  "/privacy",
+  "/terms",
+  "/community-guidelines",
+  "/help-center",
 ];
 
 const SHELL_ASSETS = ["/ghost.png", "/favicon.ico"];
@@ -130,7 +143,9 @@ self.addEventListener("install", (event) => {
       const cache = await caches.open(SHELL_CACHE);
       await Promise.all(
         [...SHELL_ASSETS, ...SHELL_ROUTES].map((url) =>
-          cache.add(new Request(url, { cache: "reload" })).catch(() => {
+          // A tab installing the worker may be signed in. Cache ONLY the
+          // signed-out document, never a response personalized by its cookies.
+          cache.add(new Request(url, { cache: "reload", credentials: "omit" })).catch(() => {
             /* A route that 404s or redirects is skipped, not fatal. */
           })
         )
@@ -271,7 +286,13 @@ self.addEventListener("message", (event) => {
     typeof data.html === "string"
   ) {
     const path = data.path.startsWith("/") ? data.path : "/" + data.path;
-    if (path.startsWith(POST_PREFIX)) return; // live permalinks must not become offline snapshots
+    if (!SAFE_SNAPSHOT_ROUTES.has(path)) return; // Never persist a chat or account DOM.
+    // During a rolling deploy, an OLD page script could still post the entire
+    // page under /privacy. Require the new main-only serialization shape too;
+    // all account-wide widgets live outside this single marked <main>.
+    const body = data.html.match(/<body\b[^>]*>([\s\S]*)<\/body>\s*<\/html>\s*$/i)?.[1];
+    if (!body || !/^\s*<main\b[^>]*\bdata-safe-snapshot\b[^>]*>[\s\S]*<\/main>\s*$/i.test(body)
+      || /<script\b/i.test(data.html) || data.html.length > 1500000) return;
     const at = Number(data.at) || Date.now();
 
     event.waitUntil(
@@ -292,8 +313,8 @@ self.addEventListener("message", (event) => {
     return;
   }
 
-  /* Sign-out or account switch: a snapshot is private rendered HTML, so it dies
-     with the session that produced it. */
+  /* Sign-out/account switch: clear even the marked public snapshots as
+     defence in depth against accidental future personalization. */
   if (data.type === "clear-snapshots") {
     event.waitUntil(caches.delete(SNAPSHOT_CACHE));
   }
@@ -367,9 +388,11 @@ async function navigationFallback(request, url) {
  * Navigations: the network gets the first word and the cache gets the last.
  *
  * The 2.5s deadline no longer means "give up and show a dead end". It means
- * "if the server has not answered by now, show the last visit while it keeps
- * trying" — the live request stays in flight either way, and its response is
- * written to the shell cache for the next launch even when nobody ever sees it.
+ * "if the server has not answered by now, show the safe last visit while it
+ * keeps trying". The live request stays in flight but is NEVER cached: a
+ * service worker cannot safely infer whether a navigation included a session
+ * from request.headers.get('cookie'), and a personalized HTML response could
+ * retain an already-revoked chat name even after the user hides it.
  *
  * When the network *errors* rather than merely stalls, the same chain runs.
  * Only a device with nothing cached at all is left waiting on the bare request,
@@ -377,20 +400,7 @@ async function navigationFallback(request, url) {
  * last visit to show.
  */
 function navigationStrategy(request, url) {
-  const cacheable =
-    !request.headers.get("authorization") && !request.headers.get("cookie");
-
-  const networkPromise = fetch(request).then(async (response) => {
-    if (cacheable && response.ok) {
-      try {
-        const cache = await caches.open(SHELL_CACHE);
-        await cache.put(request, response.clone());
-      } catch {
-        /* A quota-full cache is not worth failing a navigation over. */
-      }
-    }
-    return response;
-  });
+  const networkPromise = fetch(request);
 
   /* A settled twin that never rejects, so the timer path below can always race
      against "has the network finished, either way". */
@@ -424,19 +434,15 @@ function navigationStrategy(request, url) {
 /*
  * Same-origin only, deliberately.
  *
- * An earlier draft matched image extensions on any host, which quietly took in
- * Supabase Storage. Those are signed URLs: the token lives in the query string
- * and rotates, so every fresh signature is a new cache key for bytes already
- * held — a cache that grows without bound and never serves a hit. Cross-origin
- * media is left to the browser's own HTTP cache, which handles it correctly.
+ * Only content-hashed Next chunks and the fixed public shell assets are
+ * guaranteed safe to cache. A same-origin /_next/image URL can proxy a private
+ * or signed image, and a file extension alone is not an access policy. Leave
+ * those (and cross-origin media) to the browser/network instead of retaining
+ * restricted bytes in a shared Cache API that survives account switches.
  */
 function isImmutableAsset(url) {
   if (url.origin !== self.location.origin) return false;
-  return (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/_next/image") ||
-    /\.(?:woff2?|ttf|otf|png|jpe?g|svg|webp|avif|ico)$/i.test(url.pathname)
-  );
+  return url.pathname.startsWith("/_next/static/") || SHELL_ASSETS.includes(url.pathname);
 }
 
 /*
@@ -497,10 +503,10 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    /* Do not store requests carrying session credentials. Public shell documents
-       are safe to keep; private HTML is not. (Snapshots of private pages arrive
-       through the message channel instead, and are wiped with the session.) */
-    if (request.headers.get("authorization") || request.headers.get("cookie")) return;
+    /* Live documents are never stored, even if a Cookie header seems absent:
+       browser-created navigations may include credentials unavailable to this
+       header API. Only cookie-free install shells and marked public snapshots
+       may enter Cache API. */
     event.respondWith(navigationStrategy(request, url));
   }
 });

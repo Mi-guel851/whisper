@@ -178,7 +178,7 @@ export default function WhisperDetail() {
   const rootAuthor = root && isCreatorPost(root)
     ? "Whisper"
     : root?.is_anonymous === false
-      ? root.author_display_name?.trim() || root.author_username || rootAuthorName
+      ? root.author_username || rootAuthorName
       : rootAuthorName;
 
   /* OFFLINE: the thread paints from disk while the network is asked. Only on a
@@ -643,13 +643,13 @@ export default function WhisperDetail() {
             <View style={{ flex: 1 }}>
               <Pressable
                 accessibilityRole="switch"
-                accessibilityLabel="Show my real identity on this reply"
+                accessibilityLabel="Show my public @username on this reply"
                 accessibilityState={{ checked: !isAnonymous }}
                 onPress={() => setIsAnonymous((current) => !current)}
                 style={styles.replyIdentityToggle}
               >
                 <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={13} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
-                <Text style={styles.replyIdentityText}>{isAnonymous ? "Anonymous" : "Real details"}</Text>
+                <Text style={styles.replyIdentityText}>{isAnonymous ? "Anonymous" : "@Username"}</Text>
               </Pressable>
               <SparkTextInput
                 value={draft}

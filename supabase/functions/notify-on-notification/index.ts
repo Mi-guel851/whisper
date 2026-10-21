@@ -364,20 +364,30 @@ Deno.serve(async (req) => {
       try {
         const { data: caller } = await supabase
           .from("profiles")
-          .select("display_name, username, avatar_url")
+          .select("anon_name")
           .eq("id", callerId)
           .single();
         if (caller) {
-          // prefer display_name, fallback to username
-          callerName = (caller.display_name as string) || (caller.username as string) || null;
-          callerAvatar = (caller.avatar_url as string) || null;
+          // Lock-screen data is deliberately pseudonymous even when the
+          // in-chat name has been revealed. Pushes cannot be recalled on hide.
+          callerName = (caller.anon_name as string) || anonymousName(callerId);
         }
       } catch (_) {
         // fetch is best-effort — caller info missing doesn't block the push
       }
     }
 
+    // Payload metadata can outlive a hide/revocation and may be written by old
+    // triggers. Never copy a cached real-name field into a push data bundle:
+    // lock-screen pushes are pseudonymous regardless of chat consent.
     const enrichedMeta: Record<string, unknown> = { ...meta };
+    // Legacy rows and webhook versions used several spellings for names. An
+    // allow-by-meaning scrub is safer than a short known-key blacklist: never
+    // forward cached display/peer/author names, usernames, emails or phones.
+    // Only the pseudonym fetched above may be added back as caller_name.
+    for (const field of Object.keys(enrichedMeta)) {
+      if (/(?:name|email|phone)/i.test(field)) delete enrichedMeta[field];
+    }
     if (callerName) enrichedMeta.caller_name = callerName;
     if (isCall && !callerAvatar) {
       const callerId = String(meta.caller_id ?? meta.callerId ?? "");

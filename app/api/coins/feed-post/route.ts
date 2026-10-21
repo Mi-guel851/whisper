@@ -366,7 +366,7 @@ export async function POST(req: NextRequest) {
        ------------------------------------------------------------------ */
     const { data: authorProfile } = await supabaseAdmin
       .from("profiles")
-      .select("username, display_name, avatar_url, is_verified, verification_expires_at")
+      .select("username, avatar_url, is_verified, verification_expires_at")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -817,7 +817,6 @@ export async function POST(req: NextRequest) {
       is_anonymous: isAnonymous,
       author_verified: authorVerified,
       ...(isAnonymous ? {} : {
-        author_display_name: authorProfile?.display_name ?? null,
         author_username: authorProfile?.username ?? null,
         author_avatar_url: authorProfile?.avatar_url ?? null,
       }),

@@ -5,7 +5,7 @@ import GlassPanel from "@/components/GlassPanel";
 
 export default function CommunityGuidelinesPage() {
   return (
-    <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16">
+    <main data-safe-snapshot className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16">
       {/* Ambient gradient glows — the signature Whisper backdrop. */}
       <div className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/25 blur-[150px]" />
       <div className="pointer-events-none absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />

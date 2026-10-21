@@ -164,7 +164,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   // Never reveal public-link identity while auth is still hydrating. A signed-in
   // viewer can open the link before the persisted session reaches this screen.
   const showPublicIdentity = mode === "user" && publicLinkIdentity && !sessionLoading && !viewerId;
-  const anonymousOther = mode === "user" && !showPublicIdentity;
+  const anonymousOther = mode === "user"; // public links cannot reveal private display_name
 
   const [subjectId, setSubjectId] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -912,9 +912,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const name = mode === "own"
     ? profile?.display_name || profile?.username || "You"
-    : anonymousOther
-      ? fallbackName
-      : profile?.display_name || profile?.username || fallbackName;
+    : fallbackName;
   const bioLong = (profile?.bio ?? "").length > 90;
 
   const tabList = useMemo(

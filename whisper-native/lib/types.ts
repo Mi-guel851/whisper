@@ -78,6 +78,8 @@ export type WhisperHint = {
   sender_city: string | null;
   sender_device: string | null;
   sent_at: string | null;
+  location_source?: "vercel-edge" | "unavailable";
+  device_source?: "request-user-agent" | "client-reported" | "unavailable";
 };
 
 /** A row of `inbox_conversations()` (or the plain `conversations` fallback). */

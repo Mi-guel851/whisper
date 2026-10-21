@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { BarChart3, Bell, ChevronLeft, MoreHorizontal } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getMyDisplayName } from "@/lib/chatNames";
 import BottomNavigation from "@/components/BottomNavigation";
 import { Skeleton } from "@/components/Skeleton";
 import { staggerContainer, staggerItem, spring } from "@/lib/motion";
@@ -85,13 +86,16 @@ export default function ProfilePage() {
 
       const { data } = await supabase
         .from("profiles")
-        .select("id, display_name, username, bio, avatar_url")
+        .select("id, username, bio, avatar_url")
         .eq("id", session.user.id)
         .single();
 
       if (cancelled) return;
 
-      if (data) setProfile(data as ProfileRow);
+      if (data) {
+        const displayName = await getMyDisplayName().catch(() => null);
+        if (!cancelled) setProfile({ ...data, display_name: displayName } as ProfileRow);
+      }
       setInitialLoad(false);
 
       /* Non-blocking: the row shows "Get Verified" while this resolves. */

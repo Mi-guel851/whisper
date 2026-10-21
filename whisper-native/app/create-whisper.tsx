@@ -967,7 +967,7 @@ export default function CreateWhisper() {
               ) : null}
               <Pressable
                 accessibilityRole="switch"
-                accessibilityLabel="Show my real identity on this post"
+                accessibilityLabel="Show my public @username on this post"
                 accessibilityState={{ checked: !isAnonymous }}
                 onPress={() => {
                   vibrate("tap");
@@ -976,7 +976,7 @@ export default function CreateWhisper() {
                 style={({ pressed }) => [styles.identityToggle, !isAnonymous && styles.identityToggleReal, pressed && styles.pressed]}
               >
                 <Ionicons name={isAnonymous ? "eye-off-outline" : "person-circle-outline"} size={14} color={isAnonymous ? COLORS.cyan : COLORS.purple} />
-                <Text style={styles.identityToggleText} numberOfLines={1} maxFontSizeMultiplier={1.25}>{isAnonymous ? "Anonymous" : "Real details"}</Text>
+                <Text style={styles.identityToggleText} numberOfLines={1} maxFontSizeMultiplier={1.25}>{isAnonymous ? "Anonymous" : "@Username"}</Text>
               </Pressable>
               <Text style={[styles.count, remaining === 0 && styles.countOver]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{remaining}</Text>
             </View>

@@ -5,7 +5,7 @@ import GlassPanel from "@/components/GlassPanel";
 
 export default function PrivacyPage() {
   return (
-    <main className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16">
+    <main data-safe-snapshot className="relative min-h-screen overflow-hidden theme-bg-gradient text-white px-4 py-16">
       {/* Ambient gradient glows — the signature Whisper backdrop. */}
       <div className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full bg-purple-600/25 blur-[150px]" />
       <div className="pointer-events-none absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-600/20 blur-[180px]" />
@@ -17,7 +17,7 @@ export default function PrivacyPage() {
             <ShieldCheck size={30} className="text-purple-300" />
           </div>
           <h1 className="page-title">Privacy Policy</h1>
-          <p className="page-subtitle mt-3 text-gray-400">Last updated: July 2026</p>
+          <p className="page-subtitle mt-3 text-gray-400">Last updated: October 21, 2026</p>
         </GlassPanel>
 
         <div className="mt-6 space-y-5">
@@ -25,12 +25,15 @@ export default function PrivacyPage() {
             title="Information We Collect"
             body={
               <>
-                We collect the minimum information necessary to provide our anonymous messaging
-                service. This includes your email address for account authentication and the
-                content of the messages you send or receive. We do not collect names, phone
-                numbers, or location data unless you voluntarily provide them. Where you sign in
-                with Google, we may receive your name and profile photo as shared by Google under
-                their own consent flow.
+                We collect the information needed to provide our messaging service, including your
+                email address for account authentication and the content of messages you send or
+                receive. Completing an account profile requires a phone number and your selected
+                country; a display name and avatar are optional. Where a trusted hosting provider
+                supplies it when you send an anonymous whisper, we may store an estimated country
+                and region derived from the request&apos;s observed IP address.
+                We do not store a raw IP, GPS coordinates or city alongside that whisper. Where you
+                sign in with Google, we may receive your name and profile photo as shared by Google
+                under their own consent flow.
               </>
             }
           />
@@ -39,11 +42,15 @@ export default function PrivacyPage() {
             title="Anonymous Messaging"
             body={
               <>
-                When you send a message through a Whisper link, your identity is not shared with the
-                recipient. We do not store IP addresses in connection with individual messages.
-                However, we may access message content or associated technical information if
-                required by law enforcement, to protect the safety of our users, to prevent abuse
-                or fraud, or to enforce our Terms of Service.
+                When you send a message through a Whisper link, your account identity is not shared
+                with the recipient. For 40 coins, a recipient may unlock an available hint: an
+                estimated country/region, broad request-reported device/browser or app-reported
+                platform, and time sent. It is not an account, name, exact location or verified
+                device identity; estimates can be wrong or unavailable. In normal chats your real
+                display name is hidden by default. You can choose to reveal or hide it globally
+                or per conversation; your public @username remains visible on links and posts
+                where you choose public attribution. We may access message content or associated
+                technical information where required by law or to prevent abuse or fraud.
               </>
             }
           />
@@ -66,10 +73,11 @@ export default function PrivacyPage() {
             body={
               <>
                 We use essential cookies and similar technologies to keep you signed in and to
-                remember your preferences. We also collect standard technical data such as device
-                type, browser type, and usage logs automatically for security, abuse-prevention,
-                and performance-monitoring purposes. Where required by law, we will ask for consent
-                before using non-essential analytics.
+                remember your preferences. Request-reported device/browser information and
+                technical logs support service security and performance. The whisper send API uses
+                a keyed digest of a request IP for rate limiting, not a raw address stored with
+                the message; hosting providers may process request IPs in their own service logs.
+                Where required by law, we ask for consent before non-essential analytics.
               </>
             }
           />

@@ -15,6 +15,7 @@ import { BUBBLE_STYLE_COST } from "@/lib/coins";
 import { blockUser, unblockUser } from "@/lib/blocks";
 import { queueChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import { useAnonName } from "@/lib/identity";
+import { setChatNameVisibility, setGlobalNameReveal, useChatIdentities, type ChatNameVisibility } from "@/lib/chatNames";
 import { safeErrorMessage } from "@/lib/errors";
 import { presenceManager } from "@/lib/presence";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
@@ -56,7 +57,31 @@ export function ChatProfilePage() {
   const [blockBusy, setBlockBusy] = useState(false);
   const blockLock = useRef(false);
 
-  const name = useAnonName(peerId);
+  const anonymousName = useAnonName(peerId);
+  const { rows: authorizedNames, refresh: refreshNames } = useChatIdentities([conversationId], userId);
+  const identity = authorizedNames[conversationId];
+  const name = identity?.peer_display_name ?? anonymousName;
+  const [nameBusy, setNameBusy] = useState(false);
+  const changeVisibility = async (visibility: ChatNameVisibility) => {
+    if (!userId || nameBusy) return;
+    setNameBusy(true);
+    try {
+      await setChatNameVisibility(conversationId, visibility);
+      await refreshNames();
+      showToast("Chat name preference saved", { variant: "success" });
+    } catch (error) { showToast(safeErrorMessage(error), { variant: "error" }); }
+    finally { setNameBusy(false); }
+  };
+  const changeGlobal = async () => {
+    if (!userId || !identity || nameBusy) return;
+    setNameBusy(true);
+    try {
+      await setGlobalNameReveal(!identity.my_global_reveal);
+      await refreshNames();
+      showToast("Default name preference saved", { variant: "success" });
+    } catch (error) { showToast(safeErrorMessage(error), { variant: "error" }); }
+    finally { setNameBusy(false); }
+  };
   const verified = useVerified(peerId);
 
   useEffect(() => {
@@ -238,6 +263,28 @@ export function ChatProfilePage() {
               {friend && blockedEither === false ? <Tool icon="call-outline" label="Voice call" detail="Call within this conversation" onPress={() => returnToChat("call")} /> : null}
               <Tool icon="lock-closed-outline" label="Chat privacy" detail="Read how Whisper protects your data" onPress={() => router.push({ pathname: "/legal", params: { slug: "privacy" } })} />
             </View>
+          </View>
+
+          <View style={styles.section} accessibilityLabel="Reveal my name">
+            <View style={styles.sectionTitle}><Ionicons name="person-outline" size={18} color={COLORS.violet} /><Text style={styles.title}>Reveal My Name</Text></View>
+            <Text style={styles.intro}>Normal chats only. Anonymous Whispers never identify their sender. You start anonymous.</Text>
+            <View style={styles.toolList}>
+              <Tool icon="shield-checkmark-outline" label={`Default: ${identity?.my_global_reveal ? "Reveal" : "Anonymous"}`}
+                detail="Used in chats without an override" disabled={!identity || nameBusy} onPress={() => void changeGlobal()} />
+            </View>
+            <View style={styles.styleList}>
+              {(["inherit", "reveal", "hide"] as const).map((choice) => (
+                <Pressable key={choice} onPress={() => void changeVisibility(choice)} disabled={!identity || nameBusy}
+                  accessibilityRole="radio" accessibilityState={{ checked: identity?.my_visibility === choice, disabled: !identity || nameBusy }}
+                  accessibilityLabel={choice === "inherit" ? "Use default" : choice === "reveal" ? "Reveal in this chat" : "Hide in this chat"}
+                  style={[styles.styleRow, identity?.my_visibility === choice && styles.styleRowSelected]}>
+                  <View style={styles.styleCopy}><Text style={styles.styleName}>{choice === "inherit" ? "Use default" : choice === "reveal" ? "Reveal in this chat" : "Hide in this chat"}</Text>
+                    <Text style={styles.styleBlurb}>{choice === "hide" ? "Always anonymous here, even if your default reveals" : choice === "reveal" ? "Share your display name with this chat" : "Follow the global preference"}</Text></View>
+                  {identity?.my_visibility === choice ? <Ionicons name="checkmark" size={17} color={COLORS.violet} /> : null}
+                </Pressable>
+              ))}
+            </View>
+            {!identity ? <Text style={styles.intro}>Name preferences unavailable — still anonymous.</Text> : null}
           </View>
 
           <View style={styles.section} accessibilityLabel="Chat bubble style">

@@ -16,6 +16,7 @@ import GlassPanel from "@/components/GlassPanel";
 import { UNLOCK_CHAT_COST, SEND_IMAGE_COST, SEND_VOICE_COST, FREE_MESSAGE_COUNT } from "@/lib/coins";
 import { isOnline, requireOnline } from "@/lib/offline";
 import { anonNameOf, resolveAnonName } from "@/lib/anonNames";
+import { useChatIdentities } from "@/lib/chatNames";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
@@ -583,6 +584,8 @@ export default function ChatPage() {
   const [otherUserOnline, setOtherUserOnline] = useState(false);
   const [input, setInput] = useState("");
   const [myId, setMyId] = useState("");
+  const { rows: authorizedNames } = useChatIdentities([conversationId], myId);
+  const shownOtherLabel = authorizedNames[conversationId]?.peer_display_name ?? otherLabel;
   const [loading, setLoading] = useState(true);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [chatUnlocked, setChatUnlocked] = useState(false);
@@ -2559,18 +2562,18 @@ export default function ChatPage() {
               </button>
               <button type="button" disabled={!otherUserId} onClick={() => { markChatProfileEntry(conversationId, myId); router.push(`/chat/${encodeURIComponent(conversationId)}/profile`); }}
                 className="chat-peer-button flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left disabled:cursor-wait"
-                aria-label={otherLabel ? `Open chat profile for ${otherLabel}` : "Loading chat profile"}>
+                aria-label={shownOtherLabel ? `Open chat profile for ${shownOtherLabel}` : "Loading chat profile"}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={generatedAvatarUrl(otherUserId || "ghost")} alt="" className="chat-bubble h-9 w-9 shrink-0 rounded-full object-cover p-0.5" />
               <div className="min-w-0 flex-1 leading-tight">
-                {/* `otherLabel` is set from the locally cached handle the moment
+                {/* `shownOtherLabel` is set from the locally cached handle the moment
                     the conversation row lands, so this bar is on screen for one
                     round trip at most — but an empty bold line where a name goes
                     reads as a broken header, and a placeholder name would be a
                     lie about who you are talking to. */}
-                {otherLabel ? (
+                {shownOtherLabel ? (
                   <p className="flex min-w-0 items-center gap-1 text-[15px] font-bold">
-                    <span className="truncate">{otherLabel}</span>
+                    <span className="truncate">{shownOtherLabel}</span>
                     {isOtherVerified && <VerifiedBadge size="compact" />}
                   </p>
                 ) : (
@@ -2648,7 +2651,7 @@ export default function ChatPage() {
         {/* The 7-day gate, when it is still closed: the rule, the real
             progress, and what is behind it. Renders nothing once unlocked. */}
         {callGate && !callGate.eligible && (
-          <CallGateBanner gate={callGate} peerName={otherLabel || null} />
+          <CallGateBanner gate={callGate} peerName={shownOtherLabel || null} />
         )}
 
         <div
@@ -2662,7 +2665,7 @@ export default function ChatPage() {
                 does (TLS + RLS, not E2EE) — see the component for the audit. */}
             {!loading && (
               <ChatPrivacyNotice
-                recipientName={otherLabel || undefined}
+                recipientName={shownOtherLabel || undefined}
                 onClick={() => setShowEncryptionModal(true)}
               />
             )}
@@ -2804,7 +2807,7 @@ export default function ChatPage() {
             {otherTyping && (
               <div className="chat-context-recede mt-3 flex items-end gap-2">
                 <div className="chat-bubble rounded-2xl rounded-bl-sm px-4 py-3">
-                  <span className="flex items-center gap-1.5" aria-label={`${otherLabel} is typing`}>
+                  <span className="flex items-center gap-1.5" aria-label={`${shownOtherLabel} is typing`}>
                     <span className="h-2 w-2 animate-bounce rounded-full bg-[var(--chat-meta)] [animation-delay:-0.2s]" />
                     <span className="h-2 w-2 animate-bounce rounded-full bg-[var(--chat-meta)] [animation-delay:-0.1s]" />
                     <span className="h-2 w-2 animate-bounce rounded-full bg-[var(--chat-meta)]" />
@@ -2883,7 +2886,7 @@ export default function ChatPage() {
                 Camera
               </button>
               <p className="chat-meta ml-auto max-w-[46%] text-[11px] leading-4">
-                Photos send as view-once and cost {SEND_IMAGE_COST} coins. Your identity stays hidden either way.
+                Photos send as view-once and cost {SEND_IMAGE_COST} coins. This does not change your chat name preference.
               </p>
             </div>
           </div>
@@ -2922,7 +2925,7 @@ export default function ChatPage() {
                 <div className="mb-2 flex items-center gap-3 rounded-2xl border border-red-400/25 bg-red-500/10 px-3 py-2">
                   <ShieldOff size={14} className="shrink-0 text-red-300" aria-hidden />
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-red-100">
-                    You blocked {otherLabel || "this user"}. Messages and calls are paused.
+                    You blocked {shownOtherLabel || "this user"}. Messages and calls are paused.
                   </p>
                   <button
                     type="button"
@@ -2945,7 +2948,7 @@ export default function ChatPage() {
               {!loading && !gateError && acceptLocked && (
                 <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-gray-200">
-                    Accept {otherLabel || "this user"}&apos;s request to reply.
+                    Accept {shownOtherLabel || "this user"}&apos;s request to reply.
                   </p>
                   <button
                     type="button"
@@ -3095,7 +3098,7 @@ export default function ChatPage() {
       <EncryptionInfoModal
         open={showEncryptionModal}
         onClose={() => setShowEncryptionModal(false)}
-        recipientName={otherLabel || undefined}
+        recipientName={shownOtherLabel || undefined}
       />
 
       {/* The seventh-day ceremony. Rendered only on the live false→true
@@ -3103,7 +3106,7 @@ export default function ChatPage() {
           celebration is once. */}
       <ConnectionCeremony
         show={justUnlocked && !blockState.either}
-        peerName={otherLabel || null}
+        peerName={shownOtherLabel || null}
         onDismiss={dismissUnlockCeremony}
       />
 

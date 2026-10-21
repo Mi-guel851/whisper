@@ -133,11 +133,11 @@ export function FeedCard({
   const reducedMotion = useReducedMotion();
   const anonName = useAnonName(post.author_id);
   const name = post.is_anonymous === false
-    ? post.author_display_name?.trim() || post.author_username || anonName
+    ? post.author_username || anonName
     : anonName;
   const quotedAnonName = useAnonName(quotedPost?.author_id);
   const quotedName = quotedPost?.is_anonymous === false
-    ? quotedPost.author_display_name?.trim() || quotedPost.author_username || quotedAnonName
+    ? quotedPost.author_username || quotedAnonName
     : quotedAnonName;
   const official = isCreatorPost(post);
   const verified = !official && post.author_verified === true;

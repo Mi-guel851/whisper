@@ -28,7 +28,8 @@ test("freshness is a window, and a clock that went backwards cannot freeze it", 
 
 test("one account store, hydrated from cache before any network read", () => {
   const account = read("../lib/account.ts");
-  assert.match(account, /readCache<Profile>\(`profile:\$\{userId\}`\)/);
+  assert.doesNotMatch(account, /readCache<Profile>\(`profile:\$\{userId\}`\)/);
+  assert.match(account, /display_name: null/);
   assert.match(account, /readCache<boolean>\(verifiedCacheKey\(userId\)\)/);
   assert.match(account, /readCache<Wallet>\(`wallet:\$\{userId\}`\)/);
   /* Deduplicated refresh, not one request per screen. */
@@ -121,10 +122,11 @@ test("what the store knows survives the screen that learned it", () => {
   assert.match(account, /function accountCacheKey\(userId: string\) \{\s*return `account:\$\{userId\}`;/);
   assert.match(account, /void writeCache\(accountCacheKey\(userId\), snapshot\)/);
   /* A cache entry never overwrites a fresher server answer. */
-  assert.match(account, /if \(!current\.profile && cached\.profile\) next\.profile = cached\.profile;/);
+  assert.match(account, /if \(!current\.profile && cached\.profile\) next\.profile = \{ \.\.\.cached\.profile, display_name: null \};/);
   assert.match(account, /if \(current\.verified === null && typeof cached\.verified === "boolean"\)/);
-  /* The pre-snapshot keys are still read, so an upgrading device keeps them. */
-  assert.match(account, /readCache<Profile>\(`profile:\$\{userId\}`\)/);
+  /* Pre-v2 caches can contain real peer/own names; the upgrade discards them. */
+  assert.doesNotMatch(account, /readCache<Profile>\(`profile:\$\{userId\}`\)/);
+  assert.match(account, /display_name: null/);
 });
 
 test("an optimistic edit is persisted, not just painted", () => {

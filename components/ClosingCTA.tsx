@@ -22,9 +22,9 @@ import { shouldShowPlatformChoice } from "@/lib/platformChoice";
  */
 
 const GUARANTEES = [
-  "100% anonymous, always",
+  "Anonymous by default",
   "No signup for senders",
-  "Free forever",
+  "Free to send a whisper",
 ];
 
 export default function ClosingCTA() {

@@ -75,7 +75,7 @@ function FeedPostCardBase({
      query — so a whole thread costs one round trip, not one per post. */
   const nameOf = useAnonNames([node.author_id, parentAuthorId]);
   const authorName = node.is_anonymous === false
-    ? node.author_display_name?.trim() || node.author_username || nameOf(node.author_id)
+    ? node.author_username || nameOf(node.author_id)
     : nameOf(node.author_id);
 
   const likeCount = controller.likeCount[node.id] ?? node.like_count ?? 0;

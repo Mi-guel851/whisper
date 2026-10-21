@@ -64,7 +64,7 @@ import { unblockUser } from "@/lib/blocks";
  *
  * Preserved from the old page, end to end:
  *   - the anonymous send form (rotating placeholder, dice, image attach,
- *     sender context, paper-plane flight, success state) — opened by the
+ *     server-observed hints, paper-plane flight, success state) — opened by the
  *     "Send anonymous whisper" button, every behaviour intact;
  *   - the realtime profile channel, so a bio or avatar edit crossfades in;
  *   - the profile_views insert on arrival;
@@ -78,13 +78,13 @@ import { unblockUser } from "@/lib/blocks";
 
 /** The columns this page reads. One list, so the fetch and the realtime
  *  refetch can never drift apart and quietly stop showing a field. */
-const PROFILE_COLUMNS = "id, username, avatar_url, display_name, bio";
+const PROFILE_COLUMNS = "id, username, avatar_url, bio";
 
 type PublicProfileRow = {
   id: string;
   username: string;
   avatar_url: string | null;
-  display_name: string | null;
+  display_name?: string | null;
   bio: string | null;
 };
 
@@ -107,7 +107,7 @@ export default function PublicProfile() {
      a shared URL; only a signed-out recipient sees the public link identity. */
   const anonymousMode = forceAnonymous || Boolean(myId);
   const nameOf = useAnonNames(profile?.id ? [profile.id] : []);
-  const profileLabel = anonymousMode ? nameOf(profile?.id) : profile?.display_name?.trim() || `@${profile?.username ?? username}`;
+  const profileLabel = nameOf(profile?.id); // Never read a hidden display_name from a public profile
 
   /* Friendship state — loaded on arrival so the button never flashes the
      wrong verb, then kept current by every action below. */
@@ -571,14 +571,14 @@ export default function PublicProfile() {
           <motion.div variants={itemVariants}>
             <ProfileAvatar
               avatarUrl={anonymousMode ? generatedAvatarUrl(profile.id) : profile.avatar_url}
-              displayName={anonymousMode ? profileLabel : profile.display_name}
+              displayName={profileLabel}
               username={anonymousMode ? null : profile.username}
             />
           </motion.div>
 
           <motion.div variants={itemVariants}>
             <IdentityBlock
-              displayName={anonymousMode ? profileLabel : profile.display_name}
+              displayName={profileLabel}
               username={anonymousMode ? null : profile.username}
               bio={anonymousMode ? null : profile.bio}
               verified={ownerVerified}
@@ -706,7 +706,7 @@ export default function PublicProfile() {
         receiver={{
           id: profile.id,
           username: profile.username,
-          displayName: anonymousMode ? profileLabel : profile.display_name,
+          displayName: profileLabel,
           avatarUrl: anonymousMode ? null : profile.avatar_url,
           bio: anonymousMode ? null : profile.bio,
           verified: ownerVerified,
@@ -722,7 +722,7 @@ export default function PublicProfile() {
         profile={{
           id: profile.id,
           username: profile.username,
-          displayName: profile.display_name,
+          displayName: profileLabel,
         }}
         identityLabel={anonymousMode ? profileLabel : undefined}
       />

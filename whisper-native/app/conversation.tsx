@@ -136,6 +136,7 @@ import { clockTime, dayDivider } from "@/lib/format";
 import { presenceManager } from "@/lib/presence";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
+import { useChatIdentities } from "@/lib/chatNames";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
@@ -659,7 +660,9 @@ export default function ConversationScreen() {
     [conversation, otherIdParam, userId]
   );
 
-  const name = useAnonName(otherId);
+  const anonymousName = useAnonName(otherId);
+  const { rows: authorizedNames } = useChatIdentities([conversationId], userId);
+  const name = authorizedNames[conversationId]?.peer_display_name ?? anonymousName;
 
   /* THE BADGE COMES FROM THE SHARED STORE, NOT FROM THIS SCREEN.
    *
@@ -2721,7 +2724,7 @@ export default function ConversationScreen() {
                   {otherVerified ? <VerifiedBadge size={16} /> : null}
                 </View>
                 <Text style={styles.introText}>
-                  You&apos;re chatting anonymously. Nothing here reveals who either of you is.
+                  Chats start with anonymous names. You can choose to reveal or hide your own display name in this chat&apos;s profile; your peer decides whether to reveal theirs.
                 </Text>
               </View>
             )

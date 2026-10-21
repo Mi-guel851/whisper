@@ -44,7 +44,7 @@ import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { BackButton } from "@/components/ui/BackButton";
 import { countryNameFromCode } from "@/lib/countries";
 import { useBadges } from "@/lib/badges";
-import { useAnonName, anonymousDisplayName } from "@/lib/identity";
+import { useAnonName, anonNameFor, ensureAnonNames, subscribeAnonNames } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -269,6 +269,7 @@ export default function Friends() {
     () => friends.filter((row) => !blockedIds.has(row.friend_id)),
     [friends, blockedIds]
   );
+  const [anonVersion, setAnonVersion] = useState(0);
   const railPeople = useMemo(
     () =>
       liveFriends
@@ -276,10 +277,10 @@ export default function Friends() {
         .slice(0, RAIL_MAX)
         .map((row) => ({
           id: row.friend_id,
-          name: anonymousDisplayName(row.friend_id),
+          name: anonNameFor(row.friend_id),
           avatarUrl: null,
         })),
-    [liveFriends, onlineIds]
+    [liveFriends, onlineIds, anonVersion]
   );
   const railMoreCount = Math.max(0, activeNow.length - railPeople.length);
   const searching = searchQuery.trim().length > 0;
@@ -287,12 +288,12 @@ export default function Friends() {
     const needle = friendQuery.trim().toLowerCase();
     const rows = liveFriends.filter((row) => {
       if (!needle) return true;
-      return anonymousDisplayName(row.friend_id).toLowerCase().includes(needle);
+      return anonNameFor(row.friend_id).toLowerCase().includes(needle);
     });
     const recency = (row: FriendRow) => Date.parse(row.created_at) || 0;
 
     if (friendSort === "name") {
-      return [...rows].sort((a, b) => anonymousDisplayName(a.friend_id).localeCompare(anonymousDisplayName(b.friend_id)));
+      return [...rows].sort((a, b) => anonNameFor(a.friend_id).localeCompare(anonNameFor(b.friend_id)));
     }
     if (friendSort === "recent") {
       return [...rows].sort((a, b) => recency(b) - recency(a));
@@ -300,20 +301,20 @@ export default function Friends() {
     return [...rows].sort(
       (a, b) => Number(onlineIds.has(b.friend_id)) - Number(onlineIds.has(a.friend_id)) || recency(b) - recency(a)
     );
-  }, [friendQuery, friendSort, liveFriends, onlineIds]);
+  }, [friendQuery, friendSort, liveFriends, onlineIds, anonVersion]);
   const visiblePeople = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     if (!needle) return people;
     return people.filter((person) =>
-      [anonymousDisplayName(person.id)]
+      [anonNameFor(person.id)]
         .some((value) => value.toLowerCase().includes(needle))
     );
-  }, [people, searchQuery]);
+  }, [people, searchQuery, anonVersion]);
   const visibleActive = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     if (!needle) return activeNow;
-    return activeNow.filter((id) => anonymousDisplayName(id).toLowerCase().includes(needle));
-  }, [activeNow, searchQuery]);
+    return activeNow.filter((id) => anonNameFor(id).toLowerCase().includes(needle));
+  }, [activeNow, searchQuery, anonVersion]);
   const liveRequests = useMemo(
     () =>
       [
@@ -330,7 +331,7 @@ export default function Friends() {
     const visibleRequests = needle
       ? liveRequests.filter((entry) => {
           const id = entry.kind === "in" ? entry.row.sender_id : entry.row.receiver_id;
-          return [anonymousDisplayName(id), id].some((value) => value.toLowerCase().includes(needle));
+          return [anonNameFor(id), id].some((value) => value.toLowerCase().includes(needle));
         })
       : liveRequests;
     if (needle && visibleRequests.length === 0) return [];
@@ -358,7 +359,7 @@ export default function Friends() {
             actionLabel: "Discover people",
           }]),
     ];
-  }, [liveRequests, loading, searchQuery]);
+  }, [liveRequests, loading, searchQuery, anonVersion]);
   const friendIdSet = useMemo(() => new Set(friends.map((row) => row.friend_id)), [friends]);
   const pendingIdSet = useMemo(
     () => new Set([...incoming.map((row) => row.sender_id), ...outgoing.map((row) => row.receiver_id)]),
@@ -387,6 +388,10 @@ export default function Friends() {
       ),
     [activeNow, friends, incoming, matchCandidates, myBlocked, outgoing, people]
   );
+
+  const anonIdsKey = verifiedLookupIds.join("|");
+  useEffect(() => subscribeAnonNames(() => setAnonVersion((v) => v + 1)), []);
+  useEffect(() => { void ensureAnonNames(verifiedLookupIds); }, [anonIdsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* One shared answer for the hub's badges, cached across the app. The list is
      long (friends + requests + suggestions), so the store chunks it at the
@@ -1014,7 +1019,7 @@ export default function Friends() {
                       style={styles.friendRowMain}
                       disabled={manageMode}
                       accessibilityRole="button"
-                      accessibilityLabel={`Open your chat with ${anonymousDisplayName(item.friend_id)}${verifiedIds.has(item.friend_id) ? ", verified" : ""}`}
+                      accessibilityLabel={`Open your chat with ${anonNameFor(item.friend_id)}${verifiedIds.has(item.friend_id) ? ", verified" : ""}`}
                     >
                       <View>
                         <Avatar authorId={item.friend_id} size={40} />
@@ -1036,7 +1041,7 @@ export default function Friends() {
                         onPress={() => setConfirmRemove(item.friend_id)}
                         style={styles.removeFriendButton}
                         accessibilityRole="button"
-                        accessibilityLabel={`Remove ${anonymousDisplayName(item.friend_id)}`}
+                        accessibilityLabel={`Remove ${anonNameFor(item.friend_id)}`}
                       >
                         <Ionicons name="person-remove-outline" size={15} color={COLORS.danger} />
                         <Text style={styles.removeFriendText}>Remove</Text>
@@ -1048,7 +1053,7 @@ export default function Friends() {
                           style={styles.messageCircle}
                           disabled={busyId === item.friend_id}
                           accessibilityRole="button"
-                          accessibilityLabel={`Message ${anonymousDisplayName(item.friend_id)}`}
+                          accessibilityLabel={`Message ${anonNameFor(item.friend_id)}`}
                         >
                           <LinearGradient
                             colors={GRADIENT_COLORS}
@@ -1063,7 +1068,7 @@ export default function Friends() {
                           onPress={() => setMenuTarget({ kind: "friend", id: item.friend_id })}
                           style={styles.menuCircle}
                           accessibilityRole="button"
-                          accessibilityLabel={`More options for ${anonymousDisplayName(item.friend_id)}`}
+                          accessibilityLabel={`More options for ${anonNameFor(item.friend_id)}`}
                         >
                           <Ionicons name="ellipsis-vertical" size={16} color={COLORS.muted} />
                         </Pressable>
@@ -1336,7 +1341,7 @@ export default function Friends() {
                   {requestCount > 0 ? (
                     <FriendRequestsCard
                       count={requestCount}
-                      names={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => anonymousDisplayName(row.sender_id))}
+                      names={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => anonNameFor(row.sender_id))}
                       ids={incoming.filter((row) => !blockedIds.has(row.sender_id)).slice(0, 3).map((row) => row.sender_id)}
                       verifiedIds={verifiedIds}
                       onOpen={() => setTab("requests")}
@@ -1430,7 +1435,7 @@ export default function Friends() {
                     disabled={busyId === item.id}
                     style={styles.discoverAddButton}
                     accessibilityRole="button"
-                    accessibilityLabel={`Add ${anonymousDisplayName(item.id)} as a friend`}
+                    accessibilityLabel={`Add ${anonNameFor(item.id)} as a friend`}
                   >
                     <LinearGradient
                       colors={GRADIENT_COLORS}
@@ -1449,7 +1454,7 @@ export default function Friends() {
                     style={styles.discoverMenuButton}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`More options for ${anonymousDisplayName(item.id)}`}
+                    accessibilityLabel={`More options for ${anonNameFor(item.id)}`}
                   >
                     <Ionicons name="ellipsis-vertical" size={16} color={COLORS.muted} />
                   </Pressable>

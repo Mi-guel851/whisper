@@ -316,3 +316,9 @@ one-view rule is enforced.
 **Pulling to refresh is the only way to lose an optimistic like.** Likes and poll
 votes move on screen before the request resolves, and the server's count wins on
 the next fetch — a refused like must not leave an inflated number behind.
+
+**Anonymous identity and hints:** native must point `EXPO_PUBLIC_API_BASE_URL` to
+the web API connected to the **same** Supabase project: `/api/whispers/send`
+observes the send request and records private, paid-hint metadata. Database
+migration/deployment requirements, confidentiality and rollback are documented
+at [../docs/anonymous-identity-rollout.md](../docs/anonymous-identity-rollout.md).

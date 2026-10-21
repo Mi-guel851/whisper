@@ -35,3 +35,12 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 "" 
+
+## Shared anonymous identity and paid hints
+
+Web, Expo and Supabase share one identity/consent/entitlement backend. The coordinated
+migration sequence, strict public-name visibility change, required provider
+configuration, staging checks, and safe rollback procedure are in
+[docs/anonymous-identity-rollout.md](docs/anonymous-identity-rollout.md).
+This code is not a substitute for applying and verifying migrations on the
+selected Supabase project.

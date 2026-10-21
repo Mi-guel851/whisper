@@ -1,6 +1,7 @@
 import { forgetAnonName } from "./identity";
+import { getMyDisplayName, setMyDisplayName } from "./chatNames";
 import { cached, readCache, writeCache } from "./offlineCache";
-import { supabase } from "./supabase";
+import { authRequest, supabase } from "./supabase";
 import type { Profile } from "./types";
 
 /**
@@ -32,12 +33,20 @@ export const USERNAME_MAX = 24;
  * successful load.
  */
 export async function fetchProfile(userId: string): Promise<Profile | null> {
+  const session = await authRequest("profile owner session", () => supabase.auth.getSession())
+    .then((result) => result.data.session).catch(() => null);
+  // Guests do not have SELECT on profile_completed. Keep guest and signed-in
+  // snapshots separate so a guest cache entry cannot replace the owner's
+  // onboarding state after sign-in. Neither snapshot contains a real name.
+  const guest = !session;
   const result = await cached<Profile | null>({
-    key: `profile:${userId}`,
+    key: guest ? `profile:public:v2:${userId}` : `profile:safe:v2:${userId}`,
     loader: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id,display_name,username,bio,avatar_url,anon_name,profile_completed,created_at")
+        .select(guest
+          ? "id,username,bio,avatar_url,anon_name,created_at"
+          : "id,username,bio,avatar_url,anon_name,profile_completed,created_at")
         .eq("id", userId)
         .maybeSingle();
 
@@ -45,16 +54,22 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
         console.warn("[profile] fetch failed:", error.message);
         throw error;
       }
-      return (data as Profile | null) ?? null;
+      const row = data as Partial<Profile> | null;
+      return row ? ({ ...row, display_name: null } as Profile) : null;
     },
   });
 
-  return result.data;
+  // This cache is shared between accounts on one device. Own real names are
+  // never persisted under a profile-id lookup that another session might read.
+  if (!result.data) return null;
+  if (session?.user.id !== userId) return { ...result.data, display_name: null };
+  const displayName = await getMyDisplayName().catch(() => null);
+  return { ...result.data, display_name: displayName };
 }
 
 /** Writes a profile row straight into the cache — optimistic edit support. */
 export async function primeProfileCache(userId: string, profile: Profile): Promise<void> {
-  await writeCache(`profile:${userId}`, profile);
+  await writeCache(`profile:safe:v2:${userId}`, { ...profile, display_name: null });
 }
 
 /** Live public verification state for shared /u and anonymous-send surfaces. */
@@ -148,27 +163,29 @@ export type ProfileEdit = {
 export async function saveProfile(userId: string, edit: ProfileEdit): Promise<void> {
   const payload: Record<string, string | null> = {};
 
-  if (edit.displayName !== undefined) payload.display_name = edit.displayName.trim() || null;
   if (edit.username !== undefined) payload.username = edit.username.trim().toLowerCase() || null;
   if (edit.bio !== undefined) payload.bio = edit.bio.trim().slice(0, BIO_LIMIT) || null;
   if (edit.avatarUrl !== undefined) payload.avatar_url = edit.avatarUrl;
 
-  if (Object.keys(payload).length === 0) return;
+  if (Object.keys(payload).length === 0 && edit.displayName === undefined) return;
 
-  const { error } = await supabase.from("profiles").update(payload).eq("id", userId);
-  if (error) throw error;
+  if (Object.keys(payload).length) {
+    const { error } = await supabase.from("profiles").update(payload).eq("id", userId);
+    if (error) throw error;
+  }
+  if (edit.displayName !== undefined) await setMyDisplayName(edit.displayName);
 
   /* Profile edits must survive a restart, and on this device the merged row is
      now the newest truth we hold — so the cache is updated rather than
      invalidated. Invalidating would mean the next offline launch shows the
      pre-edit name, which is the "my changes did not stick" report. */
-  const previous = (await readCache<Profile | null>(`profile:${userId}`))?.data ?? null;
+  const previous = (await readCache<Profile | null>(`profile:safe:v2:${userId}`))?.data ?? null;
   const merged: Profile = {
     ...(previous ?? ({} as Profile)),
     ...(payload as Partial<Profile>),
     id: userId,
   } as Profile;
-  await writeCache(`profile:${userId}`, merged);
+  await writeCache(`profile:safe:v2:${userId}`, { ...merged, display_name: null });
 }
 
 /** Marks the onboarding profile complete, as the web `/complete-profile` does. */
@@ -177,12 +194,12 @@ export async function completeProfile(userId: string, username: string, displayN
     .from("profiles")
     .update({
       username: username.trim().toLowerCase(),
-      display_name: displayName.trim() || username.trim(),
       profile_completed: true,
     })
     .eq("id", userId);
 
   if (error) throw error;
+  await setMyDisplayName(displayName.trim() || username.trim());
 
   /* Onboarding just finished: record it locally, so the next cold launch — and
      every offline launch after it — knows this account is complete without

@@ -6,6 +6,7 @@ import { Bell } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "@/lib/supabase/client";
+import { getMyDisplayName } from "@/lib/chatNames";
 import { enablePushNotifications } from "@/lib/push";
 import { useToast } from "@/components/ToastProvider";
 import Button from "./Button";
@@ -36,12 +37,13 @@ export default function DashboardHeader({ profile }: { profile?: DashboardProfil
 
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, username, push_notifications")
+        .select("username, push_notifications")
         .eq("id", session.user.id)
         .single();
 
       if (data) {
-        setName(data.display_name || data.username || "");
+        const ownName = await getMyDisplayName().catch(() => null);
+        setName(ownName || data.username || "");
         setPushEnabled(!!data.push_notifications);
       }
     }

@@ -175,7 +175,7 @@ ok(
     /Attach an image \(optional\)/.test(sheet) &&
     /rounded-full p-4 font-bold/.test(sheet)
 );
-ok("the form itself is untouched", /Send Message/.test(sheet) && /supabase\.from\("messages"\)\.insert/.test(sheet));
+ok("the form keeps its layout but sends through the trusted route", /Send Message/.test(sheet) && /fetch\("\/api\/whispers\/send", \{/.test(sheet) && !/supabase\.from\("messages"\)\.insert/.test(sheet));
 ok("a block wears the same glass, as the blocked face", /SendWhisperBlockedPanel/.test(sheet));
 
 const globals = fs.readFileSync(path.join(root, "app/globals.css"), "utf8");

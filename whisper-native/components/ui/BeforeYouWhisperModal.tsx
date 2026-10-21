@@ -31,7 +31,7 @@ export function BeforeYouWhisperModal({
 
           <View style={styles.pointRow}>
             <Text style={styles.check}>✓</Text>
-            <Text style={styles.point}>Your identity is not shown to the recipient.</Text>
+            <Text style={styles.point}>Your account and name are not shown to the recipient.</Text>
           </View>
           <View style={styles.pointRow}>
             <Text style={styles.check}>✓</Text>

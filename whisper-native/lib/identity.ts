@@ -1,38 +1,13 @@
-/**
- * Anonymous identity: display names and avatars.
- *
- * THIS IS A PORT OF THE WEB APP'S WEB CLIENT, AND IT HAS TO STAY EXACTLY THE
- * SAME STRING. `lib/anonymousIdentity.ts` in the web app computes a handle from
- * the user id and the database stores the identical value
- * (`whisper_anon_name_from_id` reimplements the same FNV-1a triple hash in
- * plpgsql). Three implementations, one output — so a user's handle is the same
- * here, on the website, and in the database.
- *
- * The stored value always wins when it is available (`profiles.anon_name`);
- * the local derivation is only what is on screen in the first frame, and it is
- * also what handles a profile row that has not been created yet.
- */
-
+/** Anonymous handles come ONLY from profiles.anon_name. The loading label is
+ * intentionally generic; local UUID hashes collide and are not identities. */
 import { useEffect, useState } from "react";
-
 import { supabase } from "./supabase";
 
-/** Mirrors `whisper_anon_name_for`. Keep in step with the migration. */
-const ADJECTIVES = [
-  "Dark", "Night", "Neon", "Silent", "Void", "Moon", "Nova", "Pixel", "Echo",
-  "Alpha", "Ghost", "Shadow", "Cipher", "Ember", "Frost", "Storm", "Solar",
-  "Lunar", "Astral", "Crimson", "Cobalt", "Onyx", "Velvet", "Static", "Hollow",
-  "Quiet", "Faded", "Muted", "Drift", "Zero",
-] as const;
+export function anonymousDisplayName(_userId?: string | null): string {
+  return "Anonymous user";
+}
 
-const NOUNS = [
-  "Wolf", "Fox", "Ghost", "Echo", "Raven", "Owl", "Lynx", "Void", "Nova",
-  "Shade", "Wisp", "Specter", "Phantom", "Ember", "Comet", "Cipher", "Drifter",
-  "Signal", "Static", "Whisper", "Mirage", "Vector", "Pulse", "Reign",
-  "Sparrow", "Falcon", "Serpent", "Halo",
-] as const;
-
-/** FNV-1a. Matches `hashUserId` in the web app and `whisper_fnv1a` in SQL. */
+/** Stable avatar style selection is not an identity claim. */
 export function hashUserId(userId: string): number {
   let value = 0x811c9dc5;
   for (let index = 0; index < userId.length; index += 1) {
@@ -40,23 +15,6 @@ export function hashUserId(userId: string): number {
     value = Math.imul(value, 0x01000193);
   }
   return value >>> 0;
-}
-
-/**
- * The synchronous fallback name. Three independent digests rather than three
- * slices of one, so two ids that agree in their low bits produce names that
- * differ rather than names that rhyme.
- */
-export function anonymousDisplayName(userId?: string | null): string {
-  if (!userId) return "Ghost.0000";
-
-  const a = hashUserId(userId);
-  const b = hashUserId(`${userId}::noun`);
-  const c = hashUserId(`${userId}::number`);
-
-  return `${ADJECTIVES[a % ADJECTIVES.length]}${NOUNS[b % NOUNS.length]}.${
-    1000 + (c % 9000)
-  }`;
 }
 
 /* ---------------------------------------------------------------------------
@@ -126,11 +84,11 @@ export function anonNamesVersion() {
  * The best name we have right now, synchronously.
  *
  * Called during render, so it can never await. Returns the stored name when it
- * has arrived and the deterministic label until then — a blank name is never a
+ * has arrived and the neutral label until then — a blank name is never a
  * valid state.
  */
 export function anonNameFor(userId?: string | null): string {
-  if (!userId) return "Ghost.0000";
+  if (!userId) return "Anonymous user";
   return storedNames.get(userId) ?? anonymousDisplayName(userId);
 }
 

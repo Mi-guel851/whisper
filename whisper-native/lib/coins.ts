@@ -362,7 +362,7 @@ export function unlockRows(): UnlockRow[] {
       cost: null,
     },
     { id: "chat", label: "Unlock a chat", note: "permanent, unlimited length", cost: UNLOCK_CHAT_COST },
-    { id: "hint", label: "Reveal a hint", note: "who sent the whisper", cost: HINT_UNLOCK_COST },
+    { id: "hint", label: "Reveal a hint", note: "coarse metadata, not an identity", cost: HINT_UNLOCK_COST },
     { id: "image", label: "Send a photo", note: "in chat", cost: SEND_IMAGE_COST },
     { id: "voice", label: "Send a voice note", note: "recorded in chat", cost: SEND_VOICE_COST },
     {
