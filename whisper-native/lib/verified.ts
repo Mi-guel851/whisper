@@ -1,0 +1,190 @@
+/**
+ * VERIFICATION — the side-effect half: one shared store, one request per batch.
+ *
+ * `lib/verifiedCore.ts` holds the cache and the arithmetic; this file binds it
+ * to Supabase and React. It is deliberately the same shape as
+ * `lib/identity.ts#useAnonName`, which already solved exactly this problem for
+ * display names: a module-level store, a coalesced fetch, and a hook that
+ * subscribes instead of owning a query.
+ *
+ * WHAT IT FIXES
+ *
+ *   - the badge no longer blinks off and back when a screen mounts (nothing
+ *     resets to `false` any more — unknown renders as no badge, and the last
+ *     known answer is used immediately);
+ *   - the same person shows the same badge everywhere, because there is one
+ *     answer per id rather than one per component;
+ *   - opening the inbox, a chat and the discover rail in the same second makes
+ *     one round trip for the union of the ids they need, not three;
+ *   - a failed request leaves the previous answer in place and does not mark
+ *     anybody unverified.
+ *
+ * WHAT IT IS NOT
+ *
+ * It grants nothing. Every value here came from `verified_author_ids`, which
+ * checks the row, the flag and a live expiry server-side. There is no optimistic
+ * path: a badge is never shown before the server has said so, and none of this
+ * can be used to make one appear.
+ */
+import { useEffect, useState } from "react";
+
+import { supabase } from "./supabase";
+import {
+  VERIFIED_TTL_MS,
+  chunkIds,
+  createVerifiedCache,
+  idsNeedingVerification,
+  knownVerifiedIds,
+} from "./verifiedCore";
+
+const cache = createVerifiedCache();
+const listeners = new Set<() => void>();
+
+/** Ids waiting for the next batch. */
+let pending = new Set<string>();
+/** The batch currently running, shared by every caller that joined it. */
+let inFlight: Promise<void> | null = null;
+
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+export function subscribeVerified(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** `true` / `false` / `null` (never asked). Synchronous, render-safe. */
+export function verifiedFor(userId: string | null | undefined): boolean | null {
+  return cache.readStale(userId);
+}
+
+/** What a badge renders from: only a confirmed `true` shows one. */
+export function isVerified(userId: string | null | undefined): boolean {
+  return cache.readStale(userId) === true;
+}
+
+/** Records the signed-in account's own reconciled answer (see lib/account.ts). */
+export function rememberVerified(userId: string | null | undefined, verified: boolean): void {
+  if (!userId) return;
+  if (cache.set(userId, verified)) notify();
+}
+
+/** Clears one id, or everything on sign-out. */
+export function forgetVerified(userId?: string): void {
+  cache.forget(userId);
+  if (userId === undefined) {
+    pending = new Set<string>();
+    notify();
+  }
+}
+
+async function runBatch(): Promise<void> {
+  const batch = [...pending].slice(0, 200);
+  for (const id of batch) pending.delete(id);
+  if (batch.length === 0) return;
+
+  /* Chunked at the RPC's own ceiling. A chunk that fails contributes nothing:
+     its ids keep whatever answer they had and stay eligible for a retry. */
+  for (const chunk of chunkIds(batch)) {
+    const { data, error } = await supabase.rpc("verified_author_ids", { ids: chunk });
+    if (error) continue;
+    const verified = new Set<string>(
+      Array.isArray(data) ? (data as unknown[]).filter((id): id is string => typeof id === "string") : []
+    );
+    if (cache.apply(chunk, verified)) notify();
+  }
+}
+
+/**
+ * Fetches any of these ids whose answer is missing or stale.
+ *
+ * Safe to call from every card and every screen: consecutive calls in the same
+ * tick share one request, and a call that arrives while a batch is running
+ * joins it. Resolves when the store has been updated; it never throws.
+ */
+export function ensureVerified(ids: readonly (string | null | undefined)[]): Promise<void> {
+  const missing = idsNeedingVerification(ids, cache);
+  for (const id of missing) pending.add(id);
+  if (pending.size === 0) return inFlight ?? Promise.resolve();
+
+  if (!inFlight) {
+    /* Deferred by one macrotask so the screens that mount together (a thread
+       header, its inbox row, the discover rail) land in the same batch. */
+    inFlight = new Promise<void>((resolve) => setTimeout(resolve, 0))
+      .then(async () => {
+        try {
+          while (pending.size > 0) await runBatch();
+        } catch {
+          /* Offline: nothing is recorded, so the next mount asks again. */
+        } finally {
+          inFlight = null;
+        }
+      });
+  }
+  return inFlight;
+}
+
+/* ------------------------------------------------------------------ */
+/* React bindings                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The badge state for one user, kept current across every surface.
+ *
+ * The first render already answers from the cache, so a person verified a
+ * minute ago is verified in the first frame — no reset, no flicker.
+ */
+export function useVerified(userId: string | null | undefined): boolean {
+  const [verified, setVerified] = useState(() => isVerified(userId));
+
+  useEffect(() => {
+    if (!userId) {
+      setVerified(false);
+      return;
+    }
+    setVerified(isVerified(userId));
+    const unsubscribe = subscribeVerified(() => setVerified(isVerified(userId)));
+    void ensureVerified([userId]);
+    /* Re-ask at the TTL rather than waiting for the screen to be remounted:
+       the answer stays on screen, it is just no longer taken on trust. */
+    const revalidate = setInterval(() => void ensureVerified([userId]), VERIFIED_TTL_MS);
+    return () => {
+      unsubscribe();
+      clearInterval(revalidate);
+    };
+  }, [userId]);
+
+  return verified;
+}
+
+/**
+ * The verified subset of a list, for screens that render many people.
+ *
+ * Returns a stable Set (only replaced when the store actually changes), so a
+ * `useMemo` downstream is not invalidated by an unrelated notify.
+ */
+export function useVerifiedSet(ids: readonly (string | null | undefined)[]): Set<string> {
+  /* The list identity changes every render; its membership usually does not. */
+  const key = ids.filter(Boolean).join("\u0000");
+  const [set, setSet] = useState<Set<string>>(() => knownVerifiedIds(ids, cache));
+
+  useEffect(() => {
+    const wanted = key ? key.split("\u0000") : [];
+    setSet(knownVerifiedIds(wanted, cache));
+    const unsubscribe = subscribeVerified(() => setSet(knownVerifiedIds(wanted, cache)));
+    void ensureVerified(wanted);
+    const revalidate = setInterval(() => void ensureVerified(wanted), VERIFIED_TTL_MS);
+    return () => {
+      unsubscribe();
+      clearInterval(revalidate);
+    };
+    /* `key` is the membership of `ids`; depending on the array itself would
+       re-run this effect on every parent render. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  return set;
+}

@@ -115,6 +115,12 @@ export type DirectMessage = {
   delivered_at: string | null;
   read_at: string | null;
   reply_to_id: string | null;
+  /**
+   * LOCAL ONLY — never a column. `"failed"` marks a queued row whose send the
+   * server refused, so the bubble can say so and offer Retry. `"sending"` is
+   * the queued/in-flight state. Absent on every row that came from the server.
+   */
+  send_state?: "sending" | "failed";
 };
 
 /** A row of `public.message_reactions` — one emoji from one user on one

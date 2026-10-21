@@ -1,4 +1,5 @@
 import { safeErrorMessage } from "@/lib/errors";
+import { useVerified } from "@/lib/verified";
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
@@ -174,7 +175,11 @@ export default function CreateWhisper() {
   const [balance, setBalance] = useState<number | null>(null);
   const [featured, setFeatured] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(true);
-  const [verified, setVerified] = useState(false);
+  /* The composer's limits depend on the account's verification, so it asks
+     the same shared store every other surface reads — already answered on
+     the first frame when this screen is opened from a profile that showed
+     the badge. Server-confirmed only; see lib/verified.ts. */
+  const verified = useVerified(userId);
   const [linkLabel, setLinkLabel] = useState("whisper.app/u/…");
   const [pendingAiText, setPendingAiText] = useState<string | null>(null);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
@@ -190,10 +195,6 @@ export default function CreateWhisper() {
       const name = profile?.username;
       setLinkLabel(name ? `whisper.app/u/${name}` : "Set a username to get your link");
       setOwnLink(name ? `https://whisper-anonymous.vercel.app/u/${name}` : null);
-    });
-    void supabase.rpc("verified_author_ids", { ids: [userId] }).then(({ data, error }) => {
-      if (error || !Array.isArray(data)) return;
-      setVerified((data as string[]).includes(userId));
     });
   }, [userId]);
 

@@ -134,7 +134,6 @@ export function AccountOptionsSheet({
       visible={visible}
       onClose={onClose}
       title="Account options"
-      subtitle="Everything the old profile page listed, in one place."
       showClose
       scroll
     >

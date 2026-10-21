@@ -146,7 +146,7 @@ test("the settings screen offers the three previews, saves through the policy, a
   const settings = read("../app/settings.tsx");
   assert.match(settings, /PREVIEW_MODES\.map\(\(mode\) => \(/);
   assert.match(settings, /void setMessagePreviewMode\(mode\)/);
-  assert.match(settings, /Android decides how notifications look/);
+  assert.match(settings, /Android decides how notifications look on the lock screen/);
   /* The row now deep-links to Whisper's own notification page (and the call
      channel's page) instead of the generic app page. `openNotificationSettings`
      is the helper that carries EXTRA_APP_PACKAGE. */

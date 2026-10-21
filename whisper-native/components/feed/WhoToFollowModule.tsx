@@ -1,11 +1,12 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router, usePathname } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { useVerifiedSet } from "@/lib/verified";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { findMatchCandidates, fetchRelatedUserIds, sendFriendRequest } from "@/lib/friends";
 import { safeErrorMessage } from "@/lib/errors";
@@ -60,7 +61,6 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [requested, setRequested] = useState<Set<string>>(() => new Set());
   const [dismissed, setDismissed] = useState<DismissedState>({ ids: [], hidden: false });
-  const [verified, setVerified] = useState<Set<string>>(() => new Set());
   const [ready, setReady] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -143,23 +143,9 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
 
   const names = useAnonNames(people.map((person) => person.profile_id));
 
-  /* The same RPC the inbox uses for its row badges: one call for the whole list,
-     and a failed call simply draws no badge — a missing tick is not worth a
-     second request. */
-  useEffect(() => {
-    const ids = people.map((person) => person.profile_id);
-    if (ids.length === 0) return;
-    let cancelled = false;
-    void supabase
-      .rpc("verified_author_ids", { ids })
-      .then(({ data, error }) => {
-        if (cancelled || error || !Array.isArray(data)) return;
-        setVerified(new Set(data as string[]));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [people]);
+  /* The same store every other surface uses: cached, batched with the ids the
+     screen already needs, and never guessed. A missing tick costs nothing. */
+  const verified = useVerifiedSet(useMemo(() => people.map((person) => person.profile_id), [people]));
 
   const follow = useCallback(
     /* `index` rather than the id: `useAnonNames` answers positionally, and that

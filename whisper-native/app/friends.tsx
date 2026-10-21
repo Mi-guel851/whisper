@@ -13,6 +13,7 @@ import { Avatar } from "@/components/Avatar";
 import FriendRequestsCard from "@/components/friends/FriendRequestsCard";
 import OnlineNowRail from "@/components/friends/OnlineNowRail";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { useVerified, useVerifiedSet } from "@/lib/verified";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
@@ -244,7 +245,6 @@ export default function Friends() {
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [related, setRelated] = useState<RelatedUserIds | null>(null);
   const [myCountryCode, setMyCountryCode] = useState<string | null>(null);
-  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [handle, setHandle] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [friendQuery, setFriendQuery] = useState("");
@@ -388,18 +388,11 @@ export default function Friends() {
     [activeNow, friends, incoming, matchCandidates, myBlocked, outgoing, people]
   );
 
-  useEffect(() => {
-    if (verifiedLookupIds.length === 0) return;
-    let alive = true;
-    void supabase.rpc("verified_author_ids", { ids: verifiedLookupIds }).then(({ data, error }) => {
-      if (!alive || error) return;
-      const ids = Array.isArray(data) ? data.filter((id): id is string => typeof id === "string") : [];
-      setVerifiedIds(new Set(ids));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [verifiedLookupIds]);
+  /* One shared answer for the hub's badges, cached across the app. The list is
+     long (friends + requests + suggestions), so the store chunks it at the
+     RPC's own 200-id ceiling rather than letting the tail come back "not
+     verified" because the server truncated the input. */
+  const verifiedIds = useVerifiedSet(verifiedLookupIds);
 
   /* Action Menu state */
   const [menuTarget, setMenuTarget] = useState<{ kind: "friend" | "incoming" | "outgoing" | "suggested"; id: string; requestId?: string } | null>(null);
@@ -411,26 +404,9 @@ export default function Friends() {
   const [blockedSheet, setBlockedSheet] = useState(false);
   const [unblockBusy, setUnblockBusy] = useState<string | null>(null);
   const menuName = useAnonName(menuTarget?.id);
-  const [menuVerified, setMenuVerified] = useState(false);
-
-  useEffect(() => {
-    if (!menuTarget) {
-      setMenuVerified(false);
-      return;
-    }
-
-    let alive = true;
-    setMenuVerified(false);
-    void supabase.rpc("verified_author_ids", { ids: [menuTarget.id] }).then(({ data, error }) => {
-      if (!alive) return;
-      const ids = Array.isArray(data) ? (data as string[]) : [];
-      setMenuVerified(!error && ids.includes(menuTarget.id));
-    });
-
-    return () => {
-      alive = false;
-    };
-  }, [menuTarget]);
+  /* The same store as the rows behind the sheet: opening the menu no longer
+     blanks the badge and re-asks the server for one person. */
+  const menuVerified = useVerified(menuTarget?.id);
 
   const loadPeople = useCallback(
     async (page: number, current: RelatedUserIds | null) => {

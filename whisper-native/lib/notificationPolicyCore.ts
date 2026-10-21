@@ -44,15 +44,15 @@ export const HIDDEN_TITLE = "Whisper";
 export const PREVIEW_COPY: Record<PreviewMode, { label: string; detail: string }> = {
   full: {
     label: "Full preview",
-    detail: "Shows who wrote and the message itself. Anyone who can see the screen can read it.",
+    detail: "Sender and message text. Anyone looking at the screen can read it.",
   },
   sender: {
     label: "Sender only",
-    detail: "Shows who wrote, never what they wrote. Recommended.",
+    detail: "Sender only, never the message. Recommended.",
   },
   hidden: {
     label: "Hidden",
-    detail: "Shows only that Whisper has something for you. No name, no words, no photo.",
+    detail: "No name, words or photo — just that something arrived.",
   },
 };
 
@@ -106,8 +106,7 @@ export function parseBubbles(value: unknown): boolean {
 
 export const BUBBLES_COPY = {
   label: "Chat bubbles",
-  detail:
-    "Offers each chat as an Android bubble when a message arrives. Android decides whether one is shown: bubbles must also be allowed for Whisper in your phone's notification settings.",
+  detail: "Each chat opens as an Android bubble. Bubbles must be allowed for Whisper in Android settings.",
 } as const;
 
 /** The exact JSON the native side reads. Carries no identifiers and no content. */

@@ -31,6 +31,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { shouldRevalidate } from "./freshness";
+import { forgetVerified, rememberVerified } from "./verified";
 import { peekCache, readCache, writeCache } from "./offlineCache";
 import { fetchProfile } from "./profile";
 import { supabase } from "./supabase";
@@ -142,6 +143,9 @@ export function refreshAccountVerification(userId: string): Promise<boolean | nu
       if (error || !Array.isArray(data)) return null;
       const verified = (data as string[]).includes(userId);
       update({ verified }, userId);
+      /* One answer, published to the shared store, so the account's own badge
+         is the same value the feed, drawer and composer read. */
+      rememberVerified(userId, verified);
       void writeCache(verifiedCacheKey(userId), verified);
       return verified;
     } catch {
@@ -158,6 +162,7 @@ export function refreshAccountVerification(userId: string): Promise<boolean | nu
 export function setAccountVerification(userId: string, verified: boolean): void {
   if (current.userId !== userId) return;
   update({ verified }, userId);
+  rememberVerified(userId, verified);
   void writeCache(verifiedCacheKey(userId), verified);
 }
 
@@ -208,7 +213,14 @@ function seedFromCached(userId: string, cached: CachedAccount): void {
   if (current.userId !== userId) return;
   const next: Partial<AccountSnapshot> = {};
   if (!current.profile && cached.profile) next.profile = cached.profile;
-  if (current.verified === null && typeof cached.verified === "boolean") next.verified = cached.verified;
+  if (current.verified === null && typeof cached.verified === "boolean") {
+    next.verified = cached.verified;
+    /* The disk value was written only after the server confirmed it, so it is
+       an answer, not a guess. Publishing it to the shared store means the
+       composer opens with the right limits and the drawer shows the badge on
+       the first frame of an offline launch. */
+    if (cached.verified) rememberVerified(userId, true);
+  }
   if (current.balance === null && typeof cached.balance === "number") next.balance = cached.balance;
   if (Object.keys(next).length > 0) update(next, userId);
 }
@@ -269,6 +281,10 @@ export function resetAccount(): void {
   lastHydratedUser = null;
   inFlight = null;
   verificationInFlight = null;
+  /* The verification store is session-scoped too: the next account on this
+     phone must not inherit a badge (or a "not verified" verdict) from the
+     previous one. */
+  forgetVerified();
   if (current === EMPTY) return;
   current = EMPTY;
   notify();

@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -22,6 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { useVerifiedSet } from "@/lib/verified";
 
 import { Avatar } from "@/components/Avatar";
 import { DiscoverAmbient } from "@/components/discover/DiscoverAmbient";
@@ -204,8 +205,13 @@ export default function Discover() {
   const frameWidth = Math.min(screenWidth, PAGE_FRAME);
 
   const [people, setPeople] = useState<MatchCandidate[]>([]);
+
+  /* Verified badges for the rail, from the shared store: answers come from
+     cache on the first paint and are batched with every other screen's
+     needs. Nothing here can make a badge appear that the server has not
+     confirmed — see lib/verified.ts. */
+  const verifiedIds = useVerifiedSet(useMemo(() => people.map((person) => person.profile_id), [people]));
   const [mutuals, setMutuals] = useState<Record<string, number>>({});
-  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
   const [railLoading, setRailLoading] = useState(true);
   /* WHAT IS HOT, COUNTED. One page of the live `trending` ranking, counted by
      topic (`rankTopics`) — the schema has no `trending_topics` RPC, and a made-up
@@ -267,7 +273,6 @@ export default function Discover() {
 
         if (next.length === 0) {
           setMutuals({});
-          setVerifiedIds(new Set());
           setRailLoading(false);
           return;
         }
@@ -290,14 +295,11 @@ export default function Discover() {
         setRailLoading(false);
 
         /* The seal is an embellishment, same as the web hook: a slow or failed
-           lookup must not hold the rail, and a miss just hides that one mark. */
-        const { data: verifiedRows, error: verifiedError } = await supabase.rpc("verified_author_ids", { ids });
-        if (cancelled || verifiedError || !Array.isArray(verifiedRows)) return;
-        const verified = new Set<string>();
-        for (const id of verifiedRows) {
-          if (typeof id === "string") verified.add(id);
-        }
-        setVerifiedIds(verified);
+           lookup must not hold the rail, and a miss just hides that one mark.
+           It now comes from the shared store (lib/verified.ts) — cached, so a
+           person already seen in the inbox or a chat keeps the mark the moment
+           the rail paints, and the ids are batched with anything else the
+           screen needs. */
       }
 
       async function loadOnline() {

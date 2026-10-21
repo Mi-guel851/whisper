@@ -306,8 +306,12 @@ export default function Settings() {
               }}
             />
           ))}
+          {/* The one fact the choices above cannot state for themselves:
+              Android, not Whisper, decides what reaches the lock screen. Kept
+              because it is a privacy consequence, not a description of the
+              rows. */}
           <Text style={styles.settingDetail}>
-            Android decides how notifications look and whether they appear on the lock screen — only Full preview shows message text there.
+            Android decides how notifications look on the lock screen; only Full preview shows message text there.
           </Text>
           <SheetRow
             icon="musical-notes-outline"
@@ -344,9 +348,6 @@ export default function Settings() {
               );
             }}
           />
-          <Text style={styles.settingDetail}>
-            Bubbles also need to be allowed for Whisper in your phone&apos;s notification settings.
-          </Text>
         </Section>
 
         {Platform.OS === "android" ? (
@@ -368,16 +369,13 @@ export default function Settings() {
             <SheetRow
               icon="battery-charging-outline"
               label="Review app battery settings"
-              detail="Choose Unrestricted for fewer delayed alerts."
+              detail="Some phone makers delay alerts unless Whisper is unrestricted."
               onPress={() => {
                 /* App details first, then the exemption list — the same order
                    as the one-time background prompt. */
                 void openBatteryOptimizationSettings();
               }}
             />
-            <Text style={styles.settingDetail}>
-              Some phone makers pause background delivery unless you allow Whisper to run unrestricted.
-            </Text>
           </Section>
         ) : null}
 
@@ -509,9 +507,7 @@ export default function Settings() {
           />
         </Section>
 
-        <Text style={styles.footer}>
-          Whisper keeps no history of who sent what. Deleting the app deletes the device token with it.
-        </Text>
+        <Text style={styles.footer}>Whisper keeps no history of who sent what.</Text>
       </ScrollView>
 
       {/* Username editor — the native twin of the website's EditProfileModal

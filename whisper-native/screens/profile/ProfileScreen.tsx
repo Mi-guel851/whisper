@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountOptionsSheet } from "@/screens/profile/AccountOptionsSheet";
 import { CoverBanner } from "@/components/profile/CoverBanner";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { useVerified } from "@/lib/verified";
 import { StatRow, type ProfileStat } from "@/components/profile/StatRow";
 import {
   MediaCell,
@@ -41,10 +42,10 @@ import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState, LoadingScreen, Screen, SkeletonRow } from "@/components/Screen";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VerificationSheet } from "@/screens/profile/VerificationSheet";
-import { formatVerifiedUntil, fetchMyVerificationStatus, fetchProfileVerified, type VerificationStatus } from "@/lib/verification";
+import { formatVerifiedUntil, fetchMyVerificationStatus, type VerificationStatus } from "@/lib/verification";
 import { patchAccountProfile, setAccountBalance, setAccountVerification } from "@/lib/account";
 import { shouldRevalidate } from "@/lib/freshness";
-import { apiBase, fetchMyPosts, fetchPost, fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { apiBase, fetchMyPosts, fetchPost, fetchSavedPosts, isCreatorPost, type SavedPost } from "@/lib/feed";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { SendWhisperSheet } from "@/components/SendWhisperCard";
@@ -170,7 +171,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
-  const [otherVerified, setOtherVerified] = useState(false);
+  /* The badge is read from the one shared store, never from a per-screen
+     fetch that starts at `false`. Opening a profile from a chat header that
+     already showed the tick used to drop it for a round trip; and this screen
+     asked a *different* function (`profile_is_verified_by_username`) than the
+     inbox, so the two could disagree. Both are server-rendered from the same
+     row and live expiry — the store is what makes them one answer. */
+  const otherVerified = useVerified(mode === "user" ? subjectId || subjectIdProp || null : null);
+  const selfVerified = useVerified(mode === "own" ? viewerId : null);
   const [replyParents, setReplyParents] = useState<Record<string, string>>({});
   const [savedRows, setSavedRows] = useState<SavedPost[]>([]);
   const [savedUnavailable, setSavedUnavailable] = useState(false);
@@ -318,10 +326,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     if (status && viewerId) setAccountVerification(viewerId, status.verified);
   }, [viewerId]);
 
-  const loadOtherVerified = useCallback(async (uname: string) => {
-    setOtherVerified(await fetchProfileVerified(uname));
-  }, []);
-
   const loadFriendState = useCallback(async (viewer: string, subject: string) => {
     try {
       const related = await fetchRelatedUserIds(viewer);
@@ -401,7 +405,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setProfile(row);
     setPosts(mine);
     void loadPin(id);
-    if (row?.username) void loadOtherVerified(row.username);
     if (viewerId && viewerId !== id) {
       void loadFriendState(viewerId, id);
       void loadBlockedState(viewerId, id);
@@ -409,7 +412,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     void loadStats(id, mine);
     setLoading(false);
     setRefreshing(false);
-  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadPin, loadStats, loadSaved, loadOtherVerified, loadFriendState, loadBlockedState]);
+  }, [mode, viewerId, subjectIdProp, usernameParam, loadVerification, loadPin, loadStats, loadSaved, loadFriendState, loadBlockedState]);
 
   /* Returning to a profile re-reads it only when the screen has been away long
      enough for the data to have plausibly changed. Tapping a post and pressing
@@ -868,7 +871,21 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Derived view data                                                  */
   /* ------------------------------------------------------------------ */
 
-  const verifiedBadge = mode === "own" ? Boolean(verification?.verified) : otherVerified;
+  /* Own mode: the store (server-confirmed, cached) paints the first frame, and
+     `loadVerification` publishes the freshly reconciled answer into it, so the
+     header and the drawer can never show different badges. */
+  const verifiedBadge = mode === "own" ? selfVerified || Boolean(verification?.verified) : otherVerified;
+
+  /* THE GOLD OFFICIAL SEAL IS NOT A USERNAME CHECK.
+     It used to be `profile.username === "whisper"` — a mark of the official
+     Whisper identity, decided from a handle any account can hold and edit.
+     The database decides officiality instead: `public_feed_posts.author_role`
+     can only be `whisper_creator` when the author's confirmed email is on the
+     creator allowlist (a BEFORE trigger, frozen after insert), and the app
+     already reads that flag for official posts. A creator with no posts on the
+     first page falls back to the ordinary verified mark rather than claiming a
+     privileged one from a string. */
+  const officialIdentity = useMemo(() => posts.some(isCreatorPost), [posts]);
 
   /* The verified row's five faces — the web `VerifiedRow`'s states, in its
      order: verified → pending → rejected → expired → none. Reading the latest
@@ -1088,7 +1105,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                   ramp and a white check, not a second colour story. The gold
                   official seal stays gold — that identity is not a brand
                   accent. */}
-              {profile?.username?.toLowerCase() === "whisper" ? (
+              {officialIdentity ? (
                 <VerifiedBadge official />
               ) : (
                 <LinearGradient
@@ -1206,7 +1223,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <FrostPanel variant="regular" pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={styles.verifyRowIcon}>
             {verificationRow === "verified" ? (
-              <VerifiedBadge size={22} official={profile?.username?.toLowerCase() === "whisper"} />
+              <VerifiedBadge size={22} official={officialIdentity} />
             ) : (
               <Ionicons
                 name={
@@ -1637,7 +1654,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             visible={editing}
             onClose={() => setEditing(false)}
             title="Edit profile"
-            subtitle="Changes save to your Whisper profile instantly."
             scroll
           >
             <View style={{ gap: 12, paddingBottom: 18 }}>
@@ -1738,7 +1754,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           visible={optionsSheet}
           onClose={() => setOptionsSheet(false)}
           title={anonymousOther ? fallbackName : `@${profile?.username ?? "profile"}`}
-          subtitle="What you can do with this profile."
         >
           <View style={{ paddingBottom: 10 }}>
             {/* The web's one click-to-sign-in surface, kept line for line: a
@@ -1803,7 +1818,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           onDismiss={() => void dismissBeforeWhisper()}
           onViewGuidelines={() => {
             setShowBeforeWhisper(false);
-            router.push("/guidelines");
+            /* `/guidelines` is not a route in this app. Pushing it landed the
+               reader on the not-found screen — from a modal that exists to
+               explain the rules, which is the worst place to lose them. The
+               guidelines live at `app/community-guidelines.tsx` (the same
+               destination Settings links to). */
+            router.push("/community-guidelines");
           }}
         />
       ) : null}

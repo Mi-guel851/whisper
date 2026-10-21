@@ -40,6 +40,13 @@ export type OutboxEntry = {
   replyToId: string | null;
   createdAt: number;
   attempts: number;
+  /**
+   * The server's refusal for this entry, or absent/null while it is merely
+   * queued. A refused entry is KEPT — it is not a retry candidate any more
+   * (retrying a policy refusal forever is a loop, not a queue), but it stays
+   * on the bubble with a Retry so the words are never silently lost.
+   */
+  error?: string | null;
 };
 
 const STORAGE_KEY = "whisper-outbox-v1";
@@ -103,7 +110,7 @@ export function isQueued(id: string): boolean {
 }
 
 export async function enqueue(entry: Omit<OutboxEntry, "attempts" | "createdAt"> & { createdAt?: number }) {
-  const row: OutboxEntry = { ...entry, createdAt: entry.createdAt ?? Date.now(), attempts: 0 };
+  const row: OutboxEntry = { ...entry, createdAt: entry.createdAt ?? Date.now(), attempts: 0, error: null };
   entries = [...entries, row].sort((a, b) => a.createdAt - b.createdAt);
   await persist();
   emit();
@@ -123,6 +130,24 @@ export async function clearConversationOutbox(conversationId: string) {
   entries = next;
   await persist();
   emit();
+}
+
+/**
+ * Puts a refused entry back in the queue.
+ *
+ * The user tapped Retry on the bubble, which is the only thing that may undo a
+ * refusal — the flush itself never retries one, so a blocked or paywalled
+ * message cannot spin against the server. Returns whether the entry existed.
+ */
+export async function retryOutboxEntry(id: string): Promise<boolean> {
+  const index = entries.findIndex((entry) => entry.id === id);
+  if (index < 0) return false;
+  const next = [...entries];
+  next[index] = { ...next[index], error: null, attempts: 0 };
+  entries = next;
+  await persist();
+  emit();
+  return true;
 }
 
 export async function clearOutbox() {
@@ -176,6 +201,10 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
          sign back in. */
       if (outboxAccount === null || entry.senderId !== outboxAccount) continue;
 
+      /* A refused entry waits for the user, not for the next tick. It is never
+         re-sent automatically; `retryOutboxEntry` is the only door back. */
+      if (entry.error) continue;
+
       const result = await send(entry);
       if (result.ok) {
         sent += 1;
@@ -191,10 +220,22 @@ export async function flushOutbox(send: OutboxSender): Promise<{ sent: number; f
         break;
       }
 
-      // A real refusal. Count it, keep the row visible with Retry, move on.
+      /* A real refusal. THE ENTRY STAYS. Dequeuing it here removed the only
+         thing the transcript renders a queued message from, so a blocked or
+         paywalled message vanished from the thread as if it had never been
+         written — the exact silent loss the queue exists to prevent. Its error
+         is persisted, both so the bubble can say "Not sent" and so a restart
+         does not quietly try it again. */
       failed += 1;
       lastError = result.error;
-      await dequeue(entry.id);
+      const index = entries.findIndex((row) => row.id === entry.id);
+      if (index >= 0) {
+        const next = [...entries];
+        next[index] = { ...next[index], error: result.error, attempts: next[index].attempts + 1 };
+        entries = next;
+        await persist();
+        emit();
+      }
     }
   } finally {
     flushing = false;
