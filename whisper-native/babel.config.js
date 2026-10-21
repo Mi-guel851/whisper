@@ -29,6 +29,16 @@ module.exports = function (api) {
                Keep this alias so policy stays uniform without changing each
                import site. */
             "expo-blur": "./lib/safeBlur",
+            /* Expo Go preview boundaries: prevent eager top-level native throws
+               for Android push removal (`expo-notifications`), absent
+               `ExpoMediaLibraryNext` in Expo Go (`expo-media-library`),
+               modern JSI `FileSystem` (`expo-file-system`), and native call
+               audio routing (`react-native-incall-manager`), while delegating
+               straight to the real native modules in development/release builds. */
+            "expo-notifications": "./lib/safeNotifications",
+            "expo-media-library": "./lib/safeMediaLibrary",
+            "^expo-file-system$": "./lib/safeFileSystem",
+            "react-native-incall-manager": "./lib/calls/safeInCallManager",
           },
         },
       ],

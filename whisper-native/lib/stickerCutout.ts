@@ -1,6 +1,29 @@
-import { Platform } from "react-native";
+import { NativeModules, Platform, TurboModuleRegistry } from "react-native";
 import * as Device from "expo-device";
-import { removeBackground } from "@jacobjmc/react-native-background-remover";
+
+type BackgroundRemoverModule = typeof import("@jacobjmc/react-native-background-remover");
+
+/**
+ * Lazy loader for `@jacobjmc/react-native-background-remover`.
+ *
+ * Under React Native's New Architecture (`global.__turboModuleProxy != null`),
+ * the package's entry point runs `TurboModuleRegistry.getEnforcing('BackgroundRemover')`
+ * synchronously at import time, which throws in Expo Go before any screen can
+ * mount. Probe non-throwingly first (matching `lib/googleAuth.ts`) so Expo Go
+ * previews stay healthy and offer "send the original photo" instead.
+ */
+function getBackgroundRemoverModule(): BackgroundRemoverModule | null {
+  if (Platform.OS === "web") return null;
+  try {
+    const hasNative =
+      Boolean(TurboModuleRegistry.get("BackgroundRemover")) ||
+      Boolean((NativeModules as Record<string, unknown>)?.BackgroundRemover);
+    if (!hasNative) return null;
+    return require("@jacobjmc/react-native-background-remover") as BackgroundRemoverModule;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * On-device sticker cutouts — free background removal that never touches a
@@ -34,6 +57,8 @@ export type CutoutResult = { ok: true; uri: string } | CutoutFailure;
 const MAX_PROCESS_EDGE = 1536;
 
 const MESSAGES = {
+  expoGo:
+    "Background removal needs a Whisper development build — Expo Go doesn't include on-device cutout. You can still send the original photo.",
   simulator:
     "Background removal needs a real iPhone — the iOS simulator can't do it. You can still send the original photo.",
   iosTooOld:
@@ -50,6 +75,9 @@ const MESSAGES = {
  * confusing half-broken sticker.
  */
 export function stickerCutoutSupport(): { ok: true } | CutoutFailure {
+  if (!getBackgroundRemoverModule()) {
+    return { ok: false, code: "unsupported", message: MESSAGES.expoGo };
+  }
   if (Platform.OS === "ios") {
     /* The module returns the original image on a simulator with only a
        console warning — refuse here so the user is never told a sticker was
@@ -135,11 +163,16 @@ export async function removeStickerBackground(
   const support = stickerCutoutSupport();
   if (!support.ok) return support;
 
+  const mod = getBackgroundRemoverModule();
+  if (!mod) {
+    return { ok: false, code: "unsupported", message: MESSAGES.expoGo };
+  }
+
   try {
     const prepared = await downscaleForProcessing(sourceUri, dimensions);
     /* Native async work — the JS/UI thread stays free while Vision or ML Kit
        segments; the caller shows its loading state meanwhile. */
-    const cutoutUri = await removeBackground(prepared);
+    const cutoutUri = await mod.removeBackground(prepared);
     if (!cutoutUri) {
       return { ok: false, code: "failed", message: MESSAGES.failed };
     }
