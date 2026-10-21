@@ -11,7 +11,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   type ViewToken,
   Text,
@@ -36,6 +35,8 @@ import Animated, {
 import * as Clipboard from "expo-clipboard";
 
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
+import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
+import { useSignInGate } from "@/components/SignInPrompt";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { WhoToFollowModule } from "@/components/feed/WhoToFollowModule";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
@@ -66,7 +67,6 @@ import {
   editFeedPost,
   editSecondsLeft,
   EDIT_MAX_LENGTH,
-  isOrdinaryFeedPhoto,
 } from "@/lib/feedCapabilities";
 import { refreshBadges, watchBadges } from "@/lib/badges";
 import { fetchWallet } from "@/lib/coins";
@@ -86,7 +86,6 @@ import {
   fetchQuoteRefs,
   fetchSpotlight,
   fetchThread,
-  publicFeedPhotoUrl,
   recordFeedImpressions,
   reportPost,
   sanitizePost,
@@ -94,6 +93,7 @@ import {
   type FeedSort,
 } from "@/lib/feed";
 import { diversifyFeedPage } from "@/lib/feedRanking";
+import { hydrateMissingFeedLikes } from "@/lib/feedLikes";
 import { dailyQuestionFor } from "@/lib/games";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { fetchProfile, whisperLink } from "@/lib/profile";
@@ -201,6 +201,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  const { gate, prompt: signInPrompt } = useSignInGate();
   const { resolvedTheme, toggleTheme } = useTheme();
   const { showToast } = useToast();
 
@@ -261,6 +262,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
      than failing in front of the user. */
   const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
+  const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   const [threads, setThreads] = useState<Record<string, FeedPost[]>>({});
   const [loadingThread, setLoadingThread] = useState<Record<string, boolean>>({});
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -885,29 +887,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     }
   }, [userId]));
 
-  /**
-   * SHARING A WHISPER — as its canonical post link.
-   *
-   * Native now mirrors the web and the other feed entry points: the share
-   * action hands the post URL to the OS so WhatsApp/X/iMessage can render the
-   * destination app's normal link preview rather than opening an in-app art
-   * composer first.
-   */
-  const openShareCard = useCallback(async (sharePost: FeedPost) => {
+  /* One branded action sheet for the feed and its replies. Share via still
+     delegates to the OS from inside it; no view-once media is exported. */
+  const openShareCard = useCallback((post: FeedPost) => {
     vibrate("tap");
-    /* The old preview card still matters for ordinary photos: when a future
-       share surface needs a local hero image, it must use the real post photo
-       and only fall back to the blurred preview for a view-once whisper. */
-    const previewImageUrl = isOrdinaryFeedPhoto(sharePost)
-      ? publicFeedPhotoUrl(sharePost.id)
-      : null;
-    void previewImageUrl;
-    const url = `${apiBase()}/post/${encodeURIComponent(sharePost.id)}`;
-    try {
-      await Share.share({ message: `${sharePost.body.slice(0, 80)} — ${url}`, url });
-    } catch {
-      /* dismissed */
-    }
+    setSharePost(post);
   }, []);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
@@ -1018,7 +1002,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     if (threads[post.id]) return;
     setLoadingThread((v) => ({ ...v, [post.id]: true }));
     const rows = await fetchThread(post.id);
-    const replies = (rows ?? []).filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const replies = await hydrateMissingFeedLikes(
+      (rows ?? []).filter((r) => r.id !== post.id).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      userId
+    );
     setLoadingThread((v) => ({ ...v, [post.id]: false }));
     setThreads((v) => ({ ...v, [post.id]: replies }));
     seed(replies, userId ?? "");
@@ -1411,7 +1398,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               pollCounts={pollCounts[item.id]}
               pollChoice={pollChoices[item.id] ?? null}
               pollPending={Boolean(pollPending[item.id])}
-              onToggleLike={() => void toggleLike(item)}
+              onToggleLike={() => gate("To like this whisper", () => void toggleLike(item))}
               onVote={(idx: number) => void vote(item, idx)}
               onOpenGallery={() => void openPhoto(item)}
               /* X's shortcut on the photo. Only where a like can land: signed
@@ -1443,7 +1430,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
                   pollCounts={pollCounts[reply.id]}
                   pollChoice={pollChoices[reply.id] ?? null}
                   pollPending={Boolean(pollPending[reply.id])}
-                  onToggleLike={() => void toggleLike(reply)}
+                  onToggleLike={() => gate("To like this whisper", () => void toggleLike(reply))}
                   onToggleRepost={() => void toggleRepost(reply)}
                   onVote={(idx: number) => void vote(reply, idx)}
                   onOpenGallery={() => void openPhoto(reply)}
@@ -1572,7 +1559,10 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
             label: "Share",
             icon: "share-social-outline" as const,
             onPress: () => {
-              if (menuPost) openShareCard(menuPost);
+              if (menuPost) {
+                const target = menuPost;
+                setTimeout(() => openShareCard(target), 160);
+              }
             },
           },
           {
@@ -1698,6 +1688,12 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         ] : []}
       />
 
+      <FeedShareSheet
+        post={sharePost}
+        onClose={() => setSharePost(null)}
+        onQuote={(post) => gate("To quote this whisper", () => router.push({ pathname: "/create-whisper", params: { quotePostId: post.id, quoteBody: post.body.slice(0, 120) } }))}
+      />
+
       <FeedAnalyticsSheet
         post={analyticsPost}
         likes={analyticsPost ? likeCounts[analyticsPost.id] ?? analyticsPost.like_count ?? 0 : 0}
@@ -1759,6 +1755,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         <Text style={styles.editCount}>{editDraft.trim().length} characters</Text>
       </Sheet>
 
+      {signInPrompt}
     </Screen>
   );
 }

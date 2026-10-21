@@ -164,11 +164,13 @@ ok(
 
 console.log("\nthe old accent palette is gone from the profile");
 
-const profileSection = globals.slice(
-  globals.indexOf("Owner profile refresh — local to /profile"),
-  globals.indexOf("The profile's own colour block ends")
-);
-ok("the profile section is findable", profileSection.length > 2000);
+/* Stop at the next named CSS section. The old end-marker never existed, so
+   slice(..., -1) accidentally swept every later surface into a profile-only
+   assertion (including the feed's new guest/signup popup). */
+const profileStart = globals.indexOf("Owner profile refresh — local to /profile");
+const profileEnd = globals.indexOf("LIGHT THEME: PAPER, NOT A COLOUR WASH", profileStart);
+const profileSection = globals.slice(profileStart, profileEnd);
+ok("the profile section is findable", profileStart >= 0 && profileEnd > profileStart && profileSection.length > 2000);
 for (const dead of ["--theme-accent-purple", "--theme-accent-from", "--theme-accent-to"]) {
   ok(
     `${dead} is not referenced in the profile CSS`,

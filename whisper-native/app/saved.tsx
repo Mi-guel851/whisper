@@ -1,16 +1,17 @@
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
+import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { IconButton } from "@/components/GradientButton";
 import { EmptyState, Screen, SkeletonRow } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { COLORS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
-import { apiBase, fetchSavedPosts, type SavedPost } from "@/lib/feed";
+import { fetchSavedPosts, type SavedPost } from "@/lib/feed";
 import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
@@ -74,6 +75,7 @@ export default function Saved() {
   const [unavailable, setUnavailable] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
+  const [shareTarget, setShareTarget] = useState<FeedPost | null>(null);
   const [tipPost, setTipPost] = useState<FeedPost | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
 
@@ -177,13 +179,9 @@ export default function Saved() {
     setAnalyticsPost(post);
   }, []);
 
-  const sharePost = useCallback(async (post: FeedPost) => {
-    const url = `${apiBase()}/post/${encodeURIComponent(post.id)}`;
-    try {
-      await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
-    } catch {
-      /* dismissed */
-    }
+  const sharePost = useCallback((post: FeedPost) => {
+    vibrate("tap");
+    setShareTarget(post);
   }, []);
 
   return (
@@ -339,6 +337,12 @@ export default function Saved() {
           </View>
         )}
       </Sheet>
+
+      <FeedShareSheet
+        post={shareTarget}
+        onClose={() => setShareTarget(null)}
+        onQuote={(post) => router.push({ pathname: "/create-whisper", params: { quotePostId: post.id, quoteBody: post.body.slice(0, 120) } })}
+      />
 
       <FeedAnalyticsSheet
         post={analyticsPost}

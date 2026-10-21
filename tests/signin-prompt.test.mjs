@@ -1,21 +1,11 @@
 /**
  * THE SIGN-IN PROMPT — what a signed-out tap answers.
  *
- * The web's only click-to-sign-in surface is a sheet row in
- * `components/profile/ProfileOptionsSheet.tsx`:
- *
- *     <SheetRow icon={UserPlus} label="Sign in"
- *               detail="To add, report or block this user"
- *               onClick={() => { onClose(); router.push("/login"); }} />
- *
- * Everywhere else the site redirects a session-less visitor. The native app can
- * sit signed out on a tab (inactivity sign-out, expired session, deep link)
- * where a redirect never happens, so the same row is promoted to a centred
- * pop-up and hung off the controls that genuinely need an account:
- *
- *     `useSignInGate()` → `gate("To keep your daily streak", () => …)`
- *
- * These assertions keep the prompt, its wording and every call site honest.
+ * Native guest actions reuse a centred popup that now matches the web feed's
+ * branded signup gate: action-specific heading, one gradient join action,
+ * Google through the signup route, a login link and an outside tap to leave.
+ * The profile options row still goes straight to login. None of these surfaces
+ * perform authentication inside the popup.
  */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -41,27 +31,33 @@ function ok(name, check) {
   console.log(`  ok   ${name}`);
 }
 
-console.log("the prompt is the web's sign-in row, as a pop-up");
+console.log("the native prompt matches the web feed's guest gate");
 
 ok(
-  "it is a centred sheet titled “Sign in”",
-  /<Sheet visible=\{visible\} onClose=\{onClose\} title="Sign in" variant="center">/.test(prompt)
+  "it is a centred, scrollable sheet with an action-specific title",
+  /<Sheet visible=\{visible\} onClose=\{onClose\} title=\{title\}/.test(prompt) &&
+    /detail\.startsWith\("To "\) \? `Sign up to \${detail\.slice\(3\)}`/.test(prompt)
 );
 ok(
-  "it carries the web's own labels",
-  /<Text style=\{styles\.label\}>Sign in<\/Text>/.test(prompt) &&
-    /\{detail\}/.test(prompt)
+  "it explains why the account is needed inside a compact privacy note",
+  /Your posts, replies and saved whispers stay with your account/.test(prompt) &&
+    /styles\.intro/.test(prompt)
 );
 ok(
-  "the primary action routes to the login screen",
-  /router\.push\(ROUTES\.LOGIN\)/.test(prompt) && /LOGIN: '\/\(auth\)\/login'/.test(await read("whisper-native/constants/routes.ts"))
+  "the primary and Google actions use the existing signup route, not a second auth flow",
+  /<GradientButton label="Create a free account"/.test(prompt) &&
+    /<GoogleMark size=\{20\}/.test(prompt) &&
+    /go\(ROUTES\.SIGNUP\)/.test(prompt) &&
+    /SIGNUP: '\/\(auth\)\/signup'/.test(await read("whisper-native/constants/routes.ts"))
 );
 ok(
-  "there is a way out that is not sign-in",
-  /Not now/.test(prompt) && /onPress=\{onClose\}/.test(prompt)
+  "login and dismissal remain possible",
+  /go\(ROUTES\.LOGIN\)/.test(prompt) &&
+    /onClose=\{onClose\}/.test(prompt) &&
+    /LOGIN: '\/\(auth\)\/login'/.test(await read("whisper-native/constants/routes.ts"))
 );
 ok(
-  "the web still has the row this is cut from",
+  "the web profile sheet still has its sign-in row",
   /label="Sign in"/.test(webSheet) && /detail="To add, report or block this user"/.test(webSheet)
 );
 

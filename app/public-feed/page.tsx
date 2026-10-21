@@ -28,6 +28,7 @@ import FeedAnalyticsSheet from "@/components/feed/FeedAnalyticsSheet";
 import FeedReportSheet from "@/components/feed/FeedReportSheet";
 import type { FeedController, FeedImageState } from "@/components/feed/types";
 import { supabase } from "@/lib/supabase/client";
+import { hydrateMissingFeedLikes, readPostLikeSnapshot, writeFeedLike } from "@/lib/feedLikes";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -376,6 +377,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const myIdRef = useRef("");
   const postsRef = useRef<FeedPost[]>([]);
   const likedRef = useRef<Record<string, boolean>>({});
+  const likeCountRef = useRef<Record<string, number>>({});
+  /** One write per post. A double tap while a request is in flight must not
+      send an unlike before the first insert has committed. */
+  const likesInFlight = useRef<Set<string>>(new Set());
   const repostedRef = useRef<Record<string, boolean>>({});
   /** Posts with a repost write in flight, so a hydration cannot overwrite the
       optimistic flip with a row it read before the write landed. */
@@ -397,6 +402,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { postsRef.current = posts; }, [posts]);
   useEffect(() => { likedRef.current = liked; }, [liked]);
+  useEffect(() => { likeCountRef.current = likeCount; }, [likeCount]);
   useEffect(() => { repostedRef.current = reposted; }, [reposted]);
   useEffect(() => { expandedRef.current = expandedThreads; }, [expandedThreads]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
@@ -688,6 +694,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       let changed = false;
       const next = { ...current };
       for (const row of rows) {
+        if (likesInFlight.current.has(row.id)) continue;
         if (typeof row.like_count === "number" && next[row.id] !== row.like_count) {
           next[row.id] = row.like_count;
           changed = true;
@@ -699,6 +706,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       let changed = false;
       const next = { ...current };
       for (const row of rows) {
+        if (likesInFlight.current.has(row.id)) continue;
         if (typeof row.viewer_liked === "boolean" && next[row.id] !== row.viewer_liked) {
           next[row.id] = row.viewer_liked;
           changed = true;
@@ -857,7 +865,10 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
       const ids = rows.map((row) => row.id);
       const likes = await fetchLikes(ids);
-      setLikeRows(likes);
+      setLikeRows((current) => [
+        ...likes.filter((row) => !likesInFlight.current.has(row.post_id)),
+        ...current.filter((row) => likesInFlight.current.has(row.post_id)),
+      ]);
 
       const counts: Record<string, number> = {};
       const mine: Record<string, boolean> = {};
@@ -865,8 +876,15 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         counts[like.post_id] = (counts[like.post_id] ?? 0) + 1;
         if (like.user_id === myIdRef.current) mine[like.post_id] = true;
       }
-      setLikeCount(counts);
-      setLiked(mine);
+      /* A page read started before a tap must not rewind its optimistic like. */
+      setLikeCount((current) => {
+        for (const id of likesInFlight.current) if (id in current) counts[id] = current[id];
+        return counts;
+      });
+      setLiked((current) => {
+        for (const id of likesInFlight.current) if (id in current) mine[id] = current[id];
+        return mine;
+      });
       void seedRepostsAndQuotes(rows);
     },
     [query, seedLikes, showToast, refreshFriendStates, seedRepostsAndQuotes, recordOpenedPosts]
@@ -1169,7 +1187,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       const descendants = await fetchThread(root.id);
       if (cancelled) return;
       const rows = [root, ...chain.slice(1), ...(descendants ?? [])].map(sanitize);
-      const unique = Array.from(new Map(rows.map((row) => [row.id, row])).values());
+      const visible = Array.from(new Map(rows.map((row) => [row.id, row])).values());
+      /* Direct root/ancestor lookups have neither viewer_liked nor like_count.
+         Batch-fill those fields before the cards become tappable. */
+      const unique = await hydrateMissingFeedLikes(visible, myIdRef.current || null);
+      if (cancelled) return;
       setThreadUnavailable(descendants === null);
       setPosts(unique);
       setRootOrder([root.id]);
@@ -1925,39 +1947,65 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const toggleLike = useCallback(
     async (postId: string) => {
       if (!requireAccount("like this")) return;
+      if (likesInFlight.current.has(postId)) return;
+      likesInFlight.current.add(postId);
 
       const wasLiked = Boolean(likedRef.current[postId]);
-      likedRef.current = { ...likedRef.current, [postId]: !wasLiked };
+      const beforeCount = likeCountRef.current[postId] ??
+        postsRef.current.find((post) => post.id === postId)?.like_count ?? 0;
+      const desired = !wasLiked;
+      const optimisticCount = Math.max(0, beforeCount + (desired ? 1 : -1));
+      likedRef.current = { ...likedRef.current, [postId]: desired };
+      likeCountRef.current = { ...likeCountRef.current, [postId]: optimisticCount };
       setLiked(likedRef.current);
-      setLikeCount((current) => ({
-        ...current,
-        [postId]: Math.max(0, (current[postId] ?? 0) + (wasLiked ? -1 : 1)),
-      }));
-      setLikeRows((current) =>
-        wasLiked
-          ? current.filter((row) => !(row.post_id === postId && row.user_id === myId))
-          : [...current, { post_id: postId, user_id: myId }]
-      );
+      setLikeCount((current) => ({ ...current, [postId]: optimisticCount }));
+      setLikeRows((current) => [
+        ...current.filter((row) => !(row.post_id === postId && row.user_id === myId)),
+        ...(desired ? [{ post_id: postId, user_id: myId }] : []),
+      ]);
       vibrate(HAPTIC.tap);
 
-      const result = wasLiked
-        ? await supabase.from("public_feed_likes").delete().eq("post_id", postId).eq("user_id", myId)
-        : await supabase.from("public_feed_likes").insert({ post_id: postId, user_id: myId });
-
-      if (result.error) {
-        showToast(safeErrorMessage(result.error));
-        // Undo in both places, or the button disagrees with the server until reload.
-        likedRef.current = { ...likedRef.current, [postId]: wasLiked };
+      const reconcile = (snapshot: { count: number; liked: boolean }) => {
+        likedRef.current = { ...likedRef.current, [postId]: snapshot.liked };
+        likeCountRef.current = { ...likeCountRef.current, [postId]: snapshot.count };
         setLiked(likedRef.current);
-        setLikeCount((current) => ({
-          ...current,
-          [postId]: Math.max(0, (current[postId] ?? 0) + (wasLiked ? 1 : -1)),
-        }));
-        setLikeRows((current) =>
-          wasLiked
-            ? [...current, { post_id: postId, user_id: myId }]
-            : current.filter((row) => !(row.post_id === postId && row.user_id === myId))
-        );
+        setLikeCount((current) => ({ ...current, [postId]: snapshot.count }));
+        setLikeRows((current) => [
+          ...current.filter((row) => !(row.post_id === postId && row.user_id === myId)),
+          ...(snapshot.liked ? [{ post_id: postId, user_id: myId }] : []),
+        ]);
+      };
+
+      try {
+        const { changed } = await writeFeedLike(postId, myId, desired);
+        if (!changed) {
+          /* A duplicate insert or empty delete is success for the *desired*
+             state, but the optimistic +1/-1 was not a real row change. */
+          const snapshot = await readPostLikeSnapshot(postId, myId);
+          if (snapshot) reconcile(snapshot);
+          else {
+            likeCountRef.current = { ...likeCountRef.current, [postId]: beforeCount };
+            setLikeCount((current) => ({ ...current, [postId]: beforeCount }));
+          }
+        }
+      } catch (error) {
+        /* An older gateway can still race before ON CONFLICT is applied. Only
+           treat 23505 as success when a fresh read proves our row exists. */
+        if (!wasLiked && (error as { code?: string })?.code === "23505") {
+          const snapshot = await readPostLikeSnapshot(postId, myId);
+          if (snapshot?.liked) { reconcile(snapshot); return; }
+        }
+        showToast(safeErrorMessage(error));
+        likedRef.current = { ...likedRef.current, [postId]: wasLiked };
+        likeCountRef.current = { ...likeCountRef.current, [postId]: beforeCount };
+        setLiked(likedRef.current);
+        setLikeCount((current) => ({ ...current, [postId]: beforeCount }));
+        setLikeRows((current) => [
+          ...current.filter((row) => !(row.post_id === postId && row.user_id === myId)),
+          ...(wasLiked ? [{ post_id: postId, user_id: myId }] : []),
+        ]);
+      } finally {
+        likesInFlight.current.delete(postId);
       }
     },
     [myId, requireAccount, showToast]
@@ -1985,8 +2033,8 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     setThreadLoading((map) => ({ ...map, [postId]: true }));
     const rows = await fetchThread(postId);
     if (rows) {
+      const clean = await hydrateMissingFeedLikes(rows.map(sanitize), myIdRef.current || null);
       threadsLoaded.current.add(postId);
-      const clean = rows.map(sanitize);
       setPosts((current) => mergeRows(current, clean));
       seedLikes(clean);
     }
@@ -2154,15 +2202,16 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         hops += 1;
       }
 
-      const root = chain[0];
-      setPosts((current) => mergeRows(current, chain));
+      const hydratedChain = await hydrateMissingFeedLikes(chain, myIdRef.current || null);
+      const root = hydratedChain[0];
+      setPosts((current) => mergeRows(current, hydratedChain));
       setRootOrder((current) => (current.includes(root.id) ? current : [root.id, ...current]));
-      seedLikes(chain);
+      seedLikes(hydratedChain);
 
       if (root.id !== postId) {
         const thread = await fetchThread(root.id);
         if (thread) {
-          const clean = thread.map(sanitize);
+          const clean = await hydrateMissingFeedLikes(thread.map(sanitize), myIdRef.current || null);
           threadsLoaded.current.add(root.id);
           setPosts((current) => mergeRows(current, clean));
           seedLikes(clean);
