@@ -1,5 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { GradientButton } from "@/components/GradientButton";
+import { GoogleMark } from "@/components/ui/GoogleMark";
 import { Sheet } from "@/components/Sheet";
 import { router } from "expo-router";
 import { useCallback, useState } from "react";
@@ -8,25 +9,16 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ROUTES } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
-import { useStyles } from "@/lib/theme";
+import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
  * THE SIGN-IN PROMPT — what a signed-out tap on a gated control answers.
  *
- * The web has exactly one click-to-sign-in surface (`ProfileOptionsSheet`):
- * a sheet row that reads "Sign in" over the line "To add, report or block this
- * user", which closes the sheet and routes to `/login`. Everywhere else the web
- * *redirects* — a signed-out visitor never sees a dashboard to tap on. The
- * native app can be sitting on a tab while signed out (an inactivity sign-out,
- * a deep link, a session that expired mid-session), and there a gated control
- * used to do nothing at all: the wallet read a zero balance, "Open whispers"
- * silently stayed put, the streak chip simply vanished.
- *
- * So this is the web's row, promoted to a popup: the same label, the same
- * "To …" detail line, the same violet icon tile, inside the app's standard
- * centred sheet, with one gradient action that goes to `/(auth)/login` and one
- * way out. It is the only sign-in surface in the app, and it is reached only by
- * tapping something that genuinely needs an account.
+ * A guest may read the public feed but must join before liking or replying.
+ * Keep the tapped action in the heading and match the web guest gate: a small
+ * branded privacy note, one clear gradient join action, Google through the
+ * existing signup route and a quiet login link. Other signed-out native entry
+ * points reuse this surface; none of them starts auth inside a modal.
  *
  * usage:
  *   const { gate, prompt } = useSignInGate();
@@ -70,62 +62,76 @@ export function SignInPrompt({
 }) {
   const styles = useStyles(makeStyles);
 
-  const go = useCallback(() => {
+  const go = useCallback((href: typeof ROUTES.LOGIN | typeof ROUTES.SIGNUP) => {
     onClose();
     vibrate("tap");
-    router.push(ROUTES.LOGIN);
+    router.push(href);
   }, [onClose]);
 
+  const title = detail.startsWith("To ") ? `Sign up to ${detail.slice(3)}` : "Join Whisper";
+
   return (
-    <Sheet visible={visible} onClose={onClose} title="Sign in" variant="center">
-      <View style={styles.row}>
-        <View style={styles.icon}>
-          <Ionicons name="log-in-outline" size={18} color="#a78bfa" />
+    <Sheet visible={visible} onClose={onClose} title={title} subtitle="Everyone can explore. Join Whisper to take part." variant="center" scroll>
+      <View style={styles.body}>
+        <View style={styles.intro}>
+          <View style={styles.icon}>
+            <Ionicons name="lock-closed-outline" size={17} color={COLORS.violet} />
+          </View>
+          <Text style={styles.introText}>Your posts, replies and saved whispers stay with your account.</Text>
         </View>
-        <View style={styles.copy}>
-          <Text style={styles.label}>Sign in</Text>
-          <Text style={styles.detail}>{detail}</Text>
+
+        <View style={styles.actions}>
+          <GradientButton label="Create a free account" size="md" onPress={() => go(ROUTES.SIGNUP)} />
+          <Pressable
+            onPress={() => go(ROUTES.SIGNUP)}
+            accessibilityRole="button"
+            accessibilityLabel="Continue with Google"
+            style={({ pressed }) => [styles.google, pressed && styles.pressed]}
+          >
+            <GoogleMark size={20} />
+            <Text style={styles.googleText}>Continue with Google</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.footnote}>
+          <Text style={styles.footnoteText}>Already have one? </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Log in" onPress={() => go(ROUTES.LOGIN)} hitSlop={10}>
+            <Text style={styles.loginText}>Log in</Text>
+          </Pressable>
         </View>
       </View>
-
-      <Text style={styles.body}>
-        New here? Signing in creates your Whisper account, with your own
-        anonymous link to share.
-      </Text>
-
-      <GradientButton label="Sign in" size="md" onPress={go} style={styles.cta} />
-
-      <Pressable
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Not now"
-        style={({ pressed }) => [styles.notNow, pressed && styles.pressed]}
-      >
-        <Text style={styles.notNowText}>Not now</Text>
-      </Pressable>
     </Sheet>
   );
 }
 
 const makeStyles = () =>
   StyleSheet.create({
-    row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 },
-    icon: {
-      width: 38,
-      height: 38,
-      borderRadius: 12,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(124, 58, 237, 0.22)",
-      borderWidth: 1,
-      borderColor: "rgba(124, 58, 237, 0.4)",
+    body: { paddingTop: 4, paddingBottom: 4 },
+    intro: {
+      flexDirection: "row", alignItems: "center", gap: 12, padding: 13,
+      backgroundColor: FILLS[1], borderColor: COLORS.border, borderWidth: 1,
+      borderRadius: RADIUS.lg,
     },
-    copy: { flex: 1, minWidth: 0 },
-    label: { color: "#ffffff", fontSize: 14, fontWeight: "700" },
-    detail: { marginTop: 2, color: "#888888", fontSize: 12 },
-    body: { marginTop: 12, color: "#888888", fontSize: 12, lineHeight: 18 },
-    cta: { marginTop: 16 },
-    notNow: { marginTop: 10, paddingVertical: 10, alignItems: "center" },
+    icon: {
+      width: 40, height: 40, borderRadius: 14, flexShrink: 0,
+      alignItems: "center", justifyContent: "center",
+      backgroundColor: FILLS[2], borderWidth: 1, borderColor: COLORS.border,
+    },
+    introText: { color: COLORS.muted, flex: 1, fontSize: 12.5, lineHeight: 19 },
+    actions: { gap: 10, marginTop: 18 },
+    google: {
+      width: "100%", minHeight: 52, flexDirection: "row", gap: 10,
+      alignItems: "center", justifyContent: "center", paddingHorizontal: 12,
+      backgroundColor: "#ffffff", borderRadius: RADIUS.lg,
+      borderWidth: 1, borderColor: "rgba(21,14,41,0.1)",
+    },
+    googleText: { color: "#16121f", fontSize: 14, fontWeight: "800" },
+    footnote: {
+      flexDirection: "row", alignItems: "center", justifyContent: "center",
+      marginTop: 18, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+    },
+    footnoteText: { color: COLORS.muted, fontSize: 13 },
+    loginText: { color: GLASS.tint === "dark" ? "#B69BFF" : COLORS.violet, fontSize: 13, fontWeight: "800" },
     pressed: { opacity: 0.85 },
-    notNowText: { color: "#cccccc", fontSize: 13, fontWeight: "600" },
   });

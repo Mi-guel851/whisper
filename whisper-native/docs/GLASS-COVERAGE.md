@@ -75,7 +75,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/profile/followers` | n/a | 0 | 0 | 0 | 6 |
 | `/profile/following` | n/a | 0 | 0 | 0 | 6 |
 | `/public-feed` | n/a | 0 | 0 | 0 | 26 |
-| `/saved` | n/a | 0 | 0 | 2 | 377 |
+| `/saved` | n/a | 0 | 0 | 2 | 381 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
 | `/settings` | partial | 0 | 3 | 4 | 734 |
@@ -88,7 +88,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/u/[username]/followers` | n/a | 0 | 0 | 0 | 8 |
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/whisper` | n/a | 0 | 0 | 0 | 21 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 822 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 868 |
 
 ## Open gaps and device limits
 

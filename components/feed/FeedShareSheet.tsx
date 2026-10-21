@@ -90,47 +90,50 @@ export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyT
       onClose={onClose}
       variant="sheet"
       title="Share this whisper"
-      className="feed-sheet"
+      className="feed-sheet feed-share-sheet"
     >
       <div className="feed-sheet-body">
         {post && <p className="feed-sheet-quote">{shareExcerpt(post.body, 220)}</p>}
 
+        <p className="feed-share-heading">Share this post</p>
         {canNativeShare && (
-          <button type="button" onClick={() => void nativeShare()} className="feed-sheet-item is-primary">
-            <Share2 size={17} aria-hidden />
+          <button type="button" onClick={() => void nativeShare()} className="feed-sheet-item is-primary feed-share-main">
+            <span className="feed-sheet-ico" aria-hidden><Share2 size={17} /></span>
             Share via…
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => {
-            if (!post) return;
-            vibrate(HAPTIC.tap);
-            onCopy(post);
-            onClose();
-          }}
-          className="feed-sheet-item"
-        >
-          <Copy size={17} aria-hidden />
-          Copy link
-        </button>
-
-        {onCopyText && (
+        <div className="feed-share-utilities">
           <button
             type="button"
             onClick={() => {
               if (!post) return;
               vibrate(HAPTIC.tap);
-              onCopyText(post);
+              onCopy(post);
               onClose();
             }}
-            className="feed-sheet-item"
+            className="feed-sheet-item feed-share-utility"
           >
-            <Type size={17} aria-hidden />
-            Copy post text
+            <span className="feed-sheet-ico" aria-hidden><Copy size={16} /></span>
+            <span>Copy link</span>
           </button>
-        )}
+
+          {onCopyText && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!post) return;
+                vibrate(HAPTIC.tap);
+                onCopyText(post);
+                onClose();
+              }}
+              className="feed-sheet-item feed-share-utility"
+            >
+              <span className="feed-sheet-ico" aria-hidden><Type size={16} /></span>
+              <span>Copy post text</span>
+            </button>
+          )}
+        </div>
 
         {onQuote && (
           <button
@@ -141,13 +144,14 @@ export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyT
               onClose();
               onQuote(post);
             }}
-            className="feed-sheet-item is-primary"
+            className="feed-sheet-item feed-share-quote-action"
           >
-            <PenLine size={17} aria-hidden />
+            <span className="feed-sheet-ico" aria-hidden><PenLine size={16} /></span>
             Quote this whisper
           </button>
         )}
 
+        <p className="feed-share-heading feed-share-heading-targets">Send to</p>
         <div className="feed-share-targets">
           {TARGETS.map((target) => (
             <a
@@ -164,8 +168,8 @@ export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyT
               }}
               className={`feed-share-target is-${target}`}
             >
-              <SocialIcon platform={target} size={18} />
-              {SOCIAL_LABELS[target]}
+              <span className="feed-share-brand"><SocialIcon platform={target} size={20} /></span>
+              <span>{SOCIAL_LABELS[target]}</span>
             </a>
           ))}
         </div>

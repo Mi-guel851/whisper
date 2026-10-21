@@ -138,15 +138,15 @@ function AnnouncementBody({
       />
 
       {announcement.image_url ? (
-        /* `unoptimized` because the source is either a static file in /public or
-           an already-delivered Cloudinary URL; running either back through
-           next/image's optimizer costs a round trip and gains nothing. */
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={announcement.image_url}
-          alt=""
-          className="relative mx-auto mb-4 h-28 w-full rounded-2xl object-cover"
-        />
+        /* Imported artwork ranges from square ghost marks to wide logos. Keep
+           the entire asset inside a bounded frame instead of cropping a square
+           into a short banner or stretching a small icon edge to edge. */
+        <div className="relative mx-auto mb-5 flex h-[clamp(8rem,26vh,12rem)] w-full max-w-[24rem] items-center justify-center overflow-hidden rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-card)] p-3.5">
+          {/* The image is decorative: the announcement's title and body carry
+              the meaning for screen readers. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={announcement.image_url} alt="" className="block h-full w-full object-contain" />
+        </div>
       ) : (
         <motion.div
           initial={reduced ? { opacity: 0 } : { scale: 0.6, opacity: 0 }}
@@ -248,7 +248,7 @@ function PollOptions({
   const counts = announcement.vote_counts ?? [];
 
   return (
-    <div className="mt-5 space-y-2 text-left" role={voted ? "list" : "radiogroup"} aria-label={announcement.title}>
+    <div className="mt-5 space-y-2.5 text-left" role={voted ? "group" : "radiogroup"} aria-label={voted ? `${announcement.title} results` : announcement.title}>
       {options.map((option, index) => {
         const tally = counts[index] ?? 0;
         /* Zero is shown as 0% rather than blank: a bar that never appears reads
@@ -263,26 +263,34 @@ function PollOptions({
             /* A voted poll is a result, not a control. The button stays so the
                row keeps its shape and the reader's own choice stays marked. */
             disabled={voted || voting}
+            role={voted ? undefined : "radio"}
+            aria-checked={voted ? undefined : false}
+            aria-label={voted ? `${option}, ${pct}%, ${mine ? "your vote" : "result"}` : `Vote for ${option}`}
             onClick={() => onVote(index)}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={reduced ? tween.base : { ...spring.snappy, delay: 0.1 + index * 0.04 }}
-            className="relative w-full overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card)] px-3.5 py-3 text-[14px] font-semibold text-[var(--theme-text)] transition disabled:cursor-default enabled:hover:border-purple-400/40"
+            className={`relative w-full overflow-hidden rounded-2xl border bg-[var(--theme-card)] px-3.5 py-3 text-[14px] font-semibold text-[var(--theme-text)] transition disabled:cursor-default enabled:hover:border-purple-400/50 ${mine ? "border-purple-400/60" : "border-[var(--theme-border)]"}`}
           >
             {voted && (
               <span
                 aria-hidden
-                className="absolute inset-y-0 left-0 bg-purple-500/20 transition-[width] duration-500"
+                className={`absolute inset-y-0 left-0 transition-[width] duration-500 ${mine ? "bg-purple-500/20" : "bg-purple-500/10"}`}
                 style={{ width: `${pct}%` }}
               />
             )}
-            <span className="relative flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-2">
-                {mine && <Check size={13} className="flex-none text-purple-300" strokeWidth={3} />}
-                <span className="break-words text-left">{option}</span>
+            <span className="relative flex min-w-0 items-center justify-between gap-3">
+              <span className="flex min-w-0 items-center gap-3">
+                <span className={`grid h-6 w-6 flex-none place-items-center rounded-full border ${mine ? "border-transparent bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)] text-white shadow-sm shadow-purple-500/30" : "border-[var(--theme-border)] bg-[var(--fill-1)]"}`} aria-hidden>
+                  {mine && <Check size={14} strokeWidth={3} />}
+                </span>
+                <span className="flex min-w-0 flex-col gap-0.5 text-left">
+                  <span className="break-words leading-snug">{option}</span>
+                  {mine && <span className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-accent-purple)]">Your vote</span>}
+                </span>
               </span>
               {voted && (
-                <span className="flex-none text-[11.5px] font-bold tabular-nums theme-text-muted">
+                <span className="w-11 flex-none text-right text-[12px] font-extrabold tabular-nums text-[var(--theme-text-secondary)]">
                   {pct}%
                 </span>
               )}

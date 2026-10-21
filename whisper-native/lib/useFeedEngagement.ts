@@ -13,7 +13,7 @@ import { safeErrorMessage } from "@/lib/errors";
 import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedLocal";
 import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
-import { FEED_LIKE_KIND } from "@/lib/feedIntents";
+import { FEED_LIKE_KIND, onFeedLikeReconciled } from "@/lib/feedIntents";
 import { hasPendingIntent, onIntentRollback, recordIntent } from "@/lib/intentQueue";
 import { createPendingActions, type PendingActions } from "@/lib/pendingActions";
 import { isOnline } from "@/lib/net";
@@ -82,12 +82,18 @@ export function useFeedEngagement(viewerId: string | null) {
 
     setLiked((value) => {
       const merged = { ...value };
-      for (const row of rows) merged[row.id] = Boolean(row.viewer_liked);
+      for (const row of rows) {
+        if (hasPendingIntent(FEED_LIKE_KIND, row.id, viewer)) continue;
+        if (typeof row.viewer_liked === "boolean") merged[row.id] = row.viewer_liked;
+      }
       return merged;
     });
     setLikeCounts((value) => {
       const merged = { ...value };
-      for (const row of rows) merged[row.id] = Number(row.like_count ?? 0);
+      for (const row of rows) {
+        if (hasPendingIntent(FEED_LIKE_KIND, row.id, viewer)) continue;
+        if (typeof row.like_count === "number") merged[row.id] = row.like_count;
+      }
       return merged;
     });
     setReplyCounts((value) => {
@@ -223,6 +229,21 @@ export function useFeedEngagement(viewerId: string | null) {
       }),
     [showToast]
   );
+
+  /* A replayed/offline like can already exist on the server. The intent queue
+     reports no-op writes here, including the real count, without rolling back
+     the successful desired state. Never let an older result replace a newer tap
+     or a result for a different signed-in account. */
+  useEffect(() => onFeedLikeReconciled(({ postId, ownerId, desired, liked: serverLiked, count }) => {
+    if (ownerId !== viewerId || likedRef.current[postId] !== desired) return;
+    const fallbackCount = likeBaselineRef.current[postId]?.count;
+    likedRef.current = { ...likedRef.current, [postId]: serverLiked };
+    setLiked((current) => ({ ...current, [postId]: serverLiked }));
+    setLikeCounts((current) => ({
+      ...current, [postId]: count ?? fallbackCount ?? current[postId] ?? 0,
+    }));
+    delete likeBaselineRef.current[postId];
+  }), [viewerId]);
 
   /**
    * REPOST — optimistic, with the local mirror as the source of the flip.

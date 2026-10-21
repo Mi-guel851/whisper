@@ -196,12 +196,13 @@ test("an ordinary photo is rendered plainly; a view-once photo keeps its lock", 
   assert.ok(ordinary < whisper.indexOf("accessibilityRole={state === \"locked\" && onOpen ? \"button\" : \"image\"}"));
   assert.match(whisper, /const isOrdinary = Boolean\(ordinaryUri\)/);
 
-  /* The share card shows the real picture for an ordinary photo, and only the
-     blurred preview for a view-once one. */
+  /* The share sheet now hands out only text and the post permalink; neither
+     ordinary photos nor restricted view-once bytes leave through sharing. */
   const feed = source("screens/feed/PublicFeedScreen.tsx");
-  assert.match(feed, /isOrdinaryFeedPhoto\(sharePost\)/);
-  assert.match(feed, /\? publicFeedPhotoUrl\(sharePost\.id\)/);
-  assert.doesNotMatch(feed, /sharePost\.photo_url/);
+  const share = source("components/feed/FeedShareSheet.tsx");
+  assert.match(feed, /<FeedShareSheet/);
+  assert.match(share, /apiBase\(\)\}\/post\/\$\{encodeURIComponent\(shown\.id\)\}/);
+  assert.doesNotMatch(share, /image_path|photo_url|publicFeedPhotoUrl/);
 });
 
 test("a reply is published optimistically into its thread, never onto the timeline", () => {

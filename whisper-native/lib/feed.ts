@@ -4,6 +4,7 @@ import { escapeLikePattern, filterFallbackRows, normalizeSearchQuery } from "./f
 import { filterRowsLocally, hasActiveFilters, parseSearchQuery, searchRpcArgs } from "./feedSearchFilters";
 import { orderFeedRows } from "./feedRanking";
 import { supabase } from "./supabase";
+import { writeFeedLike } from "./feedLikes";
 import { visiblePostsForViewer } from "./feedVisibilityCore";
 import { ensureVerified, isVerified } from "./verified";
 import type { FeedPost, FeedPostNode } from "./types";
@@ -580,29 +581,11 @@ export function countDescendants(node: FeedPostNode): number {
  * Likes
  * ------------------------------------------------------------------------ */
 
-/**
- * Toggles a like on a post.
- *
- * The row is the truth: `public_feed_likes` has `(post_id, user_id)` as its
- * key, and `public_feed_page` counts rows to produce `like_count`. The same
- * delete-or-insert the web client performs, so a like cast on the phone is the
- * same like the site sees.
- */
-export async function toggleLike(postId: string, userId: string, liked: boolean): Promise<void> {
-  if (liked) {
-    const { error } = await supabase
-      .from("public_feed_likes")
-      .delete()
-      .eq("post_id", postId)
-      .eq("user_id", userId);
-    if (error) throw error;
-    return;
-  }
-
-  const { error } = await supabase.from("public_feed_likes").insert({ post_id: postId, user_id: userId });
-  /* A duplicate key means the like already exists — the desired state, reached
-     by a double tap or a retry. Not an error. */
-  if (error && error.code !== "23505") throw error;
+/** Desired-state like. Return whether the server actually changed a row, so
+ * both the direct thread and the offline intent queue can reconcile an ignored
+ * duplicate/empty delete without adding an imaginary count. */
+export async function toggleLike(postId: string, userId: string, liked: boolean): Promise<{ changed: boolean }> {
+  return writeFeedLike(postId, userId, !liked);
 }
 
 /** The viewer's liked ids, for a database without the RPC's `viewer_liked`. */

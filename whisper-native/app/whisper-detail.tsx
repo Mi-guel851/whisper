@@ -11,7 +11,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -22,6 +21,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CoinTipSheet } from "@/components/CoinTipSheet";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
+import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
+import { useSignInGate } from "@/components/SignInPrompt";
 import { BackButton } from "@/components/ui/BackButton";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen, Screen } from "@/components/Screen";
@@ -55,6 +56,7 @@ import { useSession } from "@/lib/session";
 import { isOnline } from "@/lib/net";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { hydrateMissingFeedLikes, readPostLikeSnapshot } from "@/lib/feedLikes";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import type { FeedPost } from "@/lib/types";
@@ -88,6 +90,7 @@ export default function WhisperDetail() {
 
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  const { gate, prompt: signInPrompt } = useSignInGate();
   const { showToast } = useToast();
   const {
     reposted,
@@ -109,6 +112,14 @@ export default function WhisperDetail() {
   const [sending, setSending] = useState(false);
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  /* Keep the next tap's baseline in sync even if the previous request resolves
+     before React commits its update. The in-flight guard prevents overlapping
+     writes; the refs prevent a fast unlike from reading a stale closure. */
+  const likedRef = useRef<Record<string, boolean>>({});
+  const likeCountsRef = useRef<Record<string, number>>({});
+  useEffect(() => { likedRef.current = liked; }, [liked]);
+  useEffect(() => { likeCountsRef.current = likeCounts; }, [likeCounts]);
+  const likesInFlight = useRef<Set<string>>(new Set());
   const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
   const [claimedPhoto, setClaimedPhoto] = useState<Record<string, string>>({});
   const [imageState, setImageState] = useState<Record<string, "locked" | "loading" | "spent" | "unavailable">>({});
@@ -118,6 +129,7 @@ export default function WhisperDetail() {
      and the feed menu edit. */
   const [pin, setPin] = useState<ProfilePin>({ postId: null, available: true });
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
+  const [shareTarget, setShareTarget] = useState<FeedPost | null>(null);
   const [tipping, setTipping] = useState(false);
   const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
@@ -213,11 +225,15 @@ export default function WhisperDetail() {
       return;
     }
 
-    setRoot(post);
-    setReplies(replies);
-    if (post) void writeCache(cacheKey("thread", postId), { root: post, replies });
+    /* Direct root and ancestor reads lack viewer_liked / like_count; the
+       recursive RPC fills only descendants. Do one side query for the missing
+       fields before making any heart tappable, also for legacy thread reads. */
+    const all = await hydrateMissingFeedLikes([post, ...replies], userId);
+    const [hydratedRoot, ...hydratedReplies] = all;
+    setRoot(hydratedRoot);
+    setReplies(hydratedReplies);
+    void writeCache(cacheKey("thread", postId), { root: hydratedRoot, replies: hydratedReplies });
 
-    const all = [post, ...replies].filter((row): row is FeedPost => Boolean(row));
     void markReposts(all);
     void markSaved(all);
     void (async () => {
@@ -238,12 +254,16 @@ export default function WhisperDetail() {
 
     setLiked((current) => {
       const next = { ...current };
-      for (const row of all) next[row.id] = Boolean(row.viewer_liked);
+      for (const row of all) {
+        if (!likesInFlight.current.has(row.id) && typeof row.viewer_liked === "boolean") next[row.id] = row.viewer_liked;
+      }
       return next;
     });
     setLikeCounts((current) => {
       const next = { ...current };
-      for (const row of all) next[row.id] = Number(row.like_count ?? 0);
+      for (const row of all) {
+        if (!likesInFlight.current.has(row.id) && typeof row.like_count === "number") next[row.id] = row.like_count;
+      }
       return next;
     });
     setReplyCounts((current) => {
@@ -285,25 +305,49 @@ export default function WhisperDetail() {
 
   const toggle = useCallback(
     async (post: FeedPost) => {
-      if (!userId) return;
-
-      const wasLiked = Boolean(liked[post.id]);
-      const optimistic = optimisticLike(likeCounts[post.id] ?? 0, wasLiked);
-
+      if (!userId || likesInFlight.current.has(post.id)) return;
+      likesInFlight.current.add(post.id);
+      const wasLiked = likedRef.current[post.id] ?? Boolean(post.viewer_liked);
+      const beforeCount = likeCountsRef.current[post.id] ?? post.like_count ?? 0;
+      const optimistic = optimisticLike(beforeCount, wasLiked);
+      likedRef.current = { ...likedRef.current, [post.id]: optimistic.liked };
+      likeCountsRef.current = { ...likeCountsRef.current, [post.id]: optimistic.count };
       setLiked((current) => ({ ...current, [post.id]: optimistic.liked }));
       setLikeCounts((current) => ({ ...current, [post.id]: optimistic.count }));
       vibrate("select");
 
+      const reconcile = (snapshot: { count: number; liked: boolean }) => {
+        likedRef.current = { ...likedRef.current, [post.id]: snapshot.liked };
+        likeCountsRef.current = { ...likeCountsRef.current, [post.id]: snapshot.count };
+        setLiked((current) => ({ ...current, [post.id]: snapshot.liked }));
+        setLikeCounts((current) => ({ ...current, [post.id]: snapshot.count }));
+      };
       try {
-        await toggleLike(post.id, userId, wasLiked);
+        const result = await toggleLike(post.id, userId, wasLiked);
+        if (!result.changed) {
+          const snapshot = await readPostLikeSnapshot(post.id, userId);
+          if (snapshot) reconcile(snapshot);
+          else {
+            likeCountsRef.current = { ...likeCountsRef.current, [post.id]: beforeCount };
+            setLikeCounts((current) => ({ ...current, [post.id]: beforeCount }));
+          }
+        }
         showToast(optimistic.liked ? "Liked" : "Like removed", { variant: "subtle" });
-      } catch {
+      } catch (error) {
+        if (!wasLiked && (error as { code?: string })?.code === "23505") {
+          const snapshot = await readPostLikeSnapshot(post.id, userId);
+          if (snapshot?.liked) { reconcile(snapshot); return; }
+        }
+        likedRef.current = { ...likedRef.current, [post.id]: wasLiked };
+        likeCountsRef.current = { ...likeCountsRef.current, [post.id]: beforeCount };
         setLiked((current) => ({ ...current, [post.id]: wasLiked }));
-        setLikeCounts((current) => ({ ...current, [post.id]: Math.max(0, optimistic.count - 1) }));
+        setLikeCounts((current) => ({ ...current, [post.id]: beforeCount }));
         showToast("Couldn't save that like.", { variant: "error" });
+      } finally {
+        likesInFlight.current.delete(post.id);
       }
     },
-    [likeCounts, liked, showToast, userId]
+    [showToast, userId]
   );
 
   const vote = useCallback(
@@ -434,15 +478,10 @@ export default function WhisperDetail() {
     );
   }, [userId]);
 
-  const sharePost = useCallback(async (post: FeedPost) => {
-    const url = `${apiBase()}/post/${encodeURIComponent(post.id)}`;
-    try {
-      const result = await Share.share({ message: `${post.body.slice(0, 80)} — ${url}`, url });
-      if (result.action === Share.sharedAction) showToast("Shared", { variant: "subtle" });
-    } catch {
-      /* dismissed */
-    }
-  }, [showToast]);
+  const sharePost = useCallback((post: FeedPost) => {
+    vibrate("tap");
+    setShareTarget(post);
+  }, []);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
     try {
@@ -478,7 +517,7 @@ export default function WhisperDetail() {
             openImageUri={claimedPhoto[root.id] ?? null}
             pollCounts={pollCounts[root.id]}
             pollChoice={pollChoices[root.id] ?? null}
-            onToggleLike={() => void toggle(root)}
+            onToggleLike={() => gate("To like this whisper", () => void toggle(root))}
             onToggleRepost={() => void toggleRepost(root)}
             onVote={(index: number) => void vote(root, index)}
             onOpenGallery={() => void openPhoto(root)}
@@ -572,7 +611,7 @@ export default function WhisperDetail() {
               openImageUri={claimedPhoto[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
               pollChoice={pollChoices[item.id] ?? null}
-              onToggleLike={() => void toggle(item)}
+              onToggleLike={() => gate("To like this whisper", () => void toggle(item))}
               onToggleRepost={() => void toggleRepost(item)}
               onVote={(index: number) => void vote(item, index)}
               onOpenGallery={() => void openPhoto(item)}
@@ -641,6 +680,12 @@ export default function WhisperDetail() {
           </Text>
         </View>
       </KeyboardAvoidingView>
+
+      <FeedShareSheet
+        post={shareTarget}
+        onClose={() => setShareTarget(null)}
+        onQuote={(post) => gate("To quote this whisper", () => router.push({ pathname: "/create-whisper", params: { quotePostId: post.id, quoteBody: post.body.slice(0, 120) } }))}
+      />
 
       <FeedAnalyticsSheet
         post={analyticsPost}
@@ -755,6 +800,7 @@ export default function WhisperDetail() {
           </View>
         )}
       </Sheet>
+      {signInPrompt}
     </Screen>
   );
 }

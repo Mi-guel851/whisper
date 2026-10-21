@@ -102,6 +102,12 @@ export default function AnnouncementPrompt() {
             style={styles.glass}
           />
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator={false} bounces={false}>
+          {shown.image_url ? (
+            <View style={styles.imageFrame}>
+              <Image source={{ uri: shown.image_url }} style={styles.image} resizeMode="contain" accessible={false} accessibilityIgnoresInvertColors />
+            </View>
+          ) : null}
+
           <View style={styles.accentHead}>
             <View style={[styles.accentMark, { backgroundColor: `${metaColor}1f` }]}>
               <Ionicons name={meta.icon} size={18} color={metaColor} />
@@ -112,61 +118,43 @@ export default function AnnouncementPrompt() {
           <Text style={styles.title}>{shown.title}</Text>
           <Text style={styles.body}>{shown.body}</Text>
 
-          {shown.image_url ? (
-            <Image source={{ uri: shown.image_url }} style={styles.image} resizeMode="cover" />
-          ) : null}
-
           {shown.kind === "poll" && shown.poll_options.length > 0 ? (
             <View style={styles.poll}>
               {shown.poll_options.map((option, index) => {
                 const count = shown.vote_counts?.[index] ?? 0;
-                const share = total > 0 ? count / total : 0;
+                const pct = total > 0 ? Math.round((count / total) * 100) : 0;
                 const mine = shown.my_vote === index;
                 return (
                   <Pressable
                     key={index}
                     disabled={voting || voted}
                     onPress={() => void handleVote(index)}
-                    style={({ pressed }) => [styles.pollRow, pressed && { opacity: 0.85 }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Vote: ${option}`}
+                    style={({ pressed }) => [styles.pollRow, mine && styles.pollRowMine, pressed && { opacity: 0.85 }]}
+                    accessibilityRole={voted ? "text" : "radio"}
+                    accessibilityState={{ disabled: voted || voting, selected: mine }}
+                    accessibilityLabel={voted ? `${option}, ${pct} percent${mine ? ", your vote" : ""}` : `Vote for ${option}`}
                   >
-                    {voted ? (
-                      <View style={styles.pollBarTrack}>
-                        <View style={[styles.pollBar, { width: `${Math.round(share * 100)}%`, backgroundColor: mine ? metaColor : FILLS[3] }]} />
-                        <View style={styles.pollRowInner}>
-                          <Ionicons
-                            name={mine ? "checkmark-circle" : "ellipse-outline"}
-                            size={15}
-                            color={mine ? metaColor : COLORS.subtle}
-                          />
-                          <Text style={[styles.pollText, mine && { color: COLORS.text, fontWeight: "800" }]}>
-                            {option}
-                          </Text>
-                          <Text style={[styles.pollCount, mine && { color: metaColor }]}>
-                            {total > 0 ? `${Math.round(share * 100)}%` : "—"}
-                          </Text>
-                        </View>
+                    {voted && <View pointerEvents="none" style={[styles.pollBar, { width: `${pct}%`, backgroundColor: mine ? COLORS.violet : FILLS[3] }]} />}
+                    <View style={styles.pollRowInner}>
+                      {mine ? (
+                        <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.selectedMark}>
+                          <Ionicons name="checkmark" size={14} color="#ffffff" />
+                        </LinearGradient>
+                      ) : (
+                        <View style={styles.emptyMark} />
+                      )}
+                      <View style={styles.pollTextGroup}>
+                        <Text style={[styles.pollText, mine && styles.pollTextMine]}>{option}</Text>
+                        {mine && <Text style={styles.yourVote}>Your vote</Text>}
                       </View>
-                    ) : (
-                      <View style={styles.pollRowInner}>
-                        <Ionicons name="ellipse-outline" size={15} color={COLORS.subtle} />
-                        <Text style={styles.pollText}>
-                          {option}
-                        </Text>
-                        <Text style={[styles.pollCount, { opacity: 0 }]}>100%</Text>
-                      </View>
-                    )}
+                      {voted && <Text style={styles.pollCount}>{pct}%</Text>}
+                    </View>
                   </Pressable>
                 );
               })}
-              {voted ? (
-                <Text style={styles.pollMeta}>
-                  {total} {total === 1 ? "vote" : "votes"}
-                </Text>
-              ) : (
-                <Text style={styles.pollMeta}>Tap an option to vote</Text>
-              )}
+              <Text style={styles.pollMeta}>
+                {voted ? `${total} ${total === 1 ? "vote" : "votes"}` : voting ? "Recording…" : "One vote per person"}
+              </Text>
             </View>
           ) : null}
 
@@ -266,33 +254,41 @@ const makeStyles = () =>
     accentLabel: { fontSize: 11, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.9 },
     title: { color: COLORS.text, fontSize: 17.5, fontWeight: "900", lineHeight: 23 },
     body: { color: COLORS.muted, fontSize: 13.5, lineHeight: 20 },
-    image: { width: "100%", aspectRatio: 16 / 9, borderRadius: RADIUS.md },
+    /* A bounded, padded canvas for square icons and wide logos alike. A cover
+       crop cut off the square ghost in a 16:9 box on small phones. */
+    imageFrame: {
+      width: "100%", height: 172, maxWidth: 360, alignSelf: "center",
+      padding: 12, borderRadius: RADIUS.md, overflow: "hidden",
+      backgroundColor: FILLS[1], borderWidth: 1, borderColor: COLORS.border,
+    },
+    image: { width: "100%", height: "100%" },
 
-    poll: { gap: 8 },
-    pollRow: { borderRadius: RADIUS.md, overflow: "hidden" },
-    pollBarTrack: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: "transparent",
+    poll: { gap: 9, paddingTop: 2 },
+    pollRow: {
+      minHeight: 50, borderRadius: RADIUS.md, overflow: "hidden",
+      borderWidth: 1, borderColor: COLORS.border, backgroundColor: FILLS[1],
     },
-    pollBar: { position: "absolute", left: 0, top: 0, bottom: 0, opacity: 0.55 },
+    pollRowMine: { borderColor: COLORS.violet },
+    pollBar: { position: "absolute", left: 0, top: 0, bottom: 0, opacity: 0.18 },
     pollRowInner: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      minHeight: 42,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: RADIUS.md,
-      backgroundColor: FILLS[1],
+      flexDirection: "row", alignItems: "center", gap: 11,
+      paddingVertical: 11, paddingHorizontal: 12,
     },
-    pollText: { flex: 1, color: COLORS.muted, fontSize: 13, fontWeight: "700" },
-    /* Tabular figures so three rows' percentages line up on one edge instead
-       of jittering with the digits — the "scattered fonts" complaint, fixed
-       at the type level. */
-    pollCount: { color: COLORS.subtle, fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"], minWidth: 38, textAlign: "right" },
-    pollMeta: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
+    selectedMark: {
+      width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center",
+      overflow: "hidden",
+    },
+    emptyMark: {
+      width: 24, height: 24, borderRadius: 12,
+      borderWidth: 1, borderColor: COLORS.border, backgroundColor: FILLS[1],
+    },
+    pollTextGroup: { flex: 1, minWidth: 0, gap: 2 },
+    pollText: { color: COLORS.text, fontSize: 13, fontWeight: "700", lineHeight: 18 },
+    pollTextMine: { fontWeight: "800" },
+    yourVote: { color: COLORS.violet, fontSize: 10, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.75 },
+    /* Fixed width and tabular figures align totals even on long options. */
+    pollCount: { color: COLORS.muted, fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"], width: 42, textAlign: "right" },
+    pollMeta: { color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center", paddingTop: 3 },
 
     error: { color: COLORS.danger, fontSize: 12.5, fontWeight: "700" },
 

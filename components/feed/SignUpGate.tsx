@@ -54,6 +54,7 @@ export default function SignUpGate({
       title={action ? `Sign up to ${action}` : "Sign up to continue"}
       description="Reading is open to everyone. Join Whisper to take part in the conversation."
       size="md"
+      className="signup-gate-modal"
     >
       <div className="signup-gate">
         <div className="signup-gate-intro">
@@ -63,20 +64,22 @@ export default function SignUpGate({
           <p>Your posts, replies and saved whispers stay with your account.</p>
         </div>
 
-        <button type="button" className="auth-submit signup-gate-primary" onClick={() => go("/signup")}>
-          Create a free account
-          <ArrowRight size={17} strokeWidth={2.4} aria-hidden />
-        </button>
+        <div className="signup-gate-actions">
+          <button type="button" className="auth-submit signup-gate-primary" onClick={() => go("/signup")}>
+            Create a free account
+            <ArrowRight size={17} strokeWidth={2.4} aria-hidden />
+          </button>
 
-        <button type="button" className="auth-google signup-gate-google" onClick={() => go("/signup")}>
-          <GoogleMark />
-          Continue with Google
-        </button>
+          <button type="button" className="auth-google signup-gate-google" onClick={() => go("/signup")}>
+            <GoogleMark />
+            Continue with Google
+          </button>
+        </div>
 
         <p className="signup-gate-footnote">
           Already have one?{" "}
           <button type="button" className="auth-link" onClick={() => go("/login")}>
-            Log in
+            <span className="signup-gate-login-label">Log in</span>
           </button>
         </p>
       </div>
