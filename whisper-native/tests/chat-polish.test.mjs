@@ -21,7 +21,12 @@ test("a conversation opens latest-first at offset zero without a post-open scrol
   assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
   assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
   assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);
-  assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget|onScrollToIndexFailed/);
+  assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget/);
+  /* A scroll-to-index recovery is permitted only for a deliberate search or
+     pinned-message jump, never for the initial paint at offset zero. */
+  assert.match(conversation, /const scrollToMessage = useCallback/);
+  assert.match(conversation, /onScrollToIndexFailed=\{\(\{ index, averageItemLength/);
+  assert.match(conversation, /if \(searchOpen && activeSearchId\) scrollToMessage\(activeSearchId\)/);
   /* The chronological top stays at the visual top in the inverted transcript,
      and typing remains beside the newest message. */
   assert.match(conversation, /ListHeaderComponent=\{\s*otherTyping \|\| otherRecording \?/);

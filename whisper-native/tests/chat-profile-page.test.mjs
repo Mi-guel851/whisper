@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { queueChatProfileIntent, takeChatProfileIntent } from "../lib/chatProfileIntent.ts";
+import { BUBBLE_STYLES } from "../lib/bubbleStyleCore.ts";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("native profile intents are scoped, consumed once and expire", () => {
+  queueChatProfileIntent("conversation-a", "viewer-a", "search");
+  queueChatProfileIntent("conversation-b", "viewer-a", "pin");
+  assert.equal(takeChatProfileIntent("conversation-a", "viewer-b"), null, "another account cannot use an old action");
+  queueChatProfileIntent("conversation-a", "viewer-a", "search");
+  assert.equal(takeChatProfileIntent("conversation-a", "viewer-a"), "search");
+  assert.equal(takeChatProfileIntent("conversation-a", "viewer-a"), null);
+  assert.equal(takeChatProfileIntent("conversation-b", "viewer-a"), "pin");
+  const now = Date.now;
+  try {
+    Date.now = () => 1;
+    queueChatProfileIntent("old-chat", "viewer-a", "call");
+    Date.now = () => 31_002;
+    assert.equal(takeChatProfileIntent("old-chat", "viewer-a"), null, "an abandoned call cannot dial later");
+  } finally { Date.now = now; }
+});
+
+test("the full-screen native selector is exactly the market, with Aurora free", () => {
+  assert.deepEqual(BUBBLE_STYLES.map((style) => style.key), ["aurora", "midnight", "violet", "ember", "mint", "glass"]);
+  assert.deepEqual(BUBBLE_STYLES.filter((style) => style.free).map((style) => style.key), ["aurora"]);
+  const page = read("components/chat/ChatProfilePage.tsx");
+  assert.match(page, /<Screen padded=\{false\} edges=\{\["top", "bottom", "left", "right"\]\}>/);
+  assert.match(page, /if \(result\.status !== "applied"\)/);
+  assert.match(page, /bubbleStyleFailureMessage\(result\)/);
+  assert.match(page, /styleLock\.current = true/);
+  assert.match(page, /if \(await chooseStyle\(toBuy\)\) setToBuy\(null\)/);
+  assert.match(page, /submitUserReport\(userId, peerId, reason, details\)/);
+  assert.match(page, /blockUser\(peerId\)/);
+  assert.match(page, /unblockUser\(peerId\)/);
+  assert.match(read("app/conversation.tsx"), /useFocusEffect\(useCallback\(\(\) => \{/);
+});

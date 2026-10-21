@@ -450,6 +450,7 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
           full-height list, so it slides in from the side rather than up. */}
       <Stack.Screen name="coin-history" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="conversation" options={{ animation: "slide_from_right", animationDuration: 200 }} />
+      <Stack.Screen name="chat-profile" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="whisper-detail" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="topic/[topic]" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />

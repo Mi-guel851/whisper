@@ -13409,35 +13409,98 @@ main.inbox-page.theme-bg-gradient {
 }
 
 
-/* Chat profile tools belong outside the owner-profile colour scope. */
+/* Routed chat profile: full document scroll, not a sheet or nested scroller.
+   The body already owns the top/bottom safe-area padding. */
 .chat-peer-button:hover { background: var(--fill-2); }
-.chat-profile-sheet { max-height: min(90vh, 760px); overflow-y: auto; }
-.chat-profile-person { display: flex; align-items: center; gap: 1rem; padding: 0.25rem 0 1rem; }
-.chat-profile-tools { display: grid; gap: 0.35rem; border-block: 1px solid var(--theme-border); padding-block: 0.65rem; }
-.chat-profile-tools > * {
-  display: flex; align-items: center; gap: 0.85rem; border-radius: 0.75rem;
-  padding: 0.75rem 0.85rem; font-size: 0.88rem; font-weight: 600;
-  text-align: left; color: var(--theme-text);
+.chat-profile-page {
+  min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse 36rem 20rem at 50% 0%, color-mix(in srgb, var(--brand-purple) 11%, transparent), transparent 78%), var(--theme-bg);
+  color: var(--theme-text);
 }
-.chat-profile-tools > :hover { background: var(--fill-2); }
-.chat-profile-style-head { display: flex; align-items: center; gap: 0.55rem; margin: 1.15rem 0 0.35rem; font-weight: 800; }
-.chat-profile-styles { display: grid; gap: 0.5rem; margin-top: 0.9rem; }
-.chat-profile-styles > button {
-  display: flex; align-items: center; gap: 0.75rem; width: 100%;
-  border: 1px solid var(--theme-border); border-radius: 0.9rem;
-  padding: 0.65rem 0.75rem; text-align: left;
+.chat-profile-frame { max-width: 42rem; min-height: inherit; margin-inline: auto; display: flex; flex-direction: column; }
+.chat-profile-header {
+  position: sticky; top: 0; z-index: 20; display: grid;
+  grid-template-columns: 2.75rem 1fr 2.75rem; align-items: center;
+  min-height: 3.5rem; padding: 0.25rem 1.125rem;
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--theme-bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
 }
-.chat-profile-styles > button.is-selected { border-color: var(--theme-accent-purple); background: var(--fill-2); }
-.chat-profile-styles > button:disabled { opacity: 0.6; cursor: wait; }
-.chat-profile-swatch { width: 2.1rem; height: 2.1rem; flex: none; border-radius: 0.8rem; border: 1px solid; }
-.chat-profile-style-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 0.15rem; }
-.chat-profile-style-copy strong { font-size: 0.85rem; }
-.chat-profile-style-copy small { font-size: 0.75rem; color: var(--theme-text-secondary); }
-.chat-profile-style-price { font-size: 0.72rem; color: var(--theme-text-secondary); white-space: nowrap; }
-.chat-profile-confirm { margin-top: 0.85rem; padding: 0.85rem; border: 1px solid var(--theme-accent-purple); border-radius: 0.9rem; font-size: 0.84rem; }
-.chat-profile-confirm > div { margin-top: 0.75rem; }
-.chat-profile-confirm button { flex: 1; border-radius: 0.65rem; padding: 0.6rem; background: var(--fill-2); font-weight: 700; }
-.chat-profile-confirm button:last-child { background: var(--theme-accent-purple); color: #fff; }
+.chat-profile-header h1 { text-align: center; font-size: 0.91rem; font-weight: 800; letter-spacing: -0.02em; }
+.chat-profile-back { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.35rem; border-radius: 50%; }
+.chat-profile-back:hover, .chat-profile-tool:hover, .chat-profile-style-row:not(:disabled):hover { background: var(--fill-2); }
+.chat-profile-back:focus-visible, .chat-profile-page button:focus-visible { outline: 2px solid var(--brand-blue); outline-offset: 2px; }
+.chat-profile-content { flex: 1; display: flex; flex-direction: column; padding: 0 clamp(1rem, 4vw, 1.75rem) 2rem; }
+.chat-profile-state { padding: 3rem 1.5rem; text-align: center; color: var(--theme-text-secondary); }
+.chat-profile-state button, .chat-profile-style-error button { margin-top: 0.5rem; color: var(--brand-blue); font-weight: 800; text-decoration: underline; }
+.chat-profile-person { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.3rem 0 1.25rem; }
+.chat-profile-avatar { display: grid; place-items: center; width: 5.875rem; height: 5.875rem; padding: 3px; border-radius: 50%; background: var(--brand-gradient); box-shadow: 0 8px 30px color-mix(in srgb, var(--brand-purple) 25%, transparent); }
+.chat-profile-avatar img { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--theme-card); object-fit: cover; }
+.chat-profile-name { display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 100%; gap: 0.4rem; margin-top: 0.75rem; }
+.chat-profile-name h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.35rem; line-height: 1.6rem; font-weight: 850; letter-spacing: -0.025em; }
+.chat-profile-presence { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; font-size: 0.75rem; color: var(--theme-text-secondary); }
+.chat-profile-presence span { height: 0.45rem; width: 0.45rem; border-radius: 50%; background: var(--theme-text-muted); }
+.chat-profile-presence span.is-online { background: var(--theme-success); box-shadow: 0 0 9px var(--theme-success); }
+.chat-profile-quick { display: flex; justify-content: center; gap: 2.4rem; margin-top: 0.95rem; }
+.chat-profile-quick button { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; min-width: 3.3rem; font-size: 0.69rem; font-weight: 650; color: var(--theme-text-secondary); }
+.chat-profile-quick button span { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 1px solid var(--theme-border-strong); border-radius: 50%; background: var(--theme-card); color: var(--brand-purple); }
+.chat-profile-quick button:hover span { border-color: var(--brand-purple); background: var(--fill-2); }
+.chat-profile-section { margin-bottom: 1.25rem; }
+.chat-profile-eyebrow { margin: 0 0 0.55rem 0.15rem; color: var(--theme-text-muted); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.14em; }
+.chat-profile-tool-list { border-block: 1px solid var(--hairline); }
+.chat-profile-tool { display: flex; align-items: center; width: 100%; min-height: 3.55rem; gap: 0.75rem; padding: 0.55rem 0.4rem; text-align: left; border-bottom: 1px solid var(--hairline); border-radius: 0.55rem; }
+.chat-profile-tool:last-child { border-bottom: 0; }
+.chat-profile-tool:disabled, .chat-profile-style-row:disabled { cursor: default; }
+.chat-profile-tool:disabled:not(.is-danger) { opacity: 0.5; }
+.chat-profile-tool-icon { display: grid; flex: none; place-items: center; width: 2.15rem; height: 2.15rem; color: var(--brand-purple); background: color-mix(in srgb, var(--brand-purple) 11%, transparent); border-radius: 0.7rem; }
+.chat-profile-tool.is-danger .chat-profile-tool-icon { color: var(--theme-error); background: color-mix(in srgb, var(--theme-error) 10%, transparent); }
+.chat-profile-tool-copy, .chat-profile-style-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 0.1rem; }
+.chat-profile-tool-copy strong { font-size: 0.82rem; font-weight: 750; }
+.chat-profile-tool-copy small { font-size: 0.7rem; color: var(--theme-text-muted); line-height: 1.25rem; }
+.chat-profile-tool > svg { flex: none; color: var(--theme-text-muted); }
+.chat-profile-section-title { display: flex; align-items: center; gap: 0.55rem; color: var(--brand-purple); }
+.chat-profile-section-title h3 { font-size: 0.92rem; font-weight: 800; color: var(--theme-text); }
+.chat-profile-intro { margin: 0.35rem 0 0.85rem; font-size: 0.74rem; line-height: 1.15rem; color: var(--theme-text-secondary); }
+.chat-profile-styles { display: flex; flex-direction: column; gap: 0.4rem; }
+.chat-profile-style-row {
+  display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3.75rem;
+  padding: 0.45rem 0.7rem; text-align: left; border: 1px solid var(--theme-border);
+  border-radius: 0.85rem; background: var(--theme-surface);
+}
+.chat-profile-style-row.is-selected { border-color: color-mix(in srgb, var(--brand-purple) 70%, var(--theme-border)); background: color-mix(in srgb, var(--brand-purple) 8%, var(--theme-surface)); }
+.chat-profile-style-row:disabled:not(.is-selected) { opacity: 0.65; }
+.chat-profile-mini-bubble {
+  position: relative; display: grid; place-items: center; flex: none; width: 3.2rem; height: 1.7rem;
+  border-radius: 0.72rem 0.72rem 0.25rem 0.72rem; border: 1px solid var(--profile-bubble-border-dark);
+  background: var(--profile-bubble-dark); color: #fff; font-size: 0.64rem; font-weight: 800;
+}
+:root[data-theme="light"] .chat-profile-mini-bubble { border-color: var(--profile-bubble-border-light); background: var(--profile-bubble-light); color: var(--theme-text); }
+.chat-profile-style-copy strong { font-size: 0.79rem; line-height: 1.1rem; font-weight: 800; }
+.chat-profile-style-copy small { font-size: 0.68rem; line-height: 1rem; color: var(--theme-text-secondary); }
+.chat-profile-style-meta { display: flex; align-items: center; gap: 0.2rem; flex: none; white-space: nowrap; color: var(--theme-text-secondary); font-size: 0.68rem; font-weight: 700; }
+.chat-profile-style-row.is-selected .chat-profile-style-meta { color: var(--brand-purple); }
+.chat-profile-style-error, .chat-profile-block-error { padding: 0.65rem; font-size: 0.75rem; color: var(--theme-error); }
+.chat-profile-block-error button { min-height: 2.75rem; margin-left: 0.35rem; text-decoration: underline; font-weight: 800; }
+.chat-profile-safety { margin-top: auto; padding-top: 0.85rem; margin-bottom: 0; border-top: 1px solid var(--hairline); }
+.chat-profile-safety .chat-profile-tool { min-height: 3.5rem; }
+.chat-profile-confirm, .chat-profile-report { margin: 0.55rem 0 0.85rem; padding: 0.85rem; border: 1px solid var(--theme-border-strong); border-radius: 0.85rem; background: var(--theme-card); font-size: 0.77rem; }
+.chat-profile-confirm > div, .chat-profile-confirm-actions { display: flex; justify-content: flex-end; gap: 0.55rem; margin-top: 0.75rem; }
+.chat-profile-confirm button, .chat-profile-confirm-actions button { min-height: 2.5rem; padding: 0.45rem 0.85rem; border-radius: 0.6rem; font-size: 0.76rem; font-weight: 750; background: var(--fill-2); }
+.chat-profile-confirm button:last-child, .chat-profile-confirm-actions button:last-child { background: var(--brand-gradient); color: var(--profile-brand-ink); }
+.chat-profile-confirm button:disabled, .chat-profile-confirm-actions button:disabled { opacity: 0.5; }
+.chat-profile-report p { margin-bottom: 0.65rem; color: var(--theme-text-secondary); }
+.chat-profile-reasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+.chat-profile-reasons button { min-height: 2.6rem; padding: 0.4rem 0.55rem; text-align: left; border: 1px solid var(--theme-border); border-radius: 0.55rem; font-size: 0.73rem; }
+.chat-profile-reasons button.is-selected { border-color: var(--brand-purple); background: color-mix(in srgb, var(--brand-purple) 11%, transparent); }
+.chat-profile-details { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.7rem; color: var(--theme-text-secondary); }
+.chat-profile-details textarea { width: 100%; min-height: 4rem; padding: 0.6rem; border: 1px solid var(--theme-border-strong); border-radius: 0.55rem; background: var(--theme-surface); color: var(--theme-text); resize: vertical; }
+@media (max-width: 375px) {
+  .chat-profile-person { padding-block: 0.95rem; }
+  .chat-profile-avatar { width: 4.9rem; height: 4.9rem; }
+  .chat-profile-section { margin-bottom: 0.9rem; }
+  .chat-profile-style-row { min-height: 3.5rem; gap: 0.55rem; padding-inline: 0.55rem; }
+  .chat-profile-style-meta { font-size: 0.63rem; }
+}
 
 
 /* ========================================================================

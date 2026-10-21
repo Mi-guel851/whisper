@@ -14,11 +14,11 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: gap 5, n/a 40, covered 15, partial 11.
+Totals: gap 5, n/a 41, covered 15, partial 11.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | gap | 0 | 0 | 3 | 979 |
+| `/_layout` | gap | 0 | 0 | 3 | 980 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 70 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | covered | 3 | 0 | 0 | 249 |
@@ -42,6 +42,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/blocklist` | covered | 8 | 0 | 9 | 374 |
 | `/call` | n/a | 0 | 0 | 0 | 35 |
 | `/call/[conversationId]` | n/a | 0 | 0 | 0 | 10 |
+| `/chat-profile` | n/a | 0 | 0 | 0 | 7 |
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |
 | `/coin-history` | n/a | 0 | 0 | 2 | 195 |
@@ -49,7 +50,7 @@ Totals: gap 5, n/a 40, covered 15, partial 11.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | covered | 4 | 0 | 4 | 526 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 8 | 27 | 4578 |
+| `/conversation` | partial | 0 | 8 | 28 | 4628 |
 | `/create-whisper` | gap | 0 | 0 | 19 | 1295 |
 | `/creator` | covered | 4 | 2 | 5 | 455 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |

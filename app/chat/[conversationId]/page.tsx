@@ -8,8 +8,8 @@ import { useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useCallGate } from "@/lib/calls/callGate";
-import { applyBubbleStyle, useBubbleStyle, type BubbleStyleKey } from "@/lib/bubbleStyle";
-import ChatProfileSheet from "@/components/chat/ChatProfileSheet";
+import { useBubbleStyle } from "@/lib/bubbleStyle";
+import { markChatProfileEntry, peekChatProfileIntent, takeChatProfileIntent } from "@/lib/chatProfileIntent";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { getCachedSession } from "@/lib/supabase/session";
 import GlassPanel from "@/components/GlassPanel";
@@ -577,17 +577,6 @@ export default function ChatPage() {
   const [otherLabel, setOtherLabel] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherUserId, setOtherUserId] = useState("");
-  const [chatProfileOpen, setChatProfileOpen] = useState(false);
-  const [peerProfileHref, setPeerProfileHref] = useState<string | null>(null);
-  useEffect(() => {
-    if (!otherUserId) return;
-    let active = true;
-    void supabase.from("profiles").select("username").eq("id", otherUserId).maybeSingle()
-      .then(({ data }) => {
-        if (active) setPeerProfileHref(data?.username ? `/u/${encodeURIComponent(data.username)}` : null);
-      });
-    return () => { active = false; };
-  }, [otherUserId]);
   /* One id, one batched answer shared with every other surface through the
      module cache — opening a thread from the inbox usually costs nothing. */
   const isOtherVerified = useVerifiedUsers([otherUserId])(otherUserId);
@@ -701,25 +690,7 @@ export default function ChatPage() {
   /* The purchased bubble style (202610180004) — applied as one data attribute
      on the timeline; see globals.css for what each style does to the outgoing
      bubble. Realtime-backed, so a purchase on another device lands here. */
-  const { state: bubbleState, refresh: refreshBubbleStyle } = useBubbleStyle(myId || null);
-  const chooseChatStyle = async (style: BubbleStyleKey): Promise<boolean> => {
-    try {
-      const result = await applyBubbleStyle(style);
-      if (result.status !== "applied") {
-        showToast(result.message);
-        return false;
-      }
-      // The purchase is already committed. If the read-back fails, do not leave
-      // the confirmation open and risk a second charge on another tap.
-      try { await refreshBubbleStyle(); }
-      catch { showToast("Style applied, but this chat couldn't refresh. Reopen it to see the change."); return true; }
-      showToast(result.charged > 0 ? `Style added for ${result.charged} coins.` : "Chat style updated.");
-      return true;
-    } catch {
-      showToast("Could not update the chat style. Please try again.");
-      return false;
-    }
-  };
+  const { state: bubbleState } = useBubbleStyle(myId || null);
 
   /** The one place a call is placed from: the header button and the chat
       timeline's "Call back". Both go through the shared engine, so both get the
@@ -887,12 +858,17 @@ export default function ChatPage() {
 
   useEffect(() => { messagesRef.current = messages; }, [messages]);
   useEffect(() => { myIdRef.current = myId; }, [myId]);
-  // Keep sentCount in sync with local messages as fallback / optimistic update
+  // Keep sentCount in sync with local messages as fallback / optimistic update.
   useEffect(() => {
     if (!myId) return;
+    let active = true;
     const localCount = messages.filter((m) => m.sender_id === myId).length;
-    // Only bump if higher than current, to avoid overwriting exact DB count with paged subset
-    setSentCount((prev) => Math.max(prev, localCount));
+    // A scheduled callback avoids cascading effect renders, and only raises
+    // the count — the exact DB count must not be overwritten by a paged subset.
+    void Promise.resolve().then(() => {
+      if (active) setSentCount((prev) => Math.max(prev, localCount));
+    });
+    return () => { active = false; };
   }, [messages, myId]);
 
   useEffect(() => {
@@ -2043,6 +2019,88 @@ export default function ChatPage() {
     void deliverMessage(msg);
   });
 
+  async function sendPendingPhoto() {
+    if (!pendingPhoto || !myId) return;
+    if (shouldShowUnlockGate) {
+      showToast(isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
+      return;
+    }
+
+    /* Measured before the upload starts, for the same reason as the text path:
+       `setUploadingPhoto(true)` turns the send button into a spinner, and a rect
+       from a detached node is all zeros. See PaperPlaneFlight's note on `origin`. */
+    const sendBox = sendButtonRef.current?.getBoundingClientRect();
+    const launchPoint = sendBox
+      ? { x: sendBox.left + sendBox.width / 2, y: sendBox.top + sendBox.height / 2 }
+      : null;
+
+    setUploadingPhoto(true);
+    try {
+      const { data: wallet, error: walletError } = await supabase.from("coins").select("balance").eq("user_id", myId).maybeSingle();
+      if (walletError) { showToast(walletError.message); return; }
+      if ((wallet?.balance ?? 0) < SEND_IMAGE_COST) { showToast(`You need ${SEND_IMAGE_COST} coins to send an image.`); return; }
+
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { showToast("Please sign in again to send a photo."); return; }
+
+      /* `whisper/view-once/<sender-id>/…`. The folder is the sender's id rather
+         than the conversation id so that the rollback below — and only the
+         sender — can delete it; /api/cloudinary/destroy reads ownership out of
+         that segment. The conversation is already on the message row, so nothing
+         needed it in the path. */
+      let imageUrl: string;
+      try {
+        const uploaded = await uploadToCloudinary(
+          pendingPhoto.file,
+          `${CLOUDINARY_FOLDERS.viewOnce}/${myId}`
+        );
+        imageUrl = uploaded.url;
+      } catch (error) {
+        showToast(error instanceof CloudinaryUploadError ? error.message : "Couldn't upload that photo.");
+        return;
+      }
+
+      const { error: spendError } = await supabase.rpc("spend_coins_for_image", { target_conversation_id: conversationId });
+      if (spendError) {
+        await discardCloudinaryUpload(imageUrl, session.access_token);
+        showToast(spendError.message);
+        return;
+      }
+
+      const caption = input.trim();
+      const replyId = replyingTo?.id || null;
+      const { error: insertError } = await supabase.from("direct_messages").insert({
+        conversation_id: conversationId,
+        sender_id: myId,
+        content: caption || null,
+        reply_to_id: replyId,
+        /* A full Cloudinary URL now, not a storage key. It is never selected into
+           the browser — /api/photos/view is the only reader, and it nulls this
+           column and destroys the asset on the single view. */
+        image_path: imageUrl,
+        is_view_once: true,
+      });
+      if (insertError) { showToast(insertError.message); return; }
+
+      /* A photo is the same event as a message, so it gets the same send-off.
+         After the insert, never before it. */
+      if (launchPoint) {
+        setFlightOrigin(launchPoint);
+        setFlightId((n) => n + 1);
+      }
+
+      /* Guarded fallback, same as the text and media paths above. */
+      stampConversationFallback(myId);
+
+      URL.revokeObjectURL(pendingPhoto.previewUrl);
+      setPendingPhoto(null);
+      setInput("");
+      setReplyingTo(null);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
   async function sendMessage(quickReply?: string) {
     setShowAttachSheet(false);
     if (pendingPhoto && !quickReply) { await sendPendingPhoto(); return; }
@@ -2204,88 +2262,6 @@ export default function ChatPage() {
   function cancelPendingPhoto() {
     if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.previewUrl);
     setPendingPhoto(null);
-  }
-
-  async function sendPendingPhoto() {
-    if (!pendingPhoto || !myId) return;
-    if (shouldShowUnlockGate) {
-      showToast(isFriendConversation ? "You need 40 coins to unlock this conversation." : `Unlock this chat once for ${UNLOCK_CHAT_COST} Whisper Coins first.`);
-      return;
-    }
-
-    /* Measured before the upload starts, for the same reason as the text path:
-       `setUploadingPhoto(true)` turns the send button into a spinner, and a rect
-       from a detached node is all zeros. See PaperPlaneFlight's note on `origin`. */
-    const sendBox = sendButtonRef.current?.getBoundingClientRect();
-    const launchPoint = sendBox
-      ? { x: sendBox.left + sendBox.width / 2, y: sendBox.top + sendBox.height / 2 }
-      : null;
-
-    setUploadingPhoto(true);
-    try {
-      const { data: wallet, error: walletError } = await supabase.from("coins").select("balance").eq("user_id", myId).maybeSingle();
-      if (walletError) { showToast(walletError.message); return; }
-      if ((wallet?.balance ?? 0) < SEND_IMAGE_COST) { showToast(`You need ${SEND_IMAGE_COST} coins to send an image.`); return; }
-
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { showToast("Please sign in again to send a photo."); return; }
-
-      /* `whisper/view-once/<sender-id>/…`. The folder is the sender's id rather
-         than the conversation id so that the rollback below — and only the
-         sender — can delete it; /api/cloudinary/destroy reads ownership out of
-         that segment. The conversation is already on the message row, so nothing
-         needed it in the path. */
-      let imageUrl: string;
-      try {
-        const uploaded = await uploadToCloudinary(
-          pendingPhoto.file,
-          `${CLOUDINARY_FOLDERS.viewOnce}/${myId}`
-        );
-        imageUrl = uploaded.url;
-      } catch (error) {
-        showToast(error instanceof CloudinaryUploadError ? error.message : "Couldn't upload that photo.");
-        return;
-      }
-
-      const { error: spendError } = await supabase.rpc("spend_coins_for_image", { target_conversation_id: conversationId });
-      if (spendError) {
-        await discardCloudinaryUpload(imageUrl, session.access_token);
-        showToast(spendError.message);
-        return;
-      }
-
-      const caption = input.trim();
-      const replyId = replyingTo?.id || null;
-      const { error: insertError } = await supabase.from("direct_messages").insert({
-        conversation_id: conversationId,
-        sender_id: myId,
-        content: caption || null,
-        reply_to_id: replyId,
-        /* A full Cloudinary URL now, not a storage key. It is never selected into
-           the browser — /api/photos/view is the only reader, and it nulls this
-           column and destroys the asset on the single view. */
-        image_path: imageUrl,
-        is_view_once: true,
-      });
-      if (insertError) { showToast(insertError.message); return; }
-
-      /* A photo is the same event as a message, so it gets the same send-off.
-         After the insert, never before it. */
-      if (launchPoint) {
-        setFlightOrigin(launchPoint);
-        setFlightId((n) => n + 1);
-      }
-
-      /* Guarded fallback, same as the text and media paths above. */
-      stampConversationFallback(myId);
-
-      URL.revokeObjectURL(pendingPhoto.previewUrl);
-      setPendingPhoto(null);
-      setInput("");
-      setReplyingTo(null);
-    } finally {
-      setUploadingPhoto(false);
-    }
   }
 
   const handleViewPhoto = useEventCallback(async (msg: Message) => {
@@ -2468,6 +2444,47 @@ export default function ChatPage() {
     if (pinnedMessages.length > 1) setPinCursor((c) => c + 1);
   }
 
+  /* The profile cannot mutate local search, pin, privacy or call state directly.
+     Only a recent tap from this account in this conversation can ask the chat
+     to perform one of those actions. An arbitrary ?tool=call URL cannot ring. */
+  useEffect(() => {
+    if (loading || !myId || !otherUserId) return;
+    const profileTool = peekChatProfileIntent(conversationId, myId);
+    if (!profileTool) return;
+    let active = true;
+    let timeout: number | null = null;
+    const consume = () => takeChatProfileIntent(conversationId, myId) === profileTool;
+    // Perform the queued action after the chat has painted. No synchronous
+    // state updates during the effect subscription itself.
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (profileTool === "search") { if (consume()) setSearchOpen(true); return; }
+      if (profileTool === "privacy") { if (consume()) setShowEncryptionModal(true); return; }
+      if (profileTool === "call") {
+        if (!consume()) return;
+        if (isFriendConversation && !blockState.either && !gateError) startVoiceCall();
+        else showToast("Voice calls aren't available in this chat.");
+        return;
+      }
+      if (profileTool === "pin") {
+        if (activePin) {
+          if (!consume()) return;
+          messageNodes.current.get(activePin.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          setHighlightedId(activePin.id);
+          if (pinnedMessages.length > 1) setPinCursor((cursor) => cursor + 1);
+          return;
+        }
+        // Pins arrive after messages; leave this intent pending until they
+        // arrive or a short fallback expires (older pins may be outside the page).
+        timeout = window.setTimeout(() => {
+          if (!active || !consume()) return;
+          showToast("No pinned message in the recent chat. Scroll up to load older messages.");
+        }, 1500);
+      }
+    });
+    return () => { active = false; if (timeout !== null) window.clearTimeout(timeout); };
+  }, [conversationId, myId, otherUserId, loading, activePin, pinnedMessages.length, isFriendConversation, blockState.either, gateError, startVoiceCall, showToast]);
+
   /* Deliberately NOT `if (loading) return <Loading />`.
      A full-screen gate took the header, the composer and the back button away for
      the length of the first fetch, so opening a thread read as a page load rather
@@ -2540,7 +2557,7 @@ export default function ChatPage() {
               <button type="button" onClick={() => router.back()} className="chat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full" aria-label="Back">
                 <ArrowLeft size={20} />
               </button>
-              <button type="button" disabled={!otherUserId} onClick={() => setChatProfileOpen(true)}
+              <button type="button" disabled={!otherUserId} onClick={() => { markChatProfileEntry(conversationId, myId); router.push(`/chat/${encodeURIComponent(conversationId)}/profile`); }}
                 className="chat-peer-button flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left disabled:cursor-wait"
                 aria-label={otherLabel ? `Open chat profile for ${otherLabel}` : "Loading chat profile"}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3075,22 +3092,6 @@ export default function ChatPage() {
           while the plane was still in the air. */}
       <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
 
-      <ChatProfileSheet
-        open={chatProfileOpen && Boolean(otherUserId)}
-        onClose={() => setChatProfileOpen(false)}
-        peerId={otherUserId}
-        name={otherLabel || "Chat participant"}
-        profileHref={peerProfileHref}
-        verified={isOtherVerified}
-        online={otherUserOnline}
-        bubbleState={bubbleState}
-        onApplyStyle={chooseChatStyle}
-        onSearch={() => setSearchOpen(true)}
-        onPinned={jumpToNextPin}
-        pinCount={pinnedMessages.length}
-        onCall={isFriendConversation && !blockedEither ? startVoiceCall : undefined}
-        onEncryption={() => setShowEncryptionModal(true)}
-      />
       <EncryptionInfoModal
         open={showEncryptionModal}
         onClose={() => setShowEncryptionModal(false)}

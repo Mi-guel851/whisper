@@ -22,6 +22,7 @@ import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
 import LogoutButton from "@/components/LogoutButton";
 import { copyText } from "@/lib/clipboard";
+import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/userReports";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
@@ -87,19 +88,6 @@ const ACCOUNT_LINKS: Array<{
   { href: "/terms", icon: FileText, label: "Terms of Service", detail: "Read the app terms" },
 ];
 
-const REPORT_REASONS: Array<{ key: string; label: string; hint: string }> = [
-  { key: "spam", label: "Spam or scam", hint: "Repeated posts, promotion, or a link farm." },
-  { key: "harassment", label: "Harassment or hate", hint: "Targeting a person or a group." },
-  { key: "sexual", label: "Sexual content", hint: "Explicit or unwanted sexual material." },
-  { key: "violence", label: "Violence or threats", hint: "Threatening harm to anyone." },
-  {
-    key: "self_harm",
-    label: "Self-harm or suicide",
-    hint: "We review these first. If someone is in danger, please also contact local emergency services.",
-  },
-  { key: "other", label: "Something else", hint: "Tell us below." },
-];
-
 const MAX_DETAILS = 400;
 
 export default function ProfileOptionsSheet({
@@ -115,7 +103,7 @@ export default function ProfileOptionsSheet({
   const { theme } = useTheme();
 
   const [reporting, setReporting] = useState(false);
-  const [reportReason, setReportReason] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState<UserReportReason | null>(null);
   const [reportDetails, setReportDetails] = useState("");
   const [reportSubmitting, setReportSubmitting] = useState(false);
 
@@ -189,30 +177,25 @@ export default function ProfileOptionsSheet({
   }
 
   async function handleReport() {
-    if (!profile || !reportReason) return;
+    if (!profile || !reportReason || reportSubmitting) return;
     setReportSubmitting(true);
-
-    const { error } = await supabase.from("user_reports").insert({
-      reporter_id: /* resolved server-side by RLS; the column exists for the
-         queue and is written by the authenticated caller's identity. */
-      (await currentUserId()) as string,
-      reported_user_id: profile.id,
-      reason: reportReason,
-      details: reportDetails.trim() ? reportDetails.trim() : null,
-    });
-
-    setReportSubmitting(false);
-
-    if (error) {
-      /* 23505 = already reported this person once. */
-      const duplicate = error.code === "23505";
-      showToast(duplicate ? "You already reported this user." : safeErrorMessage(error), {
-        variant: "error",
+    try {
+      const reporterId = await currentUserId();
+      if (!reporterId) { showToast("Please sign in to send a report.", { variant: "error" }); return; }
+      const result = await submitUserReport(reporterId, profile.id, reportReason, reportDetails);
+      if (!result.ok) {
+        showToast(safeErrorMessage(result.error, "Couldn't send that report. Please try again."), { variant: "error" });
+        return;
+      }
+      showToast(result.alreadyReported ? "You already reported this user." : "Report submitted. Thank you — a moderator will review it.", {
+        variant: result.alreadyReported ? "subtle" : "success",
       });
-      return;
+      closeReport();
+    } catch {
+      showToast("Couldn't send that report. Please try again.", { variant: "error" });
+    } finally {
+      setReportSubmitting(false);
     }
-    showToast("Report submitted. Thank you — a moderator will review it.", { variant: "success" });
-    closeReport();
   }
 
   async function handleToggleBlock() {
@@ -226,7 +209,7 @@ export default function ProfileOptionsSheet({
     setBlocking(false);
 
     if (!result.ok) {
-      showToast(result.error, { variant: "error" });
+      showToast(safeErrorMessage(result.error), { variant: "error" });
       return;
     }
     setBlocked(!blocked);
@@ -241,7 +224,7 @@ export default function ProfileOptionsSheet({
     );
   }
 
-  const selectedReason = REPORT_REASONS.find((entry) => entry.key === reportReason);
+  const selectedReason = USER_REPORT_REASONS.find((entry) => entry.key === reportReason);
 
   return (
     <>
@@ -349,7 +332,7 @@ export default function ProfileOptionsSheet({
       >
         <div className="feed-sheet-body">
           <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-2">
-            {REPORT_REASONS.map((entry) => (
+            {USER_REPORT_REASONS.map((entry) => (
               <button
                 key={entry.key}
                 type="button"

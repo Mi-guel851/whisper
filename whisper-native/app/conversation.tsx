@@ -1,6 +1,6 @@
 import { SparkTextInput } from "@/components/ui/SparkTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { BlurView } from "expo-blur";
 import { enterConversation } from "@/lib/activeConversation";
 import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
@@ -24,6 +24,7 @@ import {
 } from "react";
 import {
   Alert,
+  BackHandler,
   FlatList,
   Image as NativeImage,
   Keyboard,
@@ -32,6 +33,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -46,7 +48,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
-import { ChatProfileSheet } from "@/components/chat/ChatProfileSheet";
+import { takeChatProfileIntent, type ChatProfileIntent } from "@/lib/chatProfileIntent";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
@@ -78,6 +80,7 @@ import { refreshBadges } from "@/lib/badges";
 import { BUBBLE_STYLE_COST, FREE_MESSAGE_COUNT, SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
 import {
   applyBubbleStyle,
+  bubbleStyleFailureMessage,
   bubbleStyleOf,
   fetchBubbleStyleState,
   isBubbleStyleKey,
@@ -522,7 +525,9 @@ export default function ConversationScreen() {
      account, aurora free. The local id remains the render source (a style must
      survive offline), but the account is the truth for owned/current — it is
      read on mount and the local value follows it. */
-  const [chatProfileOpen, setChatProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeSearchHit, setActiveSearchHit] = useState(0);
   const [bubbleStyleId, setBubbleStyleId] = useState<BubbleStyleKey>("aurora");
   const [ownedStyles, setOwnedStyles] = useState<Set<BubbleStyleKey> | null>(null);
   const currentBubbleColors = useMemo(
@@ -542,6 +547,7 @@ export default function ConversationScreen() {
   const [pinCursor, setPinCursor] = useState(0);
 
   const listRef = useRef<FlatList<Row>>(null);
+  const scrollIndexRetries = useRef(0);
   /* Inverted timeline: index zero is the newest message and is already aligned
      to the bottom when the list mounts. No delayed scroll target or visible
      scroll-chasing is needed on conversation open. */
@@ -603,7 +609,7 @@ export default function ConversationScreen() {
         setBubbleStyleId(state.current);
         void AsyncStorage.setItem(BUBBLE_STYLE_KEY, state.current).catch(() => {});
       }
-    });
+    }).catch(() => { if (alive) setOwnedStyles(null); });
     return () => {
       alive = false;
     };
@@ -1071,69 +1077,41 @@ export default function ConversationScreen() {
     };
   }, [conversationId]);
 
-  /** The one place a call is placed from: the header button and the
-      timeline's "Call back". Both go through the shared engine, so both get
-      the server's busy/friendship checks before a microphone opens. */
-  /** Picks a bubble style. Everything is the server's word: the price badge in
-      the palette came from the account's owned set, and this sends the price it
-      displayed so the server can refuse a mismatch (WH201). A style already
-      owned applies for free on any device; aurora is always free; an unowned
-      style costs 5 coins the FIRST time only. Nothing is applied locally
-      before the server agrees — a style that shows bought but isn't is a lie
-      that costs money the next time it's tapped. */
-  const chooseBubbleStyle = useCallback(
-    async (style: BubbleStyleKey) => {
-      if (style === bubbleStyleId) return;
-      vibrate("tap");
-      const knownOwned = ownedStyles?.has(style) || style === "aurora";
-      if (!knownOwned) {
-        Alert.alert(
-          `Buy ${bubbleStyleOf(style).label}?`,
-          `${BUBBLE_STYLE_COST} Whisper Coins, once — yours on every device after that.`,
-          [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: `Buy · ${BUBBLE_STYLE_COST} coins`,
-              onPress: () => {
-                void (async () => {
-                  const result = await applyBubbleStyle(style);
-                  if (result.status === "applied") {
-                    setBubbleStyleId(style);
-                    setOwnedStyles((prev) => {
-                      const next = new Set<BubbleStyleKey>(prev ?? ["aurora"]);
-                      next.add(style);
-                      return next;
-                    });
-                    void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
-                    showToast(
-                      result.charged > 0
-                        ? `${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`
-                        : `${bubbleStyleOf(style).label} restored — already yours.`,
-                      { variant: "success" }
-                    );
-                  } else {
-                    showToast(result.message, { variant: "error" });
-                  }
-                })();
-              },
-            },
-          ]
-        );
-        return;
-      }
+  /** The message-menu palette remains available beside the new profile page.
+   * Both surfaces use the same price-checked RPC; neither speculates about a
+   * purchase. The ref closes the gap between two taps before a state repaint. */
+  const styleMenuLock = useRef(false);
+  const commitMenuStyle = useCallback(async (style: BubbleStyleKey) => {
+    if (styleMenuLock.current) return;
+    styleMenuLock.current = true;
+    try {
       const result = await applyBubbleStyle(style);
-      if (result.status === "applied") {
-        setBubbleStyleId(style);
-        void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
-        if (result.charged > 0) {
-          showToast(`${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`, { variant: "success" });
-        }
-      } else {
-        showToast(result.message, { variant: "error" });
-      }
-    },
-    [bubbleStyleId, ownedStyles, showToast]
-  );
+      if (result.status !== "applied") { showToast(bubbleStyleFailureMessage(result), { variant: "error" }); return; }
+      setBubbleStyleId(style);
+      setOwnedStyles((previous) => new Set<BubbleStyleKey>([...(previous ?? ["aurora"]), style]));
+      void AsyncStorage.setItem(BUBBLE_STYLE_KEY, style).catch(() => {});
+      showToast(result.charged > 0
+        ? `${bubbleStyleOf(style).label} is yours — ${result.charged} coins.`
+        : "Chat style updated.", { variant: "success" });
+    } catch {
+      showToast("Could not update your chat style. Please try again.", { variant: "error" });
+    } finally { styleMenuLock.current = false; }
+  }, [showToast]);
+
+  const chooseBubbleStyle = useCallback((style: BubbleStyleKey) => {
+    if (styleMenuLock.current || style === bubbleStyleId) return;
+    if (!ownedStyles) { showToast("Loading your chat styles. Please try again.", { variant: "subtle" }); return; }
+    vibrate("tap");
+    if (!ownedStyles.has(style)) {
+      Alert.alert(`Buy ${bubbleStyleOf(style).label}?`,
+        `${BUBBLE_STYLE_COST} Whisper Coins, once — yours on every device after that.`, [
+          { text: "Cancel", style: "cancel" },
+          { text: `Buy · ${BUBBLE_STYLE_COST} coins`, onPress: () => { void commitMenuStyle(style); } },
+        ]);
+      return;
+    }
+    void commitMenuStyle(style);
+  }, [bubbleStyleId, ownedStyles, showToast, commitMenuStyle]);
 
   /* The 7-day call gate (202610180002). The rule is the server's —
      start_call_log raises WH100 — this is the courtesy layer: the lock, the
@@ -2093,6 +2071,37 @@ export default function ConversationScreen() {
 
   const newestFirstRows = useMemo(() => [...rows].reverse(), [rows]);
 
+  /* Match only the visible, already-loaded transcript, as on web. Hidden
+     messages stay hidden; media is never opened just to search it. */
+  const searchHits = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return [];
+    return visibleMessages.filter((message) => (message.content ?? "").toLowerCase().includes(query)).map((message) => message.id);
+  }, [visibleMessages, searchQuery]);
+  const activeSearchId = searchHits[activeSearchHit] ?? null;
+
+  useFocusEffect(useCallback(() => {
+    if (!searchOpen) return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSearchOpen(false);
+      setSearchQuery("");
+      setActiveSearchHit(0);
+      Keyboard.dismiss();
+      return true;
+    });
+    return () => listener.remove();
+  }, [searchOpen]));
+
+  const scrollToMessage = useCallback((id: string) => {
+    const index = newestFirstRows.findIndex((row) => row.kind === "message" && row.id === id);
+    if (index < 0) return false;
+    atBottomRef.current = false;
+    setAtBottom(false);
+    scrollIndexRetries.current = 0;
+    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    return true;
+  }, [newestFirstRows]);
+
   /* The pinned bar's data: pinned messages in transcript order, the one the
      bar is showing, and the cycle. Only live messages count — a pin on a
      deleted row would point at nothing. */
@@ -2103,9 +2112,47 @@ export default function ConversationScreen() {
   const activePin = pinnedMessages.length > 0 ? pinnedMessages[pinCursor % pinnedMessages.length] : null;
 
   const jumpToNextPin = useCallback(() => {
+    if (!activePin) { showToast("No pinned message in the recent chat. Scroll up to load older messages.", { variant: "subtle" }); return; }
     vibrate("tap");
+    scrollToMessage(activePin.id);
     if (pinnedMessages.length > 1) setPinCursor((cursor) => cursor + 1);
-  }, [pinnedMessages.length]);
+  }, [activePin, pinnedMessages.length, scrollToMessage, showToast]);
+
+  useEffect(() => {
+    if (searchOpen && activeSearchId) scrollToMessage(activeSearchId);
+  }, [searchOpen, activeSearchId, scrollToMessage]);
+
+  // A native stack retains the conversation beneath the full-screen profile.
+  // Use focus, not an extra /conversation push, so drafts and scroll survive.
+  const onProfileReturn = useRef<() => void>(() => {});
+  onProfileReturn.current = () => {
+    void load(); // server-backed friendship and block state, including changes from this page
+    if (userId) void fetchBubbleStyleState(userId).then((state) => {
+      setOwnedStyles(state.owned);
+      if (state.current) {
+        setBubbleStyleId(state.current);
+        void AsyncStorage.setItem(BUBBLE_STYLE_KEY, state.current).catch(() => {});
+      }
+    }).catch(() => {});
+  };
+  const onProfileAction = useRef<(intent: ChatProfileIntent) => void>(() => {});
+  onProfileAction.current = (intent) => {
+    if (intent === "search") { setSearchOpen(true); setActiveSearchHit(0); return; }
+    if (intent === "pin") { jumpToNextPin(); return; }
+    if (intent === "call") {
+      if (!isFriend || locked || blockState.either) { showToast("Voice calls aren't available in this chat.", { variant: "subtle" }); return; }
+      if (!WEBRTC_AVAILABLE) { showToast("Calls are not available in Expo Go. Use a native development build to make a call.", { variant: "subtle" }); return; }
+      startVoiceCall(); // retains the 7-day gate and the server's final authority
+    }
+  };
+  const focusedConversation = useRef<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!conversationId || !userId) return;
+    if (focusedConversation.current === conversationId) onProfileReturn.current();
+    else focusedConversation.current = conversationId;
+    const intent = takeChatProfileIntent(conversationId, userId);
+    if (intent) onProfileAction.current(intent);
+  }, [conversationId, userId]));
 
   const togglePin = useCallback(
     (message: DirectMessage) => {
@@ -2438,6 +2485,7 @@ export default function ConversationScreen() {
             : null
         }
         bubbleStyleId={bubbleStyleId}
+        searchActive={searchOpen && item.kind === "message" && item.message.id === activeSearchId}
         /* NO MENU STATE HERE, DELIBERATELY. A prop that changes when the menu
            opens makes this callback a new function, and FlatList repaints every
            mounted cell when `renderItem` changes identity. The pressed row
@@ -2452,6 +2500,8 @@ export default function ConversationScreen() {
     ),
     [
       bubbleStyleId,
+      searchOpen,
+      activeSearchId,
       claimedAudio,
       claimedPhotos,
       claiming,
@@ -2492,7 +2542,7 @@ export default function ConversationScreen() {
 
           <Pressable
             style={styles.headerWho}
-            onPress={() => setChatProfileOpen(true)}
+            onPress={() => router.push({ pathname: "/chat-profile", params: { conversationId } })}
             accessibilityLabel={`Open chat profile for ${name}${otherVerified ? ", verified" : ""}`}
           >
             <Avatar authorId={otherId} size={36} />
@@ -2556,7 +2606,7 @@ export default function ConversationScreen() {
           <IconButton
             icon="person-outline"
             size={40}
-            onPress={() => setChatProfileOpen(true)}
+            onPress={() => router.push({ pathname: "/chat-profile", params: { conversationId } })}
             accessibilityLabel="Chat profile and customization"
           />
         </View>
@@ -2564,6 +2614,14 @@ export default function ConversationScreen() {
 
       {/* The pinned bar — the web chat's bar u </View>
       </BlurView>
+
+      {searchOpen ? <View style={styles.searchBar}>
+        <Pressable onPress={() => { setSearchOpen(false); setSearchQuery(""); setActiveSearchHit(0); Keyboard.dismiss(); }} accessibilityRole="button" accessibilityLabel="Close message search" style={styles.searchIcon}><Ionicons name="arrow-back" size={20} color={COLORS.text} /></Pressable>
+        <TextInput autoFocus value={searchQuery} onChangeText={(value) => { setSearchQuery(value); setActiveSearchHit(0); }} placeholder="Search messages…" placeholderTextColor={COLORS.subtle} autoCorrect={false} accessibilityLabel="Search messages" style={styles.searchInput} />
+        <Text style={styles.searchCount} accessibilityLiveRegion="polite">{searchQuery.trim() ? `${searchHits.length ? activeSearchHit + 1 : 0}/${searchHits.length}` : ""}</Text>
+        <Pressable onPress={() => setActiveSearchHit((index) => (index - 1 + searchHits.length) % searchHits.length)} disabled={!searchHits.length} accessibilityRole="button" accessibilityLabel="Previous match" accessibilityState={{ disabled: !searchHits.length }} style={styles.searchIcon}><Ionicons name="chevron-up" size={18} color={searchHits.length ? COLORS.text : COLORS.subtle} /></Pressable>
+        <Pressable onPress={() => setActiveSearchHit((index) => (index + 1) % searchHits.length)} disabled={!searchHits.length} accessibilityRole="button" accessibilityLabel="Next match" accessibilityState={{ disabled: !searchHits.length }} style={styles.searchIcon}><Ionicons name="chevron-down" size={18} color={searchHits.length ? COLORS.text : COLORS.subtle} /></Pressable>
+      </View> : null}
 
       {/* The pinned bar — the web chat's bar under the header, cycling through
           every pin this thread holds. Tapping it advances; the crossed-out pin
@@ -2609,6 +2667,14 @@ export default function ConversationScreen() {
           ref={listRef}
           data={newestFirstRows}
           inverted
+          onScrollToIndexFailed={({ index, averageItemLength, highestMeasuredFrameIndex }) => {
+            if (scrollIndexRetries.current++ >= 3) {
+              showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
+              return;
+            }
+            listRef.current?.scrollToOffset({ offset: Math.max(0, Math.min(index, highestMeasuredFrameIndex + 8) * averageItemLength), animated: false });
+            setTimeout(() => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }), 120);
+          }}
           keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -2944,31 +3010,6 @@ export default function ConversationScreen() {
         onSend={() => void confirmSendPhoto()}
       />
 
-      <ChatProfileSheet
-        visible={chatProfileOpen}
-        onClose={() => setChatProfileOpen(false)}
-        peerId={otherId}
-        name={name}
-        verified={otherVerified}
-        online={otherOnline}
-        currentStyle={bubbleStyleId}
-        ownedStyles={ownedStyles}
-        pinCount={pinnedMessages.length}
-        onProfile={() => {
-          setChatProfileOpen(false);
-          router.push({ pathname: "/u", params: { userId: otherId } });
-        }}
-        onPinned={() => { setChatProfileOpen(false); jumpToNextPin(); }}
-        onCall={isFriend && !locked && !blockState.either ? () => {
-          setChatProfileOpen(false);
-          startVoiceCall();
-        } : undefined}
-        onStyle={(style) => {
-          setChatProfileOpen(false);
-          // Close the native modal before showing a paid-style confirmation.
-          setTimeout(() => void chooseBubbleStyle(style), 140);
-        }}
-      />
       <PhotoViewer
         uri={photoViewer?.uri ?? null}
         caption={photoViewer?.caption}
@@ -3367,6 +3408,7 @@ const TranscriptRow = memo(function TranscriptRow({
   reactions,
   replyPreview,
   bubbleStyleId,
+  searchActive,
   onOpenMenu,
   onClaim,
   onOpenPhoto,
@@ -3390,6 +3432,7 @@ const TranscriptRow = memo(function TranscriptRow({
   reactions: ReactionChip[];
   replyPreview: string | null;
   bubbleStyleId: string;
+  searchActive: boolean;
   onOpenMenu: (messageId: string, node: View | null, premeasured?: MenuAnchor | null) => void;
   onClaim: (message: DirectMessage) => void;
   onOpenPhoto: (uri: string, caption: string) => void;
@@ -3454,32 +3497,34 @@ const TranscriptRow = memo(function TranscriptRow({
            transparent while it's up so the two never stack. */
         style={menuOpen ? styles.menuGhost : undefined}
       >
-        <MessageBubble
-          message={message}
-          mine={mine}
-          claimedPhotoUri={claimedPhotoUri}
-          claimedAudioUri={claimedAudioUri}
-          audioConsumed={audioConsumed}
-          claiming={claiming}
-          pinned={pinned}
-          reactions={reactions}
-          replyPreview={replyPreview}
-          bubbleColors={bubbleColors}
-          onClaim={() => onClaim(message)}
-          onOpenPhoto={(uri) => onOpenPhoto(uri, message.content ?? "")}
-          onAudioConsumed={() => onAudioConsumed(message.id)}
-          onReply={() => onReply(message)}
-          onRetrySend={
-            message.id.startsWith("pending-")
-              ? () => onRetrySend(message.id.slice("pending-".length))
-              : undefined
-          }
-          onLongPress={() => {
-            vibrate("select");
-            onOpenMenu(message.id, nodeRef.current, pressAnchorRef.current);
-          }}
-          onHoldBegin={measureForMenu}
-        />
+        <View style={searchActive ? styles.searchFocused : undefined}>
+          <MessageBubble
+            message={message}
+            mine={mine}
+            claimedPhotoUri={claimedPhotoUri}
+            claimedAudioUri={claimedAudioUri}
+            audioConsumed={audioConsumed}
+            claiming={claiming}
+            pinned={pinned}
+            reactions={reactions}
+            replyPreview={replyPreview}
+            bubbleColors={bubbleColors}
+            onClaim={() => onClaim(message)}
+            onOpenPhoto={(uri) => onOpenPhoto(uri, message.content ?? "")}
+            onAudioConsumed={() => onAudioConsumed(message.id)}
+            onReply={() => onReply(message)}
+            onRetrySend={
+              message.id.startsWith("pending-")
+                ? () => onRetrySend(message.id.slice("pending-".length))
+                : undefined
+            }
+            onLongPress={() => {
+              vibrate("select");
+              onOpenMenu(message.id, nodeRef.current, pressAnchorRef.current);
+            }}
+            onHoldBegin={measureForMenu}
+          />
+        </View>
       </View>
     </DissolveRow>
   );
@@ -4281,6 +4326,11 @@ const makeStyles = () => StyleSheet.create({
   headerStatusLive: { color: COLORS.success },
 
   list: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
+  searchFocused: { borderWidth: 1, borderColor: COLORS.violet, backgroundColor: COLORS.purple + "18", borderRadius: 14 },
+  searchBar: { flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 10, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: CHAT.chromeBorder, backgroundColor: CHAT.chrome },
+  searchInput: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 14, paddingVertical: 8 },
+  searchCount: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+  searchIcon: { minWidth: 38, minHeight: 44, alignItems: "center", justifyContent: "center" },
   jumpButton: {
     position: "absolute",
     right: 14,
