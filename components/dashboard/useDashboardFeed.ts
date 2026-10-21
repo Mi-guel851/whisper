@@ -17,6 +17,7 @@ import {
 import { fetchFeedPage, fetchLikes } from "@/lib/feedApi";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { requireOnline } from "@/lib/offline";
+import { publicPostUrl } from "@/lib/postUrl";
 import { supabase } from "@/lib/supabase/client";
 import type { DashboardTopic } from "./types";
 
@@ -138,7 +139,7 @@ export function useDashboardFeed(myId: string) {
   }, [myId, showToast]);
 
   const sharePost = useCallback(async (post: FeedPost) => {
-    const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
+    const url = publicPostUrl(post.id);
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title: "Whisper", text: post.body, url });

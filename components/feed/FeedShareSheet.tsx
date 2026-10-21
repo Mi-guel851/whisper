@@ -5,6 +5,7 @@ import { Copy, PenLine, Share2, Type } from "lucide-react";
 import Modal from "@/components/Modal";
 import SocialIcon, { SOCIAL_LABELS } from "@/components/SocialIcon";
 import { shareExcerpt, shareTargetUrl, type FeedPost, type ShareTarget } from "@/lib/feed";
+import { publicPostUrl } from "@/lib/postUrl";
 import { vibrate, HAPTIC } from "@/lib/haptics";
 
 /**
@@ -47,8 +48,7 @@ type FeedShareSheetProps = {
 const TARGETS: ShareTarget[] = ["whatsapp", "x", "facebook"];
 
 export function feedPostUrl(postId: string) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  return `${origin}/post/${encodeURIComponent(postId)}`;
+  return publicPostUrl(postId);
 }
 
 export default function FeedShareSheet({ post, onClose, onCopy, onQuote, onCopyText }: FeedShareSheetProps) {

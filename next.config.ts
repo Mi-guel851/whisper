@@ -52,6 +52,11 @@ const FRAME_ANCESTORS = IS_PRODUCTION
 const BASE_CSP = `${FRAME_ANCESTORS}; object-src 'none'; base-uri 'self'; form-action 'self'`;
 
 const nextConfig: NextConfig = {
+  /* Social scrapers (including Telegram and lesser-known clients) do not run
+     JS or wait for streamed metadata in the body. Keep generateMetadata's tags
+     in the initial <head> for ALL user agents, not just Next's bot allowlist. */
+  htmlLimitedBots: /.*/,
+
   images: {
     /* The two remote sources the app actually renders: Supabase Storage (photos,
        voice-note art, uploaded avatars) and DiceBear (the deterministic fallback
@@ -153,11 +158,14 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
         ],
       },
-      /* /og/u/* is an <img> src consumed by Twitter/WhatsApp scrapers and any
-         other site — CORP same-origin there would block the very clients the
-         route exists for, so that one header is relaxed for that path. */
+      /* OG cards and ordinary feed photos are consumed cross-origin by social
+         scrapers. The existing /og/u pattern missed the actual /api/og/u URL. */
       {
-        source: "/og/u/:path*",
+        source: "/api/og/:path*",
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
+      },
+      {
+        source: "/api/feed/photo",
         headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
       },
     ];

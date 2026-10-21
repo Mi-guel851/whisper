@@ -186,8 +186,27 @@ const run = async () => {
   check("snapshot cache dropped", !(await caches.keys()).includes("whisper-snapshot-v1"));
 
   console.log("scenario 9: ghost page absent from the shell cache");
-  const shell = await caches.open("whisper-shell-v6");
+  const shell = await caches.open("whisper-shell-v7");
   check("offline.html not precached", (await shell.match(new WRequest("/offline.html"))) === undefined);
+
+  console.log("scenario 10: expiring post permalinks are never replayed from an old cache");
+  const postPath = "/post/11111111-1111-4111-8111-111111111111";
+  const oldShell = await caches.open("whisper-shell-v6");
+  await oldShell.put(new WRequest(postPath), new Response("EXPIRED OLD POST"));
+  const snapshots = await caches.open("whisper-snapshot-v1");
+  await snapshots.put(new WRequest("/__snapshot" + postPath), new Response("HIDDEN OLD POST"));
+  let activateP;
+  fire("activate", { waitUntil: (p) => { activateP = p; } });
+  await activateP;
+  check("upgrade evicts old shell HTML", !(await caches.keys()).includes("whisper-shell-v6"));
+  check("upgrade purges old post snapshots", (await snapshots.match(new WRequest("/__snapshot" + postPath))) === undefined);
+  let attemptedSave = false;
+  fire("message", {
+    data: { type: "save-snapshot", path: postPath, html: "HIDDEN NEW POST", at: Date.now() },
+    waitUntil: () => { attemptedSave = true; },
+  });
+  check("new post snapshots are refused", !attemptedSave);
+  check("post navigations are passed straight to the network", (await responseFor(postPath)) === undefined);
 
   console.log(failures === 0 ? "\nALL SCENARIOS PASSED" : `\n${failures} SCENARIO(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);
