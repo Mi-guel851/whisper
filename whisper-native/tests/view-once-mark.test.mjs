@@ -40,7 +40,10 @@ test("every view-once surface renders the same mark", () => {
   // The playable player keeps the mark, hollowing when consumed.
   assert.match(player, /<ViewOnceMark size=\{17\} color=\{accent\} opened=\{finishedOnce\}/);
   // Composer: photo preview chip and the voice review hint.
-  assert.match(photoPreview, /<ViewOnceMark size=\{14\} color="#FFFFFF" \/>/);
+  /* The editor is theme-adaptive now (it used to force a dark sheet), so the
+     mark takes the theme's text colour instead of a hard-coded white that
+     would vanish on the light theme's caption bar. */
+  assert.match(photoPreview, /<ViewOnceMark size=\{14\} color=\{COLORS\.text\} \/>/);
   assert.match(recorderPanel, /<ViewOnceMark size=\{13\} color=\{COLORS\.muted\} \/>/);
   // Inbox list preview prefix.
   assert.match(dms, /preview\?\.is_view_once && \(preview\.audio_path \|\| preview\.image_path\)/);

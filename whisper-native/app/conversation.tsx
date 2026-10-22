@@ -57,7 +57,7 @@ import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/li
 import { BackButton } from "@/components/ui/BackButton";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
-import { PhotoSendPreview, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
+import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
@@ -1694,6 +1694,55 @@ export default function ConversationScreen() {
     };
   }, []);
 
+  /** Opens the full-screen editor on a picked/captured photo. The caption
+      starts from whatever is already typed in the composer. */
+  const openPhotoEditor = useCallback((preview: PendingPhotoPreview) => {
+    setEmojiOpen(false);
+    pendingPhotoRef.current = preview;
+    setPendingPhoto(preview);
+    setPendingPhotoCaption(draftRef.current.trim());
+  }, []);
+
+  /** Camera twin of the gallery flow (long-press on the photo button):
+      same coin gate, same editor, same send path. */
+  const capturePhoto = useCallback(async () => {
+    if (blockState.either) {
+      showToast("This conversation is blocked.", { variant: "warning" });
+      return;
+    }
+    if (!userId || !session?.access_token || photoPickerOpenRef.current) return;
+    if (balance !== null && balance < SEND_IMAGE_COST) {
+      showToast(`You need ${SEND_IMAGE_COST} coins to send a photo.`, { variant: "warning" });
+      return;
+    }
+    photoPickerOpenRef.current = true;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        showToast("Camera access is off. Turn it on in Settings to take a photo.", { variant: "warning" });
+        return;
+      }
+      const captured = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.85,
+        allowsEditing: false,
+      });
+      if (captured.canceled || !captured.assets[0]) return;
+      const asset = captured.assets[0];
+      openPhotoEditor({
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? "image/jpeg",
+        fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
+        width: asset.width,
+        height: asset.height,
+      });
+    } catch (error) {
+      showToast(safeErrorMessage(error, "Couldn't open the camera."), { variant: "error" });
+    } finally {
+      photoPickerOpenRef.current = false;
+    }
+  }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
+
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
@@ -1725,23 +1774,21 @@ export default function ConversationScreen() {
       if (picked.canceled || !picked.assets[0]) return;
 
       const asset = picked.assets[0];
-      const preview = {
+      openPhotoEditor({
         uri: asset.uri,
         mimeType: asset.mimeType ?? "image/jpeg",
         fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
-      };
-      setEmojiOpen(false);
-      pendingPhotoRef.current = preview;
-      setPendingPhoto(preview);
-      setPendingPhotoCaption(draftRef.current.trim());
+        width: asset.width,
+        height: asset.height,
+      });
     } catch (error) {
       showToast(safeErrorMessage(error, "Couldn't open your photos."), { variant: "error" });
     } finally {
       photoPickerOpenRef.current = false;
     }
-  }, [balance, blockState.either, session?.access_token, showToast, userId]);
+  }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
 
-  const confirmSendPhoto = useCallback(() => {
+  const confirmSendPhoto = useCallback((edited?: EditedPhoto) => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
@@ -1753,7 +1800,9 @@ export default function ConversationScreen() {
     }
 
     photoSendLockRef.current = true;
-    const photo = pendingPhoto;
+    /* The editor's composed file (filters/overlays baked) when it sent one;
+       the untouched pick otherwise. Same optimistic + upload path either way. */
+    const photo = edited ?? pendingPhoto;
     const caption = pendingPhotoCaption.trim() || null;
     const oldDraft = draftRef.current;
     const replyTo = replyingTo;
@@ -1838,6 +1887,7 @@ export default function ConversationScreen() {
           image: photo,
           caption,
           replyToId,
+          quality: edited?.quality ?? "standard",
         });
 
         if (!result.ok) {
@@ -2904,6 +2954,7 @@ export default function ConversationScreen() {
                   photoButtonRef={photoButtonRef}
                   sendButtonRef={sendButtonRef}
                   onSendPhoto={() => void sendPhoto()}
+                  onCapturePhoto={() => void capturePhoto()}
                   onSend={send}
                   onStartRecording={beginRecording}
                   bubbleColors={currentBubbleColors}
@@ -3058,6 +3109,7 @@ export default function ConversationScreen() {
       <PhotoSendPreview
         photo={pendingPhoto}
         caption={pendingPhotoCaption}
+        recipientLabel={name ?? null}
         coinCost={SEND_IMAGE_COST}
         onChangeCaption={setPendingPhotoCaption}
         onClose={() => {
@@ -3065,7 +3117,8 @@ export default function ConversationScreen() {
           setPendingPhoto(null);
           setPendingPhotoCaption("");
         }}
-        onSend={() => void confirmSendPhoto()}
+        onSend={(edited) => void confirmSendPhoto(edited)}
+        onNotify={(message) => showToast(message, { variant: "subtle" })}
       />
 
       <PhotoViewer
@@ -3338,6 +3391,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef,
   sendButtonRef,
   onSendPhoto,
+  onCapturePhoto,
   onSend,
   onStartRecording,
   bubbleColors,
@@ -3351,6 +3405,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef: RefObject<View | null>;
   sendButtonRef: RefObject<View | null>;
   onSendPhoto: () => void;
+  onCapturePhoto: () => void;
   onSend: () => void;
   onStartRecording: () => void;
   bubbleColors: [string, string];
@@ -3405,8 +3460,10 @@ const ComposerRow = memo(function ComposerRow({
       <Pressable
         ref={photoButtonRef}
         onPress={onSendPhoto}
+        onLongPress={onCapturePhoto}
         style={styles.composerIcon}
         accessibilityLabel={`Send a photo, ${SEND_IMAGE_COST} coins`}
+        accessibilityHint="Long press to take a photo with the camera"
       >
         <Ionicons name="image-outline" size={21} color={COLORS.muted} />
       </Pressable>

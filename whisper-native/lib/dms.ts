@@ -6,6 +6,7 @@ import { isTransportError, reportReachable, reportUnreachable } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
+import { QUALITY_PROFILES, type PhotoQuality } from "./photoEdit";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
 
 /**
@@ -385,10 +386,15 @@ export async function sendPhotoMessage(input: {
   accessToken: string;
   caption?: string | null;
   replyToId?: string | null;
+  /** Editor-chosen upload tier (lib/photoEdit). Default stays the fast tier. */
+  quality?: PhotoQuality;
 }): Promise<{ ok: true; message: DirectMessage } | { ok: false; error: string }> {
   let uploaded: UploadedAsset;
 
-  // Fast path: compress aggressively for view-once to reduce upload time (1280px, 0.65 quality)
+  /* The editor's quality toggle lands here: standard keeps the historical
+     fast view-once tier (1280px, 0.65); HD keeps up to 2048px at 0.88 for
+     senders who picked detail over speed. Same pipeline either way. */
+  const profile = QUALITY_PROFILES[input.quality ?? "standard"];
   let imageToUpload = input.image;
   try {
     // @ts-ignore optional dep
@@ -396,8 +402,8 @@ export async function sendPhotoMessage(input: {
     if (Manipulator.manipulateAsync) {
       const manipResult = await Manipulator.manipulateAsync(
         input.image.uri,
-        [{ resize: { width: 1280 } }],
-        { compress: 0.65, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
+        [{ resize: { width: profile.maxWidth } }],
+        { compress: profile.compress, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
       );
       if (manipResult?.uri) {
         imageToUpload = {
