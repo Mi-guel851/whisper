@@ -852,14 +852,17 @@ const makeStyles = () => {
     },
     stickerThumb: { width: 44, height: 44 },
     stickerImage: { width: 92, height: 92 },
+    /* Legibility without a painted shadow (the app is flat by rule): the
+       text rides its own translucent scrim chip over the photo. */
     overlayText: {
       fontSize: 23,
       fontWeight: "900",
       textAlign: "center",
-      textShadowColor: "rgba(0,0,0,0.55)",
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 4,
-      paddingHorizontal: 4,
+      backgroundColor: "rgba(0,0,0,0.38)",
+      borderRadius: 10,
+      overflow: "hidden",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
     },
     textRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     textInput: {
