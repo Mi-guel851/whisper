@@ -486,8 +486,7 @@ ok(
 );
 ok("\"Open menu\" on both", /aria-label="Open menu"/.test(webTopBar) && /accessibilityLabel="Open menu"/.test(nativeButton));
 ok("the feed opens the drawer from this button", /<FeedDrawerButton\b/.test(nativeFeed) && /onPress=\{showDrawer\}/.test(nativeFeed) &&
-  /* showDrawer refreshes the day/spotlight, THEN opens with the fresh payload. */
-  /const showDrawer = useCallback\(\(\) => \{[\s\S]{0,240}?openFeedDrawer\(\{/.test(nativeFeed) &&
+  /const showDrawer = useCallback\(\(\) => \{\s*openFeedDrawer\(\{/.test(nativeFeed) &&
   /\<FeedDrawer\b/.test(read("whisper-native/app/_layout.tsx")) &&
   !/<FeedDrawer\b/.test(nativeFeed));
 

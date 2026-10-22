@@ -162,3 +162,47 @@ Not yet executed — requires hardware this environment does not have:
 - FlashList was evaluated and **not** adopted: no measured deficit in the
   current FlatList cells after this pass, and swapping list engines
   without a deficit trades known behaviour for unknown edge cases.
+
+## 9. Addendum (2026-10-22): FlashList, MMKV, SQLite — adopted with constraints
+
+Supersedes §8's FlashList note. The renderer/storage swap shipped here is
+justified by architecture, not by a device trace (none exists yet — §6
+still applies before any frame-rate claim):
+
+**New native modules — and why each earned its place:**
+
+| Module | Role | Why not the existing foundation |
+| --- | --- | --- |
+| `@shopify/flash-list` 2.3.3 | The four hot lists (chat, inbox, home, public feed): per-kind cell recycling via `getItemType`, `maintainVisibleContentPosition` instead of JS stick-scrolls | RN 0.86's FlatList does not recycle by kind, so a fling pays every mounted row's re-layout; this is the frame path, exactly where a native-backed renderer belongs |
+| `react-native-mmkv` 4.3.2 (+ `react-native-nitro-modules` 0.37.1) | `lib/storage.ts`: synchronous hot key-value state (Supabase session, offline cache, outbox) | AsyncStorage is async + serialized JSON on the native bridge; the session restore, cache hydration and outbox writes are all startup/scroll-adjacent. MMKV reads are synchronous memory-mapped IO |
+| `expo-sqlite` 57.x | `lib/messageStore.ts`: row-level transcript cache (`whisper.db`, `PRIMARY KEY (conversation_id, id)`) | The JSON blob cache rewrote the whole conversation per message and parsed it whole to render; the table upserts O(1) per row and reads one indexed range |
+
+Design constraints that keep this safe:
+
+- **MMKV is a hot-path layer, not a rewrite.** One adapter surface
+  (`kvGet/kvSet/kvDelete/kvKeys`); cold one-off flags stay on
+  AsyncStorage. If the native module is absent (Expo Go, web, an
+  older binary receiving JS first), the layer degrades to an in-memory
+  map instead of crashing.
+- **Sessions migrate, never evaporate.** The Supabase storage adapter
+  reads the legacy AsyncStorage token once, copies it into MMKV, and
+  the upgrade does not sign anyone out.
+- **SQLite is a cache, not a source of truth.** Server stays
+  authoritative; the blob cache remains behind every SQLite miss, and
+  every SQLite failure is swallowed into the old path.
+- **Chat semantics preserved.** The transcript keeps `inverted` (all
+  index/anchor math unchanged); FlashList's promise-based
+  `scrollToIndex` rejections get the same bounded retry + honest toast
+  FlatList's `onScrollToIndexFailed` used to provide.
+- **The public feed's blur header** was the sticky list row; FlashList
+  has no `stickyHeaderIndices`, so it is now a fixed sibling above the
+  list — same pixels, and a full-width `BlurView` leaves the recycle
+  path entirely (also cheaper under the blur discipline).
+
+**Release discipline (important):** these are native modules, so this
+bundle **must ship as a new binary** (`version` bumped 1.0.2 → 1.1.0,
+which starts a new OTA runtime). Do not publish it as an EAS Update to
+the 1.0.2 channel — old binaries would run JS that degrades (falls back
+per above) but never gains the speed, and mixing runtimes helps no one.
+After the 1.1.0 APK exists, run §6 step 2/3 against the old §2 baseline
+before claiming any number moved.

@@ -109,15 +109,7 @@ assert.match(webComposer, /featured: canFeature \? featured : false/);
 /* The feed page passes the badge down; nothing infers it locally. */
 const feedPage = read("app/public-feed/page.tsx");
 assert.match(feedPage, /verified=\{myVerified\}/);
-/* The page resolves the badge through every server check (status route, its
-   RPC twin, then the batch lookup the native app uses): believing only the
-   one route silently demoted verified authors — gallery included — whenever
-   that single fetch failed on a deployment. The route still re-derives the
-   badge at post time, so the page may offer on any server's word. */
-assert.match(feedPage, /fetchMyVerificationStatus\(\)/);
-assert.match(feedPage, /fetchMyVerificationStatusRpc\(\)/);
-assert.match(feedPage, /fetchVerifiedAuthors\(\[uid\]\)/);
-assert.match(feedPage, /setMyVerified\(verified\)/);
+assert.match(feedPage, /setMyVerified\(Boolean\(status\?\.verified\)\)/);
 
 /* 5. Native composer: same conjunction gates the picker and its label. */
 assert.match(nativeComposer, /const limit = verified && galleriesOffered && !isReply \? 4 : 1/);

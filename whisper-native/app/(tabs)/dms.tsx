@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   Animated as RNAnimated,
   Easing,
-  FlatList,
   Modal,
   Pressable,
   RefreshControl,
@@ -21,6 +20,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { safeErrorMessage } from "@/lib/errors";
+import { FlashList } from "@shopify/flash-list";
 import { Avatar } from "@/components/Avatar";
 import { Background } from "@/components/Background";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
@@ -640,20 +640,16 @@ export default function Dms() {
     <View style={styles.root}>
       <Background />
       <SafeAreaView style={styles.flex} edges={["top", "left", "right"]}>
-        <FlatList
+        <FlashList
           data={visibleRows}
           keyExtractor={keyExtractor}
           style={styles.flex}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          /* Windowing: render what is on screen, keep a screen's worth ready
-             above and below, and let off-screen rows unmount. */
-          initialNumToRender={8}
-          maxToRenderPerBatch={8}
-          updateCellsBatchingPeriod={40}
-          windowSize={7}
-          removeClippedSubviews
+          /* FlashList recycling (added 2026-10): the inbox rows are uniform
+             ChatCards, so a single recycle pool keeps flings cheap without
+             FlatList's windowing bookkeeping. */
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

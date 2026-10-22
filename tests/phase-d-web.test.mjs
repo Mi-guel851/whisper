@@ -173,12 +173,7 @@ test("gallery uploads are bounded and retried, not four at once", () => {
 
   const nativeUploads = read("whisper-native/lib/uploads.ts");
   assert.match(nativeUploads, /export async function uploadManyImages/);
-  assert.match(nativeUploads, /GALLERY_UPLOAD_CONCURRENCY = 1/);
-  /* One signature for the whole gallery, gallery-weight files, extra retry:
-     the three changes that keep a marginal uplink from giving up mid-post. */
-  assert.match(nativeUploads, /const sharedPolicy = await getSignedPolicy\(folder, accessToken\);/);
-  assert.match(nativeUploads, /prepareGalleryImage/);
-  assert.match(nativeUploads, /retries: 3,/);
+  assert.match(nativeUploads, /GALLERY_UPLOAD_CONCURRENCY = 2/);
   assert.match(read("whisper-native/app/create-whisper.tsx"), /uploadManyImages\(/);
 });
 

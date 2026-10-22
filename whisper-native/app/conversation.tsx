@@ -26,7 +26,6 @@ import {
 import {
   Alert,
   BackHandler,
-  FlatList,
   Image as NativeImage,
   Keyboard,
   Platform,
@@ -75,6 +74,8 @@ import {
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
 import { readCache, writeCache } from "@/lib/offlineCache";
+import { loadTranscript, saveTranscript } from "@/lib/messageStore";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
@@ -549,7 +550,7 @@ export default function ConversationScreen() {
   const [pinDurationFor, setPinDurationFor] = useState<DirectMessage | null>(null);
   const [pinCursor, setPinCursor] = useState(0);
 
-  const listRef = useRef<FlatList<Row>>(null);
+  const listRef = useRef<FlashListRef<Row>>(null);
   const scrollIndexRetries = useRef(0);
   /* Inverted timeline: index zero is the newest message and is already aligned
      to the bottom when the list mounts. No delayed scroll target or visible
@@ -867,6 +868,9 @@ export default function ConversationScreen() {
       !message.id.startsWith("sending-photo-") && message.media_kind !== "sending-voice"
     );
     if (durable.length > 0) void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
+    /* SQLite mirror: row-level upserts, so the durable copy survives
+       without rewriting the blob on every keystroke of state change. */
+    if (durable.length > 0) saveTranscript(conversationId, durable.slice(-120));
   }, [conversationId, messages]);
 
   /**
@@ -902,6 +906,11 @@ export default function ConversationScreen() {
      than at the next probe tick. */
   useReconnect(
     useCallback(() => {
+      const fromRows = conversationId ? loadTranscript(conversationId) : null;
+      if (fromRows && fromRows.length > 0) {
+        setMessages((current) => (current.length === 0 ? fromRows : current));
+        return;
+      }
       void readCache<DirectMessage[]>(transcriptCacheKey(conversationId)).then((entry) => {
         if (entry) setMessages((current) => (current.length === 0 ? entry.data : current));
       });
@@ -919,10 +928,19 @@ export default function ConversationScreen() {
        rewinds a thread the reader is scrolled into. */
     if (!hydratedRef.current) {
       hydratedRef.current = true;
-      const saved = await readCache<DirectMessage[]>(transcriptCacheKey(conversationId));
-      if (saved && saved.data.length > 0) {
-        setMessages((current) => (current.length === 0 ? saved.data : current));
+      /* SQLite first (indexed, no whole-blob parse — lib/messageStore);
+         the blob cache remains the fallback when the store is empty or
+         the native module is unavailable. */
+      const fromRows = loadTranscript(conversationId);
+      if (fromRows && fromRows.length > 0) {
+        setMessages((current) => (current.length === 0 ? fromRows : current));
         setLoading(false);
+      } else {
+        const saved = await readCache<DirectMessage[]>(transcriptCacheKey(conversationId));
+        if (saved && saved.data.length > 0) {
+          setMessages((current) => (current.length === 0 ? saved.data : current));
+          setLoading(false);
+        }
       }
     }
 
@@ -950,6 +968,7 @@ export default function ConversationScreen() {
        stays readable on a plane — the requirement in §14, and the reason the
        inbox can still open threads with no signal. */
     if (transcript.length > 0) void writeCache(transcriptCacheKey(conversationId), transcript.slice(-120));
+    if (transcript.length > 0) saveTranscript(conversationId, transcript.slice(-120));
     /* Where the unread run starts, captured once per open — before the read
        stamps below clear it — so the thread can open there with a divider. */
     if (!unreadComputedRef.current) {
@@ -2135,7 +2154,20 @@ export default function ConversationScreen() {
     atBottomRef.current = false;
     setAtBottom(false);
     scrollIndexRetries.current = 0;
-    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    /* FlashList's scrollToIndex returns a promise (it scrolls progressively
+       to unmeasured items); a rejection means the row never landed, which
+       is where FlatList used onScrollToIndexFailed — same recovery here:
+       bounded retries, then an honest toast instead of a silent no-op. */
+    const attemptJump = () => {
+      void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }).catch(() => {
+        if (scrollIndexRetries.current++ >= 3) {
+          showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
+          return;
+        }
+        setTimeout(attemptJump, 120);
+      });
+    };
+    attemptJump();
     return true;
   }, [newestFirstRows]);
 
@@ -2701,38 +2733,26 @@ export default function ConversationScreen() {
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
         <View style={styles.flex}>
-        <FlatList
+        <FlashList
           ref={listRef}
           data={newestFirstRows}
           inverted
-          onScrollToIndexFailed={({ index, averageItemLength, highestMeasuredFrameIndex }) => {
-            if (scrollIndexRetries.current++ >= 3) {
-              showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
-              return;
-            }
-            listRef.current?.scrollToOffset({ offset: Math.max(0, Math.min(index, highestMeasuredFrameIndex + 8) * averageItemLength), animated: false });
-            setTimeout(() => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }), 120);
-          }}
           keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
-          initialNumToRender={14}
-          maxToRenderPerBatch={10}
-          updateCellsBatchingPeriod={32}
-          windowSize={9}
-          /* NOTE (2026-10): per-kind recycling buckets (getItemType) and a
-             fixed estimatedItemSize are FlashList-only knobs in RN 0.79 —
-             VirtualizedList dropped them — so list cell recycling stays with
-             the platform. The perf levers that DO apply are already here:
-             stable keys, the memoized TranscriptRow with its props
-             comparator, and a fixed initialNumToRender. */
+          /* FlashList: rows recycle into per-kind buckets (message / call /
+             divider / unread), which is the frame-path win on long threads;
+             the memoized TranscriptRow comparator above still decides
+             whether a recycled cell actually re-renders. */
+          getItemType={(item) => item.kind}
+          /* Inverted + threshold: the newest row holds the visual bottom
+             when the reader is already there, without a JS scroll command
+             per content change (the old onContentSizeChange stick). */
+          maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 0.2 }}
           onScroll={onListScroll}
           scrollEventThrottle={32}
           /* The latest row remains at offset zero as the keyboard and typing
              indicator change the viewport; opening never retries a scroll target. */
-          onContentSizeChange={() => {
-            if (atBottomRef.current) scrollToLatest(false);
-          }}
           onLayout={() => {
             if (atBottomRef.current) scrollToLatest(false);
           }}

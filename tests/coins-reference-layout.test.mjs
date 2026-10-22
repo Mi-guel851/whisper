@@ -118,7 +118,7 @@ test('the store never restates a price', () => {
   for (const name of UNLOCK_CONSTANTS) {
     assert.ok(nativeGridBody.includes(name), `the native grid reads ${name}`);
   }
-  assert.match(nativeGrid, /backgroundColor: walletCard\(\)/, 'the native chips wear the wallet card ink, resolved per palette');
+  assert.match(nativeGrid, /backgroundColor: WALLET_CARD/, 'the native chips wear the wallet card ink');
   /* The view files only. `lib/coins.ts` on each client IS the table of prices —
      checking it for prices would be checking that the source of truth agrees
      with itself. */

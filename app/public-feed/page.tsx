@@ -97,8 +97,6 @@ import {
 import {
   fetchFriendStates,
   fetchMyVerificationStatus,
-  fetchMyVerificationStatusRpc,
-  fetchVerifiedAuthors,
   sendFriendRequest,
 } from "@/lib/verification";
 
@@ -936,27 +934,12 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       setUsername(profile?.username || "");
 
       /* Non-blocking: the feed renders with the standard limit until this
-         resolves, and the route re-checks the badge anyway. Resolved through
-         EVERY server check rather than the status route alone: that route is
-         one fetch, and when it alone hiccups (a deployment where its RPC is
-         missing from the schema cache answers 503) the composer silently
-         demoted a verified author — standard limit, no featured flag, and
-         NO MULTI-PHOTO PICKER — while the native app, asking
-         `verified_author_ids`, showed the same account as badged. The badge
-         is a fact the server states several ways; believe any of them. The
-         post route re-derives it before honouring a gallery, so a generous
-         answer here can only offer, never grant. */
-      void (async () => {
-        let verified = Boolean((await fetchMyVerificationStatus().catch(() => null))?.verified);
-        if (!verified) {
-          verified = Boolean((await fetchMyVerificationStatusRpc().catch(() => null))?.verified);
-        }
-        if (!verified) {
-          const badged = await fetchVerifiedAuthors([uid]).catch(() => new Set<string>());
-          verified = badged.has(uid);
-        }
-        if (!cancelled) setMyVerified(verified);
-      })();
+         resolves, and the route re-checks the badge anyway. */
+      fetchMyVerificationStatus()
+        .then((status) => {
+          if (!cancelled) setMyVerified(Boolean(status?.verified));
+        })
+        .catch(() => {});
 
       /* Dashboard and shared links carry their intended feed view in the URL.
          Apply it before `ready` flips so the first request is the requested

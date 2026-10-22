@@ -6,8 +6,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import Animated, {
   Easing,
   FadeInDown,
@@ -662,7 +661,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
    * me: brings the post into the timeline — at the top, if it is not loaded
    * yet — centres it, and marks it (`PostHighlight`) for 2.6s.
    */
-  const listRef = useRef<FlatList<FeedPost>>(null);
+  const listRef = useRef<FlashListRef<FeedPost>>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
   const focusRetries = useRef(0);
@@ -711,7 +710,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     if (index < 0) return;
     setFocusTarget(null);
     focusRetries.current = 0;
-    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }).catch(() => undefined));
   }, [focusTarget, posts]);
 
   /* -----------------------------------------------------------------------
@@ -1087,7 +1086,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       const index = visiblePosts.findIndex((post) => post.id === replyTo);
       if (index < 0) return;
       try {
-        listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true });
+        listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true }).catch(() => undefined);
       } catch {
         /* Older RN throws when the row has not been measured yet; the
            `onScrollToIndexFailed` handler on the list covers that case. */
@@ -1421,32 +1420,23 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           on wide screens and the reading measure still holds on tablets. */}
       <View style={styles.frameHost}>
       <View style={styles.frame}>
-      <FlatList
+      {/* The blur header was the sticky first list row; FlashList has no
+          stickyHeaderIndices, so it is a fixed sibling above the list —
+          visually identical (it never scrolled away) and it keeps a
+          full-width BlurView out of the recycling path entirely. */}
+      <View style={styles.stickyHeader}>{header}</View>
+      <FlashList
         ref={listRef}
         data={visiblePosts}
         keyExtractor={(item) => item.id}
-        /* Recycling budget for low-end Android: a slightly smaller render
-           batch avoids one long JS frame when the feed lands, and a tighter
-           window keeps memory down while scrolling back. removeClippedSubviews
-           stays off — cards carry absolutely-positioned badges and the NSFW
-           cover, which Android clips unpredictably. (getItemType /
-           estimatedItemSize are FlashList-only in RN 0.79 — do not add them
-           back to a stock FlatList, where they would be silently ignored.) */
-        initialNumToRender={8}
-        maxToRenderPerBatch={Platform.OS === "android" ? 6 : 10}
-        updateCellsBatchingPeriod={40}
-        windowSize={9}
+        /* FlashList recycling: photo cards and text cards recycle into
+           separate pools (getItemType), so a fling never pays a photo
+           card's layout cost for a text row. removeClippedSubviews stays
+           off — cards carry absolutely-positioned badges and the NSFW
+           cover, which Android clips unpredictably. */
+        getItemType={(item) => (item.has_image ? "media" : "text")}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          // Not laid out yet: get close, then land on it once it has rendered.
-          listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });
-          if (focusRetries.current >= 2) return;
-          focusRetries.current += 1;
-          setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }), 250);
-        }}
-        stickyHeaderIndices={[0]}
-        ListHeaderComponent={<View style={styles.stickyHeader}>{header}</View>}
         contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
         refreshControl={
           <RefreshControl

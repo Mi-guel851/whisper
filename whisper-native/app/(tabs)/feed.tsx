@@ -2,7 +2,8 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useSignInGate } from "@/components/SignInPrompt";
@@ -124,7 +125,7 @@ export default function Home() {
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
-  const listRef = useRef<FlatList<FeedPost>>(null);
+  const listRef = useRef<FlashListRef<FeedPost>>(null);
 
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const base = reset ? [] : postsRef.current;
@@ -170,7 +171,7 @@ export default function Home() {
     const index = posts.findIndex((post) => post.id === focusTarget.id);
     if (index < 0) return;
     setFocusTarget(null);
-    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }).catch(() => undefined));
   }, [focusTarget, posts]);
 
   /* The parity contract this preview keeps with the web timeline is simple:
@@ -396,9 +397,10 @@ export default function Home() {
       {chrome}
       {/* One scroll owner: the hero and sections scroll away with the cards; the
           compact, opaque app header remains above the list. */}
-      <FlatList
+      <FlashList
         ref={listRef}
         data={posts}
+        getItemType={(item) => (item.has_image ? "media" : "text")}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={homeSections}
         contentContainerStyle={styles.listContent}
