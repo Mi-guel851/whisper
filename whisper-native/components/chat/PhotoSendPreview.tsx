@@ -6,6 +6,7 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-nativ
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BLUR_METHOD } from "@/lib/blur";
+import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { COLORS, GLASS, RADIUS } from "@/lib/theme";
 
 export type PendingPhotoPreview = {
@@ -52,6 +53,12 @@ export function PhotoSendPreview({
 
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 18) }]}> 
           <BlurView intensity={90} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={styles.sheet}>
+            {/* Every chat photo is view-once; the sender is told so, with the
+                same mark the recipient will see, before the Send tap. */}
+            <View style={styles.onceChip}>
+              <ViewOnceMark size={14} color="#FFFFFF" />
+              <Text style={styles.onceChipText}>View once</Text>
+            </View>
             <Text style={styles.captionLabel}>Caption</Text>
             <TextInput
               value={caption}
@@ -80,6 +87,8 @@ export function PhotoSendPreview({
 }
 
 const styles = StyleSheet.create({
+  onceChip: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.14)", marginBottom: 10 },
+  onceChipText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   root: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)", justifyContent: "space-between" },
   topBar: {
     paddingHorizontal: 14,

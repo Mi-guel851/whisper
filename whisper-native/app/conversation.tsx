@@ -59,6 +59,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
 import { PhotoSendPreview, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
+import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
@@ -3932,17 +3933,14 @@ function BubbleBody({
             style={[styles.oncePill, mine && styles.oncePillMine]}
             accessibilityLabel={photoOpened ? "Opened photo" : "View once photo"}
           >
-            <View style={styles.onceIcon}>
-              <Ionicons name={photoOpened ? "eye-off-outline" : "image-outline"} size={16} color={accent} />
-            </View>
+            {/* The single-view indicator: one circled 1 (see
+                components/ViewOnceMark), hollow once opened — replacing the
+                old pair of a generic image glyph plus a separate "1" badge,
+                which read as two unrelated decorations. */}
+            <ViewOnceMark size={19} color={accent} opened={photoOpened} />
             <Text style={[styles.onceText, { color: accent }]}>
               {claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
             </Text>
-            {!photoOpened ? (
-              <View style={[styles.onceBadge, mine && styles.onceBadgeMine]}>
-                <Text style={[styles.onceBadgeText, { color: mine ? COLORS.contrast : COLORS.purple }]}>1</Text>
-              </View>
-            ) : null}
           </Pressable>
         )
       )}
@@ -3973,6 +3971,7 @@ function BubbleBody({
                     ? "Voice note played"
                     : `Play · ${Math.max(1, Math.round((message.audio_duration_ms ?? 0) / 1000))}s`}
               </Text>
+              {viewOnce ? <ViewOnceMark size={15} color={accent} opened={viewed} /> : null}
             </Pressable>
           )}
         </View>
@@ -4510,19 +4509,7 @@ const makeStyles = () => StyleSheet.create({
     marginBottom: 6,
   },
   oncePillMine: { backgroundColor: "rgba(255,255,255,0.16)" },
-  onceIcon: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
   onceText: { fontSize: 13, fontWeight: "800" },
-  onceBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.cyanSoft,
-    paddingHorizontal: 5,
-  },
-  onceBadgeMine: { backgroundColor: "rgba(255,255,255,0.22)" },
-  onceBadgeText: { fontSize: 10, fontWeight: "900" },
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },

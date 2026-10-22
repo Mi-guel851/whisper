@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1224,6 +1225,12 @@ function ChatCardBase({
                       all. Coins are marked by the glyph above and explained in
                       the chat's own banner; the list states no price it cannot
                       stand behind. */}
+                  {/* A view-once latest message carries the same circled 1
+                      here as it does in the thread — the list is where the
+                      mode is first promised. */}
+                  {!locked && preview?.is_view_once && (preview.audio_path || preview.image_path) ? (
+                    <ViewOnceMark size={13} color={unread ? COLORS.text : COLORS.muted} />
+                  ) : null}
                   <Text
                     style={[styles.rowPreview, unread && styles.rowPreviewUnread]}
                     numberOfLines={1}
