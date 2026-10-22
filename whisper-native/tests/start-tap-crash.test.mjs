@@ -148,3 +148,26 @@ test("every stage of the signed-out launch names itself", () => {
     assert.ok(stages.includes(`${stage}:`), `${stage} is a labelled stage`);
   }
 });
+
+test("a normal exit is never reported as a crash, and history never seizes the screen", () => {
+  const guard = read("../lib/crashGuard.ts");
+  /* Leaving for the background settles the marker while JS can still write:
+     a recents swipe or a low-memory kill of a backgrounded app is the OS
+     closing the app, not the app stopping. Foregrounding re-arms it, so a
+     genuine in-use death is still caught. This is the fix for the recurring
+     full-screen "hit a bump" on an app that had not crashed. */
+  assert.match(guard, /AppState\.addEventListener\("change"/);
+  assert.match(guard, /if \(next === "active"\) \{\s*\n\s*\/\* Back in use/);
+  assert.match(guard, /writeMarker\(true\);\s*\n\s*\}\s*\n\s*\} catch/);
+  assert.match(guard, /installAppStateWatch\(\);\s*\n\s*writeMarker\(false\);/);
+  /* The wording no longer claims to know how long a screen was open: `at`
+     is when the stage was entered, so the report says how far the launch
+     got. */
+  assert.match(guard, /into that launch/);
+  assert.doesNotMatch(guard, /after that screen opened/);
+
+  /* And even a real previous-run incident is announced, not imposed: only an
+     error caught in THIS run may cover the app. */
+  const layout = read("../app/_layout.tsx");
+  assert.match(layout, /if \(!incident \|\| incident\.kind !== "js"\) return null;/);
+});

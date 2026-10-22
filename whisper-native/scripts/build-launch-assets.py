@@ -49,14 +49,29 @@ Image.fromarray(boot, "RGB").save(ASSETS / "boot-art.png", optimize=True)
 
 # Extract the upload's *own* lettering for the OS-required static icon. Square
 # transparent padding keeps the whole wide wordmark within Android 12's mask.
+#
+# NO STROKE. The first recipe dilated the letter mask with MaxFilter(37) and
+# kept the photo's RGB under it, so every glyph wore ~18 px of the comp's dark
+# background as a black outline on the splash. The alpha now IS the
+# letterforms (feathered 0.75 px, never dilated), the RGB is the letters' own
+# white, and the only thing behind them is a minimal backdrop shadow — the
+# letter alpha blurred hard, sunk 6 px, at a third strength — which grounds
+# the mark on #0B0917 without drawing any outline. The ink lands at exactly
+# the same box as the stroked version did (112, 292, 475×116 in the 700²
+# field — `SPLASH_MARK_ASSET_CORE`), so the drawn size is unchanged.
 logo_photo = Image.open(ROOT / "img_20260925_232634.jpg").convert("RGB").crop((135, 845, 725, 1060))
 letter_mask = Image.fromarray((np.asarray(logo_photo.convert("L")) > 125).astype(np.uint8) * 255, "L")
-alpha = letter_mask.filter(ImageFilter.MaxFilter(37)).filter(ImageFilter.GaussianBlur(0.75))
-logo = logo_photo.convert("RGBA")
+alpha = letter_mask.filter(ImageFilter.GaussianBlur(0.75))
+logo = Image.new("RGBA", logo_photo.size, (255, 255, 255, 0))
 logo.putalpha(alpha)
-logo = logo.crop(alpha.getbbox())
+logo = logo.crop(letter_mask.getbbox())
 icon = Image.new("RGBA", (700, 700), (0, 0, 0, 0))
-icon.alpha_composite(logo, ((700 - logo.width) // 2, (700 - logo.height) // 2))
+mark_x, mark_y = (700 - logo.width) // 2, (700 - logo.height) // 2
+shadow_alpha = logo.split()[3].filter(ImageFilter.GaussianBlur(9)).point(lambda v: int(v * 0.32))
+shadow = Image.new("RGBA", logo.size, (10, 6, 24, 0))
+shadow.putalpha(shadow_alpha)
+icon.alpha_composite(shadow, (mark_x, mark_y + 6))
+icon.alpha_composite(logo, (mark_x, mark_y))
 icon.save(ASSETS / "splash-logo.png", optimize=True)
 
 # Keep the original still ghost, ALL text, cyan→purple Start button and bottom

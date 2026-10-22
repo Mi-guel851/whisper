@@ -34,7 +34,9 @@ test("created and saved stickers can be favorited, edited, deleted, and filtered
 });
 
 test("transparent sticker art skips JPEG recompression and never falls back to unsigned cutout", () => {
-  assert.match(uploads, /opts\?\.preserveTransparency \? image : await prepareImage\(image\)/);
+  /* Preparation precedence: transparency first (stickers), then the lighter
+     gallery profile, then the standard one. */
+  assert.match(uploads, /opts\?\.preserveTransparency\s*\? image\s*:\s*opts\?\.gallery\s*\?\s*await prepareGalleryImage\(image\)\s*:\s*await prepareImage\(image\)/);
   assert.match(uploads, /getSignedPolicy\(folder, accessToken, opts\?\.backgroundRemoval === true\)/);
   assert.match(uploads, /opts\?\.backgroundRemoval && !policy/);
   assert.match(uploads, /policy\.background_removal\) form\.append\("background_removal"/);

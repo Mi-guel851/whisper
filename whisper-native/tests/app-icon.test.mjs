@@ -164,6 +164,41 @@ test("the OS splash wordmark is centered with transparent square padding", () =>
   assert.ok(Math.abs((box.left + box.right) / 2 - 0.5) < 0.02, "the wordmark is centered horizontally");
 });
 
+test("the OS splash wordmark carries no dark stroke", () => {
+  /* The first splash-logo wore the comp's dark background as an ~18 px black
+     outline: its alpha was the letter mask dilated (MaxFilter(37)) with the
+     photo's dark RGB kept underneath. Measured here so it cannot return: the
+     opaque box (everything the OS frame would show as solid) may exceed the
+     bright-ink box (the letters themselves) by only a feather — the soft
+     backdrop shadow stays under the opaque threshold by design. */
+  const splashLogo = decodePng(asset("splash-logo.png"));
+  const box = (bright) => {
+    let minX = splashLogo.width, minY = splashLogo.height, maxX = -1, maxY = -1;
+    for (let y = 0; y < splashLogo.height; y++) {
+      for (let x = 0; x < splashLogo.width; x++) {
+        const px = splashLogo.pixel(x, y);
+        if (px.a <= 200) continue;
+        if (bright && !(px.r > 160 && px.g > 160 && px.b > 160)) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    return { minX, minY, maxX, maxY };
+  };
+  const opaque = box(false);
+  const ink = box(true);
+  const feather = 6; // px of anti-aliasing rim, in a 700 px field
+  assert.ok(ink.minX - opaque.minX <= feather, "no dark rim on the left of the wordmark");
+  assert.ok(opaque.maxX - ink.maxX <= feather, "no dark rim on the right of the wordmark");
+  assert.ok(ink.minY - opaque.minY <= feather, "no dark rim above the wordmark");
+  assert.ok(opaque.maxY - ink.maxY <= feather, "no dark rim below the wordmark");
+  /* Same size as the stroked mark it replaces: 475x116 of ink in the field. */
+  assert.ok(Math.abs(ink.maxX - ink.minX + 1 - 475) <= 4, "the wordmark keeps its width");
+  assert.ok(Math.abs(ink.maxY - ink.minY + 1 - 116) <= 4, "the wordmark keeps its height");
+});
+
 test("the legacy icon is full-bleed — a launcher masks it, so it must have no transparent corners", () => {
   const icon = decodePng(asset("icon.png"));
   assert.equal(icon.width, 1024);
