@@ -57,7 +57,10 @@ export const WHISPER_GAMES: WhisperGame[] = [
   {
     id: "truth-or-dare",
     title: "Truth or Dare",
-    icon: "theater-outline",
+    /* Ionicons has no theatre-mask glyph (the web's 🎭); "theater-outline"
+       is not a glyph at all and made the renderer warn on every paint of
+       this card. The controller is the nearest game glyph the font ships. */
+    icon: "game-controller-outline",
     tagline: "Anonymous truth. No consequences.",
     prompt: "Give me an anonymous truth — something you'd never say out loud.",
     gradient: ["#8b5cf6", "#ec4899"],

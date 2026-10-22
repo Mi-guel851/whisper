@@ -1,4 +1,5 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
+import { ViewOnceMark } from "@/components/ViewOnceMark";
 import {
   createAudioPlayer,
   setAudioModeAsync,
@@ -260,6 +261,15 @@ export function VoiceNotePlayer({
             : formatDuration(durationMs ?? 0)}
         </Text>
       </View>
+
+      {viewOnce ? (
+        /* The same circled 1 the locked pill promised: a view-once note in
+           its playable moment is still a view-once note, and once consumed
+           the ring hollows and dims rather than vanishing, so the row keeps
+           saying what it was. Never overlapping the waveform, duration or
+           the play target — it takes the row's trailing slot. */
+        <ViewOnceMark size={17} color={accent} opened={finishedOnce} opacity={finishedOnce ? 0.55 : 1} />
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>

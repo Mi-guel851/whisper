@@ -13,6 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { VoiceNotePlayer } from "./VoiceNotePlayer";
+import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { LiveWaveform } from "./LiveWaveform";
 import { Waveform } from "./Waveform";
 import { formatElapsed } from "@/lib/format";
@@ -94,7 +95,10 @@ export function VoiceRecorderPanel({
           </View>
         </View>
 
-        <Text style={styles.hint}>Voice notes can only be played once by the person who receives them.</Text>
+        <View style={styles.hintRow}>
+          <ViewOnceMark size={13} color={COLORS.muted} />
+          <Text style={styles.hint}>View once — playable a single time by the person who receives it.</Text>
+        </View>
       </BlurView>
     );
   }
@@ -206,5 +210,6 @@ const makeStyles = () => StyleSheet.create({
   secondary: { backgroundColor: GLASS.buttonSecondary.bg },
   pulse: { width: 10, height: 10, borderRadius: 5 },
   timer: { color: COLORS.text, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  hintRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   hint: { color: COLORS.subtle, fontSize: 11.5 },
 });

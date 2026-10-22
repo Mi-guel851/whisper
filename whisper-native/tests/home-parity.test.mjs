@@ -32,7 +32,7 @@ const rail = read("../components/home/AppHomeRail.tsx");
 const post = read("../components/home/AppHomePostCard.tsx");
 
 test("home uses one scroll owner with a fixed header and the dashboard section order", () => {
-  assert.match(home, /\{chrome\}[\s\S]*<FlatList/);
+  assert.match(home, /\{chrome\}[\s\S]*<FlashList/);
   assert.doesNotMatch(home, /stickyHeaderIndices/);
   assert.match(home, /ListHeaderComponent=\{homeSections\}/);
   assert.match(home, /ListFooterComponent=\{footer\}/);

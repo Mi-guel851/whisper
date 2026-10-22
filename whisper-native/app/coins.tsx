@@ -52,7 +52,7 @@ import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, SPRINGS, useStyles } from "@/lib/theme";
 import {
   WALLET_ACTION_GRADIENT,
-  WALLET_CARD,
+  walletCard,
   WALLET_CYAN,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
@@ -889,7 +889,7 @@ const makeStyles = () =>
     /* Flat card, single ink, one accent: a small label, a bold figure, a price,
        then a full-width gradient CTA. `flex: 1` plus the equal-height row in
        `packageList` keeps every card in the grid the same height. */
-    packageCard: { borderRadius: 14.5, overflow: "hidden", backgroundColor: WALLET_CARD, padding: 14, gap: 6, alignItems: "center", flex: 1 },
+    packageCard: { borderRadius: 14.5, overflow: "hidden", backgroundColor: walletCard(), padding: 14, gap: 6, alignItems: "center", flex: 1 },
     packageStatus: { minHeight: 18, justifyContent: "center" },
     popularBadge: { alignSelf: "center", overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
     popularText: { color: heroInk(), fontSize: 8, lineHeight: 12, fontWeight: "800", letterSpacing: .6, textTransform: "uppercase" },

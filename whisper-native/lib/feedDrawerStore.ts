@@ -90,6 +90,34 @@ export function openFeedDrawer(payload: FeedDrawerPayload) {
   emit();
 }
 
+/**
+ * Refresh the payload WITHOUT opening or closing — the realtime half of
+ * the drawer.
+ *
+ * The payload used to be written only by the tap that opened the panel, so
+ * everything in it was a snapshot of that second: a spotlight that landed
+ * a moment later, a question that rolled at midnight, an account that
+ * finished hydrating after the tap. The hosts now republish whenever
+ * their own state moves (an effect on the values, not on the tap), and
+ * this merge is what they call — while the drawer is shut it simply keeps
+ * the next open current, and while it is open the panel updates in place,
+ * mid-read, with no motion retarget and no remount.
+ */
+export function updateFeedDrawerPayload(partial: Partial<FeedDrawerPayload>) {
+  const current = state.payload;
+  const next = { ...current, ...partial };
+  if (
+    next.userId === current.userId &&
+    next.question === current.question &&
+    next.spotlight === current.spotlight &&
+    next.onOpenPost === current.onOpenPost
+  ) {
+    return;
+  }
+  state = { ...state, payload: next };
+  emit();
+}
+
 /** Close it. The payload stays put so the panel does not empty itself mid-slide. */
 export function closeFeedDrawer() {
   if (!state.visible) return;

@@ -8,12 +8,8 @@ import { activeConversationId } from "./activeConversation";
 import { MISSING_FUNCTION_CODES } from "./coins";
 import { getMessagePreviewMode } from "./notificationPolicy";
 import { allSoundChannels } from "./notificationSoundsCore";
-/* Cycle note: notificationSounds.ts imports `readStoredPushToken` from here,
-   and this import points back. Both modules only CALL each other inside
-   functions (never during evaluation), which is the pattern Metro resolves
-   safely — and the alternative, duplicating the sound-store state read here,
-   is how the two would drift. */
 import { restoreCustomChannelsOnLaunch } from "./notificationSounds";
+import { readStoredPushToken, writeStoredPushToken } from "./pushToken";
 import type { PreviewMode } from "./notificationPolicyCore";
 import { authRequest, supabase } from "./supabase";
 import { COLORS } from "@/lib/theme";
@@ -517,32 +513,15 @@ export async function registerForPushNotifications(
   }
 }
 
-const PUSH_TOKEN_KEY = "whisper:push-token";
-
-/** The last token this device registered, so sign-out can revoke exactly it. */
-export async function readStoredPushToken(): Promise<string | null> {
-  try {
-    return (await AsyncStorage.getItem(PUSH_TOKEN_KEY)) || null;
-  } catch {
-    return null;
-  }
-}
-
-export async function clearStoredPushToken(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
-  } catch {
-    /* Nothing to clear is the same as cleared. */
-  }
-}
+/* The token store itself lives in `lib/pushToken.ts` — a leaf module, so
+   `notificationSounds.ts` can read the token without importing this file and
+   recreating the require cycle Metro used to warn about. Re-exported here so
+   existing import sites keep working. */
+export { clearStoredPushToken, readStoredPushToken } from "./pushToken";
 
 /** Stores the token, preferring the definer RPC over a direct upsert. */
 export async function saveDeviceToken(fcmToken: string, platform: "ios" | "android"): Promise<void> {
-  try {
-    await AsyncStorage.setItem(PUSH_TOKEN_KEY, fcmToken);
-  } catch {
-    /* Revocation falls back to the next registration; not worth failing for. */
-  }
+  await writeStoredPushToken(fcmToken);
 
   const v2 = await supabase.rpc("register_device_token_v2", {
     p_fcm_token: fcmToken,

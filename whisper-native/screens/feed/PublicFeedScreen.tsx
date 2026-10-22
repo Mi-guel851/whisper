@@ -6,8 +6,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { BLUR_METHOD } from "@/lib/blur";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import Animated, {
   Easing,
   FadeInDown,
@@ -38,9 +37,10 @@ import { FeedAnalyticsSheet } from "@/components/feed/FeedAnalyticsSheet";
 import { FeedShareSheet } from "@/components/feed/FeedShareSheet";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { FeedCard } from "@/components/feed/FeedCard";
+import type { FeedImageState } from "@/lib/feedState";
 import { WhoToFollowModule } from "@/components/feed/WhoToFollowModule";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
-import { closeFeedDrawer, openFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
+import { closeFeedDrawer, openFeedDrawer, updateFeedDrawerPayload, useFeedDrawer } from "@/lib/feedDrawerStore";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import {
   clearPostRetry,
@@ -282,7 +282,21 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [editPost, setEditPost] = useState<FeedPost | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [editBusy, setEditBusy] = useState(false);
-  const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
+  /* The question rolls at 00:00 UTC, so it is keyed to a day stamp rather
+     than computed once on mount: a feed left open overnight (and the
+     drawer it feeds) must not show yesterday's question all day. The
+     stamp refreshes on focus and at drawer-open, below. */
+  const [questionDay, setQuestionDay] = useState(() => Math.floor(Date.now() / 86_400_000));
+  const dailyQuestion = useMemo(
+    () => dailyQuestionFor(new Date(questionDay * 86_400_000)),
+    [questionDay]
+  );
+  const refreshQuestionDay = useCallback(() => {
+    setQuestionDay((current) => {
+      const next = Math.floor(Date.now() / 86_400_000);
+      return current === next ? current : next;
+    });
+  }, []);
   /* The drawer the avatar opens lives at the top of the app (the web's
      `document.body` portal), and the feed's own question + spotlight are handed
      to it, so nothing refetches on open. */
@@ -414,7 +428,30 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
      used by the web feed. The refs make the FlatList callback stable and guard
      against the same item being reported repeatedly during one render pass. */
   const impressionsRecorded = useRef(new Set<string>());
+  /* Rows that have already played their entrance. A stock FlatList mounts
+     and unmounts rows as its window moves, so an unconditional `entering`
+     replayed FadeInDown on every recycled row — a visible shudder and
+     real worklet work mid-fling. A row animates exactly once per id. */
+  const enteredIds = useRef(new Set<string>());
   const impressionsInFlight = useRef(new Set<string>());
+  /* A failed batch used to warn "[feed] impression batch failed" and then be
+     retried by the very next viewability event — a scroll through the feed
+     became a console flood and a request loop against an endpoint that had
+     just refused. Impressions are best-effort analytics: one announcement
+     per process, then a cooldown before any retry, and silence after that.
+     A success clears the cooldown, so a transient outage costs at most one
+     batch's delay, never the counts themselves. */
+  const impressionsRetryAfter = useRef(0);
+  const impressionsFailureWarned = useRef(false);
+  const noteImpressionFailure = () => {
+    impressionsRetryAfter.current = Date.now() + 30_000;
+    if (impressionsFailureWarned.current) return;
+    impressionsFailureWarned.current = true;
+    console.warn(
+      "[feed] impressions could not be recorded; views keep retrying quietly in the background."
+    );
+  };
+  const impressionsCoolingDown = () => Date.now() < impressionsRetryAfter.current;
   /* `itemVisiblePercentThreshold` is measured against the ITEM, so a card taller
      than the phone could never reach 55% and was never counted — the same defect
      the web feed had with `intersectionRatio`. 35% of a tall card is well over
@@ -426,7 +463,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       .filter((token) => token.isViewable && token.item && typeof token.item.id === "string")
       .map((token) => (token.item as FeedPost).id))]
       .filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!ids.length) return;
+    if (!ids.length || impressionsCoolingDown()) return;
 
     ids.forEach((id) => impressionsInFlight.current.add(id));
     void (async () => {
@@ -436,7 +473,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
            where the recorder function is broken or missing. The RPC inside is
            the fallback. */
         const { failed, counts: recorded } = await recordFeedImpressions(ids);
-        if (failed.length === ids.length) throw new Error("impressions were not recorded");
+        /* Unrecorded ids stay unrecorded locally and are retried after the
+           cooldown — a failure is a delay, not an exception worth a warning
+           per batch. */
+        if (failed.length > 0) noteImpressionFailure();
+        else impressionsRetryAfter.current = 0;
         ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
         const counts = new Map<string, number>();
         for (const row of recorded) {
@@ -460,10 +501,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
             return count === undefined ? current : { ...current, view_count: count };
           });
         }
-      } catch (error) {
-        // Leave failed ids unrecorded locally so the next viewability event can
-        // retry; a transient disconnect must not permanently lose impressions.
-        console.warn("[feed] impression batch failed:", error);
+      } catch {
+        // Leave failed ids unrecorded locally so a later viewability event can
+        // retry after the cooldown; a transient disconnect must not permanently
+        // lose impressions — nor announce itself once per batch.
+        noteImpressionFailure();
       } finally {
         ids.forEach((id) => impressionsInFlight.current.delete(id));
       }
@@ -523,12 +565,14 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         .filter((row) => !userId || row.author_id !== userId)
         .map((row) => row.id)
     )].filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!ids.length) return;
+    if (!ids.length || impressionsCoolingDown()) return;
 
     ids.forEach((id) => impressionsInFlight.current.add(id));
     void (async () => {
       try {
         const { failed, counts: recorded } = await recordFeedImpressions(ids);
+        if (failed.length > 0) noteImpressionFailure();
+        else impressionsRetryAfter.current = 0;
         ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
         const counts = new Map<string, number>();
         for (const row of recorded) {
@@ -546,8 +590,8 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           postsRef.current = next;
           setPosts(next);
         }
-      } catch (error) {
-        console.warn("[feed] open-impression batch failed:", error);
+      } catch {
+        noteImpressionFailure();
       } finally {
         ids.forEach((id) => impressionsInFlight.current.delete(id));
       }
@@ -617,7 +661,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
    * me: brings the post into the timeline — at the top, if it is not loaded
    * yet — centres it, and marks it (`PostHighlight`) for 2.6s.
    */
-  const listRef = useRef<FlatList<FeedPost>>(null);
+  const listRef = useRef<FlashListRef<FeedPost>>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
   const focusRetries = useRef(0);
@@ -642,9 +686,22 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   }, [applyRows, markSaved]);
 
   /** Hand the drawer this feed's data and put it up. Idempotent, so a repeated
-      tap (or a re-render with the same inputs) costs the overlay nothing. */
+      tap (or a re-render with the same inputs) costs the overlay nothing. The
+      question and spotlight are refreshed as part of the open, and the
+      republish effect below lands them in the store when they arrive. */
   const showDrawer = useCallback(() => {
+    refreshQuestionDay();
+    void fetchSpotlight().then((post) => setSpotlight(post));
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
+  }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
+
+  /* THE DRAWER READS A LIVE FEED, NOT A TAP-TIME SNAPSHOT. Whenever the
+     values it shows move — the spotlight landing, the question rolling,
+     the session resolving — they are merged into the store at once, so an
+     open drawer updates in place and a closed one is already current at
+     the next open. */
+  useEffect(() => {
+    updateFeedDrawerPayload({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
   }, [userId, dailyQuestion, spotlight, focusPost]);
 
   useEffect(() => {
@@ -653,7 +710,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     if (index < 0) return;
     setFocusTarget(null);
     focusRetries.current = 0;
-    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }));
+    requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }).catch(() => undefined));
   }, [focusTarget, posts]);
 
   /* -----------------------------------------------------------------------
@@ -880,12 +937,13 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   }, [userId]);
 
   useFocusEffect(useCallback(() => {
+    refreshQuestionDay();
     if (userId) {
       void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
       void refreshBadges(userId);
       void fetchProfile(userId).then((profile) => setOwnLink(whisperLink(profile?.username ?? null)));
     }
-  }, [userId]));
+  }, [userId, refreshQuestionDay]));
 
   /* One branded action sheet for the feed and its replies. Share via still
      delegates to the OS from inside it; no view-once media is exported. */
@@ -1028,7 +1086,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       const index = visiblePosts.findIndex((post) => post.id === replyTo);
       if (index < 0) return;
       try {
-        listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true });
+        listRef.current?.scrollToIndex({ index, viewPosition: 1, animated: true }).catch(() => undefined);
       } catch {
         /* Older RN throws when the row has not been measured yet; the
            `onScrollToIndexFailed` handler on the list covers that case. */
@@ -1304,6 +1362,56 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
     </BlurView>
   );
 
+  /* ROW ACTIONS — one stable object for every row, forever.
+   *
+   * The list used to build ~15 fresh closures per row inside renderItem,
+   * so no row could ever be memoized: any state tick (a view count, a
+   * like) re-rendered every visible card and its whole subtree. The
+   * actions object below never changes identity; it dispatches through
+   * a ref that is refreshed each render, so memoized rows (FeedRow)
+   * always call the latest handlers while comparing equal on props.
+   * This is the cell architecture behind every fast timeline: rows are
+   * pure in (post, counts, flags) and skip renders that do not concern
+   * them. */
+  const rowLatest = useRef({
+    toggleRepost, toggleLike, vote, openPhoto, openAuthor, openAnalytics,
+    openShareCard, retryPost, retryThreadPost, toggleSaved, setMenuPost,
+    sendReply, setReplyIsAnonymous, gate, quotes,
+  });
+  rowLatest.current = {
+    toggleRepost, toggleLike, vote, openPhoto, openAuthor, openAnalytics,
+    openShareCard, retryPost, retryThreadPost, toggleSaved, setMenuPost,
+    sendReply, setReplyIsAnonymous, gate, quotes,
+  };
+  const rowActions = useMemo<FeedRowActions>(() => ({
+    toggleRepost: (post) => { void rowLatest.current.toggleRepost(post); },
+    quote: (post) => {
+      router.push({ pathname: "/create-whisper", params: { quotePostId: post.id, quoteBody: post.body.slice(0, 120) } });
+    },
+    share: (post) => rowLatest.current.openShareCard(post),
+    retry: (post) => rowLatest.current.retryPost(post.id),
+    retryReply: (parent, reply) => rowLatest.current.retryThreadPost(parent, reply.id),
+    openAuthor: (post) => rowLatest.current.openAuthor(post),
+    openAnalytics: (post) => rowLatest.current.openAnalytics(post),
+    openQuoted: (post) => {
+      const quoted = rowLatest.current.quotes[post.id];
+      if (quoted) openQuote(quoted);
+    },
+    toggleLike: (post) => {
+      rowLatest.current.gate("To like this whisper", () => void rowLatest.current.toggleLike(post));
+    },
+    toggleLikeDirect: (post) => { void rowLatest.current.toggleLike(post); },
+    vote: (post, index) => { void rowLatest.current.vote(post, index); },
+    openGallery: (post) => { void rowLatest.current.openPhoto(post); },
+    openThread: (post) => {
+      router.push({ pathname: "/whisper-detail", params: { postId: post.id } });
+    },
+    openMenu: (post) => rowLatest.current.setMenuPost(post),
+    toggleSave: (post) => { void rowLatest.current.toggleSaved(post); },
+    toggleReplyIdentity: () => rowLatest.current.setReplyIsAnonymous((current: boolean) => !current),
+    sendReply: (post) => rowLatest.current.sendReply(post),
+  }), [openQuote]);
+
   return (
     <Screen padded={false} edges={["left", "right"]}>
       {/* The list — and with it the sticky header chrome — spans the whole
@@ -1312,32 +1420,23 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           on wide screens and the reading measure still holds on tablets. */}
       <View style={styles.frameHost}>
       <View style={styles.frame}>
-      <FlatList
+      {/* The blur header was the sticky first list row; FlashList has no
+          stickyHeaderIndices, so it is a fixed sibling above the list —
+          visually identical (it never scrolled away) and it keeps a
+          full-width BlurView out of the recycling path entirely. */}
+      <View style={styles.stickyHeader}>{header}</View>
+      <FlashList
         ref={listRef}
         data={visiblePosts}
         keyExtractor={(item) => item.id}
-        /* Recycling budget for low-end Android: a slightly smaller render
-           batch avoids one long JS frame when the feed lands, and a tighter
-           window keeps memory down while scrolling back. removeClippedSubviews
-           stays off — cards carry absolutely-positioned badges and the NSFW
-           cover, which Android clips unpredictably. (getItemType /
-           estimatedItemSize are FlashList-only in RN 0.79 — do not add them
-           back to a stock FlatList, where they would be silently ignored.) */
-        initialNumToRender={8}
-        maxToRenderPerBatch={Platform.OS === "android" ? 6 : 10}
-        updateCellsBatchingPeriod={40}
-        windowSize={9}
+        /* FlashList recycling: photo cards and text cards recycle into
+           separate pools (getItemType), so a fling never pays a photo
+           card's layout cost for a text row. removeClippedSubviews stays
+           off — cards carry absolutely-positioned badges and the NSFW
+           cover, which Android clips unpredictably. */
+        getItemType={(item) => (item.has_image ? "media" : "text")}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          // Not laid out yet: get close, then land on it once it has rendered.
-          listRef.current?.scrollToOffset({ offset: Math.max(0, averageItemLength * index), animated: true });
-          if (focusRetries.current >= 2) return;
-          focusRetries.current += 1;
-          setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }), 250);
-        }}
-        stickyHeaderIndices={[0]}
-        ListHeaderComponent={<View style={styles.stickyHeader}>{header}</View>}
         contentContainerStyle={[styles.listContent, !visiblePosts.length && styles.emptyListContent]}
         refreshControl={
           <RefreshControl
@@ -1346,147 +1445,55 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
             onRefresh={() => void refreshFeed()}
           />
         }
-        renderItem={({ item, index }) => (
-          /* A row fades in place. The old spring overshot and made every card
-             bounce as it landed — the "shake" — and the index stagger turned a
-             page of posts into a cascade. Neither survives reduced motion. */
-          <Animated.View
-            style={styles.body}
-            entering={
-              reducedMotion
-                ? undefined
-                : FadeInDown.duration(220).easing(Easing.out(Easing.quad))
-            }
-          >
-            {/* WHO TO FOLLOW — X runs it a few posts down the timeline, and so
-                does this: a feed that opens with an advert for other people is
-                not a feed. It renders nothing at all when there is nobody left
-                to suggest (see `WhoToFollowModule`), so the row below it is not
-                pushed down by an empty box. */}
-            {okToShowModule && index === MODULE_SLOT_INDEX ? (
-              <Animated.View
-                entering={reducedMotion ? undefined : FadeInDown.delay(80).duration(220).easing(Easing.out(Easing.quad))}
-              >
-                <WhoToFollowModule />
-              </Animated.View>
-            ) : null}
-            <FeedCard
+        renderItem={({ item, index }) => {
+          const firstEntry = !enteredIds.current.has(item.id);
+          if (firstEntry) enteredIds.current.add(item.id);
+          return (
+            <FeedRow
               post={item}
+              styles={styles}
+              actions={rowActions}
               myId={userId ?? ""}
+              entering={firstEntry && !reducedMotion}
+              showModule={okToShowModule && index === MODULE_SLOT_INDEX}
+              highlightId={highlight}
               liked={Boolean(liked[item.id])}
               likeCount={likeCounts[item.id] ?? 0}
               replyCount={replyCounts[item.id] ?? 0}
               reposted={Boolean(reposted[item.id])}
               repostCount={repostCounts[item.id] ?? 0}
               quotedPost={quotes[item.id] ?? null}
-              onToggleRepost={() => void toggleRepost(item)}
-              onQuote={() => router.push({ pathname: "/create-whisper", params: { quotePostId: item.id, quoteBody: item.body.slice(0, 120) } })}
-              onShare={() => openShareCard(item)}
-              onRetryPost={
-                item.send_state === "failed" ? () => retryPost(item.id) : undefined
-              }
-              onOpenAuthor={() => openAuthor(item)}
-              onOpenAnalytics={openAnalytics}
-              onOpenQuote={() => {
-                const quoted = quotes[item.id];
-                if (quoted) openQuote(quoted);
-              }}
-              isRoot
-              highlight={highlight === item.id}
               imageState={imageStates[item.id] ?? "locked"}
               openImageUri={imageUris[item.id] ?? null}
               pollCounts={pollCounts[item.id]}
               pollChoice={pollChoices[item.id] ?? null}
               pollPending={Boolean(pollPending[item.id])}
-              onToggleLike={() => gate("To like this whisper", () => void toggleLike(item))}
-              onVote={(idx: number) => void vote(item, idx)}
-              onOpenGallery={() => void openPhoto(item)}
-              /* X's shortcut on the photo. Only where a like can land: signed
-                 out, or already liked, the card keeps the instant single tap and
-                 draws no heart (see `likeOnDoubleTap`). */
-              onDoubleTapLike={
-                userId && likeOnDoubleTap(Boolean(liked[item.id])) ? () => void toggleLike(item) : undefined
-              }
-              onOpenThread={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
-              onOpenMenu={() => setMenuPost(item)}
               saved={savesAvailable ? Boolean(savedIds[item.id]) : null}
-              onToggleSave={() => void toggleSaved(item)}
+              doubleTapLike={Boolean(userId) && likeOnDoubleTap(Boolean(liked[item.id]))}
+              threadData={(threads[item.id] ?? EMPTY_THREAD).map((reply) => ({
+                reply,
+                liked: Boolean(liked[reply.id]),
+                likeCount: likeCounts[reply.id] ?? 0,
+                replyCount: replyCounts[reply.id] ?? 0,
+                reposted: Boolean(reposted[reply.id]),
+                repostCount: repostCounts[reply.id] ?? 0,
+                imageState: imageStates[reply.id] ?? "locked",
+                openImageUri: imageUris[reply.id] ?? null,
+                pollCounts: pollCounts[reply.id],
+                pollChoice: pollChoices[reply.id] ?? null,
+                pollPending: Boolean(pollPending[reply.id]),
+                saved: savesAvailable ? Boolean(savedIds[reply.id]) : null,
+              }))}
+              threadLoading={Boolean(loadingThread[item.id])}
               threadOpen={Boolean(threads[item.id])}
-              onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: item.id } })}
+              replyComposerOpen={replyTo === item.id}
+              replyDraft={replyTo === item.id ? replyDraft : ""}
+              replyIsAnonymous={replyIsAnonymous}
+              replyInputRef={replyInputRef}
+              onReplyDraftChange={setReplyDraft}
             />
-            {loadingThread[item.id] && <View style={styles.threadLoading}><Spinner color={COLORS.cyan} size="small" /></View>}
-            {(threads[item.id] ?? []).map((reply) => (
-              <View key={reply.id} style={styles.threadReply}>
-                <FeedCard
-                  post={reply}
-                  myId={userId ?? ""}
-                  liked={Boolean(liked[reply.id])}
-                  likeCount={likeCounts[reply.id] ?? 0}
-                  replyCount={replyCounts[reply.id] ?? 0}
-                  reposted={Boolean(reposted[reply.id])}
-                  repostCount={repostCounts[reply.id] ?? 0}
-                  imageState={imageStates[reply.id] ?? "locked"}
-                  openImageUri={imageUris[reply.id] ?? null}
-                  pollCounts={pollCounts[reply.id]}
-                  pollChoice={pollChoices[reply.id] ?? null}
-                  pollPending={Boolean(pollPending[reply.id])}
-                  onToggleLike={() => gate("To like this whisper", () => void toggleLike(reply))}
-                  onToggleRepost={() => void toggleRepost(reply)}
-                  onVote={(idx: number) => void vote(reply, idx)}
-                  onOpenGallery={() => void openPhoto(reply)}
-                  onOpenThread={() => router.push({ pathname: "/whisper-detail", params: { postId: reply.id } })}
-                  onOpenThreadScreen={() => router.push({ pathname: "/whisper-detail", params: { postId: reply.id } })}
-                  onOpenAuthor={() => openAuthor(reply)}
-                  onOpenAnalytics={openAnalytics}
-                  onShare={() => openShareCard(reply)}
-                  onRetryPost={
-                    reply.send_state === "failed" ? () => retryThreadPost(item, reply.id) : undefined
-                  }
-                  onOpenMenu={() => setMenuPost(reply)}
-                  saved={savesAvailable ? Boolean(savedIds[reply.id]) : null}
-                  onToggleSave={() => void toggleSaved(reply)}
-                  highlight={highlight === reply.id}
-                />
-              </View>
-            ))}
-            {replyTo === item.id && (
-              <View style={styles.replyComposer}>
-                <View style={{ flex: 1 }}>
-                  <Pressable
-                    accessibilityRole="switch"
-                    accessibilityLabel="Show my public @username on this reply"
-                    accessibilityState={{ checked: !replyIsAnonymous }}
-                    onPress={() => setReplyIsAnonymous((current) => !current)}
-                    style={styles.replyIdentityToggle}
-                  >
-                    <Ionicons name={replyIsAnonymous ? "eye-off-outline" : "person-circle-outline"} size={13} color={replyIsAnonymous ? COLORS.cyan : COLORS.purple} />
-                    <Text style={styles.replyIdentityText}>{replyIsAnonymous ? "Anonymous" : "@Username"}</Text>
-                  </Pressable>
-                  <SparkTextInput
-                    ref={replyInputRef}
-                    value={replyDraft}
-                    onChangeText={setReplyDraft}
-                    placeholder="Write a reply…"
-                    placeholderTextColor={COLORS.subtle}
-                    multiline
-                    maxLength={500}
-                    style={styles.replyInput}
-                  />
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Post reply"
-                  disabled={!replyDraft.trim()}
-                  onPress={() => sendReply(item)}
-                  style={[styles.replySend, !replyDraft.trim() && styles.replySendDisabled]}
-                >
-                  <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
-                  <Ionicons name="arrow-up" size={18} color={COLORS.contrast} />
-                </Pressable>
-              </View>
-            )}
-          </Animated.View>
-        )}
+          );
+        }}
         ListEmptyComponent={
           loading ? (
             <View style={[styles.body, { padding: 16, gap: 16 }]}>
@@ -2007,4 +2014,219 @@ const makeStyles = () => StyleSheet.create({
   viewAll: { color: COLORS.cyan, fontSize: 13.5, fontWeight: "800" },
   fabPrimary: { width: 48, height: 48, borderRadius: 24, overflow: "hidden" },
   fabIcon: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
+});
+
+/* ---------------------------------------------------------------------------
+ * ONE TIMELINE ROW — memoized, so a state tick re-renders only the rows it
+ * actually concerns. Props are the post, primitive engagement values and
+ * the one stable actions object; everything a row used to close over from
+ * the screen arrives through those, never as a fresh closure.
+ * ------------------------------------------------------------------------- */
+
+const EMPTY_THREAD: FeedPost[] = [];
+
+/* One inline thread reply with its own engagement values, so reply cards
+   stay interactive inside the memoized row. Built only for the rare row
+   whose thread is open. */
+type ThreadReplyData = {
+  reply: FeedPost;
+  liked: boolean;
+  likeCount: number;
+  replyCount: number;
+  reposted: boolean;
+  repostCount: number;
+  imageState: FeedImageState;
+  openImageUri: string | null;
+  pollCounts?: number[];
+  pollChoice: number | null;
+  pollPending: boolean;
+  saved: boolean | null;
+};
+
+type FeedRowActions = {
+  toggleRepost: (post: FeedPost) => void;
+  quote: (post: FeedPost) => void;
+  share: (post: FeedPost) => void;
+  retry: (post: FeedPost) => void;
+  retryReply: (parent: FeedPost, reply: FeedPost) => void;
+  openAuthor: (post: FeedPost) => void;
+  openAnalytics: (post: FeedPost) => void;
+  openQuoted: (post: FeedPost) => void;
+  toggleLike: (post: FeedPost) => void;
+  toggleLikeDirect: (post: FeedPost) => void;
+  vote: (post: FeedPost, index: number) => void;
+  openGallery: (post: FeedPost) => void;
+  openThread: (post: FeedPost) => void;
+  openMenu: (post: FeedPost) => void;
+  toggleSave: (post: FeedPost) => void;
+  toggleReplyIdentity: () => void;
+  sendReply: (post: FeedPost) => void;
+};
+
+type FeedRowProps = {
+  post: FeedPost;
+  styles: ReturnType<typeof makeStyles>;
+  actions: FeedRowActions;
+  myId: string;
+  entering: boolean;
+  showModule: boolean;
+  highlightId: string | null;
+  liked: boolean;
+  likeCount: number;
+  replyCount: number;
+  reposted: boolean;
+  repostCount: number;
+  quotedPost: FeedPost | null;
+  imageState: FeedImageState;
+  openImageUri: string | null;
+  pollCounts?: number[];
+  pollChoice: number | null;
+  pollPending: boolean;
+  saved: boolean | null;
+  doubleTapLike: boolean;
+  threadData: ThreadReplyData[];
+  threadLoading: boolean;
+  threadOpen: boolean;
+  replyComposerOpen: boolean;
+  replyDraft: string;
+  replyIsAnonymous: boolean;
+  replyInputRef: React.RefObject<TextInput | null>;
+  onReplyDraftChange: (text: string) => void;
+};
+
+const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
+  const {
+    post, styles, actions, myId, entering, showModule, highlightId,
+    threadData, threadLoading, threadOpen, replyComposerOpen,
+  } = props;
+  return (
+    <Animated.View
+      style={styles.body}
+      entering={entering ? FadeInDown.duration(220).easing(Easing.out(Easing.quad)) : undefined}
+    >
+      {showModule ? (
+        <Animated.View entering={entering ? FadeInDown.delay(80).duration(220).easing(Easing.out(Easing.quad)) : undefined}>
+          <WhoToFollowModule />
+        </Animated.View>
+      ) : null}
+      <FeedCard
+        post={post}
+        myId={myId}
+        liked={props.liked}
+        likeCount={props.likeCount}
+        replyCount={props.replyCount}
+        reposted={props.reposted}
+        repostCount={props.repostCount}
+        quotedPost={props.quotedPost}
+        onToggleRepost={() => actions.toggleRepost(post)}
+        onQuote={() => actions.quote(post)}
+        onShare={() => actions.share(post)}
+        onRetryPost={post.send_state === "failed" ? () => actions.retry(post) : undefined}
+        onOpenAuthor={() => actions.openAuthor(post)}
+        onOpenAnalytics={actions.openAnalytics}
+        onOpenQuote={() => {
+          if (props.quotedPost) actions.openQuoted(post);
+        }}
+        isRoot
+        highlight={highlightId === post.id}
+        imageState={props.imageState}
+        openImageUri={props.openImageUri}
+        pollCounts={props.pollCounts}
+        pollChoice={props.pollChoice}
+        pollPending={props.pollPending}
+        onToggleLike={() => actions.toggleLike(post)}
+        onVote={(idx: number) => actions.vote(post, idx)}
+        onOpenGallery={() => actions.openGallery(post)}
+        onDoubleTapLike={props.doubleTapLike ? () => actions.toggleLikeDirect(post) : undefined}
+        onOpenThread={() => actions.openThread(post)}
+        onOpenMenu={() => actions.openMenu(post)}
+        saved={props.saved}
+        onToggleSave={() => actions.toggleSave(post)}
+        threadOpen={threadOpen}
+        onOpenThreadScreen={() => actions.openThread(post)}
+      />
+      {threadLoading && (
+        <View style={styles.threadLoading}>
+          <Spinner color={COLORS.cyan} size="small" />
+        </View>
+      )}
+      {threadData.map((entry) => {
+        const reply = entry.reply;
+        return (
+          <View key={reply.id} style={styles.threadReply}>
+            <FeedCard
+              post={reply}
+              myId={myId}
+              liked={entry.liked}
+              likeCount={entry.likeCount}
+              replyCount={entry.replyCount}
+              reposted={entry.reposted}
+              repostCount={entry.repostCount}
+              imageState={entry.imageState}
+              openImageUri={entry.openImageUri}
+              pollCounts={entry.pollCounts}
+              pollChoice={entry.pollChoice}
+              pollPending={entry.pollPending}
+              onToggleLike={() => actions.toggleLike(reply)}
+              onToggleRepost={() => actions.toggleRepost(reply)}
+              onVote={(idx: number) => actions.vote(reply, idx)}
+              onOpenGallery={() => actions.openGallery(reply)}
+              onOpenThread={() => actions.openThread(reply)}
+              onOpenThreadScreen={() => actions.openThread(reply)}
+              onOpenAuthor={() => actions.openAuthor(reply)}
+              onOpenAnalytics={actions.openAnalytics}
+              onShare={() => actions.share(reply)}
+              onRetryPost={
+                reply.send_state === "failed" ? () => actions.retryReply(post, reply) : undefined
+              }
+              onOpenMenu={() => actions.openMenu(reply)}
+              saved={entry.saved}
+              onToggleSave={() => actions.toggleSave(reply)}
+              highlight={highlightId === reply.id}
+            />
+          </View>
+        );
+      })}
+      {replyComposerOpen && (
+        <View style={styles.replyComposer}>
+          <View style={{ flex: 1 }}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel="Show my public @username on this reply"
+              accessibilityState={{ checked: !props.replyIsAnonymous }}
+              onPress={actions.toggleReplyIdentity}
+              style={styles.replyIdentityToggle}
+            >
+              <Ionicons
+                name={props.replyIsAnonymous ? "eye-off-outline" : "person-circle-outline"}
+                size={13}
+                color={props.replyIsAnonymous ? COLORS.cyan : COLORS.purple}
+              />
+              <Text style={styles.replyIdentityText}>{props.replyIsAnonymous ? "Anonymous" : "@Username"}</Text>
+            </Pressable>
+            <SparkTextInput
+              ref={props.replyInputRef}
+              value={props.replyDraft}
+              onChangeText={props.onReplyDraftChange}
+              placeholder="Write a reply…"
+              placeholderTextColor={COLORS.subtle}
+              multiline
+              maxLength={500}
+              style={styles.replyInput}
+            />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Post reply"
+            disabled={!props.replyDraft.trim()}
+            onPress={() => actions.sendReply(post)}
+            style={[styles.replySend, !props.replyDraft.trim() && styles.replySendDisabled]}
+          >
+            <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+            <Ionicons name="arrow-up" size={18} color={COLORS.contrast} />
+          </Pressable>
+        </View>
+      )}
+    </Animated.View>
+  );
 });

@@ -1,7 +1,7 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type AuthChangeEvent, type Session } from "@supabase/supabase-js";
 import { AppState, Platform } from "react-native";
 import { observeAuthCallback, withAuthTimeout } from "./authTimeout";
+import { supabaseStorage } from "./storage";
 
 export { AUTH_REQUEST_TIMEOUT_MS, AuthRequestTimeoutError, withAuthTimeout } from "./authTimeout";
 
@@ -127,7 +127,7 @@ const fetchWithBudget: typeof globalThis.fetch = async (input, init) => {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: AsyncStorage,
+    storage: supabaseStorage,
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,

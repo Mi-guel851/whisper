@@ -443,11 +443,13 @@ const friendsSource = await read("whisper-native/app/friends.tsx");
 assert.match(friendsSource, /import \{ BLUR_METHOD \} from "@\/lib\/blur";/);
 /* The prop was renamed when BlurView became the app wrapper
    (experimentalBlurMethod → blurMethod); the invariant did not change: every
-   glass surface on the friends screen, including its dock, reads the one
-   shared policy, and the raw prop appears nowhere. */
-assert.equal((friendsSource.match(/blurMethod=\{BLUR_METHOD\}/g) ?? []).length, 9,
-  "all friends-screen glass surfaces, including its dock, use the shared policy");
-assert.equal((friendsSource.match(/<BlurView/g) ?? []).length, 9,
+   glass surface on the friends screen reads the one shared policy, and the
+   raw prop appears nowhere. The count is eight since the screen's private
+   legacy dock (the ninth surface) was deleted — Friends now returns over
+   the shared tab dock instead of painting its own. */
+assert.equal((friendsSource.match(/blurMethod=\{BLUR_METHOD\}/g) ?? []).length, 8,
+  "all friends-screen glass surfaces use the shared policy");
+assert.equal((friendsSource.match(/<BlurView/g) ?? []).length, 8,
   "every BlurView on the friends screen carries the policy — none opts out");
 
 // No call site smuggles a blur method back as an inline string or a dock-only

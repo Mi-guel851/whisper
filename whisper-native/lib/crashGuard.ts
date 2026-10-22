@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 
 /**
  * THE FLIGHT RECORDER — and why this app needs one.
@@ -107,6 +108,54 @@ function armSettle() {
   }, SETTLE_MS);
 }
 
+/* ---------------------------------------------------------------------------
+ * CLEAN EXITS — the false-positive fix.
+ *
+ * The marker can only be settled by a JS timer, and JS timers stop when the
+ * app leaves the foreground. The old rule therefore cried wolf constantly:
+ * open the app, glance at the feed, press Home (or swipe it away, or let
+ * Android reclaim it an hour later) and the marker on disk was still
+ * "unsettled" — so the NEXT launch announced a crash that never happened,
+ * full-screen. That is the recurring "Whisper hit a bump" card.
+ *
+ * A crash the recorder exists to catch happens while the app is IN USE.
+ * Leaving for the background is a clean exit by definition: whatever the OS
+ * does to a backgrounded process — recents swipe, low-memory kill, reboot —
+ * is the platform closing the app, not the app stopping. So the marker is
+ * settled the moment the app backgrounds, and re-armed (unsettled) when it
+ * returns to the foreground, which keeps a genuine in-use death detectable.
+ * ------------------------------------------------------------------------ */
+
+let appStateWatchInstalled = false;
+
+function installAppStateWatch() {
+  if (appStateWatchInstalled) return;
+  appStateWatchInstalled = true;
+  try {
+    AppState.addEventListener("change", (next: AppStateStatus) => {
+      try {
+        if (next === "active") {
+          /* Back in use: a death from here is a death worth reporting. */
+          writeMarker(false);
+          armSettle();
+        } else {
+          /* background / inactive: a clean exit. Settle now, while JS can
+             still write — a process killed from here never runs code again. */
+          if (settleTimer) {
+            clearTimeout(settleTimer);
+            settleTimer = null;
+          }
+          writeMarker(true);
+        }
+      } catch {
+        /* The recorder never throws. */
+      }
+    });
+  } catch {
+    /* No AppState on this platform: the settle timer alone still applies. */
+  }
+}
+
 /**
  * Names the screen the app is on. Called from the auth stack and the tab shell.
  *
@@ -158,6 +207,7 @@ export async function beginGuardedRun(): Promise<Incident | null> {
     previous = null;
   }
 
+  installAppStateWatch();
   writeMarker(false);
   armSettle();
 
@@ -170,7 +220,10 @@ export async function beginGuardedRun(): Promise<Incident | null> {
     at: previous.at,
     /* Unsettled by construction: a settled marker was returned on above. */
     early: true,
-    message: `The app stopped while ${stageLabel(previous.stage ?? "boot")} (about ${(lasted / 1000).toFixed(1)}s after that screen opened).`,
+    /* `at` is when that stage was entered, not when the process died (that
+       moment runs no code), so the honest claim is how far into the launch
+       the app got — not how long the screen was open. */
+    message: `The app stopped while ${stageLabel(previous.stage ?? "boot")} (about ${(lasted / 1000).toFixed(1)}s into that launch).`,
   };
   await appendIncident(incident);
   return incident;

@@ -53,21 +53,24 @@ test("the composer toolbar wraps instead of overlapping on small screens", () =>
   assert.match(composer, /narrowToolbar && styles\.postHitFull/);
 });
 
-test("the lists carry the tuning that RN 0.79 actually honours — and none it doesn't", () => {
+test("the lists carry the tuning the FlashList renderer actually honours", () => {
+  /* Migrated to FlashList 2026-10 (benchmarked decision, docs/PERFORMANCE.md):
+     per-kind recycling pools and position maintenance are the levers now;
+     the stock FlatList windowing props would be dead weight here, so their
+     absence is pinned instead of their presence. */
   const chat = read("../app/conversation.tsx");
-  assert.match(chat, /initialNumToRender=\{14\}/);
-  assert.match(chat, /maxToRenderPerBatch=\{10\}/);
-  assert.match(chat, /updateCellsBatchingPeriod=\{32\}/);
-  assert.match(chat, /windowSize=\{9\}/);
+  assert.match(chat, /<FlashList/);
+  assert.match(chat, /getItemType=\{\(item\) => item\.kind\}/);
+  assert.match(chat, /maintainVisibleContentPosition=\{\{ autoscrollToBottomThreshold: 0\.2 \}\}/);
   assert.match(chat, /data=\{newestFirstRows\}[\s\S]*?inverted/);
+  assert.doesNotMatch(chat, /initialNumToRender|maxToRenderPerBatch|windowSize=\{9\}/);
   const feed = read("../screens/feed/PublicFeedScreen.tsx");
-  assert.match(feed, /maxToRenderPerBatch=\{Platform\.OS === "android" \? 6 : 10\}/);
-  assert.match(feed, /windowSize=\{9\}/);
-  /* getItemType/estimatedItemSize are no-ops on a stock FlatList in RN 0.79
-     (FlashList-only). If they ever reappear, they are dead props or someone
-     moved to FlashList without updating this file's intent. */
-  assert.doesNotMatch(chat, /getItemType=/);
-  assert.doesNotMatch(feed, /estimatedItemSize=/);
+  assert.match(feed, /<FlashList/);
+  assert.match(feed, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
+  assert.doesNotMatch(feed, /stickyHeaderIndices=|ListHeaderComponent=|onScrollToIndexFailed=/);
+  /* The sticky blur header is a fixed sibling above the list now (FlashList
+     has no sticky indices) — same pixels, outside the recycle path. */
+  assert.match(feed, /<View style=\{styles\.stickyHeader\}>\{header\}<\/View>\s*<FlashList/);
   /* The first screen of photos is warmed into expo-image's cache when a page
      lands, so cards paint without a mid-scroll decode. */
   assert.match(feed, /ExpoImage\.prefetch\(warm\)/);

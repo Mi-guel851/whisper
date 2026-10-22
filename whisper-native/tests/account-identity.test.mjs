@@ -56,7 +56,7 @@ test("verification is only ever the server's answer", () => {
 
 test("the drawer paints known identity immediately and never resets verification", () => {
   const drawer = read("../components/feed/FeedDrawer.tsx");
-  assert.match(drawer, /import \{ useAccount \} from "@\/lib\/account"/);
+  assert.match(drawer, /import \{[^}]*\buseAccount\b[^}]*\} from "@\/lib\/account"/);
   assert.match(drawer, /const account = useAccount\(userId\);/);
   assert.match(drawer, /const handle = account\.profile\?\.username \?\? null;/);
   assert.match(drawer, /const coins = account\.balance;/);

@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
+import { sendBroadcast } from "@/lib/realtimeBroadcast";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -116,11 +117,10 @@ class TypingManager {
     if (current?.typing === next.typing && current.recording === next.recording) return;
     this.outgoing.set(conversationId, next);
 
-    await channel.send({
-      type: "broadcast",
-      event: "typing",
-      payload: { user_id: userId, ...next },
-    });
+    /* Explicit delivery (see lib/realtimeBroadcast): the websocket once
+       joined, httpSend while the join is still in flight — never send()'s
+       implicit REST fallback and its deprecation warning. */
+    await sendBroadcast(channel, "typing", { user_id: userId, ...next });
   }
 
   async setTyping(conversationId: string, userId: string, typing: boolean) {

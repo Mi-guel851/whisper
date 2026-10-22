@@ -121,8 +121,8 @@ export default function CreateWhisper() {
 
   const [body, setBody] = useState(() => (prompt ? `${prompt}\n\n` : ""));
   const [topic, setTopic] = useState<string | null>(topicParam);
-  const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string } | null>(null);
-  const [additionalImages, setAdditionalImages] = useState<{ uri: string; mimeType: string; fileName: string }[]>([]);
+  const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string; width?: number; height?: number; fileSize?: number } | null>(null);
+  const [additionalImages, setAdditionalImages] = useState<{ uri: string; mimeType: string; fileName: string; width?: number; height?: number; fileSize?: number }[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [additionalImageUrls, setAdditionalImageUrls] = useState<string[]>([]);
   /* The author's own Whisper link, so the optimistic row carries the same one
@@ -344,10 +344,17 @@ export default function CreateWhisper() {
       const limit = verified && galleriesOffered && !isReply ? 4 : 1;
       const picked = await pickImagesFromLibrary(limit);
       if (!picked.length) return;
+      /* Keep the picker's measurements: the upload pipeline's size check and
+         its "already small enough" shortcut both read fileSize/width, and
+         dropping them here made every photo pay a full recompress (and made
+         the client-side 5 MB check blind) for no reason. */
       const local = picked.map(({ local: asset }) => ({
         uri: asset.uri,
         mimeType: asset.mimeType,
         fileName: asset.fileName,
+        width: asset.width,
+        height: asset.height,
+        fileSize: asset.fileSize,
       }));
       setImage(local[0]);
       setAdditionalImages(local.slice(1));
@@ -370,10 +377,10 @@ export default function CreateWhisper() {
     if (imageUrl && additionalImageUrls.length === locals.length - 1) return [imageUrl, ...additionalImageUrls];
 
     setUploading(true);
-    /* TWO AT A TIME, not four. The all-at-once version put four multi-megabyte
-       bodies on one phone uplink and each of them retried independently; the
-       first to give up produced "Couldn't reach the image server". See
-       `uploadManyImages`. */
+    /* ONE AT A TIME under one signature. The all-at-once version put four
+       multi-megabyte bodies on one phone uplink and each of them retried
+       independently; the first to give up produced "Couldn't reach the image
+       server". See `uploadManyImages`. */
     let urls: string[] = [];
     try {
       const uploaded = await uploadManyImages(locals, `whisper/feed-photos/${userId}`, session.access_token!);

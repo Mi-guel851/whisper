@@ -1,4 +1,19 @@
 import "@/lib/textDefaults";
+import { enableFreeze } from "react-native-screens";
+
+/* FREEZE BLURRED SCREENS (react-native-screens + react-freeze).
+ *
+ * A covered screen keeps its state and scroll position but stops rendering
+ * until it is focused again. Before this, every mounted screen — all five
+ * visited tabs plus every pushed page — kept reconciling on each global
+ * store tick (badges, theme, presence), so a tab switch had to fight the
+ * whole app for the JS thread; on a mid-range Android that contention is
+ * the frozen frame and the blank flash during switches. `freezeOnBlur:
+ * true` is set on both navigators' screen options (below, and in
+ * app/(tabs)/_layout.tsx); this call is what activates the mechanism.
+ * It must run before any navigator mounts, hence module scope here. */
+enableFreeze(true);
+
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SystemBars } from "@/components/SystemBars";
 import { openTab } from "@/lib/navigationActions";
@@ -117,11 +132,12 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
  *
  * Two jobs, both small:
  *
- *  1. If the *previous* launch died, say so — on screen, once, with the report
- *     on the clipboard so it can be pasted into a message. This is the whole
- *     point of the recorder: the person holding the phone gets to see "the app
- *     stopped while opening the sign-in screen" instead of a dialog that names
- *     nothing, and we get a screenshot of it.
+ *  1. If the *previous* launch died, say so — once, as a toast, with the report
+ *     on the clipboard so it can be pasted into a message. Deliberately NOT a
+ *     screen takeover: the person holding the phone opened the app to use it,
+ *     and a stale incident covering their first tap reads as a fresh crash.
+ *     The sentence still names the screen instead of a symptom, which is the
+ *     whole point of the recorder.
  *
  *  2. If *this* launch catches a JS error, cover the app with the same card the
  *     error boundary uses, including the frames behind the long-press that
@@ -155,7 +171,15 @@ function CrashWatch() {
     });
   }, [showToast]);
 
-  if (!incident) return null;
+  /* Only an error caught in THIS run earns the cover. A previous run's
+     "hard" incident is history: it is announced by the toast above (with the
+     report on the clipboard), but it must never replace a screen the user
+     just opened — painting it full-screen is what turned every normal exit
+     the recorder misread into "the app stopped again" on the next launch.
+     The recorder now also settles its marker on backgrounding (see
+     lib/crashGuard), so stale incidents should not be produced at all;
+     this filter is the guarantee, not the mechanism. */
+  if (!incident || incident.kind !== "js") return null;
 
   return (
     <View style={crashStyles.layer} accessibilityViewIsModal>
@@ -438,6 +462,11 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
         fullScreenGestureEnabled: true,
         gestureDirection: "horizontal",
         animationMatchesGesture: true,
+        /* Covered screens stop rendering (see enableFreeze above) instead
+           of reconciling under the screen on top of them. State, scroll
+           and mounted lists are kept — returning is instant, and the JS
+           thread during a transition belongs to the incoming screen. */
+        freezeOnBlur: true,
       }}
     >
       <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />

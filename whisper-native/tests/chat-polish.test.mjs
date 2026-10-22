@@ -15,17 +15,20 @@ const dock = read("../app/(tabs)/_layout.tsx");
 
 test("a conversation opens latest-first at offset zero without a post-open scroll chase", () => {
   /* Build the transcript chronologically so day and unread dividers keep their
-     semantic position, then reverse only the FlatList data for inversion. */
+     semantic position, then reverse only the list data for inversion. */
   assert.match(conversation, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
   assert.match(conversation, /if \(unreadAnchor && row\.kind === "message" && row\.id === unreadAnchor\.id\) \{\s*output\.push\(\{ kind: "unread", id: "unread-divider", count: unreadAnchor\.count \}\);\s*\}\s*output\.push\(row\);/);
   assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
-  assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
+  assert.match(conversation, /<FlashList[\s\S]*?data=\{newestFirstRows\}\s+inverted/);
   assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);
   assert.doesNotMatch(conversation, /initialTargetRef|initialScrollDoneRef|applyInitialTarget/);
   /* A scroll-to-index recovery is permitted only for a deliberate search or
      pinned-message jump, never for the initial paint at offset zero. */
   assert.match(conversation, /const scrollToMessage = useCallback/);
-  assert.match(conversation, /onScrollToIndexFailed=\{\(\{ index, averageItemLength/);
+  /* FlashList has no onScrollToIndexFailed prop: the jump awaits the
+     promise API and applies the same bounded recovery in its catch. */
+  assert.match(conversation, /scrollToIndex\(\{ index, animated: true, viewPosition: 0\.5 \}\)\.catch\(\(\) => \{/);
+  assert.match(conversation, /if \(scrollIndexRetries\.current\+\+ >= 3\) \{/);
   assert.match(conversation, /if \(searchOpen && activeSearchId\) scrollToMessage\(activeSearchId\)/);
   /* The chronological top stays at the visual top in the inverted transcript,
      and typing remains beside the newest message. */
@@ -168,8 +171,13 @@ test("the inbox list answers a tap immediately", () => {
   assert.match(inbox, /const keyExtractor = \(item: ConversationRow\) => item\.id;/);
   /* Plain `includes`: these are JSX prop literals, not patterns — a `{8}`
      inside a RegExp is a quantifier, not a brace. */
-  for (const prop of ["initialNumToRender={8}", "maxToRenderPerBatch={8}", "updateCellsBatchingPeriod={40}", "windowSize={7}", "removeClippedSubviews"]) {
-    assert.ok(inbox.includes(prop), `the inbox list sets ${prop}`);
+  /* FlashList migration (2026-10): the inbox is a FlashList now — recycling
+     replaces the FlatList windowing props, which must NOT come back (they
+     would be dead props on the new renderer). */
+  assert.ok(inbox.includes("<FlashList"), "the inbox renders a FlashList");
+  assert.match(inbox, /import \{ FlashList \} from "@shopify\/flash-list";/);
+  for (const prop of ["initialNumToRender", "maxToRenderPerBatch", "windowSize", "removeClippedSubviews"]) {
+    assert.ok(!inbox.includes(prop), `the inbox list no longer sets ${prop}`);
   }
 });
 

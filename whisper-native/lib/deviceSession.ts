@@ -4,7 +4,8 @@ import { takePendingRing } from "./calls/pendingRing";
 import { setNotificationsSignedIn } from "./notificationPolicy";
 import { setIntentOwner } from "./intentQueue";
 import { kickOutbox, setOutboxAccount } from "./outbox";
-import { clearBadge, clearStoredPushToken, readStoredPushToken } from "./push";
+import { clearBadge } from "./push";
+import { clearStoredPushToken, readStoredPushToken } from "./pushToken";
 import { supabase } from "./supabase";
 
 /**

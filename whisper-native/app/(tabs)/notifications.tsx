@@ -8,10 +8,10 @@ import * as FileSystem from "expo-file-system/legacy";
 import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { router, useFocusEffect, usePathname } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { Easing, FadeInDown } from "react-native-reanimated";
 
 import { IconButton } from "@/components/GradientButton";
 import { BackButton } from "@/components/ui/BackButton";
@@ -114,6 +114,10 @@ const FILTERS: { key: WhisperFilter; label: string }[] = [
   { key: "week", label: "This week" },
 ];
 
+/* Hoisted: an inline keyExtractor is a new function identity on every
+   render of a screen that re-renders on every realtime whisper. */
+const rowKey = (item: { id: string }) => item.id;
+
 export default function Notifications() {
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
@@ -127,6 +131,16 @@ export default function Notifications() {
   const [hintUnlocks, setHintUnlocks] = useState<Set<string>>(new Set());
   const [hints, setHints] = useState<WhisperHint[]>([]);
   const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
+  /* Rows used to find their hint with a linear scan — O(rows x hints) on
+     every render of the busiest list in the app. One Map, built once per
+     hints change. */
+  const hintByMessageId = useMemo(
+    () => new Map(hints.map((hint) => [hint.message_id, hint])),
+    [hints]
+  );
+  /* Rows that have already played their entrance; recycled rows never
+     re-animate (the index-staggered spring replayed on every window pass). */
+  const enteredIds = useRef(new Set<string>());
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -584,6 +598,29 @@ export default function Notifications() {
     }
   };
 
+
+  /* ROW ACTIONS — one stable object for every whisper row, dispatching
+     through a ref refreshed each render (the FeedRow pattern). The list
+     used to mint ~9 closures per row inside renderItem, so no row could
+     ever skip a render: any state tick repainted every visible card. */
+  const rowLatest = useRef({ openWhisper, unlockHintFor, saveImage, openAlert, setExpandedHintId, setSelectionMode, setSelectedIds, setReplyTo, setDeleteTarget });
+  rowLatest.current = { openWhisper, unlockHintFor, saveImage, openAlert, setExpandedHintId, setSelectionMode, setSelectedIds, setReplyTo, setDeleteTarget };
+  const rowActions = useMemo<NotificationRowActions>(() => ({
+    toggleHint: (whisper) => rowLatest.current.setExpandedHintId((current: string | null) => (current === whisper.id ? null : whisper.id)),
+    unlockHint: (whisper) => { void rowLatest.current.unlockHintFor(whisper.id); },
+    save: (whisper) => { if (whisper.image_url) void rowLatest.current.saveImage(whisper.image_url, whisper.id); },
+    open: (whisper) => { void rowLatest.current.openWhisper(whisper); },
+    reply: (whisper) => rowLatest.current.setReplyTo(whisper),
+    longPress: (whisper, selectionMode) => {
+      if (selectionMode) return;
+      vibrate("select");
+      rowLatest.current.setSelectionMode(true);
+      rowLatest.current.setSelectedIds(new Set([whisper.id]));
+    },
+    remove: (whisper) => rowLatest.current.setDeleteTarget([whisper]),
+    openAlert: (row) => { void rowLatest.current.openAlert(row); },
+  }), []);
+
   const confirmDelete = async () => {
     if (!deleteTarget || !userId) return;
     setDeleting(true);
@@ -787,7 +824,11 @@ export default function Notifications() {
       {tab === "whispers" ? (
         <SectionList
           sections={sections}
-          keyExtractor={(item) => item.id}
+          keyExtractor={rowKey}
+          windowSize={9}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={50}
           style={styles.flex}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
@@ -803,33 +844,25 @@ export default function Notifications() {
               }}
             />
           }
-          renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 40).springify()}>
-              <WhisperCardItem
+          renderItem={({ item }) => {
+            const firstEntry = !enteredIds.current.has(item.id);
+            if (firstEntry) enteredIds.current.add(item.id);
+            return (
+              <WhisperRow
                 whisper={item}
-                hint={hints.find((hint) => hint.message_id === item.id)}
+                hint={hintByMessageId.get(item.id)}
                 unlocked={hintUnlocks.has(item.id)}
                 available={hintAvailability[item.id] === true}
                 expanded={expandedHintId === item.id}
-                onToggleHint={() => setExpandedHintId((current) => (current === item.id ? null : item.id))}
-                onUnlock={() => void unlockHintFor(item.id)}
                 unlocking={unlockingHintId === item.id}
                 selectionMode={selectionMode}
                 selected={selectedIds.has(item.id)}
                 saving={savingId === item.id}
-                onSave={() => (item.image_url ? void saveImage(item.image_url, item.id) : undefined)}
-                onPress={() => void openWhisper(item)}
-                onReply={() => setReplyTo(item)}
-                onLongPress={() => {
-                  if (selectionMode) return;
-                  vibrate("select");
-                  setSelectionMode(true);
-                  setSelectedIds(new Set([item.id]));
-                }}
-                onDelete={() => setDeleteTarget([item])}
+                entering={firstEntry}
+                actions={rowActions}
               />
-            </Animated.View>
-          )}
+            );
+          }}
           ListEmptyComponent={
             loading ? (
               /* Skeleton rows in the shape of the real list — web: three
@@ -870,7 +903,11 @@ export default function Notifications() {
       ) : (
         <SectionList
           sections={alerts.length > 0 ? [{ key: "alerts" as const, title: "Alerts", count: 0, data: alerts }] : []}
-          keyExtractor={(item) => item.id}
+          keyExtractor={rowKey}
+          windowSize={9}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={50}
           style={styles.flex}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 54 }]}
@@ -885,7 +922,7 @@ export default function Notifications() {
               }}
             />
           }
-          renderItem={({ item }) => <AlertCardItem row={item} onPress={() => void openAlert(item)} />}
+          renderItem={({ item }) => <AlertRow row={item} actions={rowActions} />}
           ListEmptyComponent={
             loading ? (
               <View style={styles.loading}>
@@ -1582,3 +1619,68 @@ const makeStyles = () =>
     emptyAction: { marginTop: 18, paddingHorizontal: 18, paddingVertical: 10, borderRadius: RADIUS.pill, backgroundColor: GLASS.buttonSecondary.bg, borderWidth: 1, borderColor: GLASS.buttonSecondary.border },
     emptyActionText: { color: COLORS.violet, fontSize: 13, fontWeight: "900" },
   });
+
+/* ---------------------------------------------------------------------------
+ * MEMOIZED ROWS — a whisper/alert card re-renders only when ITS values move.
+ * All callbacks arrive through the one stable actions object, so the props
+ * are the row's own data and nothing else. The entrance animation fires once
+ * per whisper id; recycled rows mount still.
+ * ------------------------------------------------------------------------- */
+
+type NotificationRowActions = {
+  toggleHint: (whisper: Whisper) => void;
+  unlockHint: (whisper: Whisper) => void;
+  save: (whisper: Whisper) => void;
+  open: (whisper: Whisper) => void;
+  reply: (whisper: Whisper) => void;
+  longPress: (whisper: Whisper, selectionMode: boolean) => void;
+  remove: (whisper: Whisper) => void;
+  openAlert: (row: NotificationRow) => void;
+};
+
+const WhisperRow = React.memo(function WhisperRow(props: {
+  whisper: Whisper;
+  hint?: WhisperHint;
+  unlocked: boolean;
+  available: boolean;
+  expanded: boolean;
+  unlocking: boolean;
+  selectionMode: boolean;
+  selected: boolean;
+  saving: boolean;
+  entering: boolean;
+  actions: NotificationRowActions;
+}) {
+  const { whisper, actions } = props;
+  return (
+    <Animated.View
+      entering={props.entering ? FadeInDown.duration(220).easing(Easing.out(Easing.quad)) : undefined}
+    >
+      <WhisperCardItem
+        whisper={whisper}
+        hint={props.hint}
+        unlocked={props.unlocked}
+        available={props.available}
+        expanded={props.expanded}
+        onToggleHint={() => actions.toggleHint(whisper)}
+        onUnlock={() => actions.unlockHint(whisper)}
+        unlocking={props.unlocking}
+        selectionMode={props.selectionMode}
+        selected={props.selected}
+        saving={props.saving}
+        onSave={() => actions.save(whisper)}
+        onPress={() => actions.open(whisper)}
+        onReply={() => actions.reply(whisper)}
+        onLongPress={() => actions.longPress(whisper, props.selectionMode)}
+        onDelete={() => actions.remove(whisper)}
+      />
+    </Animated.View>
+  );
+});
+
+const AlertRow = React.memo(function AlertRow(props: {
+  row: NotificationRow;
+  actions: NotificationRowActions;
+}) {
+  return <AlertCardItem row={props.row} onPress={() => props.actions.openAlert(props.row)} />;
+});

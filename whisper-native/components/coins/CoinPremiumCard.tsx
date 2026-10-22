@@ -12,7 +12,7 @@ import { SPRINGS, useStyles } from "@/lib/theme";
 import { VERIFICATION_COST, VERIFICATION_DAYS, formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import {
   WALLET_ACTION_GRADIENT,
-  WALLET_CARD,
+  walletCard,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
   WALLET_ON_GRADIENT,
@@ -168,7 +168,7 @@ const makeStyles = () =>
       overflow: "hidden",
       borderWidth: 1,
       borderColor: cardLine(),
-      backgroundColor: WALLET_CARD,
+      backgroundColor: walletCard(),
     },
     card: { padding: 16, borderRadius: 16 },
     top: { flexDirection: "row", gap: 12 },

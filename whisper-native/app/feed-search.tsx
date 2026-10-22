@@ -28,7 +28,6 @@ import {
 } from "@/lib/feedSearchCore";
 import {
   activeFilterChips,
-  calendarDate,
   clearFilterToken,
   parseSearchQuery,
   toggleFilterToken,
@@ -286,15 +285,17 @@ export default function FeedSearchScreen() {
   const [serverFiltering, setServerFiltering] = useState(isSearchFilteringServerSide);
   useEffect(() => subscribeSearchFiltering(() => setServerFiltering(isSearchFilteringServerSide())), []);
 
+  /* Only the necessary filters get chips. The date/likes tokens
+     (`since:2026-10-01`, `min_likes:50`) still parse from the query field
+     and still appear as removable chips below when typed — they are power
+     syntax, not primary UI, and seven quick chips plus topics plus sorts
+     is what made this header a scattered three-line wrap. */
   const QUICK_FILTERS = useMemo(
     () => [
       { token: "filter:photos", label: "Photos", icon: "image-outline" as const },
       { token: "filter:polls", label: "Polls", icon: "stats-chart-outline" as const },
       { token: "filter:links", label: "Links", icon: "link-outline" as const },
       { token: "filter:verified", label: "Verified", icon: "checkmark-circle-outline" as const },
-      { token: "min_likes:50", label: "50+ likes", icon: "heart-outline" as const },
-      { token: `since:${calendarDate(0)}`, label: "Today", icon: "calendar-outline" as const },
-      { token: `since:${calendarDate(6)}`, label: "This week", icon: "calendar-outline" as const },
     ],
     []
   );
@@ -443,7 +444,30 @@ export default function FeedSearchScreen() {
 
       {tab === "top" ? (
       <View style={styles.filterBlock}>
+        {/* ONE ROW, THREE GROUPS — the X pattern. Sort (Top/Latest), then
+            the content filters, then topics, separated by hairlines in a
+            single horizontally scrolling line at one chip height. This
+            replaces four stacked blocks (tabs, quick filters, a sort
+            segment, a wrapping topic grid) that pushed the first result
+            down the screen and read as scattered. Active query tokens keep
+            their removable-chip row underneath, only while they exist. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {SORTS.map((option) => {
+            const selected = option.key === sort;
+            return (
+              <Pressable
+                key={option.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${option.label} sort`}
+                onPress={() => setSort(option.key)}
+                style={[styles.chip, selected && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextOn]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+          <View style={styles.filterDivider} />
           {QUICK_FILTERS.map((item) => {
             const on = filters.some((chip) => chip.token === item.token);
             return (
@@ -455,8 +479,24 @@ export default function FeedSearchScreen() {
                 onPress={() => toggleFilter(item.token)}
                 style={[styles.chip, on && styles.chipOn]}
               >
-                <Ionicons name={item.icon} size={13} color={on ? COLORS.text : COLORS.subtle} />
+                <Ionicons name={item.icon} size={13} color={on ? COLORS.contrast : COLORS.subtle} />
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+          <View style={styles.filterDivider} />
+          {FEED_TOPICS.map((item) => {
+            const selected = item.key === topic;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Topic ${item.label}`}
+                accessibilityState={{ selected }}
+                onPress={() => setTopic(selected ? null : item.key)}
+                style={[styles.chip, selected && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, selected && styles.chipTextOn]}>{item.label}</Text>
               </Pressable>
             );
           })}
@@ -487,44 +527,6 @@ export default function FeedSearchScreen() {
             Filters cover the posts loaded so far — this server hasn’t had the search update applied.
           </Text>
         ) : null}
-      </View>
-      ) : null}
-
-      {tab === "top" ? (
-      <View style={styles.controls}>
-        <View style={styles.segment} accessibilityRole="tablist">
-          {SORTS.map((option) => {
-            const selected = option.key === sort;
-            return (
-              <Pressable
-                key={option.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                onPress={() => setSort(option.key)}
-                style={[styles.segmentItem, selected && styles.segmentItemOn]}
-              >
-                <Text style={[styles.segmentText, selected && styles.segmentTextOn]}>{option.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topicRow}>
-          {FEED_TOPICS.map((item) => {
-            const selected = item.key === topic;
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="button"
-                accessibilityLabel={`Topic ${item.label}`}
-                accessibilityState={{ selected }}
-                onPress={() => setTopic(selected ? null : item.key)}
-                style={[styles.chip, selected && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextOn]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
         {headerNote ? <Text style={styles.note}>{headerNote}</Text> : null}
       </View>
       ) : null}
@@ -699,27 +701,20 @@ function makeStyles() {
       paddingHorizontal: 12,
     },
     input: { flex: 1, color: COLORS.text, fontSize: 16, paddingVertical: 0 },
-    controls: { paddingHorizontal: 16, gap: 10, paddingBottom: 8 },
-    segment: {
-      flexDirection: "row",
-      alignSelf: "flex-start",
-      borderRadius: RADIUS.pill ?? 999,
-      padding: 3,
-      backgroundColor: GLASS.buttonSecondary.bg,
-      borderWidth: 1,
-      borderColor: GLASS.card.border,
+    /* The hairline between chip groups in the one-row header. */
+    filterDivider: {
+      width: StyleSheet.hairlineWidth,
+      height: 20,
+      alignSelf: "center",
+      backgroundColor: GLASS.card.border,
+      marginHorizontal: 4,
     },
-    segmentItem: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 },
-    segmentItemOn: { backgroundColor: COLORS.violet },
-    segmentText: { color: COLORS.textSoft, fontSize: 13, fontWeight: "700" },
-    segmentTextOn: { color: COLORS.contrast },
-    topicRow: { gap: 8, paddingRight: 16 },
     chip: {
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
+      height: 34,
+      paddingHorizontal: 13,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: GLASS.card.border,

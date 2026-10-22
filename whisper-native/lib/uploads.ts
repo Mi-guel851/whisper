@@ -109,6 +109,14 @@ export type UploadOptions = {
   backgroundRemoval?: boolean;
   /** Do not recompress sticker art to JPEG: preserve alpha and animated formats. */
   preserveTransparency?: boolean;
+  /** A policy minted once for several uploads to the same folder. Signing is
+   *  a server round trip per photo otherwise — on the marginal uplink a
+   *  gallery is posted from, four sign calls are four extra chances to fail
+   *  before a single byte of photo has moved. `undefined` means "fetch your
+   *  own" (the single-photo behaviour); `null` means "tried, unsigned". */
+  policy?: SignedPolicy | null;
+  /** Gallery preparation: smaller, lighter files (see `prepareImage`). */
+  gallery?: boolean;
 };
 
 /** The signed policy the server mints for one upload.
@@ -176,8 +184,20 @@ export async function validateImageUri(uri: string, maxBytes: number = MAX_UPLOA
 
 const COMPRESS_MAX_DIM = 1600;
 const COMPRESS_QUALITY = 0.82;
+/* A gallery photo is one of up to four bodies crossing the same uplink, and
+   it is displayed in the same timeline slot as a single photo. It does not
+   need 1600 px or print quality — it needs to ARRIVE. ~1280 px at 0.72 lands
+   most photos at 150-400 KB: a few seconds even on a poor connection,
+   instead of a multi-megabyte write that stalls and restarts. */
+const GALLERY_MAX_DIM = 1280;
+const GALLERY_QUALITY = 0.72;
 
-async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | null> {
+async function tryCompress(
+  uri: string,
+  mimeType: string,
+  maxDim: number = COMPRESS_MAX_DIM,
+  quality: number = COMPRESS_QUALITY
+): Promise<LocalImage | null> {
   // expo-image-manipulator is optional — if not installed, skip gracefully.
   try {
     // @ts-ignore — optional dep, may not be present
@@ -189,8 +209,8 @@ async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | 
 
     const result = await Manipulator.manipulateAsync(
       uri,
-      [{ resize: { width: COMPRESS_MAX_DIM } }],
-      { compress: COMPRESS_QUALITY, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
+      [{ resize: { width: maxDim } }],
+      { compress: quality, format: Manipulator.SaveFormat?.JPEG ?? "jpeg" } as any
     );
     if (!result?.uri) return null;
     const info = await FileSystem.getInfoAsync(result.uri).catch(() => null);
@@ -207,12 +227,25 @@ async function tryCompress(uri: string, mimeType: string): Promise<LocalImage | 
   }
 }
 
-export async function prepareImage(image: LocalImage): Promise<LocalImage> {
+export async function prepareImage(
+  image: LocalImage,
+  profile?: { maxDim?: number; quality?: number }
+): Promise<LocalImage> {
   // Already under 1.8 MB and not huge — skip recompress.
   if (image.fileSize && image.fileSize < 1_800_000 && !image.width) return image;
-  const compressed = await tryCompress(image.uri, image.mimeType);
+  const compressed = await tryCompress(
+    image.uri,
+    image.mimeType,
+    profile?.maxDim ?? COMPRESS_MAX_DIM,
+    profile?.quality ?? COMPRESS_QUALITY
+  );
   if (compressed) return compressed;
   return image;
+}
+
+/** Gallery preparation — the lighter profile above, as one call. */
+export async function prepareGalleryImage(image: LocalImage): Promise<LocalImage> {
+  return prepareImage(image, { maxDim: GALLERY_MAX_DIM, quality: GALLERY_QUALITY });
 }
 
 /* ------------------------------------------------------------------ */
@@ -278,7 +311,11 @@ async function uploadOnce(
   const uriCheck = await validateImageUri(image.uri, folder.includes("avatars") ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES);
   if (!uriCheck.ok) throw new UploadError(uriCheck.error, "VALIDATION");
 
-  const prepared = opts?.preserveTransparency ? image : await prepareImage(image);
+  const prepared = opts?.preserveTransparency
+    ? image
+    : opts?.gallery
+      ? await prepareGalleryImage(image)
+      : await prepareImage(image);
 
   const form = new FormData();
   form.append("file", {
@@ -287,7 +324,10 @@ async function uploadOnce(
     type: prepared.mimeType,
   } as unknown as Blob);
 
-  const policy = await getSignedPolicy(folder, accessToken, opts?.backgroundRemoval === true);
+  const policy =
+    opts?.policy !== undefined
+      ? opts.policy
+      : await getSignedPolicy(folder, accessToken, opts?.backgroundRemoval === true);
   if (opts?.backgroundRemoval && !policy) {
     throw new UploadError("AI background removal isn't available right now.", "BACKGROUND_REMOVAL_UNAVAILABLE");
   }
@@ -387,12 +427,15 @@ export async function uploadImage(
  * That asymmetry is the signature of bandwidth contention, not configuration:
  * the same cloud, folder and preset serve both.
  *
- * Two at a time, in order, so the first photo (the one the timeline shows) is
- * on its way before the rest are competing with it. Still all-or-nothing: a
- * gallery post cannot be given a fourth photo later, so publishing three is
- * worse than publishing none, and the caller is told which index failed.
+ * So a gallery now crosses the wire the way the messaging apps send one:
+ * ONE photo at a time with the whole uplink to itself, prepared smaller
+ * (see `prepareGalleryImage`), under ONE signature minted for the folder
+ * instead of a sign round trip per photo, with an extra retry per photo —
+ * a stall costs one photo's re-send, not the post. Still all-or-nothing:
+ * a gallery post cannot be given a fourth photo later, so publishing three
+ * is worse than publishing none, and the caller is told which index failed.
  */
-export const GALLERY_UPLOAD_CONCURRENCY = 2;
+export const GALLERY_UPLOAD_CONCURRENCY = 1;
 
 export async function uploadManyImages(
   images: LocalImage[],
@@ -406,12 +449,23 @@ export async function uploadManyImages(
   let failed: { index: number; error: unknown } | null = null;
   let completed = 0;
 
+  /* One signature for the whole gallery. The policy pins folder + timestamp
+     only, so every photo in the folder may ride it; minting it once removes
+     three server round trips from the flakiest part of the journey. A failed
+     mint is not fatal — each photo then falls back to today's behaviour
+     (its own sign call, then the unsigned preset). */
+  const sharedPolicy = await getSignedPolicy(folder, accessToken);
+
   const worker = async () => {
     while (!failed) {
       const index = next++;
       if (index >= images.length) return;
       try {
-        results[index] = await uploadImage(images[index], folder, accessToken);
+        results[index] = await uploadImage(images[index], folder, accessToken, {
+          retries: 3,
+          policy: sharedPolicy ?? undefined,
+          gallery: true,
+        });
         completed += 1;
         options.onProgress?.(completed, images.length);
       } catch (error) {

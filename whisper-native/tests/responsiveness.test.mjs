@@ -281,12 +281,13 @@ test("one hold, across the whole chat section", () => {
  * ===================================================================== */
 
 test("the transcript is an inverted, bounded list whose scroll handler is quiet", () => {
-  const list = between(conversation, "<FlatList", "renderItem={renderTranscriptItem}");
+  const list = between(conversation, "<FlashList\n", "renderItem={renderTranscriptItem}");
   assert.match(list, /inverted/);
-  assert.match(list, /initialNumToRender=\{14\}/);
-  assert.match(list, /maxToRenderPerBatch=\{10\}/);
-  assert.match(list, /updateCellsBatchingPeriod=\{32\}/);
-  assert.match(list, /windowSize=\{9\}/);
+  /* FlashList knobs (2026-10): per-kind recycling and position maintenance
+     replace the FlatList windowing props, which are gone for good. */
+  assert.match(list, /getItemType=\{\(item\) => item\.kind\}/);
+  assert.match(list, /maintainVisibleContentPosition=\{\{ autoscrollToBottomThreshold: 0\.2 \}\}/);
+  assert.doesNotMatch(list, /initialNumToRender=|maxToRenderPerBatch=|windowSize=|onContentSizeChange=/);
   assert.match(list, /scrollEventThrottle=\{32\}/);
 
   /* A scroll must not set React state per frame: the near-bottom flag is the

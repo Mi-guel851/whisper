@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { kvGet, kvSet } from "./storage";
 import { useEffect, useState } from "react";
 
 import { beginSync, endSync, isOnline, isTransportError, onForeground, onReconnect } from "./net";
@@ -65,7 +65,7 @@ function emit() {
 
 async function persist() {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    kvSet(STORAGE_KEY, JSON.stringify(entries));
   } catch (error) {
     console.warn("[outbox] persist failed:", error);
   }
@@ -75,7 +75,7 @@ export async function loadOutbox(): Promise<void> {
   if (loaded) return;
   loaded = true;
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = kvGet(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as OutboxEntry[];
       if (Array.isArray(parsed)) entries = parsed;

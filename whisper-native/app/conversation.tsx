@@ -5,6 +5,7 @@ import { BlurView } from "expo-blur";
 import { enterConversation } from "@/lib/activeConversation";
 import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
@@ -25,10 +26,8 @@ import {
 import {
   Alert,
   BackHandler,
-  FlatList,
   Image as NativeImage,
   Keyboard,
-  InteractionManager,
   Platform,
   Pressable,
   Share,
@@ -58,7 +57,8 @@ import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/li
 import { BackButton } from "@/components/ui/BackButton";
 import ConnectionCeremony from "@/components/ConnectionCeremony";
 import MediaPicker from "@/components/chat/MediaPicker";
-import { PhotoSendPreview, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
+import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
+import { ViewOnceMark } from "@/components/ViewOnceMark";
 import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
@@ -74,6 +74,8 @@ import {
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
 import { readCache, writeCache } from "@/lib/offlineCache";
+import { loadTranscript, saveTranscript } from "@/lib/messageStore";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer } from "@/components/VoiceNotePlayer";
 import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
@@ -548,7 +550,7 @@ export default function ConversationScreen() {
   const [pinDurationFor, setPinDurationFor] = useState<DirectMessage | null>(null);
   const [pinCursor, setPinCursor] = useState(0);
 
-  const listRef = useRef<FlatList<Row>>(null);
+  const listRef = useRef<FlashListRef<Row>>(null);
   const scrollIndexRetries = useRef(0);
   /* Inverted timeline: index zero is the newest message and is already aligned
      to the bottom when the list mounts. No delayed scroll target or visible
@@ -675,7 +677,7 @@ export default function ConversationScreen() {
     const key = `${userId}:${conversationId}`;
     if (profilePrefetchedFor.current === key) return;
     let active = true;
-    const work = InteractionManager.runAfterInteractions(() => {
+    const work = scheduleIdleTask(() => {
       if (!active) return;
       profilePrefetchedFor.current = key;
       router.prefetch({ pathname: "/chat-profile", params: { conversationId } });
@@ -866,6 +868,9 @@ export default function ConversationScreen() {
       !message.id.startsWith("sending-photo-") && message.media_kind !== "sending-voice"
     );
     if (durable.length > 0) void writeCache(transcriptCacheKey(conversationId), durable.slice(-120));
+    /* SQLite mirror: row-level upserts, so the durable copy survives
+       without rewriting the blob on every keystroke of state change. */
+    if (durable.length > 0) saveTranscript(conversationId, durable.slice(-120));
   }, [conversationId, messages]);
 
   /**
@@ -901,6 +906,11 @@ export default function ConversationScreen() {
      than at the next probe tick. */
   useReconnect(
     useCallback(() => {
+      const fromRows = conversationId ? loadTranscript(conversationId) : null;
+      if (fromRows && fromRows.length > 0) {
+        setMessages((current) => (current.length === 0 ? fromRows : current));
+        return;
+      }
       void readCache<DirectMessage[]>(transcriptCacheKey(conversationId)).then((entry) => {
         if (entry) setMessages((current) => (current.length === 0 ? entry.data : current));
       });
@@ -918,10 +928,19 @@ export default function ConversationScreen() {
        rewinds a thread the reader is scrolled into. */
     if (!hydratedRef.current) {
       hydratedRef.current = true;
-      const saved = await readCache<DirectMessage[]>(transcriptCacheKey(conversationId));
-      if (saved && saved.data.length > 0) {
-        setMessages((current) => (current.length === 0 ? saved.data : current));
+      /* SQLite first (indexed, no whole-blob parse — lib/messageStore);
+         the blob cache remains the fallback when the store is empty or
+         the native module is unavailable. */
+      const fromRows = loadTranscript(conversationId);
+      if (fromRows && fromRows.length > 0) {
+        setMessages((current) => (current.length === 0 ? fromRows : current));
         setLoading(false);
+      } else {
+        const saved = await readCache<DirectMessage[]>(transcriptCacheKey(conversationId));
+        if (saved && saved.data.length > 0) {
+          setMessages((current) => (current.length === 0 ? saved.data : current));
+          setLoading(false);
+        }
       }
     }
 
@@ -949,6 +968,7 @@ export default function ConversationScreen() {
        stays readable on a plane — the requirement in §14, and the reason the
        inbox can still open threads with no signal. */
     if (transcript.length > 0) void writeCache(transcriptCacheKey(conversationId), transcript.slice(-120));
+    if (transcript.length > 0) saveTranscript(conversationId, transcript.slice(-120));
     /* Where the unread run starts, captured once per open — before the read
        stamps below clear it — so the thread can open there with a divider. */
     if (!unreadComputedRef.current) {
@@ -1674,6 +1694,55 @@ export default function ConversationScreen() {
     };
   }, []);
 
+  /** Opens the full-screen editor on a picked/captured photo. The caption
+      starts from whatever is already typed in the composer. */
+  const openPhotoEditor = useCallback((preview: PendingPhotoPreview) => {
+    setEmojiOpen(false);
+    pendingPhotoRef.current = preview;
+    setPendingPhoto(preview);
+    setPendingPhotoCaption(draftRef.current.trim());
+  }, []);
+
+  /** Camera twin of the gallery flow (long-press on the photo button):
+      same coin gate, same editor, same send path. */
+  const capturePhoto = useCallback(async () => {
+    if (blockState.either) {
+      showToast("This conversation is blocked.", { variant: "warning" });
+      return;
+    }
+    if (!userId || !session?.access_token || photoPickerOpenRef.current) return;
+    if (balance !== null && balance < SEND_IMAGE_COST) {
+      showToast(`You need ${SEND_IMAGE_COST} coins to send a photo.`, { variant: "warning" });
+      return;
+    }
+    photoPickerOpenRef.current = true;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        showToast("Camera access is off. Turn it on in Settings to take a photo.", { variant: "warning" });
+        return;
+      }
+      const captured = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.85,
+        allowsEditing: false,
+      });
+      if (captured.canceled || !captured.assets[0]) return;
+      const asset = captured.assets[0];
+      openPhotoEditor({
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? "image/jpeg",
+        fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
+        width: asset.width,
+        height: asset.height,
+      });
+    } catch (error) {
+      showToast(safeErrorMessage(error, "Couldn't open the camera."), { variant: "error" });
+    } finally {
+      photoPickerOpenRef.current = false;
+    }
+  }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
+
   const sendPhoto = useCallback(async () => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
@@ -1705,23 +1774,21 @@ export default function ConversationScreen() {
       if (picked.canceled || !picked.assets[0]) return;
 
       const asset = picked.assets[0];
-      const preview = {
+      openPhotoEditor({
         uri: asset.uri,
         mimeType: asset.mimeType ?? "image/jpeg",
         fileName: asset.fileName ?? `photo-${Date.now()}.jpg`,
-      };
-      setEmojiOpen(false);
-      pendingPhotoRef.current = preview;
-      setPendingPhoto(preview);
-      setPendingPhotoCaption(draftRef.current.trim());
+        width: asset.width,
+        height: asset.height,
+      });
     } catch (error) {
       showToast(safeErrorMessage(error, "Couldn't open your photos."), { variant: "error" });
     } finally {
       photoPickerOpenRef.current = false;
     }
-  }, [balance, blockState.either, session?.access_token, showToast, userId]);
+  }, [balance, blockState.either, openPhotoEditor, session?.access_token, showToast, userId]);
 
-  const confirmSendPhoto = useCallback(() => {
+  const confirmSendPhoto = useCallback((edited?: EditedPhoto) => {
     if (blockState.either) {
       showToast("This conversation is blocked.", { variant: "warning" });
       return;
@@ -1733,7 +1800,9 @@ export default function ConversationScreen() {
     }
 
     photoSendLockRef.current = true;
-    const photo = pendingPhoto;
+    /* The editor's composed file (filters/overlays baked) when it sent one;
+       the untouched pick otherwise. Same optimistic + upload path either way. */
+    const photo = edited ?? pendingPhoto;
     const caption = pendingPhotoCaption.trim() || null;
     const oldDraft = draftRef.current;
     const replyTo = replyingTo;
@@ -1818,6 +1887,7 @@ export default function ConversationScreen() {
           image: photo,
           caption,
           replyToId,
+          quality: edited?.quality ?? "standard",
         });
 
         if (!result.ok) {
@@ -2134,7 +2204,20 @@ export default function ConversationScreen() {
     atBottomRef.current = false;
     setAtBottom(false);
     scrollIndexRetries.current = 0;
-    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    /* FlashList's scrollToIndex returns a promise (it scrolls progressively
+       to unmeasured items); a rejection means the row never landed, which
+       is where FlatList used onScrollToIndexFailed — same recovery here:
+       bounded retries, then an honest toast instead of a silent no-op. */
+    const attemptJump = () => {
+      void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }).catch(() => {
+        if (scrollIndexRetries.current++ >= 3) {
+          showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
+          return;
+        }
+        setTimeout(attemptJump, 120);
+      });
+    };
+    attemptJump();
     return true;
   }, [newestFirstRows]);
 
@@ -2700,38 +2783,26 @@ export default function ConversationScreen() {
         thread, never intercepting a touch. */}
         <ChatDoodleBackground />
         <View style={styles.flex}>
-        <FlatList
+        <FlashList
           ref={listRef}
           data={newestFirstRows}
           inverted
-          onScrollToIndexFailed={({ index, averageItemLength, highestMeasuredFrameIndex }) => {
-            if (scrollIndexRetries.current++ >= 3) {
-              showToast("Couldn't jump to that message. Scroll through the chat to find it.", { variant: "subtle" });
-              return;
-            }
-            listRef.current?.scrollToOffset({ offset: Math.max(0, Math.min(index, highestMeasuredFrameIndex + 8) * averageItemLength), animated: false });
-            setTimeout(() => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }), 120);
-          }}
           keyExtractor={transcriptKeyExtractor}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
-          initialNumToRender={14}
-          maxToRenderPerBatch={10}
-          updateCellsBatchingPeriod={32}
-          windowSize={9}
-          /* NOTE (2026-10): per-kind recycling buckets (getItemType) and a
-             fixed estimatedItemSize are FlashList-only knobs in RN 0.79 —
-             VirtualizedList dropped them — so list cell recycling stays with
-             the platform. The perf levers that DO apply are already here:
-             stable keys, the memoized TranscriptRow with its props
-             comparator, and a fixed initialNumToRender. */
+          /* FlashList: rows recycle into per-kind buckets (message / call /
+             divider / unread), which is the frame-path win on long threads;
+             the memoized TranscriptRow comparator above still decides
+             whether a recycled cell actually re-renders. */
+          getItemType={(item) => item.kind}
+          /* Inverted + threshold: the newest row holds the visual bottom
+             when the reader is already there, without a JS scroll command
+             per content change (the old onContentSizeChange stick). */
+          maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 0.2 }}
           onScroll={onListScroll}
           scrollEventThrottle={32}
           /* The latest row remains at offset zero as the keyboard and typing
              indicator change the viewport; opening never retries a scroll target. */
-          onContentSizeChange={() => {
-            if (atBottomRef.current) scrollToLatest(false);
-          }}
           onLayout={() => {
             if (atBottomRef.current) scrollToLatest(false);
           }}
@@ -2883,6 +2954,7 @@ export default function ConversationScreen() {
                   photoButtonRef={photoButtonRef}
                   sendButtonRef={sendButtonRef}
                   onSendPhoto={() => void sendPhoto()}
+                  onCapturePhoto={() => void capturePhoto()}
                   onSend={send}
                   onStartRecording={beginRecording}
                   bubbleColors={currentBubbleColors}
@@ -3037,6 +3109,7 @@ export default function ConversationScreen() {
       <PhotoSendPreview
         photo={pendingPhoto}
         caption={pendingPhotoCaption}
+        recipientLabel={name ?? null}
         coinCost={SEND_IMAGE_COST}
         onChangeCaption={setPendingPhotoCaption}
         onClose={() => {
@@ -3044,7 +3117,8 @@ export default function ConversationScreen() {
           setPendingPhoto(null);
           setPendingPhotoCaption("");
         }}
-        onSend={() => void confirmSendPhoto()}
+        onSend={(edited) => void confirmSendPhoto(edited)}
+        onNotify={(message) => showToast(message, { variant: "subtle" })}
       />
 
       <PhotoViewer
@@ -3152,10 +3226,15 @@ export default function ConversationScreen() {
  */
 function DissolveRow({ dissolving, children }: { dissolving: boolean; children: ReactNode }) {
   const progress = useSharedValue(0);
-  /* The collapsed-frame height, captured from the idle row. It is a ref by
-     design: the measurement must not re-render anything, only the launch of
-     the dissolve needs it, and by then last layout has long happened. */
-  const measured = useRef<number | null>(null);
+  /* The collapsed-frame height, captured from the idle row. A SHARED VALUE,
+     not a ref: the frame style below is a worklet, and reading a ref there
+     serializes the whole `{ current }` object onto the UI thread — after
+     which every `onLayout` assignment to `.current` trips Reanimated's
+     "[Worklets] Tried to modify key `current` of an object which has been
+     already passed to a worklet" warning, once per message row. A shared
+     value carries the same no-re-render semantics and is the type the
+     worklet is built to read. 0 means "not measured yet". */
+  const measuredHeight = useSharedValue(0);
 
   useEffect(() => {
     if (!dissolving) return;
@@ -3163,9 +3242,9 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
   }, [dissolving, progress]);
 
   const frameStyle = useAnimatedStyle(() => {
-    if (measured.current === null) return { opacity: 1 - progress.value };
+    if (measuredHeight.value <= 0) return { opacity: 1 - progress.value };
     return {
-      height: Math.max((1 - progress.value) * measured.current, 0),
+      height: Math.max((1 - progress.value) * measuredHeight.value, 0),
       opacity: 1 - progress.value,
       overflow: "hidden" as const,
     };
@@ -3180,7 +3259,7 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
     <Animated.View
       style={frameStyle}
       onLayout={(event) => {
-        if (!dissolving) measured.current = event.nativeEvent.layout.height;
+        if (!dissolving) measuredHeight.value = event.nativeEvent.layout.height;
       }}
     >
       <Animated.View collapsable={false} style={bubbleStyle}>
@@ -3312,6 +3391,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef,
   sendButtonRef,
   onSendPhoto,
+  onCapturePhoto,
   onSend,
   onStartRecording,
   bubbleColors,
@@ -3325,6 +3405,7 @@ const ComposerRow = memo(function ComposerRow({
   photoButtonRef: RefObject<View | null>;
   sendButtonRef: RefObject<View | null>;
   onSendPhoto: () => void;
+  onCapturePhoto: () => void;
   onSend: () => void;
   onStartRecording: () => void;
   bubbleColors: [string, string];
@@ -3379,8 +3460,10 @@ const ComposerRow = memo(function ComposerRow({
       <Pressable
         ref={photoButtonRef}
         onPress={onSendPhoto}
+        onLongPress={onCapturePhoto}
         style={styles.composerIcon}
         accessibilityLabel={`Send a photo, ${SEND_IMAGE_COST} coins`}
+        accessibilityHint="Long press to take a photo with the camera"
       >
         <Ionicons name="image-outline" size={21} color={COLORS.muted} />
       </Pressable>
@@ -3927,17 +4010,14 @@ function BubbleBody({
             style={[styles.oncePill, mine && styles.oncePillMine]}
             accessibilityLabel={photoOpened ? "Opened photo" : "View once photo"}
           >
-            <View style={styles.onceIcon}>
-              <Ionicons name={photoOpened ? "eye-off-outline" : "image-outline"} size={16} color={accent} />
-            </View>
+            {/* The single-view indicator: one circled 1 (see
+                components/ViewOnceMark), hollow once opened — replacing the
+                old pair of a generic image glyph plus a separate "1" badge,
+                which read as two unrelated decorations. */}
+            <ViewOnceMark size={19} color={accent} opened={photoOpened} />
             <Text style={[styles.onceText, { color: accent }]}>
               {claiming ? "Opening…" : photoOpened ? "Opened" : "Photo"}
             </Text>
-            {!photoOpened ? (
-              <View style={[styles.onceBadge, mine && styles.onceBadgeMine]}>
-                <Text style={[styles.onceBadgeText, { color: mine ? COLORS.contrast : COLORS.purple }]}>1</Text>
-              </View>
-            ) : null}
           </Pressable>
         )
       )}
@@ -3968,6 +4048,7 @@ function BubbleBody({
                     ? "Voice note played"
                     : `Play · ${Math.max(1, Math.round((message.audio_duration_ms ?? 0) / 1000))}s`}
               </Text>
+              {viewOnce ? <ViewOnceMark size={15} color={accent} opened={viewed} /> : null}
             </Pressable>
           )}
         </View>
@@ -4505,19 +4586,7 @@ const makeStyles = () => StyleSheet.create({
     marginBottom: 6,
   },
   oncePillMine: { backgroundColor: "rgba(255,255,255,0.16)" },
-  onceIcon: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
   onceText: { fontSize: 13, fontWeight: "800" },
-  onceBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.cyanSoft,
-    paddingHorizontal: 5,
-  },
-  onceBadgeMine: { backgroundColor: "rgba(255,255,255,0.22)" },
-  onceBadgeText: { fontSize: 10, fontWeight: "900" },
   photoBubble: { borderRadius: 16, overflow: "hidden", marginBottom: 6 },
   photoWrap: { width: 220, height: 220, borderRadius: 16, overflow: "hidden" },
   photo: { width: 220, height: 220 },
