@@ -34,7 +34,7 @@ test("verified user surfaces use the same native seal", () => {
     assert.match(read(path), /@\/components\/VerifiedBadge/, `${path} should use the shared badge`);
   }
   assert.match(read("../components/profile/CoverBanner.tsx"), /export \{ VerifiedBadge \}/);
-  assert.match(read("../components/feed/HomeWindow.tsx"), /<HomeHero[^>]*verified=\{verified\}/);
+  assert.match(read("../components/feed/HomeWindow.tsx"), /<AnonymousLinkHero/);
   assert.doesNotMatch(read("../components/feed/FeedCard.tsx"), /function VerifiedSeal/);
   assert.doesNotMatch(read("../app/(tabs)/discover.tsx"), /function VerifiedSeal/);
 });

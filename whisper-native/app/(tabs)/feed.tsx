@@ -1,7 +1,6 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,16 +14,16 @@ import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { AppHomeDetails } from "@/components/home/AppHomeDetails";
 import { AppHomeListening, AppHomePeople, AppHomePremium } from "@/components/home/AppHomeRail";
-import { AppHomePostCard, GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
+import { AnonymousLinkHero, AppHomePostCard, HomeStatsRow, PublicFeedComposeBar } from "@/components/home";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
-import { Spinner } from "@/components/Spinner";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
-import { FEED_SORTS, fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
+import { fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { subscribeOwnPosts } from "@/lib/ownPosts";
+import { supabase } from "@/lib/supabase";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource } from "@/lib/offlineCache";
@@ -32,7 +31,7 @@ import { shouldRevalidate } from "@/lib/freshness";
 import { useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
-import { COLORS, GRADIENT_COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 /**
@@ -43,13 +42,13 @@ import type { FeedPost } from "@/lib/types";
  * `/dashboard` is the site's signed-in front door, and this screen is its
  * native reading, in the dashboard's own order and with its own words:
  *
- *   hero        "YOUR LITTLE CORNER OF WHISPER" · the daily streak ·
- *               "Hey, {name} ✦" · "Open whispers" / "Share my link"
- *   glance      "At a glance" + "Your activity ↗", then the three stat tiles
- *   link        "YOUR WHISPER LINK" — "A little curiosity starts here.",
- *               the vanity URL with Copy and Share
- *   feed        "Public Whispers", its refresh control and "View all", the four
- *               sorts, two preview cards (or the empty state)
+ *   hero        "Good evening," · the daily streak · "{name} ⚡" ·
+ *               "Share your link — get anonymous messages from anyone" ·
+ *               `whisper.app/ask/<name>` with Copy · "Share link" / "QR code"
+ *   stats       "Messages received" · "Link visits" · "Whispers sent", each
+ *               tile live off Supabase with its green trend line
+ *   feed        "Public feed" + "Your feed ▾", the anonymous compose bar, then
+ *               the feed's first page — twenty roots, newest first, live
  *   details     "Activity & recent whispers" and "Need something to share?"
  *   rail        "Whisper is listening", "Whisper Premium", "Discover people"
  *
@@ -96,7 +95,9 @@ export default function Home() {
       return current === next ? current : next;
     });
   }, []);
-  const [previewSort, setPreviewSort] = useState<FeedSort>("for_you");
+  /* The redesign retires the sort tabs on Home: the preview reads the feed
+     newest-first (created_at desc), which is what "Public feed" means here. */
+  const previewSort: FeedSort = "new";
 
   /* The profile and badge come from the shared account store: hydrated from
      the read cache on the first commit, reconciled in the background, and
@@ -105,7 +106,6 @@ export default function Home() {
      renders no badge rather than a placeholder. */
   const account = useAccount(userId);
   const profile = account.profile;
-  const verified = account.verified === true;
 
   /* The public-feed preview: the same four sorts the dashboard exposes, limited
      to the two roots its card stack shows. Keyed separately from the full feed
@@ -194,6 +194,30 @@ export default function Home() {
       }),
     [applyRows]
   );
+
+  /* LIVE FEED: a whisper published anywhere lands on Home without a pull-to-
+     refresh. INSERT-only and root-only; the own-post bus above already owns
+     the author's own rows, and `applyRows` dedupes anything that arrives
+     twice. The channel degrades quietly on deployments whose publication
+     does not include the feed table. */
+  useEffect(() => {
+    const channel = supabase
+      .channel(`home-feed-live:${userId ?? "guest"}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "public_feed_posts" },
+        (payload) => {
+          const row = payload.new as Partial<FeedPost> | null;
+          if (!row?.id || !row.body || !row.created_at) return;
+          if (row.parent_post_id) return;
+          applyRows([{ ...(row as FeedPost), children: [] } as FeedPost], false, true);
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [applyRows, userId]);
 
   const answeredToday = useMemo(() => {
     if (!userId) return false;
@@ -284,100 +308,25 @@ export default function Home() {
     </View>
   );
 
+  /* THE NEW TOP OF HOME, in the brief's order:
+       1. the anonymous link hero (above the fold)
+       2. the three live stat tiles
+       3. "Public feed" head + the anonymous compose bar
+     The feed cards are the list items themselves and the details/rail footer
+     still closes the scroll, so the screen keeps its single scroll owner. */
   const homeSections = (
     <View style={[styles.body, styles.homeSections]}>
-      <HomeHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} verified={verified} />
+      <AnonymousLinkHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} />
 
-      <View style={styles.section}>
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>At a glance</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Your activity analytics"
-            onPress={() => gate("To see your activity", () => {
-              vibrate("tap");
-              router.push(ROUTES.ANALYTICS);
-            })}
-            style={({ pressed }) => [styles.inlineAction, pressed && styles.pressed]}
-          >
-            <Text style={styles.inlineActionText}>Your activity ↗</Text>
-          </Pressable>
-        </View>
-        {userId ? <GlanceStats userId={userId} /> : null}
+      <View style={styles.sectionGap}>
+        <HomeStatsRow userId={userId} />
       </View>
 
-      <View style={styles.section}>
-        <WhisperLinkCard username={profile?.username ?? null} />
+      <View style={styles.sectionGap}>
+        <PublicFeedComposeBar />
       </View>
 
-      <View style={styles.section}>
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Public Whispers</Text>
-          <View style={styles.headActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Refresh public whispers"
-              onPress={() => {
-                vibrate("tap");
-                void refreshPreview();
-              }}
-              style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
-            >
-              {preview.refreshing ? (
-                <Spinner color={COLORS.muted} size="small" />
-              ) : (
-                <Ionicons name="refresh" size={16} color={COLORS.muted} />
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open the public feed"
-              onPress={() => {
-                vibrate("tap");
-                openPublicFeed();
-              }}
-              style={({ pressed }) => [styles.inlineAction, pressed && styles.pressed]}
-            >
-              <Text style={styles.inlineActionText}>View all</Text>
-              <Ionicons name="arrow-forward" size={14} color={COLORS.violet} />
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.feedTabs}>
-          {FEED_SORTS.map((entry) => {
-            const active = entry.key === previewSort;
-            return (
-              <Pressable
-                key={entry.key}
-                accessibilityRole="tab"
-                accessibilityLabel={`Show ${entry.label} whispers`}
-                accessibilityState={{ selected: active }}
-                onPress={() => {
-                  if (active) return;
-                  vibrate("tap");
-                  setPreviewSort(entry.key);
-                }}
-                style={[styles.feedTab, active && styles.feedTabActive]}
-              >
-                {active ? (
-                  <LinearGradient
-                    colors={GRADIENT_COLORS}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
-                <Text style={[styles.feedTabText, active && styles.feedTabTextActive]}>
-                  {entry.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {preview.stale && !preview.refreshing ? <Text style={styles.sectionHint}>Showing a saved copy</Text> : null}
-      </View>
+      {preview.stale && !preview.refreshing ? <Text style={styles.sectionHint}>Showing a saved copy</Text> : null}
     </View>
   );
 
@@ -415,9 +364,14 @@ export default function Home() {
               liked={engagement.liked[item.id] ?? Boolean(item.viewer_liked)}
               likeCount={engagement.likeCounts[item.id] ?? item.like_count ?? 0}
               replyCount={engagement.replyCounts[item.id] ?? item.reply_count ?? 0}
+              reposted={engagement.reposted[item.id] ?? false}
+              repostCount={engagement.repostCounts[item.id] ?? 0}
               highlight={highlight === item.id}
               onToggleLike={() =>
                 gate("To like this whisper", () => void engagement.toggleLike(item))
+              }
+              onToggleRepost={() =>
+                gate("To repost this whisper", () => void engagement.toggleRepost(item))
               }
               onOpen={() => openPost(item)}
             />
@@ -483,41 +437,9 @@ const makeStyles = () =>
     listContent: { paddingBottom: TAB_BAR_SPACE + 40 },
     body: { width: "100%", maxWidth: PAGE_FRAME, alignSelf: "center" },
     homeSections: { paddingHorizontal: 14, paddingTop: 16 },
-    section: { marginTop: 20 },
-    sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 },
-    sectionTitle: { flexShrink: 1, fontSize: 17, fontWeight: "800", letterSpacing: -0.3, color: COLORS.text },
-    headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+    /* The brief's 10–12px rhythm between the home's section cards. */
+    sectionGap: { marginTop: 12 },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
-    /* `--theme-accent-purple` in both themes: the violet ink the web's
-       "View all" / "Your activity ↗" links use. */
-    inlineActionText: { fontSize: 12.5, fontWeight: "700", color: COLORS.violet },
-    refreshButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
-    },
-    feedTabs: {
-      flexDirection: "row",
-      gap: 6,
-      padding: 5,
-      marginBottom: 10,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
-    },
-    feedTab: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", paddingVertical: 9, borderRadius: 12 },
-    /* `.dashboard-feed-tabs button.is-active` is the brand ramp itself, with
-       `--theme-accent-contrast` ink — not a flat 22% violet. The fill is a
-       gradient, so it is painted by `FeedSortTab`, not by a style rule. */
-    feedTabActive: { overflow: "hidden" },
-    feedTabText: { fontSize: 12.5, fontWeight: "600", color: COLORS.muted },
-    feedTabTextActive: { color: COLORS.contrast, fontWeight: "800" },
     sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
     previewPost: { marginTop: 10, marginBottom: 2, width: "auto", alignSelf: "stretch", marginHorizontal: 14 },
     previewSkeleton: { paddingHorizontal: 14, paddingTop: 12, gap: 12 },

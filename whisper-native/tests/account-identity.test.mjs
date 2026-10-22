@@ -73,12 +73,17 @@ test("the drawer paints known identity immediately and never resets verification
 test("the feed hero and home window read the same cache, not their own copies", () => {
   const feed = read("../app/(tabs)/feed.tsx");
   const home = read("../components/feed/HomeWindow.tsx");
-  for (const source of [feed, home]) {
-    assert.match(source, /useAccount\(userId\)/);
-    assert.match(source, /account\.verified === true/);
-  }
+  /* Home reads its identity straight off the shared account store. */
+  assert.match(feed, /const account = useAccount\(userId\);/);
+  assert.match(feed, /account\.profile/);
+  /* The window renders the redesigned hero and stats from props its parent
+     hands down — it must never fetch an identity of its own. */
+  assert.match(home, /<AnonymousLinkHero/);
+  assert.match(home, /<HomeStatsRow/);
   assert.doesNotMatch(feed, /fetchProfileVerified/);
+  assert.doesNotMatch(home, /fetchProfileVerified/);
   assert.doesNotMatch(home, /verified_author_ids/);
+  assert.doesNotMatch(home, /fetchProfile\(/);
 });
 
 test("a confirmed verification result is broadcast to every badge", () => {

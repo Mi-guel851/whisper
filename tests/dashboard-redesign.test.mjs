@@ -12,7 +12,7 @@ const [page, feedHook, preview, sidebar, topbar, people, css, publicFeed, linkCa
   read("components/dashboard/DiscoverPeopleCard.tsx"),
   read("app/globals.css"),
   read("app/public-feed/page.tsx"),
-  read("components/LinkCard.tsx"),
+  read("components/dashboard/AnonymousLinkHero.tsx"),
 ]);
 
 function ok(name, check) {
@@ -25,12 +25,12 @@ ok("keeps the authenticated-session gate", page.includes("getCachedSession") && 
 ok("keeps profile completion and terms gates", page.includes("profile_completed") && page.includes("TermsModal"));
 ok("keeps process-wide presence", page.includes("presenceManager.connect"));
 ok("uses the authenticated profile throughout", page.includes("DashboardProfile") && !page.includes("Fonzie"));
-ok("retains link, prompt, activity and recent-whisper tools", ["LinkCard", "DailyWhisperCard", "ActivityChart", "RecentMessages"].every((name) => page.includes(name)));
+ok("retains link, prompt, activity and recent-whisper tools", ["AnonymousLinkHero", "DailyWhisperCard", "ActivityChart", "RecentMessages"].every((name) => page.includes(name)));
 
 console.log("real dashboard data");
 ok("feed preview uses the shared feed API", feedHook.includes("fetchFeedPage") && feedHook.includes("fetchLikes"));
 ok("feed interactions write through Supabase", feedHook.includes('from("public_feed_likes")'));
-ok("all four real feed sorts are exposed", preview.includes("FEED_SORTS") && preview.includes("feed.setSort"));
+ok("the home feed reads newest-first and the controller stays sortable", feedHook.includes('useState<FeedSort>("new")') && feedHook.includes("setSort"));
 ok("post interactions deep-link to the full conversation", preview.includes("/post/${encodeURIComponent(post.id)}"));
 ok("people discovery reuses the match RPC", people.includes('rpc("find_match_candidates"'));
 /* Friend requests now flow through /api/friends/request (rate-limited, then
@@ -43,7 +43,7 @@ ok(
 ok("navigation badges reuse the singleton store", sidebar.includes("subscribeNavBadges") && topbar.includes("subscribeNavBadges"));
 ok("topbar search opens the dedicated search page", topbar.includes("/feed-search?q=") && topbar.includes('router.push("/feed-search")'));
 ok("public feed initializes sort, topic and search from links", ["requestedSort", "requestedTopic", "requestedSearch"].every((name) => publicFeed.includes(name)));
-ok("link copying uses the WebView-safe clipboard helper", linkCard.includes('from "@/lib/clipboard"'));
+ok("link copying uses the WebView-safe clipboard helper", linkCard.includes('from "@/lib/clipboard"') && linkCard.includes("whisper.app/ask/"));
 
 console.log("responsive shell");
 ok("desktop has left, center and right tracks", css.includes("grid-template-columns: clamp(13.5rem") && css.includes(".dashboard-right-rail"));
@@ -55,20 +55,20 @@ ok("reduced motion disables decorative dashboard animation", /@media \(prefers-r
 console.log("\nDASHBOARD GUARDS PASSED");
 
 const [hero, streakChip, modal, rail] = await Promise.all([
-  read("components/dashboard/DashboardHero.tsx"),
+  read("components/dashboard/AnonymousLinkHero.tsx"),
   read("components/StreakChip.tsx"),
   read("components/Modal.tsx"),
   read("components/dashboard/DashboardRightRail.tsx"),
 ]);
 console.log("mobile dashboard regression guards");
-ok("welcome prioritizes real actions over a decorative phone", hero.includes("StreakChip") && !hero.includes("WhisperPhoneMockup"));
+ok("welcome prioritizes real actions over a decorative phone", hero.includes("StreakChip") && !hero.includes("WhisperPhoneMockup") && hero.includes("Share link"));
 ok("check-in escapes clipped ancestors through the shared modal", streakChip.includes("<Modal open={open}") && modal.includes("createPortal(") && !streakChip.includes("absolute right-0 top-12"));
 ok("streak trigger identifies its dialog and labels the action", streakChip.includes('aria-haspopup="dialog"') && streakChip.includes('pending ? "Check in"'));
 ok("check-in retains the server-backed action and reward dialog", streakChip.includes("await checkIn()") && streakChip.includes("<StreakRewardDialog"));
 ok("streak dialog supports short screens", streakChip.includes("max-h-[85dvh] overflow-y-auto"));
-ok("stats appear once, before the sharing tools", page.indexOf("<StatsRow") < page.indexOf('id="whisper-link"') && !rail.includes("<StatsRow"));
+ok("stats appear once, between the hero and the feed", page.indexOf("<AnonymousLinkHero") < page.indexOf("<HomeStatsRow") && page.indexOf("<HomeStatsRow") < page.indexOf("<PublicFeedPreview") && !rail.includes("HomeStatsRow"));
 ok("secondary tools are disclosed on demand", page.includes('<details id="engagement"') && page.includes("Daily prompt"));
-ok("community preview is limited to two posts", preview.includes("slice(0, 2)"));
+ok("community preview shows a real first page of twenty roots", feedHook.includes("DASHBOARD_FEED_SIZE = 20") && feedHook.includes("dashboard-feed-live"));
 ok("mobile search opens its dedicated page", topbar.includes('aria-label="Search whispers"') && topbar.includes('router.push("/feed-search")'));
 
 const [postCard, inboxMenu] = await Promise.all([

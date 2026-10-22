@@ -10,16 +10,17 @@
  * So a copy edit on either side of the port fails here until both sides move
  * together, which is the whole point of a parity guard.
  *
- * Mapped surface by surface:
+ * Mapped surface by surface (2026-10 redesign):
  *
- *   DashboardHero         → HomeHero + StreakChip
- *   dashboard/page.tsx    → the home screen's own section headings
- *   LinkCard              → WhisperLinkCard
- *   PublicFeedPreview     → the home preview list + AppHomePostCard
- *   DashboardRightRail    → AppHomeRail (listening · premium)
- *   DiscoverPeopleCard    → AppHomeRail (people)
- *   RecentMessages        → AppHomeDetails (activity panel)
- *   DailyWhisperCard      → AppHomeDetails (daily prompt)
+ *   AnonymousLinkHero   → AnonymousLinkHero + StreakChip + QRCodeSheet
+ *   HomeStatsRow        → HomeStatsRow
+ *   PublicFeedComposeBar→ PublicFeedComposeBar
+ *   dashboard/page.tsx  → the home screen's own section headings
+ *   PublicFeedPreview   → the home preview list + AppHomePostCard
+ *   DashboardRightRail  → AppHomeRail (listening · premium)
+ *   DiscoverPeopleCard  → AppHomeRail (people)
+ *   RecentMessages      → AppHomeDetails (activity panel)
+ *   DailyWhisperCard    → AppHomeDetails (daily prompt)
  */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -47,16 +48,18 @@ function copyIn(source) {
 /* Casing and punctuation are the only latitude: the web transforms some labels
    with CSS and JSX can split one sentence across several text nodes. */
 function carries(nativeSource, phrase) {
-  const words = phrase.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const words = phrase.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&"));
   const pattern = new RegExp(words.join("[^A-Za-z0-9]{0,24}"), "i");
   return pattern.test(nativeSource);
 }
 
 const web = {
-  hero: await read("components/dashboard/DashboardHero.tsx"),
+  hero: await read("components/dashboard/AnonymousLinkHero.tsx"),
+  stats: await read("components/dashboard/HomeStatsRow.tsx"),
+  compose: await read("components/dashboard/PublicFeedComposeBar.tsx"),
   page: await read("app/dashboard/page.tsx"),
-  link: await read("components/LinkCard.tsx"),
   preview: await read("components/dashboard/PublicFeedPreview.tsx"),
+  feedHook: await read("components/dashboard/useDashboardFeed.ts"),
   rail: await read("components/dashboard/DashboardRightRail.tsx"),
   people: await read("components/dashboard/DiscoverPeopleCard.tsx"),
   recent: await read("components/RecentMessages.tsx"),
@@ -64,10 +67,11 @@ const web = {
 };
 
 const native = {
-  hero: await read("whisper-native/components/home/HomeHero.tsx"),
+  hero: await read("whisper-native/components/home/AnonymousLinkHero.tsx"),
   chip: await read("whisper-native/components/home/StreakChip.tsx"),
-  stats: await read("whisper-native/components/home/GlanceStats.tsx"),
-  link: await read("whisper-native/components/home/WhisperLinkCard.tsx"),
+  qr: await read("whisper-native/components/home/QRCodeSheet.tsx"),
+  stats: await read("whisper-native/components/home/HomeStatsRow.tsx"),
+  compose: await read("whisper-native/components/home/PublicFeedComposeBar.tsx"),
   post: await read("whisper-native/components/home/AppHomePostCard.tsx"),
   rail: await read("whisper-native/components/home/AppHomeRail.tsx"),
   details: await read("whisper-native/components/home/AppHomeDetails.tsx"),
@@ -77,10 +81,11 @@ const native = {
 console.log("the native home carries every word the dashboard renders");
 
 const SURFACES = [
-  ["the hero", web.hero, [native.hero, native.chip]],
+  ["the hero", web.hero, [native.hero, native.chip, native.qr]],
+  ["the stats row", web.stats, [native.stats]],
+  ["the compose bar", web.compose, [native.compose]],
   ["the dashboard's own section headings", web.page, [native.home, native.details]],
-  ["the whisper link card", web.link, [native.link]],
-  ["the public-feed preview", web.preview, [native.home, native.post]],
+  ["the public-feed preview", web.preview, [native.home, native.post, native.compose]],
   ["the right rail", web.rail, [native.rail]],
   ["discover people", web.people, [native.rail]],
   ["the activity panel", web.recent, [native.details]],
@@ -97,27 +102,36 @@ for (const [name, webSource, sources] of SURFACES) {
 
 console.log("\nthe dashboard's numbers and shapes travel with the words");
 
-/* The compact tiles: three of them, each with its own delta line. */
-for (const label of ["Whispers", "Link views", "Post views"]) {
+/* The three tiles and their trend lines, word for word. */
+for (const label of ["Messages received", "Link visits", "Whispers sent"]) {
   assert.ok(carries(native.stats, label), `the tiles carry ${label}`);
 }
-for (const delta of ["this week", "today", "posts live now"]) {
-  assert.ok(carries(native.stats, delta), `the tiles carry the “${delta}” delta`);
+for (const delta of ["new", "today"]) {
+  assert.ok(carries(native.stats, delta), `the tiles carry the “${delta}” trend`);
 }
-ok("the compact tiles carry the dashboard's three metrics and deltas");
+ok("the stats row carries the dashboard's three metrics and trends");
 
-/* The streak chip rides in the hero's top row, opposite the eyebrow. */
+/* The streak chip rides in the hero's top row on both clients. */
 assert.match(native.hero, /<StreakChip \/>/);
 assert.match(native.hero, /styles\.topRow/);
-ok("the hero carries the streak chip the dashboard puts opposite its eyebrow");
+assert.match(web.hero, /<StreakChip \/>/);
+ok("the hero carries the streak chip on both platforms");
 
-/* The preview is the dashboard's own stack: two cards, sorted by the same four
-   tabs, with the refresh and the way through. */
-assert.match(native.home, /FEED_SORTS\.map/);
-assert.match(native.home, /Refresh public whispers/);
-assert.match(native.home, /Open the public feed/);
+/* The link: vanity path in mono, clipboard copy, share sheet, QR sheet. */
+assert.match(web.hero, /whisper\.app\/ask\//);
+assert.match(native.hero, /whisper\.app\/ask\//);
+assert.match(web.hero, /QRCodeSVG/);
+assert.match(native.qr, /react-native-qrcode-svg/);
+ok("the hero carries the same link, copy, share and QR story");
+
+/* The feed: newest-first, twenty roots, live over realtime, one publish route. */
+assert.match(web.feedHook, /DASHBOARD_FEED_SIZE = 20/);
+assert.match(web.feedHook, /dashboard-feed-live/);
+assert.match(native.home, /home-feed-live/);
+assert.match(web.compose, /\/api\/coins\/feed-post/);
+assert.match(native.compose, /createFeedPost/);
 assert.match(native.home, /No public whispers here yet/);
-ok("the preview keeps the dashboard's header, refresh, sort tabs and empty state");
+ok("the feed keeps its first page, its liveness and its one publish route");
 
 /* The panel and the prompt are the two richest cards, and their copy lives
    inside interpolations the harvester above deliberately skips — so the phrases

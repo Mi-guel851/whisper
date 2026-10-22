@@ -21,7 +21,9 @@ import { publicPostUrl } from "@/lib/postUrl";
 import { supabase } from "@/lib/supabase/client";
 import type { DashboardTopic } from "./types";
 
-const DASHBOARD_FEED_SIZE = 12;
+/* The redesigned home shows a real first page of the feed, not a teaser:
+   twenty roots, newest first, kept live by the realtime channel below. */
+const DASHBOARD_FEED_SIZE = 20;
 
 function likeMaps(rows: FeedPost[], likes: FeedLike[], myId: string) {
   const counts: Record<string, number> = {};
@@ -46,7 +48,9 @@ function likeMaps(rows: FeedPost[], likes: FeedLike[], myId: string) {
 
 export function useDashboardFeed(myId: string) {
   const { showToast } = useToast();
-  const [sort, setSort] = useState<FeedSort>("for_you");
+  /* "Public feed" on the home reads newest-first (created_at desc); the
+     scope dropdown that will replace this default is still a placeholder. */
+  const [sort, setSort] = useState<FeedSort>("new");
   const [posts, setPosts] = useState<FeedPostNode[]>([]);
   const [likeCount, setLikeCount] = useState<Record<string, number>>({});
   const [liked, setLiked] = useState<Record<string, boolean>>({});
@@ -152,6 +156,36 @@ export function useDashboardFeed(myId: string) {
     showToast(copied ? "Whisper link copied" : "Couldn't copy that Whisper link.", copied ? { variant: "subtle" } : undefined);
   }, [showToast]);
 
+  /* One row per publish, anywhere: a new root whisper prepends itself the
+     moment the database commits it. `load` stays the authority on shape — the
+     payload row is merged over a minimal skeleton and the list dedupes by id
+     on the way in. */
+  const prependPost = useCallback((post: FeedPost) => {
+    if (post.parent_post_id) return;
+    setPosts((current) => {
+      if (current.some((row) => row.id === post.id)) return current;
+      return [{ ...post, children: [] }, ...current].slice(0, DASHBOARD_FEED_SIZE);
+    });
+  }, []);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("dashboard-feed-live")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "public_feed_posts" },
+        (payload) => {
+          const row = payload.new as FeedPost | null;
+          if (!row?.id || !row.body || !row.created_at) return;
+          prependPost(row);
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [prependPost]);
+
   const topics = useMemo<DashboardTopic[]>(() => {
     const activity = new Map<string, number>();
     for (const post of posts) {
@@ -179,6 +213,7 @@ export function useDashboardFeed(myId: string) {
     refresh: () => load(true),
     toggleLike,
     sharePost,
+    prependPost,
     topics,
   };
 }

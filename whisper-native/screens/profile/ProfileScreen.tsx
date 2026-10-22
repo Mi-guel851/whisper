@@ -275,10 +275,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
        select the posts already used, so this costs nothing extra. */
     const views = loadedPosts.reduce((sum, post) => sum + Number(post.view_count ?? 0), 0);
 
+    /* Official announcements are excluded from the profile's own counts for
+       the same reason they are excluded from its grid: the platform's voice
+       is not the author's. */
     const whispersQuery = await supabase
       .from("public_feed_posts")
       .select("id", { count: "exact", head: true })
-      .eq("author_id", id);
+      .eq("author_id", id)
+      .neq("author_role", "whisper_creator");
 
     const friendsQuery = await supabase
       .from("friends")
@@ -289,7 +293,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
        ids ( capped at 200 ) because `public_feed_likes` carries `post_id`,
        not the author. */
     let reactions: number | null = null;
-    const idQuery = await supabase.from("public_feed_posts").select("id").eq("author_id", id).limit(200);
+    const idQuery = await supabase
+      .from("public_feed_posts")
+      .select("id")
+      .eq("author_id", id)
+      .neq("author_role", "whisper_creator")
+      .limit(200);
     const ids = ((idQuery.data ?? []) as { id: string }[]).map((row) => row.id);
     if (ids.length === 0) {
       reactions = 0;

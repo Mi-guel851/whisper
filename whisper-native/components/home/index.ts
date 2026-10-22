@@ -1,3 +1,7 @@
+export { AnonymousLinkHero } from "./AnonymousLinkHero";
+export { HomeStatsRow } from "./HomeStatsRow";
+export { PublicFeedComposeBar } from "./PublicFeedComposeBar";
+export { QRCodeSheet } from "./QRCodeSheet";
 export { HomeHero } from "./HomeHero";
 export { GlanceStats } from "./GlanceStats";
 export { WhisperLinkCard } from "./WhisperLinkCard";

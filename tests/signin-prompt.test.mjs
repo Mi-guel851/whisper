@@ -15,8 +15,8 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const [prompt, chip, hero, link, details, rail, home, profile, webSheet] = await Promise.all([
   read("whisper-native/components/SignInPrompt.tsx"),
   read("whisper-native/components/home/StreakChip.tsx"),
-  read("whisper-native/components/home/HomeHero.tsx"),
-  read("whisper-native/components/home/WhisperLinkCard.tsx"),
+  read("whisper-native/components/home/AnonymousLinkHero.tsx"),
+  read("whisper-native/components/home/PublicFeedComposeBar.tsx"),
   read("whisper-native/components/home/AppHomeDetails.tsx"),
   read("whisper-native/components/home/AppHomeRail.tsx"),
   read("whisper-native/app/(tabs)/feed.tsx"),
@@ -81,12 +81,12 @@ console.log("\nevery gated control on the dashboard home is wired");
 
 for (const [name, source, detail] of [
   ["the daily check-in", chip, "To keep your daily streak"],
-  ["Open whispers", hero, "To open your whispers"],
-  ["Share my link", hero, "To share your whisper link"],
-  ["Copy", link, "To share your whisper link"],
-  ["Share", link, "To share your whisper link"],
-  ["Your activity", home, "To see your activity"],
+  ["Share link", hero, "To share your whisper link"],
+  ["Copy", hero, "To copy your whisper link"],
+  ["QR code", hero, "To show your QR code"],
+  ["Compose a whisper", link, "To share a thought"],
   ["Like a preview whisper", home, "To like this whisper"],
+  ["Repost a preview whisper", home, "To repost this whisper"],
   ["Find a match", rail, "To find a match"],
   ["Activity & recent whispers", details, "To see your recent whispers"],
   ["the daily prompt share", details, "To share a prompt"],
@@ -95,7 +95,7 @@ for (const [name, source, detail] of [
 ]) {
   ok(`${name} asks for an account with “${detail}”`, source.includes(`"${detail}"`));
 }
-for (const [name, source] of [["check-in", chip], ["hero", hero], ["link card", link], ["disclosures", details], ["rail", rail]]) {
+for (const [name, source] of [["check-in", chip], ["hero", hero], ["compose bar", link], ["disclosures", details], ["rail", rail]]) {
   ok(`${name} renders the prompt it opened`, /\{prompt\}/.test(source));
 }
 

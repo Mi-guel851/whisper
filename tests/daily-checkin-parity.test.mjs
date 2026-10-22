@@ -36,10 +36,10 @@ const [
   read("components/StreakChip.tsx"),
   read("components/StreakCard.tsx"),
   read("components/StreakRewardDialog.tsx"),
-  read("components/dashboard/DashboardHero.tsx"),
+  read("components/dashboard/AnonymousLinkHero.tsx"),
   read("whisper-native/lib/streak.ts"),
   read("whisper-native/components/home/StreakChip.tsx"),
-  read("whisper-native/components/home/HomeHero.tsx"),
+  read("whisper-native/components/home/AnonymousLinkHero.tsx"),
   read("supabase/migrations/202608220001_streak_check_in_cycle.sql"),
 ]);
 
@@ -146,15 +146,14 @@ ok(
 console.log("\nthe chip sits where the web puts it");
 
 ok(
-  "web: in the dashboard welcome card's top row, opposite the eyebrow",
-  /dashboard-welcome-streak/.test(webHero) && /<StreakChip \/>/.test(webHero)
+  "web: in the anonymous link hero's top row, opposite the greeting",
+  /max-w-\[480px\]/.test(webHero) && /<StreakChip \/>/.test(webHero)
 );
 ok(
-  "native: in the home hero's top row, opposite the dashboard eyebrow",
+  "native: in the anonymous link hero's top row, opposite the greeting",
   /styles\.topRow/.test(nativeHero) &&
     /<StreakChip \/>/.test(nativeHero) &&
-    /YOUR LITTLE CORNER OF/.test(nativeHero) &&
-    /WHISPER/.test(nativeHero) &&
+    /Good evening,/.test(nativeHero) &&
     !/YOUR SPACE/.test(nativeHero)
 );
 

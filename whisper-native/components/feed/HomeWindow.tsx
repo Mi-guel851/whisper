@@ -7,11 +7,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text as RNText, View, useWind
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GlanceStats, HomeHero, WhisperLinkCard } from "@/components/home";
+import { AnonymousLinkHero, HomeStatsRow } from "@/components/home";
 import { POPUP_BLUR_METHOD, popupScrim } from "@/lib/blur";
 import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
-import { useAccount } from "@/lib/account";
 
 /**
  * The old home — the web dashboard's hero, glance stats and whisper link —
@@ -48,12 +47,6 @@ export function HomeWindow({
   const panelWidth = Math.min(screenWidth, WINDOW_WIDTH);
   const progress = useSharedValue(0);
   const [mounted, setMounted] = useState(visible);
-  /* The same cached, server-confirmed state the drawer and the feed hero use.
-     No reset-to-false on mount, so opening this window cannot briefly undress
-     a verified account. */
-  const account = useAccount(userId);
-  const verified = account.verified === true;
-
   useEffect(() => {
     if (visible) {
       progress.value = 0;
@@ -140,10 +133,11 @@ export function HomeWindow({
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
           showsVerticalScrollIndicator={false}
         >
-          <HomeHero displayName={displayName} username={username} verified={verified} />
-          <Text style={styles.section}>At a glance</Text>
-          {userId ? <GlanceStats userId={userId} /> : null}
-          <WhisperLinkCard username={username} />
+          {/* The redesigned top of Home, in the window's own scroll: the link
+              hero first, then the live stats. The prompt card below is this
+              window's own addition and stays. */}
+          <AnonymousLinkHero displayName={displayName} username={username} />
+          <HomeStatsRow userId={userId} />
 
           <View style={styles.prompt}>
             <Text style={styles.promptEyebrow}>DAILY PROMPT</Text>
