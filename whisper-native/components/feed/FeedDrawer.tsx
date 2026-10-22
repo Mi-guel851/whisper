@@ -26,7 +26,7 @@ import {
 import { DRAWER_ENTER_MS } from "@/lib/feedDrawerMotionCore";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { useAccount } from "@/lib/account";
+import { hydrateAccount, useAccount } from "@/lib/account";
 import { COLORS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -253,6 +253,17 @@ export function FeedDrawer({
    * the user is waiting on, since no pixel of it was visible until the panel
    * had already arrived.
    */
+
+  /* IDENTITY AND BALANCE ARE RE-READ AT EVERY OPEN. The account store is
+     a cached snapshot with no realtime channel of its own; without this,
+     the drawer showed whatever the cache held when it was first warmed —
+     the "Anonymous user" / stale-balance open. Forcing a hydrate as the
+     panel opens makes the identity row and coin count current, and the
+     store subscription paints the answer the moment it lands. */
+  useEffect(() => {
+    if (!visible || !userId) return;
+    void hydrateAccount(userId, { force: true });
+  }, [visible, userId]);
 
   useEffect(() => {
     if (!visible || !userId) return undefined;

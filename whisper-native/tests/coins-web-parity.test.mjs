@@ -196,7 +196,7 @@ test("the measured numbers are the stylesheet's, not a native invention", async 
      single failing pair rather than a mystery number in a far-away file. */
   assert.match(css, /\.coins-package\.is-selected::after \{[^}]*padding: 1\.5px/);
   assert.match(nativeStore, /packageShell: \{[^}]*padding: 1\.5/);
-  assert.match(nativeStore, /packageCard: \{[^}]*backgroundColor: WALLET_CARD/);
+  assert.match(nativeStore, /packageCard: \{[^}]*backgroundColor: walletCard\(\)/);
 
   assert.match(css, /\.coins-package \{[\s\S]*?border: 1px solid var\(--wallet-card-line\)/);
   assert.match(nativeStore, /packageShell: \{[^}]*backgroundColor: cardLine\(\)/);
@@ -226,7 +226,7 @@ test("the measured numbers are the stylesheet's, not a native invention", async 
   assert.match(css, /\.coins-ledger-heading > span \{ font-size: 11px/);
   assert.match(nativeLedger, /headingCount: \{[^}]*fontSize: 11/);
   assert.match(css, /\.coins-filter-tabs \{[^}]*background: var\(--wallet-card\)/);
-  assert.match(nativeLedger, /tabs: \{[\s\S]*?backgroundColor: WALLET_CARD/);
+  assert.match(nativeLedger, /tabs: \{[\s\S]*?backgroundColor: walletCard\(\)/);
 
   assert.match(css, /\.coins-empty \{[^}]*padding: 28px 20px/);
   assert.match(nativeLedger, /empty: \{[^}]*paddingVertical: 28, paddingHorizontal: 20/);
@@ -234,7 +234,7 @@ test("the measured numbers are the stylesheet's, not a native invention", async 
   /* The premium card is a plain card washed by one radial bloom — not a
      gradient rim, and not a glass panel. */
   assert.match(css, /\.coins-premium \{[^}]*background: var\(--wallet-card\); border: 1px solid var\(--wallet-card-line\)/);
-  assert.match(premium, /WALLET_CARD/);
+  assert.match(premium, /walletCard\(\)/);
   assert.match(premium, /RadialGradient/);
   assert.doesNotMatch(premium, /<GlassCard/, "the premium card is not a glass panel");
 });

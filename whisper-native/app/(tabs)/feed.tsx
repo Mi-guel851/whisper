@@ -22,7 +22,7 @@ import { Spinner } from "@/components/Spinner";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
 import { FEED_SORTS, fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
-import { openFeedDrawer } from "@/lib/feedDrawerStore";
+import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
@@ -82,7 +82,19 @@ export default function Home() {
   const { gate } = useSignInGate();
   const engagement = useFeedEngagement(userId);
 
-  const dailyQuestion = useMemo(() => dailyQuestionFor(new Date()), []);
+  /* Keyed to a UTC day stamp (refreshed on focus and at drawer-open) so a
+     long-lived Home never hands the drawer yesterday's question. */
+  const [questionDay, setQuestionDay] = useState(() => Math.floor(Date.now() / 86_400_000));
+  const dailyQuestion = useMemo(
+    () => dailyQuestionFor(new Date(questionDay * 86_400_000)),
+    [questionDay]
+  );
+  const refreshQuestionDay = useCallback(() => {
+    setQuestionDay((current) => {
+      const next = Math.floor(Date.now() / 86_400_000);
+      return current === next ? current : next;
+    });
+  }, []);
   const [previewSort, setPreviewSort] = useState<FeedSort>("for_you");
 
   /* The profile and badge come from the shared account store: hydrated from
@@ -215,17 +227,25 @@ export default function Home() {
   const spotlightReadAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
+      refreshQuestionDay();
       if (!userId) return;
       void refreshBadges(userId);
       if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
         spotlightReadAt.current = Date.now();
         void fetchSpotlight().then((row) => setSpotlight(row ?? null));
       }
-    }, [userId])
+    }, [userId, refreshQuestionDay])
   );
 
   const showDrawer = useCallback(() => {
+    refreshQuestionDay();
+    void fetchSpotlight().then((row) => setSpotlight(row ?? null));
     openFeedDrawer({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
+  }, [userId, dailyQuestion, spotlight, focusPost, refreshQuestionDay]);
+
+  /* Keep the drawer's payload live between opens (see PublicFeedScreen). */
+  useEffect(() => {
+    updateFeedDrawerPayload({ userId, question: dailyQuestion, spotlight, onOpenPost: focusPost });
   }, [userId, dailyQuestion, spotlight, focusPost]);
 
   const openPublicFeed = useCallback((sort: FeedSort = previewSort) => {

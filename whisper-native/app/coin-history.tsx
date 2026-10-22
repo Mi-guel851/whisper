@@ -16,7 +16,7 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { GLASS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
-import { WALLET_CARD, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
+import { walletCard, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
 
 /**
  * THE LEDGER, ON ITS OWN.
@@ -189,6 +189,6 @@ const makeStyles = () =>
     list: { gap: 12 },
     loading: { padding: 24, alignItems: "center" },
     loadingText: { color: walletMuted(), fontSize: 12 },
-    moreButton: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: accentLine(), backgroundColor: WALLET_CARD },
+    moreButton: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: accentLine(), backgroundColor: walletCard() },
     moreText: { color: walletInk(), fontSize: 13, fontWeight: "700" },
   });

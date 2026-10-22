@@ -4,7 +4,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "@/lib/safeBlur";
 import type { BlurTargetRef } from "@/lib/blurTargetContext";
@@ -159,6 +158,13 @@ export default function TabsLayout() {
       headerShown: false,
       animation: "none" as const,
       lazy: true,
+      /* Inactive scenes freeze (react-native-screens + react-freeze, enabled
+         at the root): a tab you have left stops reconciling entirely — no
+         re-renders from global stores, no list work — while keeping its
+         scroll position and state mounted for an instant return. This is
+         the keep-alive-without-the-cost half of how X's tab switches feel
+         immediate; see app/_layout.tsx for the stack-side half. */
+      freezeOnBlur: true,
     }),
     []
   );
@@ -331,29 +337,22 @@ function TabButton({
   onPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
-  /* The animation is driven by one shared value per button rather than by a
-     `withTiming` call inside `useAnimatedStyle`.
-     *
-     * A timing call inside the style worklet restarts every time the worklet
-     * is re-evaluated, and two buttons whose worklets were evaluated a frame
-     * apart can sit at intermediate opacities together — which is exactly
-     * what "both the old and new tab look selected" looks like when the
-     * indicator is the thing being animated. Setting the target from an
-     * effect makes the transition a single, owned value: it can only be
-     * heading towards the route that is actually active. */
-  const focus = useSharedValue(focused ? 1 : 0);
-  useEffect(() => {
-    focus.value = withTiming(focused ? 1 : 0, { duration: focused ? 120 : 80 });
-  }, [focus, focused]);
-
-  const iconStyle = useAnimatedStyle(() => ({
-    opacity: 0.85 + focus.value * 0.15,
-  }));
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    opacity: focus.value,
-  }));
-
+  /* THE HIGHLIGHT IS RENDERED, NEVER ANIMATED.
+   *
+   * The indicator used to be a shared value crossfading between buttons
+   * (120ms in, 80ms out). On a busy UI thread those fades stretch, and for
+   * their whole duration TWO indicators are lit at once — the "navbar
+   * focuses on two things" report, reproducible on any slow frame during a
+   * switch. Worse, a fade that started before a rapid second switch could
+   * settle on the wrong button entirely.
+   *
+   * `focused` comes from the single `activeTabFor` value in the bar above,
+   * so it is true for exactly one item at any committed frame. Rendering
+   * the indicator (and the gradient icon, and the label colour) directly
+   * from it makes the set of lit items a theorem, not a timing outcome:
+   * there is no animation state to disagree with the route. X's dock works
+   * the same way — the selected state is instant, the press feedback is
+   * the only motion. */
   return (
     <Pressable
       onPress={onPress}
@@ -364,7 +363,7 @@ function TabButton({
     >
       <View style={styles.tabInner}>
         <View style={styles.iconSlot}>
-          <Animated.View style={iconStyle}>
+          <View style={{ opacity: focused ? 1 : 0.9 }}>
             {focused ? (
               <MaskedView
                 style={styles.iconMask}
@@ -384,7 +383,7 @@ function TabButton({
             ) : (
               <Ionicons name={item.iconOff} size={22} color={idleColor} />
             )}
-          </Animated.View>
+          </View>
           {item.persistentDot && badge === 0 ? <View style={styles.persistentDot} /> : null}
         </View>
 
@@ -392,14 +391,16 @@ function TabButton({
           {item.label}
         </Text>
 
-        <Animated.View style={[styles.indicator, indicatorStyle]}>
-          <LinearGradient
-            colors={GRADIENT_COLORS}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
+        {focused ? (
+          <View style={styles.indicator}>
+            <LinearGradient
+              colors={GRADIENT_COLORS}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
 
         {badge > 0 && (
           // `.app-tabbar-count`: a solid accent-pink chip with white digits.

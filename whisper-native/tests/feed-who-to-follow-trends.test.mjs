@@ -221,7 +221,8 @@ test("the rail says what it counted", () => {
 test("the module sits a few posts down the feed, and only where it can", () => {
   assert.match(feed, /import \{ MODULE_SLOT_INDEX, shouldShowModule \} from "@\/lib\/whoToFollowCore";/);
   assert.match(feed, /const okToShowModule = shouldShowModule\(visiblePosts\.length, \{\s*\n\s*signedIn: Boolean\(userId\),\s*\n\s*dismissed: false,\s*\n\s*\}\);/);
-  assert.match(feed, /\{okToShowModule && index === MODULE_SLOT_INDEX \? \(/);
+  assert.match(feed, /showModule=\{okToShowModule && index === MODULE_SLOT_INDEX\}/);
+  assert.match(feed, /\{showModule \? \(/);
   assert.match(feed, /<WhoToFollowModule \/>/);
   /* And it is not at the top: the slot is the only place it is rendered. */
   assert.equal((feed.match(/<WhoToFollowModule/g) ?? []).length, 1);

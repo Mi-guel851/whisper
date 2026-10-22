@@ -13,7 +13,7 @@ import { SPRINGS, useStyles } from "@/lib/theme";
 import type { CoinTransaction } from "@/lib/types";
 import {
   WALLET_ACTION_GRADIENT,
-  WALLET_CARD,
+  walletCard,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
   WALLET_ON_GRADIENT,
@@ -304,7 +304,7 @@ const makeStyles = () =>
       borderWidth: 1,
       /* `.coins-history-row { border: 1px solid var(--wallet-card-line) }` */
       borderColor: cardLine(),
-      backgroundColor: WALLET_CARD,
+      backgroundColor: walletCard(),
     },
     rowPressed: { backgroundColor: cardHover() },
     iconWell: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
@@ -322,7 +322,7 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: cardLine(),
       /* `.coins-filter-tabs { background: var(--wallet-card) }` */
-      backgroundColor: WALLET_CARD,
+      backgroundColor: walletCard(),
     },
     tab: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999, overflow: "hidden" },
     tabOnShell: { backgroundColor: "transparent" },
@@ -336,7 +336,7 @@ const makeStyles = () =>
     heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 },
     headingTitle: { color: walletMuted(), fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: .9 },
     headingCount: { color: walletMuted(), fontSize: 11, fontWeight: "600", fontVariant: ["tabular-nums"], flexShrink: 0 },
-    empty: { alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 20, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: accentLine(), backgroundColor: WALLET_CARD },
+    empty: { alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 20, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: accentLine(), backgroundColor: walletCard() },
     emptyTitle: { color: walletInk(), fontSize: 14, fontWeight: "800" },
     /* `.coins-empty .coins-refresh` — the same pill the toolbar uses, reused as
        the one way out of a filtered dead end. */

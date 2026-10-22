@@ -7,7 +7,7 @@ import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useStyles } from "@/lib/theme";
 import {
-  WALLET_CARD,
+  walletCard,
   accentLine,
   accentWash,
   cardLine,
@@ -136,7 +136,7 @@ const makeStyles = () =>
          accent at 9%, not the 29% `accentLine()`. A grid of chips wearing an
          input's focus ring is not what the store looks like. */
       borderColor: cardLine(),
-      backgroundColor: WALLET_CARD,
+      backgroundColor: walletCard(),
     },
     /* The free tier is a state, not a second accent: the chip keeps the same
        card and the cost pill goes quiet (see `costFree`). */

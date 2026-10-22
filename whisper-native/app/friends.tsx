@@ -17,7 +17,6 @@ import { useVerified, useVerifiedSet } from "@/lib/verified";
 import { GradientButton } from "@/components/GradientButton";
 import { SearchField } from "@/components/Input";
 import { EmptyState, Screen } from "@/components/Screen";
-import { GhostMark } from "@/components/Logo";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import {
   acceptRequest,
@@ -43,7 +42,6 @@ import {
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { BackButton } from "@/components/ui/BackButton";
 import { countryNameFromCode } from "@/lib/countries";
-import { useBadges } from "@/lib/badges";
 import { useAnonName, anonNameFor, ensureAnonNames, subscribeAnonNames } from "@/lib/identity";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
@@ -51,7 +49,7 @@ import { supabase } from "@/lib/supabase";
 import { subscriptionTopic } from "@/lib/realtime";
 import { presenceManager } from "@/lib/presence";
 import { useToast } from "@/lib/toast";
-import { CARD_SHADOW, COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { CARD_SHADOW, COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 import { NetworkChip } from "@/components/NetworkChip";
@@ -1086,7 +1084,7 @@ export default function Friends() {
         <FlatList<RequestListEntry>
           data={requestItems}
           keyExtractor={(entry) => entry.kind === "heading" || entry.kind === "empty" ? entry.id : entry.row.id}
-          contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
+          contentContainerStyle={[styles.list, { paddingBottom: 28 }]}
           ListEmptyComponent={
             loading ? (
               <View style={styles.discoverLoading}>
@@ -1211,7 +1209,7 @@ export default function Friends() {
         <FlatList
           data={visibleActive}
           keyExtractor={(id) => id}
-          contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
+          contentContainerStyle={[styles.list, { paddingBottom: 28 }]}
           ListHeaderComponent={
             <View style={styles.activeHeader}>
               <View>
@@ -1325,7 +1323,7 @@ export default function Friends() {
         <FlatList
           data={visiblePeople}
           keyExtractor={(row) => row.id}
-          contentContainerStyle={[styles.discoverList, { paddingBottom: TAB_BAR_SPACE + 24 }]}
+          contentContainerStyle={[styles.discoverList, { paddingBottom: 28 }]}
           ListHeaderComponent={
             <View style={styles.discoverHeader}>
               {!searching ? (
@@ -1465,7 +1463,15 @@ export default function Friends() {
         />
       ) : null}
 
-      <FriendsDock />
+      {/* NO PRIVATE DOCK. This screen used to render its own six-item bar
+          (the retired design with a Coins tab, Discover hard-coded active).
+          Friends is a root-stack screen: the real dock lives in (tabs)
+          below, and this copy (a) resurfaced the old UI over the new one
+          and (b) pushed the (tabs) group as a new stack screen, stacking a
+          SECOND copy of the tab navigator — two docks, two highlights,
+          and a Back that revealed a stale scene. The bar below is the
+          one true dock; this screen returns to it with Back, like every
+          other pushed screen. */}
 
       {/* Sheets */}
       <Sheet
@@ -1859,64 +1865,6 @@ function FindMatchSection({
   );
 }
 
-function FriendsDock() {
-  const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
-  const badges = useBadges();
-  const items: {
-    label: string;
-    icon: keyof typeof Ionicons.glyphMap;
-    destination: string;
-    badge?: number;
-    ghost?: boolean;
-    active?: boolean;
-  }[] = [
-    { label: "Home", icon: "home-outline", destination: "/(tabs)/feed" },
-    { label: "Discover", icon: "compass-outline", destination: "/(tabs)/discover", active: true },
-    { label: "Inbox", icon: "chatbubble-ellipses-outline", destination: "/(tabs)/dms", badge: badges.unreadMessages },
-    { label: "Whispers", icon: "notifications-outline", destination: "/(tabs)/notifications", badge: badges.unreadWhispers + badges.unreadAlerts, ghost: true },
-    { label: "Profile", icon: "person-outline", destination: "/(tabs)/profile" },
-    { label: "Coins", icon: "diamond-outline", destination: "/coins" },
-  ];
-
-  return (
-    <View style={[styles.friendsDockWrap, { height: 64 + insets.bottom }]} pointerEvents="box-none">
-      <BlurView
-        intensity={GLASS.tabBar.intensity}
-        tint={GLASS.tint}
-        blurMethod={BLUR_METHOD}
-        style={[styles.friendsDockBar, { paddingBottom: insets.bottom }]}
-      >
-        <View style={styles.friendsDockOverlay} />
-        {items.map((item) => (
-          <Pressable
-            key={item.label}
-            onPress={() => {
-              vibrate();
-              router.push(item.destination as never);
-            }}
-            style={[styles.dockItem, item.active && styles.dockItemActive]}
-            accessibilityRole="button"
-            accessibilityLabel={item.label}
-          >
-            <View style={styles.dockIconSlot}>
-              {item.ghost ? <GhostMark size={21} /> : <Ionicons name={item.icon} size={21} color={item.active ? COLORS.purple : COLORS.muted} />}
-              {item.label === "Whispers" && !item.badge ? <View style={styles.dockPersistentDot} /> : null}
-              {item.badge ? (
-                <View style={styles.dockBadge}>
-                  <Text style={styles.dockBadgeText}>{item.badge > 9 ? "9+" : item.badge}</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={[styles.dockLabel, !item.active && styles.dockLabelIdle]}>{item.label}</Text>
-            {item.active ? <View style={styles.dockActiveLine} /> : null}
-          </Pressable>
-        ))}
-      </BlurView>
-    </View>
-  );
-}
-
 const makeStyles = () => {
   const isDark = GLASS.tint === "dark";
   return StyleSheet.create({
@@ -2077,7 +2025,7 @@ const makeStyles = () => {
   filterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.subtle },
   filterDotOn: { backgroundColor: COLORS.success },
   friendScroll: { flex: 1, minHeight: 0 },
-  friendScrollContent: { paddingBottom: TAB_BAR_SPACE + 26 },
+  friendScrollContent: { paddingBottom: 28 },
   friendListCard: {
     overflow: "hidden",
     borderRadius: 22,
@@ -2147,21 +2095,9 @@ const makeStyles = () => {
   rosterEmptyIcon: { width: 49, height: 49, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.cyanSoft, borderWidth: 1, borderColor: GLASS.borderStrong },
   rosterEmptyTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
   rosterEmptyBody: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18, textAlign: "center" },
-  friendsDockWrap: { position: "absolute", left: -16, right: -16, bottom: 0, zIndex: 100 },
-  friendsDockBar: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-around", overflow: "hidden", borderTopWidth: 1, borderTopColor: GLASS.border },
-  friendsDockOverlay: { ...StyleSheet.absoluteFill, backgroundColor: GLASS.tabBar.bg },
-  dockItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center", position: "relative" },
-  dockItemActive: { backgroundColor: "rgba(139,92,246,0.05)" },
-  dockIconSlot: { width: 22, height: 22, position: "relative", alignItems: "center", justifyContent: "center" },
   /* Paired exactly like the real dock (app/(tabs)/_layout.tsx): the active item
      takes the accent, the resting items take muted text — not an opacity wash on
      black text, which is what made both states unreadable in dark. */
-  dockLabel: { color: COLORS.purple, marginTop: 2, fontSize: 9.5, fontWeight: "700" },
-  dockLabelIdle: { color: COLORS.muted, opacity: 1 },
-  dockActiveLine: { position: "absolute", bottom: 5, width: 27, height: 3, borderRadius: 2, backgroundColor: COLORS.purple },
-  dockPersistentDot: { position: "absolute", top: -1, right: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.pink },
-  dockBadge: { position: "absolute", top: -7, right: -8, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.background },
-  dockBadgeText: { color: COLORS.contrast, fontSize: 8, fontWeight: "900" },
   // `.app-tabbar-count` / count chips: solid accent-pink, white digits.
   tabBadge: {
     minWidth: 16,
@@ -2254,7 +2190,7 @@ const makeStyles = () => {
   discoverSectionTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
   discoverSectionCount: { color: COLORS.subtle, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 },
   discoverLoading: { padding: 30, alignItems: "center" },
-  discoverFooter: { paddingBottom: TAB_BAR_SPACE + 24 },
+  discoverFooter: { paddingBottom: 28 },
   discoverPeopleList: { overflow: "hidden", borderRadius: RADIUS.xl, borderWidth: 1, borderColor: GLASS.border, backgroundColor: GLASS.card.bg },
   discoverPersonRow: {
     minHeight: 72,

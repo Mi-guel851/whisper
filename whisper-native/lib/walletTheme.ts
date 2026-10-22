@@ -20,9 +20,25 @@ import { GLASS } from "@/lib/theme";
  * `app/coin-history.tsx` is a value that can disagree with the first.
  */
 
-/** `.coins-page { --wallet-bg / --wallet-card }`. */
-export const WALLET_BG = GLASS.tint === "light" ? "#f1edff" : "#100d20";
-export const WALLET_CARD = GLASS.tint === "light" ? "#ffffff" : "#211b34";
+/**
+ * `.coins-page { --wallet-bg / --wallet-card }`.
+ *
+ * FUNCTIONS, never module constants. `COLORS`/`GLASS` in `lib/theme.ts` are
+ * live bindings reassigned by `applyPalette`, so a function reading them at
+ * call time always paints the current tint — while a `const` derived from
+ * them evaluates once, at module load, when the palette is still the dark
+ * default. That const is exactly what shipped: in the light theme the coin
+ * cards stayed `#211b34` while `walletInk()` correctly went dark, giving
+ * dark text on a dark card (the unreadable "WHAT COINS UNLOCK" grid).
+ * Every other token in this file was already a function for this reason.
+ */
+export function walletBg(): string {
+  return GLASS.tint === "light" ? "#f1edff" : "#100d20";
+}
+
+export function walletCard(): string {
+  return GLASS.tint === "light" ? "#ffffff" : "#211b34";
+}
 
 /** The five pinned brand gradients, as RN start/end pairs (no `angle` in RN). */
 export const WALLET_ACTION_GRADIENT = ["#21c6df", "#a14ff4"] as const;

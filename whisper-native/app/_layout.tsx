@@ -1,4 +1,19 @@
 import "@/lib/textDefaults";
+import { enableFreeze } from "react-native-screens";
+
+/* FREEZE BLURRED SCREENS (react-native-screens + react-freeze).
+ *
+ * A covered screen keeps its state and scroll position but stops rendering
+ * until it is focused again. Before this, every mounted screen — all five
+ * visited tabs plus every pushed page — kept reconciling on each global
+ * store tick (badges, theme, presence), so a tab switch had to fight the
+ * whole app for the JS thread; on a mid-range Android that contention is
+ * the frozen frame and the blank flash during switches. `freezeOnBlur:
+ * true` is set on both navigators' screen options (below, and in
+ * app/(tabs)/_layout.tsx); this call is what activates the mechanism.
+ * It must run before any navigator mounts, hence module scope here. */
+enableFreeze(true);
+
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SystemBars } from "@/components/SystemBars";
 import { openTab } from "@/lib/navigationActions";
@@ -438,6 +453,11 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
         fullScreenGestureEnabled: true,
         gestureDirection: "horizontal",
         animationMatchesGesture: true,
+        /* Covered screens stop rendering (see enableFreeze above) instead
+           of reconciling under the screen on top of them. State, scroll
+           and mounted lists are kept — returning is instant, and the JS
+           thread during a transition belongs to the incoming screen. */
+        freezeOnBlur: true,
       }}
     >
       <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
