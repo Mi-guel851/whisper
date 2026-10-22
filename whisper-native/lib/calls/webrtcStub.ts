@@ -31,10 +31,12 @@ try {
   MediaStream = WebRTC.MediaStream;
   mediaDevices = WebRTC.mediaDevices;
   RTCView = WebRTC.RTCView;
-} catch (e) {
-  // Expo Go has no native WebRTC module. This is an expected capability check,
-  // not an application error.
-  console.log("WebRTC not available in this environment");
+} catch {
+  /* Expo Go has no native WebRTC module. This is an expected capability
+     check, not an application error — callers read `WEBRTC_AVAILABLE`
+     below and degrade. Deliberately silent: logging it put a scary-looking
+     "WebRTC not available" line in every dev bundle, where it read as a
+     crash instead of a probe. */
 }
 
 export {

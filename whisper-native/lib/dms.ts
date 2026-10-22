@@ -27,6 +27,23 @@ import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
 const CONVERSATION_COLUMNS =
   "id, user_a, user_b, user_a_last_read_at, user_b_last_read_at, last_message_at, last_message_sender_id";
 
+/**
+ * FALLBACK WARNINGS ARE SAID ONCE.
+ *
+ * Every RPC-first read in this file has a table fallback for a deployment
+ * whose migrations have not been applied yet — and an inbox that repaints
+ * on every realtime event would otherwise repeat the same "RPC unavailable"
+ * warning forever, burying every real warning under it. Each fallback is
+ * announced once per process; the read itself keeps working throughout.
+ */
+const fallbackWarned = new Set<string>();
+
+function warnFallbackOnce(key: string, ...args: unknown[]): void {
+  if (fallbackWarned.has(key)) return;
+  fallbackWarned.add(key);
+  console.warn(...args);
+}
+
 /** The deployment serving `/api/*`, same default as the web client's own base. */
 function apiBase(): string {
   return (process.env.EXPO_PUBLIC_API_BASE_URL || "https://whisper-anonymous.vercel.app").replace(
@@ -61,7 +78,11 @@ export async function fetchConversations(userId: string): Promise<ConversationRo
   if (!exactError && exact) return exact as ConversationRow[];
 
   if (exactError) {
-    console.warn("[dms] inbox_conversations unavailable, using the table:", exactError.message);
+    warnFallbackOnce(
+      "inbox_conversations",
+      "[dms] inbox_conversations unavailable, using the table:",
+      exactError.message
+    );
   }
 
   const { data, error } = await supabase
@@ -76,6 +97,16 @@ export async function fetchConversations(userId: string): Promise<ConversationRo
 }
 
 /**
+ * How long a missing `inbox_message_previews` is remembered before the RPC
+ * is tried again. The function arrives with a migration applied by hand, so
+ * a deployment can gain it while the app is running — but until then every
+ * inbox paint would pay a doomed RPC round trip (and, before this cache, a
+ * console warning) before reaching the fallback that actually answers.
+ */
+const PREVIEW_RPC_RETRY_MS = 5 * 60_000;
+let previewRpcUnavailableUntil = 0;
+
+/**
  * The newest message in each conversation, keyed by conversation id.
  *
  * `inbox_message_previews` is one exact row per conversation. The fallback is
@@ -88,15 +119,26 @@ export async function fetchPreviews(
 ): Promise<Record<string, DirectMessage>> {
   if (conversationIds.length === 0) return {};
 
-  const { data: rpcRows, error: rpcError } = await supabase.rpc("inbox_message_previews", {
-    p_conversation_ids: conversationIds,
-  });
+  let rows: DirectMessage[] | null = null;
 
-  let rows = (rpcRows as DirectMessage[] | null) ?? null;
+  if (Date.now() >= previewRpcUnavailableUntil) {
+    const { data: rpcRows, error: rpcError } = await supabase.rpc("inbox_message_previews", {
+      p_conversation_ids: conversationIds,
+    });
 
-  if (rpcError || rows === null || (conversationIds.length > 0 && rows.length === 0)) {
-    if (rpcError) console.warn("[dms] preview RPC unavailable, windowing:", rpcError.message);
+    if (rpcError) {
+      previewRpcUnavailableUntil = Date.now() + PREVIEW_RPC_RETRY_MS;
+      warnFallbackOnce(
+        "inbox_message_previews",
+        "[dms] preview RPC unavailable, windowing:",
+        rpcError.message
+      );
+    } else {
+      rows = (rpcRows as DirectMessage[] | null) ?? null;
+    }
+  }
 
+  if (rows === null || rows.length === 0) {
     const { data } = await supabase
       .from("direct_messages")
       .select(MESSAGE_COLUMNS)
@@ -140,7 +182,13 @@ export async function fetchUnreadCounts(
     return counts;
   }
 
-  if (error) console.warn("[dms] unread RPC unavailable, counting rows:", error.message);
+  if (error) {
+    warnFallbackOnce(
+      "unread_message_counts",
+      "[dms] unread RPC unavailable, counting rows:",
+      error.message
+    );
+  }
 
   const { data: rows } = await supabase
     .from("direct_messages")

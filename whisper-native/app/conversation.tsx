@@ -5,6 +5,7 @@ import { BlurView } from "expo-blur";
 import { enterConversation } from "@/lib/activeConversation";
 import { loadChatDraft, saveChatDraft } from "@/lib/chatDraft";
 import { dismissDeviceNotification } from "@/lib/push";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
@@ -28,7 +29,6 @@ import {
   FlatList,
   Image as NativeImage,
   Keyboard,
-  InteractionManager,
   Platform,
   Pressable,
   Share,
@@ -675,7 +675,7 @@ export default function ConversationScreen() {
     const key = `${userId}:${conversationId}`;
     if (profilePrefetchedFor.current === key) return;
     let active = true;
-    const work = InteractionManager.runAfterInteractions(() => {
+    const work = scheduleIdleTask(() => {
       if (!active) return;
       profilePrefetchedFor.current = key;
       router.prefetch({ pathname: "/chat-profile", params: { conversationId } });
@@ -3152,10 +3152,15 @@ export default function ConversationScreen() {
  */
 function DissolveRow({ dissolving, children }: { dissolving: boolean; children: ReactNode }) {
   const progress = useSharedValue(0);
-  /* The collapsed-frame height, captured from the idle row. It is a ref by
-     design: the measurement must not re-render anything, only the launch of
-     the dissolve needs it, and by then last layout has long happened. */
-  const measured = useRef<number | null>(null);
+  /* The collapsed-frame height, captured from the idle row. A SHARED VALUE,
+     not a ref: the frame style below is a worklet, and reading a ref there
+     serializes the whole `{ current }` object onto the UI thread — after
+     which every `onLayout` assignment to `.current` trips Reanimated's
+     "[Worklets] Tried to modify key `current` of an object which has been
+     already passed to a worklet" warning, once per message row. A shared
+     value carries the same no-re-render semantics and is the type the
+     worklet is built to read. 0 means "not measured yet". */
+  const measuredHeight = useSharedValue(0);
 
   useEffect(() => {
     if (!dissolving) return;
@@ -3163,9 +3168,9 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
   }, [dissolving, progress]);
 
   const frameStyle = useAnimatedStyle(() => {
-    if (measured.current === null) return { opacity: 1 - progress.value };
+    if (measuredHeight.value <= 0) return { opacity: 1 - progress.value };
     return {
-      height: Math.max((1 - progress.value) * measured.current, 0),
+      height: Math.max((1 - progress.value) * measuredHeight.value, 0),
       opacity: 1 - progress.value,
       overflow: "hidden" as const,
     };
@@ -3180,7 +3185,7 @@ function DissolveRow({ dissolving, children }: { dissolving: boolean; children: 
     <Animated.View
       style={frameStyle}
       onLayout={(event) => {
-        if (!dissolving) measured.current = event.nativeEvent.layout.height;
+        if (!dissolving) measuredHeight.value = event.nativeEvent.layout.height;
       }}
     >
       <Animated.View collapsable={false} style={bubbleStyle}>

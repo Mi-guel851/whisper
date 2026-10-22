@@ -32,7 +32,7 @@ import * as Notifications from "expo-notifications";
 
 import { releaseAudioPlayer, waitForAudioPlayerLoad } from "./audioPlayer";
 import { withAuthTimeout } from "./authTimeout";
-import { readStoredPushToken } from "./push";
+import { readStoredPushToken } from "./pushToken";
 import { supabase } from "./supabase";
 import { CUSTOM_SOUND_UNLOCK_COST } from "./coins";
 import {

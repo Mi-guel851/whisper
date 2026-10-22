@@ -26,7 +26,9 @@ test("native profile intents are scoped, consumed once and expire", () => {
 test("native profile shows an owner-scoped public header immediately while RLS checks tools", () => {
   const chat = read("app/conversation.tsx");
   const page = read("components/chat/ChatProfilePage.tsx");
-  assert.match(chat, /InteractionManager\.runAfterInteractions\(/);
+  /* Deferred to idle time (scheduleIdleTask since InteractionManager's
+     deprecation), so the prefetch never competes with the chat's first paint. */
+  assert.match(chat, /scheduleIdleTask\(/);
   assert.match(chat, /router\.prefetch\(\{ pathname: "\/chat-profile", params: \{ conversationId \} \}\)/);
   assert.match(chat, /otherParticipant\(conversation, userId\)\)/);
   assert.match(page, /if \(!isFocused \|\| sessionLoading\) return;/);

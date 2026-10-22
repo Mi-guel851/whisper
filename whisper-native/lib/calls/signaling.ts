@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
+import { sendBroadcast } from "@/lib/realtimeBroadcast";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -115,11 +116,12 @@ class CallSignaling {
       this.channels.set(conversationId, channel);
     }
 
-    await channel.send({
-      type: "broadcast",
-      event: "call-signal",
-      payload: signal,
-    });
+    /* Explicit delivery (see lib/realtimeBroadcast): a first offer rides
+       REST via httpSend because this channel was created a moment ago and
+       has not joined; once joined, signals take the websocket. The old
+       code called send() unconditionally and let realtime-js fall back
+       to REST with a deprecation warning per signal. */
+    await sendBroadcast(channel, "call-signal", { ...signal });
   }
 }
 

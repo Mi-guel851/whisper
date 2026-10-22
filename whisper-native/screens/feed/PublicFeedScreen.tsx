@@ -415,6 +415,24 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
      against the same item being reported repeatedly during one render pass. */
   const impressionsRecorded = useRef(new Set<string>());
   const impressionsInFlight = useRef(new Set<string>());
+  /* A failed batch used to warn "[feed] impression batch failed" and then be
+     retried by the very next viewability event — a scroll through the feed
+     became a console flood and a request loop against an endpoint that had
+     just refused. Impressions are best-effort analytics: one announcement
+     per process, then a cooldown before any retry, and silence after that.
+     A success clears the cooldown, so a transient outage costs at most one
+     batch's delay, never the counts themselves. */
+  const impressionsRetryAfter = useRef(0);
+  const impressionsFailureWarned = useRef(false);
+  const noteImpressionFailure = () => {
+    impressionsRetryAfter.current = Date.now() + 30_000;
+    if (impressionsFailureWarned.current) return;
+    impressionsFailureWarned.current = true;
+    console.warn(
+      "[feed] impressions could not be recorded; views keep retrying quietly in the background."
+    );
+  };
+  const impressionsCoolingDown = () => Date.now() < impressionsRetryAfter.current;
   /* `itemVisiblePercentThreshold` is measured against the ITEM, so a card taller
      than the phone could never reach 55% and was never counted — the same defect
      the web feed had with `intersectionRatio`. 35% of a tall card is well over
@@ -426,7 +444,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       .filter((token) => token.isViewable && token.item && typeof token.item.id === "string")
       .map((token) => (token.item as FeedPost).id))]
       .filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!ids.length) return;
+    if (!ids.length || impressionsCoolingDown()) return;
 
     ids.forEach((id) => impressionsInFlight.current.add(id));
     void (async () => {
@@ -436,7 +454,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
            where the recorder function is broken or missing. The RPC inside is
            the fallback. */
         const { failed, counts: recorded } = await recordFeedImpressions(ids);
-        if (failed.length === ids.length) throw new Error("impressions were not recorded");
+        /* Unrecorded ids stay unrecorded locally and are retried after the
+           cooldown — a failure is a delay, not an exception worth a warning
+           per batch. */
+        if (failed.length > 0) noteImpressionFailure();
+        else impressionsRetryAfter.current = 0;
         ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
         const counts = new Map<string, number>();
         for (const row of recorded) {
@@ -460,10 +482,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
             return count === undefined ? current : { ...current, view_count: count };
           });
         }
-      } catch (error) {
-        // Leave failed ids unrecorded locally so the next viewability event can
-        // retry; a transient disconnect must not permanently lose impressions.
-        console.warn("[feed] impression batch failed:", error);
+      } catch {
+        // Leave failed ids unrecorded locally so a later viewability event can
+        // retry after the cooldown; a transient disconnect must not permanently
+        // lose impressions — nor announce itself once per batch.
+        noteImpressionFailure();
       } finally {
         ids.forEach((id) => impressionsInFlight.current.delete(id));
       }
@@ -523,12 +546,14 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
         .filter((row) => !userId || row.author_id !== userId)
         .map((row) => row.id)
     )].filter((id) => !impressionsRecorded.current.has(id) && !impressionsInFlight.current.has(id));
-    if (!ids.length) return;
+    if (!ids.length || impressionsCoolingDown()) return;
 
     ids.forEach((id) => impressionsInFlight.current.add(id));
     void (async () => {
       try {
         const { failed, counts: recorded } = await recordFeedImpressions(ids);
+        if (failed.length > 0) noteImpressionFailure();
+        else impressionsRetryAfter.current = 0;
         ids.filter((id) => !failed.includes(id)).forEach((id) => impressionsRecorded.current.add(id));
         const counts = new Map<string, number>();
         for (const row of recorded) {
@@ -546,8 +571,8 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           postsRef.current = next;
           setPosts(next);
         }
-      } catch (error) {
-        console.warn("[feed] open-impression batch failed:", error);
+      } catch {
+        noteImpressionFailure();
       } finally {
         ids.forEach((id) => impressionsInFlight.current.delete(id));
       }
