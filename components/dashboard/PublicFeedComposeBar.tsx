@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ChevronDown, Pencil, Send } from "lucide-react";
+import { Pencil, Send } from "lucide-react";
 
 import { useToast } from "@/components/ToastProvider";
 import type { FeedPost } from "@/lib/feed";
@@ -87,16 +87,8 @@ export default function PublicFeedComposeBar({
         <h2 className="min-w-0 flex-1 truncate text-[17px] font-extrabold tracking-[-0.01em] text-[var(--theme-text)]">
           Public feed
         </h2>
-        {/* TODO(feed filters): this label becomes the feed-scope dropdown.
-            Until then it is an intentional no-op — visibly inert, never
-            removed, so the slot it reserves does not move. */}
-        <button
-          type="button"
-          aria-label="Your feed — filtering coming soon"
-          className="inline-flex min-h-11 items-center gap-1 px-1 text-[12.5px] font-bold text-[var(--theme-accent-purple)]"
-        >
-          Your feed <ChevronDown size={13} />
-        </button>
+        {/* The "Your feed ▾" scope pill moved up into the hero's top row (the
+            screenshot's placement); the head keeps the section title only. */}
       </div>
 
       <form

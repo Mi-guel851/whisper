@@ -355,6 +355,104 @@
    revolution every seven seconds. Decoration, never information — so it
    stands still for reduced-motion users. */
 
+/* --- Home's cover hero + people rail (2026-10 port) -----------------------
+   The hero card wears the bundled twilight artwork under a theme-mixed scrim:
+   opaque in the web's own reading (no backdrop-filter), yet the mountains
+   still glow through in both themes. The rail is a horizontal overflow row —
+   never a second vertical scroll owner. */
+
+.home-hero {
+  background: var(--theme-card);
+}
+
+.home-hero-img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+.home-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-card) 76%, transparent) 0%,
+    color-mix(in srgb, var(--theme-card) 88%, transparent) 55%,
+    color-mix(in srgb, var(--theme-card) 94%, transparent) 100%
+  );
+}
+
+.home-people-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: thin;
+}
+
+.home-people-tile {
+  display: flex;
+  min-width: 84px;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  border-radius: 16px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
+  padding: 10px 6px;
+  transition: border-color 120ms ease;
+}
+
+.home-people-tile:hover {
+  border-color: color-mix(in srgb, var(--theme-accent-purple) 30%, var(--theme-border));
+}
+
+.home-people-add {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  width: 56px;
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to));
+}
+
+.home-people-avatar {
+  position: relative;
+  display: block;
+  border-radius: 999px;
+  padding: 2px;
+  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to));
+}
+
+.home-people-avatar img {
+  border-radius: 999px;
+}
+
+.home-people-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  height: 13px;
+  width: 13px;
+  border-radius: 999px;
+  background: #22c55e;
+  border: 2px solid var(--theme-card);
+}
+
+.home-people-name {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--theme-text);
+}
+
 @keyframes whisper-sparkle-spin {
   to { transform: rotate(360deg); }
 }

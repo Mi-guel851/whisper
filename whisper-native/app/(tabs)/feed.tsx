@@ -14,13 +14,14 @@ import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { AppHomeDetails } from "@/components/home/AppHomeDetails";
 import { AppHomePeople, AppHomePremium } from "@/components/home/AppHomeRail";
-import { AnonymousLinkHero, AppHomePostCard, HomeStatsRow, PublicFeedComposeBar } from "@/components/home";
+import { AnonymousLinkHero, AppHomePostCard, HomePeopleRail, HomeStatsRow, PublicFeedComposeBar } from "@/components/home";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
 import { fetchFeedPage, fetchSpotlight, recordFeedImpressions, type FeedSort } from "@/lib/feed";
+import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { supabase } from "@/lib/supabase";
@@ -297,6 +298,25 @@ export default function Home() {
     router.push({ pathname: ROUTES.PUBLIC_FEED, params: { sort } });
   }, [previewSort]);
 
+  /* The bell wears the live unread count, like the screenshot's badge — read
+     on focus so a push opened elsewhere still clears it here. */
+  const [unread, setUnread] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) {
+        setUnread(0);
+        return;
+      }
+      let cancelled = false;
+      fetchUnreadCount(userId).then((count) => {
+        if (!cancelled) setUnread(count);
+      }).catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }, [userId])
+  );
+
   const chrome = (
     <View style={[styles.header, { paddingTop: insets.top }]}>
       <View style={styles.headerTop}>
@@ -309,7 +329,10 @@ export default function Home() {
             style={styles.brandLockup}
           >
             <GhostMark size={23} />
-            <AccentText style={styles.wordmark}>Whisper</AccentText>
+            <View>
+              <AccentText style={styles.wordmark}>Whisper</AccentText>
+              <Text style={styles.tagline}>Real People. Anonymous.</Text>
+            </View>
           </Pressable>
         </View>
         <View style={styles.headerActions}>
@@ -319,8 +342,13 @@ export default function Home() {
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => router.push(ROUTES.WHISPERS)} style={styles.headerIconButton}>
             <Ionicons name="notifications-outline" size={17} color={COLORS.textSoft} />
+            {unread > 0 ? (
+              <View style={styles.badge} pointerEvents="none">
+                <Text style={styles.badgeText}>{unread > 9 ? "9+" : String(unread)}</Text>
+              </View>
+            ) : null}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => router.push(ROUTES.PROFILE)} style={styles.headerAvatar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => router.push(ROUTES.PROFILE)} style={styles.headerAvatarRing}>
             <Avatar authorId={userId} imageUrl={profile?.avatar_url} size={30} />
           </Pressable>
         </View>
@@ -328,19 +356,18 @@ export default function Home() {
     </View>
   );
 
-  /* THE NEW TOP OF HOME, in the brief's order:
-       1. the anonymous link hero (above the fold)
-       2. the three live stat tiles
+  /* THE TOP OF HOME, in the screenshot's order:
+       1. the anonymous link hero (cover artwork under frosted glass)
+       2. the people rail — friends first, radar top-up, presence dots
        3. "Public feed" head + the anonymous compose bar
-     The feed cards are the list items themselves and the details/rail footer
-     still closes the scroll, so the screen keeps its single scroll owner. */
+     The feed cards are the list items themselves; the stat ticker, details
+     and rail close the scroll in the footer, so the screen keeps its single
+     scroll owner. */
   const homeSections = (
     <View style={[styles.body, styles.homeSections]}>
       <AnonymousLinkHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} />
 
-      <View style={styles.sectionGap}>
-        <HomeStatsRow userId={userId} />
-      </View>
+      <HomePeopleRail />
 
       <View style={styles.sectionGap}>
         <PublicFeedComposeBar />
@@ -352,7 +379,10 @@ export default function Home() {
 
   const footer = (
     <View style={[styles.body, styles.footer]}>
-      <AppHomeDetails username={profile?.username ?? null} />
+      <HomeStatsRow userId={userId} />
+      <View style={styles.sectionGap}>
+        <AppHomeDetails username={profile?.username ?? null} />
+      </View>
       <View style={styles.rail}>
         <AppHomePremium />
         <AppHomePeople />
@@ -451,10 +481,41 @@ const makeStyles = () =>
     headerLeft: { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, gap: 2, zIndex: 2 },
     drawerButton: { zIndex: 2 },
     brandLockup: { flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 3, paddingVertical: 5 },
-    wordmark: { fontSize: 15, fontWeight: "900", letterSpacing: -0.5 },
+tagline: { fontSize: 10, fontWeight: "600", letterSpacing: 0.2, color: COLORS.muted, marginTop: 1 },
+    badge: {
+      position: "absolute",
+      top: -3,
+      right: -3,
+      minWidth: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: COLORS.danger,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 4,
+      borderWidth: 1.5,
+      borderColor: COLORS.background,
+    },
+    badgeText: { color: COLORS.contrast, fontSize: 9, fontWeight: "800" },
+        wordmark: { fontSize: 15, fontWeight: "900", letterSpacing: -0.5 },
     headerActions: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 2, zIndex: 2 },
-    headerIconButton: { width: 30, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 17 },
-    headerAvatar: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+headerIconButton: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    headerAvatarRing: {
+      borderRadius: 19,
+      borderWidth: 2,
+      borderColor: COLORS.violet,
+      padding: 1,
+      overflow: "hidden",
+    },
     listContent: { paddingBottom: TAB_BAR_SPACE + 40 },
     body: { width: "100%", maxWidth: PAGE_FRAME, alignSelf: "center" },
     homeSections: { paddingHorizontal: 14, paddingTop: 16 },

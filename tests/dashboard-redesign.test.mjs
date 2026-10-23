@@ -66,7 +66,7 @@ ok("check-in escapes clipped ancestors through the shared modal", streakChip.inc
 ok("streak trigger identifies its dialog and labels the action", streakChip.includes('aria-haspopup="dialog"') && streakChip.includes('pending ? "Check in"'));
 ok("check-in retains the server-backed action and reward dialog", streakChip.includes("await checkIn()") && streakChip.includes("<StreakRewardDialog"));
 ok("streak dialog supports short screens", streakChip.includes("max-h-[85dvh] overflow-y-auto"));
-ok("stats appear once, between the hero and the feed", page.indexOf("<AnonymousLinkHero") < page.indexOf("<HomeStatsRow") && page.indexOf("<HomeStatsRow") < page.indexOf("<PublicFeedPreview") && !rail.includes("HomeStatsRow"));
+ok("the page runs hero → people rail → feed → ticker", page.indexOf("<AnonymousLinkHero") < page.indexOf("<HomePeopleRail") && page.indexOf("<HomePeopleRail") < page.indexOf("<PublicFeedPreview") && page.indexOf("<PublicFeedPreview") < page.indexOf("<HomeStatsRow") && !rail.includes("HomeStatsRow"));
 ok("secondary tools are disclosed on demand", page.includes('<details id="engagement"') && page.includes("Daily prompt"));
 ok("community preview shows a real first page of twenty roots", feedHook.includes("DASHBOARD_FEED_SIZE = 20") && feedHook.includes("dashboard-feed-live"));
 ok("mobile search opens its dedicated page", topbar.includes('aria-label="Search whispers"') && topbar.includes('router.push("/feed-search")'));

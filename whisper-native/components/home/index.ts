@@ -1,5 +1,6 @@
 export { AnonymousLinkHero } from "./AnonymousLinkHero";
 export { HomeStatsRow } from "./HomeStatsRow";
+export { HomePeopleRail } from "./HomePeopleRail";
 export { PublicFeedComposeBar } from "./PublicFeedComposeBar";
 export { QRCodeSheet } from "./QRCodeSheet";
 export { HomeHero } from "./HomeHero";

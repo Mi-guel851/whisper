@@ -9,11 +9,12 @@
  *
  *   hero      "Good evening," · the streak chip · "{name}" beside a slowly
  *             rotating sparkle ·
- *             "Share your link — get anonymous messages from anyone" ·
+ *             "Different minds. Same world." · the "Your feed ▾" scope pill ·
  *             `whisper.app/ask/<name>` + Copy · "Share link" / "QR code"
  *   stats     "Messages received" · "Link visits" · "Whispers sent", each a
  *             ticker tile: value · crypto caret delta · seven-day week bars
- *   feed      "Public feed" + "Your feed ▾" · the compose bar ·
+ *   rail      "Discover" tile · friends first, radar top-up, presence dots ·
+ *   feed      "Public feed" · the compose bar ·
  *             the feed's first page (20 roots, newest first, live)
  *   details   "Activity & recent whispers" · "Need something to share?"
  *   rail      "Whisper Premium" · "Discover people"
@@ -33,6 +34,7 @@ const stats = read("../components/home/HomeStatsRow.tsx");
 const compose = read("../components/home/PublicFeedComposeBar.tsx");
 const details = read("../components/home/AppHomeDetails.tsx");
 const rail = read("../components/home/AppHomeRail.tsx");
+const people = read("../components/home/HomePeopleRail.tsx");
 const post = read("../components/home/AppHomePostCard.tsx");
 
 test("home uses one scroll owner with a fixed header and the redesigned section order", () => {
@@ -43,7 +45,7 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
   assert.doesNotMatch(home, /<ScrollView/, "the list is the only scroll owner");
   const sequence = [
     "<AnonymousLinkHero",
-    "<HomeStatsRow",
+    "<HomePeopleRail",
     "<PublicFeedComposeBar",
     "<AppHomeDetails",
     "<AppHomePremium",
@@ -55,6 +57,10 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
     assert.ok(position > previous, `${marker} follows the previous section`);
     previous = position;
   }
+  /* The stat ticker closes the page: it now lives in the footer, above the
+     disclosures and the rail cards. */
+  assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf("<PublicFeedComposeBar"), "the ticker sits after the compose + feed sections");
+  assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "and above the disclosures");
   /* The cards are the list items: rendered between the header sections and
      the footer, by the one FlashList. */
   assert.match(home, /renderItem=\{\(\{ item \}\) => \([\s\S]{0,200}?<AppHomePostCard/);
@@ -67,7 +73,8 @@ test("every section keeps the redesign's own words", () => {
     "Good morning,",
     "Good afternoon,",
     "Good evening,",
-    "Share your link — get anonymous messages from anyone",
+    "Different minds. Same world.",
+    "Your feed",
     "whisper.app/ask/",
     "Copied!",
     "Share link",
@@ -84,11 +91,20 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of ["caret-up", "caret-down", "weekBuckets", "dayDelta"]) {
     assert.ok(stats.includes(copy), `the ticker keeps “${copy}”`);
   }
-  for (const copy of ["Public feed", "Your feed", "Share a thought anonymously..."]) {
+  for (const copy of ["Public feed", "Share a thought anonymously..."]) {
     assert.ok(compose.includes(copy), `the compose section keeps “${copy}”`);
   }
   for (const copy of ["No public whispers here yet", "Start an anonymous conversation in the full community feed.", "Open Public Feed"]) {
     assert.ok(home.includes(copy), `the feed section keeps “${copy}”`);
+  }
+  for (const copy of ["Discover", "People you may know"]) {
+    assert.ok(people.includes(copy), `the people rail keeps “${copy}”`);
+  }
+  for (const copy of ["find_match_candidates", "last_active_at", "ROUTES.FRIENDS"]) {
+    assert.ok(people.includes(copy), `the people rail reads ${copy}`);
+  }
+  for (const copy of ["Real People. Anonymous.", "fetchUnreadCount"]) {
+    assert.ok(home.includes(copy), `the header keeps ${copy}`);
   }
   for (const copy of ["Anonymous photo", "Community poll"]) {
     assert.ok(post.includes(copy), `the card keeps “${copy}”`);
@@ -128,6 +144,8 @@ test("the redesign's shapes survive the port", () => {
   assert.match(hero, /withRepeat\(withTiming\(1, \{ duration: 7000/);
   assert.match(hero, /useReducedMotion/);
   assert.match(hero, /<RotatingSparkle \/>/);
+  assert.match(hero, /hero-backdrop\.jpg/);
+  assert.match(people, /<FrostPanel variant="subtle"/);
   // Stats: the app's glass tile tokens, 16px radius, tabular 20px values.
   assert.match(stats, /<FrostPanel key=\{tile\.key\} variant="subtle"/);
   assert.match(stats, /borderRadius: 16/);
