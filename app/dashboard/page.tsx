@@ -37,8 +37,9 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
 
       <div className="dashboard-center-column">
         {/* The redesigned top of Home: hero, stats and feed in one 12px-rhythm
-            stack. The disclosures and the right rail (Whisper is listening,
-            Premium, Discover people) follow below, unchanged. */}
+            stack. The disclosures and the right rail (Premium, Discover
+            people) follow below — the ghost's "Whisper is listening" card is
+            retired on both clients. */}
         <div className="grid gap-3">
           {/* SECTION 1 — the anonymous link hero: first card, above the fold. */}
           <AnonymousLinkHero profile={profile} />

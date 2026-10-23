@@ -8,4 +8,4 @@ export { WhisperLinkCard } from "./WhisperLinkCard";
 export { StreakChip } from "./StreakChip";
 export { AppHomePostCard } from "./AppHomePostCard";
 export { AppHomeDetails } from "./AppHomeDetails";
-export { AppHomeListening, AppHomePeople, AppHomePremium } from "./AppHomeRail";
+export { AppHomePeople, AppHomePremium } from "./AppHomeRail";

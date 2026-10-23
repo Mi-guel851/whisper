@@ -4,6 +4,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { FrostPanel } from "@/components/glass/FrostPanel";
+
 import { withAuthTimeout } from "@/lib/authTimeout";
 import { createFeedPost, sanitizePost } from "@/lib/feed";
 import { safeErrorMessage } from "@/lib/errors";
@@ -91,7 +93,7 @@ export function PublicFeedComposeBar() {
         </Pressable>
       </View>
 
-      <View style={styles.bar}>
+      <FrostPanel variant="subtle" style={[styles.bar, { borderColor: COLORS.border }]}>
         <Ionicons name="create-outline" size={17} color={COLORS.subtle} style={styles.pencil} />
         <TextInput
           style={styles.input}
@@ -120,7 +122,7 @@ export function PublicFeedComposeBar() {
           />
           <Ionicons name="send" size={16} color={COLORS.contrast} />
         </Pressable>
-      </View>
+      </FrostPanel>
       {prompt}
     </View>
   );
@@ -149,8 +151,6 @@ const makeStyles = () =>
       paddingVertical: 6,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
     },
     pencil: { marginLeft: 4 },
     input: {

@@ -1,7 +1,7 @@
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,14 +13,14 @@ import { AccentText } from "@/components/GradientText";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { AppHomeDetails } from "@/components/home/AppHomeDetails";
-import { AppHomeListening, AppHomePeople, AppHomePremium } from "@/components/home/AppHomeRail";
+import { AppHomePeople, AppHomePremium } from "@/components/home/AppHomeRail";
 import { AnonymousLinkHero, AppHomePostCard, HomeStatsRow, PublicFeedComposeBar } from "@/components/home";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
-import { fetchFeedPage, fetchSpotlight, type FeedSort } from "@/lib/feed";
+import { fetchFeedPage, fetchSpotlight, recordFeedImpressions, type FeedSort } from "@/lib/feed";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { subscribeOwnPosts } from "@/lib/ownPosts";
 import { supabase } from "@/lib/supabase";
@@ -50,7 +50,7 @@ import type { FeedPost } from "@/lib/types";
  *   feed        "Public feed" + "Your feed ▾", the anonymous compose bar, then
  *               the feed's first page — twenty roots, newest first, live
  *   details     "Activity & recent whispers" and "Need something to share?"
- *   rail        "Whisper is listening", "Whisper Premium", "Discover people"
+ *   rail        "Whisper Premium", "Discover people"
  *
  * Every control lands on a real destination — the feed, the wallet, friends,
  * the prompt share sheet — rather than the toasts the web demo shows.
@@ -151,6 +151,26 @@ export default function Home() {
     const timer = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
     return () => clearTimeout(timer);
   }, [highlight]);
+
+  /* VIEWS — Home is a feed surface too. A root card the reader stops on is a
+     view, signed-in or not: `/api/feed/view` attributes it to the session's
+     user or to the guest cookie, and the ledger's key dedupes repeats. Same
+     thresholds as the public feed, so one glance counts the same everywhere
+     and analytics finally sees registered readers scrolling Home. */
+  const impressionsRecorded = useRef<Set<string>>(new Set());
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 35, minimumViewTime: 450 }).current;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const ids = [
+      ...new Set(
+        viewableItems
+          .filter((token) => token.isViewable && token.item && !token.item.parent_post_id)
+          .map((token) => token.item.id)
+      ),
+    ].filter((id) => !impressionsRecorded.current.has(id));
+    if (!ids.length) return;
+    ids.forEach((id) => impressionsRecorded.current.add(id));
+    void recordFeedImpressions(ids);
+  }).current;
 
   const openPost = useCallback((post: FeedPost) => {
     router.push({ pathname: ROUTES.POST_DETAIL, params: { postId: post.id } });
@@ -334,7 +354,6 @@ export default function Home() {
     <View style={[styles.body, styles.footer]}>
       <AppHomeDetails username={profile?.username ?? null} />
       <View style={styles.rail}>
-        <AppHomeListening />
         <AppHomePremium />
         <AppHomePeople />
       </View>
@@ -354,6 +373,8 @@ export default function Home() {
         ListHeaderComponent={homeSections}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
         refreshControl={
           <RefreshControl refreshing={preview.refreshing} tintColor={COLORS.purple} onRefresh={() => void refreshPreview()} />
         }

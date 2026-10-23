@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback, useEffect, useRef } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -18,6 +19,7 @@ import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useAnonNames } from "@/lib/anonNames";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
 import { compactCount, timeAgo, topicMeta } from "@/lib/feed";
+import { recordImpressions } from "@/lib/feedApi";
 import PublicFeedComposeBar from "./PublicFeedComposeBar";
 import type { DashboardFeedController } from "./useDashboardFeed";
 
@@ -53,6 +55,64 @@ function Metric({ icon, value, label }: { icon: React.ReactNode; value: number; 
 export default function PublicFeedPreview({ feed }: { feed: DashboardFeedController }) {
   const visible = feed.posts;
   const nameOf = useAnonNames(visible.map((post) => post.author_id));
+
+  /* VIEWS — the home feed is a reading surface, so a card the reader stops on
+     is a view, signed-in or not: `/api/feed/view` attributes it to the
+     session's user or to the guest cookie, and the ledger's key dedupes
+     repeats. Same rule as the full feed — a 40px slice on screen counts, and
+     a card re-arms only once it has clearly left the viewport. */
+  const observer = useRef<IntersectionObserver | null>(null);
+  const observedNodes = useRef<Set<HTMLElement>>(new Set());
+  const viewState = useRef<Map<HTMLElement, { viewed: boolean }>>(new Map());
+  const pending = useRef<string[]>([]);
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushImpressions = useCallback(async () => {
+    const batch = [...new Set(pending.current)];
+    pending.current = [];
+    if (!batch.length) return;
+    await recordImpressions(batch);
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const instance = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const node = entry.target as HTMLElement;
+          const state = viewState.current.get(node) ?? { viewed: false };
+          const enoughOnScreen = entry.intersectionRect.height >= 40;
+          if (entry.isIntersecting && enoughOnScreen && !state.viewed) {
+            const postId = node.dataset.postId;
+            if (postId) {
+              state.viewed = true;
+              pending.current.push(postId);
+              if (flushTimer.current) clearTimeout(flushTimer.current);
+              flushTimer.current = setTimeout(() => void flushImpressions(), 900);
+            }
+          }
+          if (entry.intersectionRatio <= 0.2) state.viewed = false;
+          viewState.current.set(node, state);
+        }
+      },
+      { threshold: [0, 0.2, 0.5, 0.75] }
+    );
+    observer.current = instance;
+    observedNodes.current.forEach((node) => instance.observe(node));
+    return () => {
+      instance.disconnect();
+      observer.current = null;
+      if (flushTimer.current) clearTimeout(flushTimer.current);
+      /* A reader who leaves mid-glance still read those cards. */
+      void flushImpressions();
+    };
+  }, [flushImpressions]);
+
+  const cardRef = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    observedNodes.current.add(node);
+    observer.current?.observe(node);
+  }, []);
 
   return (
     <section aria-labelledby="community-title" className="min-w-0">
@@ -104,6 +164,8 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
             return (
               <article
                 key={post.id}
+                ref={cardRef}
+                data-post-id={post.id}
                 className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-card)] p-4 transition-colors hover:border-[color-mix(in_srgb,var(--theme-accent-purple)_30%,var(--theme-border))]"
               >
                 <header className="flex items-center gap-3">

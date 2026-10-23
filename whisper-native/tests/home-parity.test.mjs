@@ -7,15 +7,16 @@
  * `components/dashboard/*`; `tests/dashboard-home-parity.test.mjs` closes the
  * loop the other way round.
  *
- *   hero      "Good evening," · the streak chip · "{name} ⚡" ·
+ *   hero      "Good evening," · the streak chip · "{name}" beside a slowly
+ *             rotating sparkle ·
  *             "Share your link — get anonymous messages from anyone" ·
  *             `whisper.app/ask/<name>` + Copy · "Share link" / "QR code"
- *   stats     "Messages received" · "Link visits" · "Whispers sent", each with
- *             its green trend line
+ *   stats     "Messages received" · "Link visits" · "Whispers sent", each a
+ *             ticker tile: value · crypto caret delta · seven-day week bars
  *   feed      "Public feed" + "Your feed ▾" · the compose bar ·
  *             the feed's first page (20 roots, newest first, live)
  *   details   "Activity & recent whispers" · "Need something to share?"
- *   rail      "Whisper is listening" · "Whisper Premium" · "Discover people"
+ *   rail      "Whisper Premium" · "Discover people"
  *
  * The web toasts or links out from these controls; every one of them lands on
  * its real native destination here, which is what the routing test pins.
@@ -45,7 +46,6 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
     "<HomeStatsRow",
     "<PublicFeedComposeBar",
     "<AppHomeDetails",
-    "<AppHomeListening",
     "<AppHomePremium",
     "<AppHomePeople",
   ];
@@ -81,8 +81,8 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of ["Messages received", "Link visits", "Whispers sent"]) {
     assert.ok(stats.includes(copy), `the tiles keep “${copy}”`);
   }
-  for (const copy of ["new", "today"]) {
-    assert.ok(stats.includes(copy), `the trends keep “${copy}”`);
+  for (const copy of ["caret-up", "caret-down", "weekBuckets", "dayDelta"]) {
+    assert.ok(stats.includes(copy), `the ticker keeps “${copy}”`);
   }
   for (const copy of ["Public feed", "Your feed", "Share a thought anonymously..."]) {
     assert.ok(compose.includes(copy), `the compose section keeps “${copy}”`);
@@ -108,25 +108,30 @@ test("every section keeps the redesign's own words", () => {
   ]) {
     assert.ok(details.includes(copy), `the panels keep “${copy}”`);
   }
-  for (const copy of ["WHISPER IS LISTENING", "Whisper Premium", "Explore Premium", "Discover people", "Suggested for you", "View friends and requests"]) {
+  for (const copy of ["Whisper Premium", "Explore Premium", "Discover people", "Suggested for you", "View friends and requests"]) {
     assert.ok(rail.includes(copy), `the rail keeps “${copy}”`);
   }
+  assert.ok(!rail.includes("WHISPER IS LISTENING"), "the listening card is gone from the rail");
 });
 
 test("the redesign's shapes survive the port", () => {
-  // Hero: the welcome card's own surface — opaque, purple-tinted, theme-read —
-  // at the brief's 18px radius and 18px padding, with the vanity link in mono.
-  assert.match(hero, /colors=\{HERO_SURFACE\[tint\]\}/);
-  assert.match(hero, /dark: \["#170a2c", "#120722"\] as const/);
-  assert.match(hero, /light: \["#ffffff", "#f7f3ff"\] as const/);
-  assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.18\)"/);
+  // Hero: the frosted welcome card — FrostPanel prominent on the chrome tier,
+  // a purple-tinted hairline, the brief's 18px radius and padding, mono link —
+  // with the rotating sparkles glyph beside the name (⚡'s successor).
+  assert.match(hero, /<FrostPanel\s+variant="prominent"\s+chrome/);
+  assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.28\)"/);
   assert.match(hero, /borderRadius: 18/);
   assert.match(hero, /inner: \{ padding: 18 \}/);
   assert.match(hero, /Menlo/);
+  assert.match(hero, /name="sparkles"/);
+  assert.match(hero, /COLORS\.violet/);
+  assert.match(hero, /withRepeat\(withTiming\(1, \{ duration: 7000/);
+  assert.match(hero, /useReducedMotion/);
+  assert.match(hero, /<RotatingSparkle \/>/);
   // Stats: the app's glass tile tokens, 16px radius, tabular 20px values.
   assert.match(stats, /<FrostPanel key=\{tile\.key\} variant="subtle"/);
   assert.match(stats, /borderRadius: 16/);
-  assert.match(stats, /fontSize: 20, fontWeight: "800"/);
+  assert.match(stats, /fontSize: 20,\s+fontWeight: "800"/);
   assert.match(stats, /fontVariant: \["tabular-nums"\]/);
   // Compose: a circular brand-ramp send button on a card-surface bar.
   assert.match(compose, /borderRadius: 22/);
@@ -161,9 +166,10 @@ test("no home surface is permanently dark", () => {
      platforms: a themed tint film over a real expo blur (the shared
      `GlassSurface` primitive), never a written-by-hand slab. */
   assert.match(read("../app/(tabs)/_layout.tsx"), /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
-  /* The hero card keeps the welcome card's two readings, and the upgrade card
-     keeps its fixed dark gradient with white ink, as the web paints it. */
-  assert.match(hero, /dark: \["#170a2c", "#120722"\] as const/);
+  /* The hero card is glass now — the theme's own tint through FrostPanel —
+     and the upgrade card keeps its fixed dark gradient with white ink, as the
+     web paints it. */
+  assert.match(hero, /<FrostPanel\s+variant="prominent"/);
   assert.match(rail, /backgroundColor: "#170a2c"/);
   assert.match(rail, /premiumTitle: \{ color: "#ffffff"/);
 });

@@ -17,7 +17,7 @@
  *   PublicFeedComposeBar→ PublicFeedComposeBar
  *   dashboard/page.tsx  → the home screen's own section headings
  *   PublicFeedPreview   → the home preview list + AppHomePostCard
- *   DashboardRightRail  → AppHomeRail (listening · premium)
+ *   DashboardRightRail  → AppHomeRail (premium · people)
  *   DiscoverPeopleCard  → AppHomeRail (people)
  *   RecentMessages      → AppHomeDetails (activity panel)
  *   DailyWhisperCard    → AppHomeDetails (daily prompt)
@@ -102,14 +102,21 @@ for (const [name, webSource, sources] of SURFACES) {
 
 console.log("\nthe dashboard's numbers and shapes travel with the words");
 
-/* The three tiles and their trend lines, word for word. */
+/* The three tiles, word for word, and the ticker anatomy both platforms
+   share: a crypto-style caret delta (today minus yesterday) beside the value
+   and a seven-bar week sparkline under it. */
 for (const label of ["Messages received", "Link visits", "Whispers sent"]) {
   assert.ok(carries(native.stats, label), `the tiles carry ${label}`);
 }
-for (const delta of ["new", "today"]) {
-  assert.ok(carries(native.stats, delta), `the tiles carry the “${delta}” trend`);
+assert.ok(carries(web.stats, "<Triangle") && carries(web.stats, "rotate-180"), "the web tiles use a filled caret, flipped when falling");
+assert.ok(carries(native.stats, "caret-up") && carries(native.stats, "caret-down"), "the native tiles use Ionicons carets");
+for (const marker of ["weekBuckets", "dayDelta", "WeekBars"]) {
+  assert.ok(carries(web.stats, marker), `the web tiles carry ${marker}`);
+  assert.ok(carries(native.stats, marker), `the native tiles carry ${marker}`);
 }
-ok("the stats row carries the dashboard's three metrics and trends");
+assert.ok(!web.stats.includes("new today"), "the wordy trend line is gone from the web tiles");
+assert.ok(!native.stats.includes("new today"), "and from the native tiles");
+ok("the stats rows carry the three metrics with crypto carets and week bars");
 
 /* The streak chip rides in the hero's top row on both clients. */
 assert.match(native.hero, /<StreakChip \/>/);
@@ -151,20 +158,22 @@ for (const detail of ["To see your recent whispers", "Daily prompt"]) {
 }
 ok("the two disclosures keep their web rows");
 
-/* The rail's ladder: listening, premium, people — in that order. */
-const listening = native.rail.slice(native.rail.indexOf("export function AppHomeListening"), native.rail.indexOf("export function AppHomePremium"));
+/* The rail's ladder: premium, people — in that order. The ghost's
+   "Whisper is listening" card is gone from both clients (2026-10-23). */
 const premium = native.rail.slice(native.rail.indexOf("export function AppHomePremium"), native.rail.indexOf("export function AppHomePeople"));
 const people = native.rail.slice(native.rail.indexOf("export function AppHomePeople"));
-assert.ok(carries(listening, "Whisper is listening"), "the first card is the ghost glow");
-assert.ok(carries(premium, "Whisper Premium") && carries(premium, "Explore Premium"), "the second is the upgrade card");
-assert.ok(carries(people, "Discover people") && carries(people, "View friends and requests"), "the third is people");
+assert.ok(carries(premium, "Whisper Premium") && carries(premium, "Explore Premium"), "the first card is the upgrade card");
+assert.ok(carries(people, "Discover people") && carries(people, "View friends and requests"), "the second is people");
+assert.ok(!native.rail.includes("AppHomeListening"), "the listening card is gone from the rail");
+assert.ok(!native.rail.includes("Whisper is listening"), "its copy is gone too");
+assert.ok(!web.rail.includes("Whisper is listening"), "and gone from the web rail as well");
 let previous = -1;
-for (const marker of ["<AppHomeListening", "<AppHomePremium", "<AppHomePeople"]) {
+for (const marker of ["<AppHomePremium", "<AppHomePeople"]) {
   const position = native.home.indexOf(marker);
   assert.ok(position > previous, `${marker} follows the previous card`);
   previous = position;
 }
-ok("the rail runs listening → premium → people");
+ok("the rail runs premium → people");
 
 console.log("\nTHE DASHBOARD HOME PARITY GUARDS PASSED");
 console.log(`(${passed} assertions)`);

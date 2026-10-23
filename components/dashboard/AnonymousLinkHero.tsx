@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, QrCode, Share2 } from "lucide-react";
+import { Check, Copy, QrCode, Share2, Sparkles } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import StreakChip from "@/components/StreakChip";
@@ -116,7 +116,12 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
         id="dashboard-welcome"
         className="mt-1.5 break-words text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-[var(--theme-text)]"
       >
-        {name} <span aria-hidden>⚡</span>
+        {name}{" "}
+        <Sparkles
+          size={19}
+          aria-hidden
+          className="sparkle-spin inline-block align-[-3px] text-[var(--theme-accent-purple)]"
+        />
       </h1>
       <p className="mt-2 text-[12.5px] font-medium text-[var(--theme-text-muted)]">
         Share your link — get anonymous messages from anyone
