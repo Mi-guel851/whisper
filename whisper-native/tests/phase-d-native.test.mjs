@@ -166,16 +166,18 @@ test("an unanswered profile check never routes to the app", () => {
      dashboard. The cause was a fork that treated "still checking" as home. */
   const fork = index.slice(index.indexOf('if (session) {'));
   assert.match(fork, /if \(profileCheck === "checking"\) return null;/);
-  assert.match(fork, /if \(profileCheck !== "complete"\)/);
-  assert.match(fork, /return <Redirect href="\/complete-profile" \/>/);
-  /* The old shape — unknown falls through to the feed — is gone. */
-  assert.doesNotMatch(fork, /profileCheck === "incomplete"\) \{\s*return <Redirect href="\/complete-profile" \/>;\s*\}/);
+  /* Home first, always (2026-10-24): incomplete AND unknown fall through to
+     the feed; the nudge card on Home carries the ask. */
+  assert.match(fork, /HOME FIRST, ALWAYS/);
+  assert.doesNotMatch(fork, /Redirect href="\/complete-profile"/);
 
-  /* And it is not the only door. The root layout refuses the app for an
-     unfinished profile whatever route was asked for. */
+  /* The root guard keeps containment for pushed surfaces only, on the
+     device-local answer only — never the home tabs, never a bare server
+     answer at launch. */
   assert.match(layout, /const PRE_APP_SEGMENTS = new Set\(\["\(auth\)", "complete-profile", "onboarding", "legal", "banned"\]\)/);
-  assert.match(layout, /if \(local === false\) \{\s*router\.replace\("\/complete-profile"\);/);
-  assert.match(layout, /if \(fresh === false\) router\.replace\("\/complete-profile"\)/);
+  assert.match(layout, /if \(firstSegment === "\(tabs\)"\) return;/);
+  assert.match(layout, /if \(local === false\) router\.replace\("\/complete-profile"\);/);
+  assert.doesNotMatch(layout, /if \(fresh === false\) router\.replace\("\/complete-profile"\)/);
 });
 
 test("both completion paths write the local answer", () => {

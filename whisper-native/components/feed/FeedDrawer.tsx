@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
@@ -19,6 +19,7 @@ import { checkCreatorAccessCached } from "@/lib/creator";
 import { fetchRandomPost } from "@/lib/feed";
 import {
   drawerScrim,
+  drawerSeated,
   drawerSlide,
   setDrawerPanelWidth,
   setDrawerReducedMotion,
@@ -176,7 +177,11 @@ export function FeedDrawer({
   // resting place set for the old geometry — that is how a drawer opens
   // showing a stub of itself. (The module re-seats instantly while shut, and
   // leaves a drawer that is already on screen alone.)
-  useEffect(() => {
+  /* Layout effect, deliberately: the shut position must be set BEFORE the
+     first paint, not after it, or the cold start's first frame shows the
+     panel open. The seated gate in the motion module covers the frames even
+     earlier than this commit. */
+  useLayoutEffect(() => {
     setDrawerPanelWidth(panelWidth);
     dragOffset.value = 0;
   }, [panelWidth, dragOffset]);
@@ -401,6 +406,9 @@ export function FeedDrawer({
   const scrimStyle = useAnimatedStyle(() => ({ opacity: drawerScrim.value }));
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: drawerSlide.value + dragOffset.value }],
+    /* Invisible until the module has parked the panel shut once (see
+       `drawerSeated`); kills the open-panel flash on every cold start. */
+    opacity: drawerSeated.value,
   }));
 
   return (

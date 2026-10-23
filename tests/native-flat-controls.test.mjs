@@ -331,7 +331,12 @@ assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffs
 // a module the store retargets synchronously — on the tap's own turn, before
 // React re-renders the panel — so no render sits between the tap and the first
 // animated frame. Still a shared value on the UI thread, still no Modal.
-assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSeated,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+// The seated gate: the panel stays invisible until the motion module has
+// parked it shut once, so a cold start can never paint the slide's initial
+// open x (the "drawer standing open at launch" glitch, 2026-10-24).
+assert.match(drawer, /opacity: drawerSeated\.value/);
+assert.match(await read("whisper-native/lib/feedDrawerMotion.ts"), /if \(next > 0\) drawerSeated\.value = 1;/);
 assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);
 const drawerMotion = await read("whisper-native/lib/feedDrawerMotion.ts");
 assert.match(drawerMotion, /export const drawerSlide = makeMutable\(0\);/);

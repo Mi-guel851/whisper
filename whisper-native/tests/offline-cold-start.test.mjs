@@ -39,22 +39,26 @@ test("the router never bounces an offline user to the start page", () => {
   assert.match(index, /cachedProfileComplete\(userId\)/);
   assert.match(index, /MIN_SPLASH_MS/);
   assert.match(index, /setProfileCheck\("unknown"\)/);
-  /* AND "UNKNOWN" IS NOT A YES — 2026-10-20.
+  /* HOME FIRST, ALWAYS — 2026-10-24, owner decision, reversing 2026-10-20.
    *
-   * It used to go home, on the argument that landing in onboarding by mistake
-   * is unrecoverable while landing home is not. The product found the flaw in
-   * that: it is exactly how a half-finished signup reached the dashboard after
-   * a force-close, because "unknown" is also what an account with NO completed
-   * profile looks like when the query has not answered yet.
+   * The eject fired on races: a slow or failed completion query at launch
+   * read as "unknown"/"false" and bounced GOOD accounts off their own home
+   * into the setup screen ("shows the complete profile section immediately"
+   * was the report). The launch now always reaches the feed; the ask moved to
+   * the dismissible nudge card on Home (`ProfileNudgeCard`), and containment
+   * for genuinely unfinished accounts lives in the root guard on pushed
+   * surfaces only, on the device-local answer only.
    *
-   * The tie now goes the other way, and the recoverability is preserved where
-   * it belongs: `/complete-profile` verifies on mount and hands a genuinely
-   * completed account straight back to the app (`row.profile_completed ===
-   * true` → replace to the feed). So an offline finished user still does not
-   * reach the welcome screen — the property this test has always been about. */
+   * What stays: nothing routes before an answer exists ("checking" holds),
+   * and the welcome screen is reachable only with no session at all. */
   assert.match(index, /if \(profileCheck === "checking"\) return null;/, "nothing is routed before the answer exists");
-  assert.match(index, /if \(profileCheck !== "complete"\)/, "incomplete and unknown both go to setup");
-  assert.match(index, /Redirect href="\/complete-profile"/);
+  assert.match(index, /HOME FIRST, ALWAYS/, "the launch never ejects to setup");
+  assert.doesNotMatch(index, /Redirect href="\/complete-profile"/, "no launch eject remains in the fork");
+  assert.match(index, /Redirect href="\/\(tabs\)\/feed"/);
+  const nudge = read("../components/home/ProfileNudgeCard.tsx");
+  assert.match(nudge, /Finish setting up your profile/);
+  assert.match(nudge, /cachedProfileComplete\(userId\)/);
+  assert.match(nudge, /kvSet\(dismissKey\(userId\), "1"\)/, "the nudge is dismissible per account");
   /* The welcome screen is reachable only with no session at all. */
   assert.match(index, /return <Redirect href="\/\(auth\)\/onboarding" \/>/);
   assert.match(

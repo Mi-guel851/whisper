@@ -229,8 +229,17 @@ export async function cached<T>(options: {
   onCache?: (value: T, at: number) => void;
   /** Max age, in ms, for a cached value to be considered usable at all. */
   maxAgeMs?: number;
+  /**
+   * Veto persisting a loaded value. Some keys treat a cached answer as
+   * evidence strong enough to act on offline (profile completion ejects or
+   * nudges from it), so a negative load must never be written there: one
+   * flaky "false" would poison every later cold start. Affirmative-only
+   * persistence keeps the offline path for finished accounts and leaves
+   * everyone else to ask the server again.
+   */
+  shouldWrite?: (value: T) => boolean;
 }): Promise<CachedResult<T>> {
-  const { key, loader, cacheOnly = false, onCache, maxAgeMs } = options;
+  const { key, loader, cacheOnly = false, onCache, maxAgeMs, shouldWrite } = options;
 
   const before = await readCache<T>(key);
   const usable = before && (maxAgeMs === undefined || before.age <= maxAgeMs) ? before : null;
@@ -250,7 +259,7 @@ export async function cached<T>(options: {
   try {
     const fresh = await loader();
     reportReachable();
-    void writeCache(key, fresh);
+    if (!shouldWrite || shouldWrite(fresh)) void writeCache(key, fresh);
     return { data: fresh, stale: false, error: null, at: Date.now() };
   } catch (error) {
     if (isTransportError(error)) reportUnreachable(error);

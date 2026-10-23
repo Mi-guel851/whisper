@@ -40,7 +40,7 @@ import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import TypingSparks from "@/components/TypingSparks";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { SessionProvider, useSession } from "@/lib/session";
-import { cachedProfileComplete, isProfileComplete } from "@/lib/profile";
+import { cachedProfileComplete } from "@/lib/profile";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
 import { GlobalWhispersAiProvider, GlobalWhispersAiScreen } from "@/components/GlobalWhispersAi";
@@ -640,16 +640,16 @@ function RootShell() {
      deep link, by back navigation, by a cold start that resumes on another
      route, or — the reported case — by the one frame before `/index` had an
      answer. This puts the rule where the routes are: nothing inside the signed-
-     in app renders for an account whose profile is unfinished, whatever route
-     was asked for.
+     in app renders for an unfinished account on a *pushed* surface, while the
+     home tabs always launch and carry a dismissible nudge card instead.
 
      ORDER OF EVIDENCE, deliberately the same as `/index`:
        1. the local answer, which is written by BOTH completion paths and by
           this screen's own verification, so it exists offline too;
        2. the server, only when there is no local answer;
-       3. `null` (unreachable) is not a yes. It leaves the reader where they
-          are rather than ejecting them mid-scroll on a train — the `/index`
-          fork has already refused to start an unverified account here.
+       3. `null` (unreachable), a bare server answer, and the home tabs are
+          all non-ejects: the nudge card on Home carries the ask, and an
+          account mid-scroll on a train stays where it is.
 
      Exempt: the auth flow, the setup screen itself, legal pages and the ban
      screen. `complete-profile` must stay reachable or the redirect cannot
@@ -661,17 +661,15 @@ function RootShell() {
     if (!userId || !insideApp) return;
     let alive = true;
     void (async () => {
+      /* The home tabs always launch (owner decision 2026-10-24): they carry
+         the dismissible nudge card instead of an eject. Only pushed app
+         surfaces keep the containment, and only on the device-local answer —
+         written by the completion paths themselves — because a server round
+         trip at launch is exactly the race that used to eject good accounts. */
+      if (firstSegment === "(tabs)") return;
       const local = await cachedProfileComplete(userId);
       if (!alive) return;
-      if (local === false) {
-        router.replace("/complete-profile");
-        return;
-      }
-      if (local === true) return;
-
-      const fresh = await isProfileComplete(userId);
-      if (!alive) return;
-      if (fresh === false) router.replace("/complete-profile");
+      if (local === false) router.replace("/complete-profile");
     })();
     return () => {
       alive = false;

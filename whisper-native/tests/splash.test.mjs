@@ -116,7 +116,8 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
 
   assert.match(index, /Redirect href="\/\(auth\)\/onboarding"/);
   assert.match(index, /Redirect href="\/\(tabs\)\/feed"/);
-  assert.match(index, /Redirect href="\/complete-profile"/);
+  /* Home first, always (2026-10-24): the launch fork carries no setup eject. */
+  assert.doesNotMatch(index, /Redirect href="\/complete-profile"/);
   assert.match(index, /remainingLaunchFloor = Math\.max\(0, MIN_SPLASH_MS - \(Date\.now\(\) - launchStartedAt\(\)\)\)/);
 
   /* THE LAUNCH SURFACE BELONGS TO THE ROOT ALONE.
