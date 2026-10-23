@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createMMKV, type MMKV } from "react-native-mmkv";
+import type { MMKV } from "react-native-mmkv";
 
 /**
  * HOT STORAGE — MMKV for the reads/writes on startup and scroll paths.
@@ -16,22 +16,48 @@ import { createMMKV, type MMKV } from "react-native-mmkv";
  * message store's metadata. Cold one-off flags elsewhere stay on
  * AsyncStorage; migrating them buys nothing and risks everything.
  *
- * SAFETY: the instance is built in a try/catch. On any platform/build
- * where the native module is absent (an OTA-delivered JS bundle running
- * on an older binary, a test renderer), `kv*` falls back to an in-memory
- * map for reads/writes within the process and auth storage additionally
- * falls back to AsyncStorage — degraded persistence, never a crash, never
- * a lost session.
+ * SAFETY: the package is loaded through a guarded `require`, and the
+ * instance is built in a try/catch. The guard matters more than it looks:
+ * react-native-mmkv v4 is a Nitro module and reaches for `NitroModules` at
+ * *module scope*, so in a host without the native bridge (Expo Go, an
+ * OTA-delivered JS bundle on an older binary, a test renderer) a static
+ * `import` throws during evaluation — before any try/catch in this file
+ * could run — and takes the whole boot chain (supabase → ThemeProvider →
+ * router) down with it. Required lazily, the absence is a caught throw.
+ *
+ * FALLBACK: with no native store, reads/writes go to a process-local map
+ * *and* mirror through AsyncStorage, so an Expo Go preview keeps its
+ * session and caches across restarts — degraded throughput, never a crash,
+ * never a lost session. With the native store live, behaviour is exactly
+ * as before: MMKV only, AsyncStorage untouched.
  */
 
 let instance: MMKV | null = null;
 let instanceFailed = false;
+let mmkvLib: { createMMKV: (options: { id: string }) => MMKV } | null | undefined;
+
+function loadMmkv() {
+  if (mmkvLib !== undefined) return mmkvLib;
+  try {
+    /* eslint-disable-next-line @typescript-eslint/no-require-imports */
+    mmkvLib = require("react-native-mmkv") as { createMMKV: (options: { id: string }) => MMKV };
+  } catch {
+    /* Expo Go and friends: the Nitro bridge is absent; evaluation throws. */
+    mmkvLib = null;
+  }
+  return mmkvLib;
+}
 
 function mmkv(): MMKV | null {
   if (instance) return instance;
   if (instanceFailed) return null;
+  const lib = loadMmkv();
+  if (!lib) {
+    instanceFailed = true;
+    return null;
+  }
   try {
-    instance = createMMKV({ id: "whisper-hot" });
+    instance = lib.createMMKV({ id: "whisper-hot" });
     return instance;
   } catch {
     instanceFailed = true;
@@ -56,6 +82,10 @@ export function kvSet(key: string, value: string): void {
     return;
   }
   memory.set(key, value);
+  /* Fallback hosts still deserve a session that survives a restart. */
+  AsyncStorage.setItem(key, value).catch(() => {
+    /* best-effort mirror; the in-process copy already served the write */
+  });
 }
 
 export function kvDelete(key: string): void {
@@ -65,6 +95,9 @@ export function kvDelete(key: string): void {
     return;
   }
   memory.delete(key);
+  AsyncStorage.removeItem(key).catch(() => {
+    /* best-effort mirror */
+  });
 }
 
 export function kvKeys(prefix?: string): string[] {
