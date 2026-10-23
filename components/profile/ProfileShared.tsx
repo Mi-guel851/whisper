@@ -752,7 +752,11 @@ export function useProfileStats(profileId: string | null): ProfileStats {
         supabase
           .from("public_feed_posts")
           .select("id", { count: "exact", head: true })
-          .eq("author_id", profileId),
+          .eq("author_id", profileId)
+          /* Official announcements are not the author's own whispers — the
+             profile grid excludes them server-side (profile_posts_for,
+             202610220002) and the counts exclude them here. */
+          .neq("author_role", "whisper_creator"),
         supabase.rpc("friend_count_for", { p_user: profileId } as never),
       ]);
 
@@ -769,7 +773,8 @@ export function useProfileStats(profileId: string | null): ProfileStats {
       const { data: postRows } = await supabase
         .from("public_feed_posts")
         .select("id")
-        .eq("author_id", profileId);
+        .eq("author_id", profileId)
+        .neq("author_role", "whisper_creator");
 
       if (postRows && postRows.length > 0) {
         const ids = postRows.map((row) => (row as { id: string }).id);

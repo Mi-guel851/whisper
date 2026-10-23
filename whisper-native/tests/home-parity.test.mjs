@@ -1,19 +1,22 @@
 /**
  * The Home tab IS the web home — and the web home is the dashboard.
  *
- * The site's signed-in front door is `/dashboard`, and that page is what the
- * native app has to feel like: same sections, same words, same shapes, same
- * destinations. `/app`'s Home panel is a *different* surface (coins strip, LIVE
- * teaser, Explore cards) and the native home no longer carries it.
+ * The 2026-10 redesign leads with the anonymous link: the hero card carries
+ * the user's shareable link, the stats row answers "is anybody using it", and
+ * the public feed starts right below the compose bar. The web twins live in
+ * `components/dashboard/*`; `tests/dashboard-home-parity.test.mjs` closes the
+ * loop the other way round.
  *
- *   hero      "YOUR LITTLE CORNER OF WHISPER" · the streak chip ·
- *             "Hey, {name} ✦" · "Open whispers" / "Share my link"
- *   glance    "At a glance" + "Your activity ↗" and the three stat tiles
- *   link      "YOUR WHISPER LINK" / "A little curiosity starts here." / Copy·Share
- *   feed      "Public Whispers" + refresh + "View all" + the four sort tabs,
- *             two preview cards, or the web's empty state
+ *   hero      "Good evening," · the streak chip · "{name}" beside a slowly
+ *             rotating sparkle ·
+ *             "Share your link — get anonymous messages from anyone" ·
+ *             `whisper.app/ask/<name>` + Copy · "Share link" / "QR code"
+ *   stats     "Messages received" · "Link visits" · "Whispers sent", each a
+ *             ticker tile: value · crypto caret delta · seven-day week bars
+ *   feed      "Public feed" + "Your feed ▾" · the compose bar ·
+ *             the feed's first page (20 roots, newest first, live)
  *   details   "Activity & recent whispers" · "Need something to share?"
- *   rail      "Whisper is listening" · "Whisper Premium" · "Discover people"
+ *   rail      "Whisper Premium" · "Discover people"
  *
  * The web toasts or links out from these controls; every one of them lands on
  * its real native destination here, which is what the routing test pins.
@@ -24,29 +27,25 @@ import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const home = read("../app/(tabs)/feed.tsx");
-const hero = read("../components/home/HomeHero.tsx");
-const stats = read("../components/home/GlanceStats.tsx");
-const link = read("../components/home/WhisperLinkCard.tsx");
+const hero = read("../components/home/AnonymousLinkHero.tsx");
+const qr = read("../components/home/QRCodeSheet.tsx");
+const stats = read("../components/home/HomeStatsRow.tsx");
+const compose = read("../components/home/PublicFeedComposeBar.tsx");
 const details = read("../components/home/AppHomeDetails.tsx");
 const rail = read("../components/home/AppHomeRail.tsx");
 const post = read("../components/home/AppHomePostCard.tsx");
 
-test("home uses one scroll owner with a fixed header and the dashboard section order", () => {
+test("home uses one scroll owner with a fixed header and the redesigned section order", () => {
   assert.match(home, /\{chrome\}[\s\S]*<FlashList/);
   assert.doesNotMatch(home, /stickyHeaderIndices/);
   assert.match(home, /ListHeaderComponent=\{homeSections\}/);
   assert.match(home, /ListFooterComponent=\{footer\}/);
+  assert.doesNotMatch(home, /<ScrollView/, "the list is the only scroll owner");
   const sequence = [
-    "<HomeHero",
-    "At a glance",
-    "Your activity",
-    "<GlanceStats",
-    "<WhisperLinkCard",
-    "Public Whispers",
-    "View all",
-    "FEED_SORTS.map",
+    "<AnonymousLinkHero",
+    "<HomeStatsRow",
+    "<PublicFeedComposeBar",
     "<AppHomeDetails",
-    "<AppHomeListening",
     "<AppHomePremium",
     "<AppHomePeople",
   ];
@@ -56,37 +55,43 @@ test("home uses one scroll owner with a fixed header and the dashboard section o
     assert.ok(position > previous, `${marker} follows the previous section`);
     previous = position;
   }
+  /* The cards are the list items: rendered between the header sections and
+     the footer, by the one FlashList. */
+  assert.match(home, /renderItem=\{\(\{ item \}\) => \([\s\S]{0,200}?<AppHomePostCard/);
   /* The retired /app panel: no coin strip, no LIVE teaser, no Explore cards. */
   assert.doesNotMatch(home, /AppHomeCoins|AppHomeLiveCard|AppHomeExplore/);
 });
 
-test("every section keeps the dashboard's own words", () => {
+test("every section keeps the redesign's own words", () => {
   for (const copy of [
-    "YOUR LITTLE CORNER OF",
-    "WHISPER",
-    "Hey, {name} ✦",
-    "Your inbox is open. Let the honest thoughts in.",
-    "Open whispers",
-    "Share my link",
+    "Good morning,",
+    "Good afternoon,",
+    "Good evening,",
+    "Share your link — get anonymous messages from anyone",
+    "whisper.app/ask/",
+    "Copied!",
+    "Share link",
+    "QR code",
     "<StreakChip />",
   ]) {
     assert.ok(hero.includes(copy), `the hero keeps “${copy}”`);
   }
-  assert.ok(home.includes("At a glance") && home.includes("Your activity ↗"));
-  for (const copy of ["Whispers", "Link views", "Post views"]) {
+  assert.match(qr, /react-native-qrcode-svg/);
+  assert.match(qr, /Your QR code/);
+  for (const copy of ["Messages received", "Link visits", "Whispers sent"]) {
     assert.ok(stats.includes(copy), `the tiles keep “${copy}”`);
   }
-  for (const copy of ["this week", "today", "posts live now"]) {
-    assert.ok(stats.includes(copy), `the deltas keep “${copy}”`);
+  for (const copy of ["caret-up", "caret-down", "weekBuckets", "dayDelta"]) {
+    assert.ok(stats.includes(copy), `the ticker keeps “${copy}”`);
   }
-  for (const copy of ["YOUR WHISPER LINK", "A little curiosity starts here.", "Copy", "Share"]) {
-    assert.ok(link.includes(copy), `the link card keeps “${copy}”`);
+  for (const copy of ["Public feed", "Your feed", "Share a thought anonymously..."]) {
+    assert.ok(compose.includes(copy), `the compose section keeps “${copy}”`);
   }
-  for (const copy of ["Public Whispers", "View all", "No public whispers here yet", "Open Public Feed"]) {
+  for (const copy of ["No public whispers here yet", "Start an anonymous conversation in the full community feed.", "Open Public Feed"]) {
     assert.ok(home.includes(copy), `the feed section keeps “${copy}”`);
   }
-  for (const copy of ["Start an anonymous conversation in the full community feed."]) {
-    assert.ok(home.includes(copy), `the empty state keeps “${copy}”`);
+  for (const copy of ["Anonymous photo", "Community poll"]) {
+    assert.ok(post.includes(copy), `the card keeps “${copy}”`);
   }
   for (const copy of ["Activity & recent whispers", "View details", "Need something to share?", "Daily prompt"]) {
     assert.ok(details.includes(copy), `the disclosures keep “${copy}”`);
@@ -103,59 +108,51 @@ test("every section keeps the dashboard's own words", () => {
   ]) {
     assert.ok(details.includes(copy), `the panels keep “${copy}”`);
   }
-  for (const copy of ["WHISPER IS LISTENING", "Whisper Premium", "Explore Premium", "Discover people", "Suggested for you", "View friends and requests"]) {
+  for (const copy of ["Whisper Premium", "Explore Premium", "Discover people", "Suggested for you", "View friends and requests"]) {
     assert.ok(rail.includes(copy), `the rail keeps “${copy}”`);
   }
-  assert.match(post, /Anonymous · /);
+  assert.ok(!rail.includes("WHISPER IS LISTENING"), "the listening card is gone from the rail");
 });
 
-test("the dashboard's shapes survive the port", () => {
-  // Hero: the welcome card's 135deg ramp over a hairline, 18px — and it reads
-  // the theme, because `.dashboard-welcome-card` uses `var(--theme-card)`:
-  // #170a2c → #120722 with a #3d1a6e hairline in dark, a white card with a
-  // violet cast in light. A permanent dark card here was the reported bug.
-  assert.match(hero, /colors=\{HERO_SURFACE\[tint\]\}/);
-  assert.match(hero, /dark: \["#170a2c", "#120722"\] as const/);
-  assert.match(hero, /light: \["#ffffff", "#f7f3ff"\] as const/);
-  assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.18\)"/);
+test("the redesign's shapes survive the port", () => {
+  // Hero: the frosted welcome card — FrostPanel prominent on the chrome tier,
+  // a purple-tinted hairline, the brief's 18px radius and padding, mono link —
+  // with the rotating sparkles glyph beside the name (⚡'s successor).
+  assert.match(hero, /<FrostPanel\s+variant="prominent"\s+chrome/);
+  assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.28\)"/);
   assert.match(hero, /borderRadius: 18/);
-  // Orbs: the welcome card's two glows, painted behind the copy — a wash of the
-  // brand in dark, a tint of it in light.
-  assert.match(hero, /HERO_ORB_TOP = \{ dark: "rgba\(124, 58, 237, 0\.38\)", light: "rgba\(124, 58, 237, 0\.14\)" \}/);
-  assert.match(hero, /HERO_ORB_BOTTOM = \{ dark: "rgba\(219, 39, 119, 0\.2\)", light: "rgba\(219, 39, 119, 0\.08\)" \}/);
-  // The card's copy is theme ink, never white-on-white in light.
-  assert.match(hero, /color: COLORS\.text/);
-  assert.match(hero, /color: COLORS\.muted/);
-  // Tiles: the theme card, 14px, tabular value ink. The web sets 1.65rem on
-  // desktop and 1.4rem on a phone; 24px is the phone reading of that pair.
-  assert.match(stats, /<FrostPanel\s+key=\{tile\.key\}\s+variant="subtle"/);
-  assert.match(stats, /borderRadius: 14/);
-  assert.match(stats, /color: COLORS\.text, fontVariant: \["tabular-nums"\]/);
-  // Link card: one flat surface with the ramp as a 1px rim.
-  assert.match(link, /<FrostPanel variant="prominent"/);
-  assert.match(link, /styles\.rim/);
-  assert.match(link, /borderRadius: 22/);
-  // Preview card: 16px, now a subtle liquid-glass panel (was a flat COLORS.card fill).
+  assert.match(hero, /inner: \{ padding: 18 \}/);
+  assert.match(hero, /Menlo/);
+  assert.match(hero, /name="sparkles"/);
+  assert.match(hero, /COLORS\.violet/);
+  assert.match(hero, /withRepeat\(withTiming\(1, \{ duration: 7000/);
+  assert.match(hero, /useReducedMotion/);
+  assert.match(hero, /<RotatingSparkle \/>/);
+  // Stats: the app's glass tile tokens, 16px radius, tabular 20px values.
+  assert.match(stats, /<FrostPanel key=\{tile\.key\} variant="subtle"/);
+  assert.match(stats, /borderRadius: 16/);
+  assert.match(stats, /fontSize: 20,\s+fontWeight: "800"/);
+  assert.match(stats, /fontVariant: \["tabular-nums"\]/);
+  // Compose: a circular brand-ramp send button on a card-surface bar.
+  assert.match(compose, /borderRadius: 22/);
+  assert.match(compose, /<LinearGradient/);
+  // Card: same glass panel and radius as before, ringed avatar, globe meta.
   assert.match(post, /<FrostPanel variant="subtle"/);
   assert.match(post, /borderRadius: 16/);
-  // The sort tabs are the web's segmented pill, not four bare labels, and the
-  // active tab is the brand ramp itself — `.is-active { background:
-  // linear-gradient(...) }` — rather than a flat 22% violet.
-  assert.match(home, /feedTabActive/);
-  assert.match(home, /\{active \? \(\s*<LinearGradient/);
-  assert.doesNotMatch(home, /rgba\(168, 85, 247, 0\.22\)/);
+  assert.match(post, /\bring\b/);
+  assert.match(post, /name="globe"/);
+  assert.match(post, /name="repeat"/);
 });
 
 test("no home surface is permanently dark", () => {
   /* The reported bug: the native navbar and hero stayed dark under a light
      theme. Every surface on this screen now reads a palette token, so the
-     theme's own reading is the only reading. This pins the specific literals
-     that were the bug, in every file the home screen is made of. */
+     theme's own reading is the only reading. */
   const surfaces = [
     ["../app/(tabs)/feed.tsx", home],
-    ["../components/home/HomeHero.tsx", hero],
-    ["../components/home/GlanceStats.tsx", stats],
-    ["../components/home/WhisperLinkCard.tsx", link],
+    ["../components/home/AnonymousLinkHero.tsx", hero],
+    ["../components/home/HomeStatsRow.tsx", stats],
+    ["../components/home/PublicFeedComposeBar.tsx", compose],
     ["../components/home/AppHomeRail.tsx", rail],
     ["../components/home/AppHomeDetails.tsx", details],
     ["../components/home/AppHomePostCard.tsx", post],
@@ -167,27 +164,29 @@ test("no home surface is permanently dark", () => {
   assert.match(home, /header: \{ borderBottomWidth: 1, borderBottomColor: COLORS\.border, backgroundColor: COLORS\.background \}/);
   /* The dock — the app's bottom navbar — is the theme's own chrome on both
      platforms: a themed tint film over a real expo blur (the shared
-     `GlassSurface` primitive), never a written-by-hand slab (the doesNotMatch
-     sweep above covers the fixed-hex classes). */
+     `GlassSurface` primitive), never a written-by-hand slab. */
   assert.match(read("../app/(tabs)/_layout.tsx"), /<GlassSurface[\s\S]*?material="liquid"[\s\S]*?blurTarget=\{activeScreenTarget\}/);
-  /* The two fixed-brand surfaces keep their own two readings and are the only
-     places a deep violet is still written by hand: the hero card's *dark* stop
-     pair (its light pair is white, asserted above) and the upgrade card, which
-     the web also paints as a fixed dark gradient with white ink
-     (`.dashboard-upgrade-card { color:#fff }`). */
-  assert.match(hero, /dark: \["#170a2c", "#120722"\] as const/);
+  /* The hero card is glass now — the theme's own tint through FrostPanel —
+     and the upgrade card keeps its fixed dark gradient with white ink, as the
+     web paints it. */
+  assert.match(hero, /<FrostPanel\s+variant="prominent"/);
   assert.match(rail, /backgroundColor: "#170a2c"/);
   assert.match(rail, /premiumTitle: \{ color: "#ffffff"/);
 });
 
-test("every button lands on the destination the dashboard means", () => {
-  assert.match(hero, /router\.push\(ROUTES\.WHISPERS\)/);
+test("every button lands on the destination the redesign means", () => {
+  /* Copy goes through Expo Clipboard; the sheet through Expo Sharing with the
+     RN Share API behind it; the QR opens its own sheet. */
+  assert.match(hero, /Clipboard\.setStringAsync/);
+  assert.match(hero, /Sharing\.shareAsync/);
   assert.match(hero, /Share\.share\(/);
-  assert.match(home, /router\.push\(ROUTES\.ANALYTICS\)/);
+  assert.match(hero, /<QRCodeSheet/);
+  /* The compose bar publishes through the one route both clients share. */
+  assert.match(compose, /createFeedPost/);
+  assert.match(compose, /emitOwnPost/);
   assert.match(home, /ROUTES\.PROFILE/);
   assert.match(home, /openPublicFeed/);
-  assert.match(link, /Clipboard\.setStringAsync/);
-  assert.match(link, /Share\.share\(/);
+  assert.match(home, /ROUTES\.POST_DETAIL/);
   assert.match(details, /ROUTES\.WHISPERS/);
   /* A whisper row opens the share card, as the web's does. */
   assert.match(details, /<ShareMessageCard/);
@@ -196,18 +195,19 @@ test("every button lands on the destination the dashboard means", () => {
   assert.match(rail, /ROUTES\.PREMIUM/);
   assert.match(rail, /ROUTES\.FRIENDS/);
   assert.match(rail, /sendFriendRequest/);
-  /* The dashboard's rail is a real rail: the strong > empty > suggested ladder
-     is what `findMatchCandidates` gives the card. */
   assert.match(rail, /findMatchCandidates/);
 });
 
 test("the gated controls ask for an account and the preview posts stay interactive", () => {
-  for (const source of [hero, link, details, rail]) {
+  for (const source of [hero, compose, details, rail]) {
     assert.match(source, /\{prompt\}/);
   }
-  for (const callback of ["onToggleLike", "onOpen"]) {
+  for (const callback of ["onToggleLike", "onOpen", "onToggleRepost"]) {
     assert.match(home, new RegExp(`${callback}=\\{`));
   }
   assert.doesNotMatch(home, /readOnlyActions/);
   assert.match(home, /<AppHomePostCard/);
+  /* The feed stays live: one INSERT channel prepends new roots. */
+  assert.match(home, /home-feed-live/);
+  assert.match(home, /postgres_changes/);
 });

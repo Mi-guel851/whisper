@@ -2,7 +2,6 @@ import { safeErrorMessage } from "@/lib/errors";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { GradientButton } from "@/components/GradientButton";
-import { GhostMark } from "@/components/Logo";
 import { Avatar } from "@/components/Avatar";
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -17,39 +16,15 @@ import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles
 import { useToast } from "@/lib/toast";
 
 /**
- * THE RIGHT RAIL — the three cards the dashboard stacks beside its centre
- * column, ported for a phone (where they simply join the one column, in the
- * web's own order):
+ * THE RIGHT RAIL — the cards the dashboard stacks beside its centre column,
+ * ported for a phone (where they simply join the one column, in the web's own
+ * order):
  *
- *   `DashboardRightRail`  the listening mark, the Premium card, Discover people
+ *   `DashboardRightRail`  the Premium card, Discover people
  *
  * They are one file because they are one column on the web and share the same
  * card shell; splitting them would mean three copies of the same surface.
  */
-
-/* ---------------------------------------------------------------------------
- * WHISPER IS LISTENING — the living mark
- * ------------------------------------------------------------------------ */
-
-/**
- * The web's `dashboard-ghost-glow-card`: the ghost inside two breathing rings,
- * captioned "WHISPER IS LISTENING". Purely decorative there and here — it is
- * hidden from assistive tech, it carries no data, and it never moves for a
- * reduced-motion user.
- */
-export function AppHomeListening() {
-  const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.listening} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={styles.glowOuter}>
-        <View style={styles.glowInner}>
-          <GhostMark size={40} tintColor={COLORS.violet} />
-        </View>
-      </View>
-      <Text style={styles.listeningCaption}>WHISPER IS LISTENING</Text>
-    </View>
-  );
-}
 
 /* ---------------------------------------------------------------------------
  * WHISPER PREMIUM
@@ -254,36 +229,6 @@ const makeStyles = () =>
   StyleSheet.create({
     pressed: { opacity: 0.85 },
 
-    listening: {
-      alignItems: "center",
-      justifyContent: "center",
-      paddingVertical: 34,
-      borderRadius: 22,
-      borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "rgba(124, 58, 237, 0.34)" : "rgba(109, 63, 224, 0.24)",
-      backgroundColor: COLORS.card,
-    },
-    glowOuter: {
-      width: 132,
-      height: 132,
-      borderRadius: 66,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: "rgba(124, 58, 237, 0.22)",
-      backgroundColor: "rgba(124, 58, 237, 0.06)",
-    },
-    glowInner: {
-      width: 88,
-      height: 88,
-      borderRadius: 44,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: "rgba(167, 139, 250, 0.28)",
-      backgroundColor: "rgba(124, 58, 237, 0.12)",
-    },
-    listeningCaption: { marginTop: 18, color: COLORS.muted, fontSize: 11, fontWeight: "800", letterSpacing: 2.4 },
 
     premium: {
       borderRadius: 22,

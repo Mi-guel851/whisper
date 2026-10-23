@@ -12,11 +12,10 @@ import ActivityChart from "@/components/ActivityChart";
 import BottomNavigation from "@/components/BottomNavigation";
 import BrandedLoader from "@/components/BrandedLoader";
 import DailyWhisperCard from "@/components/DailyWhisperCard";
-import LinkCard from "@/components/LinkCard";
-import StatsRow from "@/components/StatsRow";
 import RecentMessages from "@/components/RecentMessages";
 import TermsModal from "@/components/TermsModal";
-import DashboardHero from "@/components/dashboard/DashboardHero";
+import AnonymousLinkHero from "@/components/dashboard/AnonymousLinkHero";
+import HomeStatsRow from "@/components/dashboard/HomeStatsRow";
 import DashboardRightRail from "@/components/dashboard/DashboardRightRail";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import DashboardTopbar from "@/components/dashboard/DashboardTopbar";
@@ -37,21 +36,20 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
       <DashboardTopbar profile={profile} />
 
       <div className="dashboard-center-column">
-        <DashboardHero profile={profile} />
-        <section className="dashboard-overview" aria-labelledby="overview-title">
-          <div className="dashboard-section-heading">
-            <h2 id="overview-title">At a glance</h2>
-            <a href="#engagement" className="dashboard-view-all">Your activity ↗</a>
-          </div>
-          <StatsRow variant="compact" initialUserId={profile.id} live={false} />
-        </section>
+        {/* The redesigned top of Home: hero, stats and feed in one 12px-rhythm
+            stack. The disclosures and the right rail (Premium, Discover
+            people) follow below — the ghost's "Whisper is listening" card is
+            retired on both clients. */}
+        <div className="grid gap-3">
+          {/* SECTION 1 — the anonymous link hero: first card, above the fold. */}
+          <AnonymousLinkHero profile={profile} />
 
-        <section id="whisper-link" className="dashboard-personal-grid" aria-label="Your sharing tools">
-          <LinkCard username={profile.username} />
+          {/* SECTION 2 — the three live stat tiles. */}
+          <HomeStatsRow userId={profile.id} />
 
-        </section>
-
-        <PublicFeedPreview feed={feed} />
+          {/* SECTIONS 3 + 4 — feed head, compose bar and the feed's first page. */}
+          <PublicFeedPreview feed={feed} />
+        </div>
 
         <details id="engagement" className="dashboard-details">
           <summary>Activity & recent whispers <span>View details</span></summary>

@@ -543,7 +543,12 @@ export async function fetchMyPosts(authorId: string, limit = 60): Promise<FeedPo
     console.warn("[feed] my posts fetch failed:", error.message);
     return [];
   }
-  return withAuthorIdentity((data || []) as unknown as FeedPost[]);
+  /* Official announcements live in the feed, never on an author's public
+     profile: the grid this feeds is the person's own voice, and the platform's
+     voice is not it. The web twin enforces the same rule server-side in
+     `profile_posts_for` (202610220002). */
+  const rows = (data || []) as unknown as FeedPost[];
+  return withAuthorIdentity(rows.filter((row) => !isCreatorPost(row)));
 }
 
 /** Every post by an author, oldest first — used to build a thread from a raw list. */

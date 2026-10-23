@@ -1,7 +1,11 @@
+export { AnonymousLinkHero } from "./AnonymousLinkHero";
+export { HomeStatsRow } from "./HomeStatsRow";
+export { PublicFeedComposeBar } from "./PublicFeedComposeBar";
+export { QRCodeSheet } from "./QRCodeSheet";
 export { HomeHero } from "./HomeHero";
 export { GlanceStats } from "./GlanceStats";
 export { WhisperLinkCard } from "./WhisperLinkCard";
 export { StreakChip } from "./StreakChip";
 export { AppHomePostCard } from "./AppHomePostCard";
 export { AppHomeDetails } from "./AppHomeDetails";
-export { AppHomeListening, AppHomePeople, AppHomePremium } from "./AppHomeRail";
+export { AppHomePeople, AppHomePremium } from "./AppHomeRail";
