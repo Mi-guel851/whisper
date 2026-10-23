@@ -15,6 +15,7 @@ import DailyWhisperCard from "@/components/DailyWhisperCard";
 import RecentMessages from "@/components/RecentMessages";
 import TermsModal from "@/components/TermsModal";
 import AnonymousLinkHero from "@/components/dashboard/AnonymousLinkHero";
+import HomePeopleRail from "@/components/dashboard/HomePeopleRail";
 import HomeStatsRow from "@/components/dashboard/HomeStatsRow";
 import DashboardRightRail from "@/components/dashboard/DashboardRightRail";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
@@ -36,19 +37,21 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
       <DashboardTopbar profile={profile} />
 
       <div className="dashboard-center-column">
-        {/* The redesigned top of Home: hero, stats and feed in one 12px-rhythm
-            stack. The disclosures and the right rail (Premium, Discover
-            people) follow below — the ghost's "Whisper is listening" card is
-            retired on both clients. */}
+        {/* The top of Home in the screenshot's order: cover hero, people rail,
+            compose + feed. The live stat ticker closes the page above the
+            disclosures; the right rail (Premium) stays where it was. */}
         <div className="grid gap-3">
-          {/* SECTION 1 — the anonymous link hero: first card, above the fold. */}
+          {/* SECTION 1 — the anonymous link hero: cover art, first card. */}
           <AnonymousLinkHero profile={profile} />
 
-          {/* SECTION 2 — the three live stat tiles. */}
-          <HomeStatsRow userId={profile.id} />
+          {/* SECTION 2 — the people rail: friends first, radar top-up. */}
+          <HomePeopleRail userId={profile.id} />
 
-          {/* SECTIONS 3 + 4 — feed head, compose bar and the feed's first page. */}
+          {/* SECTION 3 — feed head, compose bar and the feed's first page. */}
           <PublicFeedPreview feed={feed} />
+
+          {/* SECTION 4 — the three live stat tiles, above the disclosures. */}
+          <HomeStatsRow userId={profile.id} />
         </div>
 
         <details id="engagement" className="dashboard-details">

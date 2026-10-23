@@ -61,6 +61,7 @@ const web = {
   preview: await read("components/dashboard/PublicFeedPreview.tsx"),
   feedHook: await read("components/dashboard/useDashboardFeed.ts"),
   rail: await read("components/dashboard/DashboardRightRail.tsx"),
+  peopleRail: await read("components/dashboard/HomePeopleRail.tsx"),
   people: await read("components/dashboard/DiscoverPeopleCard.tsx"),
   recent: await read("components/RecentMessages.tsx"),
   daily: await read("components/DailyWhisperCard.tsx"),
@@ -74,6 +75,7 @@ const native = {
   compose: await read("whisper-native/components/home/PublicFeedComposeBar.tsx"),
   post: await read("whisper-native/components/home/AppHomePostCard.tsx"),
   rail: await read("whisper-native/components/home/AppHomeRail.tsx"),
+  peopleRail: await read("whisper-native/components/home/HomePeopleRail.tsx"),
   details: await read("whisper-native/components/home/AppHomeDetails.tsx"),
   home: await read("whisper-native/app/(tabs)/feed.tsx"),
 };
@@ -86,6 +88,7 @@ const SURFACES = [
   ["the compose bar", web.compose, [native.compose]],
   ["the dashboard's own section headings", web.page, [native.home, native.details]],
   ["the public-feed preview", web.preview, [native.home, native.post, native.compose]],
+  ["the people rail", web.peopleRail, [native.peopleRail]],
   ["the right rail", web.rail, [native.rail]],
   ["discover people", web.people, [native.rail]],
   ["the activity panel", web.recent, [native.details]],
@@ -174,6 +177,21 @@ for (const marker of ["<AppHomePremium", "<AppHomePeople"]) {
   previous = position;
 }
 ok("the rail runs premium → people");
+
+/* The screenshot's page order, on both clients: cover hero → people rail →
+   compose + feed; the live ticker closes the page above the disclosures. */
+for (const [label, source, markers] of [
+  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", "<PublicFeedComposeBar", "<HomeStatsRow"]],
+  ["web page", web.page, ["<AnonymousLinkHero", "<HomePeopleRail", "<PublicFeedPreview", "<HomeStatsRow"]],
+]) {
+  let previous = -1;
+  for (const marker of markers) {
+    const position = source.indexOf(marker);
+    assert.ok(position > previous, `${label}: ${marker} follows the previous section`);
+    previous = position;
+  }
+}
+ok("both homes run hero → people rail → feed → ticker");
 
 console.log("\nTHE DASHBOARD HOME PARITY GUARDS PASSED");
 console.log(`(${passed} assertions)`);

@@ -77,20 +77,10 @@ export function PublicFeedComposeBar() {
 
   return (
     <View>
+      {/* The "Your feed ▾" scope pill moved up into the hero's top row (the
+          screenshot's placement); the head keeps the section title only. */}
       <View style={styles.head}>
         <Text style={styles.title}>Public feed</Text>
-        {/* TODO(feed filters): this label becomes the feed-scope dropdown.
-            Until then it is an intentional no-op — it must stay tappable and
-            visibly inert rather than disappear. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Your feed — filtering coming soon"
-          onPress={() => vibrate("tap")}
-          style={({ pressed }) => [styles.scope, pressed && styles.pressed]}
-        >
-          <Text style={styles.scopeText}>Your feed</Text>
-          <Ionicons name="caret-down" size={12} color={COLORS.violet} />
-        </Pressable>
       </View>
 
       <FrostPanel variant="subtle" style={[styles.bar, { borderColor: COLORS.border }]}>
@@ -132,15 +122,6 @@ const makeStyles = () =>
   StyleSheet.create({
     head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
     title: { flexShrink: 1, fontSize: 17, fontWeight: "800", letterSpacing: -0.3, color: COLORS.text },
-    scope: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      minHeight: 44,
-      justifyContent: "center",
-      paddingHorizontal: 4,
-    },
-    scopeText: { color: COLORS.violet, fontSize: 12.5, fontWeight: "700" },
     bar: {
       marginTop: 10,
       minHeight: 56,

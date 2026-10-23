@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, QrCode, Share2, Sparkles } from "lucide-react";
+import { Check, ChevronDown, Copy, QrCode, Share2, Sparkles } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import StreakChip from "@/components/StreakChip";
@@ -12,9 +12,14 @@ import type { DashboardProfile } from "./types";
 /**
  * SECTION 1 — THE ANONYMOUS LINK HERO (web twin of the native card).
  *
+ *   backdrop   the bundled twilight artwork (`/hero-backdrop.jpg`) — the
+ *              screenshot's mountain cover repainted in brand violet — under
+ *              a theme-mixed opaque scrim, so the art whispers through the
+ *              card in both themes while every ink stays a theme token
  *   greeting   "Good evening," — time-of-day aware, muted accent ink
- *   name       the signed-in display name, bold, with the ⚡ mark
- *   sub        "Share your link — get anonymous messages from anyone"
+ *   topRow     the streak chip · the "Your feed ▾" scope pill
+ *   name       the signed-in display name, bold, beside the rotating sparkle
+ *   tagline    "Different minds. Same world."
  *   field      `whisper.app/ask/<name>` in monospace + Copy → "Copied!"
  *   actions    "Share link" (brand ramp; navigator.share, clipboard fallback)
  *              and "QR code" (outlined; opens the QR dialog below)
@@ -104,12 +109,27 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
   return (
     <section
       aria-labelledby="dashboard-welcome"
-      className="relative mx-auto w-full max-w-[480px] overflow-hidden rounded-[18px] border p-[18px] border-[color-mix(in_srgb,var(--theme-accent-purple)_28%,var(--theme-border))] bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--theme-accent-purple)_16%,transparent),transparent_68%),var(--theme-card)] shadow-[inset_0_1px_rgba(255,255,255,0.06)]"
+      className="home-hero relative mx-auto w-full max-w-[480px] overflow-hidden rounded-[18px] border border-[color-mix(in_srgb,var(--theme-accent-purple)_28%,var(--theme-border))] shadow-[inset_0_1px_rgba(255,255,255,0.06)]"
     >
+      {/* The cover artwork, frosted by the scrim into a violet glow. */}
+      <img src="/hero-backdrop.jpg" alt="" aria-hidden className="home-hero-img" />
+      <div className="home-hero-scrim" aria-hidden />
+      <div className="relative p-[18px]">
       <div className="flex items-center justify-between gap-3">
         <span className="text-[12.5px] font-bold text-[var(--theme-accent-purple)]">{greeting}</span>
-        {/* The daily check-in stays one tap from the first screen. */}
-        <StreakChip />
+        <span className="flex min-w-0 items-center gap-2">
+          {/* The daily check-in stays one tap from the first screen. */}
+          <StreakChip />
+          {/* TODO(feed filters): the screenshot's scope pill; an intentional
+              no-op until feed scopes exist — tappable and visibly inert. */}
+          <button
+            type="button"
+            aria-label="Your feed — filtering coming soon"
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--theme-accent-purple)_35%,var(--theme-border))] bg-[color-mix(in_srgb,var(--theme-accent-purple)_10%,transparent)] px-3 text-[12px] font-bold text-[var(--theme-text)]"
+          >
+            Your feed <ChevronDown size={12} className="text-[var(--theme-text-muted)]" />
+          </button>
+        </span>
       </div>
 
       <h1
@@ -123,8 +143,8 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
           className="sparkle-spin inline-block align-[-3px] text-[var(--theme-accent-purple)]"
         />
       </h1>
-      <p className="mt-2 text-[12.5px] font-medium text-[var(--theme-text-muted)]">
-        Share your link — get anonymous messages from anyone
+      <p className="mt-1.5 text-[13px] font-semibold text-[var(--theme-text-muted)]">
+        Different minds. Same world.
       </p>
 
       <div className="mt-3.5 flex min-h-12 items-center gap-2 rounded-[14px] border border-[color-mix(in_srgb,var(--theme-accent-purple)_28%,var(--theme-border))] bg-[color-mix(in_srgb,var(--theme-accent-purple)_10%,transparent)] py-1.5 pl-3.5 pr-1.5">
@@ -190,6 +210,7 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
           </div>
         </div>
       ) : null}
+      </div>
     </section>
   );
 }
