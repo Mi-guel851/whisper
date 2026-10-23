@@ -113,10 +113,11 @@ export default function Index() {
        surface is still covering this frame, so nothing is visibly blank. */
     if (profileCheck === "checking") return null;
 
-    if (profileCheck !== "complete") {
-      /* `incomplete` — and `unknown`, which is not evidence of completion. */
-      return <Redirect href="/complete-profile" />;
-    }
+    /* HOME FIRST, ALWAYS (owner decision 2026-10-24): an unfinished profile
+       — and `unknown`, which is not evidence of anything — no longer ejects
+       the launch to /complete-profile. The home's nudge card carries the ask;
+       signup-time routing still lands new accounts on the setup screen via
+       `destinationAfterAuth`. The check above now only feeds that nudge. */
 
     /* Straight to the dock, not through `/app`: that alias is another
        redirect, and two hops mean two navigator commits before the feed is

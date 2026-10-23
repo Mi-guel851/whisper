@@ -33,6 +33,19 @@ import {
 export const drawerSlide = makeMutable(0);
 /** The veil's opacity. */
 export const drawerScrim = makeMutable(0);
+/**
+ * The panel's visibility gate: 0 until the drawer has measured the window and
+ * been re-seated shut once, 1 forever after.
+ *
+ * WHY: `drawerSlide` starts at 0 — the OPEN x — because the shut x needs the
+ * panel's width, and the width only exists once the drawer has measured the
+ * window. Without this gate the very first painted frame of every cold start
+ * (slowest of all under the Expo Go bridge) shows the panel standing open over
+ * the launch screen until the seating effect lands. The gate keeps the panel
+ * invisible until it is provably parked off-screen; motion after that is
+ * untouched, because the gate only ever goes 0 → 1.
+ */
+export const drawerSeated = makeMutable(0);
 
 let panelWidth = 0;
 let reducedMotion = false;
@@ -51,6 +64,8 @@ export function setDrawerPanelWidth(width: number) {
   if (next === panelWidth) return;
   panelWidth = next;
   if (!open) drawerSlide.value = drawerRestingX(false, panelWidth);
+  /* Parked at a real width for the first time: the panel may show. */
+  if (next > 0) drawerSeated.value = 1;
 }
 
 /** `useReducedMotion()` at the drawer, mirrored here for the next tap. */

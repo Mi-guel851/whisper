@@ -107,7 +107,13 @@ test("the store retargets the motion on the tap's own turn, before React", () =>
 test("the motion module owns exactly one pair of values, created once per process", () => {
   assert.match(motion, /export const drawerSlide = makeMutable\(0\);/);
   assert.match(motion, /export const drawerScrim = makeMutable\(0\);/);
-  assert.equal((motion.match(/makeMutable\(/g) ?? []).length, 2, "two values, no more");
+  /* The third value is not travel: `drawerSeated` is the cold-start visibility
+     gate (0 until the panel has been parked shut once, 1 forever after). It
+     never animates and never moves the panel — it exists so the first painted
+     frame of a launch cannot show the slide's initial open x. */
+  assert.match(motion, /export const drawerSeated = makeMutable\(0\);/);
+  assert.match(motion, /if \(next > 0\) drawerSeated\.value = 1;/);
+  assert.equal((motion.match(/makeMutable\(/g) ?? []).length, 3, "travel pair + the seated gate, no more");
   /* Registered at import: the drawer component imports this module, so the
      subscription exists long before any tap. */
   assert.match(motion, /observeFeedDrawerMotion\(runDrawerMotion\);/);
@@ -119,7 +125,9 @@ test("the motion module owns exactly one pair of values, created once per proces
 });
 
 test("the drawer reads the travel and never starts it", () => {
-  assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+  assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSeated,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
+  assert.match(drawer, /opacity: drawerSeated\.value/, "the panel stays invisible until parked shut once");
+  assert.match(drawer, /useLayoutEffect\(\(\) => \{\s*setDrawerPanelWidth\(panelWidth\);/);
   assert.match(drawer, /const scrimStyle = useAnimatedStyle\(\(\) => \(\{ opacity: drawerScrim\.value \}\)\);/);
   assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffset\.value \}\]/);
   assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);

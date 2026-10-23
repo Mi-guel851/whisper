@@ -262,6 +262,10 @@ export async function isProfileComplete(userId: string): Promise<boolean | null>
 
   const result = await cached<boolean>({
     key,
+    /* Only a "yes" is ever persisted: readers of this key act on it offline
+       (the home nudge, the deep-link containment), so a cached "false" from
+       one bad round-trip must not be able to pose as their local answer. */
+    shouldWrite: (value) => value === true,
     loader: async () => {
       const { data, error } = await supabase
         .from("profiles")

@@ -31,6 +31,17 @@ export default class RouteErrorBoundary extends React.Component<
 > {
   state: { error: Error | null } = { error: null };
 
+  /**
+   * One silent remount before the crash card ever paints.
+   *
+   * Cold starts throw transiently — a first-frame reanimated worklet, an
+   * asset registering a beat late under a slow bridge — and the card those
+   * one-frame throws produced read to users as "the app stopped" on every
+   * launch. A single retry recovers them invisibly; a screen that throws
+   * twice still gets the contained recovery UI, exactly as before.
+   */
+  private autoRetried = false;
+
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
@@ -41,6 +52,9 @@ export default class RouteErrorBoundary extends React.Component<
       error,
       info.componentStack
     );
+    if (this.autoRetried) return;
+    this.autoRetried = true;
+    setTimeout(() => this.setState({ error: null }), 0);
   }
 
   private retry = () => {

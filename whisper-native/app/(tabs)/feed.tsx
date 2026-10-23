@@ -14,7 +14,7 @@ import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { AppHomeDetails } from "@/components/home/AppHomeDetails";
 import { AppHomePeople, AppHomePremium } from "@/components/home/AppHomeRail";
-import { AnonymousLinkHero, AppHomePostCard, HomePeopleRail, HomeStatsRow, PublicFeedComposeBar } from "@/components/home";
+import { AnonymousLinkHero, AppHomePostCard, HomePeopleRail, HomeStatsRow, PublicFeedComposeBar, ProfileNudgeCard } from "@/components/home";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
@@ -365,6 +365,7 @@ export default function Home() {
      scroll owner. */
   const homeSections = (
     <View style={[styles.body, styles.homeSections]}>
+      <ProfileNudgeCard userId={userId} />
       <AnonymousLinkHero displayName={profile?.display_name ?? null} username={profile?.username ?? null} />
 
       <HomePeopleRail />

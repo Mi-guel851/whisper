@@ -44,6 +44,7 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
   assert.match(home, /ListFooterComponent=\{footer\}/);
   assert.doesNotMatch(home, /<ScrollView/, "the list is the only scroll owner");
   const sequence = [
+    "<ProfileNudgeCard",
     "<AnonymousLinkHero",
     "<HomePeopleRail",
     "<PublicFeedComposeBar",
@@ -97,6 +98,11 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of ["No public whispers here yet", "Start an anonymous conversation in the full community feed.", "Open Public Feed"]) {
     assert.ok(home.includes(copy), `the feed section keeps “${copy}”`);
   }
+  const nudge = read("../components/home/ProfileNudgeCard.tsx");
+  for (const copy of ["Finish setting up your profile", "Complete profile"]) {
+    assert.ok(nudge.includes(copy), `the nudge keeps “${copy}”`);
+  }
+  assert.ok(home.includes("<ProfileNudgeCard"), "home renders the nudge above the hero");
   for (const copy of ["Discover", "People you may know"]) {
     assert.ok(people.includes(copy), `the people rail keeps “${copy}”`);
   }
