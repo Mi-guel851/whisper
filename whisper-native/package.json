@@ -49,6 +49,7 @@
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "~57.0.12",
     "expo-media-library": "~57.0.5",
+    "expo-modules-core": "^57.0.21",
     "expo-navigation-bar": "~57.0.3",
     "expo-notifications": "~57.0.22",
     "expo-router": "~57.0.25",
@@ -84,6 +85,7 @@
     "react-native-safe-area-context": "$react-native-safe-area-context"
   },
   "devDependencies": {
+    "@expo/config-plugins": "^57.0.10",
     "@react-native-community/cli": "^20.2.0",
     "@react-native-community/cli-platform-android": "^20.2.0",
     "@tsconfig/node20": "^20.1.10",
