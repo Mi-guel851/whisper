@@ -426,10 +426,16 @@ class WhisperCallModule(private val context: ReactApplicationContext) :
       context.startActivity(intent)
     } catch (_: Exception) {
       /* Some OEM builds hide that screen; the app's own notification settings
-         page is the closest honest fallback. */
+         page is the closest honest fallback. ACTION_APP_NOTIFICATION_SETTINGS
+         (+ the package extra) is that page; there is no bare
+         ACTION_NOTIFICATION_SETTINGS constant in the SDK — referencing one
+         fails the Kotlin compile, as the first EAS build of this module did.
+         This branch only runs on SDK 34+, so the API-26 constant is safe. */
       try {
         context.startActivity(
-          Intent(Settings.ACTION_NOTIFICATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
       } catch (_: Exception) {
       }

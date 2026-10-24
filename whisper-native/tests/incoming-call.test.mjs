@@ -264,6 +264,15 @@ test("Android 14 full-screen intent is asked for, not assumed", () => {
   assert.match(kotlin, /manager\.canUseFullScreenIntent\(\)/);
   assert.match(kotlin, /fun openFullScreenIntentSettings\(\)/);
   assert.match(kotlin, /Settings\.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT/);
+  /* The first EAS build proved this one the hard way: the OEM fallback named a
+     constant that does not exist (Settings.ACTION_NOTIFICATION_SETTINGS), and
+     :app:compileReleaseKotlin failed on the unresolved reference. The app's
+     own notification page — the fallback the comment promises — is
+     ACTION_APP_NOTIFICATION_SETTINGS plus the package extra (API 26+, and
+     this branch only runs on SDK 34+). */
+  assert.match(kotlin, /Settings\.ACTION_APP_NOTIFICATION_SETTINGS/);
+  assert.match(kotlin, /Settings\.EXTRA_APP_PACKAGE/);
+  assert.doesNotMatch(kotlin, /Settings\.ACTION_NOTIFICATION_SETTINGS/);
   assert.match(FOREGROUND, /export async function canUseFullScreenIntent\(\): Promise<boolean \| null>/);
   assert.match(FOREGROUND, /export function openFullScreenIntentSettings\(\): boolean/);
   /* The screen warns instead of promising: without the permission Android
