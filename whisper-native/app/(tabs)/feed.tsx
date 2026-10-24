@@ -13,8 +13,8 @@ import { AccentText } from "@/components/GradientText";
 import { FeedDrawerButton } from "@/components/feed/FeedDrawerButton";
 import { HIGHLIGHT_MS } from "@/components/feed/PostHighlight";
 import { AppHomeDetails } from "@/components/home/AppHomeDetails";
-import { AppHomePeople, AppHomePremium } from "@/components/home/AppHomeRail";
-import { AnonymousLinkHero, AppHomePostCard, HomePeopleRail, HomeStatsRow, PublicFeedComposeBar, ProfileNudgeCard } from "@/components/home";
+import { AppHomePremium } from "@/components/home/AppHomeRail";
+import { AnonymousLinkHero, AppHomePostCard, HomePeopleRail, HomeStatsRow, ProfileNudgeCard } from "@/components/home";
 import { GhostMark } from "@/components/Logo";
 import { NetworkChip } from "@/components/NetworkChip";
 import { Screen } from "@/components/Screen";
@@ -72,7 +72,7 @@ import { subscriptionTopic } from "@/lib/realtime";
  * network layer reports a dead radio.
  */
 
-const PREVIEW_COUNT = 2;
+const PREVIEW_COUNT = 3;
 const PAGE_FRAME = 390;
 /* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
 
@@ -109,10 +109,12 @@ export default function Home() {
   const account = useAccount(userId);
   const profile = account.profile;
 
-  /* The public-feed preview: the same four sorts the dashboard exposes, limited
-     to the two roots its card stack shows. Keyed separately from the full feed
-     page so opening the preview never invalidates the timeline's own page cache
-     (different query, different key). */
+  /* The public-feed preview: newest-first, limited to the three roots the
+     dashboard's card stack shows (the web's `DASHBOARD_POST_COUNT`). Post
+     creation and the full timeline live on the public feed, never here. Keyed
+     separately from the full feed page so opening the preview never
+     invalidates the timeline's own page cache (different query, different
+     key). */
   const preview = useCachedResource<FeedPost[]>({
     key: userId ? `home-preview:${userId}:${previewSort}` : null,
     enabled: Boolean(userId),
@@ -124,6 +126,10 @@ export default function Home() {
 
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const postsRef = useRef<FeedPost[]>([]);
+  /* The dashboard renders exactly its preview count; live inserts and the
+     own-post bus still prepend into `posts`, so the slice always shows the
+     three freshest roots (the web preview does the same `slice`). */
+  const previewPosts = useMemo(() => posts.slice(0, PREVIEW_COUNT), [posts]);
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
@@ -190,11 +196,11 @@ export default function Home() {
 
   useEffect(() => {
     if (!focusTarget) return;
-    const index = posts.findIndex((post) => post.id === focusTarget.id);
+    const index = previewPosts.findIndex((post) => post.id === focusTarget.id);
     if (index < 0) return;
     setFocusTarget(null);
     requestAnimationFrame(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }).catch(() => undefined));
-  }, [focusTarget, posts]);
+  }, [focusTarget, previewPosts]);
 
   /* The parity contract this preview keeps with the web timeline is simple:
      subscribeOwnPosts((post) => { applyRows([post], false, true); }) — a newly
@@ -357,13 +363,13 @@ export default function Home() {
     </View>
   );
 
-  /* THE TOP OF HOME, in the screenshot's order:
+  /* THE TOP OF HOME, in the web dashboard's own order:
        1. the anonymous link hero (cover artwork under frosted glass)
-       2. the people rail — friends first, radar top-up, presence dots
-       3. "Public feed" head + the anonymous compose bar
-     The feed cards are the list items themselves; the stat ticker, details
-     and rail close the scroll in the footer, so the screen keeps its single
-     scroll owner. */
+       2. the people rail — "People you may know", add-friend tiles
+       3. the "Community / Public feed" section head — its three cards are the
+          list items themselves, and post creation stays on the full feed
+     The stat ticker, details and the Premium card close the scroll in the
+     footer, so the screen keeps its single scroll owner. */
   const homeSections = (
     <View style={[styles.body, styles.homeSections]}>
       <ProfileNudgeCard userId={userId} />
@@ -371,8 +377,25 @@ export default function Home() {
 
       <HomePeopleRail />
 
-      <View style={styles.sectionGap}>
-        <PublicFeedComposeBar />
+      <View style={[styles.sectionGap, styles.feedHeading]}>
+        <View style={styles.feedHeadingCopy}>
+          <Text style={styles.feedKicker}>Community</Text>
+          <Text style={styles.feedTitle}>Public feed</Text>
+          <Text style={styles.feedSub}>Fresh thoughts from real people across Whisper.</Text>
+        </View>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="View the full public feed"
+          hitSlop={8}
+          onPress={() => {
+            vibrate("tap");
+            openPublicFeed();
+          }}
+          style={({ pressed }) => [styles.feedViewAll, pressed && styles.pressed]}
+        >
+          <Text style={styles.feedViewAllText}>View all</Text>
+          <Ionicons name="arrow-forward" size={12} color={COLORS.subtle} />
+        </Pressable>
       </View>
 
       {preview.stale && !preview.refreshing ? <Text style={styles.sectionHint}>Showing a saved copy</Text> : null}
@@ -387,7 +410,6 @@ export default function Home() {
       </View>
       <View style={styles.rail}>
         <AppHomePremium />
-        <AppHomePeople />
       </View>
     </View>
   );
@@ -399,7 +421,7 @@ export default function Home() {
           compact, opaque app header remains above the list. */}
       <FlashList
         ref={listRef}
-        data={posts}
+        data={previewPosts}
         getItemType={(item) => (item.has_image ? "media" : "text")}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={homeSections}
@@ -427,6 +449,21 @@ export default function Home() {
                 gate("To repost this whisper", () => void engagement.toggleRepost(item))
               }
               onOpen={() => openPost(item)}
+              myId={userId}
+              imageState={
+                engagement.imageStates[item.id] ??
+                (item.viewer_image_viewed ? "spent" : "locked")
+              }
+              openImageUri={engagement.imageUris[item.id] ?? null}
+              onOpenPhoto={() =>
+                gate("To open this photo whisper", () => void engagement.openPhoto(item))
+              }
+              pollCounts={engagement.pollCounts[item.id] ?? item.poll_counts ?? undefined}
+              pollChoice={engagement.pollChoices[item.id] ?? item.viewer_vote ?? null}
+              pollPending={Boolean(engagement.pollPending[item.id])}
+              onVote={(index: number) =>
+                gate("To vote in this poll", () => void engagement.vote(item, index))
+              }
             />
           </View>
         )}
@@ -443,7 +480,7 @@ export default function Home() {
                 <View style={styles.emptyMarkInner} />
               </View>
               <Text style={styles.emptyFeedTitle}>No public whispers here yet</Text>
-              <Text style={styles.emptyFeedBody}>Start an anonymous conversation in the full community feed.</Text>
+              <Text style={styles.emptyFeedBody}>New anonymous conversations will appear here.</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Open the public feed"
@@ -523,6 +560,24 @@ headerIconButton: {
     homeSections: { paddingHorizontal: 14, paddingTop: 16 },
     /* The brief's 10–12px rhythm between the home's section cards. */
     sectionGap: { marginTop: 12 },
+    feedHeading: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    feedHeadingCopy: { flexShrink: 1, gap: 2 },
+    feedKicker: {
+      fontSize: 10.5,
+      fontWeight: "800",
+      letterSpacing: 1.1,
+      textTransform: "uppercase",
+      color: COLORS.purple,
+    },
+    feedTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
+    feedSub: { fontSize: 11.5, fontWeight: "500", lineHeight: 16, color: COLORS.subtle },
+    feedViewAll: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
+    feedViewAllText: { fontSize: 12, fontWeight: "600", color: COLORS.subtle },
     inlineAction: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
     sectionHint: { marginTop: 6, color: COLORS.subtle, fontSize: 11.5, fontWeight: "700", textAlign: "center" },
     previewPost: { marginTop: 10, marginBottom: 2, width: "auto", alignSelf: "stretch", marginHorizontal: 14 },

@@ -32,12 +32,14 @@ import { StreakChip } from "./StreakChip";
  *              the screenshot's mountain cover, repainted in brand violet
  *   surface    frosted liquid glass over that artwork on native (Expo blur),
  *              so the mountains glow through the card in both themes
- *   topRow     "Good evening," · the streak chip · the "Your feed ▾" scope pill
+ *   topRow     "Good evening," · the streak chip
  *   name       the signed-in display name beside a slowly rotating sparkle
  *   tagline    "Different minds. Same world."
- *   field      `whisper.app/ask/<name>` in monospace + Copy → "Copied!"
- *   actions    "Share link" (brand ramp, native share sheet) and
- *              "QR code" (outlined, opens the QR sheet)
+ *   linkPanel  "Your anonymous space" + "Let people share their honest
+ *              thoughts with you.", the link itself (or "Preparing your
+ *              anonymous link…" until it is ready) with an inline QR button,
+ *              then the actions: "Share Link" (brand ramp, native share sheet)
+ *              and "Copy Anonymous Link" → "Copied!"
  *
  * Under Reduce Transparency `GlassSurface` drops to the opaque theme surface,
  * so contrast never depends on the blur alone. The streak chip keeps its home
@@ -169,15 +171,6 @@ export function AnonymousLinkHero({
             <Text style={styles.greeting}>{greeting}</Text>
             <View style={styles.topRowRight}>
               <StreakChip />
-              <Pressable
-                style={({ pressed }) => [styles.scopePill, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Your feed — filtering coming soon"
-                onPress={() => vibrate("tap")}
-              >
-                <Text style={styles.scopeText}>Your feed</Text>
-                <Ionicons name="chevron-down" size={12} color={COLORS.textSoft} />
-              </Pressable>
             </View>
           </View>
 
@@ -189,53 +182,65 @@ export function AnonymousLinkHero({
           </View>
           <Text style={styles.sub}>Different minds. Same world.</Text>
 
-          {displayPath ? (
+          <View style={styles.linkPanel}>
+            <View style={styles.linkPanelHead}>
+              <Ionicons name="link-outline" size={14} color={COLORS.purple} />
+              <Text style={styles.linkPanelTitle}>Your anonymous space</Text>
+            </View>
+            <Text style={styles.linkPanelSub}>
+              Let people share their honest thoughts with you.
+            </Text>
+
             <View style={styles.linkRow}>
               <Text style={styles.linkText} numberOfLines={1}>
-                {displayPath}
+                {link ?? "Preparing your anonymous link\u2026"}
               </Text>
               <Pressable
-                style={({ pressed }) => [styles.copyBtn, pressed && styles.pressed]}
-                onPress={() => gate("To copy your whisper link", () => void copyLink())}
+                style={({ pressed }) => [styles.qrBtn, pressed && styles.pressed]}
+                onPress={() =>
+                  gate("To show your QR code", () => {
+                    vibrate("tap");
+                    setQrOpen(true);
+                  })
+                }
                 accessibilityRole="button"
-                accessibilityLabel="Copy your whisper link"
+                accessibilityLabel="Show your QR code"
               >
-                <Text style={styles.copyText}>{copied ? "Copied!" : "Copy"}</Text>
+                <Ionicons name="qr-code-outline" size={16} color={COLORS.textSoft} />
               </Pressable>
             </View>
-          ) : null}
 
-          <View style={styles.actions}>
-            <Pressable
-              style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-              onPress={() => gate("To share your whisper link", () => void shareLink())}
-              accessibilityRole="button"
-              accessibilityLabel="Share link"
-            >
-              <LinearGradient
-                colors={GRADIENT_COLORS}
-                start={GRADIENT_START}
-                end={GRADIENT_END}
-                style={StyleSheet.absoluteFill}
-              />
-              <Ionicons name="share-social-outline" size={16} color={COLORS.contrast} />
-              <Text style={styles.primaryText}>Share link</Text>
-            </Pressable>
+            <View style={styles.actions}>
+              <Pressable
+                style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+                onPress={() => gate("To share your whisper link", () => void shareLink())}
+                accessibilityRole="button"
+                accessibilityLabel="Share Link"
+              >
+                <LinearGradient
+                  colors={GRADIENT_COLORS}
+                  start={GRADIENT_START}
+                  end={GRADIENT_END}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Ionicons name="share-social-outline" size={16} color={COLORS.contrast} />
+                <Text style={styles.primaryText}>Share Link</Text>
+              </Pressable>
 
-            <Pressable
-              style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-              onPress={() =>
-                gate("To show your QR code", () => {
-                  vibrate("tap");
-                  setQrOpen(true);
-                })
-              }
-              accessibilityRole="button"
-              accessibilityLabel="Show your QR code"
-            >
-              <Ionicons name="qr-code-outline" size={16} color={COLORS.textSoft} />
-              <Text style={styles.secondaryText}>QR code</Text>
-            </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+                onPress={() => gate("To copy your whisper link", () => void copyLink())}
+                accessibilityRole="button"
+                accessibilityLabel="Copy Anonymous Link"
+              >
+                <Ionicons
+                  name={copied ? "checkmark" : "copy-outline"}
+                  size={16}
+                  color={COLORS.textSoft}
+                />
+                <Text style={styles.secondaryText}>{copied ? "Copied!" : "Copy Anonymous Link"}</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -254,24 +259,36 @@ const makeStyles = () =>
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     topRowRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
     greeting: { flexShrink: 1, color: COLORS.violet, fontSize: 12.5, fontWeight: "700" },
-    scopePill: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.35)" : "rgba(109, 63, 224, 0.25)",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.35)" : "rgba(109, 63, 224, 0.06)",
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      minHeight: 32,
+    linkPanel: {
+      marginTop: 14,
+      borderRadius: 16,
+      padding: 12,
+      backgroundColor:
+        GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.38)" : "rgba(109, 63, 224, 0.05)",
     },
-    scopeText: { color: COLORS.text, fontSize: 12, fontWeight: "700" },
+    linkPanelHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+    linkPanelTitle: { fontSize: 12.5, fontWeight: "800", color: COLORS.text },
+    linkPanelSub: {
+      marginTop: 3,
+      fontSize: 11.5,
+      fontWeight: "500",
+      lineHeight: 16,
+      color: COLORS.muted,
+    },
+    qrBtn: {
+      minHeight: 44,
+      minWidth: 44,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor:
+        GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.16)" : "rgba(109, 63, 224, 0.08)",
+    },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6 },
     title: { flexShrink: 1, fontSize: 26, fontWeight: "800", letterSpacing: -0.8, color: COLORS.text },
     sub: { marginTop: 6, fontSize: 13, fontWeight: "600", lineHeight: 18, color: COLORS.muted },
     linkRow: {
-      marginTop: 14,
+      marginTop: 10,
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
@@ -285,18 +302,7 @@ const makeStyles = () =>
       minHeight: 56,
     },
     linkText: { flex: 1, minWidth: 0, color: COLORS.violet, fontSize: 13, fontWeight: "600", fontFamily: MONO },
-    copyBtn: {
-      minHeight: 44,
-      minWidth: 64,
-      paddingHorizontal: 14,
-      borderRadius: 12,
-      overflow: "hidden",
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: COLORS.violet,
-    },
-    copyText: { color: COLORS.contrast, fontSize: 12.5, fontWeight: "800" },
-    actions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 },
+    actions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 },
     primary: {
       flex: 1,
       minHeight: 46,
@@ -322,6 +328,6 @@ const makeStyles = () =>
       borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.35)" : "rgba(109, 63, 224, 0.25)",
       backgroundColor: GLASS.tint === "dark" ? "rgba(124, 58, 237, 0.10)" : "rgba(109, 63, 224, 0.05)",
     },
-    secondaryText: { color: COLORS.text, fontSize: 13.5, fontWeight: "700" },
+    secondaryText: { color: COLORS.text, fontSize: 12.5, fontWeight: "700" },
     pressed: { opacity: 0.85 },
   });

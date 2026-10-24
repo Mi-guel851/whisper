@@ -2,22 +2,26 @@
  * The Home tab IS the web home — and the web home is the dashboard.
  *
  * The 2026-10 redesign leads with the anonymous link: the hero card carries
- * the user's shareable link, the stats row answers "is anybody using it", and
- * the public feed starts right below the compose bar. The web twins live in
- * `components/dashboard/*`; `tests/dashboard-home-parity.test.mjs` closes the
- * loop the other way round.
+ * the user's shareable link, the people rail suggests new faces, the stats
+ * row answers "is anybody using it", and the public feed preview shows its
+ * first three roots under a "Community" kicker — post creation stays on the
+ * full feed, never here. The web twins live in `components/dashboard/*`;
+ * `tests/dashboard-home-parity.test.mjs` closes the loop the other way round.
  *
  *   hero      "Good evening," · the streak chip · "{name}" beside a slowly
- *             rotating sparkle ·
- *             "Different minds. Same world." · the "Your feed ▾" scope pill ·
- *             `whisper.app/ask/<name>` + Copy · "Share link" / "QR code"
+ *             rotating sparkle · "Different minds. Same world." ·
+ *             the "Your anonymous space" link panel: the link itself (or
+ *             "Preparing your anonymous link…") + the inline QR button ·
+ *             "Share Link" / "Copy Anonymous Link" → "Copied!"
+ *   people    "People you may know" · "View all" · add-friend tiles
+ *             ("Add Friend" → "Sending…" → "Requested") · the redesign's
+ *             empty state through to the friends hub
  *   stats     "Messages received" · "Link visits" · "Whispers sent", each a
  *             ticker tile: value · crypto caret delta · seven-day week bars
- *   rail      "Discover" tile · friends first, radar top-up, presence dots ·
- *   feed      "Public feed" · the compose bar ·
- *             the feed's first page (20 roots, newest first, live)
+ *   feed      "Community" · "Public feed" · "Fresh thoughts from real people
+ *             across Whisper." · "View all" · exactly three roots, live
  *   details   "Activity & recent whispers" · "Need something to share?"
- *   rail      "Whisper Premium" · "Discover people"
+ *   rail      "Whisper Premium" — the redesign dropped the people card
  *
  * The web toasts or links out from these controls; every one of them lands on
  * its real native destination here, which is what the routing test pins.
@@ -47,10 +51,9 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
     "<ProfileNudgeCard",
     "<AnonymousLinkHero",
     "<HomePeopleRail",
-    "<PublicFeedComposeBar",
+    "Fresh thoughts from real people across Whisper.",
     "<AppHomeDetails",
     "<AppHomePremium",
-    "<AppHomePeople",
   ];
   let previous = -1;
   for (const marker of sequence) {
@@ -60,7 +63,14 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
   }
   /* The stat ticker closes the page: it now lives in the footer, above the
      disclosures and the rail cards. */
-  assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf("<PublicFeedComposeBar"), "the ticker sits after the compose + feed sections");
+  /* The redesign moved post creation off the dashboard: the compose bar and
+     the rail's people card are gone from Home, and the preview renders
+     exactly its three roots. */
+  assert.doesNotMatch(home, /<PublicFeedComposeBar/, "the dashboard has no composer");
+  assert.doesNotMatch(home, /<AppHomePeople/, "the rail is the Premium card alone");
+  assert.match(home, /const PREVIEW_COUNT = 3;/);
+  assert.match(home, /posts\.slice\(0, PREVIEW_COUNT\)/);
+  assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf("Fresh thoughts from real people"), "the ticker sits after the feed preview");
   assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "and above the disclosures");
   /* The cards are the list items: rendered between the header sections and
      the footer, by the one FlashList. */
@@ -75,10 +85,13 @@ test("every section keeps the redesign's own words", () => {
     "Good afternoon,",
     "Good evening,",
     "Different minds. Same world.",
-    "Your feed",
+    "Your anonymous space",
+    "Let people share their honest thoughts with you.",
+    "Preparing your anonymous link",
     "whisper.app/ask/",
     "Copied!",
-    "Share link",
+    "Copy Anonymous Link",
+    "Share Link",
     "QR code",
     "<StreakChip />",
   ]) {
@@ -95,7 +108,15 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of ["Public feed", "Share a thought anonymously..."]) {
     assert.ok(compose.includes(copy), `the compose section keeps “${copy}”`);
   }
-  for (const copy of ["No public whispers here yet", "Start an anonymous conversation in the full community feed.", "Open Public Feed"]) {
+  for (const copy of [
+    "Community",
+    "Public feed",
+    "Fresh thoughts from real people across Whisper.",
+    "View all",
+    "No public whispers here yet",
+    "New anonymous conversations will appear here.",
+    "Open Public Feed",
+  ]) {
     assert.ok(home.includes(copy), `the feed section keeps “${copy}”`);
   }
   const nudge = read("../components/home/ProfileNudgeCard.tsx");
@@ -103,10 +124,20 @@ test("every section keeps the redesign's own words", () => {
     assert.ok(nudge.includes(copy), `the nudge keeps “${copy}”`);
   }
   assert.ok(home.includes("<ProfileNudgeCard"), "home renders the nudge above the hero");
-  for (const copy of ["Discover", "People you may know"]) {
+  for (const copy of [
+    "People you may know",
+    "View all",
+    "Add Friend",
+    "Sending…",
+    "Requested",
+    "No new suggestions right now. Check the Friends hub for more people.",
+    "Open people discovery",
+    "Friend request sent.",
+    "Already sent — it's still waiting for them.",
+  ]) {
     assert.ok(people.includes(copy), `the people rail keeps “${copy}”`);
   }
-  for (const copy of ["find_match_candidates", "last_active_at", "ROUTES.FRIENDS"]) {
+  for (const copy of ["findMatchCandidates", "sendFriendRequest", "ROUTES.FRIENDS"]) {
     assert.ok(people.includes(copy), `the people rail reads ${copy}`);
   }
   for (const copy of ["Real People. Anonymous.", "fetchUnreadCount"]) {
@@ -115,6 +146,13 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of ["Anonymous photo", "Community poll"]) {
     assert.ok(post.includes(copy), `the card keeps “${copy}”`);
   }
+  /* The redesign's preview card is live media: the votable poll and the photo
+     plate (view-once receipts included) render in place, with the one-line
+     notes kept as the fallback. */
+  assert.match(post, /<Poll\b/);
+  assert.match(post, /<PhotoWhisper/);
+  assert.match(home, /engagement\.vote\(/);
+  assert.match(home, /engagement\.openPhoto\(/);
   for (const copy of ["Activity & recent whispers", "View details", "Need something to share?", "Daily prompt"]) {
     assert.ok(details.includes(copy), `the disclosures keep “${copy}”`);
   }
@@ -130,7 +168,11 @@ test("every section keeps the redesign's own words", () => {
   ]) {
     assert.ok(details.includes(copy), `the panels keep “${copy}”`);
   }
-  for (const copy of ["Whisper Premium", "Explore Premium", "Discover people", "Suggested for you", "View friends and requests"]) {
+  for (const copy of [
+    "Whisper Premium",
+    "Get more coins, images, and expressive ways to connect.",
+    "Explore Premium",
+  ]) {
     assert.ok(rail.includes(copy), `the rail keeps “${copy}”`);
   }
   assert.ok(!rail.includes("WHISPER IS LISTENING"), "the listening card is gone from the rail");
@@ -205,7 +247,7 @@ test("every button lands on the destination the redesign means", () => {
   assert.match(hero, /Sharing\.shareAsync/);
   assert.match(hero, /Share\.share\(/);
   assert.match(hero, /<QRCodeSheet/);
-  /* The compose bar publishes through the one route both clients share. */
+  /* The compose bar keeps its publish route for the full feed's composer. */
   assert.match(compose, /createFeedPost/);
   assert.match(compose, /emitOwnPost/);
   assert.match(home, /ROUTES\.PROFILE/);
@@ -217,13 +259,13 @@ test("every button lands on the destination the redesign means", () => {
   /* The prompt leaves with the question attached, not as a bare link. */
   assert.match(details, /Tell me anonymously 👇/);
   assert.match(rail, /ROUTES\.PREMIUM/);
-  assert.match(rail, /ROUTES\.FRIENDS/);
-  assert.match(rail, /sendFriendRequest/);
-  assert.match(rail, /findMatchCandidates/);
+  assert.match(people, /ROUTES\.FRIENDS/);
+  assert.match(people, /sendFriendRequest/);
+  assert.match(people, /findMatchCandidates/);
 });
 
 test("the gated controls ask for an account and the preview posts stay interactive", () => {
-  for (const source of [hero, compose, details, rail]) {
+  for (const source of [hero, compose, details, rail, people]) {
     assert.match(source, /\{prompt\}/);
   }
   for (const callback of ["onToggleLike", "onOpen", "onToggleRepost"]) {
