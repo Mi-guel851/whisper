@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { PHOTO_FILTERS, composeMatrices, filterMatrixString, grayscaleMatrix, photoFilterById, saturateMatrix } from "../lib/photoFilters.ts";
-import { ASPECT_PRESETS, QUALITY_PROFILES, computeCropRect, pointsToPath } from "../lib/photoEdit.ts";
+import { ASPECT_PRESETS, QUALITY_PROFILES, clampFreeCropPan, computeCropRect, computeFreeCropRect, pointsToPath } from "../lib/photoEdit.ts";
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 const editor = read("components/chat/PhotoSendPreview.tsx");
@@ -56,6 +56,29 @@ test("aspect crops are the largest centred rect, and quality tiers are real", ()
   assert.equal(pointsToPath([{ x: 1, y: 2 }, { x: 3.04, y: 4 }]), "M 1.0 2.0 L 3.0 4.0");
 });
 
+test("free crop maps exactly the visible window back to source pixels", () => {
+  // 1000x1000 photo in a 400x200 canvas: contain fit is 200x200, centred.
+  const atRest = { canvasW: 400, canvasH: 200, imageW: 1000, imageH: 1000 };
+  assert.equal(computeFreeCropRect({ ...atRest, scale: 1, tx: 0, ty: 0 }), null, "Apply at rest is a no-op, never a surprise");
+  // 2x zoom crops the centred horizontal band: 1000 wide, 500 tall.
+  assert.deepEqual(
+    computeFreeCropRect({ ...atRest, scale: 2, tx: 0, ty: 0 }),
+    { originX: 0, originY: 250, width: 1000, height: 500 }
+  );
+  // Panned right by 100pt at 2x: the window shows the left 750 source px.
+  assert.deepEqual(
+    computeFreeCropRect({ ...atRest, scale: 2, tx: 100, ty: 0 }),
+    { originX: 0, originY: 250, width: 750, height: 500 }
+  );
+  // Degenerate inputs refuse rather than crash.
+  assert.equal(computeFreeCropRect({ ...atRest, scale: NaN, tx: 0, ty: 0 }), null, "a broken scale falls back to 1 — the window shows everything");
+  assert.equal(computeFreeCropRect({ canvasW: 0, canvasH: 200, imageW: 1000, imageH: 1000, scale: 1, tx: 0, ty: 0 }), null);
+  // The pan clamp keeps at least a thumb-width of photo in the window.
+  assert.equal(clampFreeCropPan(10_000, 200, 400), 260);
+  assert.equal(clampFreeCropPan(-10_000, 200, 400), -260);
+  assert.equal(clampFreeCropPan(50, 200, 400), 50, "inside the limits the pan is untouched");
+});
+
 test("every editor control is wired to a working handler — no decoration", () => {
   // Bake + manipulate + save are real native calls, not stubs.
   assert.match(editor, /captureRef\(canvasRef as React\.RefObject<View>/);
@@ -69,7 +92,22 @@ test("every editor control is wired to a working handler — no decoration", () 
     assert.ok(editor.includes(`"${label}"`), `editor exposes ${label}`);
   }
   assert.ok(editor.includes('accessibilityLabel="Close photo editor"'));
-  assert.ok(editor.includes("accessibilityLabel={`Send photo, ${coinCost} coins`}"));
+  /* The coin charge is NOT surfaced in the preview (owner decision
+     2026-10-24): the balance is checked before the editor opens. */
+  assert.ok(editor.includes('accessibilityLabel="Send photo"'));
+  assert.doesNotMatch(editor, /coinCost/, "no coin charge anywhere in the editor");
+  /* The WhatsApp gesture set works because the Modal carries its own RNGH
+     root — gestures are dead inside a bare Modal, which is why the pencil
+     drew nothing and nothing could be dragged. */
+  assert.match(editor, /<GestureHandlerRootView/);
+  assert.match(editor, /Gesture\.Pinch\(\)/);
+  assert.match(editor, /Gesture\.Rotation\(\)/);
+  assert.match(editor, /stickerSource\(/, "sticker art resolves through the bundled-asset map, never a bare web path");
+  assert.match(editor, /computeFreeCropRect\(/, "free crop: pinch + pan, Apply bakes the visible window");
+  assert.match(editor, /clampFreeCropPan\(/);
+  assert.match(editor, /EMOJI_CHOICES/);
+  /* The caption rides the keyboard on both platforms. */
+  assert.match(editor, /keyboardHeight > 0 \? keyboardHeight : Math\.max\(insets\.bottom, 12\)/);
   // Crop panel offers geometry edits; rotation/flip go through the manipulator.
   assert.match(editor, /applyManipulation\(\[\{ rotate: 90 \}\]\)/);
   assert.match(editor, /applyManipulation\(\[\{ flip: FlipType\.Horizontal \}\]\)/);

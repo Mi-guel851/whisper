@@ -34,6 +34,7 @@ import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
 import { COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
+import { subscriptionTopic } from "@/lib/realtime";
 
 /**
  * HOME — the web dashboard, ported screen-for-screen.
@@ -223,7 +224,7 @@ export default function Home() {
      does not include the feed table. */
   useEffect(() => {
     const channel = supabase
-      .channel(`home-feed-live:${userId ?? "guest"}`)
+      .channel(subscriptionTopic(`home-feed-live:${userId ?? "guest"}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "public_feed_posts" },

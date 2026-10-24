@@ -17,6 +17,7 @@ import { useToast } from "@/lib/toast";
 import { GLASS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { walletCard, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
+import { subscriptionTopic } from "@/lib/realtime";
 
 /**
  * THE LEDGER, ON ITS OWN.
@@ -82,7 +83,7 @@ export default function CoinHistoryScreen() {
   useEffect(() => {
     if (!userId) return;
     const channel = supabase
-      .channel(`wallet-history:${userId}`)
+      .channel(subscriptionTopic(`wallet-history-${userId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "coin_transactions", filter: `user_id=eq.${userId}` },

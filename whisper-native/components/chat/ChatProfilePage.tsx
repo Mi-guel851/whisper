@@ -24,6 +24,7 @@ import { supabase } from "@/lib/supabase";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useVerified } from "@/lib/verified";
+import { subscriptionTopic } from "@/lib/realtime";
 
 type Icon = ComponentProps<typeof Ionicons>["name"];
 
@@ -169,7 +170,7 @@ export function ChatProfilePage() {
 
   useEffect(() => {
     if (!userId || !peerId) return;
-    const channel = supabase.channel(`chat-profile-style-${userId}`)
+    const channel = supabase.channel(subscriptionTopic(`chat-profile-style-${userId}`))
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "user_preferences", filter: `user_id=eq.${userId}` }, () => { void refreshStyles().catch(() => {}); })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
