@@ -20,11 +20,11 @@
     "icon": "./assets/icon.png",
     "scheme": "whisper",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0B0917",
+    "backgroundColor": "#000000",
     "splash": {
       "image": "./assets/splash-logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0B0917"
+      "backgroundColor": "#000000"
     },
     "assetBundlePatterns": [
       "assets/**/*"
@@ -51,7 +51,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",
         "backgroundImage": "./assets/android-icon-background.png",
-        "backgroundColor": "#0B0917"
+        "backgroundColor": "#000000"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -135,11 +135,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0917",
+          "backgroundColor": "#000000",
           "image": "./assets/splash-logo.png",
           "imageWidth": 220,
           "dark": {
-            "backgroundColor": "#0B0917",
+            "backgroundColor": "#000000",
             "image": "./assets/splash-logo.png"
           }
         }

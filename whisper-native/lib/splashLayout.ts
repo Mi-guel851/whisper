@@ -8,7 +8,7 @@ export const SPLASH_MAX_PROGRESS_MS = 5_000;
 export const SPLASH_ART = { width: 878, height: 1920 } as const;
 export const WELCOME_ART = { width: 1576, height: 3264 } as const;
 // The loader line is animated separately over the full splash artwork.
-export const SPLASH_DASH = { x: 117, y: 1107, width: 644, height: 5 } as const;
+export const SPLASH_DASH = { x: 117, y: 1400, width: 644, height: 5 } as const;
 // The original image's cyan→violet Start button, with a little touch slop.
 export const WELCOME_BUTTON = { x: 225, y: 2555, width: 1105, height: 235 } as const;
 // welcome-orbit.webp is a square annulus cut from the original photograph.
@@ -31,8 +31,11 @@ export const WELCOME_ORBIT = { x: 0, y: 232, width: 1576, height: 1576 } as cons
  * commit note), in the comp's own 878×1920 pixels, so each element lands where the
  * artwork's did instead of where someone estimated it should. */
 
-/** The wordmark's white core, as it sits in the comp. */
-export const SPLASH_MARK_CORE = { x: 185, y: 903, width: 475, height: 116 } as const;
+/** The wordmark's white core — same measured 475×116 lettering, re-seated in
+ *  the bottom lockup (owner redesign 2026-10-24): the sky above is stars only,
+ *  the brand and its taglines live at the foot of the panel, with the loader
+ *  line just above the mark. */
+export const SPLASH_MARK_CORE = { x: 201.5, y: 1490, width: 475, height: 116 } as const;
 /** …and the same lettering inside `assets/splash-logo.png` (a 700² field with
  *  transparent padding, generated from this very comp). Identical in size — that
  *  is the point: `tests/prebuild-assets.test.mjs` and the app agree on one artwork
@@ -47,17 +50,25 @@ export const SPLASH_MARK_FIELD = {
   height: 700,
 } as const;
 
-/** Seven points of light. The comp has no more, so neither does the scene; `o` is
- *  the peak luminance measured at each, which is why they are not all equally
- *  bright. Radius and opacity are in canvas px / 0–1, so they scale with the art. */
+/** Twelve glowing white stars on the black sky (owner redesign 2026-10-24:
+ *  the colourful blooms are gone, the dots stay — as white points of light,
+ *  sparse and scattered across the whole panel rather than clustered: a sky,
+ *  not a pattern). Each is a core plus a halo in the scene, because that is
+ *  what a small bright dot is on a screen. Radius in canvas px, `o` peak
+ *  luminance 0–1, so both scale with the art. */
 export const SPLASH_STARS = [
-  { x: 649.0, y: 173.5, r: 2.5, o: 0.36 },
-  { x: 166.7, y: 242.0, r: 3.5, o: 0.65 },
-  { x: 406.6, y: 297.4, r: 3.0, o: 0.5 },
-  { x: 788.1, y: 479.5, r: 3.5, o: 0.58 },
-  { x: 76.7, y: 665.9, r: 2.5, o: 0.32 },
-  { x: 729.5, y: 1276.0, r: 3.0, o: 0.42 },
-  { x: 123.0, y: 1456.0, r: 2.5, o: 0.42 },
+  { x: 128.0, y: 214.0, r: 2.6, o: 0.55 },
+  { x: 641.0, y: 158.0, r: 2.0, o: 0.38 },
+  { x: 402.0, y: 352.0, r: 3.2, o: 0.68 },
+  { x: 776.0, y: 428.0, r: 2.4, o: 0.5 },
+  { x: 96.0, y: 566.0, r: 2.0, o: 0.34 },
+  { x: 566.0, y: 664.0, r: 2.8, o: 0.6 },
+  { x: 268.0, y: 812.0, r: 2.2, o: 0.44 },
+  { x: 716.0, y: 942.0, r: 3.0, o: 0.62 },
+  { x: 148.0, y: 1088.0, r: 2.4, o: 0.4 },
+  { x: 488.0, y: 1188.0, r: 2.0, o: 0.36 },
+  { x: 796.0, y: 1286.0, r: 2.6, o: 0.5 },
+  { x: 348.0, y: 1332.0, r: 1.8, o: 0.3 },
 ] as const;
 
 /** The taglines: measured ink 1756..1806 over two lines, and the footer's

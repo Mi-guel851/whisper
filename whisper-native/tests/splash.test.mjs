@@ -151,7 +151,11 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   /* The scene's background is the panel rather than a picture sized to it, and
      `slice` is what lets the light bleed past an edge instead of stopping at one —
      the guarantee that used to be a `cover` fit on a bitmap. */
-  assert.match(boot, /preserveAspectRatio="xMidYMid slice"/);
+  /* The sky is full black by owner decision (2026-10-24): no coloured blooms,
+     no slice-bleeding SVG field — one opaque View in the OS frame's own ink,
+     with the stars' glow-up carrying the bloom timing. */
+  assert.match(boot, /sky: \{ \.\.\.StyleSheet\.absoluteFill, backgroundColor: SPLASH_BACKGROUND \}/);
+  assert.match(boot, /<LaunchSky \/>/);
   assert.match(boot, /StyleSheet\.absoluteFill/);
   assert.match(boot, /onLoad=\{announce\}/);
   assert.match(boot, /hideNativeSplash\(\)/);
@@ -186,12 +190,12 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
     { w: SPLASH_MARK_CORE.width, h: SPLASH_MARK_CORE.height },
     { w: SPLASH_MARK_ASSET_CORE.width, h: SPLASH_MARK_ASSET_CORE.height }
   );
-  assert.deepEqual(SPLASH_MARK_FIELD, { x: 73, y: 611, width: 700, height: 700 });
+  assert.deepEqual(SPLASH_MARK_FIELD, { x: 89.5, y: 1198, width: 700, height: 700 });
   /* …and the arithmetic that produced it is visible, not re-typed. */
   assert.match(layout, /x: SPLASH_MARK_CORE\.x - SPLASH_MARK_ASSET_CORE\.x/);
 
   /* The sky has exactly the lights the comp has. */
-  assert.equal(SPLASH_STARS.length, 7);
+  assert.equal(SPLASH_STARS.length, 12);
   for (const star of SPLASH_STARS) {
     assert.ok(star.x > 0 && star.x < SPLASH_ART.width, "stars sit inside the canvas width");
     assert.ok(star.y > 0 && star.y < SPLASH_ART.height, "stars sit inside the canvas height");
@@ -228,7 +232,7 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   const plugin = appJson.expo.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-splash-screen");
   assert.equal(splash.resizeMode, "contain", "the OS frame must letterbox, never crop");
   assert.equal(splash.image, "./assets/splash-logo.png", "the OS frame shows the mark the scene continues");
-  assert.equal(splash.backgroundColor, "#0B0917", "…on the ink the scene wears");
+  assert.equal(splash.backgroundColor, "#000000", "…on the ink the scene wears");
   assert.equal(plugin[1].image, splash.image);
   assert.equal(plugin[1].backgroundColor, splash.backgroundColor);
   assert.equal(plugin[1].dark.backgroundColor, splash.backgroundColor, "the dark variant wears the same ink, so neither theme flashes a band");
