@@ -8,7 +8,7 @@ export const SPLASH_MAX_PROGRESS_MS = 5_000;
 export const SPLASH_ART = { width: 878, height: 1920 } as const;
 export const WELCOME_ART = { width: 1576, height: 3264 } as const;
 // The loader line is animated separately over the full splash artwork.
-export const SPLASH_DASH = { x: 117, y: 1400, width: 644, height: 5 } as const;
+export const SPLASH_DASH = { x: 117, y: 1107, width: 644, height: 5 } as const;
 // The original image's cyan→violet Start button, with a little touch slop.
 export const WELCOME_BUTTON = { x: 225, y: 2555, width: 1105, height: 235 } as const;
 // welcome-orbit.webp is a square annulus cut from the original photograph.
@@ -31,11 +31,10 @@ export const WELCOME_ORBIT = { x: 0, y: 232, width: 1576, height: 1576 } as cons
  * commit note), in the comp's own 878×1920 pixels, so each element lands where the
  * artwork's did instead of where someone estimated it should. */
 
-/** The wordmark's white core — same measured 475×116 lettering, re-seated in
- *  the bottom lockup (owner redesign 2026-10-24): the sky above is stars only,
- *  the brand and its taglines live at the foot of the panel, with the loader
- *  line just above the mark. */
-export const SPLASH_MARK_CORE = { x: 201.5, y: 1490, width: 475, height: 116 } as const;
+/** The wordmark's white core, as it sits in the comp. The 2026-10-24 redesign
+ *  moved ONLY the sky (full black, white stars): every element keeps the
+ *  position the comp measured it at — the mark centred, the dash under it. */
+export const SPLASH_MARK_CORE = { x: 185, y: 903, width: 475, height: 116 } as const;
 /** …and the same lettering inside `assets/splash-logo.png` (a 700² field with
  *  transparent padding, generated from this very comp). Identical in size — that
  *  is the point: `tests/prebuild-assets.test.mjs` and the app agree on one artwork

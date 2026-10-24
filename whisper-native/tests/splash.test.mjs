@@ -190,7 +190,7 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
     { w: SPLASH_MARK_CORE.width, h: SPLASH_MARK_CORE.height },
     { w: SPLASH_MARK_ASSET_CORE.width, h: SPLASH_MARK_ASSET_CORE.height }
   );
-  assert.deepEqual(SPLASH_MARK_FIELD, { x: 89.5, y: 1198, width: 700, height: 700 });
+  assert.deepEqual(SPLASH_MARK_FIELD, { x: 73, y: 611, width: 700, height: 700 });
   /* …and the arithmetic that produced it is visible, not re-typed. */
   assert.match(layout, /x: SPLASH_MARK_CORE\.x - SPLASH_MARK_ASSET_CORE\.x/);
 

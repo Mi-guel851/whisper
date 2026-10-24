@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  DRAWER_PARK_FAR,
   DRAWER_ENTER_MS,
   DRAWER_EXIT_MS,
   DRAWER_REDUCED_MS,
@@ -42,9 +43,13 @@ const layout = read("../app/_layout.tsx");
 test("the panel rests off-screen by exactly its own width", () => {
   assert.equal(drawerRestingX(true, 352), 0, "open is flush");
   assert.equal(drawerRestingX(false, 352), -352, "shut is one full panel off-screen");
-  assert.equal(drawerRestingX(false, 0), 0, "a zero width cannot push the panel anywhere");
-  assert.equal(drawerRestingX(false, Number.NaN), 0, "and neither can a broken measurement");
-  assert.equal(drawerRestingX(false, -40), 0, "a negative width is clamped, never mirrored");
+  /* Shut with an unknown width parks FAR off-screen — never at 0, because 0
+     is the open x and a shut panel standing there is the "drawer shows itself"
+     glitch (fixed 2026-10-24). Broken and negative measurements park too. */
+  assert.equal(drawerRestingX(false, 0), -DRAWER_PARK_FAR, "an unknown width parks the panel far off-screen");
+  assert.equal(drawerRestingX(false, Number.NaN), -DRAWER_PARK_FAR, "and so does a broken measurement");
+  assert.equal(drawerRestingX(false, -40), -DRAWER_PARK_FAR, "a negative width parks, never mirrors");
+  assert.ok(DRAWER_PARK_FAR > 1366, "the park distance beats the widest device");
 });
 
 test("opening and closing are one plan with two directions", () => {
@@ -105,12 +110,13 @@ test("the store retargets the motion on the tap's own turn, before React", () =>
 });
 
 test("the motion module owns exactly one pair of values, created once per process", () => {
-  assert.match(motion, /export const drawerSlide = makeMutable\(0\);/);
+  assert.match(motion, /export const drawerSlide = makeMutable\(drawerRestingX\(false, 0\)\);/, "the slide is born shut, never at the open x");
   assert.match(motion, /export const drawerScrim = makeMutable\(0\);/);
   /* The third value is not travel: `drawerSeated` is the cold-start visibility
      gate (0 until the panel has been parked shut once, 1 forever after). It
-     never animates and never moves the panel — it exists so the first painted
-     frame of a launch cannot show the slide's initial open x. */
+     never animates and never moves the panel — with the slide now BORN parked
+     far off-screen, the gate is the second lock keeping the first painted
+     frame of a launch from ever showing the panel. */
   assert.match(motion, /export const drawerSeated = makeMutable\(0\);/);
   assert.match(motion, /if \(next > 0\) drawerSeated\.value = 1;/);
   assert.equal((motion.match(/makeMutable\(/g) ?? []).length, 3, "travel pair + the seated gate, no more");
