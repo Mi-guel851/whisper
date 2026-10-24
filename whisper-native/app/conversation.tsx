@@ -3110,7 +3110,6 @@ export default function ConversationScreen() {
         photo={pendingPhoto}
         caption={pendingPhotoCaption}
         recipientLabel={name ?? null}
-        coinCost={SEND_IMAGE_COST}
         onChangeCaption={setPendingPhotoCaption}
         onClose={() => {
           pendingPhotoRef.current = null;

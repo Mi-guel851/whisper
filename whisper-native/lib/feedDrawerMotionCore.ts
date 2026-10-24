@@ -43,11 +43,23 @@ export type DrawerMotionPlan = {
   duration: number;
 };
 
-/** Where the panel rests: flush open, one panel-width off-screen when shut. */
+/**
+ * Where a SHUT panel parks while its width is still unknown (before the drawer
+ * has measured the window, or after a broken measurement). It used to be 0 —
+ * but 0 is the OPEN x, so every shut-with-unknown-width state was a panel
+ * standing open, held back only by the `drawerSeated` opacity gate: the
+ * "drawer shows itself / refuses to go away" glitch. A shut drawer is now
+ * physically off-screen in EVERY state; only a deliberate open brings it to 0.
+ * Any distance wider than the widest device (1366pt tablets) does the job.
+ */
+export const DRAWER_PARK_FAR = 4096;
+
+/** Where the panel rests: flush open, one panel-width off-screen when shut —
+ *  and parked far off-screen when shut with no width yet, never at the open x. */
 export function drawerRestingX(open: boolean, panelWidth: number): number {
+  if (open) return 0;
   const width = Number.isFinite(panelWidth) ? Math.max(0, panelWidth) : 0;
-  if (open || width === 0) return 0;
-  return -width;
+  return width > 0 ? -width : -DRAWER_PARK_FAR;
 }
 
 /** Everything the motion module needs to retarget the panel, for one direction. */

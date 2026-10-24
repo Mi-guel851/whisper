@@ -6,6 +6,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { supabase } from "@/lib/supabase";
 import { COLORS, useStyles } from "@/lib/theme";
+import { subscriptionTopic } from "@/lib/realtime";
 
 /**
  * SECTION 2 — THE STATS ROW.
@@ -172,7 +173,7 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
       }, 600);
     };
     const channel = supabase
-      .channel(`home-stats-${userId}`)
+      .channel(subscriptionTopic(`home-stats-${userId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },

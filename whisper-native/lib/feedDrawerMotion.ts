@@ -29,21 +29,26 @@ import {
  * which is the only place that knows them.
  */
 
-/** The panel's x. 0 is open, `-panelWidth` is shut. */
-export const drawerSlide = makeMutable(0);
+/** The panel's x. 0 is open, `-panelWidth` is shut. It is BORN parked far
+ *  off-screen (`drawerRestingX(false, 0)`), not at 0: before the drawer has
+ *  measured the window there is no width to shut against, and a first frame
+ *  painted at the open x is the drawer standing over the launch screen — the
+ *  glitch the `drawerSeated` gate used to cover alone. Now no frame of any
+ *  cold start can show the panel unless a tap deliberately travels it to 0. */
+export const drawerSlide = makeMutable(drawerRestingX(false, 0));
 /** The veil's opacity. */
 export const drawerScrim = makeMutable(0);
 /**
  * The panel's visibility gate: 0 until the drawer has measured the window and
  * been re-seated shut once, 1 forever after.
  *
- * WHY: `drawerSlide` starts at 0 — the OPEN x — because the shut x needs the
- * panel's width, and the width only exists once the drawer has measured the
- * window. Without this gate the very first painted frame of every cold start
- * (slowest of all under the Expo Go bridge) shows the panel standing open over
- * the launch screen until the seating effect lands. The gate keeps the panel
- * invisible until it is provably parked off-screen; motion after that is
- * untouched, because the gate only ever goes 0 → 1.
+ * WHY: the shut x needs the panel's width, and the width only exists once the
+ * drawer has measured the window. `drawerSlide` is therefore born parked far
+ * off-screen, and this gate is the second lock on the same door: the panel
+ * stays invisible until it is provably parked at its REAL width, so no frame
+ * of a cold start (slowest of all under the Expo Go bridge) can catch it
+ * standing over the launch screen. Motion after that is untouched, because
+ * the gate only ever goes 0 → 1.
  */
 export const drawerSeated = makeMutable(0);
 

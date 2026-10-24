@@ -7,7 +7,11 @@ import { Avatar } from "@/components/Avatar";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { OfficialBadge } from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { apiBase, isCreatorPost, topicMeta } from "@/lib/feed";
+import { apiBase, isCreatorPost, publicFeedPhotoUrl, topicMeta } from "@/lib/feed";
+import { isOrdinaryFeedPhoto } from "@/lib/feedCapabilities";
+import type { FeedImageState } from "@/lib/feedState";
+import { PhotoWhisper } from "@/components/feed/PhotoWhisper";
+import { Poll } from "@/components/feed/Poll";
 import { compactCount, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
@@ -20,7 +24,10 @@ import type { FeedPost } from "@/lib/types";
  *   head     40px avatar inside a purple-tinted ring, bold name with the
  *            verified / official seal when the row carries one, and under it
  *            "2h ago · 🌐" — the timestamp plus the globe that says public
- *   body     the whisper, with the media note when it carries a photo or poll
+ *   body     the whisper, then its live media — the photo plate (view-once
+ *            receipts included) and the votable poll, exactly as the web
+ *            dashboard preview renders them — falling back to the one-line
+ *            media note when the row is used without media handlers
  *   footer   like (pink when it is yours) · comments · reposts, and the share
  *            icon pushed to the right edge
  *
@@ -41,6 +48,14 @@ export function AppHomePostCard({
   onToggleRepost,
   onOpen,
   onShare,
+  myId,
+  imageState,
+  openImageUri,
+  onOpenPhoto,
+  pollCounts,
+  pollChoice,
+  pollPending,
+  onVote,
 }: {
   post: FeedPost;
   liked: boolean;
@@ -53,6 +68,17 @@ export function AppHomePostCard({
   onToggleRepost?: () => void;
   onOpen: () => void;
   onShare?: () => void;
+  /* The dashboard preview's live media: with these wired, a photo plate and a
+     poll render right here (the web preview's card is the full feed card);
+     without them the row falls back to its one-line media note. */
+  myId?: string | null;
+  imageState?: FeedImageState;
+  openImageUri?: string | null;
+  onOpenPhoto?: () => void;
+  pollCounts?: number[];
+  pollChoice?: number | null;
+  pollPending?: boolean;
+  onVote?: (index: number) => void;
 }) {
   const styles = useStyles(makeStyles);
   const anonName = useAnonName(post.author_id);
@@ -123,11 +149,51 @@ export function AppHomePostCard({
 
         <Text style={styles.body}>{post.body}</Text>
 
-        {post.has_image || hasPoll ? (
-          <View style={styles.mediaNote}>
-            <Ionicons name={post.has_image ? "image-outline" : "stats-chart-outline"} size={14} color={COLORS.muted} />
-            <Text style={styles.mediaNoteText}>{post.has_image ? "Anonymous photo" : "Community poll"}</Text>
-          </View>
+        {post.has_image ? (
+          onOpenPhoto || isOrdinaryFeedPhoto(post) ? (
+            <PhotoWhisper
+              preview={post.image_preview ?? null}
+              state={imageState ?? (post.viewer_image_viewed ? "spent" : "locked")}
+              isAuthor={Boolean(myId) && post.author_id === myId}
+              openUri={openImageUri ?? null}
+              /* An ordinary photo's address is derived, never carried — a row
+                 that says "normal" always has somewhere to point. */
+              ordinaryUri={isOrdinaryFeedPhoto(post) ? publicFeedPhotoUrl(post.id) : null}
+              ordinaryUris={
+                isOrdinaryFeedPhoto(post)
+                  ? [
+                      publicFeedPhotoUrl(post.id),
+                      ...(post.additional_image_previews ?? []).map((_, index) =>
+                        publicFeedPhotoUrl(post.id, index + 1)
+                      ),
+                    ]
+                  : undefined
+              }
+              onOpen={onOpenPhoto}
+            />
+          ) : (
+            <View style={styles.mediaNote}>
+              <Ionicons name="image-outline" size={14} color={COLORS.muted} />
+              <Text style={styles.mediaNoteText}>Anonymous photo</Text>
+            </View>
+          )
+        ) : null}
+
+        {hasPoll ? (
+          onVote && Array.isArray(post.poll_options) && post.poll_options.length >= 2 ? (
+            <Poll
+              options={post.poll_options}
+              counts={pollCounts ?? post.poll_counts ?? []}
+              choice={pollChoice ?? post.viewer_vote ?? null}
+              pending={Boolean(pollPending)}
+              onVote={onVote}
+            />
+          ) : (
+            <View style={styles.mediaNote}>
+              <Ionicons name="stats-chart-outline" size={14} color={COLORS.muted} />
+              <Text style={styles.mediaNoteText}>Community poll</Text>
+            </View>
+          )
         ) : null}
 
         <View style={styles.actions}>

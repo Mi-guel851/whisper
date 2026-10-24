@@ -7,7 +7,6 @@ import {
   Image as RNImage,
   Keyboard,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,15 +14,23 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, FeColorMatrix, Filter, Image as SvgImage, Path } from "react-native-svg";
+import Svg, { Defs, FeColorMatrix, Filter, Image as SvgImage, Line, Path } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 
 import { ViewOnceMark } from "@/components/ViewOnceMark";
-import { STICKER_PACKS, type StickerDef } from "@/lib/chatMedia";
-import { ASPECT_PRESETS, QUALITY_PROFILES, computeCropRect, pointsToPath, type PhotoQuality } from "@/lib/photoEdit";
+import { STICKER_PACKS, stickerSource, type StickerDef } from "@/lib/chatMedia";
+import {
+  ASPECT_PRESETS,
+  QUALITY_PROFILES,
+  clampFreeCropPan,
+  computeCropRect,
+  computeFreeCropRect,
+  pointsToPath,
+  type PhotoQuality,
+} from "@/lib/photoEdit";
 import { PHOTO_FILTERS, filterMatrixString } from "@/lib/photoFilters";
 import { Asset, requestPermissionsAsync } from "@/lib/safeMediaLibrary";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -49,11 +56,23 @@ type Stroke = { id: string; color: string; points: { x: number; y: number }[] };
 const OVERLAY_COLORS = ["#FFFFFF", "#191919", "#8B7CFF", "#FFD166", "#FF6B81", "#53D8FB", "#7BF1A8"];
 const MAX_OVERLAYS = 12;
 
+/**
+ * Plain emoji, the WhatsApp way: they ride in as TEXT overlays (every phone
+ * renders them in its own system face, crisply, at any pinch size) beside the
+ * bundled Whisper sticker packs. The old panel only offered the packs by
+ * their stored web path (`/stickers/…`), which is nothing an <Image> can
+ * load natively — that was the "emojis are blank" report; every artwork now
+ * resolves through `stickerSource`, which maps the path to the bundled asset.
+ */
+const EMOJI_CHOICES = ["😀", "😂", "🥹", "😍", "🔥", "❤️", "👍", "🎉", "👀", "💯", "🙏", "✨"];
+
 let overlaySeq = 0;
 const nextId = (kind: string) => `${kind}-${Date.now()}-${(overlaySeq += 1)}`;
 
-/** One draggable sticker/text. Position lives in Reanimated values, so a
-    drag never re-renders React; the rendered tree is what view-shot bakes. */
+/** One draggable, pinch-resizable, rotatable sticker/text — the WhatsApp
+    gesture set. Position, scale and rotation live in Reanimated values, so a
+    drag never re-renders React; the rendered tree is what view-shot bakes, so
+    the transform that ships is exactly the one on screen. */
 function DraggableOverlay({
   children,
   selected,
@@ -71,6 +90,10 @@ function DraggableOverlay({
   const ty = useSharedValue(0);
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
+  const scale = useSharedValue(1);
+  const baseScale = useSharedValue(1);
+  const rotation = useSharedValue(0);
+  const baseRotation = useSharedValue(0);
 
   const pan = Gesture.Pan()
     .enabled(interactive)
@@ -83,24 +106,50 @@ function DraggableOverlay({
       tx.value = startX.value + event.translationX;
       ty.value = startY.value + event.translationY;
     });
+  const pinch = Gesture.Pinch()
+    .enabled(interactive)
+    .onStart(() => {
+      baseScale.value = scale.value;
+    })
+    .onUpdate((event) => {
+      scale.value = Math.min(5, Math.max(0.35, baseScale.value * event.scale));
+    });
+  const rotate = Gesture.Rotation()
+    .enabled(interactive)
+    .onStart(() => {
+      baseRotation.value = rotation.value;
+    })
+    .onUpdate((event) => {
+      rotation.value = baseRotation.value + event.rotation;
+    });
   const tap = Gesture.Tap()
     .enabled(interactive)
     .onEnd(() => {
       runOnJS(onSelect)();
     });
+  /* Pan (or a tap to select) with one finger; pinch + rotate together with
+     two — the whole WhatsApp set, simultaneous so a two-finger adjust never
+     fights the drag. */
+  const composed = Gesture.Simultaneous(Gesture.Exclusive(pan, tap), pinch, rotate);
+
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: tx.value }, { translateY: ty.value }],
+    transform: [
+      { translateX: tx.value },
+      { translateY: ty.value },
+      { scale: scale.value },
+      { rotate: `${rotation.value}rad` },
+    ],
   }));
 
   return (
     <View style={styles.overlayAnchor} pointerEvents="box-none">
-      <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
+      <GestureDetector gesture={composed}>
         <Animated.View style={[styles.overlayItem, selected && styles.overlaySelected, style]}>
           {children}
           {selected ? (
             <Pressable
               onPress={onDelete}
-              hitSlop={8}
+              hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Remove this overlay"
               style={styles.overlayDelete}
@@ -119,7 +168,6 @@ export function PhotoSendPreview({
   caption,
   recipientLabel,
   sending = false,
-  coinCost,
   onChangeCaption,
   onClose,
   onSend,
@@ -130,7 +178,6 @@ export function PhotoSendPreview({
   /** Who receives this photo (the open conversation's display name). */
   recipientLabel?: string | null;
   sending?: boolean;
-  coinCost: number;
   onChangeCaption: (value: string) => void;
   onClose: () => void;
   onSend: (edited: EditedPhoto) => void;
@@ -154,10 +201,22 @@ export function PhotoSendPreview({
   const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  /** The canvas window in points — the free crop maps it to source pixels. */
+  const [canvasSize, setCanvasSize] = useState<{ w: number; h: number } | null>(null);
 
   const canvasRef = useRef<View | null>(null);
   const sendLockRef = useRef(false);
   const photoKey = photo?.uri ?? null;
+
+  /* Free-crop travel: pinch about the canvas centre + pan, both on the UI
+     thread. The values are identity outside crop mode (reset on every exit),
+     so the view-shot bake never captures a half-applied transform. */
+  const cropScale = useSharedValue(1);
+  const cropBaseScale = useSharedValue(1);
+  const cropTx = useSharedValue(0);
+  const cropTy = useSharedValue(0);
+  const cropStartTx = useSharedValue(0);
+  const cropStartTy = useSharedValue(0);
 
   /* A new photo (fresh pick, or the restored copy after a failed send)
      resets the whole edit stack. */
@@ -184,6 +243,10 @@ export function PhotoSendPreview({
     }
   }, [photoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* The keyboard lifts the bottom bar on BOTH platforms. It used to lift on
+     iOS only — on Android this Modal is a separate window that adjustResize
+     does not reach (statusBarTranslucent), so the caption the reader was
+     typing scrolled under the keyboard. "Keyboard blocks my text" — fixed. */
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", (event) => setKeyboardHeight(event.endCoordinates.height));
     const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardHeight(0));
@@ -197,6 +260,19 @@ export function PhotoSendPreview({
   const overlayCount = texts.length + stickers.length;
   const hasEdits =
     filterId !== "none" || texts.length > 0 || stickers.length > 0 || strokes.length > 0 || baseUri !== photo?.uri;
+
+  const resetCropTransform = useCallback(() => {
+    cropScale.value = 1;
+    cropBaseScale.value = 1;
+    cropTx.value = 0;
+    cropTy.value = 0;
+  }, [cropBaseScale, cropScale, cropTx, cropTy]);
+
+  /* Leaving crop mode without applying throws the travel away — the canvas
+     only ever bakes an identity transform. */
+  useEffect(() => {
+    if (mode !== "crop") resetCropTransform();
+  }, [mode, resetCropTransform]);
 
   const clearOverlays = useCallback(() => {
     setTexts([]);
@@ -231,19 +307,90 @@ export function PhotoSendPreview({
     (ratio: number | null) => {
       if (!dims) return;
       const rect = computeCropRect(dims.w, dims.h, ratio);
-      if (!rect) return;
+      if (!rect) {
+        onNotify?.("This photo is already at that shape.");
+        return;
+      }
       void applyManipulation([{ crop: rect }]);
     },
-    [applyManipulation, dims]
+    [applyManipulation, dims, onNotify]
   );
+
+  /** Apply the free crop: bake exactly the pixels the canvas window shows. */
+  const applyFreeCrop = useCallback(() => {
+    if (!canvasSize || !dims) {
+      setMode("idle");
+      return;
+    }
+    const rect = computeFreeCropRect({
+      canvasW: canvasSize.w,
+      canvasH: canvasSize.h,
+      imageW: dims.w,
+      imageH: dims.h,
+      scale: cropScale.value,
+      tx: cropTx.value,
+      ty: cropTy.value,
+    });
+    resetCropTransform();
+    if (!rect) {
+      setMode("idle");
+      return; // the window already shows the whole photo — nothing to bake
+    }
+    setMode("idle");
+    void applyManipulation([{ crop: rect }]);
+  }, [applyManipulation, canvasSize, cropScale, cropTx, cropTy, dims, resetCropTransform]);
+
+  const cancelFreeCrop = useCallback(() => {
+    resetCropTransform();
+    setMode("idle");
+  }, [resetCropTransform]);
 
   const resetEdits = useCallback(() => {
     if (!photo) return;
     setBaseUri(photo.uri);
     setDims(photo.width && photo.height ? { w: photo.width, h: photo.height } : dims);
     setFilterId("none");
+    resetCropTransform();
     clearOverlays();
-  }, [clearOverlays, dims, photo]);
+  }, [clearOverlays, dims, photo, resetCropTransform]);
+
+  /* ------------------------------------------------------------------ */
+  /* Free crop — pinch to zoom, drag to reposition, Apply bakes           */
+  /* ------------------------------------------------------------------ */
+  const cropSpans = useMemo(() => {
+    if (!canvasSize || !dims) return null;
+    const s0 = Math.min(canvasSize.w / dims.w, canvasSize.h / dims.h);
+    return { dw: dims.w * s0, dh: dims.h * s0 };
+  }, [canvasSize, dims]);
+  const cropSpanW = cropSpans?.dw ?? 0;
+  const cropSpanH = cropSpans?.dh ?? 0;
+  const cropCanvasW = canvasSize?.w ?? 0;
+  const cropCanvasH = canvasSize?.h ?? 0;
+
+  const cropPinch = Gesture.Pinch()
+    .enabled(mode === "crop" && !busy)
+    .onStart(() => {
+      cropBaseScale.value = cropScale.value;
+    })
+    .onUpdate((event) => {
+      cropScale.value = Math.min(6, Math.max(0.4, cropBaseScale.value * event.scale));
+    });
+  const cropPan = Gesture.Pan()
+    .enabled(mode === "crop" && !busy)
+    .onStart(() => {
+      cropStartTx.value = cropTx.value;
+      cropStartTy.value = cropTy.value;
+    })
+    .onUpdate((event) => {
+      /* Clamped so Apply always has pixels: at least a thumb-width of the
+         photo stays inside the window on both axes. */
+      cropTx.value = clampFreeCropPan(cropStartTx.value + event.translationX, cropSpanW * cropScale.value, cropCanvasW);
+      cropTy.value = clampFreeCropPan(cropStartTy.value + event.translationY, cropSpanH * cropScale.value, cropCanvasH);
+    });
+  const cropGesture = Gesture.Simultaneous(cropPinch, cropPan);
+  const cropStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: cropTx.value }, { translateY: cropTy.value }, { scale: cropScale.value }],
+  }));
 
   /* ------------------------------------------------------------------ */
   /* Drawing                                                             */
@@ -333,19 +480,22 @@ export function PhotoSendPreview({
     }
   }, [busy, composeFinal, onNotify, photo]);
 
-  const addTextOverlay = useCallback(() => {
-    const value = draftText.trim();
-    if (!value) return;
-    if (overlayCount >= MAX_OVERLAYS) {
-      onNotify?.("That's plenty on one photo — remove one to add more.");
-      return;
-    }
-    const overlay = { id: nextId("text"), value, color: textColor };
-    setTexts((all) => [...all, overlay]);
-    setSelectedOverlay(overlay.id);
-    setDraftText("");
-    setMode("idle");
-  }, [draftText, onNotify, overlayCount, textColor]);
+  const addTextOverlay = useCallback(
+    (value?: string) => {
+      const text = (value ?? draftText).trim();
+      if (!text) return;
+      if (overlayCount >= MAX_OVERLAYS) {
+        onNotify?.("That's plenty on one photo — remove one to add more.");
+        return;
+      }
+      const overlay = { id: nextId("text"), value: text, color: textColor };
+      setTexts((all) => [...all, overlay]);
+      setSelectedOverlay(overlay.id);
+      setDraftText("");
+      setMode("idle");
+    },
+    [draftText, onNotify, overlayCount, textColor]
+  );
 
   const addStickerOverlay = useCallback(
     (sticker: StickerDef) => {
@@ -353,7 +503,12 @@ export function PhotoSendPreview({
         onNotify?.("That's plenty on one photo — remove one to add more.");
         return;
       }
-      void ExpoImage.prefetch(sticker.url);
+      /* Warm the bytes before the panel closes: bundled packs resolve to a
+         require(), anything else to its https source (see `stickerSource`). */
+      const source = stickerSource(sticker.url);
+      if (source && typeof source === "object" && "uri" in source && source.uri) {
+        void ExpoImage.prefetch(source.uri);
+      }
       const overlay = { id: nextId("sticker"), url: sticker.url };
       setStickers((all) => [...all, overlay]);
       setSelectedOverlay(overlay.id);
@@ -365,6 +520,7 @@ export function PhotoSendPreview({
   if (!photo) return null;
 
   const toggleMode = (next: EditorMode) => {
+    Keyboard.dismiss();
     setSelectedOverlay(null);
     setMode((current) => (current === next ? "idle" : next));
   };
@@ -394,7 +550,11 @@ export function PhotoSendPreview({
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent presentationStyle="overFullScreen">
-      <View style={styles.root}>
+      {/* RNGH gestures are dead inside a bare Modal — the pan, pinch and tap
+          of every overlay and of the drawing layer need a root view of their
+          own inside the window. This is why strokes and drags never moved:
+          no root, no gesture, ever. (owner report 2026-10-24) */}
+      <GestureHandlerRootView style={styles.root}>
         {/* Top bar — close on the left, the editing toolbar on the right
             (the reference layout), every control themed and functional. */}
         <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
@@ -425,30 +585,74 @@ export function PhotoSendPreview({
 
         {/* The canvas — the edited composition, and the view-shot target. */}
         <View style={styles.canvas}>
-          <View ref={canvasRef} collapsable={false} style={styles.canvasInner}>
-            {filterId !== "none" && dims ? (
-              <Svg width="100%" height="100%" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid meet">
-                <Defs>
-                  <Filter id="photoFilter" x="0%" y="0%" width="100%" height="100%">
-                    <FeColorMatrix type="matrix" values={filterMatrixString(filterId)} />
-                  </Filter>
-                </Defs>
-                <SvgImage
-                  href={baseUri ?? photo.uri}
-                  width={dims.w}
-                  height={dims.h}
-                  preserveAspectRatio="xMidYMid meet"
-                  filter="url(#photoFilter)"
-                />
-              </Svg>
-            ) : (
-              <ExpoImage
-                source={{ uri: baseUri ?? photo.uri }}
+          <View
+            ref={canvasRef}
+            collapsable={false}
+            onLayout={(event) =>
+              setCanvasSize({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })
+            }
+            style={styles.canvasInner}
+          >
+            {/* In crop mode the photo itself travels (pinch + pan); the crop
+                window is the canvas, and Apply bakes exactly what it shows. */}
+            <GestureDetector gesture={cropGesture}>
+              <Animated.View style={[StyleSheet.absoluteFill, cropStyle]}>
+                {filterId !== "none" && dims ? (
+                  <Svg width="100%" height="100%" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid meet">
+                    <Defs>
+                      <Filter id="photoFilter" x="0%" y="0%" width="100%" height="100%">
+                        <FeColorMatrix type="matrix" values={filterMatrixString(filterId)} />
+                      </Filter>
+                    </Defs>
+                    <SvgImage
+                      href={baseUri ?? photo.uri}
+                      width={dims.w}
+                      height={dims.h}
+                      preserveAspectRatio="xMidYMid meet"
+                      filter="url(#photoFilter)"
+                    />
+                  </Svg>
+                ) : (
+                  <ExpoImage
+                    source={{ uri: baseUri ?? photo.uri }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
+                  />
+                )}
+              </Animated.View>
+            </GestureDetector>
+
+            {/* The crop window's thirds grid, while cropping. */}
+            {mode === "crop" && canvasSize ? (
+              <Svg
+                width={canvasSize.w}
+                height={canvasSize.h}
                 style={StyleSheet.absoluteFill}
-                contentFit="contain"
-                cachePolicy="memory-disk"
-              />
-            )}
+                pointerEvents="none"
+              >
+                {[1 / 3, 2 / 3].map((fraction) => (
+                  <React.Fragment key={fraction}>
+                    <Line
+                      x1={canvasSize.w * fraction}
+                      y1={0}
+                      x2={canvasSize.w * fraction}
+                      y2={canvasSize.h}
+                      stroke="rgba(255,255,255,0.35)"
+                      strokeWidth={1}
+                    />
+                    <Line
+                      x1={0}
+                      y1={canvasSize.h * fraction}
+                      x2={canvasSize.w}
+                      y2={canvasSize.h * fraction}
+                      stroke="rgba(255,255,255,0.35)"
+                      strokeWidth={1}
+                    />
+                  </React.Fragment>
+                ))}
+              </Svg>
+            ) : null}
 
             {/* Finished + in-progress drawing, above the photo. */}
             <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -460,25 +664,30 @@ export function PhotoSendPreview({
               ) : null}
             </Svg>
 
-            {stickers.map((sticker) => (
-              <DraggableOverlay
-                key={sticker.id}
-                selected={selectedOverlay === sticker.id}
-                interactive={mode !== "draw"}
-                onSelect={() => setSelectedOverlay(sticker.id)}
-                onDelete={() => {
-                  setStickers((all) => all.filter((entry) => entry.id !== sticker.id));
-                  setSelectedOverlay(null);
-                }}
-              >
-                <ExpoImage source={{ uri: sticker.url }} style={styles.stickerImage} contentFit="contain" cachePolicy="memory-disk" />
-              </DraggableOverlay>
-            ))}
+            {stickers.map((sticker) => {
+              const source = stickerSource(sticker.url);
+              return (
+                <DraggableOverlay
+                  key={sticker.id}
+                  selected={selectedOverlay === sticker.id}
+                  interactive={mode === "idle" || mode === "stickers" || mode === "text"}
+                  onSelect={() => setSelectedOverlay(sticker.id)}
+                  onDelete={() => {
+                    setStickers((all) => all.filter((entry) => entry.id !== sticker.id));
+                    setSelectedOverlay(null);
+                  }}
+                >
+                  {source ? (
+                    <ExpoImage source={source} style={styles.stickerImage} contentFit="contain" cachePolicy="memory-disk" />
+                  ) : null}
+                </DraggableOverlay>
+              );
+            })}
             {texts.map((text) => (
               <DraggableOverlay
                 key={text.id}
                 selected={selectedOverlay === text.id}
-                interactive={mode !== "draw"}
+                interactive={mode === "idle" || mode === "stickers" || mode === "text"}
                 onSelect={() => setSelectedOverlay(text.id)}
                 onDelete={() => {
                   setTexts((all) => all.filter((entry) => entry.id !== text.id));
@@ -507,6 +716,39 @@ export function PhotoSendPreview({
         {/* Mode panels -------------------------------------------------- */}
         {mode === "crop" ? (
           <View style={styles.panel}>
+            <View style={styles.textRow}>
+              <Pressable
+                onPress={applyFreeCrop}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel="Apply this crop"
+                style={styles.addButton}
+              >
+                <Ionicons name="checkmark" size={17} color={COLORS.brandInk} />
+              </Pressable>
+              <Pressable
+                onPress={cancelFreeCrop}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel cropping"
+                style={[styles.chip, busy && styles.chipDisabled]}
+              >
+                <Ionicons name="close-outline" size={15} color={COLORS.text} />
+                <Text style={styles.chipText}>Cancel</Text>
+              </Pressable>
+              <Pressable onPress={() => void applyManipulation([{ rotate: 90 }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Rotate photo 90 degrees" style={styles.chip}>
+                <Ionicons name="refresh-outline" size={15} color={COLORS.text} />
+                <Text style={styles.chipText}>Rotate</Text>
+              </Pressable>
+              <Pressable onPress={() => void applyManipulation([{ flip: FlipType.Horizontal }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Flip photo horizontally" style={styles.chip}>
+                <Ionicons name="swap-horizontal-outline" size={15} color={COLORS.text} />
+                <Text style={styles.chipText}>Flip</Text>
+              </Pressable>
+              <Pressable onPress={resetEdits} disabled={busy || !hasEdits} accessibilityRole="button" accessibilityLabel="Reset all edits" style={[styles.chip, (busy || !hasEdits) && styles.chipDisabled]}>
+                <Ionicons name="arrow-undo-outline" size={15} color={COLORS.text} />
+                <Text style={styles.chipText}>Reset</Text>
+              </Pressable>
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.panelRow}>
               {ASPECT_PRESETS.map((preset) => (
                 <Pressable
@@ -521,39 +763,51 @@ export function PhotoSendPreview({
                   <Text style={styles.chipText}>{preset.label}</Text>
                 </Pressable>
               ))}
-              <Pressable onPress={() => void applyManipulation([{ rotate: 90 }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Rotate photo 90 degrees" style={styles.chip}>
-                <Ionicons name="refresh-outline" size={15} color={COLORS.text} />
-                <Text style={styles.chipText}>Rotate</Text>
-              </Pressable>
-              <Pressable onPress={() => void applyManipulation([{ flip: FlipType.Horizontal }])} disabled={busy} accessibilityRole="button" accessibilityLabel="Flip photo horizontally" style={styles.chip}>
-                <Ionicons name="swap-horizontal-outline" size={15} color={COLORS.text} />
-                <Text style={styles.chipText}>Flip</Text>
-              </Pressable>
-              <Pressable onPress={resetEdits} disabled={busy || !hasEdits} accessibilityRole="button" accessibilityLabel="Reset all edits" style={[styles.chip, (busy || !hasEdits) && styles.chipDisabled]}>
-                <Ionicons name="arrow-undo-outline" size={15} color={COLORS.text} />
-                <Text style={styles.chipText}>Reset</Text>
-              </Pressable>
             </ScrollView>
-            <Text style={styles.panelHint}>Cropping, rotating or flipping resets drawings and overlays — the filter stays.</Text>
+            <Text style={styles.panelHint}>
+              Pinch to zoom and drag to reposition, then tap ✓ to crop exactly what the frame shows — or use a
+              preset for a centred shape. Cropping, rotating or flipping resets drawings and overlays; the filter stays.
+            </Text>
           </View>
         ) : null}
 
         {mode === "stickers" ? (
           <View style={styles.panel}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.panelRow}>
-              {stickerChoices.map((sticker) => (
+              {EMOJI_CHOICES.map((emoji) => (
                 <Pressable
-                  key={sticker.id}
-                  onPress={() => addStickerOverlay(sticker)}
+                  key={emoji}
+                  onPress={() => addTextOverlay(emoji)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Add sticker ${sticker.name}`}
+                  accessibilityLabel={`Add ${emoji} emoji`}
                   style={styles.stickerChoice}
                 >
-                  <ExpoImage source={{ uri: sticker.url }} style={styles.stickerThumb} contentFit="contain" cachePolicy="memory-disk" />
+                  <Text style={styles.emojiChoice}>{emoji}</Text>
                 </Pressable>
               ))}
+              {stickerChoices.map((sticker) => {
+                const source = stickerSource(sticker.url);
+                return (
+                  <Pressable
+                    key={sticker.id}
+                    onPress={() => addStickerOverlay(sticker)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add sticker ${sticker.name}`}
+                    style={styles.stickerChoice}
+                  >
+                    {source ? (
+                      <ExpoImage source={source} style={styles.stickerThumb} contentFit="contain" cachePolicy="memory-disk" />
+                    ) : (
+                      <Text style={styles.chipText}>?</Text>
+                    )}
+                  </Pressable>
+                );
+              })}
             </ScrollView>
-            <Text style={styles.panelHint}>Tap a placed sticker to select it, drag to move it, tap the bin to remove it.</Text>
+            <Text style={styles.panelHint}>
+              Tap to place. Drag to move, pinch to resize, twist to rotate, tap the bin to remove — stickers and emoji
+              alike.
+            </Text>
           </View>
         ) : null}
 
@@ -568,11 +822,11 @@ export function PhotoSendPreview({
                 maxLength={60}
                 autoFocus
                 returnKeyType="done"
-                onSubmitEditing={addTextOverlay}
+                onSubmitEditing={() => addTextOverlay()}
                 accessibilityLabel="Text to place on the photo"
                 style={styles.textInput}
               />
-              <Pressable onPress={addTextOverlay} disabled={!draftText.trim()} accessibilityRole="button" accessibilityLabel="Place this text on the photo" style={[styles.addButton, !draftText.trim() && styles.chipDisabled]}>
+              <Pressable onPress={() => addTextOverlay()} disabled={!draftText.trim()} accessibilityRole="button" accessibilityLabel="Place this text on the photo" style={[styles.addButton, !draftText.trim() && styles.chipDisabled]}>
                 <Ionicons name="checkmark" size={17} color={COLORS.brandInk} />
               </Pressable>
             </View>
@@ -588,6 +842,7 @@ export function PhotoSendPreview({
                 />
               ))}
             </View>
+            <Text style={styles.panelHint}>Placed text drags, pinches and twists like a sticker.</Text>
           </View>
         ) : null}
 
@@ -627,7 +882,7 @@ export function PhotoSendPreview({
                 <Text style={styles.chipText}>Clear</Text>
               </Pressable>
             </View>
-            <Text style={styles.panelHint}>Draw on the photo. Switch tools any time — strokes stay until you clear them.</Text>
+            <Text style={styles.panelHint}>Draw on the photo — the pencil shows every stroke as you drag. Switch tools any time; strokes stay until you clear them.</Text>
           </View>
         ) : null}
 
@@ -689,11 +944,13 @@ export function PhotoSendPreview({
           </Text>
         </Pressable>
 
-        {/* Bottom — caption composer, recipient, send. */}
+        {/* Bottom — caption composer, recipient, send. The bar rides the
+            keyboard on every platform, so the caption being typed is always
+            the thing on screen. */}
         <View
           style={[
             styles.bottom,
-            { paddingBottom: (Platform.OS === "ios" ? keyboardHeight : 0) + Math.max(insets.bottom, 12) },
+            { paddingBottom: keyboardHeight > 0 ? keyboardHeight : Math.max(insets.bottom, 12) },
           ]}
         >
           {/* Every chat photo is view-once: the mark rides the caption field
@@ -729,22 +986,22 @@ export function PhotoSendPreview({
             ) : (
               <View />
             )}
-            <View style={styles.sendColumn}>
-              <Pressable
-                onPress={() => void handleSend()}
-                disabled={sending || busy}
-                accessibilityRole="button"
-                accessibilityLabel={`Send photo, ${coinCost} coins`}
-                accessibilityState={{ disabled: sending || busy }}
-                style={[styles.sendButton, (sending || busy) && styles.sendDisabled]}
-              >
-                <Ionicons name={sending || busy ? "hourglass-outline" : "send"} size={21} color={COLORS.brandInk} />
-              </Pressable>
-              <Text style={styles.costText}>{coinCost} coins</Text>
-            </View>
+            {/* The coin charge stays OUT of the preview (owner decision
+                2026-10-24): the balance is checked before the editor opens,
+                and the send button is just a send button. */}
+            <Pressable
+              onPress={() => void handleSend()}
+              disabled={sending || busy}
+              accessibilityRole="button"
+              accessibilityLabel="Send photo"
+              accessibilityState={{ disabled: sending || busy }}
+              style={[styles.sendButton, (sending || busy) && styles.sendDisabled]}
+            >
+              <Ionicons name={sending || busy ? "hourglass-outline" : "send"} size={21} color={COLORS.brandInk} />
+            </Pressable>
           </View>
         </View>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -851,6 +1108,7 @@ const makeStyles = () => {
       justifyContent: "center",
     },
     stickerThumb: { width: 44, height: 44 },
+    emojiChoice: { fontSize: 30, lineHeight: 38 },
     stickerImage: { width: 92, height: 92 },
     /* Legibility without a painted shadow (the app is flat by rule): the
        text rides its own translucent scrim chip over the photo. */
@@ -944,7 +1202,6 @@ const makeStyles = () => {
       marginBottom: 8,
     },
     recipientText: { color: COLORS.text, fontSize: 12.5, fontWeight: "700" },
-    sendColumn: { alignItems: "center", gap: 3 },
     sendButton: {
       width: 56,
       height: 56,
@@ -952,9 +1209,9 @@ const makeStyles = () => {
       backgroundColor: COLORS.purple,
       alignItems: "center",
       justifyContent: "center",
+      marginBottom: 8,
     },
     sendDisabled: { opacity: 0.6 },
-    costText: { color: COLORS.subtle, fontSize: 10, fontWeight: "700" },
   });
 };
 

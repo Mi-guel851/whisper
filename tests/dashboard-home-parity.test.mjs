@@ -13,12 +13,12 @@
  * Mapped surface by surface (2026-10 redesign):
  *
  *   AnonymousLinkHero   → AnonymousLinkHero + StreakChip + QRCodeSheet
+ *   HomePeopleRail      → HomePeopleRail
  *   HomeStatsRow        → HomeStatsRow
- *   PublicFeedComposeBar→ PublicFeedComposeBar
+ *   PublicFeedComposeBar→ PublicFeedComposeBar (kept for the full feed)
  *   dashboard/page.tsx  → the home screen's own section headings
  *   PublicFeedPreview   → the home preview list + AppHomePostCard
- *   DashboardRightRail  → AppHomeRail (premium · people)
- *   DiscoverPeopleCard  → AppHomeRail (people)
+ *   DashboardRightRail  → AppHomeRail (the Premium card alone)
  *   RecentMessages      → AppHomeDetails (activity panel)
  *   DailyWhisperCard    → AppHomeDetails (daily prompt)
  */
@@ -62,7 +62,6 @@ const web = {
   feedHook: await read("components/dashboard/useDashboardFeed.ts"),
   rail: await read("components/dashboard/DashboardRightRail.tsx"),
   peopleRail: await read("components/dashboard/HomePeopleRail.tsx"),
-  people: await read("components/dashboard/DiscoverPeopleCard.tsx"),
   recent: await read("components/RecentMessages.tsx"),
   daily: await read("components/DailyWhisperCard.tsx"),
 };
@@ -82,16 +81,17 @@ const native = {
 
 console.log("the native home carries every word the dashboard renders");
 
-/* Home's scenic welcome, suggestion cards and three-post preview now have
-   web-specific presentation copy. Compare the unchanged shared surfaces here;
-   their functional contracts are pinned separately below instead of forcing
-   the native app to mirror the web-only visual redesign word for word. */
+/* The native home now mirrors the redesigned dashboard section for section,
+   so the shared surfaces are compared word for word again — including the
+   people rail and the feed preview's heading and empty state. Only the hero
+   keeps platform-specific lines (its greeting interpolations and the native
+   QR sheet), pinned explicitly below. */
 const SURFACES = [
   ["the stats row", web.stats, [native.stats]],
   ["the compose bar", web.compose, [native.compose]],
+  ["the people rail", web.peopleRail, [native.peopleRail]],
   ["the dashboard's own section headings", web.page, [native.home, native.details]],
   ["the right rail", web.rail, [native.rail]],
-  ["discover people", web.people, [native.rail]],
   ["the activity panel", web.recent, [native.details]],
   ["the daily prompt", web.daily, [native.details]],
 ];
@@ -137,6 +137,19 @@ assert.match(native.hero, /Share\./);
 assert.match(web.hero, /QRCodeSVG/);
 assert.match(native.qr, /react-native-qrcode-svg/);
 assert.ok(!web.hero.includes("whisper.app/ask/"), "the web hero does not hardcode a vanity origin");
+/* The redesign's link panel, word for word on both heroes. */
+for (const phrase of [
+  "Your anonymous space",
+  "Let people share their honest thoughts with you.",
+  "Preparing your anonymous link",
+  "Copy Anonymous Link",
+  "Copied!",
+  "Share Link",
+]) {
+  assert.ok(carries(web.hero, phrase), `the web hero carries “${phrase}”`);
+  assert.ok(carries(native.hero, phrase), `the native hero carries “${phrase}”`);
+}
+assert.ok(!native.hero.includes("Your feed"), "the retired scope pill is gone from the native hero");
 ok("both heroes keep their platform's link, copy, share and QR story");
 
 /* The feed: newest-first, twenty roots, live over realtime, one publish route. */
@@ -149,14 +162,32 @@ assert.match(native.home, /No public whispers here yet/);
 assert.match(web.preview, /DASHBOARD_POST_COUNT = 3/);
 assert.match(web.preview, /slice\(0, DASHBOARD_POST_COUNT\)/);
 assert.ok(!web.preview.includes("PublicFeedComposeBar"), "the web dashboard has no public-post composer");
-ok("the feed keeps its live source, three-post web preview and full-feed publish route");
+/* The native dashboard preview now matches: exactly three roots, the section
+   head's own words, the redesign's empty state — and no composer. */
+assert.match(native.home, /const PREVIEW_COUNT = 3;/);
+assert.match(native.home, /posts\.slice\(0, PREVIEW_COUNT\)/);
+assert.ok(!native.home.includes("<PublicFeedComposeBar"), "the native dashboard has no public-post composer");
+for (const phrase of [
+  "Community",
+  "Public feed",
+  "Fresh thoughts from real people across Whisper.",
+  "New anonymous conversations will appear here.",
+  "Open Public Feed",
+]) {
+  assert.ok(carries(web.preview, phrase), `the web preview carries “${phrase}”`);
+  assert.ok(carries(native.home, phrase), `the native home carries “${phrase}”`);
+}
+ok("the feed keeps its live source, three-post preview on both clients and full-feed publish route");
 
 /* Suggestions come from the existing server-ranked RPC and send through the
    existing rate-limited request helper; the rail never invents a social graph. */
 assert.match(web.peopleRail, /find_match_candidates/);
 assert.match(web.peopleRail, /sendFriendRequest/);
 assert.match(web.peopleRail, /avatarUrl/);
-ok("web suggestions keep the real candidate and friend-request flows");
+assert.match(native.peopleRail, /findMatchCandidates/);
+assert.match(native.peopleRail, /sendFriendRequest/);
+assert.ok(!native.peopleRail.includes("last_active_at"), "the redesign dropped presence dots from the rail");
+ok("both suggestion rails keep the real candidate and friend-request flows");
 
 /* The panel and the prompt are the two richest cards, and their copy lives
    inside interpolations the harvester above deliberately skips — so the phrases
@@ -176,28 +207,24 @@ for (const detail of ["To see your recent whispers", "Daily prompt"]) {
 }
 ok("the two disclosures keep their web rows");
 
-/* The rail's ladder: premium, people — in that order. The ghost's
+/* The rail is the Premium card alone on both clients: the redesign dropped
+   the web rail's people card, and the native rail's twin went with it — the
+   "People you may know" rail up the page owns suggestions now. The ghost's
    "Whisper is listening" card is gone from both clients (2026-10-23). */
-const premium = native.rail.slice(native.rail.indexOf("export function AppHomePremium"), native.rail.indexOf("export function AppHomePeople"));
-const people = native.rail.slice(native.rail.indexOf("export function AppHomePeople"));
-assert.ok(carries(premium, "Whisper Premium") && carries(premium, "Explore Premium"), "the first card is the upgrade card");
-assert.ok(carries(people, "Discover people") && carries(people, "View friends and requests"), "the second is people");
+assert.ok(carries(native.rail, "Whisper Premium") && carries(native.rail, "Explore Premium"), "the rail is the upgrade card");
+assert.ok(!native.rail.includes("AppHomePeople"), "the rail's people card is gone from the native rail");
+assert.ok(!native.home.includes("<AppHomePeople"), "and from the native home");
 assert.ok(!native.rail.includes("AppHomeListening"), "the listening card is gone from the rail");
 assert.ok(!native.rail.includes("Whisper is listening"), "its copy is gone too");
 assert.ok(!web.rail.includes("Whisper is listening"), "and gone from the web rail as well");
 assert.ok(!web.rail.includes("DiscoverPeopleCard"), "the web rail does not duplicate the main friend-suggestion section");
-let previous = -1;
-for (const marker of ["<AppHomePremium", "<AppHomePeople"]) {
-  const position = native.home.indexOf(marker);
-  assert.ok(position > previous, `${marker} follows the previous card`);
-  previous = position;
-}
-ok("the native rail keeps premium → people and web avoids duplicate suggestions");
+assert.match(native.home, /<AppHomePremium/);
+ok("both rails are the Premium card alone, with no duplicate suggestions");
 
 /* The screenshot's page order, on both clients: cover hero → people rail →
    compose + feed; the live ticker closes the page above the disclosures. */
 for (const [label, source, markers] of [
-  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", "<PublicFeedComposeBar", "<HomeStatsRow"]],
+  ["native home", native.home, ["<AnonymousLinkHero", "<HomePeopleRail", "Fresh thoughts from real people", "<HomeStatsRow"]],
   ["web page", web.page, ["<AnonymousLinkHero", "<HomePeopleRail", "<PublicFeedPreview", "<HomeStatsRow"]],
 ]) {
   let previous = -1;

@@ -77,6 +77,7 @@ import {
   type VerificationStatus,
 } from "@/lib/verification";
 import type { CoinTransaction, Wallet } from "@/lib/types";
+import { subscriptionTopic } from "@/lib/realtime";
 
 // Reference wallet layout; live balance, payment and receipt flows are preserved.
 const FETCH_SIZE = 20;
@@ -158,7 +159,7 @@ export default function CoinsScreen() {
   useEffect(() => {
     if (!userId) return;
     const channel = supabase
-      .channel(`wallet:${userId}`)
+      .channel(subscriptionTopic(`wallet:${userId}`))
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "coins", filter: `user_id=eq.${userId}` },

@@ -12,13 +12,14 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-const [prompt, chip, hero, link, details, rail, home, profile, webSheet] = await Promise.all([
+const [prompt, chip, hero, link, details, rail, people, home, profile, webSheet] = await Promise.all([
   read("whisper-native/components/SignInPrompt.tsx"),
   read("whisper-native/components/home/StreakChip.tsx"),
   read("whisper-native/components/home/AnonymousLinkHero.tsx"),
   read("whisper-native/components/home/PublicFeedComposeBar.tsx"),
   read("whisper-native/components/home/AppHomeDetails.tsx"),
   read("whisper-native/components/home/AppHomeRail.tsx"),
+  read("whisper-native/components/home/HomePeopleRail.tsx"),
   read("whisper-native/app/(tabs)/feed.tsx"),
   read("whisper-native/screens/profile/ProfileScreen.tsx"),
   read("components/profile/ProfileOptionsSheet.tsx"),
@@ -87,15 +88,16 @@ for (const [name, source, detail] of [
   ["Compose a whisper", link, "To share a thought"],
   ["Like a preview whisper", home, "To like this whisper"],
   ["Repost a preview whisper", home, "To repost this whisper"],
-  ["Find a match", rail, "To find a match"],
+  ["Open a photo whisper", home, "To open this photo whisper"],
+  ["Vote in a poll", home, "To vote in this poll"],
   ["Activity & recent whispers", details, "To see your recent whispers"],
   ["the daily prompt share", details, "To share a prompt"],
   ["Explore Premium", rail, "To see Whisper Premium"],
-  ["Add friend", rail, "To add friends"],
+  ["Add friend", people, "To add friends"],
 ]) {
   ok(`${name} asks for an account with “${detail}”`, source.includes(`"${detail}"`));
 }
-for (const [name, source] of [["check-in", chip], ["hero", hero], ["compose bar", link], ["disclosures", details], ["rail", rail]]) {
+for (const [name, source] of [["check-in", chip], ["hero", hero], ["compose bar", link], ["disclosures", details], ["rail", rail], ["people rail", people]]) {
   ok(`${name} renders the prompt it opened`, /\{prompt\}/.test(source));
 }
 

@@ -333,13 +333,16 @@ assert.match(drawer, /transform: \[\{ translateX: drawerSlide\.value \+ dragOffs
 // animated frame. Still a shared value on the UI thread, still no Modal.
 assert.match(drawer, /import \{\s*drawerScrim,\s*drawerSeated,\s*drawerSlide,\s*setDrawerPanelWidth,\s*setDrawerReducedMotion,\s*\} from "@\/lib\/feedDrawerMotion";/);
 // The seated gate: the panel stays invisible until the motion module has
-// parked it shut once, so a cold start can never paint the slide's initial
-// open x (the "drawer standing open at launch" glitch, 2026-10-24).
+// parked it shut once — and since the 2026-10-24 fix the slide is also BORN
+// parked far off-screen (`drawerRestingX(false, 0)`), never at the open x, so
+// a cold start can never paint the panel standing open (that was the
+// "drawer shows itself at launch / refuses to go away" glitch).
 assert.match(drawer, /opacity: drawerSeated\.value/);
 assert.match(await read("whisper-native/lib/feedDrawerMotion.ts"), /if \(next > 0\) drawerSeated\.value = 1;/);
 assert.match(drawer, /setDrawerPanelWidth\(panelWidth\)/);
 const drawerMotion = await read("whisper-native/lib/feedDrawerMotion.ts");
-assert.match(drawerMotion, /export const drawerSlide = makeMutable\(0\);/);
+assert.match(drawerMotion, /export const drawerSlide = makeMutable\(drawerRestingX\(false, 0\)\);/);
+assert.match(await read("whisper-native/lib/feedDrawerMotionCore.ts"), /return width > 0 \? -width : -DRAWER_PARK_FAR;/);
 assert.match(drawerMotion, /easing: Easing\.bezier\(\.\.\.DRAWER_EASE\)/);
 assert.match(await read("whisper-native/lib/feedDrawerStore.ts"), /retargetMotion\(true\);/);
 // `dragElastic={{ left: 0.35, right: 0 }}` and the web's `onDragEnd` thresholds,

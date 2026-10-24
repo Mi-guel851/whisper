@@ -55,6 +55,7 @@ import { useSession } from "@/lib/session";
 import { returnToTab } from "@/lib/navigationActions";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { subscriptionTopic } from "@/lib/realtime";
 
 /**
  * Settings — Appearance removed (now only in AccountOptionsSheet).
@@ -108,7 +109,7 @@ export default function Settings() {
   }, [refreshNameReveal]));
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase.channel(`name-setting-${userId}`)
+    const channel = supabase.channel(subscriptionTopic(`name-setting-${userId}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_name_versions", filter: `user_id=eq.${userId}` },
         () => { void refreshNameReveal(); })
       .subscribe((status) => { if (status === "SUBSCRIBED") void refreshNameReveal(); });
