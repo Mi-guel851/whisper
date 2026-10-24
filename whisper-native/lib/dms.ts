@@ -5,6 +5,7 @@ import { safeErrorMessage } from "./errors";
 import { isTransportError, reportReachable, reportUnreachable } from "./net";
 import { cached, dropCachePrefix, readCache, writeCache } from "./offlineCache";
 import { authRequest, supabase } from "./supabase";
+import { withAuthTimeout } from "./authTimeout";
 import { CLOUDINARY_FOLDERS, discardUpload, uploadImage, type LocalImage, type UploadedAsset } from "./uploads";
 import { QUALITY_PROFILES, type PhotoQuality } from "./photoEdit";
 import type { ConversationRow, DirectMessage, VoiceRecording } from "./types";
@@ -74,6 +75,19 @@ const MESSAGE_COLUMNS =
  * fallback so an unmigrated project still opens the inbox.
  */
 export async function fetchConversations(userId: string): Promise<ConversationRow[]> {
+  /* `inbox_conversations` and the `conversations` table behind the fallback
+     are both authenticated-only. The session gate awaits Supabase's restore
+     (the account store can know the userId before the client has a token),
+     so a cold start never fires them as anon into a permission-denied. */
+  let restored: { data: { session: { access_token?: string } | null } };
+  try {
+    restored = await withAuthTimeout("getSession for inbox", () => supabase.auth.getSession());
+  } catch {
+    /* A hung session read leaves the inbox to its own retry/cache path. */
+    return [];
+  }
+  if (!restored.data.session) return [];
+
   const { data: exact, error: exactError } = await supabase.rpc("inbox_conversations");
 
   if (!exactError && exact) return exact as ConversationRow[];
