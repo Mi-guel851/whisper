@@ -30,11 +30,11 @@ import { authRequest, supabase } from "./supabase";
  * RPC, which is granted to `authenticated` and is equally atomic. The fallback
  * is only ever reached on a transport failure or a 503 "not deployed"
  * response — never after the server has answered about an application, so the
- * 100 coins cannot be taken twice.
+ * 600 coins cannot be taken twice.
  */
 
 /** What one application costs, in Whisper Coins. Mirrors the web constant. */
-export const VERIFICATION_COST = 100;
+export const VERIFICATION_COST = 600;
 /** How long an approved badge stays live. Mirrors the web constant. */
 export const VERIFICATION_DAYS = 7;
 
@@ -160,7 +160,7 @@ async function accessToken(): Promise<string | null> {
 }
 
 /**
- * Apply for verification and pay the 100-coin review fee.
+ * Apply for verification and pay the 600-coin review fee.
  *
  * Success means PENDING, always. The badge is switched on by a moderator, not
  * by this call, and the returned status is never written to `verified`.

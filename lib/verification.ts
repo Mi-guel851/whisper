@@ -14,7 +14,7 @@ import { supabase } from "@/lib/supabase/client";
  *    re-checks `expires_at > now` so a stale badge can never render.
  */
 
-export const VERIFICATION_COST = 100;
+export const VERIFICATION_COST = 600;
 export const VERIFICATION_DAYS = 7;
 
 export type VerificationApplication = {
@@ -109,7 +109,7 @@ export async function fetchMyVerificationStatusRpc(): Promise<VerificationStatus
 }
 
 /**
- * Apply & pay 100 coins. The debit, the application row and the notification
+ * Apply & pay 600 coins. The debit, the application row and the notification
  * happen atomically server-side; this only reports the outcome. `autoRenew`
  * records whether the badge should re-apply (and re-pay) itself on expiry.
  */

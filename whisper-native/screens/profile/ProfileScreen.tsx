@@ -1199,7 +1199,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           It used to appear only once a badge was live or pending, which meant
           the app had no way to APPLY at all — the pitch lived on the website.
           The row is now always here, and each state opens the verification
-          centre: "Get verified" to apply (100 coins, a review — never a
+          centre: "Get verified" to apply (600 coins, a review — never a
           badge), "pending" to watch it, "declined"/"expired" to see why and
           apply again, "verified" to see the expiry and auto-renew. */}
       {mode === "own" ? (

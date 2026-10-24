@@ -7,6 +7,7 @@ import { adminFetch, withQuery } from "@/lib/admin/client";
 import { runAdminAction, useAdminData } from "@/lib/admin/useAdminData";
 import { useToast } from "@/components/ToastProvider";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
+import { VERIFICATION_COST } from "@/lib/verification";
 import {
   AdminBadge,
   AdminButton,
@@ -186,7 +187,7 @@ export default function AdminVerificationsPage() {
             title={tab === "pending" ? "No pending applications" : `No ${tab} applications`}
             body={
               tab === "pending"
-                ? "New verification applications will appear here the moment a user pays the 40-coin fee."
+                ? `New verification applications will appear here the moment a user pays the ${VERIFICATION_COST}-coin fee.`
                 : "Nothing reviewed in this bucket yet."
             }
           />

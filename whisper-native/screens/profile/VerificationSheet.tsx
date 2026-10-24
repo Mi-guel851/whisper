@@ -30,7 +30,7 @@ import {
 /**
  * The verification centre — the native twin of the web `VerificationModal`.
  *
- *   pitch → apply (100 coins) → submitted → pending → verdict, plus history
+ *   pitch → apply (600 coins) → submitted → pending → verdict, plus history
  *
  * What it NEVER does: show a badge after payment. Paying buys a REVIEW. The
  * seal appears when a Whisper Official approves the application, and only

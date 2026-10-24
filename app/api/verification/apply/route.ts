@@ -4,11 +4,12 @@ import { consume, rateLimitedResponse } from "@/lib/apiGuard";
 import { sweepExpiredVerificationsSoon } from "@/lib/serverVerificationSweep";
 
 /**
- * Applying for Whisper verification — 100 coins buys a REVIEW, never a badge.
+ * Applying for Whisper verification — 600 coins buys a REVIEW, never a badge.
  *
  * Everything money-flavored happens inside the SECURITY DEFINER RPC
- * `purchase_verification_application` (migration 202609190005): existence
- * check, no-active-verification check, no-pending-application check, the 100
+ * `purchase_verification_application` (migration 202610240001): existence
+ * check, minimum-account-age check, no-active-verification check,
+ * no-pending-application check, the 600
  * coin debit, the application row, the ledger row and the "submitted"
  * notification — one atomic transaction. This route only authenticates the
  * session and translates the RPC's structured result into the app's error
