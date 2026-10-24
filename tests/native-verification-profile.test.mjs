@@ -4,7 +4,7 @@
  *
  *   1. APPLYING FOR VERIFICATION. The app used to have no way to apply: the
  *      profile's verified row only appeared once a badge was live or pending,
- *      so the pitch (and the 100-coin review fee it costs) existed on the web
+ *      so the pitch (and the 600-coin review fee it costs) existed on the web
  *      only. The row is now always there, and the verification centre behind
  *      it posts to the same route the web client posts to.
  *   2. FULL PROFILE EDITING. The username was display-only in the native edit
@@ -43,6 +43,8 @@ function ok(label, condition) {
 console.log("verification: applying is possible on native");
 
 const verificationLib = read("whisper-native/lib/verification.ts");
+const webVerificationLib = read("lib/verification.ts");
+const adminVerifications = read("app/admin/verifications/page.tsx");
 const sheet = read("whisper-native/screens/profile/VerificationSheet.tsx");
 const profile = read("whisper-native/screens/profile/ProfileScreen.tsx");
 const accountSheet = read("whisper-native/screens/profile/AccountOptionsSheet.tsx");
@@ -53,7 +55,9 @@ ok(
   "the client never debits the wallet itself — the RPC/route owns the charge",
   !/from\(\s*["']coins["']\s*\)\s*\.update/.test(verificationLib)
 );
-ok("the cost is one exported constant, not a literal sprinkled around", /VERIFICATION_COST = 100/.test(verificationLib));
+ok("the cost is one exported constant (600) on native, not a literal sprinkled around", /VERIFICATION_COST = 600/.test(verificationLib));
+ok("the web verification constant matches native at 600 coins", /VERIFICATION_COST = 600/.test(webVerificationLib));
+ok("the admin queue reads VERIFICATION_COST instead of a stale literal", /\$\{VERIFICATION_COST\}-coin fee/.test(adminVerifications));
 
 /* Payment buys a review. The one bug that would be unforgivable here is a
    client that paints a badge because it paid. */

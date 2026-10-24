@@ -269,3 +269,12 @@ test("the four platform exceptions are documented, and no others are smuggled in
      toast still fires, so it cannot make the two clients disagree. */
   assert.match(nativeStore, /<FlyingCoins/);
 });
+
+test("the verified badge price is 600 coins on both web and native", async () => {
+  const [webVerification, nativeVerification] = await Promise.all([
+    read("lib/verification.ts"),
+    read("whisper-native/lib/verification.ts"),
+  ]);
+  assert.match(webVerification, /export const VERIFICATION_COST = 600;/);
+  assert.match(nativeVerification, /export const VERIFICATION_COST = 600;/);
+});

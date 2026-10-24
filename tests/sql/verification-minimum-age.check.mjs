@@ -1,7 +1,8 @@
-/** Exercise the actual verification purchase migration, not only its text.
- * A young account must never lose coins or gain an application; the exact
- * calendar-month boundary, duplicate submission and identity guard all run in
- * one Postgres transaction. PGlite is optional, like the other SQL checks. */
+/** Exercise the actual verification purchase & 600-coin pricing migrations,
+ * not only their text. A young account must never lose coins or gain an
+ * application; the exact calendar-month boundary, duplicate submission,
+ * identity guard, 600-coin debit, historical amount_paid constraint, and
+ * 600-coin auto-renewal sweep all run against real PostgreSQL via PGlite. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -10,13 +11,19 @@ try { ({ PGlite } = await import("@electric-sql/pglite")); }
 catch { console.log("SKIP sql: verification age — install @electric-sql/pglite"); process.exit(0); }
 
 const migration = readFileSync(new URL("../../supabase/migrations/202610210005_verification_minimum_account_age.sql", import.meta.url), "utf8");
+const pricing600 = readFileSync(new URL("../../supabase/migrations/202610240001_verification_cost_600.sql", import.meta.url), "utf8");
 const db = new PGlite();
 const user = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
+const young = "33333333-3333-4333-8333-333333333333";
 const one = async (sql) => (await db.query(sql)).rows[0];
 const as = async (sub) => {
   await db.exec("reset role; set role authenticated;");
-  await db.exec(`select set_config('request.jwt.claims', '${JSON.stringify({ sub })}', false);`);
+  await db.exec(`select set_config('request.jwt.claims', '${JSON.stringify({ sub, role: "authenticated" })}', false);`);
+};
+const asService = async () => {
+  await db.exec("reset role; set role service_role;");
+  await db.exec(`select set_config('request.jwt.claims', '${JSON.stringify({ role: "service_role" })}', false);`);
 };
 const owner = async () => db.exec("reset role; select set_config('request.jwt.claims', '', false);");
 
@@ -30,7 +37,10 @@ try {
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(coalesce(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid
     $$;
-    grant execute on function auth.uid() to authenticated;
+    create function auth.role() returns text language sql stable as $$
+      select nullif(coalesce(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '')
+    $$;
+    grant execute on function auth.uid(), auth.role() to anon, authenticated, service_role;
     create table public.profiles (
       id uuid primary key, is_verified boolean default false,
       verification_expires_at timestamptz,
@@ -59,9 +69,10 @@ try {
     );
     insert into auth.users values
       ('${user}', now() - interval '1 month' + interval '1 second'),
-      ('${other}', now() - interval '2 months');
-    insert into public.profiles (id) values ('${user}'), ('${other}');
-    insert into public.coins (user_id, balance) values ('${user}', 200), ('${other}', 200);
+      ('${other}', now() - interval '2 months'),
+      ('${young}', now() - interval '10 days');
+    insert into public.profiles (id) values ('${user}'), ('${other}'), ('${young}');
+    insert into public.coins (user_id, balance) values ('${user}', 200), ('${other}', 599), ('${young}', 1000);
   `);
   await db.exec(migration);
   await db.exec(migration); // safe to reapply after the prerequisite migration
@@ -94,9 +105,89 @@ try {
   assert.equal((await one("select count(*)::integer as total from public.notifications")).total, 1);
   assert.equal((await one(`select verification_auto_renew as enabled from public.profiles where id='${user}'`)).enabled, true);
 
+  /* Historical 40-coin row alongside the 100-coin row must survive the 600-coin migration. */
+  await db.exec(`
+    insert into public.verification_applications (user_id, status, amount_paid, auto_renew)
+    values ('${user}', 'expired', 40, false);
+  `);
+  await db.exec(pricing600);
+  await db.exec(pricing600); // idempotent re-run
+
+  /* Check constraint rejects forged amounts while keeping 40, 100 and 600 valid. */
+  await assert.rejects(
+    db.exec(`insert into public.verification_applications (user_id, status, amount_paid, auto_renew) values ('${other}', 'pending', 599, false);`),
+    /verification_applications_amount_paid_check/
+  );
+
+  /* Young account with 1000 coins is still refused before any debit. */
+  await as(young);
+  result = await one(`select public.purchase_verification_application('${young}', false) as receipt`);
+  assert.equal(result.receipt.error, "account_too_new", "600-coin migration keeps the 1-month age gate");
+  await owner();
+  assert.equal((await one(`select balance from public.coins where user_id='${young}'`)).balance, 1000);
+
+  /* Eligible account with 599 coins is refused without touching the wallet. */
+  await as(other);
+  result = await one(`select public.purchase_verification_application('${other}', false) as receipt`);
+  assert.equal(result.receipt.error, "insufficient_coins", "599 coins cannot buy a 600-coin badge review");
+  await owner();
+  assert.equal((await one(`select balance from public.coins where user_id='${other}'`)).balance, 599);
+
+  /* Topping up to 750 coins charges 600, records amount_paid = 600 and a -600 ledger entry. */
+  await db.exec(`update public.coins set balance = 750 where user_id = '${other}'`);
+  await as(other);
+  result = await one(`select public.purchase_verification_application('${other}', true) as receipt`);
+  assert.equal(result.receipt.success, true, "750-coin wallet buys the 600-coin application");
+  assert.equal(result.receipt.balance, 150);
+  await owner();
+  assert.equal((await one(`select balance from public.coins where user_id='${other}'`)).balance, 150);
+  assert.equal(
+    (await one(`select amount_paid from public.verification_applications where id='${result.receipt.application_id}'`)).amount_paid,
+    600
+  );
+  assert.equal(
+    (await one(`select amount from public.coin_transactions where user_id='${other}'`)).amount,
+    -600
+  );
+
+  /* Auto-renewal on expiry charges 600 when funded, and fails cleanly below 600. */
+  await db.exec(`
+    update public.verification_applications set status = 'approved' where id = '${result.receipt.application_id}';
+    update public.profiles
+       set is_verified = true,
+           verification_expires_at = now() - interval '1 minute',
+           verification_auto_renew = true
+     where id = '${other}';
+  `);
+  await asService();
+  let sweep = await one("select public.expire_verifications() as out");
+  assert.equal(sweep.out.expired, 1);
+  assert.equal(sweep.out.auto_renewed, 0);
+  assert.equal(sweep.out.auto_renew_failed, 1, "150 coins is below 600 so auto-renew fails cleanly");
+  await owner();
+  assert.equal((await one(`select balance from public.coins where user_id='${other}'`)).balance, 150);
+
+  await db.exec(`
+    update public.coins set balance = 640 where user_id = '${other}';
+    update public.profiles
+       set is_verified = true,
+           verification_expires_at = now() - interval '1 minute',
+           verification_auto_renew = true
+     where id = '${other}';
+  `);
+  await asService();
+  sweep = await one("select public.expire_verifications() as out");
+  assert.equal(sweep.out.auto_renewed, 1, "640 coins covers the 600-coin auto-renewal");
+  await owner();
+  assert.equal((await one(`select balance from public.coins where user_id='${other}'`)).balance, 40);
+  assert.equal(
+    (await one(`select amount_paid from public.verification_applications where user_id='${other}' and status='pending'`)).amount_paid,
+    600
+  );
+
   const monthEnd = await one("select ('2026-01-31T12:00:00Z'::timestamptz + interval '1 month')::text as due");
   assert.match(monthEnd.due, /2026-02-28 12:00:00/, "Postgres clamps January 31 to February 28");
-  console.log("verification minimum age SQL: exact boundary, no premature debit, authenticated ownership, one atomic purchase, retry and month-end clamp: ok");
+  console.log("verification minimum age & 600-coin pricing SQL: exact boundary, no premature debit, authenticated ownership, 600-coin purchase + auto-renewal, retry and month-end clamp: ok");
 } finally {
   await db.close();
 }
