@@ -10,7 +10,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import * as SplashScreen from "expo-splash-screen";
 
 import {
@@ -57,14 +57,14 @@ import { isThemeHydrated, subscribeThemeHydrated } from "@/lib/ThemeProvider";
  *
  * Android 12 owns the frame before this one exists and can only show a colour plus
  * one centre-masked image, which is why `app.json` points `expo-splash-screen` at
- * the same padded wordmark on `#0B0917`. On a 411 dp panel the mark drawn here is
+ * the same padded wordmark on pure black. On a 411 dp panel the mark drawn here is
  * 700 × (411 / 878) ≈ 327 dp of *field*, whose ink is 222 dp wide — the OS frame's
  * `imageWidth: 220`. One lettering, one size, one position: the brand mark does not
  * jump when the platform hands the screen over, it just stops being an image.
  *
  * THE CHOREOGRAPHY (≈5s, entirely on the UI thread)
  *
- *   0.0s  ambient bloom fades up, the scene settles into place
+ *   0.0s  the stars glow up over the black sky, the scene settles into place
  *   0.6s  the dash begins to fill, easing out
  *   5.0s  the base ramp completes; the dash reaches 100% only when a real route
  *         is mounted, then the root hands off to that destination
@@ -76,7 +76,7 @@ import { isThemeHydrated, subscribeThemeHydrated } from "@/lib/ThemeProvider";
  * exactly once after the floor and destination gate (or the nine-second ceiling).
  */
 
-export const SPLASH_BACKGROUND = "#0B0917";
+export const SPLASH_BACKGROUND = "#000000";
 
 type BootSplashProps = {
   /** Fired once, when the choreography and first-route gate have completed. */
@@ -91,34 +91,12 @@ type BootSplashProps = {
   silent?: boolean;
 };
 
-/** The whole sky: the ink the OS frame wears, then the three blooms the comp was
- *  lit by. It is the background rather than a picture of one, so it needs no
- *  gutter to hide in — `preserveAspectRatio="slice"` lets the field bleed past the
- *  panel edge instead of letterboxing, and on a tablet the blooms simply sit
- *  further apart, which is what a light source does. */
+/** The whole sky: full black, exactly as the OS frame paints it before JS
+ *  exists (`app.json`'s splash backgroundColor is the same #000000), so the
+ *  handoff moves nothing. The colourful blooms the comp was lit by are gone
+ *  by owner decision (2026-10-24); the light in the scene is the stars'. */
 function LaunchSky() {
-  return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" accessible={false}>
-      <Defs>
-        <RadialGradient id="boot-violet" cx="30%" cy="14%" r="62%">
-          <Stop offset="0%" stopColor="#4A2A8F" stopOpacity="0.85" />
-          <Stop offset="100%" stopColor="#4A2A8F" stopOpacity="0" />
-        </RadialGradient>
-        <RadialGradient id="boot-teal" cx="88%" cy="30%" r="55%">
-          <Stop offset="0%" stopColor="#0B4A61" stopOpacity="0.7" />
-          <Stop offset="100%" stopColor="#0B4A61" stopOpacity="0" />
-        </RadialGradient>
-        <RadialGradient id="boot-magenta" cx="52%" cy="92%" r="60%">
-          <Stop offset="0%" stopColor="#3A1250" stopOpacity="0.75" />
-          <Stop offset="100%" stopColor="#3A1250" stopOpacity="0" />
-        </RadialGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill={SPLASH_BACKGROUND} />
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#boot-violet)" />
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#boot-teal)" />
-      <Rect x="0" y="0" width="100%" height="100%" fill="url(#boot-magenta)" />
-    </Svg>
-  );
+  return <View style={styles.sky} accessible={false} />;
 }
 
 /** Seven points of light, measured out of the comp. Each is a core and a halo,
@@ -302,12 +280,15 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
   return (
     <View style={styles.root} accessible accessibilityLabel="Whisper is opening" accessibilityState={{ busy: true }}>
       <StatusBar style="light" />
+      <LaunchSky />
+
+      {/* The bloom timing now belongs to the stars: they glow up over the
+          black instead of the old coloured blooms fading in. */}
       <Animated.View style={[StyleSheet.absoluteFill, bloomStyle]} pointerEvents="none">
-        <LaunchSky />
+        <LaunchStars art={art} />
       </Animated.View>
 
       <Animated.View style={[StyleSheet.absoluteFill, artStyle]} pointerEvents="none">
-        <LaunchStars art={art} />
         <Image
           source={require("../assets/splash-logo.png")}
           resizeMode="contain"
@@ -390,6 +371,7 @@ export function BootSplash({ onComplete, onVisible, readyToReveal = true, progre
 }
 
 const styles = StyleSheet.create({
+    sky: { ...StyleSheet.absoluteFill, backgroundColor: SPLASH_BACKGROUND },
   root: { flex: 1, overflow: "hidden", backgroundColor: SPLASH_BACKGROUND },
   /* The mark is a square field with the lettering centred in it, so `contain`
      is the honest fit: the image is exactly as wide as its own frame. */

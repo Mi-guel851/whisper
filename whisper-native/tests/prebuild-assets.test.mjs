@@ -142,14 +142,14 @@ test("the native launch frame shows the Whisper wordmark before handing off to t
      stays in BootSplash, which takes over once its image has decoded. */
   const wordmarkImage = "./assets/splash-logo.png";
   assert.equal(appJson.splash?.image, wordmarkImage, "the OS splash must show the isolated wordmark");
-  assert.equal(appJson.splash?.backgroundColor, "#0B0917");
+  assert.equal(appJson.splash?.backgroundColor, "#000000");
 
   const splash = appJson.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-splash-screen");
   assert.ok(splash, "expo-splash-screen must be configured");
   assert.equal(splash[1].image, wordmarkImage);
   assert.equal(splash[1].imageWidth, 220, "the wordmark should read clearly without filling the OS icon mask");
   assert.equal(splash[1].dark?.image, wordmarkImage);
-  assert.equal(splash[1].dark?.backgroundColor, "#0B0917");
+  assert.equal(splash[1].dark?.backgroundColor, "#000000");
 
   const png = readFileSync(new URL(wordmarkImage.replace(/^\.\//, ""), root));
   assert.equal(png.readUInt32BE(16), 700, "the native wordmark is padded on a square canvas");

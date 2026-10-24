@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { supabase } from "./supabase";
+import { withAuthTimeout } from "./authTimeout";
 import { useSession } from "./session";
 
 /**
@@ -105,6 +106,21 @@ export function useWhisperStreak(): {
 
     async function read() {
       if (!userId) return;
+      /* The account store hydrates from its local cache AHEAD of Supabase's
+         session restore, so `userId` can be truthy while the client still has
+         no token — and `whisper_streak_status` is authenticated-only (its
+         anon grant is revoked by design). getSession() awaits the restore,
+         so the RPC can never leave as anon and eat a permission-denied. */
+      let restored: { data: { session: { access_token?: string } | null } };
+      try {
+        restored = await withAuthTimeout("getSession for streak read", () =>
+          supabase.auth.getSession()
+        );
+      } catch {
+        /* A hung session read skips this cycle; the chip's own refetches retry. */
+        return;
+      }
+      if (cancelled || !restored.data.session) return;
       const { data, error } = await supabase.rpc("whisper_streak_status", { tz: localZone() });
       if (cancelled) return;
       if (error) {

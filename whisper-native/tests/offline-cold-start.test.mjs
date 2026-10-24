@@ -98,7 +98,7 @@ test("the launch frame under the splash is dark, and hydration is local-first", 
   assert.match(cache, /A FAILED FETCH NEVER ERASES A GOOD ENTRY/);
   assert.match(cache, /readCache/);
   const app = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
-  assert.equal(app.expo.backgroundColor, "#0B0917");
+  assert.equal(app.expo.backgroundColor, "#000000");
 });
 
 test("the queue left over from a previous session is drained after the launch, never during it", () => {

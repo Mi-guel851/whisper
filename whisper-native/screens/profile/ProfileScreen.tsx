@@ -479,11 +479,16 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   }, [pin.postId, posts]);
 
   /* A pinned *reply* still reads as a reply: the attribution line above its body
-     has to know who it answered, exactly like the ones in the Replies tab. */
-  const pinnedForAttribution = pinnedExtra && pinnedExtra.parent_post_id ? [pinnedExtra] : [];
+     has to know who it answered, exactly like the ones in the Replies tab.
+     The list is built INSIDE the effect below: as a render-body expression it
+     was a fresh array identity every render, which made the effect's deps
+     change every render — and a setState with a fresh object inside an effect
+     that re-runs every render is a render loop ("Maximum update depth
+     exceeded" on every profile open). */
 
   useEffect(() => {
     let cancelled = false;
+    const pinnedForAttribution = pinnedExtra && pinnedExtra.parent_post_id ? [pinnedExtra] : [];
     const parentIds = [
       ...new Set(
         [...replyPosts, ...pinnedForAttribution]
@@ -492,7 +497,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       ),
     ];
     if (parentIds.length === 0) {
-      setReplyParents({});
+      /* Bail out on identity when nothing changes: an effect that sets a new
+         object every run re-renders forever. */
+      setReplyParents((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       return;
     }
 
@@ -520,7 +527,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           const uname = usernames[parent.author_id];
           if (uname) map[parent.id] = uname;
         }
-        if (!cancelled) setReplyParents(map);
+        if (!cancelled) {
+          setReplyParents((prev) =>
+            Object.keys(prev).length === Object.keys(map).length &&
+            Object.keys(map).every((key) => prev[key] === map[key])
+              ? prev
+              : map
+          );
+        }
       } catch {
         /* Attribution is decoration; the card renders without it. */
       }
@@ -529,7 +543,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     return () => {
       cancelled = true;
     };
-  }, [replyPosts, pinnedForAttribution]);
+  }, [replyPosts, pinnedExtra]);
 
   /* ------------------------------------------------------------------ */
   /* Actions — the old screen's flows, byte for byte where it matters    */

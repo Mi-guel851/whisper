@@ -845,6 +845,13 @@ export async function recordFeedImpressions(
     }
   }
 
+  if (!accessToken) {
+    /* Signed-out readers count through the route's visitor cookie alone; the
+       RPC is authenticated-only, so calling it as anon would only buy a
+       permission-denied and a retry loop that can never succeed. */
+    return { failed: [], counts: [] };
+  }
+
   const { data, error } = await supabase.rpc("record_public_feed_impressions", { post_ids: ids });
   if (!error) {
     const counts = (Array.isArray(data) ? data : []).flatMap(
