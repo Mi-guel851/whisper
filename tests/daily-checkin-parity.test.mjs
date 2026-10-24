@@ -147,7 +147,9 @@ console.log("\nthe chip sits where the web puts it");
 
 ok(
   "web: in the anonymous link hero's top row, opposite the greeting",
-  /max-w-\[480px\]/.test(webHero) && /<StreakChip \/>/.test(webHero)
+  /home-hero-top/.test(webHero) &&
+    /home-hero-greeting/.test(webHero) &&
+    /<StreakChip \/>/.test(webHero)
 );
 ok(
   "native: in the anonymous link hero's top row, opposite the greeting",

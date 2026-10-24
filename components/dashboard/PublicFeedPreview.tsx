@@ -1,51 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef } from "react";
-import {
-  ArrowRight,
-  BarChart3,
-  Globe,
-  Heart,
-  Image as ImageIcon,
-  MessageCircle,
-  Repeat2,
-  Share2,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useReducedMotion } from "framer-motion";
+import { ArrowRight, Globe, Heart, MessageCircle, Repeat2, Share2 } from "lucide-react";
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
+import FeedImageWhisper from "@/components/feed/FeedImageWhisper";
+import FeedOrdinaryPhoto from "@/components/feed/FeedOrdinaryPhoto";
+import FeedPhotoViewer from "@/components/feed/FeedPhotoViewer";
+import FeedPoll from "@/components/feed/FeedPoll";
 import OfficialBadge from "@/components/feed/OfficialBadge";
+import type { FeedImageState } from "@/components/feed/types";
+import { useToast } from "@/components/ToastProvider";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useAnonNames } from "@/lib/anonNames";
 import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
-import { compactCount, timeAgo, topicMeta } from "@/lib/feed";
+import { compactCount, timeAgo, topicMeta, type FeedPostNode } from "@/lib/feed";
 import { recordImpressions } from "@/lib/feedApi";
-import PublicFeedComposeBar from "./PublicFeedComposeBar";
+import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
+import { HAPTIC, vibrate } from "@/lib/haptics";
+import { supabase } from "@/lib/supabase/client";
 import type { DashboardFeedController } from "./useDashboardFeed";
 
-/**
- * SECTIONS 3 + 4 — THE PUBLIC FEED ON HOME.
- *
- * The head row and the compose bar are `PublicFeedComposeBar`; below them the
- * feed's first page renders as cards in the redesign's anatomy:
- *
- *   head     avatar in a purple-tinted ring · bold name with the official or
- *            verified seal · "2h ago" plus the globe that says public
- *   body     the whisper, with the media note when it carries a photo or poll
- *   footer   like · comments · reposts, share pushed to the right edge
- *
- * Behaviour is untouched: the card links to the thread, the heart is the
- * optimistic like, the share icon is the controller's share sheet/clipboard
- * path. Only the surface moves — same `--theme-card`, same hairline, same
- * 16px radius the dashboard's cards have always used.
- */
+/* Home is a preview, not a second full feed. The controller may hold a live
+   page for realtime updates, but only these three roots are ever rendered. */
+const DASHBOARD_POST_COUNT = 3;
 
-function Metric({ icon, value, label }: { icon: React.ReactNode; value: number; label: string }) {
+function Metric({ icon, value, label }: { icon: ReactNode; value: number; label: string }) {
   return (
-    <span
-      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--theme-text-muted)]"
-      aria-label={`${value} ${label}`}
-    >
+    <span className="dashboard-feed-metric" aria-label={`${value} ${label}`}>
       {icon}
       <span>{compactCount(value)}</span>
     </span>
@@ -53,14 +37,14 @@ function Metric({ icon, value, label }: { icon: React.ReactNode; value: number; 
 }
 
 export default function PublicFeedPreview({ feed }: { feed: DashboardFeedController }) {
-  const visible = feed.posts;
+  const visible = feed.posts.slice(0, DASHBOARD_POST_COUNT);
   const nameOf = useAnonNames(visible.map((post) => post.author_id));
+  const reducedMotion = Boolean(useReducedMotion());
+  const { showToast } = useToast();
 
   /* VIEWS — the home feed is a reading surface, so a card the reader stops on
-     is a view, signed-in or not: `/api/feed/view` attributes it to the
-     session's user or to the guest cookie, and the ledger's key dedupes
-     repeats. Same rule as the full feed — a 40px slice on screen counts, and
-     a card re-arms only once it has clearly left the viewport. */
+     is a view. The shared ledger dedupes repeats exactly as it does on the full
+     feed; reducing the preview to three cards does not change that rule. */
   const observer = useRef<IntersectionObserver | null>(null);
   const observedNodes = useRef<Set<HTMLElement>>(new Set());
   const viewState = useRef<Map<HTMLElement, { viewed: boolean }>>(new Map());
@@ -103,7 +87,6 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
       instance.disconnect();
       observer.current = null;
       if (flushTimer.current) clearTimeout(flushTimer.current);
-      /* A reader who leaves mid-glance still read those cards. */
       void flushImpressions();
     };
   }, [flushImpressions]);
@@ -114,128 +97,248 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
     observer.current?.observe(node);
   }, []);
 
+  /* Media uses the same viewers and receipt route as the complete feed. Ordinary
+     photos never spend a view; view-once photos are marked spent only after the
+     server has served them. */
+  const [imageState, setImageState] = useState<Record<string, FeedImageState>>({});
+  const imageStateRef = useRef<Record<string, FeedImageState>>({});
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoViewOnce, setPhotoViewOnce] = useState(true);
+  const [photoGallery, setPhotoGallery] = useState<{
+    postId: string;
+    index: number;
+    count: number;
+  } | null>(null);
+
+  const setImageStateFor = useCallback((postId: string, state: FeedImageState) => {
+    imageStateRef.current = { ...imageStateRef.current, [postId]: state };
+    setImageState(imageStateRef.current);
+  }, []);
+
+  const openImage = useCallback(
+    async (post: FeedPostNode) => {
+      const isAuthor = post.author_id === feed.myId;
+      const current =
+        imageStateRef.current[post.id] ?? (post.viewer_image_viewed ? "spent" : "locked");
+      if (current === "loading") return;
+      if (!isAuthor && (current === "spent" || current === "unavailable")) return;
+
+      setImageStateFor(post.id, "loading");
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) {
+          showToast("Login required");
+          setImageStateFor(post.id, "locked");
+          return;
+        }
+
+        const response = await fetch("/api/feed/photo", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ postId: post.id }),
+        });
+
+        if (!response.ok) {
+          const json = (await response.json().catch(() => ({}))) as { error?: string };
+          showToast(json.error || "Couldn't open that photo.");
+          setImageStateFor(
+            post.id,
+            response.status === 410 ? "spent" : response.status === 404 ? "unavailable" : "locked"
+          );
+          return;
+        }
+
+        const blob = await response.blob();
+        setPhotoGallery(null);
+        setPhotoViewOnce(true);
+        setPhotoUrl(URL.createObjectURL(blob));
+        setImageStateFor(post.id, isAuthor ? "locked" : "spent");
+        vibrate(HAPTIC.tap);
+      } catch {
+        showToast("Network error");
+        setImageStateFor(post.id, "locked");
+      }
+    },
+    [feed.myId, setImageStateFor, showToast]
+  );
+
+  const openOrdinaryPhoto = useCallback((post: FeedPostNode, requestedIndex = 0) => {
+    if (post.photo_view_once !== false) return;
+    const count = Math.max(1, Math.min(4, 1 + (post.additional_image_previews?.length ?? 0)));
+    const index = Math.max(0, Math.min(count - 1, requestedIndex));
+    vibrate(HAPTIC.tap);
+    setPhotoGallery({ postId: post.id, index, count });
+    setPhotoViewOnce(false);
+    setPhotoUrl(ordinaryPhotoUrl(post.id, index));
+  }, []);
+
+  const navigatePhotoGallery = useCallback(
+    (direction: -1 | 1) => {
+      if (!photoGallery || photoGallery.count < 2) return;
+      const index = (photoGallery.index + direction + photoGallery.count) % photoGallery.count;
+      setPhotoGallery({ ...photoGallery, index });
+      setPhotoUrl(ordinaryPhotoUrl(photoGallery.postId, index));
+    },
+    [photoGallery]
+  );
+
+  const closePhoto = useCallback(() => {
+    setPhotoUrl(null);
+    setPhotoGallery(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (photoUrl?.startsWith("blob:")) URL.revokeObjectURL(photoUrl);
+    };
+  }, [photoUrl]);
+
   return (
-    <section aria-labelledby="community-title" className="min-w-0">
-      <span id="community-title" className="sr-only">
-        Public feed
-      </span>
+    <section aria-labelledby="community-title" className="dashboard-feed-section dashboard-feed-preview">
+      <div className="dashboard-section-heading">
+        <div>
+          <span className="dashboard-section-kicker">Community</span>
+          <h2 id="community-title">Public feed</h2>
+          <p>Fresh thoughts from real people across Whisper.</p>
+        </div>
+        <Link href="/public-feed" className="dashboard-view-all">
+          View all <ArrowRight size={13} />
+        </Link>
+      </div>
 
-      <PublicFeedComposeBar onPosted={feed.prependPost} />
-
-      <div className="mt-3 grid gap-2.5" aria-live="polite" aria-busy={feed.loading}>
+      <div className="dashboard-feed-list" aria-live="polite" aria-busy={feed.loading}>
         {feed.loading ? (
-          Array.from({ length: 2 }).map((_, index) => (
-            <div
-              key={index}
-              className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-card)] p-4 opacity-60"
-            >
-              <div className="flex items-center gap-3">
-                <span className="h-10 w-10 rounded-full bg-[var(--theme-border)]" />
-                <span className="grid flex-1 gap-2">
-                  <span className="block h-2.5 w-1/3 rounded bg-[var(--theme-border)]" />
-                  <span className="block h-2 w-1/4 rounded bg-[var(--theme-border)]" />
-                </span>
+          Array.from({ length: DASHBOARD_POST_COUNT }).map((_, index) => (
+            <div className="dashboard-feed-card dashboard-feed-skeleton" key={index}>
+              <i />
+              <div>
+                <span />
+                <span />
+                <span />
               </div>
-              <span className="mt-3 block h-2.5 w-full rounded bg-[var(--theme-border)]" />
-              <span className="mt-2 block h-2.5 w-4/5 rounded bg-[var(--theme-border)]" />
             </div>
           ))
         ) : visible.length === 0 ? (
-          <div className="grid min-h-52 place-items-center gap-1.5 rounded-2xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-card)] p-6 text-center">
-            <span className="text-[28px] text-[var(--theme-accent-purple)]">◌</span>
-            <strong className="text-[13px] font-extrabold text-[var(--theme-text)]">
-              No public whispers here yet
-            </strong>
-            <p className="text-[11px] text-[var(--theme-text-muted)]">
-              Start an anonymous conversation in the full community feed.
-            </p>
-            <Link
-              href="/public-feed"
-              className="mt-1 inline-flex items-center gap-1 text-[12px] font-extrabold text-[var(--theme-accent-purple)]"
-            >
-              Open Public Feed <ArrowRight size={13} />
-            </Link>
+          <div className="dashboard-feed-empty">
+            <span>◌</span>
+            <strong>No public whispers here yet</strong>
+            <p>New anonymous conversations will appear here.</p>
+            <Link href="/public-feed">Open Public Feed</Link>
           </div>
         ) : (
           visible.map((post) => {
             const official = isCreatorPost(post);
             const topic = topicMeta(post.topic);
             const replies = post.reply_count ?? post.children.length;
+            const authorName =
+              post.is_anonymous === false
+                ? post.author_username || nameOf(post.author_id)
+                : nameOf(post.author_id);
+            const isAuthor = post.author_id === feed.myId;
+            const currentImageState =
+              imageState[post.id] ?? (post.viewer_image_viewed ? "spent" : "locked");
+
             return (
               <article
                 key={post.id}
                 ref={cardRef}
                 data-post-id={post.id}
-                className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-card)] p-4 transition-colors hover:border-[color-mix(in_srgb,var(--theme-accent-purple)_30%,var(--theme-border))]"
+                className="dashboard-feed-card home-feed-card"
               >
-                <header className="flex items-center gap-3">
-                  <span className="shrink-0 rounded-full p-[2px] ring-2 ring-[color-mix(in_srgb,var(--theme-accent-purple)_45%,transparent)]">
-                    <FeedAvatar authorId={post.author_id} official={official} size={40} />
+                <header className="dashboard-feed-author">
+                  <span className="home-feed-avatar-ring">
+                    <FeedAvatar
+                      authorId={post.author_id}
+                      official={official}
+                      imageUrl={post.is_anonymous === false ? post.author_avatar_url : null}
+                      size={42}
+                    />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <strong className="truncate text-[14px] font-extrabold text-[var(--theme-text)]">
-                        {official ? OFFICIAL_IDENTITY.name : nameOf(post.author_id)}
+                    <div className="dashboard-feed-name">
+                      <strong className="truncate">
+                        {official ? OFFICIAL_IDENTITY.name : authorName}
                       </strong>
-                      {official ? <OfficialBadge /> : post.author_verified ? <VerifiedBadge /> : null}
+                      {official ? (
+                        <OfficialBadge />
+                      ) : post.author_verified ? (
+                        <VerifiedBadge size="compact" />
+                      ) : null}
                     </div>
-                    <span className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-[var(--theme-text-muted)]">
-                      {timeAgo(post.created_at)}
-                      <Globe size={12} className="text-[var(--theme-accent-purple)]" aria-label="Public" />
+                    <span className="home-feed-meta">
+                      <time dateTime={post.created_at}>{timeAgo(post.created_at)}</time>
+                      <Globe size={12} aria-label="Public" />
                     </span>
                   </div>
                   {topic ? (
-                    <Link
-                      href={`/public-feed?topic=${topic.key}`}
-                      className="shrink-0 rounded-full border border-[color-mix(in_srgb,var(--theme-accent-purple)_26%,transparent)] bg-[color-mix(in_srgb,var(--theme-accent-purple)_8%,transparent)] px-2.5 py-1 text-[10px] font-extrabold text-[var(--theme-accent-purple)]"
-                    >
+                    <Link href={`/public-feed?topic=${topic.key}`} className="dashboard-topic-pill">
                       {topic.emoji} {topic.label}
                     </Link>
                   ) : null}
                 </header>
 
-                <Link href={`/post/${encodeURIComponent(post.id)}`} className="mt-2.5 block">
-                  <p className="whitespace-pre-wrap break-words text-[13.5px] leading-[1.55] text-[var(--theme-text)]">
-                    {post.body}
-                  </p>
-                  {(post.has_image || post.poll_options?.length) && (
-                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-card)] px-2 py-1 text-[10.5px] font-bold text-[var(--theme-text-muted)]">
-                      {post.has_image ? (
-                        <>
-                          <ImageIcon size={13} /> Anonymous photo
-                        </>
-                      ) : (
-                        <>
-                          <BarChart3 size={13} /> Community poll
-                        </>
-                      )}
-                    </span>
-                  )}
-                </Link>
+                <div className="dashboard-feed-body">
+                  <Link href={`/post/${encodeURIComponent(post.id)}`} className="block">
+                    <p>{post.body}</p>
+                  </Link>
 
-                <footer className="mt-3 flex items-center gap-4">
+                  {post.has_image ? (
+                    post.photo_view_once === false ? (
+                      <FeedOrdinaryPhoto
+                        postId={post.id}
+                        alt="Photo attached to this whisper"
+                        photoCount={1 + (post.additional_image_previews?.length ?? 0)}
+                        localUrls={post.local_photo_urls}
+                        onOpen={(index) => openOrdinaryPhoto(post, index)}
+                      />
+                    ) : (
+                      <FeedImageWhisper
+                        preview={post.image_preview ?? null}
+                        state={currentImageState}
+                        isAuthor={isAuthor}
+                        onOpen={() => void openImage(post)}
+                      />
+                    )
+                  ) : null}
+
+                  {post.poll_options && post.poll_options.length >= 2 ? (
+                    <FeedPoll
+                      options={post.poll_options}
+                      counts={feed.pollCounts[post.id] ?? post.poll_counts ?? []}
+                      choice={feed.pollChoice[post.id] ?? post.viewer_vote ?? null}
+                      pending={Boolean(feed.pollPending[post.id])}
+                      expiresAt={post.expires_at ?? null}
+                      onVote={(optionIndex) => void feed.vote(post.id, optionIndex)}
+                      reducedMotion={reducedMotion}
+                    />
+                  ) : null}
+                </div>
+
+                <footer className="dashboard-feed-actions">
                   <button
                     type="button"
                     onClick={() => feed.toggleLike(post.id)}
-                    className={`inline-flex min-h-11 items-center gap-1.5 pr-2 text-[12.5px] font-semibold ${
-                      feed.liked[post.id] ? "text-[var(--theme-accent-pink)]" : "text-[var(--theme-text-muted)]"
-                    }`}
+                    className={feed.liked[post.id] ? "is-liked" : ""}
                     aria-label={`${feed.liked[post.id] ? "Unlike" : "Like"} this whisper`}
                     aria-pressed={feed.liked[post.id]}
                   >
-                    <Heart size={16} fill={feed.liked[post.id] ? "currentColor" : "none"} />
+                    <Heart size={17} fill={feed.liked[post.id] ? "currentColor" : "none"} />
                     <span>{compactCount(feed.likeCount[post.id] ?? post.like_count ?? 0)}</span>
                   </button>
                   <Link
                     href={`/post/${encodeURIComponent(post.id)}`}
                     aria-label={`${replies} replies; open thread`}
-                    className="inline-flex min-h-11 items-center gap-1.5 pr-2 text-[12.5px] font-semibold text-[var(--theme-text-muted)]"
                   >
-                    <MessageCircle size={16} />
+                    <MessageCircle size={17} />
                     <span>{compactCount(replies)}</span>
                   </Link>
                   <Metric
-                    icon={<Repeat2 size={16} />}
+                    icon={<Repeat2 size={17} />}
                     value={post.repost_count ?? 0}
                     label="reposts"
                   />
@@ -243,9 +346,9 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                     type="button"
                     onClick={() => feed.sharePost(post)}
                     aria-label="Share this whisper"
-                    className="ml-auto inline-flex min-h-11 w-11 items-center justify-center rounded-full text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text)]"
+                    className="dashboard-feed-share"
                   >
-                    <Share2 size={17} />
+                    <Share2 size={18} />
                   </button>
                 </footer>
               </article>
@@ -253,6 +356,15 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
           })
         )}
       </div>
+
+      <FeedPhotoViewer
+        src={photoUrl}
+        viewOnce={photoViewOnce}
+        onClose={closePhoto}
+        photoIndex={photoGallery?.index ?? 0}
+        photoCount={photoGallery?.count ?? 1}
+        onNavigate={navigatePhotoGallery}
+      />
     </section>
   );
 }

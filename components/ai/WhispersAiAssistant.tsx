@@ -227,11 +227,15 @@ export default function WhispersAiAssistant() {
    * is stored, not the pixels; see lib/useDraggableFab.ts.
    */
   const insetBottom = liftForNav ? 168 : 24;
+  /* Home already has a dense scenic hero and suggestion/feed headings. Start
+     the assistant above the dock instead of across that content; the existing
+     drag behaviour and every other route's placement stay unchanged. */
+  const fallbackY = pathname === "/dashboard" ? 1 : liftForNav ? 0.62 : 1;
 
   const fab = useDraggableFab({
     storageKey: "whisper-ai-fab-anchor",
     /* Right side, and above the feed's compose button rather than on top of it. */
-    fallback: { x: 1, y: liftForNav ? 0.62 : 1 },
+    fallback: { x: 1, y: fallbackY },
     size: 56,
     /* Clear of the status bar and any pinned chrome under it. */
     insetTop: 72,

@@ -14,7 +14,7 @@ import {
   type FeedPostNode,
   type FeedSort,
 } from "@/lib/feed";
-import { fetchFeedPage, fetchLikes } from "@/lib/feedApi";
+import { fetchFeedPage, fetchLikes, votePoll } from "@/lib/feedApi";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { requireOnline } from "@/lib/offline";
 import { publicPostUrl } from "@/lib/postUrl";
@@ -56,8 +56,12 @@ export function useDashboardFeed(myId: string) {
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
+  const [pollChoice, setPollChoice] = useState<Record<string, number>>({});
+  const [pollPending, setPollPending] = useState<Record<string, boolean>>({});
   const requestVersion = useRef(0);
   const likedRef = useRef(liked);
+  const pollPendingRef = useRef<Record<string, boolean>>({});
 
   useEffect(() => {
     likedRef.current = liked;
@@ -142,6 +146,28 @@ export function useDashboardFeed(myId: string) {
     showToast("That like didn't go through. Please try again.");
   }, [myId, showToast]);
 
+  /* Poll voting stays on the shared RPC, which returns authoritative totals
+     rather than making the dashboard guess at a new count. */
+  const vote = useCallback(async (postId: string, optionIndex: number) => {
+    if (!myId || !requireOnline(showToast, "Voting in a poll")) return;
+    if (pollPendingRef.current[postId]) return;
+
+    pollPendingRef.current = { ...pollPendingRef.current, [postId]: true };
+    setPollPending(pollPendingRef.current);
+    vibrate(HAPTIC.tap);
+
+    const result = await votePoll(postId, optionIndex);
+    if ("error" in result) {
+      showToast(result.error);
+    } else {
+      setPollCounts((current) => ({ ...current, [postId]: result.counts }));
+      setPollChoice((current) => ({ ...current, [postId]: optionIndex }));
+    }
+
+    pollPendingRef.current = { ...pollPendingRef.current, [postId]: false };
+    setPollPending(pollPendingRef.current);
+  }, [myId, showToast]);
+
   const sharePost = useCallback(async (post: FeedPost) => {
     const url = publicPostUrl(post.id);
     if (typeof navigator.share === "function") {
@@ -203,15 +229,20 @@ export function useDashboardFeed(myId: string) {
   }, [posts, likeCount]);
 
   return {
+    myId,
     sort,
     setSort,
     posts,
     likeCount,
     liked,
+    pollCounts,
+    pollChoice,
+    pollPending,
     loading,
     refreshing,
     refresh: () => load(true),
     toggleLike,
+    vote,
     sharePost,
     prependPost,
     topics,

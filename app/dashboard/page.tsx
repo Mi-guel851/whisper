@@ -37,9 +37,9 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
       <DashboardTopbar profile={profile} />
 
       <div className="dashboard-center-column">
-        {/* The top of Home in the screenshot's order: cover hero, people rail,
-            compose + feed. The live stat ticker closes the page above the
-            disclosures; the right rail (Premium) stays where it was. */}
+        {/* The top of Home follows the reference order: scenic anonymous-link
+            hero, friend suggestions, then a three-post public-feed preview.
+            Existing stats and secondary tools remain available below. */}
         <div className="grid gap-3">
           {/* SECTION 1 — the anonymous link hero: cover art, first card. */}
           <AnonymousLinkHero profile={profile} />
@@ -47,7 +47,8 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
           {/* SECTION 2 — the people rail: friends first, radar top-up. */}
           <HomePeopleRail userId={profile.id} />
 
-          {/* SECTION 3 — feed head, compose bar and the feed's first page. */}
+          {/* SECTION 3 — exactly three real public-feed posts. Post creation
+              stays on the full feed, never on this dashboard. */}
           <PublicFeedPreview feed={feed} />
 
           {/* SECTION 4 — the three live stat tiles, above the disclosures. */}
@@ -67,9 +68,7 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
         </details>
       </div>
 
-      <DashboardRightRail
-        userId={profile.id}
-      />
+      <DashboardRightRail />
 
       <div className="dashboard-bottom-nav"><BottomNavigation /></div>
     </main>

@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { ArrowRight, Crown } from "lucide-react";
-import DiscoverPeopleCard from "./DiscoverPeopleCard";
 
-export default function DashboardRightRail({ userId }: { userId: string }) {
+export default function DashboardRightRail() {
   return (
     <aside className="dashboard-right-rail" aria-label="More from Whisper">
       <section className="dashboard-upgrade-card" aria-labelledby="dashboard-upgrade-title">
@@ -15,8 +14,6 @@ export default function DashboardRightRail({ userId }: { userId: string }) {
         </div>
         <Link href="/premium">Explore Premium <ArrowRight size={13} /></Link>
       </section>
-
-      <DiscoverPeopleCard myId={userId} />
     </aside>
   );
 }
