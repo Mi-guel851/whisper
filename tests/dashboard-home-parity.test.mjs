@@ -82,13 +82,14 @@ const native = {
 
 console.log("the native home carries every word the dashboard renders");
 
+/* Home's scenic welcome, suggestion cards and three-post preview now have
+   web-specific presentation copy. Compare the unchanged shared surfaces here;
+   their functional contracts are pinned separately below instead of forcing
+   the native app to mirror the web-only visual redesign word for word. */
 const SURFACES = [
-  ["the hero", web.hero, [native.hero, native.chip, native.qr]],
   ["the stats row", web.stats, [native.stats]],
   ["the compose bar", web.compose, [native.compose]],
   ["the dashboard's own section headings", web.page, [native.home, native.details]],
-  ["the public-feed preview", web.preview, [native.home, native.post, native.compose]],
-  ["the people rail", web.peopleRail, [native.peopleRail]],
   ["the right rail", web.rail, [native.rail]],
   ["discover people", web.people, [native.rail]],
   ["the activity panel", web.recent, [native.details]],
@@ -127,12 +128,16 @@ assert.match(native.hero, /styles\.topRow/);
 assert.match(web.hero, /<StreakChip \/>/);
 ok("the hero carries the streak chip on both platforms");
 
-/* The link: vanity path in mono, clipboard copy, share sheet, QR sheet. */
-assert.match(web.hero, /whisper\.app\/ask\//);
-assert.match(native.hero, /whisper\.app\/ask\//);
+/* The link keeps its real account URL, clipboard copy, share sheet and QR
+   surface. Web uses the shared hook; native keeps its platform integrations. */
+assert.match(web.hero, /useWhisperShare/);
+assert.match(web.hero, /copyWhisperLink/);
+assert.match(native.hero, /expo-clipboard/);
+assert.match(native.hero, /Share\./);
 assert.match(web.hero, /QRCodeSVG/);
 assert.match(native.qr, /react-native-qrcode-svg/);
-ok("the hero carries the same link, copy, share and QR story");
+assert.ok(!web.hero.includes("whisper.app/ask/"), "the web hero does not hardcode a vanity origin");
+ok("both heroes keep their platform's link, copy, share and QR story");
 
 /* The feed: newest-first, twenty roots, live over realtime, one publish route. */
 assert.match(web.feedHook, /DASHBOARD_FEED_SIZE = 20/);
@@ -141,7 +146,17 @@ assert.match(native.home, /home-feed-live/);
 assert.match(web.compose, /\/api\/coins\/feed-post/);
 assert.match(native.compose, /createFeedPost/);
 assert.match(native.home, /No public whispers here yet/);
-ok("the feed keeps its first page, its liveness and its one publish route");
+assert.match(web.preview, /DASHBOARD_POST_COUNT = 3/);
+assert.match(web.preview, /slice\(0, DASHBOARD_POST_COUNT\)/);
+assert.ok(!web.preview.includes("PublicFeedComposeBar"), "the web dashboard has no public-post composer");
+ok("the feed keeps its live source, three-post web preview and full-feed publish route");
+
+/* Suggestions come from the existing server-ranked RPC and send through the
+   existing rate-limited request helper; the rail never invents a social graph. */
+assert.match(web.peopleRail, /find_match_candidates/);
+assert.match(web.peopleRail, /sendFriendRequest/);
+assert.match(web.peopleRail, /avatarUrl/);
+ok("web suggestions keep the real candidate and friend-request flows");
 
 /* The panel and the prompt are the two richest cards, and their copy lives
    inside interpolations the harvester above deliberately skips — so the phrases
@@ -170,13 +185,14 @@ assert.ok(carries(people, "Discover people") && carries(people, "View friends an
 assert.ok(!native.rail.includes("AppHomeListening"), "the listening card is gone from the rail");
 assert.ok(!native.rail.includes("Whisper is listening"), "its copy is gone too");
 assert.ok(!web.rail.includes("Whisper is listening"), "and gone from the web rail as well");
+assert.ok(!web.rail.includes("DiscoverPeopleCard"), "the web rail does not duplicate the main friend-suggestion section");
 let previous = -1;
 for (const marker of ["<AppHomePremium", "<AppHomePeople"]) {
   const position = native.home.indexOf(marker);
   assert.ok(position > previous, `${marker} follows the previous card`);
   previous = position;
 }
-ok("the rail runs premium → people");
+ok("the native rail keeps premium → people and web avoids duplicate suggestions");
 
 /* The screenshot's page order, on both clients: cover hero → people rail →
    compose + feed; the live ticker closes the page above the disclosures. */

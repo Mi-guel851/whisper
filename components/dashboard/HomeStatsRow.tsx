@@ -192,7 +192,7 @@ export default function HomeStatsRow({ userId }: { userId: string }) {
   ] as const;
 
   return (
-    <div className="mx-auto grid w-full max-w-[480px] grid-cols-3 gap-2" aria-label="Your activity at a glance">
+    <div className="home-stats-row grid w-full grid-cols-3 gap-2" aria-label="Your activity at a glance">
       {tiles.map((tile) => (
         <div
           key={tile.key}

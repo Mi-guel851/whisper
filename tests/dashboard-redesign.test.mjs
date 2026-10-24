@@ -9,7 +9,7 @@ const [page, feedHook, preview, sidebar, topbar, people, css, publicFeed, linkCa
   read("components/dashboard/PublicFeedPreview.tsx"),
   read("components/dashboard/DashboardSidebar.tsx"),
   read("components/dashboard/DashboardTopbar.tsx"),
-  read("components/dashboard/DiscoverPeopleCard.tsx"),
+  read("components/dashboard/HomePeopleRail.tsx"),
   read("app/globals.css"),
   read("app/public-feed/page.tsx"),
   read("components/dashboard/AnonymousLinkHero.tsx"),
@@ -43,7 +43,13 @@ ok(
 ok("navigation badges reuse the singleton store", sidebar.includes("subscribeNavBadges") && topbar.includes("subscribeNavBadges"));
 ok("topbar search opens the dedicated search page", topbar.includes("/feed-search?q=") && topbar.includes('router.push("/feed-search")'));
 ok("public feed initializes sort, topic and search from links", ["requestedSort", "requestedTopic", "requestedSearch"].every((name) => publicFeed.includes(name)));
-ok("link copying uses the WebView-safe clipboard helper", linkCard.includes('from "@/lib/clipboard"') && linkCard.includes("whisper.app/ask/"));
+ok(
+  "anonymous linking reuses the shared origin-based copy and share hook",
+  linkCard.includes('from "@/lib/useWhisperShare"') &&
+    linkCard.includes("copyWhisperLink") &&
+    linkCard.includes("sharePrompt") &&
+    !linkCard.includes("whisper.app/ask/")
+);
 
 console.log("responsive shell");
 ok("desktop has left, center and right tracks", css.includes("grid-template-columns: clamp(13.5rem") && css.includes(".dashboard-right-rail"));
@@ -61,14 +67,21 @@ const [hero, streakChip, modal, rail] = await Promise.all([
   read("components/dashboard/DashboardRightRail.tsx"),
 ]);
 console.log("mobile dashboard regression guards");
-ok("welcome prioritizes real actions over a decorative phone", hero.includes("StreakChip") && !hero.includes("WhisperPhoneMockup") && hero.includes("Share link"));
+ok("welcome prioritizes real actions over a decorative phone", hero.includes("StreakChip") && !hero.includes("WhisperPhoneMockup") && hero.includes("Share Link"));
 ok("check-in escapes clipped ancestors through the shared modal", streakChip.includes("<Modal open={open}") && modal.includes("createPortal(") && !streakChip.includes("absolute right-0 top-12"));
 ok("streak trigger identifies its dialog and labels the action", streakChip.includes('aria-haspopup="dialog"') && streakChip.includes('pending ? "Check in"'));
 ok("check-in retains the server-backed action and reward dialog", streakChip.includes("await checkIn()") && streakChip.includes("<StreakRewardDialog"));
 ok("streak dialog supports short screens", streakChip.includes("max-h-[85dvh] overflow-y-auto"));
 ok("the page runs hero → people rail → feed → ticker", page.indexOf("<AnonymousLinkHero") < page.indexOf("<HomePeopleRail") && page.indexOf("<HomePeopleRail") < page.indexOf("<PublicFeedPreview") && page.indexOf("<PublicFeedPreview") < page.indexOf("<HomeStatsRow") && !rail.includes("HomeStatsRow"));
 ok("secondary tools are disclosed on demand", page.includes('<details id="engagement"') && page.includes("Daily prompt"));
-ok("community preview shows a real first page of twenty roots", feedHook.includes("DASHBOARD_FEED_SIZE = 20") && feedHook.includes("dashboard-feed-live"));
+ok(
+  "community preview renders exactly three live posts and has no composer",
+  feedHook.includes("DASHBOARD_FEED_SIZE = 20") &&
+    feedHook.includes("dashboard-feed-live") &&
+    preview.includes("DASHBOARD_POST_COUNT = 3") &&
+    preview.includes("slice(0, DASHBOARD_POST_COUNT)") &&
+    !preview.includes("PublicFeedComposeBar")
+);
 ok("mobile search opens its dedicated page", topbar.includes('aria-label="Search whispers"') && topbar.includes('router.push("/feed-search")'));
 
 const [postCard, inboxMenu] = await Promise.all([
