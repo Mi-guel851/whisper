@@ -2,16 +2,21 @@
 
 import Link from "next/link";
 import { ArrowRight, Check, UserPlus, Users } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
 import { useToast } from "@/components/ToastProvider";
 import { requireOnline } from "@/lib/offline";
+import { presenceManager } from "@/lib/realtime/presence";
 import { supabase } from "@/lib/supabase/client";
 import { sendFriendRequest } from "@/lib/verification";
 
 /**
- * Real friend suggestions from Whisper's existing Find a Match candidate RPC.
+ * The dashboard's active-people rail, mirroring the native home rail: a
+ * leading "Add friends" circle (the reference row's Add-Story slot, rescoped),
+ * then the signed-in user's friends as story circles with presence-lit online
+ * dots, and — only while there are no friends yet — real suggestions from
+ * Whisper's existing Find a Match candidate RPC.
  * The server excludes the viewer, friends, blocks, bans, opt-outs and pending
  * requests; this component only adds profile presentation and the existing
  * rate-limited request action. No online dots are inferred from recent activity.
@@ -43,6 +48,19 @@ function validCandidates(value: unknown): Candidate[] {
 export default function HomePeopleRail({ userId }: { userId: string }) {
   const { showToast } = useToast();
   const [people, setPeople] = useState<RailPerson[]>([]);
+  /* Active people: the friend list plus the shared presence channel's truth —
+     the same dots the inbox and friends hub light, never a last-seen guess. */
+  const [friends, setFriends] = useState<RailPerson[]>([]);
+  const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(
+    () => new Set(presenceManager.getUsers().map((user) => user.id))
+  );
+  useEffect(
+    () =>
+      presenceManager.subscribe((users) => {
+        setOnlineIds(new Set(users.map((user) => user.id)));
+      }),
+    []
+  );
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [requested, setRequested] = useState<Set<string>>(new Set());
@@ -50,6 +68,24 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
   const load = useCallback(async () => {
     try {
       const { data: candidateRows, error: candidateError } = await supabase.rpc("find_match_candidates", { p_page: 0 });
+      const { data: friendRows } = await supabase
+        .from("friends")
+        .select("friend_id,friend:profiles!friends_friend_id_fkey(id,username,display_name,avatar_url)")
+        .eq("user_id", userId);
+      setFriends(
+        (friendRows ?? [])
+          .map((row) => {
+            const profile = (row as { friend?: { id?: string; username?: string | null; display_name?: string | null; avatar_url?: string | null } }).friend;
+            if (!profile?.id) return null;
+            return {
+              id: profile.id,
+              username: profile.username ?? null,
+              name: profile.display_name || profile.username || "Anonymous",
+              avatarUrl: profile.avatar_url ?? null,
+            };
+          })
+          .filter((row): row is RailPerson => row !== null)
+      );
       if (candidateError) throw candidateError;
 
       const wanted = validCandidates(candidateRows)
@@ -111,6 +147,11 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
     };
   }, [load]);
 
+  const orderedFriends = useMemo(
+    () => [...friends].sort((a, b) => Number(onlineIds.has(b.id)) - Number(onlineIds.has(a.id))),
+    [friends, onlineIds]
+  );
+
   async function addFriend(personId: string) {
     if (busyId || requested.has(personId)) return;
     if (!requireOnline(showToast, "Sending a friend request")) return;
@@ -148,7 +189,9 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
           <span className="home-people-heading-icon" aria-hidden>
             <Users size={15} />
           </span>
-          <h2 id="home-people-title">People you may know</h2>
+          <h2 id="home-people-title">
+            {friends.length > 0 ? "Active on Whisper" : "People you may know"}
+          </h2>
         </div>
         <Link href="/friends?tab=discover" className="home-people-view-all">
           View all <ArrowRight size={13} />
@@ -161,6 +204,37 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
         aria-label="Friend suggestions"
         aria-busy={loading}
       >
+        {!loading ? (
+          <Link
+            href="/friends?tab=discover"
+            className="home-people-circle"
+            aria-label="Add friends"
+          >
+            <span className="home-people-add">
+              <UserPlus size={20} />
+            </span>
+            <span className="home-people-name">Add friends</span>
+          </Link>
+        ) : null}
+        {!loading
+          ? orderedFriends.map((friend) => {
+              const online = onlineIds.has(friend.id);
+              return (
+                <Link
+                  key={friend.id}
+                  href={friend.username ? `/u/${encodeURIComponent(friend.username)}` : "/friends"}
+                  className="home-people-circle"
+                  aria-label={`${friend.name}${online ? ", active now" : ""}`}
+                >
+                  <span className={`home-people-avatar${online ? "" : " is-offline"}`}>
+                    <FeedAvatar authorId={friend.id} imageUrl={friend.avatarUrl} size={56} />
+                    {online ? <i className="home-people-dot" aria-hidden /> : null}
+                  </span>
+                  <span className="home-people-name">{friend.name}</span>
+                </Link>
+              );
+            })
+          : null}
         {loading
           ? Array.from({ length: 5 }).map((_, index) => (
               <div className="home-people-tile home-people-skeleton" key={index} aria-hidden>
@@ -169,7 +243,8 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                 <b />
               </div>
             ))
-          : people.map((person) => {
+          : friends.length === 0
+            ? people.map((person) => {
               const sent = requested.has(person.id);
               const pending = busyId === person.id;
               return (
@@ -200,10 +275,11 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                   </button>
                 </div>
               );
-            })}
+            })
+            : null}
       </div>
 
-      {!loading && people.length === 0 ? (
+      {!loading && people.length === 0 && friends.length === 0 ? (
         <div className="home-people-empty">
           <p>No new suggestions right now. Check the Friends hub for more people.</p>
           <Link href="/friends?tab=discover">Open people discovery</Link>

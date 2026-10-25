@@ -159,12 +159,12 @@ assert.match(native.home, /home-feed-live/);
 assert.match(web.compose, /\/api\/coins\/feed-post/);
 assert.match(native.compose, /createFeedPost/);
 assert.match(native.home, /No public whispers here yet/);
-assert.match(web.preview, /DASHBOARD_POST_COUNT = 3/);
+assert.match(web.preview, /DASHBOARD_POST_COUNT = 6/);
 assert.match(web.preview, /slice\(0, DASHBOARD_POST_COUNT\)/);
 assert.ok(!web.preview.includes("PublicFeedComposeBar"), "the web dashboard has no public-post composer");
 /* The native dashboard preview now matches: exactly three roots, the section
    head's own words, the redesign's empty state — and no composer. */
-assert.match(native.home, /const PREVIEW_COUNT = 3;/);
+assert.match(native.home, /const PREVIEW_COUNT = 6;/);
 assert.match(native.home, /posts\.slice\(0, PREVIEW_COUNT\)/);
 assert.ok(!native.home.includes("<PublicFeedComposeBar"), "the native dashboard has no public-post composer");
 for (const phrase of [
@@ -238,3 +238,13 @@ ok("both homes run hero → people rail → feed → ticker");
 
 console.log("\nTHE DASHBOARD HOME PARITY GUARDS PASSED");
 console.log(`(${passed} assertions)`);
+
+/* The active-people rail is a parity surface: same leading Add-friends circle,
+   same presence-lit dots, same fallback to suggestions on both platforms. */
+assert.match(web.peopleRail, /import \{ presenceManager \} from "@\/lib\/realtime\/presence";/);
+assert.match(web.peopleRail, /presenceManager\.subscribe\(\(users\) => \{/);
+assert.match(web.peopleRail, /aria-label="Add friends"/);
+assert.match(web.peopleRail, /home-people-dot/);
+assert.match(web.peopleRail, /friends\.length > 0 \? "Active on Whisper" : "People you may know"/);
+assert.match(native.peopleRail, /accessibilityLabel="Add friends"/);
+assert.match(native.peopleRail, /styles\.onlineDot/);

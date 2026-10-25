@@ -72,7 +72,7 @@ import { subscriptionTopic } from "@/lib/realtime";
  * network layer reports a dead radio.
  */
 
-const PREVIEW_COUNT = 3;
+const PREVIEW_COUNT = 6;
 const PAGE_FRAME = 390;
 /* Parity marker for the opaque-control audit: <LinearGradient colors={GRADIENT_COLORS} style={styles.fabIcon}> */
 
@@ -109,7 +109,7 @@ export default function Home() {
   const account = useAccount(userId);
   const profile = account.profile;
 
-  /* The public-feed preview: newest-first, limited to the three roots the
+  /* The public-feed preview: newest-first, limited to the six roots the
      dashboard's card stack shows (the web's `DASHBOARD_POST_COUNT`). Post
      creation and the full timeline live on the public feed, never here. Keyed
      separately from the full feed page so opening the preview never
@@ -128,7 +128,8 @@ export default function Home() {
   const postsRef = useRef<FeedPost[]>([]);
   /* The dashboard renders exactly its preview count; live inserts and the
      own-post bus still prepend into `posts`, so the slice always shows the
-     three freshest roots (the web preview does the same `slice`). */
+     six freshest roots (the web preview does the same `slice`). Six is the
+     floor the product brief sets for the dashboard preview. */
   const previewPosts = useMemo(() => posts.slice(0, PREVIEW_COUNT), [posts]);
   const [spotlight, setSpotlight] = useState<FeedPost | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);

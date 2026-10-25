@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,6 +9,8 @@ import {
   View,
 } from "react-native";
 
+import { LinearGradient } from "expo-linear-gradient";
+
 import { Avatar } from "@/components/Avatar";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { FrostPanel } from "@/components/glass/FrostPanel";
@@ -16,11 +18,12 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { ROUTES } from "@/constants/routes";
 import { supabase } from "@/lib/supabase";
-import { findMatchCandidates, sendFriendRequest } from "@/lib/friends";
+import { findMatchCandidates, fetchFriendRows, sendFriendRequest, type FriendProfile } from "@/lib/friends";
+import { presenceManager } from "@/lib/presence";
 import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
-import { COLORS, GLASS, RADIUS, SPACING, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, SPACING, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 
 const RAIL_SIZE = 10;
@@ -35,8 +38,12 @@ type RailProfile = {
 type PendingRequest = "idle" | "sending" | "sent";
 
 /**
- * THE HOME PAGE'S PEOPLE RAIL — `components/dashboard/HomePeopleRail.tsx`,
- * ported at its redesign shape: a "People you may know" section built from the
+ * THE HOME PAGE'S PEOPLE RAIL — the reference dashboard's story circle row,
+ * ported as Whisper's active-people rail: a leading "Add friends" circle (the
+ * reference's Add-Story tile, rescoped), then the signed-in user's friends as
+ * story-style circles — gradient ring and green dot when presence says they
+ * are active now — and, when there are no friends yet, the "People you may
+ * know" suggestions built from the
  * `find_match_candidates` RPC (page 0), each tile an add-friend action through
  * `sendFriendRequest` — "Sending…" while the route answers, a check and
  * "Requested" once it has. Loading shows skeleton tiles; the empty state keeps
@@ -57,6 +64,46 @@ export function HomePeopleRail() {
   const [loading, setLoading] = useState(true);
   const [profiles, setProfiles] = useState<RailProfile[]>([]);
   const [pending, setPending] = useState<Record<string, PendingRequest>>({});
+  /* ACTIVE PEOPLE: the friend list, ordered by presence. The dot is the shared
+     presence channel's truth — the same one the DM list and friends hub light
+     — never an inference from last-seen timestamps. */
+  const [friends, setFriends] = useState<FriendProfile[]>([]);
+  const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(
+    () => new Set(presenceManager.currentIds())
+  );
+  useEffect(
+    () =>
+      presenceManager.subscribe((users) => {
+        setOnlineIds(new Set(users.map((user) => user.id)));
+      }),
+    []
+  );
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetchFriendRows(userId)
+      .then((rows) => {
+        if (cancelled) return;
+        setFriends(
+          rows
+            .map((row) => row.friend)
+            .filter((friend): friend is FriendProfile => Boolean(friend))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setFriends([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+  const orderedFriends = useMemo(
+    () =>
+      [...friends].sort(
+        (a, b) => Number(onlineIds.has(b.id)) - Number(onlineIds.has(a.id))
+      ),
+    [friends, onlineIds]
+  );
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -152,7 +199,9 @@ export function HomePeopleRail() {
           <View style={styles.iconChip}>
             <Ionicons name="people-outline" size={14} color={COLORS.text} />
           </View>
-          <Text style={styles.title}>People you may know</Text>
+          <Text style={styles.title}>
+            {friends.length > 0 ? "Active on Whisper" : "People you may know"}
+          </Text>
         </View>
         <Pressable
           accessibilityRole="link"
@@ -176,13 +225,73 @@ export function HomePeopleRail() {
             </View>
           ))}
         </View>
-      ) : profiles.length > 0 ? (
+      ) : friends.length > 0 || profiles.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.railRow}
         >
-          {profiles.map((profile) => {
+          {/* The reference row's first tile is Add Story; Whisper has no
+              stories, so the slot does the next most useful thing: one tap
+              into the friends hub. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add friends"
+            onPress={() => openFriends("discover")}
+            style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
+          >
+            <LinearGradient
+              colors={[GRADIENT_COLORS[0], GRADIENT_COLORS[1]]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.storyRing}
+            >
+              <View style={styles.storyInner}>
+                <Ionicons name="person-add-outline" size={22} color={COLORS.text} />
+              </View>
+            </LinearGradient>
+            <Text style={styles.tileName} numberOfLines={1}>
+              Add friends
+            </Text>
+          </Pressable>
+
+          {orderedFriends.map((friend) => {
+            const online = onlineIds.has(friend.id);
+            const name = friend.display_name || friend.username || "Anonymous";
+            return (
+              <Pressable
+                key={friend.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${name}${online ? ", active now" : ""}`}
+                onPress={() => openProfile(friend)}
+                style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
+              >
+                <View style={styles.storyWrap}>
+                  <LinearGradient
+                    colors={
+                      online
+                        ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]]
+                        : [GLASS.border, GLASS.border]
+                    }
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.storyRing}
+                  >
+                    <View style={styles.storyInner}>
+                      <Avatar authorId={friend.id} imageUrl={friend.avatar_url} size={48} />
+                    </View>
+                  </LinearGradient>
+                  {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
+                </View>
+                <Text style={styles.tileName} numberOfLines={1}>
+                  {name}
+                </Text>
+              </Pressable>
+            );
+          })}
+
+          {friends.length === 0
+            ? profiles.map((profile) => {
             const state = pending[profile.id] ?? "idle";
             const name = profile.display_name || profile.username || "Anonymous";
             return (
@@ -236,7 +345,8 @@ export function HomePeopleRail() {
                 </Pressable>
               </Pressable>
             );
-          })}
+          })
+            : null}
         </ScrollView>
       ) : (
         /* The redesign's empty state: one line, plus the way through to the
@@ -325,6 +435,39 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: COLORS.card,
+    },
+    /* Story-style circle tiles: a 60dp gradient ring around the avatar, the
+       active dot straddling its rim — the reference row's geometry, in dp so
+       it holds on every dpi. */
+    circleTile: { width: 72, alignItems: "center", gap: 6 },
+    storyWrap: { width: 60, height: 60, alignItems: "center", justifyContent: "center" },
+    storyRing: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      padding: 2.5,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    storyInner: {
+      width: "100%",
+      height: "100%",
+      borderRadius: 999,
+      backgroundColor: COLORS.card,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    onlineDot: {
+      position: "absolute",
+      right: 1,
+      bottom: 1,
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      backgroundColor: COLORS.success,
+      borderWidth: 2.5,
+      borderColor: COLORS.card,
     },
     tileName: {
       fontSize: 12,

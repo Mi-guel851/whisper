@@ -120,7 +120,7 @@ export function AppHomePostCard({
         <View style={styles.head}>
           <Avatar
             authorId={post.author_id}
-            size={40}
+            size={44}
             ring
             imageUrl={post.is_anonymous === false ? post.author_avatar_url : null}
           />
@@ -263,8 +263,10 @@ export function AppHomePostCard({
 
 const makeStyles = () =>
   StyleSheet.create({
-    glassCard: { borderRadius: 16 },
-    card: { padding: 14 },
+    /* The reference dashboard's thick post card: a 24dp radius slab with
+       18dp breathing room, so the preview stack reads as cards, not rows. */
+    glassCard: { borderRadius: 24 },
+    card: { padding: 18 },
     highlighted: { borderColor: "#a855f7" },
     pressed: { opacity: 0.9 },
     head: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -283,10 +285,10 @@ const makeStyles = () =>
       borderColor: "rgba(124, 58, 237, 0.4)",
     },
     topicText: { color: COLORS.violet, fontSize: 10, fontWeight: "700" },
-    body: { marginTop: 10, fontSize: 13.5, fontWeight: "400", lineHeight: 20, color: COLORS.text },
+    body: { marginTop: 12, fontSize: 14, fontWeight: "400", lineHeight: 21, color: COLORS.text },
     mediaNote: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
     mediaNoteText: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
-    actions: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 12 },
+    actions: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 14 },
     action: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 3, minHeight: 28 },
     actionInert: { opacity: 0.9 },
     actionText: { fontSize: 13, fontWeight: "600", color: COLORS.muted },

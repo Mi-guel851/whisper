@@ -68,7 +68,7 @@ test("home uses one scroll owner with a fixed header and the redesigned section 
      exactly its three roots. */
   assert.doesNotMatch(home, /<PublicFeedComposeBar/, "the dashboard has no composer");
   assert.doesNotMatch(home, /<AppHomePeople/, "the rail is the Premium card alone");
-  assert.match(home, /const PREVIEW_COUNT = 3;/);
+  assert.match(home, /const PREVIEW_COUNT = 6;/);
   assert.match(home, /posts\.slice\(0, PREVIEW_COUNT\)/);
   assert.ok(home.indexOf("<HomeStatsRow") > home.indexOf("Fresh thoughts from real people"), "the ticker sits after the feed preview");
   assert.ok(home.indexOf("<HomeStatsRow") < home.indexOf("<AppHomeDetails"), "and above the disclosures");
@@ -202,9 +202,11 @@ test("the redesign's shapes survive the port", () => {
   // Compose: a circular brand-ramp send button on a card-surface bar.
   assert.match(compose, /borderRadius: 22/);
   assert.match(compose, /<LinearGradient/);
-  // Card: same glass panel and radius as before, ringed avatar, globe meta.
+  // Card: the reference dashboard's thick slab — 24dp radius, 18dp padding —
+  // on the same glass panel, ringed avatar, globe meta.
   assert.match(post, /<FrostPanel variant="subtle"/);
-  assert.match(post, /borderRadius: 16/);
+  assert.match(post, /glassCard: \{ borderRadius: 24 \}/);
+  assert.match(post, /card: \{ padding: 18 \}/);
   assert.match(post, /\bring\b/);
   assert.match(post, /name="globe"/);
   assert.match(post, /name="repeat"/);
@@ -276,4 +278,21 @@ test("the gated controls ask for an account and the preview posts stay interacti
   /* The feed stays live: one INSERT channel prepends new roots. */
   assert.match(home, /home-feed-live/);
   assert.match(home, /postgres_changes/);
+});
+
+test("the home rail leads with Add friends and lights active people from presence", () => {
+  /* The reference row's first tile is Add Story; Whisper has no stories, so
+     the slot opens the friends hub. The circles after it are the signed-in
+     user's friends, ordered by the shared presence channel — the same dots
+     the inbox lights — never a last-seen guess. */
+  assert.match(people, /import \{ presenceManager \} from "@\/lib\/presence";/);
+  assert.match(people, /presenceManager\.subscribe\(\(users\) => \{/);
+  assert.match(people, /fetchFriendRows\(userId\)/);
+  assert.match(people, /accessibilityLabel="Add friends"/);
+  assert.match(people, />\s*Add friends\s*</);
+  assert.match(people, /onlineIds\.has\(friend\.id\)/);
+  assert.match(people, /styles\.onlineDot/);
+  assert.match(people, /friends\.length > 0 \? "Active on Whisper" : "People you may know"/);
+  /* Suggestions remain the rail's fallback while the account has no friends. */
+  assert.match(people, /friends\.length === 0/);
 });

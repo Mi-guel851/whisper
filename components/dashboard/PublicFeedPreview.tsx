@@ -24,8 +24,9 @@ import { supabase } from "@/lib/supabase/client";
 import type { DashboardFeedController } from "./useDashboardFeed";
 
 /* Home is a preview, not a second full feed. The controller may hold a live
-   page for realtime updates, but only these three roots are ever rendered. */
-const DASHBOARD_POST_COUNT = 3;
+   page for realtime updates, but only these six roots are ever rendered —
+   six is the product floor for the dashboard preview on web and native. */
+const DASHBOARD_POST_COUNT = 6;
 
 function Metric({ icon, value, label }: { icon: ReactNode; value: number; label: string }) {
   return (
