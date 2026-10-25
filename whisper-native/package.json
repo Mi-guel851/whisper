@@ -15,7 +15,7 @@
     "apk": "node scripts/build-apk.mjs",
     "verify:apk": "node scripts/verify-apk.mjs",
     "postinstall": "node scripts/apply-native-patches.mjs",
-    "ota": "eas update --channel production",
+    "ota": "eas update --channel production --platform android",
     "ota:list": "eas update:list --channel production",
     "ota:rollback": "eas update:rollback --channel production",
     "check:ota": "node scripts/check-ota.mjs"
