@@ -182,7 +182,7 @@ test("the redesign's shapes survive the port", () => {
   assert.match(hero, /<FrostPanel\s+variant="prominent"\s+chrome/);
   assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.28\)"/);
   assert.match(hero, /borderRadius: 18/);
-  assert.match(hero, /inner: \{ padding: 18 \}/);
+  assert.match(hero, /inner: \{ padding: 14 \}/);
   assert.match(hero, /Menlo/);
   assert.match(hero, /name="sparkles"/);
   assert.match(hero, /COLORS\.violet/);
@@ -296,4 +296,11 @@ test("the home rail leads with Add friends and lights active people from presenc
      blank: candidates first, then the profiles table itself. */
   assert.match(people, /last_active_at/);
   assert.match(people, /order\("created_at", \{ ascending: false \}\)/);
+  /* The load must NEVER abort before the top-up: a missing candidate RPC
+     (migrations-lag deployments) and an empty candidate list both fall
+     through to the registered-user fill. This throw/early-return is exactly
+     what shipped a blank circle row to production. */
+  assert.match(people, /let ids: string\[\] = \[\];/);
+  assert.match(people, /let circle: RailProfile\[\] = \[\];/);
+  assert.doesNotMatch(people, /if \(!ids\.length\) \{\s*setProfiles\(\[\]\);\s*return;/);
 });
