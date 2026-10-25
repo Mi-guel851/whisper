@@ -72,7 +72,7 @@
  */
 
 // Evict previously cached private DOM (v1) and any old shell HTML on upgrade.
-const SHELL_CACHE = "whisper-shell-v9";
+const SHELL_CACHE = "whisper-shell-v10";
 const SNAPSHOT_CACHE = "whisper-snapshot-v2";
 const POST_PREFIX = "/post/"; // ephemeral: edits, moderation and 24-hour expiry
 // Defence in depth: clients cannot write a private page's HTML into Cache API

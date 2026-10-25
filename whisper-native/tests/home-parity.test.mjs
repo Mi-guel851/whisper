@@ -295,4 +295,5 @@ test("the home rail leads with Add friends and lights active people from presenc
   /* The row tops up with recently active registered users so it never reads
      blank: candidates first, then the profiles table itself. */
   assert.match(people, /last_active_at/);
+  assert.match(people, /order\("created_at", \{ ascending: false \}\)/);
 });

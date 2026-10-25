@@ -183,6 +183,7 @@ ok("the feed keeps its live source, three-post preview on both clients and full-
    is delegated to the hub and profiles, so the rail never writes the graph. */
 assert.match(web.peopleRail, /find_match_candidates/);
 assert.match(web.peopleRail, /last_active_at/);
+assert.match(web.peopleRail, /order\("created_at", \{ ascending: false \}\)/);
 assert.match(web.peopleRail, /home-people-circle/);
 assert.match(native.peopleRail, /findMatchCandidates/);
 assert.match(native.peopleRail, /last_active_at/);

@@ -14460,11 +14460,8 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .dashboard-shell .home-hero-top {
-  display: flex;
+  display: block;
   min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .dashboard-shell .home-hero-greeting {
@@ -14474,10 +14471,22 @@ main.inbox-page.theme-bg-gradient {
   letter-spacing: 0.01em;
 }
 
+/* The streak pill floats at the card's corner so the greeting and the name
+   sit shoulder-to-shoulder like the reference, instead of a tall flex row
+   pushing the name down. */
 .dashboard-shell .home-hero-streak {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
   display: flex;
   flex: none;
   align-items: center;
+}
+.dashboard-shell .home-hero-streak button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
 }
 
 .dashboard-shell .home-hero-streak button {
@@ -15050,7 +15059,7 @@ main.inbox-page.theme-bg-gradient {
   }
 
   .dashboard-shell .home-hero-title {
-    font-size: 27px;
+    font-size: 22px;
   }
 
   .dashboard-shell .home-feed-card {

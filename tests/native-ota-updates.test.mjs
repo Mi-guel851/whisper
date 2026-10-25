@@ -82,7 +82,19 @@ assert.match(app.version, /^\d+\.\d+\.\d+$/, "the runtime version is derived fro
 assert.ok(app.android.versionCode >= 5, "versionCode was bumped for the build that carries expo-updates");
 
 /* 5. Publishing is one command, and there is a rollback and an audit. */
-assert.equal(pkg.scripts.ota, "eas update --channel production");
+/* Platform-scoped ON PURPOSE: eas.json builds Android only, and bundling
+   "all" platforms drags a web export into every OTA publish — which hard-
+   fails without react-native-web (a dependency this project deliberately
+   does not ship). Android-only keeps the publish to the bundles installed
+   phones actually run. */
+assert.equal(pkg.scripts.ota, "eas update --channel production --platform android");
+/* No deep react-native-web imports anywhere: on web Metro aliases
+   "react-native" to react-native-web, so source files must import platform
+   APIs from "react-native" and let the alias do its job — a hardcoded
+   react-native-web/dist path bricks every publish on machines without the
+   package (the 2026-10-25 OTA failure). */
+const crashGuard = read("whisper-native/lib/crashGuard.ts");
+assert.ok(!crashGuard.includes("react-native-web/"), "crashGuard keeps platform imports aliasable");
 assert.ok(pkg.scripts["ota:list"], "there is a way to see what is live");
 assert.equal(pkg.scripts["ota:rollback"], "eas update:rollback --channel production");
 assert.equal(pkg.scripts["check:ota"], "node scripts/check-ota.mjs");
