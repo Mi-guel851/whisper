@@ -68,24 +68,38 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
   const load = useCallback(async () => {
     try {
       const { data: candidateRows, error: candidateError } = await supabase.rpc("find_match_candidates", { p_page: 0 });
-      const { data: friendRows } = await supabase
+      /* Two-step on purpose: an embedded-resource join that errors (an older
+         schema, a renamed constraint) must never blank the circle row. Ids
+         first, then the profiles themselves — friends always render, active
+         or not. */
+      const { data: friendIds } = await supabase
         .from("friends")
-        .select("friend_id,friend:profiles!friends_friend_id_fkey(id,username,display_name,avatar_url)")
+        .select("friend_id")
         .eq("user_id", userId);
-      setFriends(
-        (friendRows ?? [])
-          .map((row) => {
-            const profile = (row as { friend?: { id?: string; username?: string | null; display_name?: string | null; avatar_url?: string | null } }).friend;
-            if (!profile?.id) return null;
-            return {
-              id: profile.id,
-              username: profile.username ?? null,
-              name: profile.display_name || profile.username || "Anonymous",
-              avatarUrl: profile.avatar_url ?? null,
-            };
-          })
-          .filter((row): row is RailPerson => row !== null)
-      );
+      const ids = (friendIds ?? [])
+        .map((row) => (row as { friend_id?: string }).friend_id)
+        .filter((id): id is string => Boolean(id));
+      if (ids.length === 0) {
+        setFriends([]);
+      } else {
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("id,username,display_name,avatar_url")
+          .in("id", ids);
+        setFriends(
+          (profiles ?? [])
+            .map((profile) => ({
+              id: profile.id as string,
+              username: (profile.username as string | null) ?? null,
+              name:
+                (profile.display_name as string | null) ||
+                (profile.username as string | null) ||
+                "Anonymous",
+              avatarUrl: (profile.avatar_url as string | null) ?? null,
+            }))
+            .filter((row): row is RailPerson => Boolean(row.id))
+        );
+      }
       if (candidateError) throw candidateError;
 
       const wanted = validCandidates(candidateRows)

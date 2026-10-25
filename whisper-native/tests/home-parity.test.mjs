@@ -86,7 +86,6 @@ test("every section keeps the redesign's own words", () => {
     "Good evening,",
     "Different minds. Same world.",
     "Your anonymous space",
-    "Let people share their honest thoughts with you.",
     "Preparing your anonymous link",
     "whisper.app/ask/",
     "Copied!",
@@ -205,7 +204,7 @@ test("the redesign's shapes survive the port", () => {
   // Card: the reference dashboard's thick slab — 24dp radius, 18dp padding —
   // on the same glass panel, ringed avatar, globe meta.
   assert.match(post, /<FrostPanel variant="subtle"/);
-  assert.match(post, /glassCard: \{ borderRadius: 24 \}/);
+  assert.match(post, /glassCard: \{\s*borderRadius: 24,\s*backgroundColor: GLASS\.tint === "dark" \? "rgba\(7,9,18,0\.62\)" : "rgba\(255,255,255,0\.8\)",\s*\},/);
   assert.match(post, /card: \{ padding: 18 \}/);
   assert.match(post, /\bring\b/);
   assert.match(post, /name="globe"/);
@@ -287,7 +286,8 @@ test("the home rail leads with Add friends and lights active people from presenc
      the inbox lights — never a last-seen guess. */
   assert.match(people, /import \{ presenceManager \} from "@\/lib\/presence";/);
   assert.match(people, /presenceManager\.subscribe\(\(users\) => \{/);
-  assert.match(people, /fetchFriendRows\(userId\)/);
+  assert.match(people, /\.from\("friends"\)\s*\.select\("friend_id"\)/);
+  assert.match(people, /\.from\("profiles"\)\s*\.select\("id,username,display_name,avatar_url"\)/);
   assert.match(people, /accessibilityLabel="Add friends"/);
   assert.match(people, />\s*Add friends\s*</);
   assert.match(people, /onlineIds\.has\(friend\.id\)/);

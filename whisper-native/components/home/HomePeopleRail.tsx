@@ -18,7 +18,7 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { ROUTES } from "@/constants/routes";
 import { supabase } from "@/lib/supabase";
-import { findMatchCandidates, fetchFriendRows, sendFriendRequest, type FriendProfile } from "@/lib/friends";
+import { findMatchCandidates, sendFriendRequest, type FriendProfile } from "@/lib/friends";
 import { presenceManager } from "@/lib/presence";
 import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
@@ -81,18 +81,31 @@ export function HomePeopleRail() {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    fetchFriendRows(userId)
-      .then((rows) => {
-        if (cancelled) return;
-        setFriends(
-          rows
-            .map((row) => row.friend)
-            .filter((friend): friend is FriendProfile => Boolean(friend))
-        );
-      })
-      .catch(() => {
+    /* Two-step on purpose: ids first, then the profiles themselves. An
+       embedded-resource join that errors must never blank the circle row —
+       friends render active or not, and the dot follows presence. */
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from("friends")
+          .select("friend_id")
+          .eq("user_id", userId);
+        const ids = (data ?? [])
+          .map((row) => (row as { friend_id?: string }).friend_id)
+          .filter((id): id is string => Boolean(id));
+        let rows: FriendProfile[] = [];
+        if (ids.length > 0) {
+          const { data: profiles } = await supabase
+            .from("profiles")
+            .select("id,username,display_name,avatar_url")
+            .in("id", ids);
+          rows = (profiles ?? []) as FriendProfile[];
+        }
+        if (!cancelled) setFriends(rows);
+      } catch {
         if (!cancelled) setFriends([]);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };

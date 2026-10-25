@@ -15,7 +15,7 @@ import { Poll } from "@/components/feed/Poll";
 import { compactCount, timeAgo } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
-import { COLORS, SPRINGS, useStyles } from "@/lib/theme";
+import { GLASS, COLORS, SPRINGS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
 
 /**
@@ -265,7 +265,12 @@ const makeStyles = () =>
   StyleSheet.create({
     /* The reference dashboard's thick post card: a 24dp radius slab with
        18dp breathing room, so the preview stack reads as cards, not rows. */
-    glassCard: { borderRadius: 24 },
+    /* Heavier slab: the frost keeps its blur, but the fill goes near-opaque
+       so the card reads as a solid panel over the void, like the reference. */
+    glassCard: {
+      borderRadius: 24,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(7,9,18,0.62)" : "rgba(255,255,255,0.8)",
+    },
     card: { padding: 18 },
     highlighted: { borderColor: "#a855f7" },
     pressed: { opacity: 0.9 },

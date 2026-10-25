@@ -90,10 +90,6 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
             <Link2 size={16} aria-hidden />
             <h2>Your anonymous space</h2>
           </div>
-          <p className="home-hero-link-subtitle">
-            Let people share their honest thoughts with you.
-          </p>
-
           <div className="home-hero-url-row">
             <span className="home-hero-url" title={link || undefined}>
               {link || "Preparing your anonymous link…"}
