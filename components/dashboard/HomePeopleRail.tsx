@@ -124,11 +124,21 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
           .limit(RAIL_SIZE);
         let { data: topUp, error: topUpError } = await topUpQuery;
         if (topUpError) {
-          ({ data: topUp } = await supabase
+          ({ data: topUp, error: topUpError } = await supabase
             .from("profiles")
             .select("id")
             .neq("id", userId)
             .order("created_at", { ascending: false })
+            .limit(RAIL_SIZE));
+        }
+        if (topUpError) {
+          /* Last resort, schema-proof: `profiles` is project-level schema
+             (no migration creates it), so even created_at can be absent on
+             a hand-built deployment. Unordered still returns real people. */
+          ({ data: topUp } = await supabase
+            .from("profiles")
+            .select("id")
+            .neq("id", userId)
             .limit(RAIL_SIZE));
         }
         const seen = new Set(wanted);

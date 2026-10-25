@@ -160,11 +160,21 @@ export function HomePeopleRail() {
           .order("last_active_at", { ascending: false })
           .limit(RAIL_SIZE);
         if (topUpError) {
-          ({ data: topUp } = await supabase
+          ({ data: topUp, error: topUpError } = await supabase
             .from("profiles")
             .select("id, username, display_name, avatar_url")
             .neq("id", userId)
             .order("created_at", { ascending: false })
+            .limit(RAIL_SIZE));
+        }
+        if (topUpError) {
+          /* Last resort, schema-proof: `profiles` is project-level schema
+             (no migration creates it), so even created_at can be absent on
+             a hand-built deployment. Unordered still returns real people. */
+          ({ data: topUp } = await supabase
+            .from("profiles")
+            .select("id, username, display_name, avatar_url")
+            .neq("id", userId)
             .limit(RAIL_SIZE));
         }
         const seen = new Set(circle.map((row) => row.id));
