@@ -246,3 +246,51 @@ test("photo uploads copy non-file URIs into the cache before FormData", () => {
   assert.match(uploads, /const uploadUri = await ensureFileUri\(prepared\.uri, prepared\.fileName\);/);
   assert.match(uploads, /uri: uploadUri,/);
 });
+
+/* ------------------------------------------------------------------ */
+/* Bubble rhythm, instant preview, small-screen media                  */
+/* ------------------------------------------------------------------ */
+
+test("consecutive bubbles from one sender group tightly instead of floating apart", () => {
+  /* WhatsApp rhythm: a continuing message from the same sender gets a 2dp
+     seam; a new group keeps the 8dp breath. The grouping is computed from
+     the rendered row order (newestFirstRows), never from data mutation. */
+  assert.match(conversation, /const older = newestFirstRows\[index \+ 1\];/);
+  assert.match(conversation, /older\?\.kind === "message" &&\s*older\.message\.sender_id === item\.message\.sender_id/);
+  assert.match(conversation, /grouped=\{/);
+  assert.match(conversation, /tight=\{grouped\}/);
+  assert.match(conversation, /tight && styles\.swipeOuterTight,/);
+  assert.match(conversation, /swipeOuterTight: \{ marginBottom: 2 \},/);
+});
+
+test("voice rows hold a fixed height so the loaded player never reflows the transcript", () => {
+  /* A post-mount resize inside an inverted FlashList shoves every row below
+     it — the "squeezed, jumping" bubbles. The locked pill and the loaded
+     player now share one minHeight. */
+  assert.match(conversation, /voiceWrap: \{ marginBottom: 4, minHeight: 46, justifyContent: "center" \},/);
+});
+
+test("the image picker returns original bytes so the preview opens the instant a photo is chosen", () => {
+  /* quality < 1 makes the system picker re-encode the whole photo before
+     handing it back — a blank beat between choosing and the preview.
+     Compression happens once, later, on the send path. */
+  assert.match(conversation, /launchCameraAsync\(\{\s*mediaTypes: ImagePicker\.MediaTypeOptions\.Images,\s*quality: 1,/);
+  assert.match(conversation, /quality: 1,\s*allowsEditing: false,\s*\}\);\s*if \(picked\.canceled/);
+  assert.doesNotMatch(conversation, /launchImageLibraryAsync[\s\S]{0,400}?quality: 0\.\d/);
+});
+
+test("chat media scales down on narrow phones instead of cluttering the column", () => {
+  assert.match(theme, /export function useMediaScale\(\): number \{/);
+  assert.match(theme, /if \(width < 340\) return 0\.82;\s*if \(width < 380\) return 0\.9;\s*return 1;/);
+  assert.match(conversation, /const mediaSize = \(base: number\) => Math\.round\(base \* mediaScale\);/);
+  assert.match(conversation, /\[styles\.photoBubble, \{ width: mediaSize\(220\), height: mediaSize\(220\) \}\]/);
+  assert.match(conversation, /\[styles\.sticker, \{ width: mediaSize\(132\), height: mediaSize\(132\) \}\]/);
+});
+
+test("a blocked consent gate and a missing call-log RPC are diagnosable from device logs", () => {
+  const consent = read("../lib/consent.ts");
+  const callSession = read("../lib/calls/callSession.ts");
+  assert.match(consent, /console\.warn\("\[consent\] record_consent failed:", error\.code \?\? error\.message\);/);
+  assert.match(callSession, /start_call_log unavailable on this server/);
+  assert.match(callSession, /console\.warn\("\[calls\] end_call_log failed after retry:", error\.code \?\? error\.message\);/);
+});

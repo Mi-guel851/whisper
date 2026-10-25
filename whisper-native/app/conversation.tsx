@@ -142,7 +142,7 @@ import { useAnonName } from "@/lib/identity";
 import { useChatIdentities } from "@/lib/chatNames";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
+import { useMediaScale, CHAT, COLORS, FILLS, GLASS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { unblockUser } from "@/lib/blocks";
 import { useVoiceRecorder } from "@/lib/useVoiceRecorder";
@@ -1724,7 +1724,7 @@ export default function ConversationScreen() {
       }
       const captured = await ImagePicker.launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.85,
+        quality: 1, // original bytes now; prepareImage compresses on send
         allowsEditing: false,
       });
       if (captured.canceled || !captured.assets[0]) return;
@@ -1768,7 +1768,12 @@ export default function ConversationScreen() {
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-        quality: 0.85,
+        /* quality 1 = hand back the ORIGINAL bytes immediately. Any lower and
+           the picker re-encodes the whole photo inside the system activity
+           before returning — the blank beat between "I chose a photo" and the
+           preview appearing. Compression already happens once, later, in
+           prepareImage/prepareGalleryImage on the send path. */
+        quality: 1,
         allowsEditing: false,
       });
       if (picked.canceled || !picked.assets[0]) return;
@@ -2584,9 +2589,20 @@ export default function ConversationScreen() {
      deliberately absent: typing changes it, and a keystroke must not produce a
      new `renderItem` — that is what the memoized row below is protecting. */
   const renderTranscriptItem = useCallback(
-    ({ item }: { item: Row }) => (
+    ({ item, index }: { item: Row; index: number }) => (
       <TranscriptRow
         item={item}
+        /* WhatsApp rhythm: a message that continues the same sender's run
+           sits tight under its predecessor; a new sender (or a day/unread
+           break) opens a fresh group with air above it. */
+        grouped={(() => {
+          const older = newestFirstRows[index + 1];
+          return (
+            item.kind === "message" &&
+            older?.kind === "message" &&
+            older.message.sender_id === item.message.sender_id
+          );
+        })()}
         userId={userId}
         isFriend={isFriend}
         startVoiceCall={startVoiceCall}
@@ -3514,6 +3530,7 @@ const ComposerRow = memo(function ComposerRow({
 
 const TranscriptRow = memo(function TranscriptRow({
   item,
+  grouped = false,
   userId,
   isFriend,
   startVoiceCall,
@@ -3536,6 +3553,8 @@ const TranscriptRow = memo(function TranscriptRow({
   onRetrySend,
 }: {
   item: Row;
+  /** This message continues the same sender's run — tight spacing above. */
+  grouped?: boolean;
   userId: string | null;
   isFriend: boolean;
   startVoiceCall: () => void;
@@ -3620,6 +3639,7 @@ const TranscriptRow = memo(function TranscriptRow({
           <MessageBubble
             message={message}
             mine={mine}
+            tight={grouped}
             claimedPhotoUri={claimedPhotoUri}
             claimedAudioUri={claimedAudioUri}
             audioConsumed={audioConsumed}
@@ -3652,6 +3672,7 @@ const TranscriptRow = memo(function TranscriptRow({
 function MessageBubble({
   message,
   mine,
+  tight = false,
   claimedPhotoUri,
   claimedAudioUri,
   audioConsumed,
@@ -3671,6 +3692,8 @@ function MessageBubble({
 }: {
   message: DirectMessage;
   mine: boolean;
+  /** Continues the same sender's run: tight spacing instead of a new group's air. */
+  tight?: boolean;
   claimedPhotoUri?: string;
   claimedAudioUri?: string;
   audioConsumed: boolean;
@@ -3700,6 +3723,8 @@ function MessageBubble({
   presentational?: boolean;
 }) {
   const styles = useStyles(makeStyles);
+  /* Small-DPI phones (narrow dp widths) get proportionally smaller media so a
+     photo or sticker never clutters the column; every other phone is 1. */
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
   const isSendingVoice = message.media_kind === "sending-voice";
   const sendingPhoto = message.media_kind === "sending-view-once" ? message.media_url ?? undefined : undefined;
@@ -3959,7 +3984,14 @@ function MessageBubble({
   );
 
   return (
-    <View style={[styles.swipeOuter, mine && styles.swipeOuterMine, hasQuote && styles.swipeOuterQuoted]}>
+    <View
+      style={[
+        styles.swipeOuter,
+        mine && styles.swipeOuterMine,
+        hasQuote && styles.swipeOuterQuoted,
+        tight && styles.swipeOuterTight,
+      ]}
+    >
       {swipeReplyIcon}
       {presentational ? bubbleRow : <GestureDetector gesture={composed}>{bubbleRow}</GestureDetector>}
     </View>
@@ -4000,6 +4032,8 @@ function BubbleBody({
   onAudioConsumed: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const mediaScale = useMediaScale();
+  const mediaSize = (base: number) => Math.round(base * mediaScale);
   const accent = mine ? COLORS.contrast : COLORS.text;
   const photoOpened = Boolean(message.image_viewed_at);
 
@@ -4015,7 +4049,7 @@ function BubbleBody({
         photoUri && (!message.is_view_once || message.media_kind === "sending-view-once") ? (
           <Pressable
             onPress={() => onOpenPhoto(photoUri)}
-            style={styles.photoBubble}
+            style={[styles.photoBubble, { width: mediaSize(220), height: mediaSize(220) }]}
             accessibilityLabel="Open photo"
           >
             <FadingPhoto uri={photoUri} />
@@ -4073,7 +4107,13 @@ function BubbleBody({
       {isSticker && message.media_url ? (
         (() => {
           const source = stickerSource(message.media_url);
-          return source ? <Image source={source} style={styles.sticker} contentFit="contain" /> : null;
+          return source ? (
+            <Image
+              source={source}
+              style={[styles.sticker, { width: mediaSize(132), height: mediaSize(132) }]}
+              contentFit="contain"
+            />
+          ) : null;
         })()
       ) : null}
 
@@ -4529,6 +4569,7 @@ const makeStyles = () => StyleSheet.create({
   swipeOuter: { position: "relative", marginBottom: 8, maxWidth: "86%", alignSelf: "flex-start" },
   swipeOuterMine: { alignSelf: "flex-end" },
   swipeOuterQuoted: { alignSelf: "stretch" },
+  swipeOuterTight: { marginBottom: 2 },
   replySwipeIcon: {
     position: "absolute",
     top: "50%",
@@ -4657,7 +4698,10 @@ const makeStyles = () => StyleSheet.create({
   replyBarText: { flex: 1, minWidth: 0 },
   replyBarLabel: { color: COLORS.purple, fontSize: 11, fontWeight: "800" },
   replyBarPreview: { color: COLORS.muted, fontSize: 13, marginTop: 1 },
-  voiceWrap: { marginBottom: 4 },
+  /* One height for the locked pill AND the loaded player, so a voice row
+     never resizes after mount (a resize in an inverted FlashList is exactly
+     the jump readers feel as "squeezed"). */
+  voiceWrap: { marginBottom: 4, minHeight: 46, justifyContent: "center" },
   sticker: { width: 132, height: 132, marginBottom: 2 },
   stickerBare: { paddingVertical: 2 },
 

@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
+import { StyleSheet, useWindowDimensions, type TextStyle, type ViewStyle } from "react-native";
 
 /**
  * WHISPER NATIVE 3.0 — MASTER CRAFT DESIGN TOKENS
@@ -592,6 +592,22 @@ export const SPACING = {
   xxl: 24,
   xxxl: 32,
 } as const;
+
+/**
+ * SMALL-SCREEN MEDIA SCALE.
+ *
+ * DP sizes are density-independent, so a 220dp photo is physically huge on a
+ * 320dp-wide budget phone and clutters the column. Media in chat scales with
+ * the window width instead: full size from 380dp up, proportionally smaller
+ * below. Text and controls keep their dp sizes (accessibility); only
+ * decorative media shrinks.
+ */
+export function useMediaScale(): number {
+  const { width } = useWindowDimensions();
+  if (width < 340) return 0.82;
+  if (width < 380) return 0.9;
+  return 1;
+}
 
 export const SPRINGS = {
   snappy: { stiffness: 520, damping: 34, mass: 0.7 },
