@@ -106,12 +106,25 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
          match candidates run short, top up with the most recently active
          registered users so the strip is never blank. */
       if (wanted.length < RAIL_SIZE) {
-        const { data: topUp } = await supabase
+        /* Order by the presence heartbeat when the schema has it; deployments
+           whose migrations lag (the heartbeat column arrived in
+           202609090003) fall back to registration order instead of erroring
+           the whole row blank. */
+        let topUpQuery = supabase
           .from("profiles")
           .select("id")
           .neq("id", userId)
           .order("last_active_at", { ascending: false })
           .limit(RAIL_SIZE);
+        let { data: topUp, error: topUpError } = await topUpQuery;
+        if (topUpError) {
+          ({ data: topUp } = await supabase
+            .from("profiles")
+            .select("id")
+            .neq("id", userId)
+            .order("created_at", { ascending: false })
+            .limit(RAIL_SIZE));
+        }
         const seen = new Set(wanted);
         wanted = [
           ...wanted,

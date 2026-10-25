@@ -148,7 +148,7 @@ const run = async () => {
   await installP;
   check("every precached shell omits session credentials",
     installCredentials.length > 10 && installCredentials.every((value) => value === "omit"));
-  const shell = await caches.open("whisper-shell-v9");
+  const shell = await caches.open("whisper-shell-v10");
   check("private SSR names cannot enter a precached inbox shell",
     (await (await shell.match(new WRequest("/inbox")))?.text()) === "NEUTRAL /inbox");
 
