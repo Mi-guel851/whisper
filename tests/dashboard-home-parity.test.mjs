@@ -178,15 +178,18 @@ for (const phrase of [
 }
 ok("the feed keeps its live source, three-post preview on both clients and full-feed publish route");
 
-/* Suggestions come from the existing server-ranked RPC and send through the
-   existing rate-limited request helper; the rail never invents a social graph. */
+/* The rail is a people row: match candidates first, topped up with the most
+   recently active registered users, all rendered as circles; adding friends
+   is delegated to the hub and profiles, so the rail never writes the graph. */
 assert.match(web.peopleRail, /find_match_candidates/);
-assert.match(web.peopleRail, /sendFriendRequest/);
-assert.match(web.peopleRail, /avatarUrl/);
+assert.match(web.peopleRail, /last_active_at/);
+assert.match(web.peopleRail, /home-people-circle/);
 assert.match(native.peopleRail, /findMatchCandidates/);
-assert.match(native.peopleRail, /sendFriendRequest/);
-assert.ok(!native.peopleRail.includes("last_active_at"), "the redesign dropped presence dots from the rail");
-ok("both suggestion rails keep the real candidate and friend-request flows");
+assert.match(native.peopleRail, /last_active_at/);
+assert.match(native.peopleRail, /styles\.circleTile/);
+assert.ok(!web.peopleRail.includes("sendFriendRequest"));
+assert.ok(!native.peopleRail.includes("sendFriendRequest"));
+ok("both rails show real people as circles and delegate add-friend");
 
 /* The panel and the prompt are the two richest cards, and their copy lives
    inside interpolations the harvester above deliberately skips — so the phrases

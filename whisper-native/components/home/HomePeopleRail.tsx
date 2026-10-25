@@ -1,7 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,7 +17,7 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { ROUTES } from "@/constants/routes";
 import { supabase } from "@/lib/supabase";
-import { findMatchCandidates, sendFriendRequest, type FriendProfile } from "@/lib/friends";
+import { findMatchCandidates, type FriendProfile } from "@/lib/friends";
 import { presenceManager } from "@/lib/presence";
 import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
@@ -35,18 +34,16 @@ type RailProfile = {
   avatar_url: string | null;
 };
 
-type PendingRequest = "idle" | "sending" | "sent";
-
 /**
  * THE HOME PAGE'S PEOPLE RAIL — the reference dashboard's story circle row,
  * ported as Whisper's active-people rail: a leading "Add friends" circle (the
  * reference's Add-Story tile, rescoped), then the signed-in user's friends as
  * story-style circles — gradient ring and green dot when presence says they
- * are active now — and, when there are no friends yet, the "People you may
- * know" suggestions built from the
- * `find_match_candidates` RPC (page 0), each tile an add-friend action through
- * `sendFriendRequest` — "Sending…" while the route answers, a check and
- * "Requested" once it has. Loading shows skeleton tiles; the empty state keeps
+ * are active now — topped up with match candidates and the most recently
+ * active registered users so the row reads like the reference instead of a
+ * blank strip. Adding friends is delegated to the hub and to profiles (the
+ * rate-limited route lives there); the rail itself never writes the graph.
+ Loading shows skeleton tiles; the empty state keeps
  * its way through to the friends hub ("Open people discovery"), and "View all"
  * opens that hub on its discover tab. The web's older rail (friends first,
  * online dots, a Discover "+" tile) is gone — the redesign replaced it, and the
@@ -63,7 +60,6 @@ export function HomePeopleRail() {
   const { gate, prompt } = useSignInGate();
   const [loading, setLoading] = useState(true);
   const [profiles, setProfiles] = useState<RailProfile[]>([]);
-  const [pending, setPending] = useState<Record<string, PendingRequest>>({});
   /* ACTIVE PEOPLE: the friend list, ordered by presence. The dot is the shared
      presence channel's truth — the same one the DM list and friends hub light
      — never an inference from last-seen timestamps. */
@@ -140,7 +136,24 @@ export function HomePeopleRail() {
         .in("id", ids);
       const rows = data ?? [];
       const byId = new Map(rows.map((row) => [row.id, row]));
-      setProfiles(ids.map((id) => byId.get(id)).filter((row): row is RailProfile => Boolean(row)));
+      let circle = ids.map((id) => byId.get(id)).filter((row): row is RailProfile => Boolean(row));
+      /* The row must read like the reference: a full rail of real people. If
+         match candidates run short, top up with the most recently active
+         registered users — never a blank strip. */
+      if (circle.length < RAIL_SIZE) {
+        const { data: topUp } = await supabase
+          .from("profiles")
+          .select("id, username, display_name, avatar_url")
+          .neq("id", userId)
+          .order("last_active_at", { ascending: false })
+          .limit(RAIL_SIZE);
+        const seen = new Set(circle.map((row) => row.id));
+        circle = [
+          ...circle,
+          ...((topUp ?? []) as RailProfile[]).filter((row) => row && !seen.has(row.id)),
+        ];
+      }
+      setProfiles(circle);
     } finally {
       setLoading(false);
     }
@@ -169,40 +182,6 @@ export function HomePeopleRail() {
       router.push({ pathname: "/u", params: { userId: profile.id } });
     },
     [router]
-  );
-
-  const addFriend = useCallback(
-    async (profile: RailProfile) => {
-      if (!userId) {
-        gate("To add friends", () => openFriends());
-        return;
-      }
-      setPending((current) => ({ ...current, [profile.id]: "sending" }));
-      try {
-        const result = await sendFriendRequest(userId, profile.id);
-        if (result.ok) {
-          showToast("Friend request sent.", { variant: "success" });
-          setPending((current) => ({ ...current, [profile.id]: "sent" }));
-          return;
-        }
-        setPending((current) => ({ ...current, [profile.id]: "idle" }));
-        if (result.rateLimited) {
-          showToast(
-            "Slow down! You're sending friend requests too quickly. Try again shortly.",
-            { variant: "error" }
-          );
-          return;
-        }
-        if (result.duplicate) {
-          showToast("Already sent — it's still waiting for them.", { variant: "info" });
-          return;
-        }
-        showToast(safeErrorMessage(result.error), { variant: "error" });
-      } catch {
-        setPending((current) => ({ ...current, [profile.id]: "idle" }));
-      }
-    },
-    [gate, openFriends, showToast, userId]
   );
 
   return (
@@ -250,7 +229,7 @@ export function HomePeopleRail() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add friends"
-            onPress={() => openFriends("discover")}
+            onPress={() => gate("To add friends", () => openFriends("discover"))}
             style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
           >
             <LinearGradient
@@ -303,63 +282,43 @@ export function HomePeopleRail() {
             );
           })}
 
-          {friends.length === 0
-            ? profiles.map((profile) => {
-            const state = pending[profile.id] ?? "idle";
+          {profiles.map((profile) => {
+            /* Registered Whisper people, reference-style: a gradient circle
+               with the presence dot when they are active now. Adding them as
+               friends lives on their profile — the rail stays a people row. */
+            const online = onlineIds.has(profile.id);
             const name = profile.display_name || profile.username || "Anonymous";
             return (
               <Pressable
                 key={profile.id}
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${name}'s profile`}
+                accessibilityLabel={`${name}${online ? ", active now" : ""}`}
                 onPress={() => openProfile(profile)}
-                style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
               >
-                <View style={styles.avatarRing}>
-                  <Avatar authorId={profile.id} imageUrl={profile.avatar_url} size={52} />
+                <View style={styles.storyWrap}>
+                  <LinearGradient
+                    colors={
+                      online
+                        ? [GRADIENT_COLORS[0], GRADIENT_COLORS[1]]
+                        : [GLASS.border, GLASS.border]
+                    }
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.storyRing}
+                  >
+                    <View style={styles.storyInner}>
+                      <Avatar authorId={profile.id} imageUrl={profile.avatar_url} size={48} />
+                    </View>
+                  </LinearGradient>
+                  {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
                 </View>
                 <Text style={styles.tileName} numberOfLines={1}>
                   {name}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    state === "sent"
-                      ? `Friend request sent to ${name}`
-                      : `Add ${name} as a friend`
-                  }
-                  accessibilityState={{ disabled: state !== "idle" }}
-                  disabled={state !== "idle"}
-                  onPress={() => {
-                    vibrate("tap");
-                    void addFriend(profile);
-                  }}
-                  style={({ pressed }) => [
-                    styles.addAction,
-                    state === "sent" && styles.addActionSent,
-                    pressed && state === "idle" && styles.pressed,
-                  ]}
-                >
-                  {state === "sending" ? (
-                    <ActivityIndicator size="small" color={COLORS.purple} />
-                  ) : (
-                    <Ionicons
-                      name={state === "sent" ? "checkmark" : "person-add-outline"}
-                      size={13}
-                      color={state === "sent" ? COLORS.success : COLORS.purple}
-                    />
-                  )}
-                  <Text
-                    style={[styles.addActionText, state === "sent" && styles.addActionTextSent]}
-                    numberOfLines={1}
-                  >
-                    {state === "sending" ? "Sending…" : state === "sent" ? "Requested" : "Add Friend"}
-                  </Text>
-                </Pressable>
               </Pressable>
             );
-          })
-            : null}
+          })}
         </ScrollView>
       ) : (
         /* The redesign's empty state: one line, plus the way through to the
