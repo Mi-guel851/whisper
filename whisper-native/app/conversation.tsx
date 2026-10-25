@@ -3715,6 +3715,16 @@ function MessageBubble({
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
   const showPhoto = sendingPhoto ?? lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
+  /* A quoted reply changes the bubble's geometry on purpose: the quote is the
+     widest child, and Android's text measurement of a `numberOfLines` child in
+     an auto-width parent resolves the bubble against the quote's UNWRAPPED
+     width, then wraps it afterwards — the wrapped line's height is missing
+     from the laid-out bubble and `overflow: hidden` crops the body under it
+     (the production crop on every multi-line quote). WhatsApp's answer is the
+     shape: a replied-to message is a column-width bubble. Stretching the row
+     gives the quote an EXACT measure width, so its wrapped height is real and
+     nothing is cropped. */
+  const hasQuote = Boolean(replyPreview && message.reply_to_id);
 
   const body = (
     <BubbleBody
@@ -3837,7 +3847,14 @@ function MessageBubble({
   );
 
   const bubbleRow = (
-    <Animated.View style={[styles.bubbleRow, mine && styles.bubbleRowMine, animatedRowStyle]}>
+    <Animated.View
+      style={[
+        styles.bubbleRow,
+        mine && styles.bubbleRowMine,
+        hasQuote && styles.bubbleRowQuoted,
+        animatedRowStyle,
+      ]}
+    >
           {/* THE REACTION SITS ON THE MESSAGE, NOT UNDER IT.
               WhatsApp pins the emoji to the bubble it belongs to — a small pill
               riding the bubble's bottom edge, near the corner on whichever side
@@ -3852,7 +3869,7 @@ function MessageBubble({
                 colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                style={[styles.bubble, styles.bubbleMine]}
+                style={[styles.bubble, styles.bubbleMine, hasQuote && styles.bubbleQuoted]}
               >
                 {body}
               </LinearGradient>
@@ -3862,7 +3879,7 @@ function MessageBubble({
                 tint={GLASS.tint}
                 blurMethod={BLUR_METHOD}
                 blurReductionFactor={BLUR_REDUCTION_LIST}
-                style={[styles.bubble, styles.bubbleTheirs]}
+                style={[styles.bubble, styles.bubbleTheirs, hasQuote && styles.bubbleQuoted]}
               >
                 {body}
               </BlurView>
@@ -3942,7 +3959,7 @@ function MessageBubble({
   );
 
   return (
-    <View style={[styles.swipeOuter, mine && styles.swipeOuterMine]}>
+    <View style={[styles.swipeOuter, mine && styles.swipeOuterMine, hasQuote && styles.swipeOuterQuoted]}>
       {swipeReplyIcon}
       {presentational ? bubbleRow : <GestureDetector gesture={composed}>{bubbleRow}</GestureDetector>}
     </View>
@@ -4511,6 +4528,7 @@ const makeStyles = () => StyleSheet.create({
 
   swipeOuter: { position: "relative", marginBottom: 8, maxWidth: "86%", alignSelf: "flex-start" },
   swipeOuterMine: { alignSelf: "flex-end" },
+  swipeOuterQuoted: { alignSelf: "stretch" },
   replySwipeIcon: {
     position: "absolute",
     top: "50%",
@@ -4534,6 +4552,10 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleRow: { alignItems: "flex-start", maxWidth: "100%" },
   bubbleRowMine: { alignSelf: "flex-end", alignItems: "flex-end" },
+  /* Quoted replies measure at the column's width, never at the quote's
+     unwrapped intrinsic width — see hasQuote in MessageBubble. */
+  bubbleRowQuoted: { alignSelf: "stretch", alignItems: "stretch" },
+  bubbleQuoted: { alignSelf: "stretch" },
   bubble: {
     borderRadius: RADIUS.lg,
     paddingHorizontal: 13,
@@ -4567,7 +4589,7 @@ const makeStyles = () => StyleSheet.create({
     marginBottom: 8,
   },
   replyQuoteMine: { borderLeftColor: COLORS.contrast, backgroundColor: "rgba(255,255,255,0.16)" },
-  replyQuoteText: { fontSize: 12, fontWeight: "600", opacity: 0.9 },
+  replyQuoteText: { fontSize: 12, lineHeight: 17, fontWeight: "600", opacity: 0.9 },
 
   media: { borderRadius: RADIUS.md, overflow: "hidden", marginBottom: 8 },
   mediaTint: { backgroundColor: "rgba(0,0,0,0.14)" },
