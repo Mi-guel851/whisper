@@ -456,7 +456,7 @@ const makeStyles = () => {
       borderWidth: 1,
       borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
     },
-    wordmark: { fontSize: 22, fontWeight: "800", letterSpacing: -0.7, marginTop: 8 },
+    wordmark: { color: COLORS.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.7, marginTop: 8 },
     title: { color: COLORS.text, fontSize: 22, fontWeight: "800", textAlign: "center", marginTop: 12, letterSpacing: -0.4 },
     subtitle: {
       color: COLORS.muted,
@@ -516,7 +516,7 @@ const makeStyles = () => {
       borderWidth: 1,
       borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(22,23,44,0.08)",
     },
-    signedOutWordmark: { fontSize: 26, fontWeight: "800", letterSpacing: -0.8 },
+    signedOutWordmark: { color: COLORS.text, fontSize: 26, fontWeight: "800", letterSpacing: -0.8 },
     signedOutText: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 20 },
     signedOutCta: { marginTop: 8, maxWidth: 320 },
   });

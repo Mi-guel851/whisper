@@ -741,7 +741,7 @@ export default function CreateWhisper() {
               onPress={onAiWrite}
               style={({ pressed }) => [styles.aiWrite, pressed && styles.pressed]}
             >
-              <Ionicons name="sparkles" size={12} color="#22d3ee" />
+              <Ionicons name="sparkles" size={12} color={COLORS.cyan} />
               <Text style={styles.aiWriteText}>
                 AI Write
               </Text>
@@ -1092,7 +1092,9 @@ const makeStyles = () =>
       borderColor: GLASS.border,
       backgroundColor: FILLS[1],
     },
-    aiWriteText: { fontSize: 11, fontWeight: "700", letterSpacing: 0.2 },
+    /* Accent ink, never the RN default black: the pill sits on glass in both
+       themes, exactly like the web composer's AI Write control. */
+    aiWriteText: { color: COLORS.cyan, fontSize: 11, fontWeight: "700", letterSpacing: 0.2 },
     replacePill: {
       flexDirection: "row",
       alignItems: "center",
