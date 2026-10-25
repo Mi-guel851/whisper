@@ -141,12 +141,23 @@ export function HomePeopleRail() {
          match candidates run short, top up with the most recently active
          registered users — never a blank strip. */
       if (circle.length < RAIL_SIZE) {
-        const { data: topUp } = await supabase
+        /* Heartbeat order when the schema has it; migrations-lag deployments
+           (the column arrived in 202609090003) fall back to registration
+           order instead of blanking the row. */
+        let { data: topUp, error: topUpError } = await supabase
           .from("profiles")
           .select("id, username, display_name, avatar_url")
           .neq("id", userId)
           .order("last_active_at", { ascending: false })
           .limit(RAIL_SIZE);
+        if (topUpError) {
+          ({ data: topUp } = await supabase
+            .from("profiles")
+            .select("id, username, display_name, avatar_url")
+            .neq("id", userId)
+            .order("created_at", { ascending: false })
+            .limit(RAIL_SIZE));
+        }
         const seen = new Set(circle.map((row) => row.id));
         circle = [
           ...circle,
