@@ -78,7 +78,7 @@ ok(
   "community preview renders exactly three live posts and has no composer",
   feedHook.includes("DASHBOARD_FEED_SIZE = 20") &&
     feedHook.includes("dashboard-feed-live") &&
-    preview.includes("DASHBOARD_POST_COUNT = 3") &&
+    preview.includes("DASHBOARD_POST_COUNT = 6") &&
     preview.includes("slice(0, DASHBOARD_POST_COUNT)") &&
     !preview.includes("PublicFeedComposeBar")
 );

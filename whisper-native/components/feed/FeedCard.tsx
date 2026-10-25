@@ -373,7 +373,7 @@ export function FeedCard({
                   <Animated.View style={heartStyle}>
                     <Ionicons name={liked ? "heart" : "heart-outline"} size={17} color={liked ? COLORS.violet : COLORS.muted} />
                   </Animated.View>
-                  {likeCount > 0 ? <Text style={styles.actionLabel}>{formatCount(likeCount)}</Text> : null}
+                  {<Text style={styles.actionLabel}>{formatCount(likeCount)}</Text>}
                 </Pressable>
               ) : (
                 <View style={styles.action} />
