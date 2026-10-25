@@ -296,3 +296,48 @@ test("nothing a user sees comes from the database", () => {
   /* And nothing on this path can reach a `.message` that a database wrote. */
   assert.ok(!/pinPost\([^)]*\)\.catch\(\(e\) => showToast\(e\.message/.test(profile + feed + detail));
 });
+
+/* ------------------------------------------------------------------ */
+/* Official posts are not a door to the creator                        */
+/* ------------------------------------------------------------------ */
+
+test("an official Whisper post never opens the account behind it", () => {
+  /* The badge is the only identity an official post carries; the account
+     behind it is a real person. Every native surface that could open an
+     author now stays put on a creator post, and the thread's menu drops the
+     "View author" row entirely instead of offering a disabled leak. */
+  const feed = read("../screens/feed/PublicFeedScreen.tsx");
+  const detail = read("../app/whisper-detail.tsx");
+  for (const [name, source] of [["public feed", feed], ["whisper detail", detail]]) {
+    assert.match(
+      source,
+      /const openAuthor = useCallback\(\(post: FeedPost\) => \{[\s\S]{0,400}?if \(isCreatorPost\(post\)\) return;/,
+      `${name}: openAuthor must no-op on creator posts`
+    );
+  }
+  assert.match(detail, /\{isCreatorPost\(menuPost\) \? null : \(/);
+  assert.match(detail, /label="View author"/);
+});
+
+/* ------------------------------------------------------------------ */
+/* Call logs: every settled row reaches the timeline                   */
+/* ------------------------------------------------------------------ */
+
+test("the chat timeline reads every call-log row and the session settles every end", () => {
+  const conversation = read("../app/conversation.tsx");
+  const session = read("../lib/calls/callSession.ts");
+  /* No status filter: ringing, missed, declined, canceled, failed and
+     completed rows all belong in the thread, and the row is the record —
+     it must outlive the call and the app restart. */
+  assert.match(
+    conversation,
+    /\.from\("call_logs"\)\s*\.select\("id,caller_id,callee_id,started_at,answered_at,ended_at,status,call_type"\)/
+  );
+  assert.doesNotMatch(conversation, /call_logs[\s\S]{0,200}?\.neq\("status"/);
+  /* The teardown trilemma: connected → completed, answered-but-lost → failed,
+     never-answered outgoing → canceled. Plus decline and answer reports. */
+  assert.match(session, /if \(wasConnected\) this\.settleCall\("completed"\);/);
+  assert.match(session, /else if \(this\.answered\) this\.settleCall\("failed"\);/);
+  assert.match(session, /else if \(this\.state\.direction === "outgoing"\) this\.settleCall\("canceled"\);/);
+  assert.match(session, /this\.reportOutcome\("declined"\);/);
+});

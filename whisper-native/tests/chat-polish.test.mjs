@@ -213,3 +213,36 @@ test("a stale popup outro cannot unmount a menu that has already reopened", () =
   assert.match(popupAnim, /mounted: visible \|\| mounted/);
   assert.match(sheet, /transition !== transitionRef\.current \|\| visibleRef\.current/);
 });
+
+/* ------------------------------------------------------------------ */
+/* Quoted replies never crop, and photo uploads always stream a file   */
+/* ------------------------------------------------------------------ */
+
+test("a quoted reply stretches the bubble to column width so Android cannot crop it", () => {
+  /* The production crop: a numberOfLines quote in an auto-width bubble made
+     Android measure the bubble at the quote's UNWRAPPED width and wrap it
+     afterwards, so the wrapped line's height was missing and overflow:hidden
+     cut the body. A replied-to message is now a column-width bubble (the
+     WhatsApp shape), which gives the quote an exact measure width. */
+  assert.match(conversation, /const hasQuote = Boolean\(replyPreview && message\.reply_to_id\);/);
+  assert.match(conversation, /hasQuote && styles\.swipeOuterQuoted/);
+  assert.match(conversation, /hasQuote && styles\.bubbleRowQuoted/);
+  assert.match(conversation, /hasQuote && styles\.bubbleQuoted/);
+  assert.match(conversation, /bubbleRowQuoted: \{ alignSelf: "stretch", alignItems: "stretch" \}/);
+  assert.match(conversation, /swipeOuterQuoted: \{ alignSelf: "stretch" \}/);
+  /* An explicit line height keeps the quote's wrapped height deterministic. */
+  assert.match(conversation, /replyQuoteText: \{ fontSize: 12, lineHeight: 17/);
+});
+
+test("photo uploads copy non-file URIs into the cache before FormData", () => {
+  /* Android picker URIs are content:// — okhttp multipart cannot stream them,
+     and the socket-level failure surfaced as "Couldn't reach the image
+     server" on good connections. Small images skip recompression, so theirs
+     was the URI that reached FormData untouched. */
+  const uploads = read("../lib/uploads.ts");
+  assert.match(uploads, /async function ensureFileUri\(uri: string, fileName: string\)/);
+  assert.match(uploads, /if \(uri\.startsWith\("file:\/\/"\) \|\| uri\.startsWith\("\/"\)\) return uri;/);
+  assert.match(uploads, /FileSystem\.copyAsync\(\{ from: uri, to: dest \}\)/);
+  assert.match(uploads, /const uploadUri = await ensureFileUri\(prepared\.uri, prepared\.fileName\);/);
+  assert.match(uploads, /uri: uploadUri,/);
+});

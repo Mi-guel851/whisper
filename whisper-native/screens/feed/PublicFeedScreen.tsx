@@ -91,6 +91,7 @@ import {
   sanitizePost,
   sliceFallback,
   type FeedSort,
+  isCreatorPost,
 } from "@/lib/feed";
 import { diversifyFeedPage } from "@/lib/feedRanking";
 import { hydrateMissingFeedLikes } from "@/lib/feedLikes";
@@ -1030,6 +1031,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   }, [showToast]);
 
   const openAuthor = useCallback((post: FeedPost) => {
+    /* An official Whisper post is NOT a door to the account behind it: that
+       account is a real person, and the badge is the only identity the post
+       carries. A tap on the official author stays put instead of leaking the
+       creator's profile. */
+    if (isCreatorPost(post)) return;
     router.push(
       post.author_id === userId
         ? "/profile"
