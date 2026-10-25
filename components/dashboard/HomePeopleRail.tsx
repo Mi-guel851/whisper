@@ -1,15 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, UserPlus, Users } from "lucide-react";
+import { ArrowRight, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import FeedAvatar from "@/components/feed/FeedAvatar";
 import { useToast } from "@/components/ToastProvider";
-import { requireOnline } from "@/lib/offline";
 import { presenceManager } from "@/lib/realtime/presence";
 import { supabase } from "@/lib/supabase/client";
-import { sendFriendRequest } from "@/lib/verification";
 
 /**
  * The dashboard's active-people rail, mirroring the native home rail: a
@@ -62,8 +60,6 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
     []
   );
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [requested, setRequested] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -102,10 +98,28 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
       }
       if (candidateError) throw candidateError;
 
-      const wanted = validCandidates(candidateRows)
+      let wanted = validCandidates(candidateRows)
         .map((candidate) => candidate.profile_id)
         .filter((id) => id !== userId)
         .slice(0, RAIL_SIZE);
+      /* The rail must read like the reference: a row of real people. When
+         match candidates run short, top up with the most recently active
+         registered users so the strip is never blank. */
+      if (wanted.length < RAIL_SIZE) {
+        const { data: topUp } = await supabase
+          .from("profiles")
+          .select("id")
+          .neq("id", userId)
+          .order("last_active_at", { ascending: false })
+          .limit(RAIL_SIZE);
+        const seen = new Set(wanted);
+        wanted = [
+          ...wanted,
+          ...(topUp ?? [])
+            .map((row) => (row as { id?: string }).id)
+            .filter((id): id is string => Boolean(id) && !seen.has(id as string)),
+        ];
+      }
 
       if (!wanted.length) {
         setPeople([]);
@@ -166,35 +180,6 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
     [friends, onlineIds]
   );
 
-  async function addFriend(personId: string) {
-    if (busyId || requested.has(personId)) return;
-    if (!requireOnline(showToast, "Sending a friend request")) return;
-    if (!userId || userId === personId) return;
-
-    setBusyId(personId);
-    /* The existing server route applies rate limiting and the database RPC
-       enforces self, block, friendship and duplicate-request rules. */
-    const result = await sendFriendRequest(personId);
-
-    if (result.ok) {
-      setRequested((current) => new Set(current).add(personId));
-      showToast(
-        result.duplicate ? "Already sent — it's still waiting for them." : "Friend request sent.",
-        { variant: "success" }
-      );
-      setBusyId(null);
-      return;
-    }
-
-    if (result.rateLimited) {
-      showToast("Slow down! You're sending friend requests too quickly. Try again shortly.", {
-        variant: "warning",
-      });
-    } else {
-      showToast(result.error || "Friend request failed.", { variant: "error" });
-    }
-    setBusyId(null);
-  }
 
   return (
     <section className="home-people-section" aria-labelledby="home-people-title">
@@ -257,40 +242,23 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
                 <b />
               </div>
             ))
-          : friends.length === 0
-            ? people.map((person) => {
-              const sent = requested.has(person.id);
-              const pending = busyId === person.id;
+          : people.map((person) => {
+              const online = onlineIds.has(person.id);
               return (
-                <div className="home-people-tile" role="listitem" key={person.id}>
-                  <Link
-                    href={person.username ? `/u/${encodeURIComponent(person.username)}` : "/friends?tab=discover"}
-                    className="home-people-profile"
-                    aria-label={`Open ${person.name}'s profile`}
-                  >
-                    <span className="home-people-avatar">
-                      <FeedAvatar authorId={person.id} imageUrl={person.avatarUrl} size={56} />
-                    </span>
-                    <span className="home-people-name">{person.name}</span>
-                  </Link>
-                  <button
-                    type="button"
-                    className={`home-people-request${sent ? " is-sent" : ""}`}
-                    onClick={() => void addFriend(person.id)}
-                    disabled={busyId !== null || sent}
-                    aria-label={
-                      sent
-                        ? `Friend request sent to ${person.name}`
-                        : `Add ${person.name} as a friend`
-                    }
-                  >
-                    {sent ? <Check size={14} /> : <UserPlus size={14} />}
-                    <span>{pending ? "Sending…" : sent ? "Requested" : "Add Friend"}</span>
-                  </button>
-                </div>
+                <Link
+                  key={person.id}
+                  href={person.username ? `/u/${encodeURIComponent(person.username)}` : "/friends"}
+                  className="home-people-circle"
+                  aria-label={`${person.name}${online ? ", active now" : ""}`}
+                >
+                  <span className={`home-people-avatar${online ? "" : " is-offline"}`}>
+                    <FeedAvatar authorId={person.id} imageUrl={person.avatarUrl} size={56} />
+                    {online ? <i className="home-people-dot" aria-hidden /> : null}
+                  </span>
+                  <span className="home-people-name">{person.name}</span>
+                </Link>
               );
-            })
-            : null}
+            })}
       </div>
 
       {!loading && people.length === 0 && friends.length === 0 ? (

@@ -33,12 +33,13 @@ ok("feed interactions write through Supabase", feedHook.includes('from("public_f
 ok("the home feed reads newest-first and the controller stays sortable", feedHook.includes('useState<FeedSort>("new")') && feedHook.includes("setSort"));
 ok("post interactions deep-link to the full conversation", preview.includes("/post/${encodeURIComponent(post.id)}"));
 ok("people discovery reuses the match RPC", people.includes('rpc("find_match_candidates"'));
-/* Friend requests now flow through /api/friends/request (rate-limited, then
-   send_friend_request into the same friend_requests table) instead of a
-   direct client insert — see supabase/migrations/202609160001. */
+/* The rail no longer writes the social graph itself: circles open profiles
+   and the leading Add-friends tile routes to the hub, whose actions flow
+   through /api/friends/request (rate-limited, then send_friend_request into
+   the same friend_requests table) — see supabase/migrations/202609160001. */
 ok(
-  "friend requests use the rate-limited server route",
-  people.includes("sendFriendRequest")
+  "the rail delegates adding friends to the hub and profiles",
+  people.includes("/friends?tab=discover") && !people.includes("sendFriendRequest")
 );
 ok("navigation badges reuse the singleton store", sidebar.includes("subscribeNavBadges") && topbar.includes("subscribeNavBadges"));
 ok("topbar search opens the dedicated search page", topbar.includes("/feed-search?q=") && topbar.includes('router.push("/feed-search")'));

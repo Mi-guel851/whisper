@@ -126,17 +126,15 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of [
     "People you may know",
     "View all",
-    "Add Friend",
-    "Sending…",
-    "Requested",
+    "Add friends",
+    "Active on Whisper",
+    "active now",
     "No new suggestions right now. Check the Friends hub for more people.",
     "Open people discovery",
-    "Friend request sent.",
-    "Already sent — it's still waiting for them.",
   ]) {
     assert.ok(people.includes(copy), `the people rail keeps “${copy}”`);
   }
-  for (const copy of ["findMatchCandidates", "sendFriendRequest", "ROUTES.FRIENDS"]) {
+  for (const copy of ["findMatchCandidates", "last_active_at", "presenceManager", "ROUTES.FRIENDS"]) {
     assert.ok(people.includes(copy), `the people rail reads ${copy}`);
   }
   for (const copy of ["Real People. Anonymous.", "fetchUnreadCount"]) {
@@ -261,7 +259,8 @@ test("every button lands on the destination the redesign means", () => {
   assert.match(details, /Tell me anonymously 👇/);
   assert.match(rail, /ROUTES\.PREMIUM/);
   assert.match(people, /ROUTES\.FRIENDS/);
-  assert.match(people, /sendFriendRequest/);
+  /* Add-friend is delegated: the lead tile gates into the friends hub. */
+  assert.match(people, /gate\("To add friends", \(\) => openFriends\("discover"\)\)/);
   assert.match(people, /findMatchCandidates/);
 });
 
@@ -293,6 +292,7 @@ test("the home rail leads with Add friends and lights active people from presenc
   assert.match(people, /onlineIds\.has\(friend\.id\)/);
   assert.match(people, /styles\.onlineDot/);
   assert.match(people, /friends\.length > 0 \? "Active on Whisper" : "People you may know"/);
-  /* Suggestions remain the rail's fallback while the account has no friends. */
-  assert.match(people, /friends\.length === 0/);
+  /* The row tops up with recently active registered users so it never reads
+     blank: candidates first, then the profiles table itself. */
+  assert.match(people, /last_active_at/);
 });
