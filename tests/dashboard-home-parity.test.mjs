@@ -140,7 +140,6 @@ assert.ok(!web.hero.includes("whisper.app/ask/"), "the web hero does not hardcod
 /* The redesign's link panel, word for word on both heroes. */
 for (const phrase of [
   "Your anonymous space",
-  "Let people share their honest thoughts with you.",
   "Preparing your anonymous link",
   "Copy Anonymous Link",
   "Copied!",

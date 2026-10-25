@@ -9025,6 +9025,19 @@ html.is-native-app [data-download-app] {
   .home-people-avatar, .home-people-add { height: 48px; width: 48px; }
 }
 
+/* DEEP DARK DASHBOARD — the reference's heavier material: a near-black shell
+   and near-opaque card slabs in the dark theme, so the stack reads as solid
+   panels over the void rather than translucent sheets. Light theme keeps its
+   paper-white cards untouched. */
+:root:not([data-theme="light"]) .dashboard-shell { background: #04050c; }
+:root:not([data-theme="light"]) .dashboard-feed-card {
+  background: color-mix(in srgb, #0a0c18 94%, transparent);
+  box-shadow: 0 16px 38px rgba(0,0,0,.45), inset 0 1px rgba(255,255,255,.045);
+}
+:root:not([data-theme="light"]) .home-people-section {
+  background: color-mix(in srgb, #0a0c18 88%, transparent);
+}
+
 .dashboard-center-column {
   position: relative;
   z-index: 2;
@@ -9130,7 +9143,7 @@ html.is-native-app [data-download-app] {
 .dashboard-feed-tabs button:hover { color:var(--theme-text);background:var(--fill-1); }
 .dashboard-feed-tabs button.is-active { color:var(--theme-accent-contrast);background:linear-gradient(110deg,var(--theme-accent-from),var(--theme-accent-purple) 58%,var(--theme-accent-pink));box-shadow:0 6px 20px color-mix(in srgb,var(--theme-accent-purple) 20%,transparent); }
 .dashboard-feed-list { display:grid; gap:.58rem; }
-.dashboard-feed-card { position:relative;min-width:0;border:1px solid var(--hairline);border-radius:1.5rem;padding:1.25rem 1.35rem;background:color-mix(in srgb,var(--theme-card) 84%,transparent);box-shadow:inset 0 1px rgba(255,255,255,.035);transition:border-color 160ms ease,background-color 160ms ease,transform 160ms ease; }
+.dashboard-feed-card { position:relative;min-width:0;border:1px solid var(--hairline);border-radius:1.5rem;padding:1.25rem 1.35rem;background:color-mix(in srgb,var(--theme-card) 94%,transparent);box-shadow:0 14px 34px rgba(0,0,0,.35),inset 0 1px rgba(255,255,255,.04);transition:border-color 160ms ease,background-color 160ms ease,transform 160ms ease; }
 .dashboard-feed-card:hover { border-color:color-mix(in srgb,var(--theme-accent-purple) 30%,var(--hairline));background:color-mix(in srgb,var(--theme-elevated) 88%,transparent);transform:translateY(-1px); }
 .dashboard-feed-author { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem; }
 .dashboard-feed-name { display:flex;align-items:center;gap:.35rem;color:var(--theme-text);font-size:.73rem; }
@@ -14502,10 +14515,10 @@ main.inbox-page.theme-bg-gradient {
 }
 
 .dashboard-shell .home-hero-link-panel {
-  margin-top: 17px;
+  margin-top: 14px;
   border: 1px solid var(--hero-panel-border);
   border-radius: 17px;
-  padding: 14px;
+  padding: 12px;
   background: var(--hero-panel);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 24px rgba(1, 7, 25, 0.14);
 }
@@ -14524,20 +14537,13 @@ main.inbox-page.theme-bg-gradient {
   letter-spacing: -0.015em;
 }
 
-.dashboard-shell .home-hero-link-subtitle {
-  margin: 5px 0 0;
-  color: var(--hero-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 .dashboard-shell .home-hero-url-row {
   display: flex;
   min-width: 0;
-  min-height: 52px;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
-  margin-top: 11px;
+  margin-top: 9px;
   border: 1px solid var(--hero-panel-border);
   border-radius: 13px;
   padding: 3px 3px 3px 12px;

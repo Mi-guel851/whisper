@@ -35,8 +35,7 @@ import { StreakChip } from "./StreakChip";
  *   topRow     "Good evening," · the streak chip
  *   name       the signed-in display name beside a slowly rotating sparkle
  *   tagline    "Different minds. Same world."
- *   linkPanel  "Your anonymous space" + "Let people share their honest
- *              thoughts with you.", the link itself (or "Preparing your
+ *   linkPanel  "Your anonymous space", the link itself (or "Preparing your
  *              anonymous link…" until it is ready) with an inline QR button,
  *              then the actions: "Share Link" (brand ramp, native share sheet)
  *              and "Copy Anonymous Link" → "Copied!"
@@ -187,10 +186,6 @@ export function AnonymousLinkHero({
               <Ionicons name="link-outline" size={14} color={COLORS.purple} />
               <Text style={styles.linkPanelTitle}>Your anonymous space</Text>
             </View>
-            <Text style={styles.linkPanelSub}>
-              Let people share their honest thoughts with you.
-            </Text>
-
             <View style={styles.linkRow}>
               <Text style={styles.linkText} numberOfLines={1}>
                 {link ?? "Preparing your anonymous link\u2026"}
@@ -268,13 +263,6 @@ const makeStyles = () =>
     },
     linkPanelHead: { flexDirection: "row", alignItems: "center", gap: 6 },
     linkPanelTitle: { fontSize: 12.5, fontWeight: "800", color: COLORS.text },
-    linkPanelSub: {
-      marginTop: 3,
-      fontSize: 11.5,
-      fontWeight: "500",
-      lineHeight: 16,
-      color: COLORS.muted,
-    },
     qrBtn: {
       minHeight: 44,
       minWidth: 44,
