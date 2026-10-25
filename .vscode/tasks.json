@@ -1,0 +1,21 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Install react-native-web for Expo OTA",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"whisper-native",
+				"install",
+				"react-native-web@0.21.3",
+				"--save",
+				"--no-audit",
+				"--no-fund"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
+}

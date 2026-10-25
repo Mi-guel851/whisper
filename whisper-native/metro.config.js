@@ -6,4 +6,7 @@ const { getDefaultConfig } = require("expo/metro-config");
  * the CSS interop runtime it pulled in was breaking Pressable styles. See
  * babel.config.js.
  */
-module.exports = getDefaultConfig(__dirname);
+const config = getDefaultConfig(__dirname);
+config.resolver.assetExts.push("wasm");
+
+module.exports = config;
