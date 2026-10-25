@@ -299,6 +299,22 @@ function mapCloudinaryError(detail: string | null, status: number): string {
   return detail.length > 180 ? "Image upload failed. Please try again." : detail;
 }
 
+/**
+ * Android's picker hands back `content://` URIs, and okhttp's multipart body
+ * cannot stream one: the request dies at the socket layer and the user sees
+ * "Couldn't reach the image server" on a perfectly good connection. Large
+ * photos never hit this because recompression writes a real cache file — the
+ * small ones that skip it (prepareImage's fast path) were the ones that kept
+ * failing. Copy anything that is not already a file into our cache directory
+ * first: one cheap copy, then a real upload.
+ */
+async function ensureFileUri(uri: string, fileName: string): Promise<string> {
+  if (uri.startsWith("file://") || uri.startsWith("/")) return uri;
+  const dest = `${FileSystem.cacheDirectory}whisper-upload-${Date.now().toString(36)}-${fileName}`;
+  await FileSystem.copyAsync({ from: uri, to: dest });
+  return dest;
+}
+
 async function uploadOnce(
   image: LocalImage,
   folder: string,
@@ -317,9 +333,10 @@ async function uploadOnce(
       ? await prepareGalleryImage(image)
       : await prepareImage(image);
 
+  const uploadUri = await ensureFileUri(prepared.uri, prepared.fileName);
   const form = new FormData();
   form.append("file", {
-    uri: prepared.uri,
+    uri: uploadUri,
     name: prepared.fileName,
     type: prepared.mimeType,
   } as unknown as Blob);

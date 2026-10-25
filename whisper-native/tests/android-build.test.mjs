@@ -613,6 +613,10 @@ test("app.json registers the plugin and keeps the build settings that are declar
   assert.deepEqual(appJson.assetBundlePatterns, ["assets/**/*"]);
 
   assert.equal(appJson.android.package, "com.whisper.app");
+  /* A reinstall must never inherit the previous install's session through
+     Android's auto-backup: a "fresh" install that restored auth data opened
+     straight onto the signed-in dock instead of the start screen. */
+  assert.equal(appJson.android.allowBackup, false);
   assert.ok(appJson.android.versionCode >= 2, "bump versionCode so the APK installs over an older build");
   for (const permission of [
     "android.permission.RECORD_AUDIO",

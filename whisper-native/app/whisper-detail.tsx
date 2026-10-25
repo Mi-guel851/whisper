@@ -471,6 +471,9 @@ export default function WhisperDetail() {
   }, [draft, isAnonymous, postId, root?.whisper_link, sending, session?.access_token, showToast, userId]);
 
   const openAuthor = useCallback((post: FeedPost) => {
+    /* Official posts carry the badge, not the creator's identity: tapping an
+       official author stays put rather than opening the person behind it. */
+    if (isCreatorPost(post)) return;
     router.push(
       post.author_id === userId
         ? "/profile"
@@ -708,15 +711,19 @@ export default function WhisperDetail() {
       <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Post options">
         {menuPost && (
           <View style={{ paddingBottom: 10 }}>
-            <SheetRow
-              icon="person-outline"
-              label="View author"
-              detail="See their profile and their link"
-              onPress={() => {
-                setMenuPost(null);
-                router.push({ pathname: "/u", params: { userId: menuPost.author_id } });
-              }}
-            />
+            {/* An official post offers no way through to the creator: the row
+                itself is absent, not merely disabled. */}
+            {isCreatorPost(menuPost) ? null : (
+              <SheetRow
+                icon="person-outline"
+                label="View author"
+                detail="See their profile and their link"
+                onPress={() => {
+                  setMenuPost(null);
+                  router.push({ pathname: "/u", params: { userId: menuPost.author_id } });
+                }}
+              />
+            )}
             <SheetRow
               icon="flag-outline"
               label="Report"
