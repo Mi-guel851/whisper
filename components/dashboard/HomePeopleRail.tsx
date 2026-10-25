@@ -96,9 +96,15 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
             .filter((row): row is RailPerson => Boolean(row.id))
         );
       }
-      if (candidateError) throw candidateError;
+      /* A missing or erroring candidate RPC (deployments whose migrations
+         lag) must NEVER abort this load — that is exactly how the circle row
+         shipped blank: the throw skipped the top-up below. Candidates are a
+         nice-to-have ordering; the row itself always fills. */
+      if (candidateError) {
+        console.warn("dashboard rail: candidate RPC unavailable:", candidateError.message);
+      }
 
-      let wanted = validCandidates(candidateRows)
+      let wanted = validCandidates(candidateRows ?? [])
         .map((candidate) => candidate.profile_id)
         .filter((id) => id !== userId)
         .slice(0, RAIL_SIZE);

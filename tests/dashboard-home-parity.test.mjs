@@ -184,6 +184,10 @@ ok("the feed keeps its live source, three-post preview on both clients and full-
 assert.match(web.peopleRail, /find_match_candidates/);
 assert.match(web.peopleRail, /last_active_at/);
 assert.match(web.peopleRail, /order\("created_at", \{ ascending: false \}\)/);
+/* Candidate RPC failure is logged, never thrown: the top-up below must run
+   on every deployment, including migrations-lag ones. */
+assert.match(web.peopleRail, /dashboard rail: candidate RPC unavailable/);
+assert.doesNotMatch(web.peopleRail, /if \(candidateError\) throw/);
 assert.match(web.peopleRail, /home-people-circle/);
 assert.match(native.peopleRail, /findMatchCandidates/);
 assert.match(native.peopleRail, /last_active_at/);
