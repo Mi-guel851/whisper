@@ -514,7 +514,9 @@ class CallSession {
           }
           if (retry) {
             setTimeout(() => attempt(false), 1_500);
+            return;
           }
+          console.warn("[calls] end_call_log failed after retry:", error.code ?? error.message);
         })
         .catch(() => {
           if (retry) setTimeout(() => attempt(false), 1_500);
@@ -1437,6 +1439,15 @@ class CallSession {
       }
     } catch {
       legacyInsert = true;
+    }
+    if (legacyInsert) {
+      /* The reservation RPC is missing on this server (migrations not
+         applied). The call still connects, but no row exists to settle —
+         so no call-log card can ever appear in the chat. Loud in logs,
+         silent to the user: this is a deployment gap, not their fault. */
+      console.warn(
+        "[calls] start_call_log unavailable on this server — the call will not appear in chat history until the call-log migrations are applied."
+      );
     }
     if (serverBusy) {
       this.notice("They're on another call right now.");

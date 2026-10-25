@@ -76,6 +76,8 @@ export function GhostGlow({ size = 64 }: { size?: number }) {
 const makeStyles = () => StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   textColumn: { justifyContent: "center" },
-  wordmark: { fontWeight: "800", letterSpacing: -0.8 },
+  /* Theme ink: an uncolored Text is RN default black — invisible on the dark
+     theme. The wordmark must read on every surface, both themes. */
+  wordmark: { color: COLORS.text, fontWeight: "800", letterSpacing: -0.8 },
   tagline: { color: COLORS.purple, fontSize: 13, fontWeight: "600", marginTop: 1 },
 });

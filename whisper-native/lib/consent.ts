@@ -35,5 +35,12 @@ export async function grantConsent(): Promise<boolean> {
     p_doc: CONSENT_DOC,
     p_doc_version: CONSENT_DOC_VERSION,
   });
-  return !error;
+  if (error) {
+    /* Field-diagnosable, never user-facing: a missing RPC (migration lag on
+       the deployed project) and a refused write look identical in the UI
+       otherwise, and signup stalls on exactly this call. */
+    console.warn("[consent] record_consent failed:", error.code ?? error.message);
+    return false;
+  }
+  return true;
 }

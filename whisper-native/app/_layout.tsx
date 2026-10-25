@@ -469,12 +469,12 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
         freezeOnBlur: true,
       }}
     >
-      <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220, gestureEnabled: true }} />
-      <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
-      <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+      <Stack.Screen name="index" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
+      <Stack.Screen name="(auth)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
+      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
+      <Stack.Screen name="create-whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160, gestureEnabled: true }} />
+      <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160 }} />
+      <Stack.Screen name="coins" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160 }} />
       {/* The dedicated ledger, pushed from inside the wallet modal — a
           full-height list, so it slides in from the side rather than up. */}
       <Stack.Screen name="coin-history" options={{ animation: "slide_from_right", animationDuration: 200 }} />
@@ -487,8 +487,8 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       <Stack.Screen name="forgot-password" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="saved" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="u" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 150 }} />
-      <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 220 }} />
+      <Stack.Screen name="complete-profile" options={{ gestureEnabled: false, headerBackVisible: false, animation: "fade", animationDuration: 100 }} />
+      <Stack.Screen name="whisper" options={{ presentation: "modal", animation: "slide_from_bottom", animationDuration: 160 }} />
       <Stack.Screen name="friends" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="games" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="discover" options={{ animation: "slide_from_right", animationDuration: 200 }} />
@@ -499,10 +499,10 @@ const AppNavigator = React.memo(function AppNavigator({ contentStyle }: { conten
       <Stack.Screen name="analytics" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="activity-log" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="blocklist" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="call" options={{ animation: "fade", animationDuration: 100 }} />
       <Stack.Screen name="public-feed" options={{ animation: "slide_from_right", animationDuration: 200 }} />
       <Stack.Screen name="favorites" options={{ animation: "slide_from_right", animationDuration: 200 }} />
-      <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 150 }} />
+      <Stack.Screen name="banned" options={{ gestureEnabled: false, animation: "fade", animationDuration: 100 }} />
     </Stack>
   );
 });

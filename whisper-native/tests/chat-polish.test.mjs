@@ -69,24 +69,32 @@ test("the composer is opaque chrome sitting on the bottom edge", () => {
 /* Reactions                                                           */
 /* ------------------------------------------------------------------ */
 
-test("a reaction pill hangs off the bottom edge of the bubble it answers", () => {
-  /* The report: pills floated "far away" from the reacted text. They are now
-     an inert overlay anchored to the bubble's own frame — the web's
-     `-bottom-2.5` — with the timestamp pushed clear underneath. */
+test("reaction chips are beads on their bubble's edge, WhatsApp-style", () => {
+  /* The report: the old canvas-coloured pill floated over the timestamp and
+     read as detached. Chips now half-straddle the bubble's bottom edge at the
+     outer corner and are cut from the bubble's own material — brand gradient
+     for mine, inbound fill for theirs — stroked by the bubble rim, with the
+     timestamp pushed clear underneath. */
   assert.match(conversation, /<View style=\{styles\.bubbleWrap\}>/);
   assert.match(conversation, /bubbleWrap: \{ position: "relative" \},/);
-  assert.match(conversation, /reactionOverlay: \{ position: "absolute", bottom: -10, flexDirection: "row", gap: 4 \},/);
-  assert.match(conversation, /reactionOverlayTheirs: \{ left: 12 \},/);
-  assert.match(conversation, /reactionOverlayMine: \{ right: 12 \},/);
+  assert.match(conversation, /reactionOverlay: \{ position: "absolute", bottom: -11, flexDirection: "row", gap: 4 \},/);
+  assert.match(conversation, /reactionOverlayTheirs: \{ left: 6 \},/);
+  assert.match(conversation, /reactionOverlayMine: \{ right: 6 \},/);
   assert.match(conversation, /style=\{\[styles\.reactionOverlay, mine \? styles\.reactionOverlayMine : styles\.reactionOverlayTheirs\]\}/);
-  /* Inert: the pills never eat a tap meant for the bubble. */
+  /* Inert: the chips never eat a tap meant for the bubble. */
   assert.match(conversation, /<View\s*pointerEvents="none"\s*style=\{\[styles\.reactionOverlay,/);
-  /* Opaque chip on the canvas colour, and room for it below the bubble. */
-  assert.match(conversation, /reactionChip: \{[\s\S]*?backgroundColor: CHAT\.canvas,/);
-  assert.match(conversation, /metaRowWithReaction: \{ marginTop: 16 \},/);
+  /* Fill = the bubble's material, rim = the bubble's rim. */
+  assert.match(conversation, /chip\.mine\s*\? \[GRADIENT_COLORS\[0\], GRADIENT_COLORS\[1\]\]\s*: \[CHAT\.bubbleIn, CHAT\.bubbleIn\]/);
+  assert.match(conversation, /borderColor: CHAT\.bubbleInBorder,/);
+  assert.match(conversation, /reactionChipMine: \{\s*borderColor: "rgba\(255,255,255,0\.32\)",\s*\},/);
+  /* Digits take the bubble ink; white on the gradient when mine. */
+  assert.match(conversation, /reactionCount: \{ color: CHAT\.bubbleText, fontSize: 11, fontWeight: "700" \},/);
+  assert.match(conversation, /reactionCountMine: \{ color: COLORS\.brandInk, fontSize: 11, fontWeight: "700" \},/);
+  /* The timestamp clears the half-straddling chip. */
+  assert.match(conversation, /metaRowWithReaction: \{ marginTop: 18 \},/);
   assert.match(conversation, /reactionChips\.length > 0 && styles\.metaRowWithReaction/);
   /* Every chip carries its count, including "1". */
-  assert.match(conversation, /<Text style=\{styles\.reactionCount\}>\{chip\.count\}<\/Text>/);
+  assert.match(conversation, /<Text style=\{\[styles\.reactionCount, chip\.mine && styles\.reactionCountMine\]\}>\{chip\.count\}<\/Text>/);
 });
 
 /* ------------------------------------------------------------------ */
@@ -245,4 +253,70 @@ test("photo uploads copy non-file URIs into the cache before FormData", () => {
   assert.match(uploads, /FileSystem\.copyAsync\(\{ from: uri, to: dest \}\)/);
   assert.match(uploads, /const uploadUri = await ensureFileUri\(prepared\.uri, prepared\.fileName\);/);
   assert.match(uploads, /uri: uploadUri,/);
+});
+
+/* ------------------------------------------------------------------ */
+/* Bubble rhythm, instant preview, small-screen media                  */
+/* ------------------------------------------------------------------ */
+
+test("consecutive bubbles from one sender group tightly instead of floating apart", () => {
+  /* WhatsApp rhythm: a continuing message from the same sender gets a 2dp
+     seam; a new group keeps the 8dp breath. The grouping is computed from
+     the rendered row order (newestFirstRows), never from data mutation. */
+  assert.match(conversation, /const older = newestFirstRows\[index \+ 1\];/);
+  assert.match(conversation, /older\?\.kind === "message" &&\s*older\.message\.sender_id === item\.message\.sender_id/);
+  assert.match(conversation, /grouped=\{/);
+  assert.match(conversation, /tight=\{grouped\}/);
+  assert.match(conversation, /tight && styles\.swipeOuterTight,/);
+  assert.match(conversation, /swipeOuterTight: \{ marginBottom: 2 \},/);
+});
+
+test("voice rows hold a fixed height so the loaded player never reflows the transcript", () => {
+  /* A post-mount resize inside an inverted FlashList shoves every row below
+     it — the "squeezed, jumping" bubbles. The locked pill and the loaded
+     player now share one minHeight. */
+  assert.match(conversation, /voiceWrap: \{ marginBottom: 4, minHeight: 46, justifyContent: "center" \},/);
+});
+
+test("the image picker returns original bytes so the preview opens the instant a photo is chosen", () => {
+  /* quality < 1 makes the system picker re-encode the whole photo before
+     handing it back — a blank beat between choosing and the preview.
+     Compression happens once, later, on the send path. */
+  assert.match(conversation, /launchCameraAsync\(\{\s*mediaTypes: ImagePicker\.MediaTypeOptions\.Images,\s*quality: 1,/);
+  assert.match(conversation, /quality: 1,\s*allowsEditing: false,\s*\}\);\s*if \(picked\.canceled/);
+  assert.doesNotMatch(conversation, /launchImageLibraryAsync[\s\S]{0,400}?quality: 0\.\d/);
+});
+
+test("chat media scales down on narrow phones instead of cluttering the column", () => {
+  assert.match(theme, /export function useMediaScale\(\): number \{/);
+  assert.match(theme, /if \(width < 340\) return 0\.82;\s*if \(width < 380\) return 0\.9;\s*return 1;/);
+  assert.match(conversation, /const mediaSize = \(base: number\) => Math\.round\(base \* mediaScale\);/);
+  assert.match(conversation, /\[styles\.photoBubble, \{ width: mediaSize\(220\), height: mediaSize\(220\) \}\]/);
+  assert.match(conversation, /\[styles\.sticker, \{ width: mediaSize\(132\), height: mediaSize\(132\) \}\]/);
+});
+
+test("a blocked consent gate and a missing call-log RPC are diagnosable from device logs", () => {
+  const consent = read("../lib/consent.ts");
+  const callSession = read("../lib/calls/callSession.ts");
+  assert.match(consent, /console\.warn\("\[consent\] record_consent failed:", error\.code \?\? error\.message\);/);
+  assert.match(callSession, /start_call_log unavailable on this server/);
+  assert.match(callSession, /console\.warn\("\[calls\] end_call_log failed after retry:", error\.code \?\? error\.message\);/);
+});
+
+/* ------------------------------------------------------------------ */
+/* No invisible ink: every brand text carries a themed colour          */
+/* ------------------------------------------------------------------ */
+
+test("brand and control text is never left to the RN default black", () => {
+  /* An uncolored <Text> renders black — invisible on the dark theme. The
+     wordmarks (logo, country step, signed-out fallback) and the AI Write
+     label were exactly that; each now carries themed ink. */
+  const logo = read("../components/Logo.tsx");
+  const profile = read("../app/complete-profile.tsx");
+  const create = read("../app/create-whisper.tsx");
+  assert.match(logo, /wordmark: \{ color: COLORS\.text, fontWeight: "800", letterSpacing: -0\.8 \},/);
+  assert.match(profile, /wordmark: \{ color: COLORS\.text, fontSize: 22, fontWeight: "800", letterSpacing: -0\.7, marginTop: 8 \},/);
+  assert.match(profile, /signedOutWordmark: \{ color: COLORS\.text, fontSize: 26, fontWeight: "800", letterSpacing: -0\.8 \},/);
+  assert.match(create, /aiWriteText: \{ color: COLORS\.cyan, fontSize: 11, fontWeight: "700", letterSpacing: 0\.2 \},/);
+  assert.match(create, /<Ionicons name="sparkles" size=\{12\} color=\{COLORS\.cyan\} \/>/);
 });
