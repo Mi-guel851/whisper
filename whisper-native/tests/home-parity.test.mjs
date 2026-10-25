@@ -296,6 +296,7 @@ test("the home rail leads with Add friends and lights active people from presenc
      blank: candidates first, then the profiles table itself. */
   assert.match(people, /last_active_at/);
   assert.match(people, /order\("created_at", \{ ascending: false \}\)/);
+  assert.match(people, /Last resort, schema-proof/);
   /* The load must NEVER abort before the top-up: a missing candidate RPC
      (migrations-lag deployments) and an empty candidate list both fall
      through to the registered-user fill. This throw/early-return is exactly
