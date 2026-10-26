@@ -10,6 +10,16 @@
 -- as that is the most reliable way to handle the secure auth header.
 
 -- RE-ASSERTING ALL NOTIFICATION TYPES IN THE CONSTRAINT
-ALTER TABLE public.notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
-ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('message', 'friend_request', 'public_feed', 'whisper'));
+do $$
+begin
+  alter table public.notifications drop constraint if exists notifications_type_check;
+  if not exists (
+    select 1 from public.notifications
+    where not (type in ('message', 'friend_request', 'public_feed', 'whisper'))
+  ) then
+    alter table public.notifications add constraint notifications_type_check
+      check (type in ('message', 'friend_request', 'public_feed', 'whisper'));
+  else
+    raise notice 'catch-up: notifications_type_check left dropped - existing rows predate its value set';
+  end if;
+end $$;

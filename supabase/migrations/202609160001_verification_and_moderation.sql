@@ -45,6 +45,9 @@ do $$
 begin
   if not exists (
     select 1 from pg_constraint where conname = 'profiles_verified_needs_expiry'
+  ) and not exists (
+    select 1 from public.profiles
+    where not (is_verified = false or verification_expires_at is not null)
   ) then
     alter table public.profiles
       add constraint profiles_verified_needs_expiry
@@ -186,9 +189,20 @@ create policy "Users can read own verification applications"
 -- ---------------------------------------------------------------------------
 
 alter table public.notifications drop constraint if exists notifications_type_check;
-alter table public.notifications add constraint notifications_type_check
-  check (type in ('message', 'friend_request', 'public_feed', 'whisper',
-                  'reply', 'coin_transfer', 'call', 'verification'));
+do $$
+begin
+  if not exists (
+    select 1 from public.notifications
+    where not (type in ('message', 'friend_request', 'public_feed', 'whisper',
+                        'reply', 'coin_transfer', 'call', 'verification'))
+  ) then
+    alter table public.notifications add constraint notifications_type_check
+      check (type in ('message', 'friend_request', 'public_feed', 'whisper',
+                      'reply', 'coin_transfer', 'call', 'verification'));
+  else
+    raise notice 'catch-up: notifications_type_check left dropped - existing rows predate its value set';
+  end if;
+end $$;
 
 
 -- ---------------------------------------------------------------------------
@@ -1010,6 +1024,9 @@ do $$
 begin
   if not exists (
     select 1 from pg_constraint where conname = 'public_feed_posts_body_length'
+  ) and not exists (
+    select 1 from public.public_feed_posts
+    where not (char_length(body) between 1 and 600)
   ) then
     alter table public.public_feed_posts
       add constraint public_feed_posts_body_length
