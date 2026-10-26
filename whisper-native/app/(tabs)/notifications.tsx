@@ -36,6 +36,8 @@ import {
   type NotificationTarget,
 } from "@/lib/notifications";
 import { HINT_UNLOCK_COST } from "@/lib/coins";
+import { HintUnlockCeremony } from "@/components/hint/HintUnlockCeremony";
+import { HintRevealRows } from "@/components/WhisperCard";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { authRequest, supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
@@ -554,30 +556,63 @@ export default function Notifications() {
    * successful unlock whose hint rows fail to arrive says so instead of silently
    * looking locked again.
    */
+  const [ceremony, setCeremony] = useState<{
+    runId: number;
+    messageId: string;
+    backend: "pending" | "success" | "error";
+    error?: string;
+  } | null>(null);
+
+  const closeCeremony = () => {
+    setCeremony(null);
+  };
+  const retryCeremony = () => {
+    const messageId = ceremony?.messageId;
+    if (!messageId) return;
+    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
+    void runUnlockRpc(messageId);
+  };
+
+  const runUnlockRpc = async (messageId: string) => {
+    try {
+      const { balance } = await unlockHint(messageId);
+      setUnlocksTracked([...unlocksRef.current, messageId]);
+      showToast(`Hint unlocked · ${HINT_UNLOCK_COST} coins · ${balance} left`, { variant: "success" });
+      if (userId) void refreshBadges(userId);
+      const rows = await fetchHints([messageId]);
+      setHintsTracked([...hintsRef.current.filter((hint) => hint.message_id !== messageId), ...rows]);
+      if (rows.length === 0) {
+        showToast("Unlocked, but the hint didn't load. Tap Load to try again.", { variant: "subtle" });
+      }
+      setCeremony((current) => (current ? { ...current, backend: "success" } : current));
+    } catch (cause) {
+      setCeremony((current) =>
+        current ? { ...current, backend: "error", error: safeErrorMessage(cause, "Couldn't unlock the hint.") } : current
+      );
+    } finally {
+      setUnlockingHintId(null);
+    }
+  };
+
   const unlockHintFor = async (messageId: string) => {
     if (unlockingHintId) return;
     if (!hintUnlocks.has(messageId) && hintAvailability[messageId] !== true) {
       showToast("No reliable sender hint is available for this whisper.", { variant: "subtle" });
       return;
     }
-    setUnlockingHintId(messageId);
-    try {
-      if (!hintUnlocks.has(messageId)) {
-        const { balance } = await unlockHint(messageId);
-        setUnlocksTracked([...unlocksRef.current, messageId]);
-        showToast(`Hint unlocked · ${HINT_UNLOCK_COST} coins · ${balance} left`, { variant: "success" });
-        if (userId) void refreshBadges(userId);
-      }
+    if (hintUnlocks.has(messageId)) {
+      /* Already paid: free re-read, no ceremony, no second charge. */
+      setUnlockingHintId(messageId);
       const rows = await fetchHints([messageId]);
       setHintsTracked([...hintsRef.current.filter((hint) => hint.message_id !== messageId), ...rows]);
-      if (rows.length === 0) {
-        showToast("Unlocked, but the hint didn't load. Tap Load to try again.", { variant: "subtle" });
-      }
-    } catch (cause) {
-      showToast(safeErrorMessage(cause, "Couldn't unlock the hint."), { variant: "error" });
-    } finally {
       setUnlockingHintId(null);
+      return;
     }
+    /* THE CEREMONY: the ~15s choreographed reveal wraps the real transaction.
+       The overlay only reveals once `backend` reports success. */
+    setUnlockingHintId(messageId);
+    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
+    await runUnlockRpc(messageId);
   };
 
   /**
@@ -1067,6 +1102,23 @@ export default function Notifications() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+      {ceremony ? (
+        <HintUnlockCeremony
+          key={ceremony.runId}
+          visible
+          backend={ceremony.backend}
+          error={ceremony.error}
+          reveal={
+            (() => {
+              const row = hints.find((entry) => entry.message_id === ceremony.messageId);
+              return row ? <HintRevealRows hint={row} /> : null;
+            })()
+          }
+          onDone={closeCeremony}
+          onRetry={retryCeremony}
+          onClose={closeCeremony}
+        />
+      ) : null}
     </Screen>
   );
 }
