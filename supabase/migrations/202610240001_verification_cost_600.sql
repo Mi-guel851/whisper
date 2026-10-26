@@ -18,11 +18,21 @@
 
 begin;
 
-alter table public.verification_applications
-  drop constraint if exists verification_applications_amount_paid_check;
-alter table public.verification_applications
-  add constraint verification_applications_amount_paid_check
-  check (amount_paid in (40, 100, 600)); -- 40 and 100 kept so historical rows stay valid
+do $$
+begin
+  alter table public.verification_applications
+    drop constraint if exists verification_applications_amount_paid_check;
+  if not exists (
+    select 1 from public.verification_applications
+    where not (amount_paid in (40, 100, 600))
+  ) then
+    alter table public.verification_applications
+      add constraint verification_applications_amount_paid_check
+      check (amount_paid in (40, 100, 600)); -- 40 and 100 kept so historical rows stay valid
+  else
+    raise notice 'catch-up: amount_paid check left dropped - rows outside the price set exist';
+  end if;
+end $$;
 
 comment on column public.profiles.verification_auto_renew is
   'User opt-in: when their verified badge expires, automatically pay 600 coins and submit a new application for review.';

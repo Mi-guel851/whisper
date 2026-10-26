@@ -58,11 +58,23 @@ $$;
 -- 2. Verification: 100 coins, plus the auto-renew columns.
 -- ---------------------------------------------------------------------------
 
-alter table public.verification_applications
-  drop constraint if exists verification_applications_amount_paid_check;
-alter table public.verification_applications
-  add constraint verification_applications_amount_paid_check
-  check (amount_paid in (40, 100));  -- 40 kept so historical rows stay valid
+do $$
+begin
+  alter table public.verification_applications
+    drop constraint if exists verification_applications_amount_paid_check;
+  -- Catch-up guard: a deployment already charging the 600-coin price holds
+    -- rows this set rejects; 202610240001 re-adds the wide (40,100,600) set.
+  if not exists (
+    select 1 from public.verification_applications
+    where not (amount_paid in (40, 100))
+  ) then
+    alter table public.verification_applications
+      add constraint verification_applications_amount_paid_check
+      check (amount_paid in (40, 100));  -- 40 kept so historical rows stay valid
+  else
+    raise notice 'catch-up: amount_paid check left dropped - rows predate this price set';
+  end if;
+end $$;
 
 alter table public.verification_applications
   add column if not exists auto_renew boolean not null default false;
