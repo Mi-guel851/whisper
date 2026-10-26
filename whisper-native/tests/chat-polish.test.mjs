@@ -226,20 +226,35 @@ test("a stale popup outro cannot unmount a menu that has already reopened", () =
 /* Quoted replies never crop, and photo uploads always stream a file   */
 /* ------------------------------------------------------------------ */
 
-test("a quoted reply stretches the bubble to column width so Android cannot crop it", () => {
-  /* The production crop: a numberOfLines quote in an auto-width bubble made
-     Android measure the bubble at the quote's UNWRAPPED width and wrap it
-     afterwards, so the wrapped line's height was missing and overflow:hidden
-     cut the body. A replied-to message is now a column-width bubble (the
-     WhatsApp shape), which gives the quote an exact measure width. */
+test("quoted replies keep sender-side alignment under a numeric cap, and bubbles never crop", () => {
+  /* The production crop AND the production mis-alignment had one root: quoted
+     rows were stretched to column width (sent quotes landed on the partner's
+     side) and the bubble relied on overflow:hidden over an Android measure
+     pass that can return a height short of the wrapped content. WhatsApp's
+     shape is sender-side, content-width, capped - so the row cap is a finite
+     dp number (a real measure width for the quote) and the bubble clips
+     nothing. */
   assert.match(conversation, /const hasQuote = Boolean\(replyPreview && message\.reply_to_id\);/);
-  assert.match(conversation, /hasQuote && styles\.swipeOuterQuoted/);
-  assert.match(conversation, /hasQuote && styles\.bubbleRowQuoted/);
-  assert.match(conversation, /hasQuote && styles\.bubbleQuoted/);
-  assert.match(conversation, /bubbleRowQuoted: \{ alignSelf: "stretch", alignItems: "stretch" \}/);
-  assert.match(conversation, /swipeOuterQuoted: \{ alignSelf: "stretch" \}/);
+  assert.match(conversation, /BUBBLE_MAX_WIDTH_FRACTION = 0\.86/);
+  assert.match(conversation, /const bubbleCap = Math\.round\(windowWidth \* BUBBLE_MAX_WIDTH_FRACTION\);/);
+  assert.match(conversation, /\{ maxWidth: bubbleCap \}/);
+  assert.match(conversation, /swipeOuterMine: \{ alignSelf: "flex-end" \}/);
+  /* The stretch special-case is gone entirely: no quoted row may abandon its
+     sender's side, on any wrapper in the chain. */
+  assert.doesNotMatch(conversation, /swipeOuterQuoted|bubbleRowQuoted|bubbleQuoted/);
+  const rowBlock = conversation.slice(
+    conversation.indexOf("swipeOuter: {"),
+    conversation.indexOf("replySwipeIcon: {")
+  );
+  assert.doesNotMatch(rowBlock, /stretch/);
   /* An explicit line height keeps the quote's wrapped height deterministic. */
   assert.match(conversation, /replyQuoteText: \{ fontSize: 12, lineHeight: 17/);
+  /* The bubble must never clip its own text, whatever Android measures. */
+  const bubbleBlock = conversation.slice(
+    conversation.indexOf("  bubble: {"),
+    conversation.indexOf("bubbleMine:")
+  );
+  assert.doesNotMatch(bubbleBlock, /overflow/);
 });
 
 test("photo uploads copy non-file URIs into the cache before FormData", () => {

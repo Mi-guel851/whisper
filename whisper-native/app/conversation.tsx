@@ -180,6 +180,9 @@ const MENU_MEASURE_TIMEOUT_MS = 100;
 /** A fresh measurement may correct the pre-measured anchor, but only when the
  *  row really moved — jitter must not twitch the card under the finger. */
 const MENU_ANCHOR_DRIFT_PX = 8;
+/** WhatsApp's sent/received bubble cap: content width, never past ~86% of the
+ *  column, on BOTH sides - a quoted reply does not earn a wider bubble. */
+const BUBBLE_MAX_WIDTH_FRACTION = 0.86;
 /** Reaction pills drawn on one bubble before the rest become a "+N" count. */
 const REACTION_CHIPS_VISIBLE = 3;
 
@@ -3723,6 +3726,13 @@ function MessageBubble({
   presentational?: boolean;
 }) {
   const styles = useStyles(makeStyles);
+  /* A NUMERIC cap, not a percentage: Android's measure pass hands children the
+     parent's available width, and a percentage maxWidth on an auto-width row
+     can arrive unresolved in that pass - a finite dp cap guarantees every Text
+     inside the bubble (quote included) measures against a real width, so its
+     wrapped height is never missing from the laid-out bubble. */
+  const { width: windowWidth } = useWindowDimensions();
+  const bubbleCap = Math.round(windowWidth * BUBBLE_MAX_WIDTH_FRACTION);
   /* Small-DPI phones (narrow dp widths) get proportionally smaller media so a
      photo or sticker never clutters the column; every other phone is 1. */
   const hasVoice = Boolean(message.audio_path) || Boolean(message.audio_viewed_at);
@@ -3740,15 +3750,12 @@ function MessageBubble({
 
   const lastingPhoto = !message.is_view_once && !isSticker ? (message.media_url ?? undefined) : undefined;
   const showPhoto = sendingPhoto ?? lastingPhoto ?? (viewed ? undefined : claimedPhotoUri);
-  /* A quoted reply changes the bubble's geometry on purpose: the quote is the
-     widest child, and Android's text measurement of a `numberOfLines` child in
-     an auto-width parent resolves the bubble against the quote's UNWRAPPED
-     width, then wraps it afterwards — the wrapped line's height is missing
-     from the laid-out bubble and `overflow: hidden` crops the body under it
-     (the production crop on every multi-line quote). WhatsApp's answer is the
-     shape: a replied-to message is a column-width bubble. Stretching the row
-     gives the quote an EXACT measure width, so its wrapped height is real and
-     nothing is cropped. */
+  /* A quoted reply keeps the sender's side, exactly like WhatsApp: the quote
+     is an ordinary child of a content-width bubble capped at `bubbleCap`. The
+     old column-width stretch "fix" for the Android crop put sent quotes on the
+     partner's side at full width; the finite numeric cap is what actually
+     gives the quote a real measure width, so alignment and cropping are now
+     solved by different tools instead of one wrong one. */
   const hasQuote = Boolean(replyPreview && message.reply_to_id);
 
   const body = (
@@ -3876,7 +3883,6 @@ function MessageBubble({
       style={[
         styles.bubbleRow,
         mine && styles.bubbleRowMine,
-        hasQuote && styles.bubbleRowQuoted,
         animatedRowStyle,
       ]}
     >
@@ -3894,7 +3900,7 @@ function MessageBubble({
                 colors={bubbleColors ?? ([GRADIENT_COLORS[0], GRADIENT_COLORS[1]] as [string, string])}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                style={[styles.bubble, styles.bubbleMine, hasQuote && styles.bubbleQuoted]}
+                style={[styles.bubble, styles.bubbleMine]}
               >
                 {body}
               </LinearGradient>
@@ -3904,7 +3910,7 @@ function MessageBubble({
                 tint={GLASS.tint}
                 blurMethod={BLUR_METHOD}
                 blurReductionFactor={BLUR_REDUCTION_LIST}
-                style={[styles.bubble, styles.bubbleTheirs, hasQuote && styles.bubbleQuoted]}
+                style={[styles.bubble, styles.bubbleTheirs]}
               >
                 {body}
               </BlurView>
@@ -4014,7 +4020,7 @@ function MessageBubble({
       style={[
         styles.swipeOuter,
         mine && styles.swipeOuterMine,
-        hasQuote && styles.swipeOuterQuoted,
+        { maxWidth: bubbleCap },
         tight && styles.swipeOuterTight,
       ]}
     >
@@ -4592,9 +4598,10 @@ const makeStyles = () => StyleSheet.create({
   },
   emojiSheetInner: { width: "100%" },
 
-  swipeOuter: { position: "relative", marginBottom: 8, maxWidth: "86%", alignSelf: "flex-start" },
+  /* The cap is numeric and applied per-row (bubbleCap) so Android's measure
+     pass always sees a finite available width. */
+  swipeOuter: { position: "relative", marginBottom: 8, alignSelf: "flex-start" },
   swipeOuterMine: { alignSelf: "flex-end" },
-  swipeOuterQuoted: { alignSelf: "stretch" },
   swipeOuterTight: { marginBottom: 2 },
   replySwipeIcon: {
     position: "absolute",
@@ -4619,16 +4626,15 @@ const makeStyles = () => StyleSheet.create({
   },
   bubbleRow: { alignItems: "flex-start", maxWidth: "100%" },
   bubbleRowMine: { alignSelf: "flex-end", alignItems: "flex-end" },
-  /* Quoted replies measure at the column's width, never at the quote's
-     unwrapped intrinsic width — see hasQuote in MessageBubble. */
-  bubbleRowQuoted: { alignSelf: "stretch", alignItems: "stretch" },
-  bubbleQuoted: { alignSelf: "stretch" },
+  /* NO overflow:hidden: the production crop proved Android can hand a bubble
+     a height a few dp short of its wrapped content, and overflow:hidden turns
+     that shortfall into clipped text. Every child sits inside the padding and
+     carries its own rounding (photo, quote), so nothing needs clipping. */
   bubble: {
     borderRadius: RADIUS.lg,
     paddingHorizontal: 13,
     paddingVertical: 10,
     borderWidth: 1,
-    overflow: "hidden",
   },
   bubbleMine: { borderColor: "transparent", borderBottomRightRadius: RADIUS.sm },
   bubbleTheirs: {
