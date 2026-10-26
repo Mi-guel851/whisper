@@ -16,6 +16,8 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { checkCreatorAccessCached } from "@/lib/creator";
+import { dailyQuestionFor } from "@/lib/games";
+import { peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { fetchRandomPost } from "@/lib/feed";
 import {
   drawerScrim,
@@ -153,6 +155,16 @@ export function FeedDrawer({
 }) {
   const styles = useStyles(makeStyles);
   const t = drawerTokens();
+  /* FRAME-ONE DRAWER: the daily question is a pure function of today's date
+     and the spotlight lives in MMKV, so the panel's first frame is already
+     the real card - no empty/stale blink while a host republishes. The
+     store payload still wins the moment it carries anything newer. */
+  const effectiveQuestion = question || dailyQuestionFor();
+  const effectiveSpotlight =
+    spotlight ?? peekCacheSync<FeedPost>("drawer:spotlight")?.data ?? null;
+  useEffect(() => {
+    if (spotlight) void writeCache("drawer:spotlight", spotlight);
+  }, [spotlight]);
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -314,9 +326,9 @@ export function FeedDrawer({
     vibrate("select");
     requestClose();
     requestAnimationFrame(() =>
-      router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } }),
+      router.push({ pathname: "/create-whisper", params: { prompt: effectiveQuestion, topic: "question" } }),
     );
-  }, [question, requestClose]);
+  }, [effectiveQuestion, requestClose]);
 
   const openSpotlight = useCallback(
     (post: FeedPost) => {
@@ -502,8 +514,8 @@ export function FeedDrawer({
               <View style={styles.discovery} testID="discovery">
                 <FeedDiscovery
                   key={openCycle}
-                  question={question}
-                  spotlight={spotlight}
+                  question={effectiveQuestion}
+                  spotlight={effectiveSpotlight}
                   surprising={surprising}
                   reducedMotion={reducedMotion}
                   compact={compact}

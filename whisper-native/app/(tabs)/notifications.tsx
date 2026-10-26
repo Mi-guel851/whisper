@@ -24,7 +24,7 @@ import { Shimmer } from "@/components/ui/Shimmer";
 import { BLUR_METHOD, BLUR_REDUCTION_LIST } from "@/lib/blur";
 import { refreshBadges } from "@/lib/badges";
 import { subscriptionTopic } from "@/lib/realtime";
-import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
+import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { isTransportError, useReconnect } from "@/lib/net";
 import { NetworkChip } from "@/components/NetworkChip";
 import {
@@ -126,10 +126,15 @@ export default function Notifications() {
   const { showToast } = useToast();
   const activityKey = userId ? cacheKey("activity:trusted-hints:v2", userId) : null;
 
-  const [whispers, setWhispers] = useState<Whisper[]>([]);
-  const [alerts, setAlerts] = useState<NotificationRow[]>([]);
-  const [hintUnlocks, setHintUnlocks] = useState<Set<string>>(new Set());
-  const [hints, setHints] = useState<WhisperHint[]>([]);
+  /* FRAME-ONE SEGMENTS: the whole activity bundle seeds from MMKV in the
+     useState initializers, so switching Whispers/Alerts - even on the very
+     first open - paints cached rows instantly instead of an empty list
+     waiting on hydration; the async hydrate and refresh land on top. */
+  const seededActivity = activityKey ? peekCacheSync<ActivityCache>(activityKey)?.data ?? null : null;
+  const [whispers, setWhispers] = useState<Whisper[]>(seededActivity?.whispers ?? []);
+  const [alerts, setAlerts] = useState<NotificationRow[]>(seededActivity?.alerts ?? []);
+  const [hintUnlocks, setHintUnlocks] = useState<Set<string>>(() => new Set(seededActivity?.hintUnlocks ?? []));
+  const [hints, setHints] = useState<WhisperHint[]>(seededActivity?.hints ?? []);
   const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
   /* Rows used to find their hint with a linear scan — O(rows x hints) on
      every render of the busiest list in the app. One Map, built once per

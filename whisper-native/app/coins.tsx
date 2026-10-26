@@ -42,6 +42,7 @@ import {
   type HistoryFilter,
   type WalletReceipt,
 } from "@/lib/coins";
+import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/coinLedger";
 import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
@@ -94,8 +95,15 @@ export default function CoinsScreen() {
   const { purchase, ready, unavailableReason } = useCoinPurchase();
   const pricing = useCoinPricing(userId);
 
-  const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [transactions, setTransactions] = useState<CoinTransaction[]>([]);
+  /* FRAME-ONE WALLET: balance and history seed from MMKV so the coins page
+     opens painted - the glitch-and-wait was an empty page awaiting two
+     network round-trips. Refresh lands on top and rewrites the cache. */
+  const [wallet, setWallet] = useState<Wallet | null>(() =>
+    userId ? peekCacheSync<Wallet>(cacheKey("coins:wallet", userId))?.data ?? null : null
+  );
+  const [transactions, setTransactions] = useState<CoinTransaction[]>(() =>
+    userId ? peekCacheSync<CoinTransaction[]>(cacheKey("coins:history", userId))?.data ?? [] : []
+  );
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -142,6 +150,8 @@ export default function CoinsScreen() {
     if (!userId) return;
     await ensureWallet(userId);
     const [row, history] = await Promise.all([fetchWallet(userId), fetchTransactions(userId, FETCH_SIZE, 0)]);
+    void writeCache(cacheKey("coins:wallet", userId), row);
+    void writeCache(cacheKey("coins:history", userId), history);
     setWallet(row);
     setTransactions(history);
     setHasMore(history.length === FETCH_SIZE);

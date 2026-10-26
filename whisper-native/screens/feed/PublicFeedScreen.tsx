@@ -50,8 +50,8 @@ import {
   retryOwnPost,
   subscribeOwnPosts,
 } from "@/lib/ownPosts";
-import { cacheKey, readCache, writeCache } from "@/lib/offlineCache";
-import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
+import { cacheKey, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
+import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
 import { FeedPostMenuSheet } from "@/components/feed/FeedPostMenuSheet";
 import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
@@ -198,6 +198,9 @@ function formatEditWindow(seconds: number): string {
   return rest === 0 ? `${minutes} minutes` : `${minutes}m ${rest}s`;
 }
 
+/** The visible column's cache slot: default sort, no topic, everyone. */
+const PUBLIC_FEED_CACHE_KEY = cacheKey("public-feed:v3", "for_you", "all");
+
 export default function Feed({ showBack = false }: { showBack?: boolean } = {}) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -206,7 +209,11 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const { resolvedTheme, toggleTheme } = useTheme();
   const { showToast } = useToast();
 
-  const [posts, setPosts] = useState<FeedPost[]>([]);
+  /* FRAME-ONE CONTENT: the last fetched page lives in MMKV, so opening the
+     feed paints real posts with real like counts immediately; the refresh
+     then updates rows in place - nothing in between shows zeros. */
+  const seeded = peekCacheSync<FeedPost[]>(PUBLIC_FEED_CACHE_KEY)?.data ?? null;
+  const [posts, setPosts] = useState<FeedPost[]>(seeded ?? []);
   const [firstPaint, setFirstPaint] = useState(true);
   const [sort, setSort] = useState<FeedSort>("for_you");
   const [topic, setTopic] = useState<string | null>(null);
@@ -222,8 +229,16 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
   const [friendIds, setFriendIds] = useState<Set<string>>(() => new Set());
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seeded);
   const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    if (posts.length) void writeCache(PUBLIC_FEED_CACHE_KEY, posts.slice(0, 30));
+  }, [posts]);
+  /* ONLINE-ONLY BY PRODUCT DECISION: on dead radio the feed shows a
+     reconnect panel instead of letting stale rows and like counts be
+     operated on; `useReconnect` below reloads the moment radio returns. */
+  const [online, setOnline] = useState(() => isOnline());
+  useEffect(() => subscribeNetwork(() => setOnline(isOnline())), []);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   /* The ref, not just the state: onEndReached can fire twice before React
@@ -1433,7 +1448,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
       <View style={styles.stickyHeader}>{header}</View>
       <FlashList
         ref={listRef}
-        data={visiblePosts}
+        data={online ? visiblePosts : []}
         keyExtractor={(item) => item.id}
         /* FlashList recycling: photo cards and text cards recycle into
            separate pools (getItemType), so a fling never pays a photo
@@ -1501,7 +1516,16 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
           );
         }}
         ListEmptyComponent={
-          loading ? (
+          !online ? (
+            <View style={[styles.body, { padding: 28, gap: 10, alignItems: "center" }]}>
+              <Text style={{ color: COLORS.muted, fontSize: 14, fontWeight: "800", textAlign: "center" }}>
+                Public feed needs a connection
+              </Text>
+              <Text style={{ color: COLORS.subtle, fontSize: 12, fontWeight: "600", textAlign: "center" }}>
+                Posts and likes refresh the moment you are back online.
+              </Text>
+            </View>
+          ) : loading ? (
             <View style={[styles.body, { padding: 16, gap: 16 }]}>
               <Shimmer height={148} borderRadius={RADIUS.xl} />
               <Shimmer height={168} borderRadius={RADIUS.xl} />
