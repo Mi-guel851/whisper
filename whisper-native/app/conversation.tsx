@@ -73,7 +73,7 @@ import {
   type OutboxEntry,
 } from "@/lib/outbox";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, useReconnect } from "@/lib/net";
-import { readCache, writeCache } from "@/lib/offlineCache";
+import { cacheKey, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
 import { loadTranscript, saveTranscript } from "@/lib/messageStore";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
@@ -535,8 +535,22 @@ export default function ConversationScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearchHit, setActiveSearchHit] = useState(0);
-  const [bubbleStyleId, setBubbleStyleId] = useState<BubbleStyleKey>("aurora");
+  /* FRAME-ONE TRUTH: a synchronous MMKV peek seeds the purchased style into
+     the very first frame an opened chat paints - no default-style flash on
+     open, no revert on reopen offline. The account fetch below still owns
+     the truth; this only decides what the first frame shows. */
+  const [bubbleStyleId, setBubbleStyleId] = useState<BubbleStyleKey>(() =>
+    migrateBubbleStyleKey(
+      peekCacheSync<string>(cacheKey("bubble-style", userId))?.data ??
+        peekCacheSync<string>("bubble-style:device")?.data ??
+        null
+    )
+  );
   const [ownedStyles, setOwnedStyles] = useState<Set<BubbleStyleKey> | null>(null);
+  useEffect(() => {
+    void writeCache(cacheKey("bubble-style", userId), bubbleStyleId);
+    void writeCache("bubble-style:device", bubbleStyleId);
+  }, [bubbleStyleId, userId]);
   const currentBubbleColors = useMemo(
     () => bubbleStyleOf(bubbleStyleId).colors,
     [bubbleStyleId]
@@ -668,7 +682,15 @@ export default function ConversationScreen() {
 
   const anonymousName = useAnonName(otherId);
   const { rows: authorizedNames } = useChatIdentities([conversationId], userId);
-  const name = authorizedNames[conversationId]?.peer_display_name ?? anonymousName;
+  /* The chosen chat name is cached per conversation and painted on frame one;
+     the anonymous fallback only appears for a peer never seen on this
+     device, instead of flashing for one frame on every open. */
+  const cachedPeerName = peekCacheSync<string>(cacheKey("peer-name", conversationId))?.data ?? null;
+  const name = authorizedNames[conversationId]?.peer_display_name ?? cachedPeerName ?? anonymousName;
+  useEffect(() => {
+    const fresh = authorizedNames[conversationId]?.peer_display_name;
+    if (fresh) void writeCache(cacheKey("peer-name", conversationId), fresh);
+  }, [authorizedNames, conversationId]);
 
   // Pre-mount the ordinary stack destination after the chat settles. The
   // preloaded profile is focus-gated: no membership query or redirect runs

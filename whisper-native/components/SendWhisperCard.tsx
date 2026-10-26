@@ -280,7 +280,7 @@ export function SendWhisperCard({
             </View>
             <Text style={styles.doneTitle}>Sent!</Text>
             <Text style={styles.doneBody}>
-              Your name stays private. A paid hint may show an estimated region or reported device.
+              Sent anonymously. Your name and account were not shared with the recipient.
             </Text>
             <Pressable
               style={styles.doneButton}

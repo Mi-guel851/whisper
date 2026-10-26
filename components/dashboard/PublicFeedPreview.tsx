@@ -203,7 +203,6 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
     <section aria-labelledby="community-title" className="dashboard-feed-section dashboard-feed-preview">
       <div className="dashboard-section-heading">
         <div>
-          <span className="dashboard-section-kicker">Community</span>
           <h2 id="community-title">Public feed</h2>
           <p>Fresh thoughts from real people across Whisper.</p>
         </div>

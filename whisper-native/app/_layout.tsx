@@ -40,6 +40,7 @@ import SocialFollowPrompt from "@/components/SocialFollowPrompt";
 import TypingSparks from "@/components/TypingSparks";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { SessionProvider, useSession } from "@/lib/session";
+import { recordLoginLaunch } from "@/lib/loginActivity";
 import { cachedProfileComplete } from "@/lib/profile";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
@@ -519,6 +520,10 @@ const PRE_APP_SEGMENTS = new Set(["(auth)", "complete-profile", "onboarding", "l
 function RootShell() {
   const styles = useStyles(makeStyles);
   const { userId, loading, user } = useSession();
+  /* One shared activity row per app launch - the web records its own. */
+  useEffect(() => {
+    recordLoginLaunch(userId);
+  }, [userId]);
   const { showToast } = useToast();
   const { ready: themeReady, resolvedTheme } = useTheme();
   const segments = useSegments();
