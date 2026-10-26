@@ -20,6 +20,7 @@ import { vibrate } from "@/lib/haptics";
 import {
   CEREMONY_CELEBRATE_AT_MS,
   CEREMONY_HOLD_AT_MS,
+  CEREMONY_PHASES,
   CEREMONY_REDUCED_MS,
   CEREMONY_REVEAL_AT_MS,
   CEREMONY_TOTAL_MS,
@@ -27,7 +28,7 @@ import {
   ceremonyPhaseAt,
   type CeremonyPhaseId,
 } from "@/lib/hintCeremony";
-import { COLORS } from "@/lib/theme";
+import { COLORS, GLASS, useStyles } from "@/lib/theme";
 
 /**
  * THE PREMIUM HINT-UNLOCK CEREMONY (native).
@@ -87,6 +88,7 @@ export function HintUnlockCeremony({
   onClose: () => void;
 }) {
   const reduced = useReducedMotion();
+  const styles = useStyles(makeStyles);
   const [phase, setPhase] = useState<CeremonyPhaseId>("init");
   const [message, setMessage] = useState("Establishing secure connection...");
   const [elapsed, setElapsed] = useState(0);
@@ -111,9 +113,9 @@ export function HintUnlockCeremony({
      celebrate boundary WAITS for the backend if it is still in flight. */
   const runSchedule = (fromMs: number) => {
     const boundaries: [number, () => void][] = [
-      [2000, () => setPhase("decrypt")],
-      [5000, () => setPhase("trace")],
-      [8000, () => setPhase("analyze")],
+      [CEREMONY_PHASES[0].end, () => setPhase("decrypt")],
+      [CEREMONY_PHASES[1].end, () => setPhase("trace")],
+      [CEREMONY_PHASES[2].end, () => setPhase("analyze")],
       [
         CEREMONY_CELEBRATE_AT_MS,
         () => {
@@ -204,6 +206,12 @@ export function HintUnlockCeremony({
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <SafeAreaView style={styles.root}>
+        {/* The global theme's own canvas, with a brand tint wash over it -
+            dark theme keeps the atmospheric night, light theme stays light. */}
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: GLASS.tint === "dark" ? "rgba(23, 12, 58, 0.55)" : "rgba(139, 92, 246, 0.07)" }]}
+        />
         {/* atmospheric rings + scanline motes */}
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {[0, 1, 2].map((ring) => (
@@ -283,48 +291,55 @@ export function HintUnlockCeremony({
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#0b0716",
-  },
-  ring: { position: "absolute", alignSelf: "center", top: "32%", borderRadius: 9999, borderWidth: 1 },
-  mote: { position: "absolute", width: 3, height: 3, borderRadius: 2 },
-  radarWrap: { position: "absolute", top: "30%", alignSelf: "center", width: 260, height: 260 },
-  radar: {
+const makeStyles = () =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: COLORS.background,
+    },
+      ring: { position: "absolute", alignSelf: "center", top: "32%", borderRadius: 9999, borderWidth: 1 },
+      mote: { position: "absolute", width: 3, height: 3, borderRadius: 2 },
+      radarWrap: { position: "absolute", top: "30%", alignSelf: "center", width: 260, height: 260 },
+      radar: {
     width: 260,
     height: 260,
     borderRadius: 130,
     borderWidth: 1,
     borderColor: "rgba(34,211,238,0.25)",
     backgroundColor: "rgba(34,211,238,0.10)",
-  },
-  radarPin: { position: "absolute", top: 119, left: 119 },
-  burstCenter: { position: "absolute", left: "50%", top: "38%", width: 0, height: 0 },
-  stage: { width: "100%", maxWidth: 420, paddingHorizontal: 22, gap: 18, alignItems: "center" },
-  /* Flat-control policy: presence comes from the tint wash, never shadows. */
-  glyph: {
+      },
+      radarPin: { position: "absolute", top: 119, left: 119 },
+      burstCenter: { position: "absolute", left: "50%", top: "38%", width: 0, height: 0 },
+      stage: { width: "100%", maxWidth: 420, paddingHorizontal: 22, gap: 18, alignItems: "center" },
+      /* Flat-control policy: presence comes from the tint wash, never shadows. */
+      glyph: {
     width: 96,
     height: 96,
     borderRadius: 48,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(139,92,246,0.16)",
-  },
-  glyphOpen: { backgroundColor: "rgba(251,191,36,0.18)" },
-  message: { color: "rgba(255,255,255,0.85)", fontSize: 14, fontWeight: "700", letterSpacing: 0.4, minHeight: 20, textAlign: "center" },
-  track: { width: 224, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
-  fill: { height: 4, borderRadius: 2, backgroundColor: "#8B5CF6" },
-  panel: { gap: 10, alignItems: "center", padding: 20 },
-  errorTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  errorBody: { color: "rgba(255,255,255,0.7)", fontSize: 13, textAlign: "center" },
-  errorNote: { color: "rgba(255,255,255,0.5)", fontSize: 11.5, textAlign: "center" },
-  errorActions: { flexDirection: "row", gap: 10, marginTop: 4 },
-  revealWrap: { width: "100%", gap: 14 },
-  revealCard: { padding: 4 },
-});
+      },
+      glyphOpen: { backgroundColor: "rgba(251,191,36,0.18)" },
+        message: { color: COLORS.textSoft, fontSize: 14, fontWeight: "700", letterSpacing: 0.4, minHeight: 20, textAlign: "center" },
+        track: {
+      width: 224,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.1)" : "rgba(23,18,48,0.12)",
+      overflow: "hidden",
+    },
+      fill: { height: 4, borderRadius: 2, backgroundColor: "#8B5CF6" },
+      panel: { gap: 10, alignItems: "center", padding: 20 },
+        errorTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
+        errorBody: { color: COLORS.muted, fontSize: 13, textAlign: "center" },
+        errorNote: { color: COLORS.subtle, fontSize: 11.5, textAlign: "center" },
+      errorActions: { flexDirection: "row", gap: 10, marginTop: 4 },
+      revealWrap: { width: "100%", gap: 14 },
+      revealCard: { padding: 4 },
+  });
 
 function ConfettiPiece({ piece, burst }: { piece: PieceSpec; burst: SharedValue<number> }) {
   const style = useAnimatedStyle(() => {

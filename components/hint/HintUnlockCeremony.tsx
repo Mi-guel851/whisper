@@ -134,7 +134,10 @@ export function HintUnlockCeremony({
     <AnimatePresence>
       <motion.div
         className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden"
-        style={{ background: "radial-gradient(120% 90% at 50% 10%, #17103a 0%, #0b0716 55%, #05030c 100%)" }}
+        style={{
+          background:
+            "radial-gradient(120% 90% at 50% 10%, color-mix(in srgb, var(--theme-accent-purple) 18%, var(--theme-bg)) 0%, var(--theme-bg) 55%, color-mix(in srgb, var(--theme-text) 10%, var(--theme-bg)) 100%)",
+        }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -223,14 +226,14 @@ export function HintUnlockCeremony({
           {backend === "error" ? (
             <motion.div initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center gap-4">
               <ShieldCheck size={44} color="#EF4444" />
-              <p className="text-base font-bold text-white">The unlock didn&apos;t complete</p>
-              <p className="text-sm text-white/70">{error || "Something interrupted the secure connection."}</p>
-              <p className="text-xs text-white/50">No hint was revealed. If coins were spent, the unlock is already yours — retry loads it without a second charge.</p>
+              <p className="text-base font-bold" style={{ color: "var(--theme-text)" }}>The unlock didn&apos;t complete</p>
+              <p className="text-sm" style={{ color: "var(--theme-text-secondary)" }}>{error || "Something interrupted the secure connection."}</p>
+              <p className="text-xs" style={{ color: "color-mix(in srgb, var(--theme-text-secondary) 80%, transparent)" }}>No hint was revealed. If coins were spent, the unlock is already yours — retry loads it without a second charge.</p>
               <div className="flex gap-3">
                 <button type="button" onClick={onRetry} className="rounded-xl bg-[#8B5CF6] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#7C4DEB]">
                   Try again
                 </button>
-                <button type="button" onClick={onClose} className="rounded-xl border border-white/20 px-5 py-2.5 text-sm font-bold text-white/80 transition hover:bg-white/10">
+                <button type="button" onClick={onClose} className="rounded-xl border px-5 py-2.5 text-sm font-bold transition hover:opacity-80" style={{ borderColor: "var(--theme-border)", color: "var(--theme-text-secondary)" }}>
                   Close
                 </button>
               </div>
@@ -259,10 +262,10 @@ export function HintUnlockCeremony({
               >
                 {celebrating ? <LockOpen size={38} color="#FBBF24" /> : <Lock size={34} color="#22D3EE" className={reduced ? undefined : "hc-lockpulse"} />}
               </motion.div>
-              <p className="min-h-[22px] text-sm font-semibold tracking-wide text-white/85" aria-live="polite">
+              <p className="min-h-[22px] text-sm font-semibold tracking-wide" style={{ color: "color-mix(in srgb, var(--theme-text) 86%, transparent)" }} aria-live="polite">
                 {message}
               </p>
-              <div className="h-1 w-56 overflow-hidden rounded-full bg-white/10">
+              <div className="h-1 w-56 overflow-hidden rounded-full" style={{ background: "color-mix(in srgb, var(--theme-text) 12%, transparent)" }}>
                 <div className="h-full rounded-full" style={{ width: `${progress}%`, background: "linear-gradient(90deg,#22D3EE,#8B5CF6,#EC4899)", transition: "width 240ms linear" }} />
               </div>
             </>
@@ -270,7 +273,7 @@ export function HintUnlockCeremony({
         </div>
 
         {finished && revealing ? (
-          <button type="button" onClick={onDone} className="absolute bottom-8 rounded-xl border border-white/20 px-4 py-2 text-xs font-bold text-white/70 hover:bg-white/10">
+          <button type="button" onClick={onDone} className="absolute bottom-8 rounded-xl border px-4 py-2 text-xs font-bold hover:opacity-80" style={{ borderColor: "var(--theme-border)", color: "var(--theme-text-secondary)" }}>
             Back to Whisper
           </button>
         ) : null}
@@ -297,6 +300,6 @@ const HC_KEYFRAMES = `
 .hc-spark { position:absolute; left:50%; top:50%; color:#FBBF24; font-size:14px; animation:hc-spark-k 1.6s ease-out forwards; }
 @keyframes hc-lock { 0%,100% { transform:scale(1);} 50% { transform:scale(1.06);} }
 .hc-lockpulse { animation:hc-lock 1.6s ease-in-out infinite; }
-.hc-reveal-glow { box-shadow:0 0 46px rgba(139,92,246,.4), 0 0 12px rgba(34,211,238,.25); background:rgba(255,255,255,.04); }
+.hc-reveal-glow { box-shadow:0 0 46px rgba(139,92,246,.4), 0 0 12px rgba(34,211,238,.25); background:color-mix(in srgb, var(--theme-text) 5%, transparent); }
 @media (prefers-reduced-motion: reduce) { .hc-confetti, .hc-radar, .hc-scanline, .hc-mote, .hc-tracer, .hc-spark { animation:none !important; opacity:.4; } }
 `;
