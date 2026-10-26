@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
   if (!(await requireServiceRole(req))) {
     return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } });
   }
-  console.warn("[notify-new-whisper] retired; whispers are delivered by notify-on-notification (see supabase/migrations/202609100004_notification_targeting.sql). Safe to delete the database webhook for this path.");
+  console.warn("[notify-new-whisper] retired; whispers are delivered by notify-on-notification (see supabase/migrations/202609100007_notification_targeting.sql). Safe to delete the database webhook for this path.");
   return new Response(
     JSON.stringify({
       skipped: "retired: unified push path (deliver_notification_push -> notify-on-notification)",

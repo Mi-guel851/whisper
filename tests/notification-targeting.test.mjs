@@ -29,7 +29,7 @@ function between(hay, startLiteral, endLiteral) {
   return hay.slice(at, end < 0 ? undefined : end + endLiteral.length);
 }
 
-const m3 = read(`${MIG}/202609100004_notification_targeting.sql`);
+const m3 = read(`${MIG}/202609100007_notification_targeting.sql`);
 const m4 = read(`${MIG}/202609100005_durable_guards_and_payments.sql`);
 const m5 = read(`${MIG}/202609100006_call_lifecycle.sql`);
 
@@ -39,7 +39,7 @@ const m5 = read(`${MIG}/202609100006_call_lifecycle.sql`);
 
 test("the three 20260910 migrations exist", () => {
   for (const rel of [
-    `${MIG}/202609100004_notification_targeting.sql`,
+    `${MIG}/202609100007_notification_targeting.sql`,
     `${MIG}/202609100005_durable_guards_and_payments.sql`,
     `${MIG}/202609100006_call_lifecycle.sql`,
   ]) {
