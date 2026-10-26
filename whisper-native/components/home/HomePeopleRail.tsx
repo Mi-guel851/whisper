@@ -121,22 +121,31 @@ export function HomePeopleRail() {
       return;
     }
     try {
-      const { candidates } = await findMatchCandidates(0);
-      const ids = candidates
-        .map((candidate) => candidate.profile_id)
-        .filter((id): id is string => typeof id === "string" && id !== userId)
-        .slice(0, RAIL_SIZE);
-      if (!ids.length) {
-        setProfiles([]);
-        return;
+      /* Candidates are a nice-to-have ordering, nothing more: a missing or
+         erroring RPC (deployments whose migrations lag) and an empty
+         candidate list must both fall through to the top-up below. The old
+         throw / early-return here is exactly how the circle row shipped
+         blank on production. */
+      let ids: string[] = [];
+      try {
+        const { candidates } = await findMatchCandidates(0);
+        ids = candidates
+          .map((candidate) => candidate.profile_id)
+          .filter((id): id is string => typeof id === "string" && id !== userId)
+          .slice(0, RAIL_SIZE);
+      } catch {
+        ids = [];
       }
-      const { data } = await supabase
-        .from("profiles")
-        .select("id, username, display_name, avatar_url")
-        .in("id", ids);
-      const rows = data ?? [];
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      let circle = ids.map((id) => byId.get(id)).filter((row): row is RailProfile => Boolean(row));
+      let circle: RailProfile[] = [];
+      if (ids.length) {
+        const { data } = await supabase
+          .from("profiles")
+          .select("id, username, display_name, avatar_url")
+          .in("id", ids);
+        const rows = data ?? [];
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        circle = ids.map((id) => byId.get(id)).filter((row): row is RailProfile => Boolean(row));
+      }
       /* The row must read like the reference: a full rail of real people. If
          match candidates run short, top up with the most recently active
          registered users — never a blank strip. */
@@ -151,11 +160,21 @@ export function HomePeopleRail() {
           .order("last_active_at", { ascending: false })
           .limit(RAIL_SIZE);
         if (topUpError) {
-          ({ data: topUp } = await supabase
+          ({ data: topUp, error: topUpError } = await supabase
             .from("profiles")
             .select("id, username, display_name, avatar_url")
             .neq("id", userId)
             .order("created_at", { ascending: false })
+            .limit(RAIL_SIZE));
+        }
+        if (topUpError) {
+          /* Last resort, schema-proof: `profiles` is project-level schema
+             (no migration creates it), so even created_at can be absent on
+             a hand-built deployment. Unordered still returns real people. */
+          ({ data: topUp } = await supabase
+            .from("profiles")
+            .select("id, username, display_name, avatar_url")
+            .neq("id", userId)
             .limit(RAIL_SIZE));
         }
         const seen = new Set(circle.map((row) => row.id));

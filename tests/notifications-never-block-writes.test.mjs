@@ -32,7 +32,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 const migration = read("supabase/migrations/202610200001_notifications_never_block_writes.sql");
-const target = read("supabase/migrations/202609100004_notification_targeting.sql");
+const target = read("supabase/migrations/202609100007_notification_targeting.sql");
 const safe = read("lib/safeErrorMessage.ts");
 const chatPage = read("app/chat/[conversationId]/page.tsx");
 
