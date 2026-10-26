@@ -102,13 +102,7 @@ export function WhisperCard({
         ) : null}
       </Pressable>
 
-      {expanded && unlocked && hint ? (
-        <View style={styles.reveal}>
-          <RevealRow icon="location-outline" label="From" value={formatPlace(hint)} />
-          <RevealRow icon="phone-portrait-outline" label="Device" value={hint.sender_device ?? "Unknown"} />
-          {hint.sent_at && <RevealRow icon="time-outline" label="Sent" value={timeAgo(hint.sent_at)} />}
-        </View>
-      ) : null}
+      {expanded && unlocked && hint ? <HintRevealRows hint={hint} /> : null}
 
       <View style={styles.actions}>
         <Pressable onPress={onReply} style={styles.action} accessibilityLabel="Reply with a whisper">
@@ -137,6 +131,19 @@ export function WhisperCard({
         </Pressable>
       </View>
     </GlassCard>
+  );
+}
+
+/** THE paid reveal, exactly as the card shows it - reused verbatim by the
+ * hint-unlock ceremony so the final card is the existing layout, not a copy. */
+export function HintRevealRows({ hint }: { hint: WhisperHint }) {
+  const styles = useStyles(makeStyles);
+  return (
+    <View style={styles.reveal}>
+      <RevealRow icon="location-outline" label="From" value={formatPlace(hint)} />
+      <RevealRow icon="phone-portrait-outline" label="Device" value={hint.sender_device ?? "Unknown"} />
+      {hint.sent_at && <RevealRow icon="time-outline" label="Sent" value={timeAgo(hint.sent_at)} />}
+    </View>
   );
 }
 
