@@ -182,7 +182,13 @@ test("the redesign's shapes survive the port", () => {
   assert.match(hero, /<FrostPanel\s+variant="prominent"\s+chrome/);
   assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.28\)"/);
   assert.match(hero, /borderRadius: 18/);
-  assert.match(hero, /inner: \{ padding: 14 \}/);
+  /* Reference-scale pass 3: the hero is a compact card on both platforms -
+     these numbers ARE the reference ratio; inflating them regresses the
+     "top card still looking long" defect. */
+  assert.match(hero, /inner: \{ padding: 12 \}/);
+  assert.match(hero, /title: \{ flexShrink: 1, fontSize: 17/);
+  assert.match(hero, /minHeight: 28,\s+minWidth: 28/);
+  assert.match(hero, /primary: \{\s+flex: 1,\s+minHeight: 34/);
   assert.match(hero, /Menlo/);
   assert.match(hero, /name="sparkles"/);
   assert.match(hero, /COLORS\.violet/);
