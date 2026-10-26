@@ -111,9 +111,20 @@ end $$;
 -- ---------------------------------------------------------------------------
 
 alter table public.notifications drop constraint if exists notifications_type_check;
-alter table public.notifications add constraint notifications_type_check
-  check (type in ('message', 'friend_request', 'public_feed', 'whisper',
-                  'reply', 'coin_transfer', 'call'));
+do $$
+begin
+  if not exists (
+    select 1 from public.notifications
+    where not (type in ('message', 'friend_request', 'public_feed', 'whisper',
+                        'reply', 'coin_transfer', 'call'))
+  ) then
+    alter table public.notifications add constraint notifications_type_check
+      check (type in ('message', 'friend_request', 'public_feed', 'whisper',
+                      'reply', 'coin_transfer', 'call'));
+  else
+    raise notice 'catch-up: notifications_type_check left dropped - existing rows predate its value set';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- T3. One notification per (user, type, source row), enforced by the schema.
