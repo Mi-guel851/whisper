@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { recordLoginLaunch } from "@/lib/loginActivity";
 
 /**
  * Keeps a signed-in session alive for 6 hours of inactivity.
@@ -59,7 +60,10 @@ export default function SessionKeepAlive() {
   useEffect(() => {
     // Initial touch on first mount if there's a session
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) touch();
+      if (data.session) {
+        touch();
+        recordLoginLaunch(data.session.user.id);
+      }
       else {
         // No session → don't leave a stale stamp that would Expire future logins
         // Keep last-active only while signed in
@@ -69,7 +73,10 @@ export default function SessionKeepAlive() {
     // Keep stamp fresh while signed in
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
-        if (session) touch();
+        if (session) {
+          touch();
+          if (event !== "TOKEN_REFRESHED") recordLoginLaunch(session.user.id);
+        }
       }
       if (event === "SIGNED_OUT") {
         try {

@@ -10,6 +10,7 @@ import { ErrorState, EmptyState, Screen, SkeletonRow } from "@/components/Screen
 import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";
+import { fetchLoginActivity, recordLoginLaunch } from "@/lib/loginActivity";
 
 type Entry = { id: string; title: string; detail: string; timestamp: string; device: string; platform: string };
 
@@ -28,23 +29,31 @@ export default function ActivityLogScreen() {
     if (!userId) return;
     setLoading(true);
     setError(null);
+    recordLoginLaunch(userId);
     try {
-      const key = storageKey(userId);
-      const raw = await AsyncStorage.getItem(key);
-      const stored = raw ? (JSON.parse(raw) as Entry[]) : [];
-      const current: Entry = {
-        id: `${Platform.OS}:${deviceName()}`,
-        title: "Current device",
-        detail: `Whisper app on ${Platform.OS === "ios" ? "iOS" : "Android"}`,
-        timestamp: new Date().toISOString(),
-        device: deviceName(),
-        platform: Platform.OS,
-      };
-      const next = [current, ...stored.filter((entry) => entry.id !== current.id)].slice(0, 8);
-      await AsyncStorage.setItem(key, JSON.stringify(next));
-      setEntries(next);
+      const rows = await fetchLoginActivity(userId);
+      setEntries(
+        rows.map((row) => ({
+          id: row.id,
+          title: row.platform === "web" ? "Web session" : row.platform === "ios" ? "iPhone or iPad" : "Android device",
+          detail:
+            row.platform === "web"
+              ? `Whisper web · ${row.browser ?? "Browser"} on ${row.device ?? "this device"}`
+              : `Whisper app · ${row.device ?? row.platform}`,
+          timestamp: row.created_at,
+          device: row.device ?? row.platform,
+          platform: row.platform,
+        }))
+      );
     } catch (cause) {
-      setError(safeErrorMessage(cause, "Activity log could not be loaded."));
+      /* Migration not applied on the linked project yet: this device's
+         local log keeps the screen useful instead of an error card. */
+      try {
+        const raw = await AsyncStorage.getItem(storageKey(userId));
+        setEntries(raw ? (JSON.parse(raw) as Entry[]) : []);
+      } catch {
+        setError(safeErrorMessage(cause, "Activity log could not be loaded."));
+      }
     } finally {
       setLoading(false);
     }
@@ -56,17 +65,17 @@ export default function ActivityLogScreen() {
     <Screen padded={false}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Go back"><Ionicons name="chevron-back" size={24} color={COLORS.text} /></Pressable>
-        <View style={styles.headerCopy}><Text style={styles.title}>Activity log</Text><Text style={styles.subtitle}>Recent sign-ins on this device</Text></View>
+        <View style={styles.headerCopy}><Text style={styles.title}>Activity log</Text><Text style={styles.subtitle}>Recent sign-ins on your account</Text></View>
         <Pressable onPress={() => void load()} hitSlop={10} accessibilityLabel="Refresh activity log"><Ionicons name="refresh-outline" size={21} color={COLORS.cyan} /></Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <GlassCard style={styles.notice} edgeLight={false} level="subtle">
           <Ionicons name="shield-checkmark-outline" size={20} color={COLORS.cyan} />
-          <Text style={styles.noticeText}>This mirrors the website's local sign-in activity. It does not claim to list server sessions.</Text>
+          <Text style={styles.noticeText}>Sign-ins across the web and the app, newest first - one shared activity log.</Text>
         </GlassCard>
         {loading ? <View style={styles.loading}><SkeletonRow height={82} /><SkeletonRow height={82} /></View> : error ? <ErrorState body={error} onRetry={() => void load()} /> : entries.length === 0 ? <EmptyState icon="shield-checkmark-outline" title="No activity recorded" body="New sign-ins on this device will appear here." /> : entries.map((entry) => (
           <GlassCard key={entry.id} style={styles.entry} level="medium">
-            <View style={styles.entryIcon}><Ionicons name="phone-portrait-outline" size={19} color={COLORS.cyan} /></View>
+            <View style={styles.entryIcon}><Ionicons name={entry.platform === "web" ? "globe-outline" : "phone-portrait-outline"} size={19} color={COLORS.cyan} /></View>
             <View style={styles.entryCopy}><View style={styles.entryTitleRow}><Text style={styles.entryTitle}>{entry.title}</Text><Text style={styles.badge}>ACTIVE</Text></View><Text style={styles.entryDetail}>{entry.detail}</Text><Text style={styles.entryMeta}>{entry.device} · {formatDate(entry.timestamp)}</Text></View>
           </GlassCard>
         ))}

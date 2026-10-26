@@ -6,6 +6,7 @@ import BackButton from "@/components/BackButton";
 import GlassPanel from "@/components/GlassPanel";
 import EmptyState from "@/components/ui/EmptyState";
 import { supabase } from "@/lib/supabase/client";
+import { fetchLoginActivity, recordLoginLaunch, type LoginActivityRow } from "@/lib/loginActivity";
 
 type ActivityEntry = {
   id: string;
@@ -62,6 +63,21 @@ function getStorageKey(userId?: string | null) {
   return userId ? `whisper-activity-log:${userId}` : "whisper-activity-log:guest";
 }
 
+function toEntry(row: LoginActivityRow): ActivityEntry {
+  return {
+    id: row.id,
+    title: row.platform === "web" ? "Successful login" : row.platform === "ios" ? "iPhone or iPad" : "Android device",
+    detail:
+      row.platform === "web"
+        ? `${row.browser ?? "Browser"} on ${row.device ?? "this device"}`
+        : `Whisper app · ${row.device ?? row.platform}`,
+    timestamp: row.created_at,
+    device: row.device ?? row.platform,
+    browser: row.browser ?? (row.platform === "web" ? "Web" : "Whisper app"),
+    os: row.device ?? row.platform,
+  };
+}
+
 export default function ActivityLogPage() {
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,82 +89,45 @@ export default function ActivityLogPage() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
-      const deviceInfo = detectDeviceInfo();
-      const now = new Date().toISOString();
-      const newEntry: ActivityEntry = {
-        id: `${now}-${deviceInfo.browser}`,
-        title: "Successful login",
-        detail: `${deviceInfo.browser} on ${deviceInfo.os} • ${deviceInfo.device}`,
-        timestamp: now,
-        device: deviceInfo.device,
-        browser: deviceInfo.browser,
-        os: deviceInfo.os,
-      };
-
-      let storedEntries: ActivityEntry[] = [];
-      const storageKey = getStorageKey(session?.user?.id);
-
-      if (typeof window !== "undefined") {
-        const raw = window.localStorage.getItem(storageKey);
-        if (raw) {
-          try {
-            storedEntries = JSON.parse(raw) as ActivityEntry[];
-          } catch {
-            storedEntries = [];
+      if (!session?.user?.id) {
+        if (isMounted) {
+          setEntries([]);
+          setLoading(false);
+        }
+        return;
+      }
+      /* One shared row per browser session, then the shared list: the phone
+         and the browser now read the SAME activity, newest first. */
+      recordLoginLaunch(session.user.id);
+      try {
+        const rows = await fetchLoginActivity(session.user.id);
+        if (isMounted) setEntries(rows.map(toEntry));
+      } catch {
+        /* Migration not applied on the linked project yet: the legacy
+           local list keeps the page useful instead of an error card. */
+        let storedEntries: ActivityEntry[] = [];
+        if (typeof window !== "undefined") {
+          const raw = window.localStorage.getItem(getStorageKey(session.user.id));
+          if (raw) {
+            try {
+              storedEntries = JSON.parse(raw) as ActivityEntry[];
+            } catch {
+              storedEntries = [];
+            }
           }
         }
-      }
-
-      const combined = [newEntry, ...storedEntries.filter((entry) => entry.id !== newEntry.id)].slice(0, 8);
-
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(storageKey, JSON.stringify(combined));
-      }
-
-      if (isMounted) {
-        setEntries(combined);
-        setLoading(false);
+        if (isMounted) setEntries(storedEntries);
+      } finally {
+        if (isMounted) setLoading(false);
       }
     }
 
     syncActivity();
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) {
-        const deviceInfo = detectDeviceInfo();
-        const now = new Date().toISOString();
-        const entry: ActivityEntry = {
-          id: `${now}-${deviceInfo.browser}`,
-          title: "Successful login",
-          detail: `${deviceInfo.browser} on ${deviceInfo.os} • ${deviceInfo.device}`,
-          timestamp: now,
-          device: deviceInfo.device,
-          browser: deviceInfo.browser,
-          os: deviceInfo.os,
-        };
-
-        const storageKey = getStorageKey(session.user.id);
-        const existing = typeof window !== "undefined" ? window.localStorage.getItem(storageKey) : null;
-        let storedEntries: ActivityEntry[] = [];
-
-        if (existing) {
-          try {
-            storedEntries = JSON.parse(existing) as ActivityEntry[];
-          } catch {
-            storedEntries = [];
-          }
-        }
-
-        const combined = [entry, ...storedEntries.filter((item) => item.id !== entry.id)].slice(0, 8);
-
-        if (typeof window !== "undefined") {
-          window.localStorage.setItem(storageKey, JSON.stringify(combined));
-        }
-
-        if (isMounted) {
-          setEntries(combined);
-        }
+      if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && session) {
+        recordLoginLaunch(session.user.id);
+        void syncActivity();
       }
     });
 

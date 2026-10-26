@@ -1,0 +1,68 @@
+/*
+ * INSTANT HYDRATION — the frame-one contract.
+ *
+ * Every reported "flash" (default bubble style on chat open, anonymous name
+ * reverting, the drawer's question card blinking, feed likes showing zero
+ * then updating, the coins page glitching in) was the same defect: a screen
+ * painted its DEFAULT state on frame one and hydrated afterwards. The fix
+ * is a synchronous MMKV peek in each `useState` initializer, so the first
+ * frame is already the cached truth - the pattern top apps use (TikTok's
+ * bubble skins, WhatsApp's cached chat headers). These pins keep it that
+ * way: no surface may regress to default-then-update.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const cache = read("../lib/offlineCache.ts");
+const conversation = read("../app/conversation.tsx");
+const drawer = read("../components/feed/FeedDrawer.tsx");
+const feed = read("../screens/feed/PublicFeedScreen.tsx");
+const notifications = read("../app/(tabs)/notifications.tsx");
+const coins = read("../app/coins.tsx");
+
+test("offlineCache exposes a synchronous first-frame read", () => {
+  assert.match(cache, /export function peekCacheSync<T>\(key: string\): CacheEntry<T> \| null/);
+  /* Memory first, then the memory-mapped store - never the async bridge. */
+  const start = cache.indexOf("export function peekCacheSync");
+  const body = cache.slice(start, cache.indexOf("\nexport ", start + 10));
+  assert.match(body, /const raw = kvGet\(storageKey\(key\)\);/);
+  assert.doesNotMatch(body, /await/);
+});
+
+test("chat paints the cached bubble style and name on frame one", () => {
+  assert.match(conversation, /peekCacheSync<string>\(cacheKey\("bubble-style", userId\)\)/);
+  assert.match(conversation, /peekCacheSync<string>\("bubble-style:device"\)/);
+  /* No bare default initializer may return: that IS the flash. */
+  assert.doesNotMatch(conversation, /useState<BubbleStyleKey>\("aurora"\)/);
+  assert.match(conversation, /void writeCache\(cacheKey\("bubble-style", userId\), bubbleStyleId\);/);
+  assert.match(conversation, /const cachedPeerName = peekCacheSync<string>\(cacheKey\("peer-name", conversationId\)\)/);
+  assert.match(conversation, /\?\? cachedPeerName \?\? anonymousName/);
+});
+
+test("the drawer opens on today's question, never an empty card", () => {
+  assert.match(drawer, /const effectiveQuestion = question \|\| dailyQuestionFor\(\);/);
+  assert.match(drawer, /peekCacheSync<FeedPost>\("drawer:spotlight"\)\?\.data \?\? null;/);
+  assert.match(drawer, /void writeCache\("drawer:spotlight", spotlight\);/);
+  assert.match(drawer, /question=\{effectiveQuestion\}/);
+});
+
+test("public feed seeds rows and like counts, and is online-only", () => {
+  assert.match(feed, /const PUBLIC_FEED_CACHE_KEY = cacheKey\("public-feed:v3", "for_you", "all"\);/);
+  assert.match(feed, /const seeded = peekCacheSync<FeedPost\[\]>\(PUBLIC_FEED_CACHE_KEY\)/);
+  assert.match(feed, /const \[loading, setLoading\] = useState\(!seeded\);/);
+  assert.match(feed, /void writeCache\(PUBLIC_FEED_CACHE_KEY, posts\.slice\(0, 30\)\);/);
+  assert.match(feed, /data=\{online \? visiblePosts : \[\]\}/);
+  assert.match(feed, /Public feed needs a connection/);
+  assert.match(feed, /useEffect\(\(\) => subscribeNetwork\(\(\) => setOnline\(isOnline\(\)\)\), \[\]\);/);
+});
+
+test("activity segments and the coins page open painted", () => {
+  assert.match(notifications, /const seededActivity = activityKey \? peekCacheSync<ActivityCache>\(activityKey\)/);
+  assert.match(notifications, /useState<Whisper\[\]>\(seededActivity\?\.whispers \?\? \[\]\)/);
+  assert.match(notifications, /useState<NotificationRow\[\]>\(seededActivity\?\.alerts \?\? \[\]\)/);
+  assert.match(coins, /peekCacheSync<Wallet>\(cacheKey\("coins:wallet", userId\)\)/);
+  assert.match(coins, /peekCacheSync<CoinTransaction\[\]>\(cacheKey\("coins:history", userId\)\)/);
+  assert.match(coins, /void writeCache\(cacheKey\("coins:wallet", userId\), row\);/);
+});

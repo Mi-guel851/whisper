@@ -557,7 +557,7 @@ export default function Settings() {
           />
         </Section>
 
-        <Text style={styles.footer}>Anonymous whispers do not attach your account. Paid hints may include coarse estimates.</Text>
+        <Text style={styles.footer}>Anonymous whispers do not attach your account. Recipients never see who sent them.</Text>
       </ScrollView>
 
       {/* Username editor — the native twin of the website's EditProfileModal

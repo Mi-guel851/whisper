@@ -380,7 +380,6 @@ export default function Home() {
 
       <View style={[styles.sectionGap, styles.feedHeading]}>
         <View style={styles.feedHeadingCopy}>
-          <Text style={styles.feedKicker}>Community</Text>
           <Text style={styles.feedTitle}>Public feed</Text>
           <Text style={styles.feedSub}>Fresh thoughts from real people across Whisper.</Text>
         </View>

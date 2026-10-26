@@ -28,7 +28,7 @@ const FAQS = [
   },
   {
     q: "Someone is harassing me. What can I do?",
-    a: "Open Contact Support and choose Report Abuse. Include as much detail as you can. You can also delete a whisper from the Whispers tab. A paid hint, if available, gives coarse estimates and a send time — not a name, account or precise location. Do not use hints to try to identify or confront a sender.",
+    a: "Open Contact Support and choose Report Abuse. Include as much detail as you can. You can also delete a whisper from the Whispers tab. Hints never reveal a name, account or precise location. Do not use hints to try to identify or confront a sender.",
   },
   {
     q: "What are Whisper Coins?",

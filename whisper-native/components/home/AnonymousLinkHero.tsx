@@ -151,20 +151,29 @@ export function AnonymousLinkHero({
 
   return (
     <View style={styles.card}>
-      {/* The cover artwork sits under the glass: the blur frosts the mountains
-          into a violet glow instead of competing with the ink. */}
-      <Image
-        source={require("../../assets/hero-backdrop.jpg")}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      />
-      <FrostPanel
-        variant="prominent"
-        chrome
-        style={[styles.glass, { borderColor: GLASS.tint === "dark" ? "#3d1a6e" : "rgba(109, 63, 224, 0.28)" }]}
-      >
+      {/* NO STROKE, BACKDROP INSIDE: the outline around this card read as a
+          blue wireframe line on light theme, and artwork placed BEHIND the
+          frost was painted over by the frost tint. The image now lives
+          inside the panel with a theme-matched scrim, so the mountains show
+          through the glass on both themes - exactly like the web hero. */}
+      <FrostPanel variant="prominent" chrome style={styles.glass}>
+        <Image
+          source={require("../../assets/hero-backdrop.jpg")}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor:
+                GLASS.tint === "dark" ? "rgba(8, 4, 22, 0.42)" : "rgba(244, 240, 255, 0.42)",
+            },
+          ]}
+        />
         <View style={styles.inner}>
           <View style={styles.topRow}>
             <Text style={styles.greeting}>{greeting}</Text>
@@ -248,8 +257,8 @@ export function AnonymousLinkHero({
 
 const makeStyles = () =>
   StyleSheet.create({
-    card: { borderRadius: 18, overflow: "hidden" },
-    glass: { borderRadius: 18, borderWidth: 1, overflow: "hidden" },
+    card: { borderRadius: 18, overflow: "hidden", marginBottom: 12, alignSelf: "stretch" },
+    glass: { borderRadius: 18, borderWidth: 0, overflow: "hidden" },
     inner: { padding: 12 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     topRowRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },

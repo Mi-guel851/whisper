@@ -180,7 +180,10 @@ test("the redesign's shapes survive the port", () => {
   // a purple-tinted hairline, the brief's 18px radius and padding, mono link —
   // with the rotating sparkles glyph beside the name (⚡'s successor).
   assert.match(hero, /<FrostPanel\s+variant="prominent"\s+chrome/);
-  assert.match(hero, /GLASS\.tint === "dark" \? "#3d1a6e" : "rgba\(109, 63, 224, 0\.28\)"/);
+  /* The blue wireframe stroke is gone and the backdrop lives INSIDE the
+     frost so both themes show the artwork (user-signed visual pass). */
+  assert.match(hero, /glass: \{ borderRadius: 18, borderWidth: 0, overflow: "hidden" \}/);
+  assert.ok(hero.indexOf("<FrostPanel") < hero.indexOf('require("../../assets/hero-backdrop.jpg")'));
   assert.match(hero, /borderRadius: 18/);
   /* Reference-scale pass 3: the hero is a compact card on both platforms -
      these numbers ARE the reference ratio; inflating them regresses the

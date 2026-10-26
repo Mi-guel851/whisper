@@ -141,6 +141,34 @@ export function peekCache<T>(key: string): CacheEntry<T> | null {
 }
 
 /**
+ * THE FIRST-FRAME READ.
+ *
+ * `peekCache` is memory-only, so a cold process still paints one frame of
+ * default before hydration lands - which is exactly the flash reported on
+ * bubble styles, chat header names, the drawer question and feed likes.
+ * MMKV is memory-mapped: a synchronous disk read here costs a memory copy,
+ * not a bridge hop, so a `useState` initializer can call this and paint the
+ * cached value on frame one, TikTok-style. Without the native store (Expo
+ * Go, tests) the kv layer degrades to its process map and this returns null,
+ * leaving the async hydration path exactly as it was.
+ */
+export function peekCacheSync<T>(key: string): CacheEntry<T> | null {
+  const hit = peekCache<T>(key);
+  if (hit) return hit;
+  try {
+    const raw = kvGet(storageKey(key));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Envelope<T>;
+    if (!parsed || parsed.v !== VERSION || typeof parsed.at !== "number") return null;
+    const entry: CacheEntry<T> = { data: parsed.data, at: parsed.at, age: Date.now() - parsed.at };
+    memory.set(key, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Writes one entry. Fire-and-forget from the caller's point of view.
  *
  * The replacer is load-bearing, not decoration: `JSON.stringify` writes `{}`
