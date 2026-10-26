@@ -18,6 +18,7 @@ import {
   StyleSheet,
   Text,
   View,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -86,6 +87,7 @@ import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
+import { PublicFeedSkeleton, PublicProfileSkeleton } from "@/components/skeleton/presets";
 
 /**
  * The profile — redesigned as a Twitter/X + Threads hybrid:
@@ -1003,10 +1005,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   );
 
   const emptyState = loading ? (
-    <View style={styles.skeletonWrap}>
-      <SkeletonRow height={120} />
-      <SkeletonRow height={120} />
-    </View>
+    <PublicFeedSkeleton count={2} />
   ) : activeTab === "whispers" && mode === "own" ? (
     ownEmptyState
   ) : activeTab === "whispers" ? (
@@ -1496,7 +1495,13 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* ------------------------------------------------------------------ */
 
   if (mode === "user" && (loading || !resolvedId)) {
-    return <LoadingScreen label="Opening profile" />;
+    return (
+      <Screen>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+          <PublicProfileSkeleton />
+        </ScrollView>
+      </Screen>
+    );
   }
 
   if (mode === "user" && !profile) {

@@ -170,7 +170,7 @@ export function AnonymousLinkHero({
             StyleSheet.absoluteFill,
             {
               backgroundColor:
-                GLASS.tint === "dark" ? "rgba(8, 4, 22, 0.42)" : "rgba(244, 240, 255, 0.42)",
+                GLASS.tint === "dark" ? "rgba(8, 4, 22, 0.42)" : "rgba(250, 248, 255, 0.66)",
             },
           ]}
         />
@@ -257,18 +257,27 @@ export function AnonymousLinkHero({
 
 const makeStyles = () =>
   StyleSheet.create({
-    card: { borderRadius: 18, overflow: "hidden", marginBottom: 12, alignSelf: "stretch" },
-    glass: { borderRadius: 18, borderWidth: 0, overflow: "hidden" },
-    inner: { padding: 12 },
+    /* THICKER: the hero is the anchor of the page - a roomier interior, bigger
+       type and (light theme) a clean bright wash instead of a dusty film give
+       it real presence. Depth stays in the frost itself: the flat-control
+       policy bans painted shadows app-wide. */
+    card: {
+      borderRadius: 20,
+      overflow: "hidden",
+      marginBottom: 12,
+      alignSelf: "stretch",
+    },
+    glass: { borderRadius: 20, borderWidth: 0, overflow: "hidden" },
+    inner: { padding: 16 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
     topRowRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
-    greeting: { flexShrink: 1, color: COLORS.violet, fontSize: 10, fontWeight: "700" },
+    greeting: { flexShrink: 1, color: COLORS.violet, fontSize: 11.5, fontWeight: "800" },
     linkPanel: {
       marginTop: 8,
       borderRadius: 12,
       padding: 8,
       backgroundColor:
-        GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.38)" : "rgba(109, 63, 224, 0.05)",
+        GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.38)" : "rgba(255, 255, 255, 0.6)",
     },
     linkPanelHead: { flexDirection: "row", alignItems: "center", gap: 6 },
     linkPanelTitle: { fontSize: 12, fontWeight: "800", color: COLORS.text },
@@ -279,11 +288,11 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       backgroundColor:
-        GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.16)" : "rgba(109, 63, 224, 0.08)",
+        GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.16)" : "rgba(109, 63, 224, 0.1)",
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 2 },
-    title: { flexShrink: 1, fontSize: 17, fontWeight: "800", letterSpacing: -0.6, color: COLORS.text },
-    sub: { marginTop: 2, fontSize: 10.5, fontWeight: "600", lineHeight: 14, color: COLORS.muted },
+    title: { flexShrink: 1, fontSize: 24, fontWeight: "900", letterSpacing: -0.8, color: COLORS.text },
+    sub: { marginTop: 3, fontSize: 11.5, fontWeight: "700", lineHeight: 15, color: COLORS.muted },
     linkRow: {
       marginTop: 6,
       flexDirection: "row",
@@ -292,7 +301,7 @@ const makeStyles = () =>
       borderRadius: 10,
       borderWidth: 1,
       borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.28)" : "rgba(109, 63, 224, 0.18)",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.55)" : "rgba(109, 63, 224, 0.06)",
+      backgroundColor: GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.55)" : "rgba(255, 255, 255, 0.72)",
       paddingLeft: 10,
       paddingRight: 4,
       paddingVertical: 3,

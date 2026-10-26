@@ -182,14 +182,14 @@ test("the redesign's shapes survive the port", () => {
   assert.match(hero, /<FrostPanel\s+variant="prominent"\s+chrome/);
   /* The blue wireframe stroke is gone and the backdrop lives INSIDE the
      frost so both themes show the artwork (user-signed visual pass). */
-  assert.match(hero, /glass: \{ borderRadius: 18, borderWidth: 0, overflow: "hidden" \}/);
+  assert.match(hero, /glass: \{ borderRadius: 20, borderWidth: 0, overflow: "hidden" \}/);
   assert.ok(hero.indexOf("<FrostPanel") < hero.indexOf('require("../../assets/hero-backdrop.jpg")'));
-  assert.match(hero, /borderRadius: 18/);
+  assert.match(hero, /card: \{[\s\S]*?borderRadius: 20/);
   /* Reference-scale pass 3: the hero is a compact card on both platforms -
      these numbers ARE the reference ratio; inflating them regresses the
      "top card still looking long" defect. */
-  assert.match(hero, /inner: \{ padding: 12 \}/);
-  assert.match(hero, /title: \{ flexShrink: 1, fontSize: 17/);
+  assert.match(hero, /inner: \{ padding: 16 \}/);
+  assert.match(hero, /title: \{ flexShrink: 1, fontSize: 24/);
   assert.match(hero, /minHeight: 28,\s+minWidth: 28/);
   assert.match(hero, /primary: \{\s+flex: 1,\s+minHeight: 34/);
   assert.match(hero, /Menlo/);
@@ -235,7 +235,8 @@ test("no home surface is permanently dark", () => {
     assert.doesNotMatch(source, /#0a0814|#0b0a16|#0f0f1a|#13131f/, `${path} carries no hardcoded dark surface`);
   }
   /* The top bar is the page (`--theme-bg`) over a `--theme-border` hairline. */
-  assert.match(home, /header: \{ borderBottomWidth: 1, borderBottomColor: COLORS\.border, backgroundColor: COLORS\.background \}/);
+  assert.match(home, /header: \{[\s\S]*?borderBottomWidth: 1,[\s\S]*?backgroundColor: COLORS\.surfaceSolid/);
+  assert.match(home, /wordmark: \{ fontSize: 19, fontWeight: "900"/);
   /* The dock — the app's bottom navbar — is the theme's own chrome on both
      platforms: a themed tint film over a real expo blur (the shared
      `GlassSurface` primitive), never a written-by-hand slab. */

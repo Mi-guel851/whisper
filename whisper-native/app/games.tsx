@@ -18,6 +18,7 @@ import { whisperLink } from "@/lib/profile";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { GamesSkeleton } from "@/components/skeleton/presets";
 
 /**
  * Whisper Games — minimal back arrow, no card
@@ -104,6 +105,9 @@ export default function Games() {
           goes with it.
         </Text>
 
+        {loading ? (
+          <GamesSkeleton />
+        ) : null}
         {!link && !loading ? (
           <View style={styles.notice}>
             <Ionicons name="information-circle-outline" size={16} color={COLORS.warning} />

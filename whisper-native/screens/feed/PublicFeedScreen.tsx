@@ -117,6 +117,7 @@ import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/lib/ThemeProvider";
 import { Spinner } from "@/components/Spinner";
+import { FeedPageSkeleton, PublicFeedSkeleton } from "@/components/skeleton/presets";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 
 /**
@@ -1526,10 +1527,8 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
               </Text>
             </View>
           ) : loading ? (
-            <View style={[styles.body, { padding: 16, gap: 16 }]}>
-              <Shimmer height={148} borderRadius={RADIUS.xl} />
-              <Shimmer height={168} borderRadius={RADIUS.xl} />
-              <Shimmer height={148} borderRadius={RADIUS.xl} />
+            <View style={styles.body}>
+              <PublicFeedSkeleton count={3} />
             </View>
           ) : (
             <FeedEmptyPanel
@@ -1550,7 +1549,7 @@ export default function Feed({ showBack = false }: { showBack?: boolean } = {}) 
              the next page was loading, `!loading` was already true, so the
              footer said "You're all caught up." over a request in flight. */
           loadingMore ? (
-            <View style={[styles.body, styles.moreLoader]}><Spinner color={COLORS.cyan} size="small" /></View>
+            <View style={[styles.body, { paddingHorizontal: 16, paddingBottom: 12 }]}><FeedPageSkeleton /></View>
           ) : !loading && !hasMore && posts.length > 0 ? (
             <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>You're all caught up.</Text>
           ) : null
