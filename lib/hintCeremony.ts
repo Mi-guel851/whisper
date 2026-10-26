@@ -1,7 +1,7 @@
 /**
  * THE HINT-UNLOCK CEREMONY — behavioural specification.
  *
- * One choreographed ~15-second presentation, shared word-for-word and
+ * One choreographed ~30-second presentation, shared word-for-word and
  * millisecond-for-millisecond between Whisper Web and Whisper Native. The
  * block between the SPEC markers is byte-identical in both repos' copies
  * (`lib/hintCeremony.ts` and `whisper-native/lib/hintCeremony.ts`) and
@@ -19,20 +19,20 @@
  */
 
 /* CEREMONY_SPEC_START */
-export const CEREMONY_TOTAL_MS = 15000;
-export const CEREMONY_CELEBRATE_AT_MS = 11000;
-export const CEREMONY_REVEAL_AT_MS = 13000;
+export const CEREMONY_TOTAL_MS = 30000;
+export const CEREMONY_CELEBRATE_AT_MS = 22000;
+export const CEREMONY_REVEAL_AT_MS = 26000;
 /** Just before the celebration: the hold point while the backend is in flight. */
-export const CEREMONY_HOLD_AT_MS = 10500;
+export const CEREMONY_HOLD_AT_MS = 21000;
 export const CEREMONY_REDUCED_MS = 1200;
 
 export const CEREMONY_PHASES = [
-  { id: "init", start: 0, end: 2000, messages: ["Establishing secure connection..."] },
-  { id: "decrypt", start: 2000, end: 5000, messages: ["Decrypting anonymous signal...", "Processing encrypted clue..."] },
-  { id: "trace", start: 5000, end: 8000, messages: ["Tracing location clues...", "Analyzing available hint data..."] },
-  { id: "analyze", start: 8000, end: 11000, messages: ["Cross-checking available clues...", "Preparing your hint...", "Finalizing secure reveal..."] },
-  { id: "celebrate", start: 11000, end: 13000, messages: ["Hint successfully unlocked!"] },
-  { id: "reveal", start: 13000, end: 15000, messages: [] },
+  { id: "init", start: 0, end: 4000, messages: ["Establishing secure connection..."] },
+  { id: "decrypt", start: 4000, end: 10000, messages: ["Decrypting anonymous signal...", "Processing encrypted clue..."] },
+  { id: "trace", start: 10000, end: 16000, messages: ["Tracing location clues...", "Analyzing available hint data..."] },
+  { id: "analyze", start: 16000, end: 22000, messages: ["Cross-checking available clues...", "Preparing your hint...", "Finalizing secure reveal..."] },
+  { id: "celebrate", start: 22000, end: 26000, messages: ["Hint successfully unlocked!"] },
+  { id: "reveal", start: 26000, end: 30000, messages: [] },
 ] as const;
 
 export type CeremonyPhaseId = (typeof CEREMONY_PHASES)[number]["id"];

@@ -15,12 +15,12 @@ const specBlock = (source) => {
   return source.slice(start, end);
 };
 
-test("one behavioural spec, byte-identical on both platforms", async () => {
+test("one 30s behavioural spec, byte-identical on both platforms", async () => {
   const web = await read("lib/hintCeremony.ts");
   const native = await read("whisper-native/lib/hintCeremony.ts");
   assert.equal(specBlock(native), specBlock(web), "phase table, copy and timing must not drift");
-  assert.match(web, /CEREMONY_TOTAL_MS = 15000/);
-  assert.match(web, /CEREMONY_REVEAL_AT_MS = 13000/);
+  assert.match(web, /CEREMONY_TOTAL_MS = 30000/);
+  assert.match(web, /CEREMONY_REVEAL_AT_MS = 26000/);
   assert.match(web, /"Establishing secure connection\.\.\."/);
   assert.match(web, /"Decrypting anonymous signal\.\.\."/);
   assert.match(web, /"Tracing location clues\.\.\."/);
@@ -41,6 +41,13 @@ test("both ceremonies gate the reveal on backend success AND the clock", async (
     // no fabricated tracking claims in the cinematic copy
     assert.doesNotMatch(src, /GPS|precise location|real-time track/i, `${name}: no false tracing claims`);
   }
+  // the ceremony wears each platform's GLOBAL theme, not a hardcoded night
+  assert.match(web, /var\(--theme-bg\)/, "web ceremony reads the global theme canvas");
+  assert.match(web, /var\(--theme-text\)/, "web ceremony reads the global theme ink");
+  assert.doesNotMatch(web, /#0b0716|#05030c|#17103a/, "web ceremony keeps no hardcoded dark slab");
+  assert.match(native, /backgroundColor: COLORS\.background/, "native ceremony reads the palette canvas");
+  assert.match(native, /GLASS\.tint === "dark"/, "native ceremony branches on the live theme");
+  assert.match(native, /COLORS\.textSoft/, "native ceremony reads the palette ink");
   // confetti is screen-wide on both
   assert.match(web, /hc-confetti/);
   assert.match(web, /makePieces\(90\)/);
