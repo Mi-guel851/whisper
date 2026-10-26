@@ -45,6 +45,7 @@ import { fetchHintAvailability, fetchHintUnlocks, fetchHints, markAllWhispersRea
 import type { NotificationRow, Whisper, WhisperHint } from "@/lib/types";
 import { openTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
+import { NotificationsSkeleton } from "@/components/skeleton/presets";
 
 /**
  * Activity — the two inboxes this account has, in one screen.
@@ -872,9 +873,7 @@ export default function Notifications() {
             loading ? (
               /* Skeleton rows in the shape of the real list — web: three
                  h-[84px] rounded-2xl rows. */
-              <View style={styles.loading}>
-                {[0, 1, 2].map((item) => <Shimmer key={item} height={104} borderRadius={16} />)}
-              </View>
+              <NotificationsSkeleton count={3} />
             ) : loadError ? (
               <ErrorState title="Couldn't load your whispers" body={loadError} onRetry={() => void load()} />
             ) : filteredEmpty ? (
@@ -930,9 +929,7 @@ export default function Notifications() {
           renderItem={({ item }) => <AlertRow row={item} actions={rowActions} />}
           ListEmptyComponent={
             loading ? (
-              <View style={styles.loading}>
-                {[0, 1, 2].map((item) => <Shimmer key={item} height={72} borderRadius={16} />)}
-              </View>
+              <NotificationsSkeleton count={3} />
             ) : (
               <View style={styles.emptyCard}>
                 <BlurView intensity={GLASS.card.intensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} blurReductionFactor={BLUR_REDUCTION_LIST} style={StyleSheet.absoluteFill} />

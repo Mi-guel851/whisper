@@ -39,6 +39,7 @@ import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
+import { DiscoverRailSkeleton } from "@/components/skeleton/presets";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 
 /**
@@ -471,14 +472,7 @@ export default function Discover() {
               style={styles.personRailViewport}
               contentContainerStyle={styles.personRail}
             >
-              {Array.from({ length: 4 }).map((_, index) => (
-                <View key={index} style={styles.personCard}>
-                  <View style={styles.skeletonAvatar} />
-                  <View style={styles.skeletonName} />
-                  <View style={styles.skeletonMeta} />
-                  <View style={styles.skeletonButton} />
-                </View>
-              ))}
+              <DiscoverRailSkeleton />
             </ScrollView>
           ) : people.length === 0 ? (
             <View style={styles.railEmpty}>

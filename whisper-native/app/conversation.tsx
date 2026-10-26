@@ -63,6 +63,7 @@ import { PhotoViewer } from "@/components/chat/PhotoViewer";
 import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen } from "@/components/Screen";
+import { ConversationSkeleton } from "@/components/skeleton/presets";
 import {
   enqueue as enqueueOutbox,
   kickOutbox,
@@ -2683,7 +2684,7 @@ export default function ConversationScreen() {
     ]
   );
 
-  if (loading || !conversationId) return <LoadingScreen label={conversationId ? `Opening chat with ${name}` : "Opening chat"} />;
+  if (loading || !conversationId) return <ConversationSkeleton />;
 
   return (
     <View

@@ -18,6 +18,7 @@ import { GLASS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { walletCard, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
 import { subscriptionTopic } from "@/lib/realtime";
+import { CoinHistorySkeleton } from "@/components/skeleton/presets";
 
 /**
  * THE LEDGER, ON ITS OWN.
@@ -145,7 +146,7 @@ export default function CoinHistoryScreen() {
           }
           ListEmptyComponent={
             loading ? (
-              <View style={styles.loading}><Text style={styles.loadingText}>Loading your ledger…</Text></View>
+              <CoinHistorySkeleton />
             ) : (
               /* `onShowAll` matters more here than on the store: this screen is
                  reached by a deep link, so a filter left over from a previous

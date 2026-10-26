@@ -52,6 +52,7 @@ import { useToast } from "@/lib/toast";
 import { CARD_SHADOW, COLORS, GLASS, GLASS_LEVELS, GRADIENT_COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
+import { FriendsSkeleton } from "@/components/skeleton/presets";
 import { NetworkChip } from "@/components/NetworkChip";
 import { asIdArray, asIdSet } from "@/lib/cacheIds";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
@@ -985,9 +986,7 @@ export default function Friends() {
           <View style={styles.friendListCard}>
             <BlurView intensity={GLASS.blurIntensity} tint={GLASS.tint} blurMethod={BLUR_METHOD} style={StyleSheet.absoluteFill} />
             {loading ? (
-              <View style={styles.discoverLoading}>
-                <Spinner color={COLORS.cyan} />
-              </View>
+              <FriendsSkeleton />
             ) : visibleFriends.length === 0 ? (
               <View style={styles.rosterEmpty}>
                 <View style={styles.rosterEmptyIcon}>

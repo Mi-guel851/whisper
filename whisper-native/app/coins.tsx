@@ -775,7 +775,6 @@ function PackageCard({
           {/* No bonus line: `COIN_PACKAGES` prices every pack at the same rate
               (NGN_PER_100_COINS per 100 coins, USD_PER_100_COINS per 100), so
               there is nothing extra to claim — the rate is the value. */}
-          <Text style={styles.packageBonus}>{`1 ${COIN_UNIT.toLowerCase()} = ₦${(NGN_PER_100_COINS / 100).toLocaleString()}`}</Text>
           {/* The web swaps the price for a spinning loader while live FX rates
               are in flight — and disables Buy until they land. */}
           {price === null ? (

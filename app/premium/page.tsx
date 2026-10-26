@@ -827,7 +827,7 @@ export default function PremiumPage() {
             balance. Six chips, every one of them a constant out of lib/coins.ts —
             including the free tier, which is a number people ask about first. */}
         <section className="coins-unlock" aria-label="What coins unlock">
-          <div className="coins-section-heading"><h2>What coins unlock</h2><span>{NGN_PER_100_COINS.toLocaleString()} ₦ / 100</span></div>
+          <div className="coins-section-heading"><h2>What coins unlock</h2></div>
           <div className="coins-unlock-grid">
             {unlockRows.map((row) => (
               <div key={row.id} className={`coins-unlock-chip${row.cost === 0 ? " is-free" : ""}`}>
@@ -903,7 +903,7 @@ export default function PremiumPage() {
                     (NGN_PER_100_COINS per 100 coins, USD_PER_100_COINS per 100),
                     so the value a buyer can check is that rate — and the Popular
                     ribbon is the only editorial claim this page makes. */}
-                <p className="coins-package-bonus">{`1 ${COIN_UNIT.toLowerCase()} = ₦${(NGN_PER_100_COINS / 100).toLocaleString()}`}</p>
+                
                 <p className="coins-price">{ratesLoading ? <Loader2 size={16} className="mx-auto animate-spin" /> : localPriceFor(pkg)}</p>
                 <button onClick={(event) => { event.stopPropagation(); setSelectedCoins(pkg.coins); void buyCoins(pkg, event.timeStamp); }} disabled={busy !== null || ratesLoading} className="coins-gradient coins-buy-button" aria-label={`Buy ${pkg.coins} Whisper Coins`}>{busy === `buy-${pkg.coins}` ? "Processing…" : "Buy"}</button>
               </div>

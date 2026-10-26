@@ -14,6 +14,7 @@ import { useSession } from "@/lib/session";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { returnToTab } from "@/lib/navigationActions";
 import { safeErrorMessage } from "@/lib/errors";
+import { AnalyticsSkeleton } from "@/components/skeleton/presets";
 
 type Stats = {
   totalMessages: number;
@@ -352,7 +353,7 @@ export default function AnalyticsScreen() {
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {loading ? (
-          <View style={styles.loading}><SkeletonRow height={116} /><SkeletonRow height={260} /><SkeletonRow height={180} /></View>
+          <AnalyticsSkeleton />
         ) : error ? (
           <ErrorState body={error} onRetry={() => void load()} />
         ) : (

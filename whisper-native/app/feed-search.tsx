@@ -11,6 +11,7 @@ import { AppHomePostCard } from "@/components/home/AppHomePostCard";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/ui/BackButton";
 import { Shimmer } from "@/components/ui/Shimmer";
+import { SearchResultsSkeleton } from "@/components/skeleton/presets";
 import { ROUTES } from "@/constants/routes";
 import {
   FEED_TOPICS,
@@ -370,8 +371,7 @@ export default function FeedSearchScreen() {
     if (status === "loading") {
       return (
         <View style={styles.skeleton}>
-          <Shimmer height={120} borderRadius={16} />
-          <Shimmer height={120} borderRadius={16} />
+          <SearchResultsSkeleton count={2} />
         </View>
       );
     }
@@ -549,8 +549,7 @@ export default function FeedSearchScreen() {
               </View>
             ) : poolState === "loading" || poolState === "idle" ? (
               <View style={styles.skeleton}>
-                <Shimmer height={64} borderRadius={16} />
-                <Shimmer height={64} borderRadius={16} />
+                <SearchResultsSkeleton count={4} />
               </View>
             ) : peopleResults.length === 0 ? (
               <View style={styles.stateBox}>

@@ -32,7 +32,8 @@ import { shouldRevalidate } from "@/lib/freshness";
 import { useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
 import { useSession } from "@/lib/session";
-import { COLORS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
+import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
 import { subscriptionTopic } from "@/lib/realtime";
 
@@ -470,9 +471,8 @@ export default function Home() {
         ListFooterComponent={footer}
         ListEmptyComponent={
           preview.loading ? (
-            <View style={[styles.body, styles.previewSkeleton]}>
-              <Shimmer height={130} borderRadius={16} />
-              <Shimmer height={130} borderRadius={16} />
+            <View style={styles.body}>
+              <PublicFeedSkeleton count={2} />
             </View>
           ) : (
             <View style={[styles.body, styles.emptyFeed]}>
@@ -508,9 +508,16 @@ const makeStyles = () =>
        either theme. This one used to be a fixed near-black slab with a white
        6% hairline: on the light theme the header stayed dark over a white
        screen, which is the reported bug. */
-    header: { borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.background },
+    /* HEAVIER HEADER, FLAT-CONTROL POLICY INTACT: weight comes from a solid
+       theme slab, a stronger hairline and a taller bar with a bolder lockup -
+       never from painted shadows (tests/native-flat-controls.test.mjs). */
+    header: {
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.borderStrong,
+      backgroundColor: COLORS.surfaceSolid,
+    },
     headerTop: {
-      height: 54,
+      height: 60,
       position: "relative",
       flexDirection: "row",
       alignItems: "center",
@@ -520,7 +527,7 @@ const makeStyles = () =>
     headerLeft: { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, gap: 2, zIndex: 2 },
     drawerButton: { zIndex: 2 },
     brandLockup: { flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 3, paddingVertical: 5 },
-tagline: { fontSize: 10, fontWeight: "600", letterSpacing: 0.2, color: COLORS.muted, marginTop: 1 },
+tagline: { fontSize: 10.5, fontWeight: "700", letterSpacing: 0.2, color: COLORS.muted, marginTop: 1 },
     badge: {
       position: "absolute",
       top: -3,
@@ -536,7 +543,7 @@ tagline: { fontSize: 10, fontWeight: "600", letterSpacing: 0.2, color: COLORS.mu
       borderColor: COLORS.background,
     },
     badgeText: { color: COLORS.contrast, fontSize: 9, fontWeight: "800" },
-        wordmark: { fontSize: 15, fontWeight: "900", letterSpacing: -0.5 },
+        wordmark: { fontSize: 19, fontWeight: "900", letterSpacing: -0.7 },
     headerActions: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 2, zIndex: 2 },
 headerIconButton: {
       width: 36,

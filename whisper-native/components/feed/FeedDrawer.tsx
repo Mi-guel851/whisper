@@ -40,6 +40,7 @@ import { BORDER, COMPACT_MAX_WIDTH, DRAWER_SCRIM, drawerTokens, type DrawerToken
 import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
+import { FeedDrawerSkeleton } from "@/components/skeleton/presets";
 
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
@@ -233,6 +234,10 @@ export function FeedDrawer({
   /** Every post Surprise me has served while the feed is open — the web's `seenRandom`. */
   const seenRandom = useRef<string[]>([]);
   const name = useAnonName(userId);
+  /* NOTHING BLANK, NOTHING ZERO: before the account store has ANY answer
+     (no cache on a first-ever open, request still in flight), the panel paints
+     the drawer skeleton instead of empty rows and invented zeros. */
+  const identityReady = Boolean(handle || name) || coins !== null;
 
   /**
    * OPEN AND CLOSE ARE NOT AN EFFECT. They are a retarget that already happened:
@@ -462,6 +467,10 @@ export function FeedDrawer({
               }}
               showsVerticalScrollIndicator={false}
             >
+              {!identityReady ? (
+                <FeedDrawerSkeleton />
+              ) : (
+                <>
               <View style={styles.head} testID="head">
                 <PressFeedback
                   accessibilityRole="link"
@@ -592,6 +601,8 @@ export function FeedDrawer({
                   </PressFeedback>
                 ))}
               </View>
+            </>
+              )}
             </ScrollView>
           </View>
         </Animated.View>

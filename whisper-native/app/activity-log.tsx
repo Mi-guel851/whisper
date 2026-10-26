@@ -11,6 +11,7 @@ import { useSession } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";
 import { fetchLoginActivity, recordLoginLaunch } from "@/lib/loginActivity";
+import { ActivityLogSkeleton } from "@/components/skeleton/presets";
 
 type Entry = { id: string; title: string; detail: string; timestamp: string; device: string; platform: string };
 
@@ -73,7 +74,7 @@ export default function ActivityLogScreen() {
           <Ionicons name="shield-checkmark-outline" size={20} color={COLORS.cyan} />
           <Text style={styles.noticeText}>Sign-ins across the web and the app, newest first - one shared activity log.</Text>
         </GlassCard>
-        {loading ? <View style={styles.loading}><SkeletonRow height={82} /><SkeletonRow height={82} /></View> : error ? <ErrorState body={error} onRetry={() => void load()} /> : entries.length === 0 ? <EmptyState icon="shield-checkmark-outline" title="No activity recorded" body="New sign-ins on this device will appear here." /> : entries.map((entry) => (
+        {loading ? <ActivityLogSkeleton /> : error ? <ErrorState body={error} onRetry={() => void load()} /> : entries.length === 0 ? <EmptyState icon="shield-checkmark-outline" title="No activity recorded" body="New sign-ins on this device will appear here." /> : entries.map((entry) => (
           <GlassCard key={entry.id} style={styles.entry} level="medium">
             <View style={styles.entryIcon}><Ionicons name={entry.platform === "web" ? "globe-outline" : "phone-portrait-outline"} size={19} color={COLORS.cyan} /></View>
             <View style={styles.entryCopy}><View style={styles.entryTitleRow}><Text style={styles.entryTitle}>{entry.title}</Text><Text style={styles.badge}>ACTIVE</Text></View><Text style={styles.entryDetail}>{entry.detail}</Text><Text style={styles.entryMeta}>{entry.device} · {formatDate(entry.timestamp)}</Text></View>
