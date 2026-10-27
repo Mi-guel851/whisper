@@ -67,6 +67,16 @@ on conflict (email) do nothing;
 -- authorisation itself).
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'is_whisper_creator'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.is_whisper_creator(p_user_id uuid default auth.uid())
 returns boolean
 language sql
@@ -126,6 +136,16 @@ create index if not exists public_feed_posts_official_idx
 --           because they don't touch the column.)
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'guard_public_feed_author_role'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.guard_public_feed_author_role()
 returns trigger
 language plpgsql
@@ -199,6 +219,16 @@ create policy "Users can create own feed posts" on public.public_feed_posts
 -- Returns the same public columns the feed API returns — never `image_path`.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'create_whisper_creator_post'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.create_whisper_creator_post(
   p_body text,
   p_image_path text default null,

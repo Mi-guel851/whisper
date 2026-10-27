@@ -24,6 +24,16 @@ grant select, insert on public.anonymous_hint_metadata to service_role;
 -- Retire the forgeable client-write path. Legacy app versions may still submit
 -- sender_* fields; discard them rather than rejecting the entire message. These
 -- fields are NOT a trusted fallback when no metadata exists for an old whisper.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_discard_client_sender_context'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_discard_client_sender_context()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -59,6 +69,16 @@ grant update (is_read) on public.messages to authenticated;
 
 -- A non-sensitive status read prevents charging when no meaningful observation
 -- is available. It returns NO context and only rows the caller received.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_hint_availability'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_hint_availability(p_message_ids uuid[])
 returns table (message_id uuid, can_unlock boolean, unlocked boolean)
 language sql stable security definer set search_path = '' as $$
@@ -78,6 +98,16 @@ grant execute on function public.whisper_hint_availability(uuid[]) to authentica
 -- The wallet row is locked BEFORE checking the receipt. Concurrent requests
 -- from one account now serialize: the second sees the first receipt and returns
 -- its balance without a second charge or an avoidable unique-violation error.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'unlock_hint_with_coins'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.unlock_hint_with_coins(target_message_id uuid)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare v_balance integer;
@@ -114,6 +144,16 @@ end $$;
 revoke all on function public.unlock_hint_with_coins(uuid) from public, anon;
 grant execute on function public.unlock_hint_with_coins(uuid) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'reveal_sender_with_coins'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.reveal_sender_with_coins(target_message_id uuid)
 returns integer language sql security definer set search_path = '' as $$
   select public.unlock_hint_with_coins(target_message_id)

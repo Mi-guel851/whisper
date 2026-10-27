@@ -142,6 +142,16 @@ alter table public.announcement_votes enable row level security;
 -- client shows them one at a time anyway.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'active_announcements_for_me'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.active_announcements_for_me()
 returns json
 language plpgsql
@@ -243,6 +253,16 @@ comment on function public.active_announcements_for_me() is
 -- user asked for is the outcome they have.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'cast_announcement_vote'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.cast_announcement_vote(p_announcement_id uuid, p_option_index integer)
 returns json
 language plpgsql
@@ -321,6 +341,16 @@ grant execute on function public.cast_announcement_vote(uuid, integer) to authen
 -- A5. Admin-side reader and audit trail.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_announcements_page'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_announcements_page(p_state text default 'all')
 returns json
 language plpgsql
@@ -388,6 +418,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_create_announcement'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_create_announcement(p_payload jsonb, p_by uuid)
 returns uuid
 language plpgsql
@@ -439,6 +479,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_update_announcement'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_update_announcement(p_id uuid, p_payload jsonb, p_by uuid)
 returns boolean
 language plpgsql
@@ -536,6 +586,16 @@ $$;
 
 -- Disabled rather than deleted by default; DELETE is a separate route so the
 -- destructive path is the one an admin has to choose explicitly.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'admin_delete_announcement'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.admin_delete_announcement(p_id uuid, p_by uuid)
 returns boolean
 language plpgsql

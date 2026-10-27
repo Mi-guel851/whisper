@@ -63,6 +63,16 @@
 -- ever called with.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_fnv1a'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_fnv1a(input text)
 returns bigint
 language plpgsql
@@ -95,6 +105,16 @@ comment on function public.whisper_fnv1a(text) is
 -- `whisper_anon_name_for` and `lib/anonymousIdentity.ts`. All three must match.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_anon_name_from_id'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_anon_name_from_id(user_id uuid)
 returns text
 language plpgsql
@@ -135,6 +155,16 @@ comment on function public.whisper_anon_name_from_id(uuid) is
 -- rename itself, which is the exact behaviour this migration exists to stop.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_assign_anon_name'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_assign_anon_name()
 returns trigger
 language plpgsql
@@ -242,6 +272,16 @@ end $$;
 -- failing closed is a dead signup flow.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_profile_for_new_user'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_profile_for_new_user()
 returns trigger
 language plpgsql

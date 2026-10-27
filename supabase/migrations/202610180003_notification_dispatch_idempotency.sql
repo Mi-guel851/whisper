@@ -159,6 +159,16 @@ grant select, insert, update on public.notification_push_dispatch to service_rol
 
 -- A claim window: an isolate that died mid-send must not mute the alert
 -- forever, and a retry that arrives inside the window must not double-send.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'claim_notification_push'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.claim_notification_push(p_notification_id uuid)
 returns boolean
 language plpgsql
@@ -199,6 +209,16 @@ $$;
 revoke all on function public.claim_notification_push(uuid) from public, anon, authenticated;
 grant execute on function public.claim_notification_push(uuid) to service_role;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'complete_notification_push'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.complete_notification_push(
   p_notification_id uuid,
   p_status text,
@@ -266,6 +286,16 @@ alter table public.notification_push_targets enable row level security;
 revoke all on public.notification_push_targets from anon, authenticated;
 grant select, insert on public.notification_push_targets to service_role;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_notification_push_target'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.record_notification_push_target(
   p_notification_id uuid,
   p_token_hint text,
@@ -305,6 +335,16 @@ grant execute on function public.record_notification_push_target(uuid, text, tex
 --    check removes the cheap, delayed case (a row marked sent long ago).
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'deliver_notification_push'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.deliver_notification_push()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin

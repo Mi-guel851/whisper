@@ -99,6 +99,16 @@ create policy "Users can unpin their own post" on public.profile_pins
    24 hours are the feed's promise, and a pin must not be able to push a post's
    deadline out. Under a dead row (already-expired whisper) the insert is refused
    by the policy above before this runs. */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_profile_pin_expiry'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_profile_pin_expiry()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare

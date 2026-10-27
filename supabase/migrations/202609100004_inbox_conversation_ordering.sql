@@ -27,6 +27,16 @@
 -- the list is correct the moment this applies — not just for new messages.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'touch_conversation_on_message'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.touch_conversation_on_message()
 returns trigger
 language plpgsql
@@ -82,6 +92,16 @@ update public.conversations c
 -- shape unread_message_counts (202609070001) uses: only conversations the
 -- caller is actually in.
 -- ---------------------------------------------------------------------------
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'inbox_message_previews'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.inbox_message_previews(p_conversation_ids uuid[])
 returns setof public.direct_messages
 language sql

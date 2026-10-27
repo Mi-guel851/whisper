@@ -125,6 +125,16 @@ begin
   end if;
 end $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_hints_for'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_hints_for(p_message_ids uuid[])
 returns table (
   message_id      uuid,
@@ -191,6 +201,16 @@ end $$;
 -- S4. Feed fan-out: friends of the author, not every profile.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_new_public_feed_post'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_new_public_feed_post()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -259,6 +279,16 @@ end $$;
 -- the *sender's* folder. Legacy supabase.co keys and GIF-CDN URLs pass.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'cloudinary_asset_owned_by'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.cloudinary_asset_owned_by(url text, owner uuid)
 returns boolean
 language sql
@@ -308,6 +338,16 @@ end $$;
 -- Anonymous whispers: the view-once photo lives in the *recipient's* folder
 -- (that is what lets the recipient delete it — see app/api/cloudinary/destroy).
 -- Enforce the same at insert time for Cloudinary URLs.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_image_folder_ok'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_image_folder_ok()
 returns trigger
 language plpgsql
@@ -362,6 +402,16 @@ end $$;
 
 drop function if exists public.record_public_feed_impressions(uuid[]);
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_public_feed_impressions'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.record_public_feed_impressions(post_ids uuid[])
 returns table (post_id uuid, view_count integer)
 language plpgsql
@@ -416,6 +466,16 @@ grant execute on function public.record_public_feed_impressions(uuid[]) to authe
 -- project already uses.
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'debit_whisper_coins'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.debit_whisper_coins(p_amount integer, p_description text)
 returns integer
 language plpgsql
@@ -451,6 +511,16 @@ begin
 end;
 $$;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'refund_whisper_coins'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.refund_whisper_coins(p_amount integer, p_description text)
 returns integer
 language plpgsql
@@ -814,6 +884,16 @@ grant execute on function public.public_feed_page(text, text, text, integer, int
 -- direct select had (participants only, via the conversations join — the
 -- definer body applies the participant check itself, which is what the
 -- per-row policy enforced).
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'unread_message_counts'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.unread_message_counts(conversation_ids uuid[])
 returns table (conversation_id uuid, unread bigint)
 language sql
@@ -879,6 +959,16 @@ end $$;
 -- Grants survive this replacement untouched (same signature, so the
 -- revoke/grant block of 202608200001 §53-58 still applies).
 -- ---------------------------------------------------------------------------
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_live_activity'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_live_activity()
 returns json
 language sql

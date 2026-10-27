@@ -56,6 +56,16 @@ create unique index if not exists public_feed_post_views_dedup_idx
 --    the client can render the authoritative number.
 drop function if exists public.record_public_feed_impressions(uuid[]);
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'record_public_feed_impressions'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.record_public_feed_impressions(post_ids uuid[])
 returns table (post_id uuid, view_count integer)
 language plpgsql
@@ -85,6 +95,16 @@ grant execute on function public.record_public_feed_impressions(uuid[]) to authe
 --    half so a view can never be taken back, while keeping the atomic +1 on
 --    every INSERT (this is what makes concurrent views safe — one UPDATE wins
 --    per row, serialised by the database).
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'sync_public_feed_view_count'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.sync_public_feed_view_count()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin

@@ -20,6 +20,16 @@ end $$;
 
 -- A refund is a server decision after a verified debit and a failed insert.
 -- The target is the auth.getUser()-verified caller, never a request-body user id.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'refund_whisper_coins_for'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.refund_whisper_coins_for(
   p_user_id uuid, p_amount integer, p_description text
 )

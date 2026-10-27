@@ -9,6 +9,16 @@ lock table public.profiles in share row exclusive mode;
 
 -- All accepted names are ASCII. C collation + trim/case-fold therefore gives a
 -- deterministic normalization independent of the database's locale/ICU version.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_anon_key'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_anon_key(value text)
 returns text language sql immutable strict set search_path = ''
 as $$ select lower(btrim(value) collate "C") $$;
@@ -20,6 +30,16 @@ grant execute on function public.whisper_anon_key(text) to authenticated, anon, 
 -- Generated candidates are locked by normalized name BEFORE testing existence;
 -- two transactions assigning the same pre-existing name cannot race past the
 -- check. nextval is atomic; the normalized UNIQUE index is the final arbiter.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_next_anon_name'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_next_anon_name()
 returns text language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -95,6 +115,16 @@ on conflict (user_id) do update set old_name = excluded.old_name,
 -- No UPDATE may silently rename an established identity. Owners cannot choose
 -- or impersonate handles; privileged maintenance writes still meet the CHECK
 -- and normalized unique index. Client-supplied handles on INSERT are ignored.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_assign_anon_name'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_assign_anon_name()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin

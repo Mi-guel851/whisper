@@ -14,6 +14,16 @@
 -- types. The distinct names also prevent a recurrence of the OUT-column
 -- ambiguity repaired in 202609090005. No data is changed or dropped.
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'find_match_candidates'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.find_match_candidates(p_page integer default 0)
 returns table (
   profile_id     uuid,

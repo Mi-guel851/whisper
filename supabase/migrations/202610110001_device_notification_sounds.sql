@@ -56,6 +56,16 @@ $$;
 -- 2. Setting the choices for the caller's own device
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_device_notification_sounds'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_device_notification_sounds(
   p_fcm_token text,
   p_sounds jsonb
@@ -113,6 +123,16 @@ grant execute on function public.set_device_notification_sounds(text, jsonb) to 
 -- 3. Registration: a token that changes hands starts at the default channels
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'register_device_token_v2'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.register_device_token_v2(
   p_fcm_token text,
   p_platform text,
@@ -168,6 +188,16 @@ revoke execute on function public.register_device_token_v2(text, text, text) fro
 revoke execute on function public.register_device_token_v2(text, text, text) from anon;
 grant execute on function public.register_device_token_v2(text, text, text) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'register_device_token'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.register_device_token(
   p_fcm_token text,
   p_platform text default 'android'

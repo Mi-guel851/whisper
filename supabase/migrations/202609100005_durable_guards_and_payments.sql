@@ -54,6 +54,16 @@ alter table public.rate_limit_windows enable row level security;
 revoke all on table public.rate_limit_windows from public, anon, authenticated;
 grant select, insert, update, delete on table public.rate_limit_windows to service_role;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'rate_limit_consume'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.rate_limit_consume(
   p_bucket text,
   p_identity text,
@@ -122,6 +132,16 @@ grant execute on function public.rate_limit_consume(text, text, integer, integer
 -- Same signature the route calls today
 -- (target_user, payment_reference, currency_code, amount_minor_units,
 --  coin_amount), so deploying this is a replacement, not a rewire.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'credit_verified_payment'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.credit_verified_payment(
   target_user uuid,
   payment_reference text,
@@ -236,6 +256,16 @@ end $$;
     - GoTrue's own "invalidate sessions on password change" behavior, if the
       project has it, makes this a second belt.
 */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'revoke_user_sessions'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.revoke_user_sessions(p_user uuid)
 returns boolean
 language plpgsql

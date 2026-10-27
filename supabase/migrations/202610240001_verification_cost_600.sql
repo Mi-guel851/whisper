@@ -37,6 +37,16 @@ end $$;
 comment on column public.profiles.verification_auto_renew is
   'User opt-in: when their verified badge expires, automatically pay 600 coins and submit a new application for review.';
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'purchase_verification_application'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.purchase_verification_application(target_user uuid, auto_renew boolean default false)
 returns jsonb
 language plpgsql
@@ -128,6 +138,16 @@ comment on function public.purchase_verification_application(uuid, boolean) is
 revoke all on function public.purchase_verification_application(uuid, boolean) from public, anon;
 grant execute on function public.purchase_verification_application(uuid, boolean) to authenticated, service_role;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'expire_verifications'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.expire_verifications()
 returns jsonb
 language plpgsql

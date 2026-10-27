@@ -40,6 +40,16 @@ create policy "Conversation peers can observe name invalidations"
          or (c.user_b = (select auth.uid()) and c.user_a = user_id))
   );
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_notify_chat_name_change'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_notify_chat_name_change()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare who uuid;
@@ -57,6 +67,16 @@ create trigger chat_name_changed after insert or update or delete
   on public.chat_name_overrides for each row
   execute function public.whisper_notify_chat_name_change();
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_notify_profile_name_change'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_notify_profile_name_change()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -70,6 +90,16 @@ end $$;
 create trigger profile_name_changed after update of display_name on public.profiles
   for each row execute function public.whisper_notify_profile_name_change();
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'my_display_name'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.my_display_name()
 returns text language sql stable security definer set search_path = '' as $$
   select p.display_name from public.profiles p where p.id = (select auth.uid())
@@ -81,6 +111,16 @@ grant execute on function public.my_display_name() to authenticated;
 -- signup. Do not make phone_number/dial_code public just so an owner can read
 -- them: authenticated can SELECT other profiles too. No user-id argument is
 -- accepted, and this result must never be persisted in a shared profile cache.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'my_profile_contact'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.my_profile_contact()
 returns table (country text, country_code text, dial_code text, phone_number text)
 language sql stable security definer set search_path = '' as $$
@@ -90,6 +130,16 @@ $$;
 revoke all on function public.my_profile_contact() from public, anon;
 grant execute on function public.my_profile_contact() to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_my_display_name'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_my_display_name(p_name text)
 returns text language plpgsql security definer set search_path = '' as $$
 declare result text;
@@ -106,6 +156,16 @@ end $$;
 revoke all on function public.set_my_display_name(text) from public, anon;
 grant execute on function public.set_my_display_name(text) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_global_name_reveal'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_global_name_reveal(p_reveal boolean)
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin
@@ -121,6 +181,16 @@ end $$;
 revoke all on function public.set_global_name_reveal(boolean) from public, anon;
 grant execute on function public.set_global_name_reveal(boolean) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'set_chat_name_visibility'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.set_chat_name_visibility(p_conversation_id uuid, p_visibility text)
 returns text language plpgsql security definer set search_path = '' as $$
 begin
@@ -150,6 +220,16 @@ grant execute on function public.set_chat_name_visibility(uuid, text) to authent
 -- necessary because raw names cannot be SELECT-granted even to chat peers (a
 -- column grant would expose names for EVERY accessible profile). No caller can
 -- pass an arbitrary peer id: conversation membership is checked in the query.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'chat_identities_for'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.chat_identities_for(p_conversation_ids uuid[])
 returns table (conversation_id uuid, peer_id uuid, peer_anon_name text,
   peer_display_name text, my_visibility text, my_global_reveal boolean)
@@ -176,6 +256,16 @@ $$;
 revoke all on function public.chat_identities_for(uuid[]) from public, anon;
 grant execute on function public.chat_identities_for(uuid[]) to authenticated;
 
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'my_global_name_reveal'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.my_global_name_reveal()
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((select g.reveal_by_default from public.profile_global_name_visibility g
@@ -259,6 +349,16 @@ end $$;
 -- A feed snapshot must never contain a chat name. The base feed migration
 -- grants only the public fields (202610210004); keep that explicit allowlist
 -- rather than restoring SELECT on image_path or any future secret column.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'whisper_feed_discard_display_name'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.whisper_feed_discard_display_name()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin

@@ -66,3 +66,21 @@ test("the poll check that stopped the catch-up is fixed the rerun-proof way", as
   const drops = (text.match(/drop policy if exists /g) ?? []).length;
   assert.equal(drops, creates, "each policy re-creates over a dropped predecessor");
 });
+
+test("every replace-target function in the unapplied queue carries a drop guard", async () => {
+  /* CREATE OR REPLACE cannot change a return type (42P13). Production holds
+     stale signatures from partial/phone-editor applies, so every replace in
+     the queue drops dependency-free stale variants first. */
+  const files = (await readdir(migDir)).filter((f) => f.endsWith(".sql")).sort();
+  const start = files.indexOf("202608220003_public_feed_premium.sql");
+  for (const file of files.slice(start)) {
+    const lines = (await readFile(path.join(migDir, file), "utf8")).split("\n");
+    lines.forEach((line, i) => {
+      const m = /^create or replace function public\.(\w+)/i.exec(line);
+      if (!m) return;
+      const guard = lines.slice(Math.max(0, i - 9), i).join("\n");
+      assert.match(guard, /pg_depend d where d\.refobjid = p\.oid and d\.deptype = 'n'/, `${file}: ${m[1]} lacks its drop guard`);
+      assert.match(guard, new RegExp(`p\.proname = '${m[1]}'`), `${file}: guard names ${m[1]}`);
+    });
+  }
+});

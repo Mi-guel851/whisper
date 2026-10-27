@@ -141,6 +141,16 @@ create policy "Users can delete their own stickers" on public.user_stickers
 -- Same function as 202608190003, with the two new media kinds described.
 -- Without this, a sticker with no caption falls through to 'New message',
 -- which is technically true and unhelpfully vague.
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'notify_new_direct_message'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.notify_new_direct_message()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare

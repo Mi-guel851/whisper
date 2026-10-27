@@ -126,6 +126,16 @@ drop policy if exists "Enable insert for authenticated users only" on public.dev
   hands, token must follow) is handled without ever granting the ability to
   reassign somebody else's row.
 */
+do $$ begin
+  execute coalesce((
+    select string_agg('drop function if exists ' || p.oid::regprocedure::text, '; ')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'register_device_token'
+      -- Only dependency-free variants: a trigger, view or sibling function
+      -- that depends on the current definition must never be orphaned.
+      and not exists (select 1 from pg_depend d where d.refobjid = p.oid and d.deptype = 'n')
+  ), 'select 1');
+end $$;
 create or replace function public.register_device_token(
   p_fcm_token text,
   p_platform text default 'android'
