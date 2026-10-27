@@ -14,6 +14,7 @@ import {
   StyleSheet,
   Text,
   View,
+  ScrollView,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,6 +27,7 @@ import { useSignInGate } from "@/components/SignInPrompt";
 import { BackButton } from "@/components/ui/BackButton";
 import { IconButton } from "@/components/GradientButton";
 import { LoadingScreen, Screen } from "@/components/Screen";
+import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
@@ -554,7 +556,15 @@ export default function WhisperDetail() {
 
   /* The spinner is for an empty screen only. A thread hydrated from the cache
      paints immediately, and a loader over readable content is a bug. */
-  if ((loading && !root) || !postId) return <LoadingScreen label="Opening whisper" />;
+  if ((loading && !root) || !postId) {
+    return (
+      <Screen>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+          <WhisperDetailSkeleton />
+        </ScrollView>
+      </Screen>
+    );
+  }
 
   return (
     <Screen padded={false}>

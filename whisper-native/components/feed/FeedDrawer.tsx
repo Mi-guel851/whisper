@@ -16,6 +16,8 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
 import { checkCreatorAccessCached } from "@/lib/creator";
+import { dailyQuestionFor } from "@/lib/games";
+import { peekCacheSync, writeCache } from "@/lib/offlineCache";
 import { fetchRandomPost } from "@/lib/feed";
 import {
   drawerScrim,
@@ -38,6 +40,7 @@ import { BORDER, COMPACT_MAX_WIDTH, DRAWER_SCRIM, drawerTokens, type DrawerToken
 import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
+import { FeedDrawerSkeleton } from "@/components/skeleton/presets";
 
 /**
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
@@ -153,6 +156,16 @@ export function FeedDrawer({
 }) {
   const styles = useStyles(makeStyles);
   const t = drawerTokens();
+  /* FRAME-ONE DRAWER: the daily question is a pure function of today's date
+     and the spotlight lives in MMKV, so the panel's first frame is already
+     the real card - no empty/stale blink while a host republishes. The
+     store payload still wins the moment it carries anything newer. */
+  const effectiveQuestion = question || dailyQuestionFor();
+  const effectiveSpotlight =
+    spotlight ?? peekCacheSync<FeedPost>("drawer:spotlight")?.data ?? null;
+  useEffect(() => {
+    if (spotlight) void writeCache("drawer:spotlight", spotlight);
+  }, [spotlight]);
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -221,6 +234,10 @@ export function FeedDrawer({
   /** Every post Surprise me has served while the feed is open — the web's `seenRandom`. */
   const seenRandom = useRef<string[]>([]);
   const name = useAnonName(userId);
+  /* NOTHING BLANK, NOTHING ZERO: before the account store has ANY answer
+     (no cache on a first-ever open, request still in flight), the panel paints
+     the drawer skeleton instead of empty rows and invented zeros. */
+  const identityReady = Boolean(handle || name) || coins !== null;
 
   /**
    * OPEN AND CLOSE ARE NOT AN EFFECT. They are a retarget that already happened:
@@ -314,9 +331,9 @@ export function FeedDrawer({
     vibrate("select");
     requestClose();
     requestAnimationFrame(() =>
-      router.push({ pathname: "/create-whisper", params: { prompt: question, topic: "question" } }),
+      router.push({ pathname: "/create-whisper", params: { prompt: effectiveQuestion, topic: "question" } }),
     );
-  }, [question, requestClose]);
+  }, [effectiveQuestion, requestClose]);
 
   const openSpotlight = useCallback(
     (post: FeedPost) => {
@@ -450,6 +467,10 @@ export function FeedDrawer({
               }}
               showsVerticalScrollIndicator={false}
             >
+              {!identityReady ? (
+                <FeedDrawerSkeleton />
+              ) : (
+                <>
               <View style={styles.head} testID="head">
                 <PressFeedback
                   accessibilityRole="link"
@@ -502,8 +523,8 @@ export function FeedDrawer({
               <View style={styles.discovery} testID="discovery">
                 <FeedDiscovery
                   key={openCycle}
-                  question={question}
-                  spotlight={spotlight}
+                  question={effectiveQuestion}
+                  spotlight={effectiveSpotlight}
                   surprising={surprising}
                   reducedMotion={reducedMotion}
                   compact={compact}
@@ -580,6 +601,8 @@ export function FeedDrawer({
                   </PressFeedback>
                 ))}
               </View>
+            </>
+              )}
             </ScrollView>
           </View>
         </Animated.View>

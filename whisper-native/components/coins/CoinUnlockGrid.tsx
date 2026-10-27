@@ -2,7 +2,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import React from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
-import { COIN_UNIT, NGN_PER_100_COINS, unlockRows, type UnlockRow } from "@/lib/coins";
+import { COIN_UNIT, unlockRows, type UnlockRow } from "@/lib/coins";
 import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useStyles } from "@/lib/theme";
@@ -47,7 +47,6 @@ export function CoinUnlockGrid({ title, onOpenSupport }: { title: string; onOpen
     <View style={styles.section}>
       <View style={styles.head}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.rate}>{NGN_PER_100_COINS.toLocaleString()} ₦ / 100</Text>
       </View>
       <View style={styles.grid}>
         {rows.map((row) => (

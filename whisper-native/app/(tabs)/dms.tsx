@@ -51,6 +51,7 @@ import { isOnline, isTransportError, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
 import { shouldRevalidate } from "@/lib/freshness";
+import { ChatListSkeleton } from "@/components/skeleton/presets";
 
 /**
  * INBOX — rebuilt to the 2026-09-24 visual reference, top to bottom:
@@ -723,17 +724,8 @@ export default function Dms() {
           renderItem={renderRow}
           ListEmptyComponent={
             loading ? (
-              <View style={styles.skeletonWrap}>
-                {[0, 1, 2, 3, 4].map((row) => (
-                  <View key={row} style={styles.skeletonCard}>
-                    <Shimmer width={ROW_AVATAR} height={ROW_AVATAR} borderRadius={ROW_AVATAR / 2} />
-                    <View style={styles.skeletonText}>
-                      <Shimmer width="54%" height={12} borderRadius={6} />
-                      <Shimmer width="80%" height={10} borderRadius={6} />
-                    </View>
-                  </View>
-                ))}
-              </View>
+              <ChatListSkeleton />
+
             ) : (
               <View style={styles.emptyWrap}>
                 <EmptyState

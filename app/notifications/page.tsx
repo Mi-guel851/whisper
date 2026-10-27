@@ -3,6 +3,7 @@
 import "./notifications.css";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HintUnlockCeremony } from "@/components/hint/HintUnlockCeremony";
 import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import BottomNavigation from "@/components/BottomNavigation";
@@ -124,6 +125,17 @@ export default function NotificationsPage() {
   const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
+  /* THE CEREMONY: a ~15s choreographed reveal wrapped around the REAL unlock
+     transaction. `backend` is the server's word; the overlay never reveals a
+     hint before it says success. `runId` remounts the show on retry so a
+     restarted clock can never overlap the previous one. */
+  const [ceremony, setCeremony] = useState<{
+    runId: number;
+    messageId: string;
+    backend: "pending" | "success" | "error";
+    error?: string;
+  } | null>(null);
+  const unlockGuard = useRef(false);
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -358,11 +370,18 @@ export default function NotificationsPage() {
       return;
     }
 
+    if (unlockGuard.current) return; // rapid taps: one transaction, one show
+    unlockGuard.current = true;
+    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
+    await runUnlockRpc(messageId);
+  }
+
+  async function runUnlockRpc(messageId: string) {
     setUnlockingHintId(messageId);
     const { error } = await supabase.rpc("unlock_hint_with_coins", { target_message_id: messageId });
 
     if (error) {
-      showToast(safeErrorMessage(error));
+      setCeremony((current) => (current ? { ...current, backend: "error", error: safeErrorMessage(error) } : current));
     } else {
       setHintUnlocks((prev) =>
         prev.some((unlock) => unlock.message_id === messageId)
@@ -372,7 +391,7 @@ export default function NotificationsPage() {
       /* Balance changes are the definition of a low-priority notification: the
          wallet UI already reflects the new figure, and this fires on an action the
          user just chose to take. */
-      showToast("Hint unlocked", { variant: "subtle" });
+      setCeremony((current) => (current ? { ...current, backend: "success" } : current));
 
       /* The paid reveal itself: the columns only come back from the definer
          RPC once the receipt exists server-side, which it does now — this is a
@@ -387,6 +406,18 @@ export default function NotificationsPage() {
     }
 
     setUnlockingHintId(null);
+  }
+
+  function closeCeremony() {
+    setCeremony(null);
+    unlockGuard.current = false;
+  }
+
+  function retryCeremony() {
+    const messageId = ceremony?.messageId;
+    if (!messageId) return;
+    setCeremony({ runId: Date.now(), messageId, backend: "pending" });
+    void runUnlockRpc(messageId);
   }
 
   function hintContent(item: Notification, hint: WhisperHint) {
@@ -429,7 +460,7 @@ export default function NotificationsPage() {
           <span style={{ color: "var(--theme-text-secondary)" }}>Browser / app:</span>
           <span className="font-bold">{browserName}</span>
         </div>
-        <p className="text-xs opacity-75">May reflect a VPN or proxy. These hints cannot identify the sender.</p>
+        <p className="text-xs opacity-75">May reflect a VPN or proxy.</p>
       </div>
     );
   }
@@ -958,6 +989,26 @@ export default function NotificationsPage() {
       )}
 
       <BottomNavigation />
+      {ceremony ? (
+        <HintUnlockCeremony
+          key={ceremony.runId}
+          backend={ceremony.backend}
+          error={ceremony.error}
+          reveal={
+            (() => {
+              if (!ceremony) return null;
+              const item = notifications.find((entry) => entry.id === ceremony.messageId);
+              const hint = hints.find((row) => row.message_id === ceremony.messageId);
+              /* Concealed until both the clock and the backend allow it - and
+                 never rendered from a missing row. */
+              return item && hint ? hintContent(item, hint) : null;
+            })()
+          }
+          onDone={closeCeremony}
+          onRetry={retryCeremony}
+          onClose={closeCeremony}
+        />
+      ) : null}
     </main>
   );
 }

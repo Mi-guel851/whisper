@@ -23,6 +23,7 @@ import { Sheet, SheetRow } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
 import { maskAddress, fetchWallet } from "@/lib/coins";
 import { patchAccountProfile, useAccount } from "@/lib/account";
+import { SkeletonBox, SkeletonRegion } from "@/components/skeleton/primitives";
 import { hapticsEnabled, setHapticsEnabled, vibrate } from "@/lib/haptics";
 import { appVersion, detachNotifications } from "@/lib/push";
 import { openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
@@ -83,6 +84,9 @@ export default function Settings() {
    * removes two redundant requests per settings open. */
   const account = useAccount(userId);
   const profile = account.profile;
+  /* No invented identity: before ANY cached or server answer lands, the two
+     identity rows skeleton instead of claiming "Not set" and a bogus link. */
+  const identityKnown = profile !== null || account.syncedAt > 0;
   const balance = account.balance;
   const [address, setAddress] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(hapticsEnabled());
@@ -469,6 +473,8 @@ export default function Settings() {
             label="Blocked accounts"
             onPress={() => router.push("/blocklist")}
           />
+          {identityKnown ? (
+            <>
           <SheetRow
             icon="at-outline"
             label="Username"
@@ -485,6 +491,13 @@ export default function Settings() {
                 .catch(() => showToast("Couldn't copy that link.", { variant: "error" }));
             }}
           />
+            </>
+          ) : (
+            <SkeletonRegion pad={0} gap={6}>
+              <SkeletonBox height={46} radius={12} />
+              <SkeletonBox height={46} radius={12} />
+            </SkeletonRegion>
+          )}
           <SheetRow
             icon="refresh-outline"
             label="Resync notifications"
@@ -557,7 +570,7 @@ export default function Settings() {
           />
         </Section>
 
-        <Text style={styles.footer}>Anonymous whispers do not attach your account. Paid hints may include coarse estimates.</Text>
+        <Text style={styles.footer}>Anonymous whispers do not attach your account. Recipients never see who sent them.</Text>
       </ScrollView>
 
       {/* Username editor — the native twin of the website's EditProfileModal

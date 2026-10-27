@@ -154,7 +154,6 @@ export default function Features() {
         <BentoCard span="lg:col-span-3">
           <TileHead icon={<MessageCircle size={19} />} title="Anonymous Messaging">
             Honest messages from people you know, without sharing their account.
-            Paid hints can include coarse estimates.
           </TileHead>
         </BentoCard>
 
@@ -163,7 +162,7 @@ export default function Features() {
         <BentoCard span="lg:col-span-3">
           <TileHead icon={<Lock size={19} />} title="Anonymous Images">
             Photos alongside anonymous whispers — no sender account attached.
-            Paid hints can include coarse estimates.
+            
           </TileHead>
 
           {/* A rendered scene rather than a stock photo: no asset to ship, and

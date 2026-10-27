@@ -48,6 +48,10 @@ const POPUPS = {
 const FULL_SCREEN_OVERLAYS = [
   "../components/calls/CallSessionProvider.tsx",
   "../components/ConnectionCeremony.tsx",
+  /* The hint-unlock ceremony: a full-screen, one-shot opaque scrim (the twin
+     of the web ceremony backdrop), not a card that reads as a pass-through
+     window. Opaque #0b0716 root, audited here. */
+  "../components/hint/HintUnlockCeremony.tsx",
 ];
 
 const TRANSLUCENT = /GLASS_LEVELS\.strong\.background|GLASS\.card\.bg|GLASS\.sheet\.bg|rgba\(28,28,38,0\.94\)|rgba\(255,255,255,0\.92\)|rgba\(16,16,24,0\.86\)/;

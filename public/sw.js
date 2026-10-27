@@ -72,7 +72,10 @@
  */
 
 // Evict previously cached private DOM (v1) and any old shell HTML on upgrade.
-const SHELL_CACHE = "whisper-shell-v10";
+/* Bump on EVERY shell-affecting deploy: an unchanged cache name makes
+   installed clients replay the old shell forever - v10 shipped two visual
+   releases under one name and phones kept showing the pre-#207 hero. */
+const SHELL_CACHE = "whisper-shell-v11";
 const SNAPSHOT_CACHE = "whisper-snapshot-v2";
 const POST_PREFIX = "/post/"; // ephemeral: edits, moderation and 24-hour expiry
 // Defence in depth: clients cannot write a private page's HTML into Cache API

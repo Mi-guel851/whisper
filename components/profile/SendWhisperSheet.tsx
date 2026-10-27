@@ -380,7 +380,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
               Sent!
             </p>
             <p className="mt-1 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-              Your name and account were not shared. Paid hints may show an estimated region or reported device.
+              Sent anonymously. Your name and account were not shared with the recipient.
             </p>
           </div>
 
@@ -558,7 +558,7 @@ function SendWhisperForm({ receiver }: { receiver: SendWhisperReceiver }) {
           </motion.button>
 
           <p className="mt-3 text-center text-xs" style={{ color: "var(--theme-text-muted)" }}>
-            Your account stays private. Paid hints may show an estimated region or reported device.
+            Your account stays private. The recipient sees only an anonymous identity.
           </p>
         </>
       )}

@@ -9,6 +9,7 @@ import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RA
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Spinner } from "@/components/Spinner";
+import { SkeletonBox, SkeletonCard, SkeletonPulseProvider } from "@/components/skeleton/primitives";
 
 /**
  * WHISPER NATIVE 2.0 — Screen Shell (§38, §34-36, §54-58)
@@ -148,26 +149,23 @@ export function ErrorState({
 }
 
 export function SkeletonRow({ height = 72 }: { height?: number }) {
-  const styles = useStyles(makeStyles);
-  const opacity = useSharedValue(0.35);
-  React.useEffect(() => {
-    opacity.value = withRepeat(withTiming(0.7, { duration: 750, easing: Easing.inOut(Easing.ease) }), -1, true);
-  }, [opacity]);
-  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  return <Animated.View style={[styles.skeleton, { height }, style]} />;
+  /* Delegates to the global skeleton system: ONE shared pulse per region,
+     theme-aware ink, reduce-motion aware - instead of a private withRepeat
+     per row. */
+  return (
+    <SkeletonPulseProvider>
+      <SkeletonBox height={height} radius={RADIUS.xl} />
+    </SkeletonPulseProvider>
+  );
 }
 
 export function GlassSkeletonCard({ height = 120 }: { height?: number }) {
-  const styles = useStyles(makeStyles);
-  const opacity = useSharedValue(0.35);
-  React.useEffect(() => {
-    opacity.value = withRepeat(withTiming(0.65, { duration: 820, easing: Easing.inOut(Easing.ease) }), -1, true);
-  }, [opacity]);
-  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
-    <Animated.View style={[styles.skeleton, { height, borderRadius: RADIUS.xl } as any, style]}>
-      <View style={styles.skeletonInner} />
-    </Animated.View>
+    <SkeletonPulseProvider>
+      <SkeletonCard pad={14} radius={RADIUS.xl} style={{ height }}>
+        <SkeletonBox height={Math.max(24, height - 28)} radius={RADIUS.lg} />
+      </SkeletonCard>
+    </SkeletonPulseProvider>
   );
 }
 

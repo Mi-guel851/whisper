@@ -109,7 +109,8 @@ test("material facts and warnings survive the cleanup", () => {
   );
   assert.match(settings, /Some phone makers delay alerts unless Whisper is unrestricted\./);
   assert.match(settings, /By country only — never your location/);
-  assert.match(settings, /Anonymous whispers do not attach your account\. Paid hints may include coarse estimates\./);
+  assert.match(settings, /Anonymous whispers do not attach your account\. Recipients never see who sent them\./);
+  assert.doesNotMatch(settings, /Paid hints may include coarse estimates/);
   /* The bubble caveat moved into the row's own detail, which is the one place
      that explains what the switch does. It must still be stated. */
   const policyCopy = read("../lib/notificationPolicyCore.ts");

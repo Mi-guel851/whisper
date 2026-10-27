@@ -51,6 +51,12 @@ async function sources() {
 test("the store speaks the web page's copy, word for word", async () => {
   const { web, native } = await sources();
 
+  /* The per-coin rate line ("1 coin = ₦10", "₦ / 100") was retired from BOTH
+     clients: the packs already state their price, and a rate per single coin
+     invited misreading. Neither store may grow one back. */
+  assert.doesNotMatch(web, /1 \$\{COIN_UNIT\.toLowerCase\(\)\} = ₦|₦ \/ 100/);
+  assert.doesNotMatch(native, /1 \$\{COIN_UNIT\.toLowerCase\(\)\} = ₦|₦ \/ 100/);
+
   /* Every entry is a user-visible sentence, not an identifier. If a port has to
      paraphrase a sentence it does not belong in this list — the list is the
      contract, and the reason it is this long is that the two clients are the
@@ -69,7 +75,6 @@ test("the store speaks the web page's copy, word for word", async () => {
     "Processing…",
     /* The rate line is a template on both clients — assert the expression, not
        an interpolated string that only exists at runtime. */
-    "1 ${COIN_UNIT.toLowerCase()} = ₦",
     "Charged securely via Paystack — your card network converts automatically.",
     // More sheet.
     "Copy my address",
