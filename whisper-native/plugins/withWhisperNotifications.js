@@ -52,7 +52,10 @@
  * installed module instead of trusting that they do.
  */
 const path = require("path");
-const { withDangerousMod } = require("@expo/config-plugins");
+/* SDK 57: config-plugins is a sub-export of the expo package; a direct
+   @expo/config-plugins dependency is the doctor's "should not be installed
+   directly" finding and can drift from the CLI's own copy. */
+const { withDangerousMod } = require("expo/config-plugins");
 
 const MODULE_FILE = path.join(
   "android",
@@ -930,7 +933,7 @@ function applyPatch(projectRoot, fs = require("fs")) {
   );
 }
 
-/** @type {import('@expo/config-plugins').ConfigPlugin} */
+/** @type {import('expo/config-plugins').ConfigPlugin} */
 function withWhisperNotifications(config, options = {}) {
   return withDangerousMod(config, [
     "android",

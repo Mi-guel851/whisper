@@ -15,7 +15,6 @@
         "expo-channel-name": "production"
       }
     },
-    "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "whisper",
