@@ -26,6 +26,14 @@
 /** The label the card wears. One string, so grid and thread cannot drift. */
 export const PIN_MARKER = "Pinned";
 
+/**
+ * How many whispers may open one profile. The database keeps this rule (the
+ * constraint trigger in 202610270002); the clients pre-check it so the menu
+ * can explain a full pin rail before offering a fourth pin.
+ */
+export const MAX_PROFILE_PINS = 3;
+export const PIN_LIMIT_NOTE = "You can pin up to three whispers.";
+
 /** X's own wording for the two menu entries. */
 export const PIN_MENU_LABEL = "Pin to profile";
 export const UNPIN_MENU_LABEL = "Unpin from profile";
@@ -40,7 +48,7 @@ export const UNPIN_MENU_LABEL = "Unpin from profile";
 const PENDING_POST_PREFIX = "pending-";
 
 /** The whisper's own window is the pin's window (see the note above). */
-export const PIN_DETAIL = "First on your profile, for as long as the whisper lasts";
+export const PIN_DETAIL = "On your profile, for as long as the whisper lasts";
 
 export type PinnablePost = {
   id: string;
@@ -49,17 +57,26 @@ export type PinnablePost = {
 };
 
 /** Why a whisper cannot be pinned — `null` means it can. */
-export type PinRefusal = "not-own" | "pending" | "expired";
+export type PinRefusal = "not-own" | "pending" | "expired" | "not-verified";
 
 export function pinRefusal(
   post: PinnablePost,
   viewerId: string | null | undefined,
+  /**
+   * Whether the viewer holds a live Whisper Verified badge. Pinning is a
+   * badge privilege — the database refuses everyone else (the trigger in
+   * 202610270002), and this is the same rule told to the person before they
+   * tap. `null` / unknown reads as refused: an unresolved badge must never
+   * offer a pin the server will reject.
+   */
+  viewerVerified: boolean | null = null,
   now: number = Date.now()
 ): PinRefusal | null {
   /* Not signed in, or somebody else's whisper. Pinning is an owner's act: the
      pinned card is the account's own headline, so it cannot be a stranger's
      words. The server refuses this too, against `author_id`. */
   if (!viewerId || post.author_id !== viewerId) return "not-own";
+  if (viewerVerified !== true) return "not-verified";
   /* A row the composer put on screen has a client-minted id and no database
      row behind it yet — there is nothing to point a pin at. */
   if (post.id.startsWith(PENDING_POST_PREFIX)) return "pending";
@@ -73,9 +90,10 @@ export function pinRefusal(
 export function canPinPost(
   post: PinnablePost,
   viewerId: string | null | undefined,
+  viewerVerified: boolean | null = null,
   now: number = Date.now()
 ): boolean {
-  return pinRefusal(post, viewerId, now) === null;
+  return pinRefusal(post, viewerId, viewerVerified, now) === null;
 }
 
 /**
@@ -84,6 +102,8 @@ export function canPinPost(
  */
 export function pinRefusalMessage(reason: PinRefusal): string {
   switch (reason) {
+    case "not-verified":
+      return "Pinning is available to Whisper Verified accounts.";
     case "not-own":
       return "You can only pin your own whispers.";
     case "pending":
@@ -124,6 +144,24 @@ export function applyPin<T extends { post: { id: string } }>(
   const [pinned] = copy.splice(index, 1);
   copy.unshift(pinned);
   return { rows: copy, pinnedKey: pinnedPostId };
+}
+
+/**
+ * The multi-pin twin of `applyPin`: pinned rows lead the timeline in pin
+ * order (oldest pin first), each exactly once, and the rest keep their
+ * recency order with the pinned ids removed so nothing renders twice.
+ */
+export function applyPins<T extends { post: { id: string } }>(
+  rows: readonly T[],
+  pinnedIds: readonly string[]
+): { rows: T[]; pinnedKeys: Set<string> } {
+  const byId = new Map(rows.map((row) => [row.post.id, row]));
+  const pinnedRows = pinnedIds
+    .map((id) => byId.get(id))
+    .filter((row): row is T => Boolean(row));
+  const pinnedKeys = new Set(pinnedRows.map((row) => row.post.id));
+  const rest = rows.filter((row) => !pinnedKeys.has(row.post.id));
+  return { rows: [...pinnedRows, ...rest], pinnedKeys };
 }
 
 /**

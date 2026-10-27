@@ -55,6 +55,7 @@ import { useAnonName } from "@/lib/identity";
 import { loadProfilePin, pinPost, unpinPost, type ProfilePin } from "@/lib/profilePins";
 import { canPinPost, nextPinAfterDelete, pinMenuLabel, pinRefusal, pinRefusalMessage } from "@/lib/pinCore";
 import { useSession } from "@/lib/session";
+import { useVerified } from "@/lib/verified";
 import { isOnline } from "@/lib/net";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
@@ -92,6 +93,9 @@ export default function WhisperDetail() {
 
   const insets = useSafeAreaInsets();
   const { userId, session } = useSession();
+  /* Pinning is a verified-badge privilege: the menu hides the pin row for
+     everyone else, and the database refuses them either way. */
+  const myVerified = useVerified(userId);
   const { gate, prompt: signInPrompt } = useSignInGate();
   const { showToast } = useToast();
   const {
@@ -153,7 +157,7 @@ export default function WhisperDetail() {
     const isPinned = pin.postId === post.id;
 
     if (!isPinned) {
-      const refusal = pinRefusal(post, userId);
+      const refusal = pinRefusal(post, userId, myVerified);
       if (refusal) {
         showToast(pinRefusalMessage(refusal), { variant: "warning" });
         return;
@@ -761,7 +765,7 @@ export default function WhisperDetail() {
                   .catch(() => showToast("Couldn't block that account.", { variant: "error" }));
               }}
             />
-            {menuPost.author_id === userId && pin.available && canPinPost(menuPost, userId) && (
+            {menuPost.author_id === userId && pin.available && canPinPost(menuPost, userId, myVerified) && (
               <SheetRow
                 icon={pin.postId === menuPost.id ? "pin" : "pin-outline"}
                 label={pinMenuLabel(pin.postId === menuPost.id)}
